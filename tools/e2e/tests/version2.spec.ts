@@ -1,9 +1,9 @@
-import { computeEffect, convertTricount, operationBatchResponseSchema, operationSchema } from '@la-pince/core';
+import { changesResponseSchema, computeEffect, convertTricount, operationBatchResponseSchema, operationSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs } from './app.ts';
+import { appUrl, balances, openAs, synced } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent', async ({
   page,
@@ -66,4 +66,53 @@ test('an expense in version 2 written through the API shows its separate amounts
   await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/^Basile\s*70,01\s€$/, /^Capucine\s*30,00\s€$/]);
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeVisible();
+});
+
+test('an expense in version 2 with a single payer opens in the form, and saved with only its title changed keeps the same shares to the cent', async ({
+  page,
+}, info) => {
+  const token = tokenFor(info.project.name, 'reopen');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id;
+  // Shares with decimals and a separate amount for two: what the form now writes and reads back.
+  const operation = operationSchema.parse({
+    id: `e2e-version2-single-${info.project.name}`,
+    revisionId: `e2e-version2-single-${info.project.name}-r1`,
+    title: 'Courses à virgule',
+    date: '2026-11-21',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: idOf('Agathe'),
+      total: 9_001,
+      lines: [
+        { member: idOf('Agathe'), weightHundredths: 100 },
+        { member: idOf('Basile'), weightHundredths: 200 },
+        { member: idOf('Capucine'), weightHundredths: 150 },
+      ],
+      items: [{ label: 'Vin', amount: 1_801, members: [idOf('Agathe'), idOf('Basile')] }],
+    },
+  });
+  if (!('entry' in operation)) {
+    throw new Error('the operation sent has an entry');
+  }
+  const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
+  expect(operationBatchResponseSchema.parse(await response.json()).results).toMatchObject([{ status: 'written' }]);
+
+  await openAs(page, token, 'Agathe');
+  await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
+  await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Courses à virgule');
+  await expect(page.getByText("Saisie avec une version plus récente de l'app")).toHaveCount(0);
+  await page.getByLabel('Quoi', { exact: true }).fill('Courses à virgule du samedi');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Courses à virgule du samedi' })).toBeVisible();
+  await synced(page);
+
+  const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  if (saved === undefined || !('entry' in saved)) {
+    throw new Error('the expense saved again is on the server');
+  }
+  expect(saved.title).toBe('Courses à virgule du samedi');
+  expect(computeEffect(saved.id, saved.entry).shares).toStrictEqual(computeEffect(operation.id, operation.entry).shares);
 });
