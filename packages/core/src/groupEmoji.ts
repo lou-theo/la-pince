@@ -8,7 +8,7 @@ import { enteredTextSchema, textSchema } from './text.ts';
 export const MAX_GROUP_EMOJI = 200;
 /** Largest image of an emoji of the group, in bytes: a 256 px PNG with transparency weighs 256 KB at most before compression. */
 export const MAX_EMOJI_IMAGE_BYTES = 300 * 1024;
-/** Longest side of the image of an emoji of the group, in pixels: the emoji opened shows at 72 px, 216 real pixels on a screen of density 3. */
+/** Longest side of the image of an emoji of the group, in pixels: sharp at the largest size the app shows it (`docs/decisions/emoji.md`, point 12). */
 export const MAX_EMOJI_IMAGE_SIDE = 256;
 // Names as long as a member's; keywords short, a few per emoji.
 export const MAX_EMOJI_NAME_LENGTH = 50;
@@ -16,8 +16,8 @@ export const MAX_EMOJI_KEYWORDS = 20;
 export const MAX_EMOJI_KEYWORD_LENGTH = 30;
 
 /**
- * Version of the image of an emoji of the group: the first 16 bytes of the SHA-256 of its PNG, in base64url, drawn by the server, as the version of a
- * member's photo. It names the stored image and its address, which never change.
+ * Version of the image of an emoji of the group: 16 random bytes in base64url, drawn by the server for each image sent. It names the stored image and
+ * its address, which never change.
  */
 export const emojiImageVersionSchema = z
   .string()
@@ -38,7 +38,7 @@ export function pngSize(bytes: Uint8Array): { readonly width: number; readonly h
   const at = (index: number) => bytes[index] ?? -1;
   const starts = [...PNG_SIGNATURE, ...HEADER_CHUNK].every((byte, index) => at(index) === byte);
   const ends = END_CHUNK.every((byte, index) => at(bytes.length - END_CHUNK.length + index) === byte);
-  // The header holds the width then the height, 4 bytes each, big-endian; a PNG this short cannot also hold its end chunk after them.
+  // Signature (8 bytes), header chunk (25) and end chunk (12): the shortest PNG. The header holds the width then the height, 4 bytes each, big-endian.
   if (!starts || !ends || bytes.length < 33 + END_CHUNK.length) {
     return undefined;
   }

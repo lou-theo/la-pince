@@ -61,6 +61,17 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.safeParse({ ...group, emoji: [emoji[0], emoji[0]] }).success).toBe(false);
   });
 
+  it('leaves out an emoji of the group it cannot read, keeping the group and the others', () => {
+    const alive = { id: 'raclette', name: 'Raclette', keywords: [], image: 'a'.repeat(22) };
+    const unreadable = [
+      { id: 'pending', name: 'Pending', keywords: [] },
+      { id: 'long', name: 'a'.repeat(51), keywords: [], image: 'a'.repeat(22) },
+      { id: 'explicit', name: 'Explicit', keywords: [], image: 'a'.repeat(22), deleted: false },
+      'not an object',
+    ];
+    expect(groupResponseSchema.parse({ ...group, emoji: [...unreadable, alive] })).toStrictEqual({ ...group, emoji: [alive] });
+  });
+
   it('keeps the icon of the group, and leaves out one of a kind it does not know rather than refusing the group', () => {
     expect(groupResponseSchema.parse({ ...group, icon: '🏔️' })).toStrictEqual({ ...group, icon: '🏔️' });
     expect(groupResponseSchema.parse({ ...group, icon: { group: 'chalet' } })).toStrictEqual({ ...group, icon: { group: 'chalet' } });

@@ -53,8 +53,11 @@ export const groupResponseSchema = z.object({
   icon: readEmojiSchema,
   members: membersOf(memberSchema),
   photos: z.literal(true).optional(),
+  // Each emoji read on its own: one this version cannot read (written by a newer one) is left out, an operation that names it showing the default
+  // emoji, rather than making the whole group, and the changes read after it, unreadable.
   emoji: z
-    .array(groupEmojiSchema)
+    .array(z.unknown())
+    .transform((emoji) => emoji.flatMap((entry) => groupEmojiSchema.safeParse(entry).data ?? []))
     .refine((emoji) => new Set(emoji.map(({ id }) => id)).size === emoji.length, 'duplicate_emoji')
     .optional(),
 });

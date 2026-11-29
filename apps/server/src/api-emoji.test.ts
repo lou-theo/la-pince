@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
 import type { Env } from './index.ts';
-import { toBase64Url } from './vapid.ts';
 
 // The routes of the emoji of the group in workerd, with the local KV of `wrangler.jsonc` and a local D1. `emoji.test.ts` plays the races and a KV
 // that fails.
@@ -49,7 +48,6 @@ const png = (seed: number, width = 256, height = 256, filler = 0) =>
     ...Array.from({ length: filler }, () => 0),
     ...[0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82],
   ]);
-const v = async (seed: number) => emojiImageVersionSchema.parse(toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', png(seed)), 0, 16)));
 
 const form = (fields: Record<string, string>, image?: Blob) => {
   const body = new FormData();
@@ -89,6 +87,10 @@ const photos = async () => {
 };
 const keys = async (groupId: string) => (await (await photos()).list({ prefix: `emoji/${groupId}/` })).keys.map((key) => key.name).toSorted();
 const keyOf = (groupId: string, emojiId: string, version: string) => `emoji/${groupId}/${emojiId}/${version}`;
+/** The version of the image of an emoji, as the group gives it. */
+const imageOf = async (token: string, emojiId: string) =>
+  emojiImageVersionSchema.parse((await emojiOf(await server.fetch(`/api/groups/${token}`)))?.find((emoji) => emoji.id === emojiId)?.image);
+const version = expect.stringMatching(/^[\w-]{22}$/) as string;
 
 describe('POST /api/groups/:token/emoji', () => {
   it('stores the image under its version and answers 201 with the group and its emoji, then 200 to the same import sent again', async () => {
@@ -100,9 +102,9 @@ describe('POST /api/groups/:token/emoji', () => {
       title: 'Trip',
       members: [{ id: 'alice', name: 'ALICE' }],
       photos: true,
-      emoji: [{ id: 'raclette', name: 'Raclette', keywords: ['fromage'], image: await v(1) }],
+      emoji: [{ id: 'raclette', name: 'Raclette', keywords: ['fromage'], image: version }],
     });
-    expect(await keys(id)).toStrictEqual([keyOf(id, 'raclette', await v(1))]);
+    expect(await keys(id)).toStrictEqual([keyOf(id, 'raclette', await imageOf(token, 'raclette'))]);
     const again = await create(token, 'raclette', 'Raclette', 1);
     expect(again.status).toBe(200);
     expect(await emojiOf(again)).toHaveLength(1);
@@ -113,7 +115,7 @@ describe('POST /api/groups/:token/emoji', () => {
     await create(token, 'a', 'Crêpe', 1);
     expect(await errorOf(await create(token, 'b', 'CREPE', 2))).toStrictEqual([409, 'emoji_name_taken']);
     await vi.waitFor(async () => {
-      expect(await keys(id)).toStrictEqual([keyOf(id, 'a', await v(1))]);
+      expect(await keys(id)).toStrictEqual([keyOf(id, 'a', await imageOf(token, 'a'))]);
     });
   });
 
@@ -145,11 +147,15 @@ describe('PUT /api/groups/:token/emoji/:id/image', () => {
   it('replaces the image, deletes the one before, and answers with the group', async () => {
     const { id, token } = await newGroup();
     await create(token, 'a', 'A', 1);
+    const before = await imageOf(token, 'a');
     const response = await putImage(token, 'a', png(2));
     expect(response.status).toBe(200);
-    expect(await emojiOf(response)).toStrictEqual([{ id: 'a', name: 'A', keywords: ['k'], image: await v(2) }]);
+    expect(await emojiOf(response)).toStrictEqual([{ id: 'a', name: 'A', keywords: ['k'], image: version }]);
+    const after = await imageOf(token, 'a');
+    expect(after).not.toBe(before);
+    expect(new Uint8Array(await (await getImage(token, 'a', after)).arrayBuffer())).toStrictEqual(png(2));
     await vi.waitFor(async () => {
-      expect(await keys(id)).toStrictEqual([keyOf(id, 'a', await v(2))]);
+      expect(await keys(id)).toStrictEqual([keyOf(id, 'a', after)]);
     });
   });
 
@@ -175,7 +181,7 @@ describe('PATCH /api/groups/:token/emoji/:id', () => {
     const { token } = await newGroup();
     await create(token, 'a', 'A', 1);
     expect(await emojiOf(await patch(token, 'a', { name: ' B ', keywords: [] }))).toStrictEqual([
-      { id: 'a', name: 'B', keywords: [], image: await v(1) },
+      { id: 'a', name: 'B', keywords: [], image: await imageOf(token, 'a') },
     ]);
   });
 
@@ -195,15 +201,16 @@ describe('DELETE /api/groups/:token/emoji/:id', () => {
     const { id, token } = await newGroup();
     await create(token, 'a', 'A', 1);
     await create(token, 'b', 'B', 2);
+    const image = await imageOf(token, 'b');
     const response = await remove(token, 'a', { replacement: { group: 'b' } });
     expect(response.status).toBe(200);
     const expected = [
       { id: 'a', name: 'A', keywords: ['k'], deleted: true, replacement: { group: 'b' } },
-      { id: 'b', name: 'B', keywords: ['k'], image: await v(2) },
+      { id: 'b', name: 'B', keywords: ['k'], image },
     ];
     expect(await emojiOf(response)).toStrictEqual(expected);
     await vi.waitFor(async () => {
-      expect(await keys(id)).toStrictEqual([keyOf(id, 'b', await v(2))]);
+      expect(await keys(id)).toStrictEqual([keyOf(id, 'b', image)]);
     });
     expect(await emojiOf(await remove(token, 'a', { replacement: null }))).toStrictEqual(expected);
   });
@@ -224,7 +231,7 @@ describe('GET /api/groups/:token/emoji/:id/images/:version', () => {
   it('serves the image as a PNG kept a year by the browser alone', async () => {
     const { token } = await newGroup();
     await create(token, 'a', 'A', 1);
-    const response = await getImage(token, 'a', await v(1));
+    const response = await getImage(token, 'a', await imageOf(token, 'a'));
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('image/png');
     expect(response.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
@@ -235,8 +242,8 @@ describe('GET /api/groups/:token/emoji/:id/images/:version', () => {
   it('answers emoji_not_found to a version not stored or not a version, and group_not_found to an unknown link', async () => {
     const { token } = await newGroup();
     await create(token, 'a', 'A', 1);
-    expect(await errorOf(await getImage(token, 'a', await v(2)))).toStrictEqual([404, 'emoji_not_found']);
+    expect(await errorOf(await getImage(token, 'a', 'b'.repeat(22)))).toStrictEqual([404, 'emoji_not_found']);
     expect(await errorOf(await getImage(token, 'a', 'x'))).toStrictEqual([404, 'emoji_not_found']);
-    expect(await errorOf(await getImage(`unknown-token-${'x'.repeat(32)}`, 'a', await v(1)))).toStrictEqual([404, 'group_not_found']);
+    expect(await errorOf(await getImage(`unknown-token-${'x'.repeat(32)}`, 'a', 'b'.repeat(22)))).toStrictEqual([404, 'group_not_found']);
   });
 });

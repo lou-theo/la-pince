@@ -304,24 +304,24 @@ const emojiErrorStatus = {
   photos_unavailable: 503,
 } as const;
 type EmojiError = keyof typeof emojiErrorStatus;
-const isEmojiError = (outcome: string): outcome is EmojiError => outcome in emojiErrorStatus;
+type EmojiOutcome = 'created' | 'replayed' | 'replaced' | 'updated' | 'deleted' | EmojiError;
+const isEmojiError = (outcome: EmojiOutcome): outcome is EmojiError => outcome in emojiErrorStatus;
 
 // Answers a change of an emoji with the whole group, as the other routes that edit it do, and deletes after it the bytes no line points to any more.
 async function answerEmojiChange(
   context: AppContext,
   groupId: GroupId,
   emojiId: GroupEmojiId,
-  { outcome, dropped }: EmojiChanged<string>,
-  created = false,
+  { outcome, dropped }: EmojiChanged<EmojiOutcome>,
 ): Promise<Response> {
   // Refused changes too: bytes stored for an import refused by its name, or an image sent to an emoji deleted meanwhile.
   if (dropped.length > 0) {
-    context.executionCtx.waitUntil(dropImages(context.env.DB, photosOf(context.env), groupId, emojiId, dropped));
+    context.executionCtx.waitUntil(dropImages(photosOf(context.env), groupId, emojiId, dropped));
   }
   if (isEmojiError(outcome)) {
     return apiError(context, outcome, emojiErrorStatus[outcome]);
   }
-  return context.json(await readGroup(context.env, groupId), created && outcome === 'created' ? 201 : 200);
+  return context.json(await readGroup(context.env, groupId), outcome === 'created' ? 201 : 200);
 }
 
 function readJson(text: string): unknown {
@@ -358,7 +358,7 @@ app.post('/api/groups/:token/emoji', bodyLimit({ maxSize: MAX_EMOJI_IMPORT_BYTES
     return apiError(context, 'group_not_found', 404);
   }
   const changed = await createEmoji(context.env.DB, photosOf(context.env), groupId, emoji.data, bytes);
-  return answerEmojiChange(context, groupId, emoji.data.id, changed, true);
+  return answerEmojiChange(context, groupId, emoji.data.id, changed);
 });
 
 app.put('/api/groups/:token/emoji/:id/image', bodyLimit({ maxSize: MAX_EMOJI_IMAGE_BYTES, ...invalidBody }), async (context) => {

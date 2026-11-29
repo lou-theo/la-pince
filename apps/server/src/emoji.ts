@@ -19,11 +19,11 @@ import { toBase64Url } from './vapid.ts';
 // The group in the key lets a later move to another store copy a group by listing its prefix, as for the photos.
 const keyOf = (groupId: GroupId, emojiId: GroupEmojiId, version: EmojiImageVersion) => `emoji/${groupId}/${emojiId}/${version}`;
 
-/** The version of an image: the first 16 bytes of the SHA-256 of its bytes, in base64url. */
-async function imageVersion(bytes: Uint8Array): Promise<EmojiImageVersion> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return emojiImageVersionSchema.parse(toBase64Url(new Uint8Array(digest, 0, 16)));
-}
+/**
+ * A version drawn at random for each image sent, the same image sent again included: a key is never pointed to again once its line moved on, so
+ * that `dropImages`, which reads the line then deletes, never deletes bytes a later change points to.
+ */
+const newVersion = (): EmojiImageVersion => emojiImageVersionSchema.parse(toBase64Url(crypto.getRandomValues(new Uint8Array(16))));
 
 interface Row {
   id: string;
@@ -34,21 +34,30 @@ interface Row {
   replacement: string | null;
 }
 
-/** The emoji of the group, alive and deleted, in the order of their ids, read back through the schema of the contract. */
+/**
+ * The emoji of the group, alive and deleted, in the order of their ids, read back through the schema of the contract. A line this version cannot
+ * read (written by a newer one, then reverted) is left out and logged rather than making the whole group unreadable: an operation that names it
+ * shows the default emoji.
+ */
 export async function readGroupEmoji(db: D1Database, groupId: GroupId): Promise<GroupEmoji[]> {
   const { results } = await db
     .prepare('SELECT id, name, keywords, image, deleted, replacement FROM group_emoji WHERE group_id = ? ORDER BY id')
     .bind(groupId)
     .all<Row>();
-  return results.map((row) =>
-    groupEmojiSchema.parse({
+  return results.flatMap((row) => {
+    const read = groupEmojiSchema.safeParse({
       id: row.id,
       name: row.name,
       keywords: JSON.parse(row.keywords) as unknown,
       ...(row.deleted === 1 ? { deleted: true } : { image: row.image }),
       ...(row.replacement === null ? {} : { replacement: JSON.parse(row.replacement) as unknown }),
-    }),
-  );
+    });
+    if (!read.success) {
+      log({ emoji: 'unreadable', group: groupId, id: row.id });
+      return [];
+    }
+    return [read.data];
+  });
 }
 
 async function readOne(db: D1Database, groupId: GroupId, emojiId: GroupEmojiId): Promise<Row | null> {
@@ -64,28 +73,22 @@ export interface EmojiChanged<Outcome> {
   readonly dropped: readonly EmojiImageVersion[];
 }
 
-/**
- * Writes the bytes, unless they are already there: a key names its content, so bytes already stored are these bytes (the same image sent twice at
- * once, whose second write KV refuses within the second). False when KV refuses to write (daily quota of the free plan, or an outage).
- */
-async function store(kv: PhotoStore, groupId: GroupId, key: string, bytes: Uint8Array): Promise<boolean> {
-  const stored = async () => (await kv.get(key, 'arrayBuffer').catch(() => null)) !== null;
+/** Writes the bytes under a new version, or `undefined` when KV refuses to write (daily quota of the free plan, or an outage). */
+async function store(kv: PhotoStore, groupId: GroupId, emojiId: GroupEmojiId, bytes: Uint8Array): Promise<EmojiImageVersion | undefined> {
+  const version = newVersion();
   try {
-    await kv.put(key, bytes);
-    return true;
+    await kv.put(keyOf(groupId, emojiId, version), bytes);
+    return version;
   } catch (error) {
-    if (await stored()) {
-      return true;
-    }
     log({ emoji: 'not_stored', group: groupId, error: String(error) });
-    return false;
+    return undefined;
   }
 }
 
 /**
- * Imports an emoji, its bytes stored before the line that points to them. An id already in the group is a replay, answered without a change,
- * whatever its content: a phone sends the same import again after a lost answer. The name is unique among the emoji alive and their number capped,
- * both checked by the insert itself, so that two imports at the same time never both pass.
+ * Imports an emoji, its bytes stored before the line that points to them. An id already in the group, alive or deleted, is a replay, answered
+ * without a change, whatever its content: a phone sends the same import again after a lost answer, and draws a new id for each import. The name is
+ * unique among the emoji alive and their number capped, both checked by the insert itself, so that two imports at the same time never both pass.
  */
 export async function createEmoji(
   db: D1Database,
@@ -97,8 +100,8 @@ export async function createEmoji(
   if ((await readOne(db, groupId, emoji.id)) !== null) {
     return { outcome: 'replayed', dropped: [] };
   }
-  const version = await imageVersion(bytes);
-  if (!(await store(kv, groupId, keyOf(groupId, emoji.id, version), bytes))) {
+  const version = await store(kv, groupId, emoji.id, bytes);
+  if (version === undefined) {
     return { outcome: 'photos_unavailable', dropped: [] };
   }
   // `OR IGNORE`: a line under the same id, or an emoji alive under the same name (partial unique index), leaves the table as it is.
@@ -113,25 +116,23 @@ export async function createEmoji(
   if (inserted.meta.changes === 1) {
     return { outcome: 'created', dropped: [] };
   }
-  // Another request created this id meanwhile: its line points to these bytes if they are the same, kept; otherwise to others, these ones dropped.
-  const existing = await readOne(db, groupId, emoji.id);
-  const unused = existing?.image === version ? [] : [version];
-  if (existing !== null) {
-    return { outcome: 'replayed', dropped: unused };
+  // Refused, or the same import created this id meanwhile, with its own version: these bytes are pointed to by no line.
+  if ((await readOne(db, groupId, emoji.id)) !== null) {
+    return { outcome: 'replayed', dropped: [version] };
   }
   const full = await db
     .prepare('SELECT count(*) >= ?2 AS full FROM group_emoji WHERE group_id = ?1 AND deleted = 0')
     .bind(groupId, MAX_GROUP_EMOJI)
     .first<number>('full');
-  return { outcome: full === 1 ? 'too_many_emoji' : 'emoji_name_taken', dropped: unused };
+  return { outcome: full === 1 ? 'too_many_emoji' : 'emoji_name_taken', dropped: [version] };
 }
 
-// Each try lost means another change of the same emoji's image was written in between, so tries run out only under a flood of changes.
+// Each try lost means another change of the same emoji's image or deletion was written in between, so tries run out only under a flood of them.
 const MAX_TRIES = 10;
 
 /**
- * Replaces the image of an emoji alive, the bytes stored before the line points to them; the same image sent again is a replay. Written only if the
- * image has not changed since it was read, read again otherwise.
+ * Replaces the image of an emoji alive, the bytes stored before the line points to them. Written only if the image has not changed since it was
+ * read, read again otherwise. The same image sent again replaces it again, under a new version.
  */
 export async function replaceImage(
   db: D1Database,
@@ -139,24 +140,18 @@ export async function replaceImage(
   groupId: GroupId,
   emojiId: GroupEmojiId,
   bytes: Uint8Array,
-): Promise<EmojiChanged<'replaced' | 'replayed' | 'emoji_not_found' | 'photos_unavailable'>> {
-  const version = await imageVersion(bytes);
-  let stored = false;
+): Promise<EmojiChanged<'replaced' | 'emoji_not_found' | 'photos_unavailable'>> {
+  let version: EmojiImageVersion | undefined;
   for (let tries = 0; ; tries += 1) {
     const current = await readOne(db, groupId, emojiId);
     if (current === null || current.deleted === 1) {
-      return { outcome: 'emoji_not_found', dropped: stored ? [version] : [] };
+      return { outcome: 'emoji_not_found', dropped: version === undefined ? [] : [version] };
     }
-    if (current.image === version && (stored || (await kv.get(keyOf(groupId, emojiId, version), 'arrayBuffer').catch(() => null)) !== null)) {
-      return { outcome: 'replayed', dropped: [] };
+    version ??= await store(kv, groupId, emojiId, bytes);
+    if (version === undefined) {
+      return { outcome: 'photos_unavailable', dropped: [] };
     }
-    if (!stored) {
-      if (!(await store(kv, groupId, keyOf(groupId, emojiId, version), bytes))) {
-        return { outcome: 'photos_unavailable', dropped: [] };
-      }
-      stored = true;
-    }
-    // Only under a flood of changes of the same image.
+    // Only under a flood of changes of the same emoji.
     /* v8 ignore next 3 */
     if (tries === MAX_TRIES) {
       throw new Error('emoji image not replaced: it changed at each try');
@@ -167,8 +162,7 @@ export async function replaceImage(
       .first();
     if (written !== null) {
       // An emoji alive always has an image.
-      const previous = emojiImageVersionSchema.parse(current.image);
-      return { outcome: 'replaced', dropped: previous === version ? [] : [previous] };
+      return { outcome: 'replaced', dropped: [emojiImageVersionSchema.parse(current.image)] };
     }
   }
 }
@@ -200,7 +194,8 @@ export async function updateEmoji(
  * Deletes an emoji, which keeps its line naming its replacement (`null` for none), and moves to that replacement the lines of the emoji deleted
  * before that named it, in one batch: a replacement always names an emoji alive, one step to follow. A replacement of the group must be another emoji
  * alive, checked by the same batch, so that two deletions at the same time never leave a line naming a deleted emoji. An emoji already deleted is a
- * replay. Operations and the icon of the group are not rewritten: the app follows the replacement.
+ * replay, whatever replacement is asked: the group answered shows the one kept. Operations and the icon of the group are not rewritten: the app
+ * follows the replacement.
  */
 export async function deleteEmoji(
   db: D1Database,
@@ -221,7 +216,7 @@ export async function deleteEmoji(
     if (target === emojiId) {
       return { outcome: 'replacement_unavailable', dropped: [] };
     }
-    // Only under a flood of changes of the same image.
+    // Only under a flood of changes of the same emoji.
     /* v8 ignore next 3 */
     if (tries === MAX_TRIES) {
       throw new Error('emoji not deleted: its image changed at each try');
@@ -262,23 +257,11 @@ export async function readImage(kv: PhotoStore, groupId: GroupId, emojiId: Group
   return kv.get(keyOf(groupId, emojiId, version), 'arrayBuffer');
 }
 
-/**
- * Deletes the bytes of versions no longer pointed to, after the answer. A version pointed to again in between (the same image sent again) is kept.
- * A failure only leaves bytes nobody reads, and is logged.
- */
-export async function dropImages(
-  db: D1Database,
-  kv: PhotoStore,
-  groupId: GroupId,
-  emojiId: GroupEmojiId,
-  versions: readonly EmojiImageVersion[],
-): Promise<void> {
-  const current = await readOne(db, groupId, emojiId);
+/** Deletes the bytes of versions no line points to any more, after the answer; a failure only leaves bytes nobody reads, and is logged. */
+export async function dropImages(kv: PhotoStore, groupId: GroupId, emojiId: GroupEmojiId, versions: readonly EmojiImageVersion[]): Promise<void> {
   for (const version of versions) {
-    if (current?.image !== version) {
-      await kv.delete(keyOf(groupId, emojiId, version)).catch((error: unknown) => {
-        log({ emoji: 'not_dropped', group: groupId, error: String(error) });
-      });
-    }
+    await kv.delete(keyOf(groupId, emojiId, version)).catch((error: unknown) => {
+      log({ emoji: 'not_dropped', group: groupId, error: String(error) });
+    });
   }
 }
