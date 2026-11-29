@@ -111,7 +111,7 @@ const openAddMember = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
   await page.route('**/api/groups/*/members', () => new Promise(() => undefined));
   await page.locator('main li:last-child > button').click();
-  await page.locator('dialog[open] input[type="text"]').fill('Zoé');
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill('Zoé');
 };
 
 /** The camera badge on the corner of the big avatar of a sheet. */
@@ -281,6 +281,60 @@ const typeAmounts = async (page: Page, amounts: readonly string[]): Promise<void
   for (const [index, amount] of amounts.entries()) {
     await lines.nth(index).fill(amount);
   }
+};
+
+/**
+ * From the form of a new expense, the split's step of `total` for the first `count` members, `title` typed (the restaurant of 124,00 € for four of the
+ * mock-ups by default).
+ */
+const splitOf = async (page: Page, demo: Demo, { title = 'Chez Lulu', total = '124,00', count = 4 } = {}): Promise<void> => {
+  await openNewExpense(page, demo);
+  await page.locator('form input[type="text"]').first().fill(title);
+  await page.locator('form input[inputmode="decimal"]').first().fill(total);
+  for (let added = 1; added < count; added += 1) {
+    await page.locator('form ul button[aria-pressed="false"]').first().click();
+  }
+  await page.locator('form button[type="button"]').last().click();
+  await page.locator('[role="tablist"]').waitFor({ timeout: 2000 });
+};
+
+// The button above the lines of both tabs that opens the sheet of a separate amount, which the version before did not have: absent there.
+const addItemButton = 'form [role="tabpanel"] > button';
+
+/** Opens the sheet of a new separate amount and fills it: what it is, its amount, and the members at the given places of its grid. */
+const fillItemSheet = async (
+  page: Page,
+  { label, amount, members }: { label: string; amount: string; members: readonly number[] },
+): Promise<void> => {
+  await page.locator(addItemButton).click({ timeout: 2000 });
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill(label);
+  await page.locator('dialog[open] input[inputmode="decimal"]').fill(amount);
+  for (const place of members) {
+    await page.locator('dialog[open] ul button').nth(place).click();
+  }
+};
+
+/** The restaurant of the mock-ups: a bottle of 28,00 for the first three of four, the rest to the four. */
+const restoWithBottle = async (page: Page, demo: Demo): Promise<void> => {
+  await splitOf(page, demo);
+  await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2] });
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+};
+
+/** The shopping of the mock-ups: 90,00 € for three, by 1, 2 and 1,5 shares typed, with a separate amount of wine for the first two when `wine` is set. */
+const shoppingByShares = async (page: Page, demo: Demo, wine = false): Promise<void> => {
+  await splitOf(page, demo, { title: 'Courses du week-end', total: '90,00', count: 3 });
+  if (wine) {
+    await fillItemSheet(page, { label: 'Vin', amount: '18,00', members: [0, 1] });
+    await page.locator('dialog[open] button[type="submit"]').click();
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  }
+  await page.locator('[role="tab"]').nth(1).click();
+  // The field between the minus and the plus, typed: an output in the version before, which cannot be filled.
+  const shares = page.locator('form ul li input[inputmode="decimal"]');
+  await shares.nth(1).fill('2', { timeout: 2000 });
+  await shares.nth(2).fill('1,5');
 };
 
 // What a phone's Chrome says of itself: the offer to install the app comes on a phone only.
@@ -513,6 +567,38 @@ const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => P
     },
   };
 };
+
+/**
+ * The restaurant of the mock-ups entered on the split's step: a bottle of 28,00 for three of four, the total of each beside the lines, then the
+ * expense saved and its detail.
+ */
+export async function splitJourney(page: Page, demo: Demo): Promise<void> {
+  await openNewExpense(page, demo);
+  await page.waitForTimeout(600);
+  await page.locator('form input[type="text"]').first().pressSequentially('Chez Lulu', { delay: 40 });
+  await page.locator('form input[inputmode="decimal"]').first().pressSequentially('124', { delay: 60 });
+  for (let added = 1; added < 4; added += 1) {
+    await page.locator('form ul button[aria-pressed="false"]').first().click();
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(600);
+  await page.locator('form button[type="button"]').last().click();
+  await page.waitForTimeout(1200);
+  await page.locator(addItemButton).click();
+  await page.waitForTimeout(600);
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').pressSequentially('Bouteille', { delay: 50 });
+  await page.locator('dialog[open] input[inputmode="decimal"]').pressSequentially('28', { delay: 80 });
+  for (const place of [0, 1, 2]) {
+    await page.locator('dialog[open] ul button').nth(place).click();
+    await page.waitForTimeout(350);
+  }
+  await page.waitForTimeout(800);
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await page.waitForTimeout(2200);
+  await page.locator(saveButton).click();
+  await page.locator('article').waitFor();
+  await page.waitForTimeout(2500);
+}
 
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
@@ -874,6 +960,71 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'repartition-reste-partage',
+    label: 'Étape « Répartition » : « Partager à 4 » fait du reste un montant à part sans nom',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo, { title: 'Burgers', total: '65,50' });
+      await typeAmounts(page, ['14,90', '17,90', '12,50', '15,40']);
+      await page.locator('form [role="tabpanel"] [aria-live] + button').click({ timeout: 2000 });
+    },
+  },
+  {
+    name: 'montant-a-part-feuille',
+    label: 'Feuille « Montant à part » : bouteille de 28,00 pour trois des quatre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo);
+      await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2] });
+    },
+  },
+  { name: 'montant-a-part', label: 'Étape « Répartition » : la bouteille à part, le reste aux quatre, le total de chacun', reach: restoWithBottle },
+  {
+    name: 'montant-a-part-depasse',
+    label: 'Étape « Répartition » : un montant à part qui dépasse le total',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo, { title: 'Apéro', total: '20,00' });
+      await fillItemSheet(page, { label: 'Planche', amount: '24,00', members: [0, 1] });
+      await page.locator('dialog[open] button[type="submit"]').click();
+    },
+  },
+  {
+    name: 'montant-a-part-sans-personne',
+    label: 'Étape « Répartition » : les membres d’un montant à part décochés, « Ajouter » tenté',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo, { title: 'Apéro', total: '40,00' });
+      await fillItemSheet(page, { label: 'Planche', amount: '12,00', members: [3] });
+      await page.locator('dialog[open] button[type="submit"]').click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      // Back to the expense by the reminder, the first button of the step.
+      await page.locator('form button[type="button"]').first().click();
+      await page.locator('form section').waitFor();
+      // The last member checked, the only one of the separate amount, unchecked: saving takes back to the split's step, the separate amount in error.
+      // Under the buttons kept at the bottom of the screen: clicked without the pointer.
+      await page.locator('form ul button[aria-pressed="true"]').nth(3).dispatchEvent('click');
+      // Greyed by `aria-disabled`, which Playwright waits on: a person can still touch it.
+      await page.locator(saveButton).click({ force: true });
+      await page.locator('[role="tablist"]').waitFor();
+    },
+  },
+  {
+    name: 'repartition-parts-virgule',
+    label: 'Étape « Répartition », onglet « En parts » : une part et demie tapée',
+    reach: (page, demo) => shoppingByShares(page, demo),
+  },
+  {
+    name: 'repartition-parts-montant-a-part',
+    label: 'Onglet « En parts » avec un montant à part : le reste en parts, le total de chacun',
+    reach: (page, demo) => shoppingByShares(page, demo, true),
+  },
+  {
+    name: 'repartition-precisee-montant-a-part',
+    label: 'Retour à la dépense : carte « Répartition précisée » avec la bouteille',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await restoWithBottle(page, demo);
+      await page.goBack();
+      await page.locator('form section').waitFor();
+    },
+  },
+  {
     name: 'repartition-parts',
     label: 'Étape « Répartition », onglet « En parts » : une personne compte double',
     reach: async (page: Page, demo: Demo): Promise<void> => {
@@ -906,8 +1057,19 @@ export const screens: readonly Screen[] = [
   { name: 'depense-version-2', label: 'Dépense en version 2 : montants à part', ...versionTwoExpense() },
   {
     name: 'modifier-depense-version-2',
-    label: 'Modifier une dépense en version 2 : fermé',
+    label: 'Modifier une dépense en version 2 à un payeur : ouverte, sa répartition précisée',
     ...versionTwoExpense({
+      then: async (page) => {
+        await page.locator('a[href$="/modifier"]').click();
+        await page.locator('main form, main p').first().waitFor();
+      },
+    }),
+  },
+  {
+    name: 'modifier-depense-deux-payeurs',
+    label: 'Modifier une dépense à deux payeurs : fermée',
+    ...versionTwoExpense({
+      coPayer: true,
       then: async (page) => {
         await page.locator('a[href$="/modifier"]').click();
         await page.locator('main p').first().waitFor();
