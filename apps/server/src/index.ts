@@ -3,7 +3,6 @@ import {
   type ApiError,
   changesQuerySchema,
   type ChangesResponse,
-  emojiSchema,
   endpointRequestSchema,
   type GroupId,
   groupIdSchema,
@@ -21,6 +20,7 @@ import {
   photoUndoSchema,
   photoVersionSchema,
   type PushKeyResponse,
+  readEmojiSchema,
   revisionIdSchema,
   subscribeRequestSchema,
   type SubscribeResponse,
@@ -89,11 +89,13 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
     // Two members may share a position when the admin route and the app add one at the same time: the id settles the order the same way each time.
     .orderBy(asc(members.position), asc(members.id));
   // Read back from what the server wrote, which went through the same schemas. An instance whose KV binding was removed shows initials again
-  // rather than photos it can no longer serve.
+  // rather than photos it can no longer serve. An icon of a kind this version does not know (written by a newer one, then reverted) is left out
+  // rather than making the whole group unreadable.
+  const icon = group?.icon === null || group?.icon === undefined ? undefined : readEmojiSchema.parse(JSON.parse(group.icon));
   const photos = env.PHOTOS !== undefined;
   return {
     title: group?.title ?? '',
-    ...(group?.icon === null || group?.icon === undefined ? {} : { icon: emojiSchema.parse(JSON.parse(group.icon)) }),
+    ...(icon === undefined ? {} : { icon }),
     members: rows.map((row) => ({
       id: memberIdSchema.parse(row.id),
       name: row.name,
@@ -114,7 +116,7 @@ app.get('/api/groups/:token', async (context) => {
 });
 
 // The routes that edit the group answer with the whole group, as `GET` does, so that the phone shows what the server holds. The last write wins
-// when two phones rename the same thing; neither an added member nor a renaming notifies anyone.
+// when two phones change the same field; neither an added member nor a change of title, name or icon notifies anyone.
 app.patch('/api/groups/:token', async (context) => {
   const update = groupUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
   if (!update.success) {

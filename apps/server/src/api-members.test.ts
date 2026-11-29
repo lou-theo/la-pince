@@ -105,6 +105,16 @@ describe('PATCH /api/groups/:token', () => {
     ]);
   });
 
+  it('leaves out an icon of a kind it does not know, written by a newer version, rather than refusing the group', async () => {
+    const { id, token } = await newGroup();
+    const { DB } = await server.getWorker<Env>().getEnv();
+    await DB.prepare('UPDATE groups SET icon = ? WHERE id = ?')
+      .bind(JSON.stringify({ image: 'x' }), id)
+      .run();
+    expect(await groupOf(await server.fetch(`/api/groups/${token}`))).toMatchObject([200, { title: 'Trip' }]);
+    expect(await read(token)).not.toHaveProperty('icon');
+  });
+
   it('answers group_not_found for an unknown link', async () => {
     expect(await errorOf(await renameGroup('z'.repeat(32), { title: 'Trip' }))).toStrictEqual([404, 'group_not_found']);
   });
