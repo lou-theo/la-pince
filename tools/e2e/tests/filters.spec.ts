@@ -1,42 +1,55 @@
-import { computeEffect, convertTricount } from '@la-pince/core';
+import { computeEffect, convertTricount, type Effect } from '@la-pince/core';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, cents, openAs } from './app.ts';
+import { appUrl, balances, cents, openAs } from './app.ts';
+
+const group = convertTricount(corpus);
+const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
+const me = idOf('Agathe');
+const effects = group.operations.map((operation) => computeEffect(operation.id, operation.entry));
+const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount > 0);
+const shareOf = (effect: Effect) => effect.shares.find((share) => share.member === me)?.amount ?? 0;
+const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /**
- * What the list should keep as Agathe, computed by the core outside the app: the lines, and the expenses among them with their total and her share.
- * `paidBy` names the payer, `atLeast` bounds the total in cents.
+ * What the list should keep as Agathe under `keep`, computed by the core outside the app: the lines, and the expenses among them added up, her
+ * share of them, what she paid of them and what she advanced for the others.
  */
-function expected(filter: { readonly paidBy?: string; readonly atLeast?: number }) {
-  const group = convertTricount(corpus);
-  const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
-  const me = idOf('Agathe');
-  const payer = filter.paidBy === undefined ? undefined : idOf(filter.paidBy);
-  const kept = group.operations
-    .map((operation) => ({ kind: operation.entry.kind, effect: computeEffect(operation.id, operation.entry) }))
-    .filter(({ effect }) => effect.shares.some((share) => share.member === me && share.amount > 0))
-    .filter(({ effect }) => payer === undefined || effect.payer === payer)
-    .filter(({ effect }) => effect.total >= (filter.atLeast ?? 0));
-  const expenses = kept.filter(({ kind }) => kind === 'expense');
+function expected(keep: (effect: Effect) => boolean) {
+  const kept = effects.filter(keep);
+  const spending = kept.filter((effect) => effect.countsAsSpending);
+  const paid = spending.filter((effect) => effect.payer === me);
   return {
     lines: kept.length,
-    expenses: expenses.length,
-    total: expenses.reduce((sum, { effect }) => sum + effect.total, 0),
-    myShare: expenses.reduce((sum, { effect }) => sum + (effect.shares.find((share) => share.member === me)?.amount ?? 0), 0),
+    count: spending.length,
+    total: sum(spending.map((effect) => effect.total)),
+    share: sum(spending.map(shareOf)),
+    paidCount: paid.length,
+    paid: sum(paid.map((effect) => effect.total)),
+    forOthers: sum(paid.map((effect) => effect.total - shareOf(effect))),
   };
 }
 
-/** The heading over a filtered list, read back in cents (« 12 dépenses · 342,77 € au total · ma part 114,24 € »). */
-async function heading(page: Page) {
-  const text = (await page.getByText(/ au total · ma part /).textContent()) ?? '';
-  const match = /^(\d+) dépenses? · (.+) au total · ma part (.+)$/.exec(text);
+/** The figures over a filtered list, read back: its label, the large amount and the count in cents, then the small amount (« dont 2 264,25 € pour les autres »). */
+async function figures(page: Page) {
+  const [label = '', amount = '', count = '', detail = ''] = await page
+    .getByRole('group', { name: 'Chiffres de la liste' })
+    .locator('span')
+    .allTextContents();
+  return { label, amount: cents(amount), count: Number(count.replace(/\D/g, '')), detail: cents(detail) };
+}
+
+/** My balance as the line over the list says it, in cents, read from its name (« Je dois 99,10 € au groupe, voir les soldes »). */
+async function balanceLine(page: Page) {
+  const label = (await page.getByRole('link', { name: /, voir les soldes$/ }).getAttribute('aria-label')) ?? '';
+  const match = /^Je (dois (.+) au groupe|suis en positif de (.+)|suis à jour avec tout le monde), voir les soldes$/.exec(label);
   if (match === null) {
-    throw new Error(`not the heading of a filtered list: ${text}`);
+    throw new Error(`not the line of my balance: ${label}`);
   }
-  const [, count = '', total = '', share = ''] = match;
-  return { expenses: Number(count), total: cents(total), myShare: cents(share) };
+  const [, , owe, ahead] = match;
+  return owe === undefined ? (ahead === undefined ? 0 : cents(ahead)) : -cents(owe);
 }
 
 const lines = (page: Page) => page.getByRole('main').locator('a[href*="/operations/"]');
@@ -45,10 +58,30 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   const token = tokenFor(info.project.name, 'filters');
   await openAs(page, token, 'Agathe');
 
+  // Without a filter, my balance, the one of the balances tab, leading to it.
+  const balance = await balanceLine(page);
+  expect((await balances(page)).get('Agathe')).toBe(balance);
+  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await page.getByRole('link', { name: /, voir les soldes$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${appUrl()}/g/${token}/soldes$`));
+  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+
+  // Each pill chooses the figure first: my share, the total under both, what I paid.
   await page.getByRole('button', { name: 'Me concerne' }).click();
-  const mine = expected({});
+  const mine = expected(involvesMe);
   await expect(lines(page)).toHaveCount(mine.lines);
-  expect(await heading(page)).toStrictEqual({ expenses: mine.expenses, total: mine.total, myShare: mine.myShare });
+  expect(await figures(page)).toStrictEqual({ label: 'Ma part', amount: mine.share, count: mine.count, detail: mine.total });
+  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  const either = expected((effect) => involvesMe(effect) || effect.payer === me);
+  await expect(lines(page)).toHaveCount(either.lines);
+  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: either.total, count: either.count, detail: either.share });
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  const paid = expected((effect) => effect.payer === me);
+  await expect(lines(page)).toHaveCount(paid.lines);
+  expect(await figures(page)).toStrictEqual({ label: "J'ai payé", amount: paid.paid, count: paid.paidCount, detail: paid.forOthers });
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await expect(lines(page)).toHaveCount(mine.lines);
 
   await page.getByRole('button', { name: 'Filtres' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtres' });
@@ -57,11 +90,12 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await grid.getByRole('button', { name: 'Basile', exact: true }).click();
   await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
   await sheet.getByRole('textbox', { name: 'Montant au moins' }).fill('20');
-  const narrowed = expected({ paidBy: 'Basile', atLeast: 2_000 });
+  const narrowed = expected((effect) => involvesMe(effect) && effect.payer === idOf('Basile') && effect.total >= 2_000);
   await sheet.getByRole('button', { name: new RegExp(`^Voir ${String(narrowed.lines)} (dépenses?|remboursements?|résultats)$`) }).click();
   await expect(sheet).toBeHidden();
   await expect(lines(page)).toHaveCount(narrowed.lines);
-  expect(await heading(page)).toStrictEqual({ expenses: narrowed.expenses, total: narrowed.total, myShare: narrowed.myShare });
+  // Other payers than me: the total first.
+  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: narrowed.total, count: narrowed.count, detail: narrowed.share });
 
   // Kept while an expense is open, and back on the list.
   await lines(page).first().click();
@@ -83,7 +117,8 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(page.getByText(/^\+\d$/)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
-  await expect(page.getByText(/ au total · ma part /)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toHaveCount(0);
+  expect(await balanceLine(page)).toBe(balance);
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
   expect(await lines(page).count()).toBeGreaterThan(narrowed.lines);
 });

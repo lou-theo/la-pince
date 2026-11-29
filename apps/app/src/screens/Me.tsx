@@ -7,6 +7,7 @@ import { sheetHref } from '../model/back.ts';
 import type { ThemeChoice } from '../storage/device.ts';
 import { AddMember } from './AddMember.tsx';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import installStyles from './Install.module.css';
 import { InstallGuideLink } from './InstallOffer.tsx';
@@ -91,23 +92,6 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
         </ul>
       </section>
     </>
-  );
-}
-
-function Chevron() {
-  return (
-    <svg
-      className={styles.chevron}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 6l6 6-6 6" />
-    </svg>
   );
 }
 

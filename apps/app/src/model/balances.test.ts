@@ -1,7 +1,7 @@
 import { type Member, memberIdSchema, memberSchema, type SuggestedTransfer, suggestTransfers } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { decorScale, decorSize, memberSheet, standing, transfersByDebtor } from './balances.ts';
+import { balanceOf, decorScale, decorSize, memberSheet, standing, transfersByDebtor } from './balances.ts';
 import type { BalanceLine } from './group.ts';
 
 const membersOf = (count: number): Member[] =>
@@ -20,6 +20,13 @@ const demoTransfers = suggestTransfers(new Map(demoLines.map((line) => [line.mem
 describe('standing', () => {
   it('tells who the group owes, who owes the group, and who is settled, from the cent', () => {
     expect([1, -1, 0].map(standing)).toStrictEqual(['ahead', 'owes', 'settled']);
+  });
+});
+
+describe('balanceOf', () => {
+  it('reads the balance of a member, 0 for one the balances do not know', () => {
+    expect(balanceOf(demoLines, id('m3'))).toBe(-907);
+    expect(balanceOf(demoLines, id('m99'))).toBe(0);
   });
 });
 

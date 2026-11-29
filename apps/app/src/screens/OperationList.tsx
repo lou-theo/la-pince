@@ -2,20 +2,21 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { balanceOf } from '../model/balances.ts';
 import { dayHeading, localDay } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
-import { filterOperations, isActive, type ListFilter, type ResultHeading, resultHeading } from '../model/listFilter.ts';
+import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import layout from './Layout.module.css';
-import filters from './ListFilters.module.css';
+import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
 import { type GroupView, memberOf, sharesInOrder, who } from './view.ts';
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, and the button to add an
- * expense; a filtered list says above it what it counts.
+ * expense; above it, my balance, or what a filtered list adds up to.
  */
 export function OperationList({ view, filter }: { readonly view: GroupView; readonly filter: ListFilter }): ReactNode {
   // Read once: the heading only drops the year of the current year.
@@ -27,7 +28,7 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
   );
   return (
     <>
-      {active && shown.length > 0 ? <p className={filters.heading}>{headingText(resultHeading(shown, view.me))}</p> : null}
+      <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
       {shown.length === 0 ? (
         <p className={layout.muted}>{active ? m.filters_empty() : m.operations_empty()}</p>
       ) : (
@@ -93,17 +94,6 @@ function subLine(view: GroupView, operation: OperationView, part: MyPart): strin
     return to.length === 1 ? m.operation_reimbursed_you({ from: view.nameOf(payer) }) : who(view, operation);
   }
   return m.operation_reimbursed_amount({ from: view.nameOf(payer), amount, to: to.join(', ') });
-}
-
-function headingText(heading: ResultHeading): string {
-  const total = formatCents(heading.total);
-  if (heading.kind === 'reimbursement') {
-    return heading.count === 1
-      ? m.filters_heading_reimbursements_one({ total })
-      : m.filters_heading_reimbursements({ count: String(heading.count), total });
-  }
-  const share = formatCents(heading.myShare);
-  return heading.count === 1 ? m.filters_heading_one({ total, share }) : m.filters_heading({ count: String(heading.count), total, share });
 }
 
 function partLabel(part: MyPart): string {

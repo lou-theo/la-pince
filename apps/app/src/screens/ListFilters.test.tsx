@@ -17,15 +17,16 @@ const open = (path = '/') => openAsBruno(token, path, { more });
 
 /** Titles of the lines of the list, in its order. */
 const titles = () =>
-  within(screen.getByRole('main'))
-    .queryAllByRole('link', { name: /./ })
-    .flatMap((link) => {
-      const title = link.querySelector('span span');
-      return title === null ? [] : [title.textContent];
-    });
+  [...screen.getByRole('main').querySelectorAll('a[href*="/operations/"]')].flatMap((link) => {
+    const title = link.querySelector('span span');
+    return title === null ? [] : [title.textContent];
+  });
 
-/** Text of the heading of a filtered list, its spaces made plain. */
-const heading = () => screen.queryByText(/ au total · ma part |remboursements? · /)?.textContent.replace(/\s/g, ' ');
+/** Texts of the figures over a filtered list, the large one second, their spaces made plain; none without them. */
+const heading = () => {
+  const figures = screen.queryByRole('group', { name: 'Chiffres de la liste' });
+  return figures === null ? undefined : [...figures.querySelectorAll('span')].map((text) => text.textContent.replace(/\s/g, ' '));
+};
 
 describe('pills of the list', () => {
   it('shows every operation without a heading at first, nothing pressed', async () => {
@@ -49,17 +50,19 @@ describe('pills of the list', () => {
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
-    // The reimbursement is shown but not counted: expenses only.
-    expect(heading()).toBe('1 dépense · 45,00 € au total · ma part 20,00 €');
+    // My share first; the reimbursement is shown but not counted: expenses only.
+    expect(heading()).toStrictEqual(['Ma part', '20,00 €', '1 dépense', '45,00 € au total']);
 
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Remboursement cinéma']);
-    expect(heading()).toBe('2 dépenses · 57,00 € au total · ma part 20,00 €');
+    // Both pills: the total first.
+    expect(heading()).toStrictEqual(['Total', '57,00 €', '2 dépenses', 'ma part 20,00 €']);
 
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(titles()).toStrictEqual(['Cinéma']);
     // « Payé par moi » alone keeps the pills: it is a pill, not a criterion of the sheet.
     expect(screen.getByRole('button', { name: 'Payé par moi' }).getAttribute('aria-pressed')).toBe('true');
+    expect(heading()).toStrictEqual(["J'ai payé", '12,00 €', '1 dépense', 'dont 12,00 € pour les autres']);
 
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(titles()).toHaveLength(4);
@@ -105,7 +108,7 @@ describe('sheet of the filters', () => {
     await user.click(within(kind).getByRole('button', { name: 'Remboursements' }));
     expect(within(kind).getByRole('button', { name: 'Remboursements' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Remboursement cinéma']);
-    expect(heading()).toBe('1 remboursement · 12,00 €');
+    expect(heading()).toStrictEqual(['Remboursements', '12,00 €', '1 remboursement']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 remboursement' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -113,7 +116,8 @@ describe('sheet of the filters', () => {
     expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : « CINEMA », Remboursements' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('button', { name: 'Tout' }));
-    expect(heading()).toBe('1 dépense · 12,00 € au total · ma part 0,00 €');
+    // A search chooses no figure: the total first.
+    expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -223,7 +227,7 @@ describe('sheet of the filters', () => {
     expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
     fireEvent.change(within(sheet).getByLabelText("Jusqu'au"), { target: { value: '2026-11-04' } });
     expect(titles()).toStrictEqual(['Cinéma']);
-    expect(heading()).toBe('1 dépense · 12,00 € au total · ma part 0,00 €');
+    expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
     const summary = screen.getByRole('button', { name: /^Modifier les filtres :/ });
     expect(summary.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(

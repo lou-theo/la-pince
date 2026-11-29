@@ -1,0 +1,84 @@
+/* My balance over the list, a card leading to the balances. */
+.balance {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0.875rem;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.sentence {
+  flex: 1;
+  font-size: 0.9375rem;
+}
+
+.owes,
+.ahead {
+  font-weight: 700;
+}
+
+.owes {
+  color: var(--color-danger);
+}
+
+.ahead {
+  color: var(--color-positive);
+}
+
+.more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+/* What a filtered list adds up to: one large figure, the rest small on the right, which wraps on a narrow phone. */
+.figures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.headline,
+.details {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.headline {
+  flex: none;
+  gap: 0.0625rem;
+}
+
+.label {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.amount {
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.details {
+  min-width: 0;
+  /* The last line on the baseline of the large figure. */
+  padding-bottom: 0.3125rem;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: right;
+}

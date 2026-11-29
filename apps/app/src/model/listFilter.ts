@@ -1,5 +1,7 @@
 import type { Kind, MemberId } from '@la-pince/core';
 
+import { type Standing, standing } from './balances.ts';
+import { reimbursementFigures, spendingFigures } from './figures.ts';
 import { myShare, type OperationView } from './group.ts';
 import { typedCents } from './operationForm.ts';
 
@@ -125,22 +127,54 @@ export function filterOperations(operations: readonly OperationView[], filter: L
   });
 }
 
-/** What the heading of a filtered list says: the expenses, their total and my share of them, or the reimbursements when there is no expense. */
-export type ResultHeading =
-  | { readonly kind: 'expense'; readonly count: number; readonly total: number; readonly myShare: number }
-  | { readonly kind: 'reimbursement'; readonly count: number; readonly total: number };
+/** The figure the heading of a filtered list puts first: chosen by the criteria on people alone, the others only narrowing what it counts. */
+export type HeadlineFocus = 'share' | 'paid' | 'total';
 
-export function resultHeading(operations: readonly OperationView[], me: MemberId): ResultHeading {
-  const expenses = operations.filter((operation) => operation.kind === 'expense');
-  if (expenses.length === 0) {
-    return { kind: 'reimbursement', count: operations.length, total: sum(operations.map((operation) => operation.effect.total)) };
+/**
+ * « J'ai payé » for the payers reduced to me without a criterion on who is involved; « Ma part » for « Me concerne », or the involved reduced to me
+ * in either mode, without payers; the total otherwise, both pills together included (docs/decisions/statistiques.md).
+ */
+export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
+  const involvedIsMe = filter.involved.length === 1 && filter.involved[0] === me;
+  if (paidByMe(filter, me) && !filter.involvesMe && filter.involved.length === 0) {
+    return 'paid';
   }
-  return {
-    kind: 'expense',
-    count: expenses.length,
-    total: sum(expenses.map((operation) => operation.effect.total)),
-    myShare: sum(expenses.map((operation) => myShare(operation.effect, me))),
-  };
+  if (filter.payers.length === 0 && (involvedIsMe || (filter.involvesMe && filter.involved.length === 0))) {
+    return 'share';
+  }
+  return 'total';
 }
 
-const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
+/**
+ * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
+ * or the reimbursements when nothing shown counts as spending; nothing over an empty list.
+ */
+export type ListHeading =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'balance'; readonly balance: number; readonly standing: Standing }
+  | { readonly kind: 'share'; readonly share: number; readonly count: number; readonly total: number }
+  | { readonly kind: 'paid'; readonly paid: number; readonly count: number; readonly forOthers: number }
+  | { readonly kind: 'total'; readonly total: number; readonly count: number; readonly share: number }
+  | { readonly kind: 'reimbursements'; readonly total: number; readonly count: number };
+
+/** The heading over `shown`, the operations the filter keeps; `balance` is mine. */
+export function listHeading(filter: ListFilter, shown: readonly OperationView[], me: MemberId, balance: number): ListHeading {
+  if (shown.length === 0) {
+    return { kind: 'none' };
+  }
+  if (!isActive(filter, me)) {
+    return { kind: 'balance', balance, standing: standing(balance) };
+  }
+  const figures = spendingFigures(shown, me);
+  if (figures.count === 0) {
+    return { kind: 'reimbursements', ...reimbursementFigures(shown) };
+  }
+  switch (headlineFocus(filter, me)) {
+    case 'paid':
+      return { kind: 'paid', paid: figures.paid, count: figures.paidCount, forOthers: figures.paidForOthers };
+    case 'share':
+      return { kind: 'share', share: figures.share, count: figures.count, total: figures.total };
+    case 'total':
+      return { kind: 'total', total: figures.total, count: figures.count, share: figures.share };
+  }
+}

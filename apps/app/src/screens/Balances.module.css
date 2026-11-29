@@ -125,13 +125,6 @@
   font-weight: 400;
 }
 
-.chevron {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  color: var(--color-muted);
-}
-
 /* “Déclarer un remboursement”, a wide outlined button. */
 .declare {
   display: flex;

@@ -7,12 +7,13 @@ import {
   amountBound,
   filterOperations,
   hasAdvanced,
+  headlineFocus,
   isActive,
   type ListFilter,
+  listHeading,
   NO_FILTER,
   normalized,
   paidByMe,
-  resultHeading,
   togglePaidByMe,
 } from './listFilter.ts';
 
@@ -156,17 +157,70 @@ describe('the pills and the sheet', () => {
   });
 });
 
-describe('resultHeading', () => {
-  it('counts the expenses, their total and my share, to the cent, reimbursements left out', () => {
-    expect(resultHeading(operations, me)).toStrictEqual({ kind: 'expense', count: 4, total: 4_500 + 1_200 + 250 + 2_000, myShare: 2_000 + 250 });
+describe('headlineFocus', () => {
+  it('puts first what I paid for the payers reduced to me alone, whatever narrows it beside people', () => {
+    for (const filter of [{}, { from: '2026-11-01' }, { search: 'café' }, { kind: 'expense' }, { minAmount: '10' }] as const) {
+      expect(headlineFocus({ ...NO_FILTER, payers: [me], ...filter }, me)).toBe('paid');
+    }
   });
 
-  it('counts the reimbursements when no expense is left, and nothing when nothing is', () => {
-    expect(resultHeading(filterOperations(operations, { ...NO_FILTER, kind: 'reimbursement' }, me), me)).toStrictEqual({
-      kind: 'reimbursement',
-      count: 1,
-      total: 1_200,
-    });
-    expect(resultHeading([], me)).toStrictEqual({ kind: 'reimbursement', count: 0, total: 0 });
+  it('puts first my share for « Me concerne » or the involved reduced to me, in either mode, without payers', () => {
+    expect(headlineFocus({ ...NO_FILTER, involvesMe: true }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, from: '2026-11-01', search: 'café' }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involved: [me] }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involved: [me], involvedMode: 'any' }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, involved: [me] }, me)).toBe('share');
+  });
+
+  it('puts first the total otherwise: both pills, other people, or no criterion on people', () => {
+    const others: Partial<ListFilter>[] = [
+      { involvesMe: true, payers: [me] },
+      { payers: [me], involved: [me] },
+      { payers: [me], involved: [m1] },
+      { payers: [m1] },
+      { payers: [me, m1] },
+      { involvesMe: true, payers: [m1] },
+      { involved: [m1] },
+      { involved: [me, m1], involvedMode: 'any' },
+      { involvesMe: true, involved: [m1] },
+      { search: 'café' },
+      { from: '2026-11-01' },
+      { kind: 'expense' },
+      {},
+    ];
+    expect(others.map((filter) => headlineFocus({ ...NO_FILTER, ...filter }, me))).toStrictEqual(others.map(() => 'total'));
+  });
+});
+
+describe('listHeading', () => {
+  const heading = (filter: Partial<ListFilter>, balance = 0) => {
+    const full = { ...NO_FILTER, ...filter };
+    return listHeading(full, filterOperations(operations, full, me), me, balance);
+  };
+
+  it('says my balance without a filter, owing or ahead from the cent, settled at zero exactly', () => {
+    expect(heading({}, -1)).toStrictEqual({ kind: 'balance', balance: -1, standing: 'owes' });
+    expect(heading({}, 0)).toStrictEqual({ kind: 'balance', balance: 0, standing: 'settled' });
+    expect(heading({}, 1)).toStrictEqual({ kind: 'balance', balance: 1, standing: 'ahead' });
+    expect(heading({}, -9_910)).toStrictEqual({ kind: 'balance', balance: -9_910, standing: 'owes' });
+  });
+
+  it('says nothing over an empty list, filtered or not', () => {
+    expect(listHeading(NO_FILTER, [], me, -1)).toStrictEqual({ kind: 'none' });
+    expect(heading({ from: '2027-01-01' })).toStrictEqual({ kind: 'none' });
+  });
+
+  it('counts the expenses shown, to the cent, the figure the filter chooses first, the reimbursements left out', () => {
+    // The shopping and the coffee, the reimbursement shown but not counted.
+    expect(heading({ involvesMe: true })).toStrictEqual({ kind: 'share', share: 2_000 + 250, count: 2, total: 4_500 + 250 });
+    // The cinema I advanced for Chloé and my coffee.
+    expect(heading({ payers: [me] })).toStrictEqual({ kind: 'paid', paid: 1_200 + 250, count: 2, forOthers: 1_200 });
+    expect(heading({ involvesMe: true, payers: [me] })).toStrictEqual({ kind: 'total', total: 4_500 + 1_200 + 250, count: 3, share: 2_000 + 250 });
+    expect(heading({ search: 'a' })).toStrictEqual({ kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 });
+  });
+
+  it('counts the reimbursements when nothing shown is spending', () => {
+    expect(heading({ kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1 });
+    expect(heading({ involvesMe: true, kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1 });
   });
 });
