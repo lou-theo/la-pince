@@ -17,7 +17,7 @@ type StatsCardProps = (
     }
 ) & {
   /** A line under the title. */
-  readonly note?: string;
+  readonly note?: string | undefined;
   /** What each color of the block means, under its title. */
   readonly legend?: readonly { readonly color: ChartColor; readonly label: string }[];
   readonly children: ReactNode;

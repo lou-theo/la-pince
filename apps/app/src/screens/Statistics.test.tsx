@@ -45,6 +45,15 @@ const tableRows = (name: string) =>
     .getAllByRole('row')
     .map((row) => [...row.querySelectorAll('th, td')].map((cell) => plain(cell.textContent)));
 
+/** Length of each bar of each row of a block, as a share of the longest, read from its style. */
+const barWidths = (block: string) =>
+  [
+    ...(within(screen.getByRole('region', { name: block }))
+      .getAllByRole('list')
+      .at(-1)
+      ?.querySelectorAll('li') ?? []),
+  ].map((row) => [...row.querySelectorAll<HTMLElement>('[aria-hidden="true"][style]')].map((bar) => /\* ([\d.]+)\)$/.exec(bar.style.width)?.[1]));
+
 /** Texts of the rows of a block, as shown: its last list, after the legend of its colors. */
 const listRows = (block: string) =>
   within(screen.getByRole('region', { name: block }))
@@ -271,6 +280,19 @@ describe('statistics tab', () => {
     // 12, 20, 30 and 45 €: the mean of the two in the middle.
     expect(screen.getByText('La dépense du milieu fait 25,00 €, la moyenne 26,75 €.')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Voir les/ })).toBeNull();
+
+    // One scale a block, Alice's 75,00 € the longest bar; none at zero; the band without a segment for an empty size.
+    expect(barWidths('Qui a payé, pour quelle part')).toStrictEqual([
+      ['1', '0.5333'],
+      ['0.2667', '0.4933'],
+      ['0.16', '0.4'],
+    ]);
+    expect(barWidths('Avec qui je partage le plus')).toStrictEqual([['1'], ['0.4']]);
+    expect(
+      [...screen.getByRole('region', { name: 'La taille des dépenses' }).querySelectorAll('[aria-hidden="true"] > span')].map(
+        (segment) => (segment as HTMLElement).style.flexGrow,
+      ),
+    ).toStrictEqual(['2', '2']);
   });
 
   it('writes the blocks of another member in the third person, me as « Moi »', async () => {
@@ -314,10 +336,35 @@ describe('statistics tab', () => {
     expect(tableRows('La taille des dépenses')[5]).toStrictEqual(['100 € et plus', '9', '69 %']);
   });
 
+  it('writes an amount under half a euro beside its bar as less than one euro', async () => {
+    await open(
+      '/statistiques',
+      [
+        change({
+          id: 'op-stamp',
+          date: '2026-11-06',
+          title: 'Timbre',
+          payer: 'm1',
+          lines: [
+            ['m1', 1_000],
+            ['m2', 1],
+          ],
+        }),
+      ],
+      true,
+    );
+    expect(listRows('Qui a payé, pour quelle part')).toStrictEqual(['AAlice10 €10 €', 'BMoi0 €moins de 1 €']);
+    expect(barWidths('Qui a payé, pour quelle part')[1]).toStrictEqual(['0.001']);
+  });
+
   it('says another member shares nothing under filters that keep none of their expenses', async () => {
     const { user } = await open('/');
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
+    // The cinema I paid for Chloé without a share of my own: no expense of mine to count the shared ones on, so no line saying so.
+    const mine = screen.getByRole('region', { name: 'Avec qui je partage le plus' });
+    expect(within(mine).queryByText(/^Nombre de dépenses en commun/)).toBeNull();
+    expect(tableRows('Avec qui je partage le plus')[1]).toStrictEqual(['Chloé', '0', '12,00 €', '0,00 €']);
     await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Alice' }));
     // The cinema I paid for Chloé alone.

@@ -25,6 +25,7 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
   const [open, setOpen] = useState(false);
   const rows = open ? figures.members : firstRows(figures.members, PAID_ROWS, (row) => row.member === person);
   const scale = Math.max(...figures.members.map((row) => Math.max(row.paid, row.share)));
+  const room = longestAmount(figures.members.flatMap((row) => [row.paid, row.share]));
   const title = m.stats_paid_title();
   return (
     <StatsCard
@@ -41,6 +42,7 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
             <span className={styles.name}>{shortName(view, row.member)}</span>
             <Bars
               scale={scale}
+              room={room}
               bars={[
                 ['paid', row.paid],
                 ['share', row.share],
@@ -70,24 +72,28 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
   const title = isMe ? m.stats_partners_title_mine() : m.stats_partners_title_other({ name });
   if (figures.partners.length === 0) {
     return (
-      <StatsCard title={title}>
-        <p className={styles.note}>{m.stats_partners_none()}</p>
+      <StatsCard title={title} note={m.stats_partners_none()}>
+        {null}
       </StatsCard>
     );
   }
   const count = String(figures.involved);
+  // None when the person shown only paid for others, without a share of their own.
   const note =
-    figures.involved === 1
-      ? isMe
-        ? m.stats_partners_note_mine_one()
-        : m.stats_partners_note_other_one()
-      : isMe
-        ? m.stats_partners_note_mine({ count })
-        : m.stats_partners_note_other({ count });
+    figures.involved === 0
+      ? undefined
+      : figures.involved === 1
+        ? isMe
+          ? m.stats_partners_note_mine_one()
+          : m.stats_partners_note_other_one()
+        : isMe
+          ? m.stats_partners_note_mine({ count })
+          : m.stats_partners_note_other({ count });
   const paidFor = isMe ? m.stats_partners_paid_for_mine() : m.stats_partners_paid_for_other({ name });
   const paidBy = isMe ? m.stats_partners_paid_by_mine() : m.stats_partners_paid_by_other({ name });
   const rows = open ? figures.partners : figures.partners.slice(0, PARTNER_ROWS);
   const scale = Math.max(...figures.partners.map((row) => Math.max(row.paidFor, row.paidBy)));
+  const room = longestAmount(figures.partners.flatMap((row) => [row.paidFor, row.paidBy]));
   return (
     <StatsCard
       title={title}
@@ -107,6 +113,7 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
             </span>
             <Bars
               scale={scale}
+              room={room}
               bars={[
                 ['paid', row.paidFor],
                 ['share', row.paidBy],
@@ -140,8 +147,8 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
   return (
     <StatsCard title={title} note={m.stats_sizes_note({ median: formatCents(figures.median), mean: formatCents(figures.mean) })}>
       <div className={styles.band} aria-hidden="true">
-        {sizes.map(({ count }, index) =>
-          count === 0 ? null : <span key={sizeLabel(index)} className={styles[`size${String(index)}`]} style={{ flexGrow: count }} />,
+        {sizes.map(({ count, label }, index) =>
+          count === 0 ? null : <span key={label} className={styles[`size${String(index)}`]} style={{ flexGrow: count }} />,
         )}
       </div>
       <ul className={styles.sizes}>
@@ -179,11 +186,21 @@ function sizeLabel(index: number): string {
     : m.stats_size_between({ from: formatWholeEuros(from, 'bare'), to: formatWholeEuros(to) });
 }
 
+/** An amount after its bar, in whole euros; « moins de 1 € » above zero, so that a bar never stands beside « 0 € ». */
+function amountText(cents: number): string {
+  return cents > 0 && cents < 50 ? m.stats_under_one_euro() : formatWholeEuros(cents);
+}
+
+/** Characters of the longest amount of a block, which every bar of the block leaves room for. */
+function longestAmount(amounts: readonly number[]): number {
+  return Math.max(...amounts.map((amount) => amountText(amount).length));
+}
+
 /**
- * Amounts in whole euros, each after a bar as long as its share of `scale`; a bar above zero at least 2 px, none at zero. The bars are hidden from
- * screen readers, which read the block's table.
+ * Amounts in whole euros, each after a bar as long as its share of `scale`, out of the room the longest amount of the block (`room`, in characters)
+ * leaves; a bar above zero at least 2 px, none at zero. The bars are hidden from screen readers, which read the block's table.
  */
-function Bars({ bars, scale }: { readonly bars: readonly (readonly [ChartColor, number])[]; readonly scale: number }) {
+function Bars({ bars, scale, room }: { readonly bars: readonly (readonly [ChartColor, number])[]; readonly scale: number; readonly room: number }) {
   return (
     <span className={styles.bars}>
       {bars.map(([color, amount]) => (
@@ -191,12 +208,11 @@ function Bars({ bars, scale }: { readonly bars: readonly (readonly [ChartColor, 
           {amount === 0 ? null : (
             <span
               className={`${styles.bar ?? ''} ${styles[color] ?? ''}`}
-              // The room of the amount set aside, the bar takes its share of what is left.
-              style={{ width: `calc((100% - 3.75rem) * ${String(Math.round((amount * 10_000) / scale) / 10_000)})` }}
+              style={{ width: `calc((100% - ${String(room)}ch - 0.375rem) * ${String(Math.round((amount * 10_000) / scale) / 10_000)})` }}
               aria-hidden="true"
             />
           )}
-          <span className={styles.amount}>{formatWholeEuros(amount)}</span>
+          <span className={styles.amount}>{amountText(amount)}</span>
         </span>
       ))}
     </span>

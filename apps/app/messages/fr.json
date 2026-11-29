@@ -474,5 +474,6 @@
   "stats_size_expenses": "Dépenses",
   "stats_size_percent_title": "Part des dépenses",
   "stats_percent": "{percent} %",
-  "stats_percent_under_one": "moins de 1 %"
+  "stats_percent_under_one": "moins de 1 %",
+  "stats_under_one_euro": "moins de 1 €"
 }

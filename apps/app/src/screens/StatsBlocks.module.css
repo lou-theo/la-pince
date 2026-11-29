@@ -65,6 +65,9 @@
   min-width: 2px;
   height: 0.5rem;
   border-radius: 0 4px 4px 0;
+  /* The font of the amount, so that the room left for it in characters (`ch`) fits it. */
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .amount {
@@ -79,13 +82,6 @@
 
 .share {
   background: var(--chart-share);
-}
-
-.note {
-  margin: 2px 0 0;
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  line-height: 1.35;
 }
 
 .more {
@@ -127,10 +123,9 @@
 }
 
 .swatch {
+  composes: swatch from './Statistics.module.css';
+
   flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 2px;
 }
 
 .size {
