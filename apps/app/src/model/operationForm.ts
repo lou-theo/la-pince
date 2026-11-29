@@ -168,7 +168,7 @@ export function typedOf(state: FormState, member: MemberId): string {
   return (state.amounts[member] ?? '').trim();
 }
 
-/** Whether the split says more than equal shares: a separate amount, an amount typed in a split by amounts, or weights not all the same in a split by shares. */
+/** Whether the split says more than equal shares: a separate amount, an amount typed in a split by amounts, or weights not all the same, or one unreadable, in a split by shares. */
 export function isCustomized(state: FormState): boolean {
   if (state.items.length > 0) {
     return true;
@@ -177,7 +177,10 @@ export function isCustomized(state: FormState): boolean {
     return state.checked.some((member) => typedOf(state, member) !== '');
   }
   if (state.mode === 'weights') {
-    return new Set(state.checked.map((member) => weightHundredthsOf(state, member) ?? weightOf(state, member))).size > 1;
+    const hundredths = state.checked.map((member) => weightHundredthsOf(state, member));
+    // A share that cannot be saved is shown as an error, even typed the same for everyone: never silently saved as equal shares.
+    const unreadable = hundredths.some((value) => value === undefined || value <= 0 || value > MAX_WEIGHT_HUNDREDTHS);
+    return unreadable || new Set(hundredths).size > 1;
   }
   return false;
 }

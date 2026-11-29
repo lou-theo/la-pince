@@ -341,6 +341,17 @@ describe('shares with decimals', () => {
     expect(hasChanged(shopping(), apply(shopping(), ...weighed([carol, '1,25'])))).toBe(true);
     expect(isCustomized(apply(shopping(), ...weighed([alice, '2'], [carol, '2,0'])))).toBe(false);
   });
+
+  it('never saves as equal shares a number of shares that cannot be saved, typed the same for everyone', () => {
+    const errorsOf = (text: string) => {
+      const read = readEntry(apply(shopping(), ...weighed([alice, text], [bob, text], [carol, text])));
+      return read.ok ? undefined : read.errors;
+    };
+    expect(errorsOf('0')).toStrictEqual({ lines: { [alice]: 'zero', [bob]: 'zero', [carol]: 'zero' } });
+    expect(errorsOf('1,333')).toStrictEqual({ lines: { [alice]: 'invalid', [bob]: 'invalid', [carol]: 'invalid' } });
+    expect(errorsOf('1000,01')).toStrictEqual({ lines: { [alice]: 'too_large', [bob]: 'too_large', [carol]: 'too_large' } });
+    expect(errorsOf('')).toStrictEqual({ lines: { [alice]: 'invalid', [bob]: 'invalid', [carol]: 'invalid' } });
+  });
 });
 
 /** The cases of the version 2's decision, entered through the form and compared to the cent. */
