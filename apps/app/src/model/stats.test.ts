@@ -254,7 +254,7 @@ describe('the statistics of the demo group', () => {
       ['Philibert', 0, 1_310],
     ]);
     expect(forAgathe.involved).toBe(162);
-    // Expenses in common, what Agathe paid for each, what each paid for her; Philibert, at zero on all three, left out.
+    // Expenses in common, what Agathe paid for each, what each paid for her; Philibert, with nothing in common nor between them, has no row.
     expect(named(forAgathe.partners)).toStrictEqual([
       ['Isidore', 103, 46_611, 25_852],
       ['Gaspard', 74, 71_636, 49_058],
@@ -543,6 +543,23 @@ describe('blockFigures', () => {
       { member: chloe, paid: 0, share: 0 },
     ]);
     expect([figures.involved, figures.partners]).toStrictEqual([0, []]);
+    // Bruno pays a cent of a gift Alice pays the rest of, for Chloé, Denis and Eve: Alice's 3,00 € cover Chloé and Denis and all but a cent of Eve,
+    // Bruno's cent goes to Eve alone, and neither Chloé nor Denis gets a row of zeros beside him.
+    const gift = liveOperations([
+      change({
+        id: 'gift',
+        date: '2026-11-01',
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: 'm1',
+          coPayers: [{ member: 'm2', amount: 1 }],
+          total: 301,
+          lines: ['m3', 'm4', 'm5'].map((member) => ({ member, amount: member === 'm5' ? 101 : 100 })),
+        },
+      }),
+    ]);
+    expect(blockFigures(gift, bruno, order).partners).toStrictEqual([{ member: memberIdSchema.parse('m5'), common: 0, paidFor: 1, paidBy: 0 }]);
     // Two expenses of the same size, both shared with Alice: Bruno first, the group's order breaking the tie.
     const twins = liveOperations([
       change({

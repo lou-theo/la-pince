@@ -253,14 +253,13 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
     const index = order.indexOf(member);
     return index === -1 ? order.length : index;
   };
+  // An effect's payments, shares and advances are never zero: a member only gets an entry with something to show.
   return {
     members: [...spending]
-      .filter(([member, { paid, share }]) => member === person || paid > 0 || share > 0)
       .map(([member, figures]) => ({ member, ...figures }))
       .toSorted((a, b) => (a.paid !== b.paid ? b.paid - a.paid : a.share !== b.share ? b.share - a.share : place(a.member) - place(b.member))),
     involved,
     partners: [...partners]
-      .filter(([, { common, paidFor, paidBy }]) => common > 0 || paidFor > 0 || paidBy > 0)
       .map(([member, figures]) => ({ member, ...figures }))
       .toSorted((a, b) => {
         const between = (partner: Partner) => partner.paidFor + partner.paidBy;
