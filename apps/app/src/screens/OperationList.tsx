@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
 import { dayHeading, localDay } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
+import { isPayer, type OperationView } from '../model/group.ts';
 import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
@@ -94,13 +94,12 @@ function Line({ view, operation }: { readonly view: GroupView; readonly operatio
  */
 function subLine(view: GroupView, operation: OperationView, part: MyPart): string {
   const payers = payersInOrder(view, operation);
-  // A reimbursement, a version 1, has a single payer, as does any operation the list shows: `payments` is never empty.
-  const payer = payers[0] ?? view.me;
+  const [payer = view.me] = payers;
   const amount = formatCents(operation.effect.total);
   if (operation.kind === 'expense') {
-    const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
     if (payers.length > 1) {
-      return others.length < payers.length
+      const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
+      return isPayer(operation.effect, view.me)
         ? m.operation_paid_with_me({ names: others.join(', '), amount })
         : m.operation_paid_several({ names: joinNames(others), amount });
     }

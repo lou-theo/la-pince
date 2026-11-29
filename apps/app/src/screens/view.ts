@@ -66,11 +66,11 @@ export function sharesInOrder(view: GroupView, operation: OperationView): Share[
 
 /** Names as a sentence lists them: « Alice », « Alice et Bob », « Alice, Bob et moi ». */
 export function joinNames(names: readonly string[]): string {
-  const last = names.at(-1);
-  return names.length < 2 || last === undefined ? (last ?? '') : m.names_and({ names: names.slice(0, -1).join(', '), last });
+  const [last, ...others] = names.toReversed();
+  return last === undefined || others.length === 0 ? (last ?? '') : m.names_and({ names: others.toReversed().join(', '), last });
 }
 
-/** Who paid an operation, co-payers included, in the order members were added and who I am last. */
+/** Who paid an operation, co-payers included, in the order members were added and who I am last; never empty, an effect having a payment at least. */
 export function payersInOrder(view: GroupView, operation: OperationView): MemberId[] {
   return meLast(
     view,
@@ -81,8 +81,7 @@ export function payersInOrder(view: GroupView, operation: OperationView): Member
 /** Who paid an expense, « moi » among several payers, or who reimbursed whom. */
 export function who(view: GroupView, operation: OperationView): string {
   const payers = payersInOrder(view, operation);
-  // A reimbursement, a version 1, has a single payer, as does any operation the list shows: `payments` is never empty.
-  const payer = payers[0] ?? view.me;
+  const [payer = view.me] = payers;
   if (operation.kind === 'reimbursement') {
     // A reimbursement's lines are the members who received it, a single one from Tricount.
     const to = meLast(

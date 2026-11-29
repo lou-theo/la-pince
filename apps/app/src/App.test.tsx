@@ -666,5 +666,7 @@ describe('an expense paid by several', () => {
     const user = await openAs('m2', '');
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(screen.getAllByRole('link', { name: /avons payé/ })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: /^Courses Alice et moi avons payé/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Taxi \+1 Alice, Chloé et moi avons payé/ })).toBeDefined();
   });
 });

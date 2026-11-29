@@ -18,9 +18,12 @@ export function myPart(operation: Pick<OperationView, 'kind' | 'effect'>, me: Me
     }
     return share > 0 ? { kind: 'received', amount: share } : { kind: 'not_involved' };
   }
-  const net = myPayment(effect, me) - share;
   if (isPayer(effect, me)) {
-    return net > 0 ? { kind: 'advanced', amount: net } : net < 0 ? { kind: 'owe', amount: -net } : { kind: 'own', amount: share };
+    const net = myPayment(effect, me) - share;
+    if (net > 0) {
+      return { kind: 'advanced', amount: net };
+    }
+    return net < 0 ? { kind: 'owe', amount: -net } : { kind: 'own', amount: share };
   }
   return share > 0 ? { kind: 'owe', amount: share } : { kind: 'not_involved' };
 }
