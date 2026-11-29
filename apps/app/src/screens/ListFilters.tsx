@@ -2,18 +2,8 @@ import type { MemberId } from '@la-pince/core';
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { compactDay, localDay } from '../model/dates.ts';
-import {
-  amountBound,
-  dayBound,
-  filterOperations,
-  hasAdvanced,
-  type ListFilter,
-  NO_FILTER,
-  normalized,
-  paidByMe,
-  togglePaidByMe,
-} from '../model/listFilter.ts';
+import { localDay, periodTag } from '../model/dates.ts';
+import { amountBound, filterOperations, hasAdvanced, type ListFilter, NO_FILTER, normalized, paidByMe, togglePaidByMe } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
@@ -35,7 +25,9 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
   const dialog = useRef<HTMLDialogElement>(null);
   // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
   const opener = useRef<HTMLButtonElement>(null);
-  const kept = useMemo(() => filterOperations(view.operations, filter, view.me), [view.operations, filter, view.me]);
+  // Read once, as the list does: the period counts from it.
+  const [today] = useState(() => localDay(new Date()));
+  const kept = useMemo(() => filterOperations(view.operations, filter, view.me, today), [view.operations, filter, view.me, today]);
   const open = () => {
     dialog.current?.showModal();
   };
@@ -45,6 +37,7 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
         <Summary
           view={view}
           filter={filter}
+          today={today}
           opener={opener}
           onOpen={open}
           onClear={() => {
@@ -99,6 +92,7 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
 interface SummaryProps {
   readonly view: GroupView;
   readonly filter: ListFilter;
+  readonly today: string;
   readonly opener: RefObject<HTMLButtonElement | null>;
   readonly onOpen: () => void;
   readonly onClear: () => void;
@@ -108,8 +102,7 @@ interface SummaryProps {
 const MORE_ROOM = 2.75;
 
 /** The filters set, as small square tags on one line, those beyond the room hidden and counted in « +N », the first one always shown. */
-function Summary({ view, filter, opener, onOpen, onClear }: SummaryProps) {
-  const [today] = useState(() => localDay(new Date()));
+function Summary({ view, filter, today, opener, onOpen, onClear }: SummaryProps) {
   const tags = summaryTags(view, filter, today);
   const box = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState(0);
@@ -219,13 +212,9 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
   if (max !== undefined) {
     value('max', m.filters_tag_max({ amount: formatCents(max) }));
   }
-  const from = dayBound(filter.from);
-  if (from !== undefined) {
-    value('from', m.filters_tag_from({ day: compactDay(from, today) }));
-  }
-  const to = dayBound(filter.to);
-  if (to !== undefined) {
-    value('to', m.filters_tag_to({ day: compactDay(to, today) }));
+  const period = periodTag(filter.period, today);
+  if (period !== undefined) {
+    value('period', period);
   }
   return tags;
 }

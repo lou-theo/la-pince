@@ -19,12 +19,12 @@ import { type GroupView, memberOf, sharesInOrder, who } from './view.ts';
  * expense; above it, my balance, or what a filtered list adds up to.
  */
 export function OperationList({ view, filter }: { readonly view: GroupView; readonly filter: ListFilter }): ReactNode {
-  // Read once: the heading only drops the year of the current year.
+  // Read once: the heading drops the year of the current year, and the period counts from it.
   const [today] = useState(() => localDay(new Date()));
   const active = isActive(filter, view.me);
   const shown = useMemo(
-    () => (active ? filterOperations(view.operations, filter, view.me) : view.operations),
-    [active, view.operations, filter, view.me],
+    () => (active ? filterOperations(view.operations, filter, view.me, today) : view.operations),
+    [active, view.operations, filter, view.me, today],
   );
   return (
     <>

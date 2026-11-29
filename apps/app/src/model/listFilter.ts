@@ -1,13 +1,14 @@
 import type { Kind, MemberId } from '@la-pince/core';
 
 import { type Standing, standing } from './balances.ts';
+import { type Period, periodBounds } from './dates.ts';
 import { reimbursementFigures, spendingFigures } from './figures.ts';
 import { myShare, type OperationView } from './group.ts';
 import { typedCents } from './operationForm.ts';
 
 /**
  * Filters of the list of operations, as the screens hold them: the two pills (“Me concerne”, “Payé par moi”, the latter being the payers reduced to
- * me) and the criteria of the sheet, amounts and days as typed, so that a field half typed keeps what the person wrote.
+ * me) and the criteria of the sheet, amounts as typed, so that a field half typed keeps what the person wrote.
  */
 export interface ListFilter {
   /** “Me concerne”: I have a share. */
@@ -23,9 +24,8 @@ export interface ListFilter {
   /** Bounds on the operation's total, included, as typed in euros. */
   readonly minAmount: string;
   readonly maxAmount: string;
-  /** Bounds on the day, included, `YYYY-MM-DD` or empty. */
-  readonly from: string;
-  readonly to: string;
+  /** The days kept, bounds included. */
+  readonly period: Period;
 }
 
 export const NO_FILTER: ListFilter = {
@@ -37,8 +37,7 @@ export const NO_FILTER: ListFilter = {
   involvedMode: 'all',
   minAmount: '',
   maxAmount: '',
-  from: '',
-  to: '',
+  period: { kind: 'all' },
 };
 
 /** “Payé par moi”: the payers are me alone. */
@@ -56,14 +55,6 @@ export function amountBound(typed: string): number | undefined {
   return typedCents(typed.replace('€', '').trim());
 }
 
-// A day as the date fields give it; anything else (a year of five digits) is no bound.
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** A day bound as typed, `YYYY-MM-DD`; none when the field is empty or holds something else. */
-export function dayBound(typed: string): string | undefined {
-  return ISO_DAY.test(typed) ? typed : undefined;
-}
-
 /** Whether a criterion of the sheet is set, beyond the two pills: the list then shows the summary instead of the pills. */
 export function hasAdvanced(filter: ListFilter, me: MemberId): boolean {
   return (
@@ -73,8 +64,7 @@ export function hasAdvanced(filter: ListFilter, me: MemberId): boolean {
     filter.involved.length > 0 ||
     amountBound(filter.minAmount) !== undefined ||
     amountBound(filter.maxAmount) !== undefined ||
-    dayBound(filter.from) !== undefined ||
-    dayBound(filter.to) !== undefined
+    filter.period.kind !== 'all'
   );
 }
 
@@ -88,13 +78,12 @@ export function normalized(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr-FR').trim();
 }
 
-/** Operations, already in the order of the list, that every set criterion keeps. */
-export function filterOperations(operations: readonly OperationView[], filter: ListFilter, me: MemberId): OperationView[] {
+/** Operations, already in the order of the list, that every set criterion keeps; `today`, `YYYY-MM-DD`, is the day of the phone. */
+export function filterOperations(operations: readonly OperationView[], filter: ListFilter, me: MemberId, today: string): OperationView[] {
   const search = normalized(filter.search);
   const min = amountBound(filter.minAmount);
   const max = amountBound(filter.maxAmount);
-  const from = dayBound(filter.from);
-  const to = dayBound(filter.to);
+  const { from, to } = periodBounds(filter.period, today);
   const involves = (operation: OperationView, member: MemberId) => myShare(operation.effect, member) > 0;
   // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
   // « Me concerne » narrows them like any other criterion.
