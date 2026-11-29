@@ -90,6 +90,6 @@ export async function enterExpense(
     // Who I am is named « (moi) » in the grid.
     await page.getByRole('button', { name: new RegExp(`^${member}( \\(moi\\))?$`) }).click();
   }
-  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
   await expect(page.getByRole('heading', { name: expense.title })).toBeVisible();
 }
