@@ -257,7 +257,7 @@ interface NeutralItem {
  * - unequal weights alone, with or without separate amounts: a split by shares, as they are;
  * - fixed amounts, alone or with equal weights, with or without separate amounts: the amounts typed, the other members sharing what is left;
  * - always: every member's share typed, which an entry written by the API alone may need (fixed amounts mixed with unequal weights, a member of a
- *   separate amount without a line while something is left, a share at 0).
+ *   separate amount without a line while something is left, a share at 0); its separate amounts are then folded into those typed shares.
  */
 export function editForm(operation: EditableOperation): FormState {
   const { entry, effect } = operation;
