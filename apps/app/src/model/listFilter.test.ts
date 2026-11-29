@@ -85,7 +85,7 @@ describe('filterOperations', () => {
         },
       }),
     ]);
-    const kept = (filter: Partial<ListFilter>) => filterOperations(together, { ...NO_FILTER, ...filter }, me).map((operation) => operation.id);
+    const kept = (filter: Partial<ListFilter>) => filterOperations(together, { ...NO_FILTER, ...filter }, me, today).map((operation) => operation.id);
     expect(kept({ payers: [me] })).toStrictEqual(['together']);
     expect(kept({ payers: [m1] })).toStrictEqual(['together']);
     expect(kept({ payers: [m3] })).toStrictEqual([]);
