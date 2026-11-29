@@ -23,8 +23,9 @@ test('an expense entered offline, after a restart without network, reaches anoth
   // The app starts again without network: the shell from the service worker, the group from the copy on the phone.
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
-  // 10,00 € by three leaves a cent over, given by the rule of the core: every phone must give it to the same member.
-  await enterExpense(page, { title: 'Pizzas du soir', amount: '10,00', between: ['Agathe', 'Basile', 'Capucine'] });
+  // 10,00 € by three leaves a cent over, given by the rule of the core: every phone must give it to the same member. Paid by another member than
+  // who enters it, chosen in the sheet.
+  await enterExpense(page, { title: 'Pizzas du soir', amount: '10,00', between: ['Agathe', 'Basile', 'Capucine'], paidBy: 'Capucine' });
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
   // The same expense computed by the core outside the app, under the identifier the phone drew for it.
   const id = operationIdSchema.parse(new URL(page.url()).pathname.split('/').at(-1));
@@ -36,13 +37,13 @@ test('an expense entered offline, after a restart without network, reaches anoth
     entrySchema.parse({
       version: 1,
       kind: 'expense',
-      payer: idOf('Agathe'),
+      payer: idOf('Capucine'),
       total: 1_000,
       lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weight: 1 })),
     }),
   );
   const expected = new Map(before);
-  expected.set('Agathe', (expected.get('Agathe') ?? 0) + effect.total);
+  expected.set('Capucine', (expected.get('Capucine') ?? 0) + effect.total);
   for (const share of effect.shares) {
     const name = nameOf.get(share.member) ?? share.member;
     expected.set(name, (expected.get(name) ?? 0) - share.amount);

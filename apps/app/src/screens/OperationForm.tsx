@@ -1,5 +1,5 @@
 import type { Member, MemberId } from '@la-pince/core';
-import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
@@ -21,8 +21,10 @@ import {
   useOperationForm,
 } from './FormFrame.tsx';
 import layout from './Layout.module.css';
+import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
+import { useBackdropClose } from './useBackdropClose.ts';
 import type { GroupView } from './view.ts';
 
 interface OperationFormProps {
@@ -46,6 +48,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const shortName = (id: MemberId) => (id === view.me ? m.form_you() : (view.members.find((member) => member.id === id)?.name ?? id));
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
   const amountsMode = state.mode === 'amounts';
+  const payerSheet = useRef<HTMLDialogElement>(null);
+  const payerOpener = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -93,13 +97,14 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         </div>
         <div className={styles.cases}>
           <Case id={ids.payer} label={m.form_payer()} value={state.payer === undefined ? m.form_choose() : shortName(state.payer)}>
-            <MemberSelect
-              id={ids.payer}
-              members={members}
-              value={state.payer}
-              nameOf={shortName}
-              onChange={(member) => {
-                dispatch({ type: 'payer', member });
+            <button
+              ref={payerOpener}
+              className={styles.overlay}
+              type="button"
+              aria-haspopup="dialog"
+              aria-labelledby={`${ids.payer}-label ${ids.payer}-value`}
+              onClick={() => {
+                payerSheet.current?.showModal();
               }}
             />
           </Case>
@@ -127,6 +132,18 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
         <QueueErrorLine error={frame.queueError} />
       </form>
+      {/* Outside the form: its buttons are not the form's own, and those who look for the avatars of « Pour qui » in the form find them alone. */}
+      <PayerSheet
+        dialog={payerSheet}
+        opener={payerOpener}
+        view={view}
+        members={members}
+        payer={state.payer}
+        shortName={shortName}
+        onPick={(member) => {
+          dispatch({ type: 'payer', member });
+        }}
+      />
     </>
   );
 }
@@ -270,41 +287,56 @@ function Status({ state }: { readonly state: FormState }) {
   );
 }
 
-interface MemberSelectProps {
-  readonly id: string;
+interface PayerSheetProps {
+  readonly dialog: RefObject<HTMLDialogElement | null>;
+  readonly opener: RefObject<HTMLButtonElement | null>;
+  readonly view: GroupView;
   readonly members: readonly Member[];
-  readonly value: MemberId | undefined;
-  readonly nameOf: (id: MemberId) => string;
-  readonly error?: string | undefined;
-  readonly onChange: (member: MemberId) => void;
+  readonly payer: MemberId | undefined;
+  readonly shortName: (id: MemberId) => string;
+  readonly onPick: (member: MemberId) => void;
 }
 
-/** The native list of members over a box: the phone's own picker, the box showing the choice. */
-function MemberSelect({ id, members, value, nameOf, error, onChange }: MemberSelectProps) {
+/** Who paid, a sheet from the bottom over the form, a native modal dialog: a touch on an avatar picks them and closes it; « OK », Escape or a touch on the backdrop leave the payer as it was. */
+function PayerSheet({ dialog, opener, view, members, payer, shortName, onPick }: PayerSheetProps) {
+  const titleId = useId();
+  const backdrop = useBackdropClose(dialog);
+  const close = () => {
+    dialog.current?.close();
+  };
   return (
-    <select
-      id={id}
-      className={styles.overlay}
-      value={value ?? ''}
-      {...labelled(id, error)}
-      onChange={(event) => {
-        const member = members.find((candidate) => candidate.id === event.target.value);
-        if (member !== undefined) {
-          onChange(member.id);
-        }
+    <dialog
+      ref={dialog}
+      className={sheet.sheet}
+      aria-labelledby={titleId}
+      onClose={() => {
+        // Browsers give the focus back to the case by themselves; a test environment may not.
+        opener.current?.focus();
       }}
+      {...backdrop}
     >
-      {value === undefined ? (
-        <option value="" disabled>
-          {m.form_choose()}
-        </option>
-      ) : null}
-      {members.map((member) => (
-        <option key={member.id} value={member.id}>
-          {nameOf(member.id)}
-        </option>
-      ))}
-    </select>
+      <div className={sheet.sheetContent}>
+        <span className={sheet.handle} aria-hidden="true" />
+        <div className={sheet.sheetHead}>
+          <h2 id={titleId} className={sheet.sheetTitle}>
+            {m.form_payer()}
+          </h2>
+          <button className={styles.sheetDone} type="button" onClick={close}>
+            {m.form_payer_done()}
+          </button>
+        </div>
+        <MemberGrid
+          view={view}
+          members={members}
+          checked={payer === undefined ? [] : [payer]}
+          shortName={shortName}
+          onToggle={(member) => {
+            onPick(member);
+            close();
+          }}
+        />
+      </div>
+    </dialog>
   );
 }
 

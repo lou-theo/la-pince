@@ -66,15 +66,25 @@ export async function synced(page: Page): Promise<void> {
   await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
 }
 
-/** Enters an expense split equally between some members, from the expenses tab, by the add button and the grid of avatars. */
+/**
+ * Enters an expense split equally between some members, from the expenses tab, by the add button and the grid of avatars; paid by who I am, or by
+ * `paidBy`, chosen in the sheet of « Payé par ».
+ */
 export async function enterExpense(
   page: Page,
-  expense: { readonly title: string; readonly amount: string; readonly between: readonly string[] },
+  expense: { readonly title: string; readonly amount: string; readonly between: readonly string[]; readonly paidBy?: string },
 ): Promise<void> {
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await page.getByLabel('Quoi', { exact: true }).fill(expense.title);
   await page.getByLabel('Montant', { exact: true }).fill(expense.amount);
+  if (expense.paidBy !== undefined) {
+    await page.getByRole('button', { name: /^Payé par / }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payé par' });
+    await sheet.getByRole('button', { name: expense.paidBy, exact: true }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('button', { name: `Payé par ${expense.paidBy}`, exact: true })).toBeFocused();
+  }
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of expense.between) {
     // Who I am is named « (moi) » in the grid.

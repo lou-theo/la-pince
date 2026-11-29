@@ -280,7 +280,7 @@ export function Case({
         <span id={`${id}-label`} className={styles.label}>
           {label}
         </span>
-        <span className={styles.caseValue} aria-hidden="true">
+        <span id={`${id}-value`} className={styles.caseValue} aria-hidden="true">
           {value}
         </span>
         {children}

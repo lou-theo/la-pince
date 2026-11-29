@@ -23,11 +23,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
     expect(screen.getByRole('heading', { name: 'Nouvelle dépense' })).toBeDefined();
     // Who I am first, as payer and in the grid, short.
-    expect(
-      within(field('Payé par'))
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toStrictEqual(['Moi', 'Alice', 'Chloé']);
+    expect(screen.getByRole('button', { name: 'Payé par Moi' })).toBeDefined();
     expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Bruno (moi)']);
     expect(screen.getByText('Pour qui · 1 sur 3')).toBeDefined();
     expect(screen.getByText('aujourd’hui')).toBeDefined();
@@ -71,6 +67,61 @@ describe('adding an expense', () => {
     ]);
   });
 
+  it('chooses who paid in a sheet of avatars, a touch picking and closing it, Escape, the backdrop or « OK » leaving it as it was', async () => {
+    const { user, posted } = await openAsBruno('/nouvelle-depense');
+    const payerCase = screen.getByRole('button', { name: 'Payé par Moi' });
+    expect(payerCase.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(payerCase);
+    const sheet = screen.getByRole('dialog', { name: 'Payé par' });
+    // The order of « Pour qui », who I am first, and the payer alone pressed.
+    const cells = within(within(sheet).getByRole('list')).getAllByRole('button');
+    expect(cells.map((cell) => [cell.getAttribute('aria-label'), cell.getAttribute('aria-pressed')])).toStrictEqual([
+      ['Bruno (moi)', 'true'],
+      ['Alice', 'false'],
+      ['Chloé', 'false'],
+    ]);
+
+    await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const chosen = screen.getByRole('button', { name: 'Payé par Alice' });
+    expect(document.activeElement).toBe(chosen);
+    // Nothing tied to « Pour qui »: who shares the expense stays as it was.
+    expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Bruno (moi)']);
+
+    // Escape: nothing changes, the focus back on the case.
+    await user.click(chosen);
+    expect(within(screen.getByRole('dialog', { name: 'Payé par' })).getByRole('button', { name: 'Alice', pressed: true })).toBeDefined();
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(chosen);
+
+    // A touch on the backdrop lands on the dialog itself; a press begun inside does not close it.
+    await user.click(chosen);
+    const again = screen.getByRole('dialog', { name: 'Payé par' });
+    fireEvent.pointerDown(within(again).getByRole('heading', { name: 'Payé par' }));
+    fireEvent.click(again);
+    expect(screen.getByRole('dialog', { name: 'Payé par' })).toBeDefined();
+    fireEvent.pointerDown(again);
+    fireEvent.click(again);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(chosen);
+
+    await user.click(chosen);
+    await user.click(within(screen.getByRole('dialog', { name: 'Payé par' })).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Payé par Alice' })).toBeDefined();
+
+    await user.type(field('Quoi'), 'Pain');
+    await user.type(field('Montant'), '3');
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(await screen.findByRole('heading', { name: 'Pain' })).toBeDefined();
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted).toMatchObject([{ entry: { payer: 'm1', total: 300, lines: [{ member: 'm2', weight: 1 }] } }]);
+  });
+
   it('greys its button while something is missing, and tells what at the first touch', async () => {
     const { user, location, posted } = await openAsBruno('/nouvelle-depense');
     expect(screen.getByRole('button', { name: 'Ajouter' }).getAttribute('aria-disabled')).toBe('true');
@@ -95,7 +146,8 @@ describe('adding an expense', () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
     await user.type(field('Quoi'), 'Restaurant');
     await user.selectOptions(field('Répartition'), 'montants');
-    await user.selectOptions(field('Payé par'), 'Alice');
+    await user.click(screen.getByRole('button', { name: 'Payé par Moi' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Payé par' })).getByRole('button', { name: 'Alice' }));
     // The members not chosen are offered below the lines; nothing to say of the total before any amount.
     expect(screen.getByText("Ajouter quelqu'un")).toBeDefined();
     expect(screen.queryByText('Total = somme')).toBeNull();

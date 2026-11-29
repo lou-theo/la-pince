@@ -614,6 +614,16 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'payeur-feuille',
+    label: '« Payé par », feuille des membres',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openNewExpense(page, demo);
+      // The case that opens the sheet, which the form with the phone's own list before did not have: absent there.
+      await page.locator('form button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator('dialog[open] ul button').first().waitFor();
+    },
+  },
+  {
     name: 'depense-par-montants',
     label: 'Dépense par montants, total en contrôle',
     reach: async (page: Page, demo: Demo): Promise<void> => {

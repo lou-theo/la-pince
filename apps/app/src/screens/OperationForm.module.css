@@ -123,7 +123,7 @@
   border-color: var(--color-accent);
 }
 
-/* The native control over the whole box, invisible: the phone opens its own picker. */
+/* The control over the whole box, invisible: the phone's own picker, or the button that opens a sheet. */
 .overlay {
   position: absolute;
   inset: 0;
@@ -264,4 +264,18 @@
 
 .danger {
   background: var(--color-danger);
+}
+
+/* « OK » at the head of the payer's sheet, a small pill. */
+.sheetDone {
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: 1.25rem;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
 }
