@@ -104,7 +104,7 @@ describe('statistics tab', () => {
         .map((item) => item.textContent),
     ).toStrictEqual(['La part de Chloé', 'Le reste du groupe']);
 
-    await user.click(screen.getByRole('link', { name: 'Dépenses', exact: true }));
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     expect(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' }));
@@ -142,7 +142,7 @@ describe('statistics tab', () => {
     expect(screen.getByRole('button', { name: 'Filtres' })).toBeDefined();
     expect(keyFigures()[1]).toBe('107,00 €');
 
-    await user.click(screen.getByRole('link', { name: 'Dépenses', exact: true }));
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('false');
   });
 

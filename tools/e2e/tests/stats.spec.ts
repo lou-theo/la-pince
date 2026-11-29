@@ -19,16 +19,16 @@ function expected(person: string, keep: (effect: Effect) => boolean) {
   const id = idOf(person);
   const kept = operations.filter(({ effect }) => effect.countsAsSpending && keep(effect));
   const paid = kept.filter(({ effect }) => effect.payer === id);
-  const months = new Map<string, { total: number; share: number }>();
+  const byMonth = new Map<string, { total: number; share: number }>();
   const days = kept.map(({ day }) => day).toSorted();
   const [first = '', last = ''] = [days[0], days.at(-1)];
   for (let month = first.slice(0, 7); month <= last.slice(0, 7);) {
-    months.set(month, { total: 0, share: 0 });
+    byMonth.set(month, { total: 0, share: 0 });
     const [year = 0, number = 0] = month.split('-').map(Number);
     month = number === 12 ? `${String(year + 1)}-01` : `${String(year)}-${String(number + 1).padStart(2, '0')}`;
   }
   for (const { effect, day } of kept) {
-    const month = months.get(day.slice(0, 7));
+    const month = byMonth.get(day.slice(0, 7));
     if (month !== undefined) {
       month.total += effect.total;
       month.share += shareOf(effect, id);
@@ -45,7 +45,7 @@ function expected(person: string, keep: (effect: Effect) => boolean) {
       paid: sum(paid.map(({ effect }) => effect.total)),
       paidCount: paid.length,
     },
-    months: [...months.values()],
+    months: [...byMonth.values()],
     first,
   };
 }
