@@ -3,17 +3,25 @@ import {
   type ApiError,
   changesQuerySchema,
   type ChangesResponse,
+  emojiImageVersionSchema,
   endpointRequestSchema,
+  groupEmojiDeletionSchema,
+  type GroupEmojiId,
+  groupEmojiIdSchema,
+  groupEmojiUpdateSchema,
   type GroupId,
   groupIdSchema,
   type GroupResponse,
   groupUpdateSchema,
+  isAcceptedEmojiImage,
   isAcceptedPhoto,
   MAX_BATCH_REVISIONS,
+  MAX_EMOJI_IMAGE_BYTES,
   MAX_PHOTO_BYTES,
   type MemberId,
   memberIdSchema,
   memberUpdateSchema,
+  newGroupEmojiSchema,
   newMemberSchema,
   type OperationBatchResponse,
   type PhotoChangeResponse,
@@ -31,6 +39,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
+import { createEmoji, deleteEmoji, dropImages, type EmojiChanged, readGroupEmoji, readImage, replaceImage, updateEmoji } from './emoji.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
@@ -89,10 +98,11 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
     // Two members may share a position when the admin route and the app add one at the same time: the id settles the order the same way each time.
     .orderBy(asc(members.position), asc(members.id));
   // Read back from what the server wrote, which went through the same schemas. An instance whose KV binding was removed shows initials again
-  // rather than photos it can no longer serve. An icon of a kind this version does not know (written by a newer one, then reverted) is left out
-  // rather than making the whole group unreadable.
+  // rather than photos it can no longer serve, and no emoji of the group, whose images it can no longer serve either. An icon of a kind this
+  // version does not know (written by a newer one, then reverted) is left out rather than making the whole group unreadable.
   const icon = group?.icon === null || group?.icon === undefined ? undefined : readEmojiSchema.parse(JSON.parse(group.icon));
   const photos = env.PHOTOS !== undefined;
+  const emoji = photos ? await readGroupEmoji(env.DB, groupId) : [];
   return {
     title: group?.title ?? '',
     ...(icon === undefined ? {} : { icon }),
@@ -102,6 +112,8 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
       ...(photos && row.photo !== null ? { photo: photoVersionSchema.parse(row.photo) } : {}),
     })),
     ...(photos ? { photos: true as const } : {}),
+    // Left out when there are none, as a member's photo.
+    ...(emoji.length > 0 ? { emoji } : {}),
   };
 }
 
@@ -275,6 +287,141 @@ app.get('/api/groups/:token/members/:id/photos/:version', async (context) => {
   }
   return context.body(bytes, 200, {
     'Content-Type': 'image/jpeg',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+});
+
+// Emoji of the group: images in the same KV as the photos, the rest in D1 (`emoji.ts`), under the same rules as the photos' routes.
+app.use('/api/groups/:token/emoji', photoRoutes);
+app.use('/api/groups/:token/emoji/*', photoRoutes);
+
+const emojiErrorStatus = {
+  emoji_not_found: 404,
+  emoji_name_taken: 409,
+  too_many_emoji: 409,
+  replacement_unavailable: 409,
+  photos_unavailable: 503,
+} as const;
+type EmojiError = keyof typeof emojiErrorStatus;
+const isEmojiError = (outcome: string): outcome is EmojiError => outcome in emojiErrorStatus;
+
+// Answers a change of an emoji with the whole group, as the other routes that edit it do, and deletes after it the bytes no line points to any more.
+async function answerEmojiChange(
+  context: AppContext,
+  groupId: GroupId,
+  emojiId: GroupEmojiId,
+  { outcome, dropped }: EmojiChanged<string>,
+  created = false,
+): Promise<Response> {
+  // Refused changes too: bytes stored for an import refused by its name, or an image sent to an emoji deleted meanwhile.
+  if (dropped.length > 0) {
+    context.executionCtx.waitUntil(dropImages(context.env.DB, photosOf(context.env), groupId, emojiId, dropped));
+  }
+  if (isEmojiError(outcome)) {
+    return apiError(context, outcome, emojiErrorStatus[outcome]);
+  }
+  return context.json(await readGroup(context.env, groupId), created && outcome === 'created' ? 201 : 200);
+}
+
+function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+// Room for the fields beside the image; an image is refused on its own size below.
+const MAX_EMOJI_IMPORT_BYTES = MAX_EMOJI_IMAGE_BYTES + 16 * 1024;
+const invalidBody = { onError: (context: Context) => context.json({ error: 'invalid_request' } satisfies ApiError, 400) };
+
+// The phone sends the PNG it reduced, beside the fields, in one multipart form, so that an emoji never exists without its image.
+app.post('/api/groups/:token/emoji', bodyLimit({ maxSize: MAX_EMOJI_IMPORT_BYTES, ...invalidBody }), async (context) => {
+  const form = await context.req.parseBody().catch(() => undefined);
+  const image = form?.image;
+  const keywords = form?.keywords;
+  const emoji = newGroupEmojiSchema.safeParse({
+    id: form?.id,
+    name: form?.name,
+    keywords: typeof keywords === 'string' ? readJson(keywords) : undefined,
+  });
+  if (!emoji.success || !(image instanceof File) || image.type !== 'image/png') {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  if (!isAcceptedEmojiImage(bytes)) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const changed = await createEmoji(context.env.DB, photosOf(context.env), groupId, emoji.data, bytes);
+  return answerEmojiChange(context, groupId, emoji.data.id, changed, true);
+});
+
+app.put('/api/groups/:token/emoji/:id/image', bodyLimit({ maxSize: MAX_EMOJI_IMAGE_BYTES, ...invalidBody }), async (context) => {
+  const emojiId = groupEmojiIdSchema.safeParse(context.req.param('id'));
+  const type = context.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (!emojiId.success || type !== 'image/png') {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const bytes = new Uint8Array(await context.req.arrayBuffer());
+  if (!isAcceptedEmojiImage(bytes)) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerEmojiChange(context, groupId, emojiId.data, await replaceImage(context.env.DB, photosOf(context.env), groupId, emojiId.data, bytes));
+});
+
+app.patch('/api/groups/:token/emoji/:id', async (context) => {
+  const emojiId = groupEmojiIdSchema.safeParse(context.req.param('id'));
+  const update = groupEmojiUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!emojiId.success || !update.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const outcome = await updateEmoji(context.env.DB, groupId, emojiId.data, update.data);
+  return answerEmojiChange(context, groupId, emojiId.data, { outcome, dropped: [] });
+});
+
+app.delete('/api/groups/:token/emoji/:id', async (context) => {
+  const emojiId = groupEmojiIdSchema.safeParse(context.req.param('id'));
+  const deletion = groupEmojiDeletionSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!emojiId.success || !deletion.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerEmojiChange(context, groupId, emojiId.data, await deleteEmoji(context.env.DB, groupId, emojiId.data, deletion.data.replacement));
+});
+
+// As a photo: the address names the version, whose bytes never change.
+app.get('/api/groups/:token/emoji/:id/images/:version', async (context) => {
+  const emojiId = groupEmojiIdSchema.safeParse(context.req.param('id'));
+  const version = emojiImageVersionSchema.safeParse(context.req.param('version'));
+  if (!emojiId.success || !version.success) {
+    return apiError(context, 'emoji_not_found', 404);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const bytes = await readImage(photosOf(context.env), groupId, emojiId.data, version.data);
+  if (bytes === null) {
+    return apiError(context, 'emoji_not_found', 404);
+  }
+  return context.body(bytes, 200, {
+    'Content-Type': 'image/png',
     'Cache-Control': 'private, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
   });

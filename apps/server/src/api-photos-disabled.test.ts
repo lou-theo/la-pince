@@ -33,7 +33,7 @@ const token = `nophotos-token-${'x'.repeat(32)}`;
 const version = 'a'.repeat(22);
 
 describe('an instance without photos', () => {
-  it('sends neither photos nor a member photo, even one D1 still holds', async () => {
+  it('sends neither photos nor a member photo nor an emoji of the group, even ones D1 still holds', async () => {
     const response = await server.fetch('/api/admin/groups/nophotos', {
       method: 'PUT',
       headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
@@ -42,6 +42,9 @@ describe('an instance without photos', () => {
     expect(response.status).toBe(200);
     const { DB } = await server.getWorker<Env>().getEnv();
     await DB.prepare("UPDATE members SET photo = ? WHERE group_id = 'nophotos'").bind(version).run();
+    await DB.prepare("INSERT INTO group_emoji (group_id, id, name, name_key, keywords, image) VALUES ('nophotos', 'a', 'A', 'a', '[]', ?)")
+      .bind(version)
+      .run();
     expect(await (await server.fetch(`/api/groups/${token}`)).json()).toStrictEqual({ title: 'Trip', members: [{ id: 'alice', name: 'ALICE' }] });
   });
 
@@ -52,6 +55,19 @@ describe('an instance without photos', () => {
     ['GET', `/photos/${version}`],
   ])('answers photos_disabled to %s %s, never kept by a cache', async (method, path) => {
     const response = await server.fetch(`/api/groups/${token}/members/alice${path}`, { method });
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(apiErrorSchema.parse(await response.json()).error).toBe('photos_disabled');
+  });
+
+  it.each([
+    ['POST', ''],
+    ['PUT', '/a/image'],
+    ['PATCH', '/a'],
+    ['DELETE', '/a'],
+    ['GET', `/a/images/${version}`],
+  ])('answers photos_disabled to %s of the emoji of the group %s', async (method, path) => {
+    const response = await server.fetch(`/api/groups/${token}/emoji${path}`, { method });
     expect(response.status).toBe(404);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(apiErrorSchema.parse(await response.json()).error).toBe('photos_disabled');
