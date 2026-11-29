@@ -177,7 +177,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
     await user.type(field('Quoi'), 'Péage');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner cette saisie ? Ce que tu as écrit sera perdu.')).toBeDefined();
+    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Continuer la saisie' }));
     await user.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
     expect(value('Quoi')).toBe('Péage');
@@ -224,7 +224,7 @@ describe('adding an expense', () => {
     // A wake that cannot reach the server says so, with the promise about what waits.
     window.dispatchEvent(new Event('online'));
     expect((await screen.findByRole('status')).textContent).toMatch(
-      /^Hors ligne, dernière synchro à \d\d:\d\d : tes saisies partiront au retour du réseau\./,
+      /^Hors ligne, dernière synchro à \d\d:\d\d : mes saisies partiront au retour du réseau\./,
     );
 
     offline = false;

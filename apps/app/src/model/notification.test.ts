@@ -51,7 +51,7 @@ describe('notificationOf', () => {
   });
 
   it('still shows a notification that opens the app for a message it cannot read or a group it no longer knows', () => {
-    const fallback = { title: 'La Pince', body: 'Du nouveau dans un de tes groupes.', path: '/' };
+    const fallback = { title: 'La Pince', body: 'Du nouveau dans un de mes groupes.', path: '/' };
     expect(notificationOf(undefined, group)).toStrictEqual(fallback);
     expect(notificationOf(operations(1, [notice('added', 'Pizza')]), undefined)).toStrictEqual(fallback);
   });

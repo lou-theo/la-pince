@@ -207,7 +207,7 @@ describe('offer to install the app', () => {
   });
 
   it('says where to find it again in a group, not on the screen without one', () => {
-    const hint = 'Tu le retrouveras dans ton profil.';
+    const hint = 'Je le retrouverai sur ma page.';
     render(<InstallOffer title="Week-end" platform={browser().platform} />);
     expect(screen.getByText(hint)).toBeDefined();
     cleanup();
