@@ -1,5 +1,5 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -483,5 +483,105 @@ describe('a group as one of its members', () => {
     cleanup();
     renderApp(`/g/${token}/soldes/virements`);
     expect(await screen.findByText('Tout le monde est à jour : aucun remboursement à faire.')).toBeDefined();
+  });
+});
+
+describe('an expense entered in version 2', () => {
+  // Alice pays 60,00 €: wine 10,00 € for Bruno and Chloé, 5,00 € unnamed for all three, the rest by shares, Alice counting one and a half.
+  // Rest 45,00 by 150 / 100 / 100: 19,28 / 12,86 / 12,86; wine 5,00 each; the unnamed 5,00 1,67 to Alice and Chloé, 1,66 to Bruno.
+  const dinner = change({
+    id: 'op-dinner',
+    date: '2026-11-09',
+    title: 'Dîner',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total: 6_000,
+      lines: [
+        { member: 'm1', weightHundredths: 150 },
+        { member: 'm2', weightHundredths: 100 },
+        { member: 'm3', weightHundredths: 100 },
+      ],
+      items: [
+        { label: 'Vin', amount: 1_000, members: ['m3', 'm2'] },
+        { amount: 500, members: ['m1', 'm2', 'm3'] },
+      ],
+    },
+  });
+
+  async function openAsBruno(path: string, fetchFn: Fetch = fakeServer({ token, group, changes: [dinner] }).fetch) {
+    await rememberMember(token, 'm2');
+    renderApp(`/g/${token}${path}`, fetchFn);
+    await screen.findByText(/^(Je suis Bruno|Modifier la dépense)$/);
+    return userEvent.setup();
+  }
+
+  it('lists it with my share, from its effect', async () => {
+    await openAsBruno('');
+    expect(screen.getByRole('link', { name: /^Dîner Alice a payé 60,00\s€ Je dois 19,52\s€$/ })).toBeDefined();
+  });
+
+  it('shows the share of each member, then the separate amounts under their name, “Sans nom” for one without', async () => {
+    await openAsBruno('/operations/op-dinner');
+    const split = within(screen.getByRole('region', { name: 'Répartition' }));
+    expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
+      'Alice20,95\u00a0€',
+      'Bruno (moi)19,52\u00a0€',
+      'Chloé19,53\u00a0€',
+    ]);
+    const items = within(screen.getByRole('region', { name: 'Montants à part' }));
+    expect(items.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
+      'VinChloé, Bruno (moi)10,00\u00a0€',
+      'Sans nomAlice, Chloé, Bruno (moi)5,00\u00a0€',
+    ]);
+  });
+
+  it('counts it in the balances to the cent', async () => {
+    const user = await openAsBruno('');
+    await user.click(screen.getByRole('link', { name: 'Soldes' }));
+    const balances = within(screen.getByRole('region', { name: 'Soldes' }));
+    expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
+      'Alice, en positif, 39,05\u00a0€',
+      'Bruno (moi), doit, 19,52\u00a0€',
+      'Chloé, doit, 19,53\u00a0€',
+    ]);
+  });
+
+  it('keeps it in the copy of the phone, read again without network', async () => {
+    await openAsBruno('/operations/op-dinner');
+    // Shown once the read is complete, and saved on the phone before it shows.
+    await screen.findByRole('region', { name: 'Montants à part' });
+    cleanup();
+    renderApp(`/g/${token}/operations/op-dinner`, () => Promise.reject(new TypeError('Failed to fetch')));
+    await screen.findByText('Je suis Bruno');
+    expect(screen.getByText('Payé par Alice')).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Montants à part' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      within(screen.getByRole('region', { name: 'Répartition' }))
+        .getAllByRole('listitem')
+        .map((line) => line.textContent),
+    ).toStrictEqual(['Alice20,95\u00a0€', 'Bruno (moi)19,52\u00a0€', 'Chloé19,53\u00a0€']);
+  });
+
+  it('does not open its form, which would lose what it holds, and lets it be deleted', async () => {
+    await openAsBruno('/operations/op-dinner/modifier');
+    expect(screen.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Ajouter|Enregistrer/ })).toBeNull();
+    cleanup();
+
+    const posted: unknown[] = [];
+    const dinnerServer = fakeServer({ token, group, changes: [dinner] });
+    const user = await openAsBruno('/operations/op-dinner', (url, init) => {
+      if (init?.method === 'POST' && typeof init.body === 'string') {
+        posted.push(...(JSON.parse(init.body) as { operations: unknown[] }).operations);
+      }
+      return dinnerServer.fetch(url, init);
+    });
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
+    await waitFor(() => {
+      expect(posted).toStrictEqual([expect.objectContaining({ id: 'op-dinner', deleted: true })]);
+    });
   });
 });

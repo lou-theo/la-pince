@@ -2,8 +2,8 @@ import {
   computeEffect,
   type Effect,
   enteredAmountSchema,
-  type Entry,
-  entrySchema,
+  type EntryV1,
+  entryV1Schema,
   type Kind,
   MAX_WEIGHT,
   type MemberId,
@@ -159,6 +159,17 @@ export function newReimbursement({
   };
 }
 
+/** An operation the form can open: entered in version 1, the only version the form writes. */
+export type EditableOperation = OperationView & { readonly entry: EntryV1 };
+
+/**
+ * Whether the form can open the operation. A version 2 (separate amounts, shares with decimals) comes from a newer app, whose form alone writes it
+ * back without losing what it holds: this one only deletes it.
+ */
+export function isEditable(operation: OperationView): operation is EditableOperation {
+  return operation.entry.version === 1;
+}
+
 /**
  * The form of an operation to modify, opened so that saving it unchanged keeps every share to the cent:
  * - equal weights, or fixed amounts that an equal split of the total gives back exactly (most imported expenses): an equal split;
@@ -166,7 +177,7 @@ export function newReimbursement({
  * - fixed amounts with equal weights: the amounts typed, the other members sharing what is left;
  * - anything else (fixed amounts that are not equal shares, fixed amounts mixed with unequal weights): every member's share typed.
  */
-export function editForm(operation: OperationView): FormState {
+export function editForm(operation: EditableOperation): FormState {
   const { entry, effect } = operation;
   const base = {
     id: operation.id,
@@ -208,8 +219,8 @@ export function editForm(operation: OperationView): FormState {
 }
 
 /** The same members and total shared equally, as the form would save them. */
-function equalEntry(entry: Entry, total: number): Entry {
-  return entrySchema.parse({
+function equalEntry(entry: EntryV1, total: number): EntryV1 {
+  return entryV1Schema.parse({
     version: 1,
     kind: entry.kind,
     payer: entry.payer,
@@ -299,7 +310,7 @@ export function provisionalEffect(state: FormState): Effect | undefined {
           const amount = typedCents(typed) ?? 0;
           return amount > 0 ? [{ member, amount }] : [];
         });
-  const entry = entrySchema.safeParse({ version: 1, kind: state.kind, payer, total, lines });
+  const entry = entryV1Schema.safeParse({ version: 1, kind: state.kind, payer, total, lines });
   return entry.success ? computeEffect(state.id, entry.data) : undefined;
 }
 
@@ -309,7 +320,7 @@ export function shareOf(effect: Effect | undefined, member: MemberId): number | 
 }
 
 /** The entry the form describes, or what keeps it from being one. */
-export function readEntry(state: FormState): Read<Entry> {
+export function readEntry(state: FormState): Read<EntryV1> {
   const errors: { payer?: 'required'; amount?: AmountError; split?: SplitError; lines?: Partial<Record<MemberId, LineError>> } = {};
   if (state.payer === undefined) {
     errors.payer = 'required';
@@ -369,7 +380,7 @@ export function readEntry(state: FormState): Read<Entry> {
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
-  const entry = entrySchema.safeParse({ version: 1, kind: state.kind, payer: state.payer, ...(withTotal ? { total } : {}), lines });
+  const entry = entryV1Schema.safeParse({ version: 1, kind: state.kind, payer: state.payer, ...(withTotal ? { total } : {}), lines });
   // What the fields allow and the schema refuses: a sum of amounts above the largest total.
   return entry.success ? { ok: true, value: entry.data } : { ok: false, errors: { split: 'too_large' } };
 }

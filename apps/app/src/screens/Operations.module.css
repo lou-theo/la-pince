@@ -47,6 +47,13 @@
   font-weight: 700;
 }
 
+/* Who shares a separate amount, under its name. */
+.itemMembers {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
 .confirm {
   display: flex;
   flex-direction: column;
