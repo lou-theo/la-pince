@@ -274,16 +274,47 @@ describe('computeEffect of a version 2', () => {
   const wine = { label: 'Vin', amount: 1000, members: ['alice', 'bob', 'carol'] };
   const dessert = { label: 'Dessert', amount: 500, members: ['alice', 'bob', 'carol'] };
 
-  it('draws the leftover cent of each separate amount by its own seed (e3)', () => {
+  it('gives the leftover cents of a separate amount first to those who received fewer of them before (e3)', () => {
     const effect = computeEffect(id('e3'), wineAndDessert(wine, dessert));
-    // Wine 3,33 / 3,33 / 3,34, dessert 1,67 / 1,67 / 1,66, rest 13,75 each; one seed for both would give 18,76 / 18,75 / 18,74. Equal shares here
-    // come from this operation id: the seeds spread the cents, they do not even them out for every id.
+    // Wine 3,33 / 3,33 / 3,34, carol drawn by the seed; dessert 1,67 / 1,67 / 1,66, its two cents to alice and bob, who had none; rest 13,75 each.
     expect(sharesOf(effect)).toStrictEqual({ alice: 1875, bob: 1875, carol: 1875, dave: 1375 });
     expect(balancesOf(effect)).toStrictEqual({ alice: 5125, bob: -1875, carol: -1875, dave: -1375 });
   });
 
-  it('depends on the order of the separate amounts, the rank being part of the seed', () => {
-    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(dessert, wine)))).toStrictEqual({ alice: 1876, bob: 1874, carol: 1875, dave: 1375 });
+  it('gives each of e3 its exact share, whatever the operation id and the order of the separate amounts', () => {
+    fc.assert(
+      fc.property(operationIds, fc.boolean(), (operationId, wineFirst) => {
+        const effect = computeEffect(operationId, wineFirst ? wineAndDessert(wine, dessert) : wineAndDessert(dessert, wine));
+        expect(sharesOf(effect)).toStrictEqual({ alice: 1875, bob: 1875, carol: 1875, dave: 1375 });
+      }),
+    );
+  });
+
+  it('counts the leftover cent of the sharing by weight before those of the separate amounts', () => {
+    const effect = computeEffect(
+      id('e1-1'),
+      entryV2('dave', 10001, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [{ amount: 2500, members: ['alice', 'bob', 'carol'] }]),
+    );
+    // Rest 75,01: 18,75 each and its cent to bob, drawn by the seed; the bottle's cent would go to bob too by its own seed, it goes to carol, next
+    // in the rotation among those without one. Bob 27,10 would be 1,42 cent above his exact 27,0858.
+    expect(sharesOf(effect)).toStrictEqual({ alice: 2708, bob: 2709, carol: 2709, dave: 1875 });
+  });
+
+  it('depends on the order of separate amounts on different members, the rank being part of the seed', () => {
+    const forBobCarolDave = { ...dessert, members: ['bob', 'carol', 'dave'] };
+    // Exact shares 17,0833 / 18,75 / 18,75 / 15,4167: the first order keeps each within a cent, the second puts carol a whole cent below.
+    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(wine, forBobCarolDave)))).toStrictEqual({
+      alice: 1708,
+      bob: 1875,
+      carol: 1875,
+      dave: 1542,
+    });
+    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(forBobCarolDave, wine)))).toStrictEqual({
+      alice: 1709,
+      bob: 1875,
+      carol: 1874,
+      dave: 1542,
+    });
   });
 
   it('mixes a fixed amount, weights and a separate amount (e5)', () => {
@@ -413,6 +444,59 @@ describe('computeEffect of a version 2', () => {
         entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined, coPayers.length > 0 ? coPayers : undefined),
       };
     });
+
+  // Separate amounts all on the same members, equal weights on these members alone or none, fixed amounts on the others.
+  const sameMembers = fc
+    .tuple(
+      fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1, maxLength: 8 }),
+      fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 8 }),
+      fc.option(fc.tuple(fc.integer({ min: 1, max: MAX_WEIGHT_HUNDREDTHS }), fc.integer({ min: 1, max: 100_000_000 }))),
+      fc.array(fc.integer({ min: 1, max: 1_000_000 }), { maxLength: 3 }),
+    )
+    .map(([members, amounts, weights, fixedAmounts]) => {
+      const others = memberPool.filter((member) => !members.includes(member));
+      const lines: LineV2[] = [
+        ...(weights === null ? [] : everyoneAt(weights[0], members)),
+        ...others.slice(0, fixedAmounts.length).map((member, index) => ({ member, amount: fixedAmounts[index] ?? 1 })),
+      ];
+      const sameItems = amounts.map((amount) => ({ amount, members }));
+      const taken = [...sameItems, ...lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
+      return { lines, items: sameItems, total: taken + (weights === null ? 0 : weights[1]) };
+    });
+
+  it('keeps each share within a cent of the exact share when the separate amounts have the same members and the weights are equal on them', () => {
+    const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
+    fc.assert(
+      fc.property(operationIds, sameMembers, (operationId, generated) => {
+        const effect = computeEffect(operationId, entryV2('alice', generated.total, generated.lines, generated.items));
+        const totalWeight = generated.lines.reduce((sum, line) => sum + ('weightHundredths' in line ? line.weightHundredths : 0), 0);
+        const rest = generated.total - [...generated.items, ...generated.lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
+        // Exact shares as fractions over one denominator, in BigInt: no float rounds them.
+        const denominator = generated.items.reduce(
+          (d, item) => (d * BigInt(item.members.length)) / gcd(d, BigInt(item.members.length)),
+          BigInt(Math.max(totalWeight, 1)),
+        );
+        const exact = new Map<string, bigint>();
+        const add = (member: string, numerator: bigint) => exact.set(member, (exact.get(member) ?? 0n) + numerator);
+        for (const line of generated.lines) {
+          add(
+            line.member,
+            'amount' in line ? BigInt(line.amount) * denominator : (BigInt(rest * line.weightHundredths) * denominator) / BigInt(totalWeight),
+          );
+        }
+        for (const item of generated.items) {
+          for (const member of item.members) {
+            add(member, (BigInt(item.amount) * denominator) / BigInt(item.members.length));
+          }
+        }
+        const shares = sharesOf(effect);
+        for (const [member, numerator] of exact) {
+          const gap = BigInt(shares[member] ?? 0) * denominator - numerator;
+          expect(gap < denominator && gap > -denominator).toBe(true);
+        }
+      }),
+    );
+  });
 
   it('gives each member of a separate amount its equal share rounded down or up', () => {
     fc.assert(
