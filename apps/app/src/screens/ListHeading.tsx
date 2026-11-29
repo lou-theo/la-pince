@@ -1,0 +1,101 @@
+import type { ReactNode } from 'react';
+import { Link } from 'wouter';
+
+import { m } from '../i18n/paraglide/messages.js';
+import type { Standing } from '../model/balances.ts';
+import type { ListHeading as Heading } from '../model/listFilter.ts';
+import { formatCents } from '../model/money.ts';
+import { Chevron } from './Chevron.tsx';
+import styles from './ListHeading.module.css';
+
+/** Above the list: my balance leading to the balances without a filter, or what a filtered list adds up to, its first figure chosen by the filter. */
+export function ListHeading({ heading }: { readonly heading: Heading }): ReactNode {
+  switch (heading.kind) {
+    case 'none':
+      return null;
+    case 'balance':
+      return <BalanceLine balance={heading.balance} standing={heading.standing} />;
+    case 'share':
+      return (
+        <Figures
+          label={m.list_figure_share()}
+          amount={heading.share}
+          details={[expenses(heading.count), m.list_figure_total_of({ amount: formatCents(heading.total) })]}
+        />
+      );
+    case 'paid':
+      return (
+        <Figures
+          label={m.list_figure_paid()}
+          amount={heading.paid}
+          details={[expenses(heading.count), m.list_figure_for_others({ amount: formatCents(heading.forOthers) })]}
+        />
+      );
+    case 'total':
+      return (
+        <Figures
+          label={m.list_figure_total()}
+          amount={heading.total}
+          details={[expenses(heading.count), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
+        />
+      );
+    case 'reimbursements':
+      return (
+        <Figures
+          label={m.list_figure_reimbursements()}
+          amount={heading.total}
+          details={[
+            heading.count === 1 ? m.list_figure_reimbursements_count_one() : m.list_figure_reimbursements_count({ count: String(heading.count) }),
+          ]}
+        />
+      );
+  }
+}
+
+function BalanceLine({ balance, standing }: { readonly balance: number; readonly standing: Standing }) {
+  // Words say the side, so the amount goes without a sign.
+  const amount = formatCents(Math.abs(balance));
+  const sentence =
+    standing === 'owes' ? m.list_balance_owes({ amount }) : standing === 'ahead' ? m.list_balance_ahead({ amount }) : m.list_balance_settled();
+  // The amount stands out within the sentence: the compiled text is cut around it, where it appears once.
+  const at = sentence.indexOf(amount);
+  return (
+    // Named in full: a screen reader would join the sentence and « Soldes » into one, and a name of « Soldes » alone would be the tab's.
+    <Link className={styles.balance} href="/soldes" aria-label={m.list_balance_link({ balance: sentence })}>
+      <span className={styles.sentence}>
+        {standing === 'settled' ? (
+          sentence
+        ) : (
+          <>
+            {sentence.slice(0, at)}
+            <span className={styles[standing]}>{amount}</span>
+            {sentence.slice(at + amount.length)}
+          </>
+        )}
+      </span>
+      <span className={styles.more}>
+        {m.balances_title()}
+        <Chevron />
+      </span>
+    </Link>
+  );
+}
+
+function Figures({ label, amount, details }: { readonly label: string; readonly amount: number; readonly details: readonly string[] }) {
+  return (
+    // Not a heading: the days of the list are the headings under the band.
+    <div className={styles.figures} role="group" aria-label={m.list_figures()}>
+      <p className={styles.headline}>
+        <span className={styles.label}>{label}</span>
+        <span className={styles.amount}>{formatCents(amount)}</span>
+      </p>
+      <p className={styles.details}>
+        {details.map((line) => (
+          <span key={line}>{line}</span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+const expenses = (count: number) => (count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) }));

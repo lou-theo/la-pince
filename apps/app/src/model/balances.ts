@@ -9,6 +9,11 @@ export function standing(balance: number): Standing {
   return balance > 0 ? 'ahead' : balance < 0 ? 'owes' : 'settled';
 }
 
+/** A member's balance, 0 for one the balances do not know. */
+export function balanceOf(balances: readonly BalanceLine[], member: MemberId): number {
+  return balances.find((line) => line.member.id === member)?.balance ?? 0;
+}
+
 /** What a member owes, as the screen of the transfers groups it: their transfers and their sum. */
 export interface DebtorTransfers {
   readonly debtor: MemberId;

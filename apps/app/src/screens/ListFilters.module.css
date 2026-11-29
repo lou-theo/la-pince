@@ -139,13 +139,6 @@
   stroke-width: 2.2;
 }
 
-/* Heading of a filtered list: what it counts. */
-.heading {
-  margin: 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-}
-
 /* The sheet of the filters and the grid of the members, as the sheet to add a member; taller than the screen of a small phone, it scrolls. */
 .sheet {
   composes: sheet from './Me.module.css';
