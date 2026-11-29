@@ -46,13 +46,13 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
               >
                 <Avatar member={memberOf(view, debtor)} view={view} />
                 <span className={styles.name} title={view.nameOf(debtor)}>
-                  {shortName(view, debtor)}
+                  {debtor === view.me && total !== 0 ? m.part_owe() : shortName(view, debtor)}
                 </span>
                 {total === 0 ? (
                   <span className={styles.word}>{m.balances_settled()}</span>
                 ) : (
                   <>
-                    <span className={`${styles.word ?? ''} ${styles.owes ?? ''}`}>{m.balances_owes()}</span>
+                    {debtor === view.me ? null : <span className={`${styles.word ?? ''} ${styles.owes ?? ''}`}>{m.balances_owes()}</span>}
                     <span className={`${styles.amount ?? ''} ${styles.owes ?? ''}`}>{formatCents(total)}</span>
                   </>
                 )}

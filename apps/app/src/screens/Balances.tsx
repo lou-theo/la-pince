@@ -83,8 +83,15 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
         <span className={styles.name} title={view.nameOf(member.id)}>
           {shortName(view, member.id)}
         </span>
-        <span className={where === 'settled' ? styles.word : `${styles.word ?? ''} ${styles[where] ?? ''}`}>{word}</span>
-        {where === 'settled' ? null : <span className={`${styles.amount ?? ''} ${styles[where] ?? ''}`}>{amount}</span>}
+        {/* A sign rather than a word: « Moi doit » read wrong, and the link's name keeps the words. */}
+        {where === 'settled' ? (
+          <span className={styles.word}>{word}</span>
+        ) : (
+          <span className={`${styles.amount ?? ''} ${styles[where] ?? ''}`}>
+            {where === 'ahead' ? '+' : '−'}
+            {amount}
+          </span>
+        )}
       </Link>
     </li>
   );

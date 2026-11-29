@@ -331,11 +331,11 @@ describe('a group as one of its members', () => {
       'Chloé, doit, 10,00\u00a0€',
       'Bruno (moi), doit, 13,00\u00a0€',
     ]);
-    // Who I am is “Moi” on screen, each amount unsigned beside its word.
+    // Who I am is “Moi” on screen, each amount under its sign rather than a word.
     expect(balances.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      'A€Aliceen positif23,00\u00a0€',
-      'CChloédoit10,00\u00a0€',
-      'BMoidoit13,00\u00a0€',
+      'A€Alice+23,00\u00a0€',
+      'CChloé−10,00\u00a0€',
+      'BMoi−13,00\u00a0€',
     ]);
     expect(screen.getByText('Les rentiers')).toBeDefined();
     expect(screen.getByText('Au bagne')).toBeDefined();
@@ -355,6 +355,11 @@ describe('a group as one of its members', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.getAttribute('aria-label'))).toStrictEqual([
       'Bruno (moi), doit, 13,00\u00a0€',
       'Chloé, doit, 10,00\u00a0€',
+    ]);
+    // My own card reads « Je dois », the others « Chloé doit ».
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual([
+      'BJe dois13,00\u00a0€',
+      'CChloédoit10,00\u00a0€',
     ]);
     expect(screen.getAllByRole('button', { name: /^C'est payé/ }).map((button) => button.getAttribute('aria-label'))).toStrictEqual([
       "C'est payé : Bruno (moi) doit 13,00\u00a0€ à Alice",
