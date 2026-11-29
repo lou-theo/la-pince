@@ -142,6 +142,7 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   // A member with a fixed amount alone has no remainder; leaving them out of the rotation keeps it the one of version 1.
   const inRotation = new Set([...weighted.map((line) => line.member), ...items.flatMap((item) => item.members)]);
   const candidates = [...exact].filter(([member]) => inRotation.has(member)).toSorted(([a], [b]) => compareIds(a, b));
+  // Fixed amounts alone leave no candidate and no cent to give: any count above zero does.
   const place = rotation(operationId, Math.max(candidates.length, 1));
   const floors = new Map([...exact].map(([member, numerator]) => [member, numerator / denominator]));
   const left = BigInt(entry.total) - [...floors.values()].reduce((sum, floor) => sum + floor, 0n);

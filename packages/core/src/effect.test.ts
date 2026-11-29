@@ -298,7 +298,7 @@ describe('computeEffect of a version 2', () => {
   });
 
   it('never gives a leftover cent to a member whose exact share is whole', () => {
-    // Exact shares 1,015 for alice and bob, 1,01 for carol: the cent left goes to alice or bob, never to carol, whatever the rotation.
+    // Exact shares 0,015 for alice and bob, 1,01 for carol: the cent left goes to alice or bob, never to carol, whose remainder is zero, though she is in the rotation as a member of the separate amounts.
     const effect = computeEffect(
       id('e6'),
       entryV2(
@@ -397,7 +397,7 @@ describe('computeEffect of a version 2', () => {
       id('e8'),
       entryV2('alice', 102, [{ member: 'dave', amount: 100 }], [{ amount: 2, members: ['alice', 'bob', 'carol'] }]),
     );
-    // Exact shares 0,6667 for alice, bob and carol: the two cents go by the rotation, bob then carol as hash("e8") % 3 = 1.
+    // Exact shares 0,0067 for alice, bob and carol: the two cents go by the rotation, bob then carol as hash("e8") % 3 = 1.
     expect(sharesOf(effect)).toStrictEqual({ bob: 1, carol: 1, dave: 100 });
   });
 
@@ -502,11 +502,17 @@ describe('computeEffect of a version 2', () => {
     );
   });
 
-  it('computes the worst case, every cap reached, well within a second', () => {
-    const members = (offset: number) => Array.from({ length: 100 }, (_, index) => `m${String(offset + index)}`);
-    // 100 separate amounts of 100 members each, all different (10 000 members), 100 weighted lines on yet other members, prime weights.
-    const separate = Array.from({ length: 100 }, (_, index) => ({ amount: 1_000_003 + index, members: members(100 * index) }));
-    const lines = members(10_000).map((member, index) => ({ member, weightHundredths: MAX_WEIGHT_HUNDREDTHS - index }));
+  it.each([
+    // 1 to 100 members, all different: the largest denominator, lcm(1..100) × the sum of the weights.
+    ['the largest denominator', (index: number) => index + 1],
+    // 100 members each, all different: the most members (10 000) and additions.
+    ['the most members', () => 100],
+  ])('computes the worst case for %s, every other cap reached, well within a second', (_, size) => {
+    const members = (offset: number, count: number) => Array.from({ length: count }, (__, index) => `m${String(offset + index)}`);
+    const separate = Array.from({ length: 100 }, (__, index) => ({ amount: 1_000_003 + index, members: members(100 * index, size(index)) }));
+    // 100 weighted lines on yet other members, with distinct weights summing to 9 995 047, prime to every number up to 100: the denominator then
+    // reaches lcm(1..100) × that sum, about 7e47, in the first case.
+    const lines = members(10_000, 100).map((member, index) => ({ member, weightHundredths: MAX_WEIGHT_HUNDREDTHS - index - (index === 99 ? 3 : 0) }));
     const worst = entryV2('m0', MAX_CENTS, lines, separate);
     const start = performance.now();
     const effect = computeEffect(id('w1'), worst);
