@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { memberIdSchema } from './ids.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
-import { enteredTextSchema, textSchema, withoutInvisible } from './text.ts';
+import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
 // Far above the names (8 characters) and the title (12) of the group's history; exported for the app's fields.
 export const MAX_MEMBER_NAME_LENGTH = 50;
@@ -84,11 +84,10 @@ export const memberUpdateSchema = z
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
 /**
- * What two names of the same group must not share, the app refusing a second member under a name already taken: the name in Unicode NFC, so that
- * an accent typed as one character or as a letter and its mark compare equal, without the characters a screen does not draw nor spaces at its
- * ends, in lower case as in French. SQLite's
- * `lower()` changes ASCII letters only, so the comparison runs here, on the server and on the phone alike.
+ * What two names of the same group must not share, the app refusing a second member under a name already taken: the name without its accents
+ * (“Élodie” and “Elodie” are the same name, as a hurried keyboard would type it), without the characters a screen does not draw nor spaces at its ends, in lower case as in French. SQLite's `lower()` changes ASCII letters
+ * only, so the comparison runs here, on the server and on the phone alike.
  */
 export function memberNameKey(name: string): string {
-  return withoutInvisible(name.normalize('NFC')).trim().toLocaleLowerCase('fr-FR');
+  return withoutAccents(withoutInvisible(name)).trim().toLocaleLowerCase('fr-FR');
 }

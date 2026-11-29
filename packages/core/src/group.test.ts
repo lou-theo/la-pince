@@ -157,6 +157,8 @@ describe('memberNameKey', () => {
   it.each([
     ['the case', 'Élodie', 'éLODIE'],
     ['an accent typed as one character or as a letter and its mark', '\u00C9lodie', 'E\u0301lodie'],
+    ['the accents', 'Élodie Lefèvre', 'elodie lefevre'],
+    ['a cedilla and a diaeresis', 'François Zoë', 'Francois Zoe'],
     ['spaces at the ends', ' Paul\t', 'paul'],
     ['characters a screen does not draw', 'Pa\u200Bul\u200D\uFE0F', 'paul'],
   ])('leaves out %s', (_, a, b) => {
@@ -166,7 +168,6 @@ describe('memberNameKey', () => {
   it.each([
     ['another letter', 'Paul', 'Pauline'],
     ['a space inside', 'Jean Paul', 'JeanPaul'],
-    ['an accent', 'Élodie', 'Elodie'],
   ])('tells names apart by %s', (_, a, b) => {
     expect(memberNameKey(a)).not.toBe(memberNameKey(b));
   });
