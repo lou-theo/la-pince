@@ -362,7 +362,7 @@ describe('a group as one of its members', () => {
       'CChloédoit10,00\u00a0€',
     ]);
     expect(screen.getAllByRole('button', { name: /^C'est payé/ }).map((button) => button.getAttribute('aria-label'))).toStrictEqual([
-      "C'est payé : Bruno (moi) doit 13,00\u00a0€ à Alice",
+      "C'est payé : Je dois 13,00\u00a0€ à Alice",
       "C'est payé : Chloé doit 10,00\u00a0€ à Alice",
     ]);
     expect(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }).getAttribute('href')).toBe(

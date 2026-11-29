@@ -11,15 +11,15 @@ async function openTransfers(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
 }
 
-/** The first “C'est payé” of the screen, and the transfer it records, read from its name (« C'est payé : Capucine doit 23,18 € à Basile »). */
-async function firstTransfer(page: Page) {
+/** The first “C'est payé” of the screen, and the transfer it records, read from its name (« C'est payé : Capucine doit 23,18 € à Basile », « C'est payé : Je dois 23,18 € à Basile » for `me`). */
+async function firstTransfer(page: Page, me: string) {
   const button = page.getByRole('button', { name: /^C'est payé : / }).first();
   const label = (await button.getAttribute('aria-label')) ?? '';
-  const match = /^C'est payé : (.+) doit (.+) à (.+)$/.exec(label);
+  const match = /^C'est payé : (?:Je dois|(.+) doit) (.+) à (.+)$/.exec(label);
   if (match === null) {
     throw new Error(`not a suggested transfer: ${label}`);
   }
-  const [, from = '', amount = '', to = ''] = match;
+  const [, from = me, amount = '', to = ''] = match;
   // Named as in the balances, the member who I am included.
   return { button, from: withoutMark(from), to: withoutMark(to), amount: cents(amount) };
 }
@@ -54,7 +54,7 @@ test("“C'est payé” offline records the transfer at once, then reaches anoth
 
   await context.setOffline(true);
   await openTransfers(page);
-  const { button, from, to, amount } = await firstTransfer(page);
+  const { button, from, to, amount } = await firstTransfer(page, 'Agathe');
   await button.click();
   await expect(page.getByRole('status')).toContainText('Remboursement enregistré');
   await expect(page.getByRole('listitem', { name: /^Payé : / })).toBeVisible();
@@ -82,7 +82,7 @@ test('“Annuler” takes back a payment already sent: the balances come back to
   await openAs(page, token, 'Agathe');
 
   await openTransfers(page);
-  const { button, from, to, amount } = await firstTransfer(page);
+  const { button, from, to, amount } = await firstTransfer(page, 'Agathe');
   await button.click();
   // Sent before it is undone, so that the other browser sees it come and go.
   await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });

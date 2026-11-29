@@ -58,6 +58,7 @@
   "transfers_title": "Remboursements suggérés",
   "transfers_none": "Tout le monde est à jour : aucun remboursement à faire.",
   "transfer_line": "{from} doit {amount} à {to}",
+  "transfer_line_me": "Je dois {amount} à {to}",
   "transfer_to": "à {name}",
   "transfers_declare_other": "Déclarer un autre remboursement",
   "transfers_back": "Retour aux soldes",

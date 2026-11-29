@@ -125,7 +125,9 @@ export function TransferLine({
       </li>
     );
   }
-  const line = m.transfer_line({ from: view.nameOf(transfer.from), amount: formatCents(transfer.amount), to: view.nameOf(transfer.to) });
+  const amount = formatCents(transfer.amount);
+  const to = view.nameOf(transfer.to);
+  const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
   return (
     <li className={classes}>
       {other}

@@ -13,7 +13,7 @@ describe("“C'est payé” on the transfers", () => {
   it('records the transfer at once, keeps its line “Payé” and the order of the cards, and offers to undo it', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
     expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
-    await user.click(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`));
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
 
     // Bruno is settled, his card staying first with its line struck.
     expect(heads()).toStrictEqual(['Bruno (moi), à jour', `Chloé, doit, ${euros('15,00')}`]);
@@ -39,7 +39,7 @@ describe("“C'est payé” on the transfers", () => {
 
   it('undoes the payment: its line leaves, the transfer comes back, the deletion is sent', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
-    await user.click(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`));
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('button', { name: 'Annuler ce remboursement' }));
     await waitFor(() => {
@@ -47,7 +47,7 @@ describe("“C'est payé” on the transfers", () => {
     });
     expect(screen.queryByRole('listitem', { name: /^Payé/ })).toBeNull();
     expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
-    expect(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`)).toBeDefined();
+    expect(pay(`Je dois ${euros('20,00')} à Alice`)).toBeDefined();
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(2);
     });
@@ -60,7 +60,7 @@ describe("“C'est payé” on the transfers", () => {
   it('records one payment for two touches while the phone saves it', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
     // Both touches land before the phone has stored the first.
-    const mine = pay(`Bruno (moi) doit ${euros('20,00')} à Alice`);
+    const mine = pay(`Je dois ${euros('20,00')} à Alice`);
     const chloe = pay(`Chloé doit ${euros('15,00')} à Alice`);
     fireEvent.click(mine);
     fireEvent.click(mine);
@@ -103,7 +103,7 @@ describe("“C'est payé” on the transfers", () => {
 
   it('forgets the band and the struck line once the screen is left, the reimbursement staying in the list', async () => {
     const { user } = await openAsBruno(token, '/soldes/virements');
-    await user.click(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`));
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     await user.click(screen.getByRole('link', { name: /^Pour tout solder/ }));
