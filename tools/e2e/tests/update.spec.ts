@@ -39,6 +39,9 @@ test('a new version waits for the expense being entered, then reloads the page o
   await deploy(info, 'during an entry');
   await comeBack(page);
   await page.waitForFunction(() => 'e2eControllerChanged' in window && window.e2eControllerChanged === true);
+  // The page reloads once the new service worker is activated, about a second later on Chromium: a reload that was due has started by then.
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await page.waitForTimeout(500);
 
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(true);
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Saisie en cours');
