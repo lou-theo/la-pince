@@ -7,9 +7,11 @@ import {
   daysChoice,
   daysText,
   formatDay,
+  fullDay,
   localDay,
   momentOf,
   monthDay,
+  monthName,
   periodBounds,
   periodTag,
   shortDay,
@@ -67,6 +69,21 @@ describe('monthDay', () => {
   it('writes the day and the month in full, with the year only for another year than today', () => {
     expect(monthDay('2026-11-03', '2026-11-29')).toBe('3 novembre');
     expect(monthDay('2025-12-28', '2026-11-29')).toBe('28 décembre 2025');
+  });
+});
+
+describe('fullDay', () => {
+  it('writes the day and the month in full, always with the year, never the day before', () => {
+    expect(fullDay('2025-11-25')).toBe('25 novembre 2025');
+    expect(fullDay('2026-09-01')).toBe('1 septembre 2026');
+  });
+});
+
+describe('monthName', () => {
+  it('writes a month by its letter, short, or in full with its year, never the month before', () => {
+    expect(['2026-01', '2026-09', '2026-12'].map((month) => monthName(month, 'letter'))).toStrictEqual(['J', 'S', 'D']);
+    expect(['2026-06', '2026-07', '2026-09'].map((month) => monthName(month, 'short'))).toStrictEqual(['juin', 'juil.', 'sept.']);
+    expect(monthName('2025-11', 'withYear')).toBe('novembre 2025');
   });
 });
 

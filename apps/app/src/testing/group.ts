@@ -19,25 +19,29 @@ export const testGroup = groupResponseSchema.parse({
 /**
  * Opens the group as Bruno on a fake server holding one expense of Alice (45,00 €: 10,00 on her, 20,00 on Bruno, 15,00 on Chloé), and records what
  * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post until
- * it settles.
+ * it settles; `withoutShopping` leaves that expense out.
  */
 export async function openAsBruno(
   token: string,
   path: string,
-  options: { down?: (url: string, init?: RequestInit) => boolean; hold?: Promise<void>; more?: Change[] } = {},
+  options: { down?: (url: string, init?: RequestInit) => boolean; hold?: Promise<void>; more?: Change[]; withoutShopping?: boolean } = {},
 ): Promise<{ user: ReturnType<typeof userEvent.setup>; location: ReturnType<typeof renderApp>; batches: Operation[][]; posted: Operation[] }> {
   const changes: Change[] = [
-    change({
-      id: 'op-shopping',
-      date: '2026-11-05',
-      title: 'Courses',
-      payer: 'm1',
-      lines: [
-        ['m1', 1_000],
-        ['m2', 2_000],
-        ['m3', 1_500],
-      ],
-    }),
+    ...(options.withoutShopping === true
+      ? []
+      : [
+          change({
+            id: 'op-shopping',
+            date: '2026-11-05',
+            title: 'Courses',
+            payer: 'm1',
+            lines: [
+              ['m1', 1_000],
+              ['m2', 2_000],
+              ['m3', 1_500],
+            ],
+          }),
+        ]),
     ...(options.more ?? []),
   ];
   const server = fakeServer({ token, group: testGroup, changes });

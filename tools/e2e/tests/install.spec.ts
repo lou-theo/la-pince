@@ -136,7 +136,7 @@ test.describe('in the browser built into an app', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await banner.getByRole('button', { name: 'Masquer ce message' }).click();
     await expect(banner).toHaveCount(0);
-    await page.getByRole('link', { name: 'Dépenses' }).click();
+    await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
     await expect(page.getByRole('complementary', { name: "Installer l'app" })).toHaveCount(0);
   });
 });

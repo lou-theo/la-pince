@@ -1,7 +1,7 @@
 import { enteredAmountSchema, MAX_CENTS } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { centsToInput, formatCents } from './money.ts';
+import { centsToInput, formatCents, formatWholeEuros } from './money.ts';
 
 // `Intl` separates thousands with a narrow no-break space and puts a no-break space before the euro sign.
 const nbsp = ' ';
@@ -27,6 +27,21 @@ describe('formatCents', () => {
     expect(() => formatCents(0.5)).toThrow(RangeError);
     expect(() => formatCents(Number.NaN)).toThrow(RangeError);
     expect(() => formatCents(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
+  });
+});
+
+describe('formatWholeEuros', () => {
+  it('rounds to the nearest euro, half a euro up, with or without the sign', () => {
+    expect(formatWholeEuros(239_140)).toBe(`2${thin}391${nbsp}€`);
+    expect(formatWholeEuros(149)).toBe(`1${nbsp}€`);
+    expect(formatWholeEuros(150)).toBe(`2${nbsp}€`);
+    expect(formatWholeEuros(100_000, 'bare')).toBe(`1${thin}000`);
+    expect(formatWholeEuros(0, 'bare')).toBe('0');
+  });
+
+  it('refuses what is not a whole, non-negative number of cents', () => {
+    expect(() => formatWholeEuros(0.5)).toThrow(RangeError);
+    expect(() => formatWholeEuros(-1)).toThrow(RangeError);
   });
 });
 
