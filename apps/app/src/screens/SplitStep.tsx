@@ -46,7 +46,7 @@ const REMINDER_AVATARS = 4;
  * placeholder) and a tab of shares (a number of shares for each member, their amount beside), only the active one being saved.
  */
 export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack }: SplitStepProps): ReactNode {
-  const ids = { tabs: useId(), panel: useId(), heading: useId() };
+  const ids = { panel: useId(), heading: useId() };
   const chosen = members.filter((member) => state.checked.includes(member.id));
   const weights = state.mode === 'weights';
   const effect = provisionalEffect(state);
@@ -77,7 +77,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           {chosen.length > REMINDER_AVATARS ? <span className={styles.more}>+{chosen.length - REMINDER_AVATARS}</span> : null}
         </span>
       </button>
-      <div className={styles.tabs} role="tablist" id={ids.tabs}>
+      <div className={styles.tabs} role="tablist">
         {(['amounts', 'weights'] as const).map((mode) => (
           <button
             key={mode}
