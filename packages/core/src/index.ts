@@ -98,5 +98,6 @@ export {
   type RevisionResult,
   revisionResultSchema,
 } from './sync.ts';
+export { withoutAccents } from './text.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
 export { convertTricount, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';

@@ -16,6 +16,11 @@ export function withoutInvisible(text: string): string {
   return text.replace(INVISIBLE, '');
 }
 
+/** The text without its accents, cedillas and other marks set on a letter, decomposed in Unicode NFD: “Élodie” gives “Elodie”. */
+export function withoutAccents(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 /** Text typed by a person (title, name): not empty, at most `maxLength` UTF-16 code units, and well formed, so that storage in UTF-8 keeps it intact. */
 export function textSchema(maxLength: number): z.ZodString {
   return z
