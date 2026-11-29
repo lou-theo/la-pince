@@ -19,7 +19,7 @@ import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './ListFilters.module.css';
-import { type GroupView, memberOf, shortName } from './view.ts';
+import { type GroupView, meLast, memberOf, shortName } from './view.ts';
 
 interface ListFilterBarProps {
   readonly view: GroupView;
@@ -184,8 +184,9 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
     tags.push({ key, content: <span className={styles.tagText}>{text}</span>, text, strong: true });
   };
   const people = (key: string, label: string, members: readonly MemberId[]) => {
-    const names = members.map((id) => shortName(view, id, 'object')).join(', ');
-    tags.push({ key, content: <Faces view={view} label={label} members={members} />, text: `${label} ${names}`, strong: false });
+    const ordered = meLast(view, members);
+    const names = ordered.map((id) => shortName(view, id, 'object')).join(', ');
+    tags.push({ key, content: <Faces view={view} label={label} members={ordered} />, text: `${label} ${names}`, strong: false });
   };
   if (filter.involvesMe) {
     value('me', m.filters_involves_me());

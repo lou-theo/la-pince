@@ -41,7 +41,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), mode: useId(), split: useId() };
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
-  // Who I am is “Toi” in the narrow places of the form, a member's full name being in the labels.
+  // Who I am is “Moi” in the narrow places of the form, a member's full name being in the labels.
   const shortName = (id: MemberId) => (id === view.me ? m.form_you() : (view.members.find((member) => member.id === id)?.name ?? id));
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
   const amountsMode = state.mode === 'amounts';

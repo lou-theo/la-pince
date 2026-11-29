@@ -49,7 +49,7 @@ const openedWindows = (page: Page) =>
 test('a phone is offered to install once it says who it is, opens the browser window from the guide, and is not offered again', async ({ page }) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
-  await expect(page.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Agathe', exact: true }).click();
 
@@ -63,10 +63,10 @@ test('a phone is offered to install once it says who it is, opens the browser wi
   expect(await openedWindows(page)).toBe(1);
   await guide.getByRole('button', { name: "J'ai compris" }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByText('Tu es Agathe')).toBeVisible();
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText('Tu es Agathe')).toBeVisible();
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
   // Past the 3 s Chrome is given for its window: still nothing offered.
   await page.waitForTimeout(3500);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -92,7 +92,7 @@ test('the guide starts again from my page after « Plus tard », and from the sc
   await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: 'Plus tard' }).click();
 
-  await page.getByRole('link', { name: /Tu es Agathe/ }).click();
+  await page.getByRole('link', { name: /Je suis Agathe/ }).click();
   await page.getByRole('button', { name: "Installer l'app" }).click();
   const guide = page.getByRole('dialog', { name: "Installer l'app" });
   await guide.getByRole('button', { name: 'Installer' }).click();

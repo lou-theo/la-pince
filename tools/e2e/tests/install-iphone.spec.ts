@@ -45,10 +45,10 @@ test.describe('Safari before 26', () => {
       'Touche « Ajouter » en haut à droite',
       open,
     ]);
-    await expect(page.getByText('Tu es Agathe')).toBeVisible();
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText('Tu es Agathe')).toBeVisible();
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
     await page.waitForTimeout(1000);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });

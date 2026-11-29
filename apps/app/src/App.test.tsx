@@ -28,17 +28,17 @@ describe('opening a group', () => {
     const user = userEvent.setup();
     renderApp(`/g/${token}`);
     expect(screen.getByRole('status').textContent).toBe('Chargement du groupe…');
-    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
 
     await user.click(screen.getByRole('button', { name: 'Bruno' }));
     expect(screen.getByRole('heading', { name: 'Week-end' })).toBeDefined();
-    expect(screen.getByText('Tu es Bruno')).toBeDefined();
+    expect(screen.getByText('Je suis Bruno')).toBeDefined();
 
-    // The avatar of the band leads to my page, on its tab “Toi”: my sheet, then this phone, without the menu.
-    await user.click(screen.getByRole('link', { name: 'Tu es Bruno' }));
+    // The avatar of the band leads to my page, on its tab “Moi”: my sheet, then this phone, without the menu.
+    await user.click(screen.getByRole('link', { name: 'Je suis Bruno' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
-    expect(screen.getAllByRole('link', { current: 'page' }).map((link) => link.textContent)).toStrictEqual(['Toi']);
+    expect(screen.getAllByRole('link', { current: 'page' }).map((link) => link.textContent)).toStrictEqual(['Moi']);
     expect(screen.getByRole('heading', { level: 2, name: 'Bruno' })).toBeDefined();
     expect(screen.queryByRole('navigation', { name: 'Sections du groupe' })).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'Sur ce téléphone' })).toBeDefined();
@@ -55,11 +55,11 @@ describe('opening a group', () => {
     cleanup();
 
     renderApp(`/g/${token}`);
-    expect(await screen.findByText('Tu es Alice')).toBeDefined();
+    expect(await screen.findByText('Je suis Alice')).toBeDefined();
 
     const withoutAlice = groupResponseSchema.parse({ ...group, members: group.members.slice(1) });
     renderApp(`/g/${token}`, fakeServer({ token, group: withoutAlice }).fetch);
-    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
   });
 
   it('opens without network on the copy kept from the last visit, saying when it was last synced', async () => {
@@ -69,7 +69,7 @@ describe('opening a group', () => {
     cleanup();
 
     const location = renderApp('/', () => Promise.reject(new TypeError('Failed to fetch')));
-    expect(await screen.findByText('Tu es Chloé')).toBeDefined();
+    expect(await screen.findByText('Je suis Chloé')).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
     // Nothing waits to be sent: no promise about it.
     expect((await screen.findByRole('status')).textContent).toMatch(/^Hors ligne, dernière synchro à \d\d:\d\d\.Réessayer$/);
@@ -95,7 +95,7 @@ describe('opening a group', () => {
     });
     expect((await screen.findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
-    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
   });
 
   it('tells an answer outside the contract, and offers to retry', async () => {
@@ -139,16 +139,16 @@ describe('without a link', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
     expect(location.history.at(-1)).toBe(`/g/${token}`);
-    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
   });
 
   it('goes back to the last group opened on this phone', async () => {
     renderApp(`/g/${token}`);
-    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
     cleanup();
 
     const location = renderApp('/');
-    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
   });
 
@@ -183,7 +183,7 @@ describe('a group as one of its members', () => {
     const user = userEvent.setup();
     await rememberMember(token, 'm2');
     const location = renderApp(path, fakeServer({ token, group: { ...group, members }, changes, pageSize: 2 }).fetch);
-    await screen.findByText('Tu es Bruno');
+    await screen.findByText('Je suis Bruno');
     return { user, location };
   }
 
@@ -212,8 +212,8 @@ describe('a group as one of its members', () => {
     expect(days.map((day) => day.textContent.replace(/ 2026$/, ''))).toStrictEqual(['Samedi 7 novembre', 'Vendredi 6 novembre', 'Jeudi 5 novembre']);
     expect(screen.getAllByRole('list').flatMap(rowsOf)).toStrictEqual([
       ['Virement', 'Chloé a remboursé 5,00 € à\u00a0Alice', 'Pas concerné'],
-      ['Péage', 'Tu as payé 7,00 €', 'Tu as avancé', '7,00 €'],
-      ['Courses', 'Alice a payé 45,00 €', 'Tu dois', '20,00 €'],
+      ['Péage', "J'ai payé 7,00 €", "J'ai avancé", '7,00 €'],
+      ['Courses', 'Alice a payé 45,00 €', 'Je dois', '20,00 €'],
     ]);
     expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Ajouter une dépense' }).getAttribute('href')).toBe(`/g/${token}/nouvelle-depense`);
@@ -231,7 +231,7 @@ describe('a group as one of its members', () => {
       ['M', false],
     ]);
     // Out of what is read: the line says the same words as without it.
-    expect(screen.getByRole('link', { name: /^Courses m1 a payé 45,00\s€ Tu dois 20,00\s€$/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Courses m1 a payé 45,00\s€ Je dois 20,00\s€$/ })).toBeDefined();
   });
 
   it('says who reimbursed whom, “you” standing for who I am', async () => {
@@ -253,12 +253,12 @@ describe('a group as one of its members', () => {
       change({ id: 'own', date: '2026-11-07', title: 'Pour moi', payer: 'm2', lines: [['m2', 900]] }),
     ];
     renderApp(`/g/${token}`, fakeServer({ token, group, changes: reimbursements }).fetch);
-    await screen.findByText('Tu es Bruno');
+    await screen.findByText('Je suis Bruno');
     expect(rowsOf(screen.getByRole('list'))).toStrictEqual([
-      ['Pour moi', 'Tu as payé 9,00 €', 'Ta part', '9,00 €'],
-      ['Partagé', 'Chloé a remboursé Alice, Bruno (toi)', 'Reçu', '2,00 €'],
-      ['Reçu de Chloé', "Chloé t'a remboursé", 'Reçu', '3,00 €'],
-      ['Rendu', 'Tu as remboursé Alice', 'Versé', '5,00 €'],
+      ['Pour moi', "J'ai payé 9,00 €", 'Ma part', '9,00 €'],
+      ['Partagé', 'Chloé a remboursé Alice, Bruno (moi)', 'Reçu', '2,00 €'],
+      ['Reçu de Chloé', "Chloé m'a remboursé", 'Reçu', '3,00 €'],
+      ['Rendu', "J'ai remboursé Alice", 'Versé', '5,00 €'],
     ]);
   });
 
@@ -275,7 +275,7 @@ describe('a group as one of its members', () => {
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
       'Chloé15,00\u00a0€',
-      'Bruno (toi)20,00\u00a0€',
+      'Bruno (moi)20,00\u00a0€',
       'Alice10,00\u00a0€',
     ]);
     // The detail belongs to the list of operations.
@@ -306,7 +306,7 @@ describe('a group as one of its members', () => {
     // Chloé added before Alice: both the title line and the split follow the group's order.
     const members = group.members.toReversed();
     renderApp(`/g/${token}/operations/op-split`, fakeServer({ token, group: { ...group, members }, changes: [split] }).fetch);
-    expect(await screen.findByText('Bruno (toi) a remboursé Chloé, Alice')).toBeDefined();
+    expect(await screen.findByText('Bruno (moi) a remboursé Chloé, Alice')).toBeDefined();
     const lines = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(lines.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
   });
@@ -328,13 +328,13 @@ describe('a group as one of its members', () => {
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, en positif, 23,00\u00a0€',
       'Chloé, doit, 10,00\u00a0€',
-      'Bruno (toi), doit, 13,00\u00a0€',
+      'Bruno (moi), doit, 13,00\u00a0€',
     ]);
-    // Who I am is “Toi” on screen, each amount unsigned beside its word.
+    // Who I am is “Moi” on screen, each amount unsigned beside its word.
     expect(balances.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
       'A€Aliceen positif23,00\u00a0€',
       'CChloédoit10,00\u00a0€',
-      'BToidoit13,00\u00a0€',
+      'BMoidoit13,00\u00a0€',
     ]);
     expect(screen.getByText('Les rentiers')).toBeDefined();
     expect(screen.getByText('Au bagne')).toBeDefined();
@@ -352,11 +352,11 @@ describe('a group as one of its members', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Soldes' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.getAttribute('aria-label'))).toStrictEqual([
-      'Bruno (toi), doit, 13,00\u00a0€',
+      'Bruno (moi), doit, 13,00\u00a0€',
       'Chloé, doit, 10,00\u00a0€',
     ]);
     expect(screen.getAllByRole('button', { name: /^C'est payé/ }).map((button) => button.getAttribute('aria-label'))).toStrictEqual([
-      "C'est payé : Bruno (toi) doit 13,00\u00a0€ à Alice",
+      "C'est payé : Bruno (moi) doit 13,00\u00a0€ à Alice",
       "C'est payé : Chloé doit 10,00\u00a0€ à Alice",
     ]);
     expect(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }).getAttribute('href')).toBe(
@@ -378,7 +378,7 @@ describe('a group as one of its members', () => {
     expect(screen.getByText(/^en positif de/).textContent).toBe('en positif de 23,00\u00a0€');
     const owed = within(screen.getByRole('region', { name: 'Lui doivent' }));
     expect(owed.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      "BToi13,00\u00a0€C'est payé",
+      "BMoi13,00\u00a0€C'est payé",
       "CChloé10,00\u00a0€C'est payé",
     ]);
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
@@ -388,10 +388,10 @@ describe('a group as one of its members', () => {
     expect(screen.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
 
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
-    await user.click(screen.getByRole('link', { name: /^Bruno \(toi\),/ }));
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Bruno (toi)');
-    expect(screen.getByText(/^Tu dois/).textContent).toBe('Tu dois 13,00\u00a0€');
-    const mine = within(screen.getByRole('region', { name: 'Tes remboursements à faire' }));
+    await user.click(screen.getByRole('link', { name: /^Bruno \(moi\),/ }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Bruno (moi)');
+    expect(screen.getByText(/^Je dois/).textContent).toBe('Je dois 13,00\u00a0€');
+    const mine = within(screen.getByRole('region', { name: 'Mes remboursements à faire' }));
     expect(mine.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(["Aà Alice13,00\u00a0€C'est payé"]);
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?de=m2&retour=%2Fmembres%2Fm2%3Fretour%3D%252Fsoldes`,
@@ -415,9 +415,9 @@ describe('a group as one of its members', () => {
       change({ id: 'op-left-owes', date: '2026-11-04', payer: 'm1', lines: [['gone-too', 100]] }),
     ];
     renderApp(`/g/${token}/soldes`, fakeServer({ token, group, changes: owedToMe }).fetch);
-    await user.click(await screen.findByRole('link', { name: /^Bruno \(toi\), en positif/ }));
-    expect(screen.getByText(/^Tu es en positif de/).textContent).toBe('Tu es en positif de 5,00 €');
-    expect(screen.getByRole('region', { name: 'Te doivent' }).textContent).toContain('Alice');
+    await user.click(await screen.findByRole('link', { name: /^Bruno \(moi\), en positif/ }));
+    expect(screen.getByText(/^Je suis en positif de/).textContent).toBe('Je suis en positif de 5,00 €');
+    expect(screen.getByRole('region', { name: 'Me doivent' }).textContent).toContain('Alice');
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?a=m2&retour=%2Fmembres%2Fm2%3Fretour%3D%252Fsoldes`,
     );
@@ -430,7 +430,7 @@ describe('a group as one of its members', () => {
     // Nor on the transfer of a member who left and owes.
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     await user.click(screen.getByRole('link', { name: 'gone-too, doit, 1,00\u00a0€' }));
-    expect(screen.getByRole('region', { name: 'Ses remboursements à faire' }).textContent).toBe('Ses remboursements à faireBà toi1,00\u00a0€');
+    expect(screen.getByRole('region', { name: 'Ses remboursements à faire' }).textContent).toBe('Ses remboursements à faireBà moi1,00\u00a0€');
   });
 
   it('says so for a member who is not in the group', async () => {
@@ -443,7 +443,7 @@ describe('a group as one of its members', () => {
     }
     // An unknown path under the balances keeps the group's band, a way out included.
     renderApp(`/g/${token}/soldes/membres`, fakeServer({ token, group, changes }).fetch);
-    expect(await screen.findByText('Tu es Bruno')).toBeDefined();
+    expect(await screen.findByText('Je suis Bruno')).toBeDefined();
     cleanup();
     // The sheet's former address leads to its new one, back to the balances.
     const location = renderApp(`/g/${token}/soldes/membres/m1`, fakeServer({ token, group, changes }).fetch);
@@ -462,7 +462,7 @@ describe('a group as one of its members', () => {
     const balances = within(screen.getByRole('region', { name: 'Soldes' }));
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, à jour',
-      'Bruno (toi), à jour',
+      'Bruno (moi), à jour',
       'Chloé, à jour',
     ]);
     expect(screen.queryByText('Les rentiers')).toBeNull();

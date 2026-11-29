@@ -28,10 +28,10 @@ function expected(filter: { readonly paidBy?: string; readonly atLeast?: number 
   };
 }
 
-/** The heading over a filtered list, read back in cents (« 12 dépenses · 342,77 € au total · ta part 114,24 € »). */
+/** The heading over a filtered list, read back in cents (« 12 dépenses · 342,77 € au total · ma part 114,24 € »). */
 async function heading(page: Page) {
-  const text = (await page.getByText(/ au total · ta part /).textContent()) ?? '';
-  const match = /^(\d+) dépenses? · (.+) au total · ta part (.+)$/.exec(text);
+  const text = (await page.getByText(/ au total · ma part /).textContent()) ?? '';
+  const match = /^(\d+) dépenses? · (.+) au total · ma part (.+)$/.exec(text);
   if (match === null) {
     throw new Error(`not the heading of a filtered list: ${text}`);
   }
@@ -83,7 +83,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(page.getByText(/^\+\d$/)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
-  await expect(page.getByText(/ au total · ta part /)).toHaveCount(0);
+  await expect(page.getByText(/ au total · ma part /)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
   expect(await lines(page).count()).toBeGreaterThan(narrowed.lines);
 });

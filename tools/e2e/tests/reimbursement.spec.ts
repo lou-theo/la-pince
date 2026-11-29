@@ -35,7 +35,7 @@ function afterReimbursement(before: ReadonlyMap<string, number>, from: string, t
 /** Another browser, as Basile, that reads the group again until its balances are `expected`. */
 async function seenElsewhere(page: Page, expected: ReadonlyMap<string, number>): Promise<void> {
   await page.reload();
-  await expect(page.getByText('Tu es Basile')).toBeVisible();
+  await expect(page.getByText('Je suis Basile')).toBeVisible();
   await expect.poll(() => balances(page)).toStrictEqual(expected);
 }
 
@@ -103,12 +103,12 @@ test('the free page records a reimbursement between the two members chosen', asy
   await openTransfers(page);
   await page.getByRole('link', { name: 'Déclarer un autre remboursement' }).click();
   // Given by who I am; who receives it is chosen in the grid.
-  await expect(page.getByRole('button', { name: 'De : Agathe (toi)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'De : Agathe (moi)' })).toBeVisible();
   await page.getByRole('heading', { name: 'À qui' }).waitFor();
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
   await page.getByLabel('Montant', { exact: true }).fill('5,25');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(page.getByText('Agathe (toi) a remboursé Basile')).toBeVisible();
+  await expect(page.getByText('Agathe (moi) a remboursé Basile')).toBeVisible();
   await synced(page);
   expect(await balances(page)).toStrictEqual(afterReimbursement(before, 'Agathe', 'Basile', 525));
 });

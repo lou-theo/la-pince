@@ -21,10 +21,10 @@ describe('the reimbursement page', () => {
     const { user, location, batches } = await openAsBruno(token, '/soldes/virements');
     await user.click(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursement' })).toBeDefined();
-    expect(side(/^De :/).getAttribute('aria-label')).toBe('De : Bruno (toi)');
+    expect(side(/^De :/).getAttribute('aria-label')).toBe('De : Bruno (moi)');
     expect(side(/^À :/).getAttribute('aria-label')).toBe('À : à choisir');
     expect(side(/^À :/).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(shown(`Tu dois ${euros('20,00')} au groupe.`))).toBeDefined();
+    expect(screen.getByText(shown(`Je dois ${euros('20,00')} au groupe.`))).toBeDefined();
     // Alice is owed the most, then Chloé; I am not offered on the other side.
     expect(screen.getByRole('heading', { level: 2, name: 'À qui' })).toBeDefined();
     expect(gridNames()).toStrictEqual(['AAlice', 'CChloé']);
@@ -36,7 +36,7 @@ describe('the reimbursement page', () => {
     expect(side(/^À :/).textContent).toBe('ÀAAlicechanger');
     await user.type(screen.getByLabelText('Montant'), '12,5');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(await screen.findByText('Bruno (toi) a remboursé Alice')).toBeDefined();
+    expect(await screen.findByText('Bruno (moi) a remboursé Alice')).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\//);
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(1);
@@ -54,7 +54,7 @@ describe('the reimbursement page', () => {
     expect(side(/^À :/).getAttribute('aria-label')).toBe('À : Alice');
     expect(screen.getByText(shown(`Alice est en positif de ${euros('35,00')}.`))).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: 'De qui' })).toBeDefined();
-    expect(gridNames()).toStrictEqual(['CChloé', 'BToi']);
+    expect(gridNames()).toStrictEqual(['CChloé', 'BMoi']);
 
     await user.type(screen.getByLabelText('Montant'), '15');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
@@ -73,8 +73,8 @@ describe('the reimbursement page', () => {
     const more = [change({ id: 'op-mine', date: '2026-11-06', payer: 'm2', lines: [['m3', 3_000]] })];
     const { user } = await openAsBruno(token, '/membres/m2?retour=%2Fsoldes', { more });
     await user.click(screen.getByRole('link', { name: 'Déclarer un remboursement' }));
-    expect(side(/^À :/).getAttribute('aria-label')).toBe('À : Bruno (toi)');
-    expect(screen.getByText(shown(`Tu es en positif de ${euros('10,00')}.`))).toBeDefined();
+    expect(side(/^À :/).getAttribute('aria-label')).toBe('À : Bruno (moi)');
+    expect(screen.getByText(shown(`Je suis en positif de ${euros('10,00')}.`))).toBeDefined();
     expect(gridNames()).toStrictEqual(['AAlice', 'CChloé']);
   });
 
@@ -83,10 +83,10 @@ describe('the reimbursement page', () => {
     expect(screen.queryByRole('region')).toBeNull();
     await user.click(side(/^De :/));
     expect(screen.getByRole('heading', { level: 2, name: 'De qui' })).toBeDefined();
-    expect(gridNames()).toStrictEqual(['CChloé', 'BToi']);
+    expect(gridNames()).toStrictEqual(['CChloé', 'BMoi']);
     expect(grid().getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Chloé');
-    await user.click(grid().getByRole('button', { name: 'Bruno (toi)' }));
-    expect(side(/^De :/).getAttribute('aria-label')).toBe('De : Bruno (toi)');
+    await user.click(grid().getByRole('button', { name: 'Bruno (moi)' }));
+    expect(side(/^De :/).getAttribute('aria-label')).toBe('De : Bruno (moi)');
     expect(screen.queryByRole('region')).toBeNull();
   });
 
@@ -151,9 +151,9 @@ describe('modifying a reimbursement', () => {
 
     await user.click(screen.getByRole('link', { name: 'Modifier' }));
     await user.click(side(/^À :/));
-    await user.click(grid().getByRole('button', { name: 'Bruno (toi)' }));
+    await user.click(grid().getByRole('button', { name: 'Bruno (moi)' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(await screen.findByText('Chloé a remboursé Bruno (toi)')).toBeDefined();
+    expect(await screen.findByText('Chloé a remboursé Bruno (moi)')).toBeDefined();
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(1);
     });

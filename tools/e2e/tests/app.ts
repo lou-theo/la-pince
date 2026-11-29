@@ -20,16 +20,16 @@ export const restoreUrl = (): string => {
 export async function openAs(page: Page, token: string, member: string): Promise<void> {
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('button', { name: member, exact: true }).click();
-  await expect(page.getByText(`Tu es ${member}`)).toBeVisible();
+  await expect(page.getByText(`Je suis ${member}`)).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
-/** A member's name without the « (toi) » mark that names who I am. */
+/** A member's name without the « (moi) » mark that names who I am. */
 export function withoutMark(name: string): string {
-  return name.replace(' (toi)', '');
+  return name.replace(' (moi)', '');
 }
 
-/** Balance of each member as the balances tab shows it, in cents, by name without the « (toi) » mark, read from each line's name (« Basile, doit, 5,75 € »). */
+/** Balance of each member as the balances tab shows it, in cents, by name without the « (moi) » mark, read from each line's name (« Basile, doit, 5,75 € »). */
 export async function balances(page: Page): Promise<Map<string, number>> {
   await page.getByRole('link', { name: 'Soldes', exact: true }).click();
   const lines = page.getByRole('region', { name: 'Soldes' }).getByRole('link');
@@ -77,8 +77,8 @@ export async function enterExpense(
   await page.getByLabel('Montant', { exact: true }).fill(expense.amount);
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of expense.between) {
-    // Who I am is named « (toi) » in the grid.
-    await page.getByRole('button', { name: new RegExp(`^${member}( \\(toi\\))?$`) }).click();
+    // Who I am is named « (moi) » in the grid.
+    await page.getByRole('button', { name: new RegExp(`^${member}( \\(moi\\))?$`) }).click();
   }
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('heading', { name: expense.title })).toBeVisible();

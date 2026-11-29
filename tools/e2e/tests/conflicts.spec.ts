@@ -109,7 +109,7 @@ test('a change made offline overwrites, without notice, one made meanwhile in an
   await synced(page);
 
   await second.reload();
-  await expect(second.getByText('Tu es Basile')).toBeVisible();
+  await expect(second.getByText('Je suis Basile')).toBeVisible();
   await second.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await expect(second.getByRole('link', { name: /^Kebabs de Agathe/ })).toBeVisible();
   await expect(second.getByRole('link', { name: /^Kebabs de Basile/ })).toHaveCount(0);

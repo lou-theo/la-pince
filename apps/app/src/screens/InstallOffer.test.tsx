@@ -498,12 +498,12 @@ describe('moment of the offer', () => {
   it('comes over the group once who I am is told, the group behind', async () => {
     const user = userEvent.setup();
     renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
-    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
     onAndroidChrome();
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
-    expect(screen.getByText('Tu es Alice')).toBeDefined();
+    expect(screen.getByText('Je suis Alice')).toBeDefined();
     vi.restoreAllMocks();
   });
 
@@ -512,7 +512,7 @@ describe('moment of the offer', () => {
     await rememberMember(token, 'm9');
     onAndroidChrome();
     renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
-    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
@@ -553,7 +553,7 @@ describe('moment of the offer', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(inApp);
     const location = renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
     expect(await screen.findByRole('complementary', { name: "Installer l'app" })).toBeDefined();
-    expect(screen.getByText('Tu es Alice')).toBeDefined();
+    expect(screen.getByText('Je suis Alice')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(wasInstallOffered()).toBe(false);
     // Not over the forms and my page, which keep the whole screen; nothing to start on my page either.

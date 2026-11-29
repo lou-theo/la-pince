@@ -27,7 +27,7 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
   const title = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
 
   // The notifications live with who I am, behind the avatar of the band.
-  await page.getByRole('link', { name: 'Tu es Agathe' }).click();
+  await page.getByRole('link', { name: 'Je suis Agathe' }).click();
   const subscribed = page.waitForResponse(`${appUrl()}/api/groups/${token}/subscription`);
   await page.getByRole('button', { name: 'Activer les notifications' }).click();
   const response = await subscribed;

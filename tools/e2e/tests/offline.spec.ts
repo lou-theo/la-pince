@@ -22,7 +22,7 @@ test('an expense entered offline, after a restart without network, reaches anoth
   await context.setOffline(true);
   // The app starts again without network: the shell from the service worker, the group from the copy on the phone.
   await page.reload();
-  await expect(page.getByText('Tu es Agathe')).toBeVisible();
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
   // 10,00 € by three leaves a cent over, given by the rule of the core: every phone must give it to the same member.
   await enterExpense(page, { title: 'Pizzas du soir', amount: '10,00', between: ['Agathe', 'Basile', 'Capucine'] });
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
@@ -62,7 +62,7 @@ test('an expense entered offline, after a restart without network, reaches anoth
     await route.continue();
   });
   await second.reload();
-  await expect(second.getByText('Tu es Basile')).toBeVisible();
+  await expect(second.getByText('Je suis Basile')).toBeVisible();
   await expect.poll(() => balances(second)).toStrictEqual(entered);
   await other.close();
 });

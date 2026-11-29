@@ -64,7 +64,10 @@ export function who(view: GroupView, operation: OperationView): string {
   const { payer } = operation.effect;
   if (operation.kind === 'reimbursement') {
     // A reimbursement's lines are the members who received it, a single one from Tricount.
-    const to = sharesInOrder(view, operation).map((share) => view.nameOf(share.member));
+    const to = meLast(
+      view,
+      sharesInOrder(view, operation).map((share) => share.member),
+    ).map(view.nameOf);
     return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
   }
   return m.operation_paid_by({ name: view.nameOf(payer) });
@@ -80,12 +83,17 @@ export function isMember(view: GroupView, id: MemberId): boolean {
   return view.members.some((member) => member.id === id);
 }
 
-/** “Toi” for who I am, at the start of a line, or “toi” after “à”; a member's name otherwise. */
+/** “Moi” for who I am, at the start of a line, or “moi” after “à”; a member's name otherwise. */
 export function shortName(view: GroupView, id: MemberId, place: 'subject' | 'object' = 'subject'): string {
   if (id === view.me) {
     return place === 'subject' ? m.form_you() : m.you();
   }
   return memberOf(view, id).name;
+}
+
+/** The same members with who I am last: a list of people names me after the others (« Joséphine et moi »). */
+export function meLast(view: GroupView, members: readonly MemberId[]): MemberId[] {
+  return [...members.filter((id) => id !== view.me), ...members.filter((id) => id === view.me)];
 }
 
 /** What the balances count beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
