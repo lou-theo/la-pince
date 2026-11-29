@@ -23,6 +23,7 @@ import {
   type FormState,
   hasChanged,
   isCustomized,
+  isEditable,
   newExpense,
   newReimbursement,
   onlySplitErrors,
@@ -52,8 +53,8 @@ const saved = (state: FormState) => {
 };
 const view = (value: Change) => {
   const [operation] = liveOperations([value]);
-  if (operation === undefined) {
-    throw new Error('a deleted operation has no form');
+  if (operation === undefined || !isEditable(operation)) {
+    throw new Error('a deleted operation, or one of a newer version, has no form');
   }
   return operation;
 };
@@ -366,6 +367,16 @@ describe('a reimbursement', () => {
     const fromReceiver = newReimbursement({ id, title: 'R', today: '2026-11-05', from: undefined, to: alice, amount: undefined });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }))).toStrictEqual({ ok: false, errors: { payer: 'required' } });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }, { type: 'payer', member: bruno }))).toMatchObject({ ok: true });
+  });
+});
+
+describe('isEditable', () => {
+  it('opens a version 1 only, the version the form writes', () => {
+    const fields = { id: 'op-9', revisionId: 'r', title: 'Courses', date: '2026-11-01', seq: 3, createdSeq: 1 };
+    const v1 = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 500 }] };
+    const v2 = { version: 2, kind: 'expense', payer: 'm1', total: 500, lines: [{ member: 'm2', weightHundredths: 150 }] };
+    expect(liveOperations([changeSchema.parse({ ...fields, entry: v1 })]).map(isEditable)).toStrictEqual([true]);
+    expect(liveOperations([changeSchema.parse({ ...fields, entry: v2 })]).map(isEditable)).toStrictEqual([false]);
   });
 });
 

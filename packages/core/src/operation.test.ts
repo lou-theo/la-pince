@@ -16,6 +16,14 @@ const entry = {
   ],
 };
 const expense = { id: 'op1', revisionId: 'rev1', title: 'Groceries', date: '2026-11-16', entry };
+const entryV2 = {
+  version: 2,
+  kind: 'expense',
+  payer: 'alice',
+  total: 1000,
+  lines: [{ member: 'alice', weightHundredths: 150 }],
+  items: [{ label: 'Wine', amount: 300, members: ['bob'] }],
+};
 const deletion = { id: 'op1', revisionId: 'rev2', title: 'Groceries', date: '2026-11-16', deleted: true };
 const group = (...members: string[]): Set<MemberId> => new Set(members.map((member) => memberIdSchema.parse(member)));
 
@@ -23,6 +31,10 @@ describe('operationSchema', () => {
   it('accepts an operation with its entry, with or without an author', () => {
     expect(operationSchema.parse(expense)).toStrictEqual(expense);
     expect(operationSchema.parse({ ...expense, author: 'bob' })).toStrictEqual({ ...expense, author: 'bob' });
+  });
+
+  it('accepts an operation with a version 2 entry', () => {
+    expect(operationSchema.parse({ ...expense, entry: entryV2 })).toStrictEqual({ ...expense, entry: entryV2 });
   });
 
   it('accepts the mark of a deleted operation', () => {
@@ -122,6 +134,7 @@ describe('unknownMembers', () => {
   it.each([
     ['a payer', { ...expense, entry: { ...entry, payer: 'mallory' } }],
     ['a line', { ...expense, entry: { ...entry, lines: [...entry.lines, { member: 'mallory', weight: 1 }] } }],
+    ['a member of a separate amount', { ...expense, entry: { ...entryV2, items: [{ amount: 300, members: ['bob', 'mallory'] }] } }],
     ['an author', { ...expense, author: 'mallory' }],
     ['the author of a deletion', { ...deletion, author: 'mallory' }],
   ])('finds %s outside the group', (_, operation) => {
@@ -142,6 +155,21 @@ describe('unknownMembers', () => {
       },
     });
     expect(unknownMembers(operation, group('alice', 'bob'))).toStrictEqual(['mallory', 'peggy', 'oscar']);
+  });
+
+  it('names the members of the separate amounts after the lines and before the author', () => {
+    const operation = parse({
+      ...expense,
+      author: 'oscar',
+      entry: { ...entryV2, payer: 'mallory', lines: [{ member: 'peggy', amount: 700 }], items: [{ amount: 300, members: ['trent', 'peggy'] }] },
+    });
+    expect(unknownMembers(operation, group('alice', 'bob'))).toStrictEqual(['mallory', 'peggy', 'trent', 'oscar']);
+  });
+
+  it('finds none in a version 2 whose members are all in the group', () => {
+    expect(unknownMembers(parse({ ...expense, entry: entryV2 }), group('alice', 'bob'))).toStrictEqual([]);
+    const withoutItems = { ...entryV2, lines: [{ member: 'bob', amount: 1000 }], items: undefined };
+    expect(unknownMembers(parse({ ...expense, entry: withoutItems }), group('alice', 'bob'))).toStrictEqual([]);
   });
 
   it('checks nothing else on a deletion without an author', () => {

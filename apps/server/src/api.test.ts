@@ -236,6 +236,45 @@ describe('POST /api/groups/:token/operations', () => {
     expect((await read(token)).changes.map((change) => change.id)).toStrictEqual(['f1', 'f4']);
   });
 
+  // A version 2: separate amounts and shares with decimals, an expense only.
+  const expenseV2 = (id: string, revisionId: string, itemMembers = ['bob']) => ({
+    id,
+    revisionId,
+    title: 'Dinner',
+    date: '2026-11-16',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: 'alice',
+      total: 1001,
+      lines: [
+        { member: 'alice', weightHundredths: 150 },
+        { member: 'bob', weightHundredths: 100 },
+      ],
+      items: [{ label: 'Wine', amount: 300, members: itemMembers }],
+    },
+  });
+
+  it('writes a version 2 and serves it back as sent', async () => {
+    const { token } = await newGroup();
+    expect(await send(token, [expenseV2('v1', 'v1-r1')])).toMatchObject([{ status: 'written' }]);
+    expect((await read(token)).changes).toMatchObject([expenseV2('v1', 'v1-r1')]);
+  });
+
+  it('rejects a version 2 naming a member outside the group in a separate amount, and a version 2 reimbursement', async () => {
+    const { token } = await newGroup();
+    const reimbursement = {
+      ...expense('v3', 'v3-r1'),
+      entry: { version: 2, kind: 'reimbursement', payer: 'alice', total: 1000, lines: [{ member: 'bob', amount: 1000 }] },
+    };
+    const results = await send(token, [expenseV2('v2', 'v2-r1', ['bob', 'mallory']), reimbursement]);
+    expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual([
+      'unknown_member',
+      'invalid_operation',
+    ]);
+    expect((await read(token)).changes).toStrictEqual([]);
+  });
+
   it('refuses an operation id or a revision id already used by another group', async () => {
     const first = await newGroup();
     const second = await newGroup();

@@ -1,5 +1,5 @@
 import type { Cents } from './amount.ts';
-import type { Entry, EntryLine } from './entry.ts';
+import type { Entry, EntryV1, EntryV2 } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 
 export interface Share {
@@ -16,7 +16,10 @@ export interface Effect {
   readonly shares: readonly Share[];
 }
 
-type WeightedLine = Extract<EntryLine, { weight: number }>;
+interface Weight {
+  readonly member: MemberId;
+  readonly weight: number;
+}
 
 // FNV-1a on 32 bits, as in Spliit (src/lib/shares.ts at f293974, MIT): seeding the leftover cent with the operation id keeps the effect a pure
 // function of the operation while moving the extra cent from one member to another across operations.
@@ -31,11 +34,11 @@ function hash(value: string): number {
 
 /**
  * Shares `amount` out by weight, by largest remainder (Hamilton apportionment, as in Spliit): every line gets the floor of its exact share,
- * then the cents left go to the largest remainders, ties broken by a rotation of the lines seeded by the operation id.
+ * then the cents left go to the largest remainders, ties broken by a rotation of the lines seeded by `seed`.
  */
-function apportion(operationId: OperationId, amount: number, lines: readonly WeightedLine[]): { member: MemberId; amount: number }[] {
+function apportion(seed: string, amount: number, lines: readonly Weight[]): Share[] {
   const totalWeight = lines.reduce((sum, line) => sum + line.weight, 0);
-  const offset = hash(operationId) % lines.length;
+  const offset = hash(seed) % lines.length;
   const parts = lines.map((line, index) => {
     const exact = amount * line.weight;
     const floor = Math.floor(exact / totalWeight);
@@ -48,18 +51,59 @@ function apportion(operationId: OperationId, amount: number, lines: readonly Wei
       .slice(0, left)
       .map((part) => part.member),
   );
-  return parts.map((part) => ({ member: part.member, amount: part.floor + (extra.has(part.member) ? 1 : 0) }));
+  // Whole, non-negative and summing to `amount`, a validated sum of cents.
+  return parts.map((part) => ({ member: part.member, amount: (part.floor + (extra.has(part.member) ? 1 : 0)) as Cents }));
+}
+
+const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
+
+/** The non-zero shares, one per member (the sum of its parts), ordered by member: a zero share does not make a member involved. */
+function sharesOf(parts: readonly Share[]): Share[] {
+  const sums = new Map<MemberId, number>();
+  for (const part of parts) {
+    sums.set(part.member, (sums.get(part.member) ?? 0) + part.amount);
+  }
+  return [...sums]
+    .filter(([, amount]) => amount > 0)
+    .map(([member, amount]) => ({ member, amount: amount as Cents }))
+    .toSorted(byMember);
+}
+
+function effectV1(operationId: OperationId, entry: EntryV1): Effect {
+  const lines = entry.lines.toSorted(byMember);
+  const fixed = lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
+  const weighted = lines.flatMap((line) => ('weight' in line ? [line] : []));
+  const fixedTotal = fixed.reduce((sum, share) => sum + share.amount, 0);
+  // Without weights the total, when absent, is the sum of the fixed amounts, which the entry schema caps.
+  const total = entry.total ?? (fixedTotal as Cents);
+  const apportioned = weighted.length > 0 ? apportion(operationId, total - fixedTotal, weighted) : [];
+  return { payer: entry.payer, countsAsSpending: entry.kind === 'expense', total, shares: sharesOf([...fixed, ...apportioned]) };
+}
+
+/**
+ * Version 2: the fixed amounts as entered; what the separate amounts and the fixed amounts leave, shared by weight with the operation id as seed, as in
+ * version 1, so that a weight `w` there and `100 × w` here give the same cents; each separate amount shared equally between its members, seeded by
+ * the operation id and its rank in the entry, so that two separate amounts on the same members do not always give their leftover cent to the same one.
+ */
+function effectV2(operationId: OperationId, entry: EntryV2): Effect {
+  const lines = entry.lines.toSorted(byMember);
+  const fixed = lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
+  const weighted = lines.flatMap((line) => ('weightHundredths' in line ? [{ member: line.member, weight: line.weightHundredths }] : []));
+  const items = entry.items ?? [];
+  const rest = entry.total - items.reduce((sum, item) => sum + item.amount, 0) - fixed.reduce((sum, share) => sum + share.amount, 0);
+  const apportioned = weighted.length > 0 ? apportion(operationId, rest, weighted) : [];
+  // `:` is in no id: an item's seed never equals another operation's id.
+  const itemParts = items.flatMap((item, rank) =>
+    apportion(
+      `${operationId}:${String(rank)}`,
+      item.amount,
+      item.members.toSorted(compareIds).map((member) => ({ member, weight: 1 })),
+    ),
+  );
+  return { payer: entry.payer, countsAsSpending: true, total: entry.total, shares: sharesOf([...fixed, ...apportioned, ...itemParts]) };
 }
 
 /** Computes the effect of an operation from its entry; the same function runs on the phone and on the server. */
 export function computeEffect(operationId: OperationId, entry: Entry): Effect {
-  const lines = entry.lines.toSorted((a, b) => compareIds(a.member, b.member));
-  const fixed = lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
-  const weighted = lines.filter((line): line is WeightedLine => 'weight' in line);
-  const fixedTotal = fixed.reduce((sum, share) => sum + share.amount, 0);
-  const total = entry.total ?? fixedTotal;
-  const apportioned = weighted.length > 0 ? apportion(operationId, total - fixedTotal, weighted) : [];
-  const shares = [...fixed, ...apportioned].filter((share) => share.amount > 0).toSorted((a, b) => compareIds(a.member, b.member));
-  // Amounts come out of a validated entry and of the apportionment above, which preserves their sum: they are whole, non-negative and capped.
-  return { payer: entry.payer, countsAsSpending: entry.kind === 'expense', total: total as Cents, shares: shares as Share[] };
+  return entry.version === 1 ? effectV1(operationId, entry) : effectV2(operationId, entry);
 }

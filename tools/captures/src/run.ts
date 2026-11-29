@@ -66,6 +66,9 @@ async function shoot(
         print(`  ${viewport.name}/${screen.name}: absent (${(error as Error).message.split('\n', 1)[0] ?? ''})`);
       } finally {
         await context.close();
+        await screen.leave?.(demo).catch((error: unknown) => {
+          print(`  ${viewport.name}/${screen.name}: not taken back (${(error as Error).message})`);
+        });
       }
     }
     found.set(viewport.name, names);
