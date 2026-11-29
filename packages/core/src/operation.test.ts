@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { computeEffect } from './effect.ts';
 import { type MemberId, memberIdSchema } from './ids.ts';
-import { type Operation, operationEffect, operationSchema, unknownMembers } from './operation.ts';
+import { changeSchema, type Operation, operationEffect, operationSchema, unknownMembers } from './operation.ts';
 
 const entry = {
   version: 1,
@@ -41,6 +41,11 @@ describe('operationSchema', () => {
     expect(operationSchema.parse(deletion)).toStrictEqual(deletion);
   });
 
+  it('accepts the emoji of an expense, of Unicode or of the group', () => {
+    expect(operationSchema.parse({ ...expense, emoji: '🛒' })).toStrictEqual({ ...expense, emoji: '🛒' });
+    expect(operationSchema.parse({ ...expense, emoji: { group: 'raclette' } })).toStrictEqual({ ...expense, emoji: { group: 'raclette' } });
+  });
+
   it.each([
     ['both an entry and the deletion mark', { ...expense, deleted: true }],
     ['neither an entry nor the deletion mark', { ...deletion, deleted: undefined }],
@@ -58,6 +63,9 @@ describe('operationSchema', () => {
     ['an id with a space', { ...expense, revisionId: 'rev 1' }],
     ['a title with a lone surrogate', { ...expense, title: 'Dinner \uDC00' }],
     ['an author that is not an id', { ...expense, author: 42 }],
+    ['an emoji on a deletion', { ...deletion, emoji: '🛒' }],
+    ['an emoji that is a word', { ...expense, emoji: 'groceries' }],
+    ['an emoji in the entry', { ...expense, entry: { ...entry, emoji: '🛒' } }],
   ])('rejects %s', (_, operation) => {
     expect(operationSchema.safeParse(operation).success).toBe(false);
   });
@@ -65,6 +73,18 @@ describe('operationSchema', () => {
   it('accepts a title of 100 characters and ids of 64', () => {
     const longest = { ...expense, id: 'a'.repeat(64), revisionId: 'b'.repeat(64), title: 'c'.repeat(100) };
     expect(operationSchema.parse(longest)).toStrictEqual(longest);
+  });
+});
+
+describe('changeSchema', () => {
+  const seqs = { seq: 4, createdSeq: 2 };
+
+  it('keeps the emoji of an expense', () => {
+    expect(changeSchema.parse({ ...expense, emoji: '🛒', ...seqs })).toStrictEqual({ ...expense, emoji: '🛒', ...seqs });
+  });
+
+  it('leaves out an emoji of a kind it does not know, keeping the change', () => {
+    expect(changeSchema.parse({ ...expense, emoji: { image: 'x' }, ...seqs })).toStrictEqual({ ...expense, emoji: undefined, ...seqs });
   });
 });
 

@@ -1,6 +1,7 @@
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Share } from './effect.ts';
+export { type Emoji, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 export {
   type Entry,
   type EntryItem,
@@ -44,6 +45,8 @@ export {
 } from './group.ts';
 export {
   compareIds,
+  type GroupEmojiId,
+  groupEmojiIdSchema,
   type GroupId,
   groupIdSchema,
   type MemberId,

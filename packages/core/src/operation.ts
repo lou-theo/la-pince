@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { computeEffect, type Effect } from './effect.ts';
+import { emojiSchema, readEmojiSchema } from './emoji.ts';
 import { entrySchema } from './entry.ts';
 import { type MemberId, memberIdSchema, operationIdSchema, revisionIdSchema } from './ids.ts';
 import { textSchema } from './text.ts';
@@ -21,7 +22,9 @@ const revisionFields = {
   author: memberIdSchema.optional(),
 };
 
-const entryRevisionSchema = z.strictObject({ ...revisionFields, entry: entrySchema });
+// The emoji sits next to the title, out of the entry: a phone on an older app leaves out a field it does not know only at the root of a revision,
+// the entry staying strict. Never on a deletion.
+const entryRevisionSchema = z.strictObject({ ...revisionFields, emoji: emojiSchema.optional(), entry: entrySchema });
 const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(true) });
 
 /**
@@ -39,14 +42,19 @@ const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 
 /**
  * Current revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision.
- * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision (the emoji of an expense) does not
- * make a phone still on an older app refuse the whole page of changes, nor wipe its local copy, read back through this schema. A revision with both
+ * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision does not make a phone still on an
+ * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema; so is the emoji (`readEmojiSchema`). A revision with both
  * an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
  */
 export const changeSchema = z
   .unknown()
   .refine((raw) => !(typeof raw === 'object' && raw !== null && 'entry' in raw && 'deleted' in raw), 'entry_and_deleted')
-  .pipe(z.union([z.object({ ...entryRevisionSchema.shape, ...changeFields }), z.object({ ...deletionSchema.shape, ...changeFields })]))
+  .pipe(
+    z.union([
+      z.object({ ...entryRevisionSchema.shape, emoji: readEmojiSchema, ...changeFields }),
+      z.object({ ...deletionSchema.shape, ...changeFields }),
+    ]),
+  )
   .refine((change) => change.createdSeq <= change.seq, { message: 'created_after_change', path: ['createdSeq'] });
 export type Change = z.infer<typeof changeSchema>;
 

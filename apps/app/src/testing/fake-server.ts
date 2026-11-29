@@ -51,7 +51,7 @@ export async function photoVersionOf(bytes: Uint8Array<ArrayBuffer>): Promise<Ph
 
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
- * duplicate, one naming a stranger is rejected); renames the group, adds and renames its members, sets, removes and undoes their photos as the
+ * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds and renames its members, sets, removes and undoes their photos as the
  * server does (`photos_disabled` unless the group says `photos`); `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
@@ -158,7 +158,11 @@ export function fakeServer({
         if (!update.success) {
           return error('invalid_request', 400);
         }
-        served = { ...served, title: update.data.title };
+        const { title = served.title, icon } = update.data;
+        const { icon: kept, ...rest } = served;
+        // `null` removes the icon, an icon left out keeps it.
+        const next = icon === undefined ? kept : (icon ?? undefined);
+        served = { ...rest, title, ...(next === undefined ? {} : { icon: next }) };
         return answerGroup();
       }
       if (url === base) {

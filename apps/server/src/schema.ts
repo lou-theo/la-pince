@@ -5,6 +5,8 @@ export const groups = sqliteTable('groups', {
   // SHA-256 of the link's token, so that reading the database does not give access to the groups.
   tokenHash: text('token_hash').notNull().unique(),
   title: text('title').notNull(),
+  // Icon of the group, the emoji (`emojiSchema`) in JSON; null until someone chooses one.
+  icon: text('icon'),
 });
 
 export const members = sqliteTable(

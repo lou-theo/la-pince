@@ -59,8 +59,13 @@ export interface GroupDb {
   readonly name: string;
 }
 
+// Format of the copy, raised when a change of the core makes an older copy miss what the server sent: a copy of another format is dropped and read
+// again from the start, the outbox and who I am being kept. 2: the emoji of an operation, which an app before it left out of the changes it saved.
+const FORMAT = 2;
+
 // `read`: the last complete read; `currentMember`: who I am in the group, as chosen on this phone.
 const storedReadSchema = z.strictObject({
+  format: z.literal(FORMAT),
   group: groupResponseSchema,
   cursor: cursorSchema,
   /** When the read ended, in milliseconds since the epoch. */
@@ -162,7 +167,7 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
           }
         }
         const readAt = Date.now();
-        await meta.put({ group: savedGroup, cursor: saved, readAt } satisfies z.input<typeof storedReadSchema>, 'read');
+        await meta.put({ format: FORMAT, group: savedGroup, cursor: saved, readAt } satisfies z.input<typeof storedReadSchema>, 'read');
         const all = await operations.getAll();
         await transaction.done;
         return { group: savedGroup, changes: new Map(all.map((change) => [change.id, change])), cursor: saved, readAt };

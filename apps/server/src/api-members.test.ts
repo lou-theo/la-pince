@@ -77,10 +77,32 @@ describe('PATCH /api/groups/:token', () => {
     ['a title over 100 characters', { title: 'a'.repeat(101) }],
     ['a line break inside the title', { title: 'Week\nend' }],
     ['an unknown field', { title: 'Trip', token: 'x' }],
+    ['nothing to change', {}],
+    ['an icon that is not an emoji', { icon: 'Trip' }],
   ])('refuses %s', async (_, body) => {
     const { token } = await newGroup();
     expect(await errorOf(await renameGroup(token, body))).toStrictEqual([400, 'invalid_request']);
     expect(await read(token)).toMatchObject({ title: 'Trip' });
+  });
+
+  it('sets the icon, keeps it through a renaming, and removes it with null', async () => {
+    const { token } = await newGroup();
+    expect(await groupOf(await renameGroup(token, { icon: '🏔️' }))).toMatchObject([200, { title: 'Trip', icon: '🏔️' }]);
+    await renameGroup(token, { title: 'Chalet' });
+    expect(await read(token)).toMatchObject({ title: 'Chalet', icon: '🏔️' });
+    await renameGroup(token, { icon: { group: 'chalet' } });
+    expect(await read(token)).toMatchObject({ icon: { group: 'chalet' } });
+    expect(await groupOf(await renameGroup(token, { icon: null }))).toStrictEqual([
+      200,
+      {
+        title: 'Chalet',
+        members: [
+          { id: 'alice', name: 'ALICE' },
+          { id: 'bob', name: 'BOB' },
+        ],
+        photos: true,
+      },
+    ]);
   });
 
   it('answers group_not_found for an unknown link', async () => {
@@ -282,11 +304,11 @@ describe('a name already taken in the group', () => {
 });
 
 describe('a re-import after editing in the app', () => {
-  it('keeps a member added in the app at its position, and writes the import’s names and title over the app’s', async () => {
+  it('keeps a member added in the app at its position and the icon, and writes the import’s names and title over the app’s', async () => {
     const { id, token } = await newGroup();
     await addMember(token, { id: 'gus', name: 'Gus' });
     await editMember(token, 'alice', { name: 'Alicia' });
-    await renameGroup(token, { title: 'Renamed in the app' });
+    await renameGroup(token, { title: 'Renamed in the app', icon: '🏔️' });
     expect(
       (
         await admin(id, {
@@ -308,6 +330,7 @@ describe('a re-import after editing in the app', () => {
         { id: 'gus', name: 'Gus' },
         { id: 'hal', name: 'HAL' },
       ],
+      icon: '🏔️',
       photos: true,
     });
     expect(await positions(id)).toStrictEqual({ alice: 0, bob: 1, gus: 2, hal: 3 });

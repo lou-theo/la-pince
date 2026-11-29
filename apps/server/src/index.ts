@@ -3,6 +3,7 @@ import {
   type ApiError,
   changesQuerySchema,
   type ChangesResponse,
+  emojiSchema,
   endpointRequestSchema,
   type GroupId,
   groupIdSchema,
@@ -80,7 +81,7 @@ async function findGroup(context: AppContext): Promise<GroupId | undefined> {
 
 async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const db = drizzle(env.DB);
-  const [group] = await db.select({ title: groups.title }).from(groups).where(eq(groups.id, groupId));
+  const [group] = await db.select({ title: groups.title, icon: groups.icon }).from(groups).where(eq(groups.id, groupId));
   const rows = await db
     .select({ id: members.id, name: members.name, photo: members.photo })
     .from(members)
@@ -92,6 +93,7 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const photos = env.PHOTOS !== undefined;
   return {
     title: group?.title ?? '',
+    ...(group?.icon === null || group?.icon === undefined ? {} : { icon: emojiSchema.parse(JSON.parse(group.icon)) }),
     members: rows.map((row) => ({
       id: memberIdSchema.parse(row.id),
       name: row.name,
@@ -122,8 +124,12 @@ app.patch('/api/groups/:token', async (context) => {
   if (groupId === undefined) {
     return apiError(context, 'group_not_found', 404);
   }
+  const { title, icon } = update.data;
   const db = drizzle(context.env.DB);
-  await db.update(groups).set({ title: update.data.title }).where(eq(groups.id, groupId));
+  await db
+    .update(groups)
+    .set({ ...(title === undefined ? {} : { title }), ...(icon === undefined ? {} : { icon: icon === null ? null : JSON.stringify(icon) }) })
+    .where(eq(groups.id, groupId));
   return context.json(await readGroup(context.env, groupId));
 });
 

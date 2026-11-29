@@ -164,6 +164,23 @@ describe('openGroupDb', () => {
     expect(await db.loadCurrentMember()).toBeUndefined();
   });
 
+  it('drops a copy saved before the emoji, which left them out, keeping the outbox and who I am, and keeps the emoji of a copy saved since', async () => {
+    const db = await openGroupDb(token);
+    const withEmoji = { ...change({ id: 'a', date: '2026-11-01' }), emoji: { group: 'raclette' } } as Change;
+    await db.saveRead(readOf(0, [withEmoji]));
+    expect((await db.loadCopy())?.changes.get(withEmoji.id)).toStrictEqual(withEmoji);
+    await db.saveCurrentMember(memberIdSchema.parse('m1'));
+    await db.addToOutbox(operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
+    const raw = await openDB(await databaseName());
+    const stored = (await raw.get('meta', 'read')) as { format?: number };
+    delete stored.format;
+    await raw.put('meta', stored, 'read');
+    expect(await db.loadCopy()).toBeUndefined();
+    expect(await raw.count('operations')).toBe(0);
+    expect(await db.loadCurrentMember()).toBe('m1');
+    expect(await db.loadOutbox()).toHaveLength(1);
+  });
+
   it('loads a copy saved by a newer version of the app, dropping the field this version does not know rather than the copy', async () => {
     const db = await openGroupDb(token);
     await db.saveRead(readOf(0, [change({ id: 'a', date: '2026-11-01' })]));
