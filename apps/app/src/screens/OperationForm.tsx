@@ -27,6 +27,15 @@ interface OperationFormProps {
 // the expense's step with what was typed, the form staying mounted.
 const SPLIT_STEP = 'etape=repartition';
 
+/** What the entry of the split's step keeps in the history: the form's address, which a reload on that step goes back to. */
+interface SplitEntry {
+  readonly splitFrom: string;
+}
+
+function isSplitEntryOf(value: unknown, path: string): boolean {
+  return typeof value === 'object' && value !== null && (value as Partial<SplitEntry>).splitFrom === path;
+}
+
 /** Goes back one entry of the history, once the browser has. */
 function historyBack(): Promise<void> {
   return new Promise((resolve) => {
@@ -49,12 +58,15 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const formRef = useRef<HTMLFormElement>(null);
   const [path, navigate] = useLocation();
   const splitStep = new URLSearchParams(useSearch()).get('etape') === 'repartition';
+  const openSplitStep = () => {
+    navigate(`${path}?${SPLIT_STEP}`, { state: { splitFrom: path } satisfies SplitEntry });
+  };
   const steps: FormSteps = {
     show: async (errors) => {
       if (splitStep && !onlySplitErrors(errors)) {
         await historyBack();
       } else if (!splitStep && onlySplitErrors(errors)) {
-        navigate(`${path}?${SPLIT_STEP}`);
+        openSplitStep();
       }
     },
     leave: () => (splitStep ? historyBack() : Promise.resolve()),
@@ -63,16 +75,26 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const { state, dispatch, errors } = frame;
   // The day against which the date box says “aujourd’hui” or “hier”.
   const [today] = useState(() => localDay(new Date()));
-  // Opened on the split's step (a reload): the expense's step, whose fields are not kept.
+  // Mounted on the split's step, by a reload or a copied link, the form has lost what was typed: it shows the expense's step, and leaves the split's
+  // address for the form's entry before it when there is one, so that the history holds the form once.
   const [reloaded, setReloaded] = useState(splitStep);
   if (reloaded && !splitStep) {
     setReloaded(false);
   }
   useEffect(() => {
     if (reloaded) {
-      navigate(path, { replace: true });
+      if (isSplitEntryOf(window.history.state, path)) {
+        window.history.back();
+      } else {
+        navigate(path, { replace: true });
+      }
     }
   }, [reloaded, navigate, path]);
+  // The split's step reached again by the browser's forward, after « Remettre à parts égales » or on a form mounted anew, opens on its first tab:
+  // lines shown in amounts must be saved in amounts.
+  if (splitStep && !reloaded && state.mode === 'equal') {
+    dispatch({ type: 'tab', mode: 'amounts' });
+  }
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
   // Who I am is “Moi” in the narrow places of the form, a member's full name being in the labels.
@@ -116,12 +138,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       today={today}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
       submit={customized || editing ? action : m.form_add_equal()}
-      onSplit={() => {
-        if (state.mode === 'equal') {
-          dispatch({ type: 'tab', mode: 'amounts' });
-        }
-        navigate(`${path}?${SPLIT_STEP}`);
-      }}
+      onSplit={openSplitStep}
     />
   );
 }

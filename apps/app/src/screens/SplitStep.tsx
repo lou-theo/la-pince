@@ -54,7 +54,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const lineErrors = errors.lines ?? {};
   // A whole-split error, or a share at 0 without a field to mark, is told above the lines, which the focus reaches.
   const describe = errors.split === 'over' || errors.split === 'unassigned' || (weights && Object.keys(lineErrors).length > 0);
-  const total = typedTotal(state) ?? typedSum(state);
+  // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
+  const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
   const payer = state.payer === undefined ? undefined : state.payer === view.me ? m.you() : view.nameOf(state.payer);
 
   return (
@@ -62,7 +63,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
       <button className={styles.reminder} type="button" onClick={onBack}>
         <span className={styles.reminderText}>
           <span className={styles.reminderTitle}>
-            {state.title.trim() === '' ? m.form_untitled() : state.title.trim()} · {formatCents(total)}
+            {state.title.trim() === '' ? m.form_untitled() : state.title.trim()}
+            {total === undefined ? null : ` · ${formatCents(total)}`}
           </span>
           {payer === undefined ? null : (
             <span className={styles.reminderMeta}>{m.form_reminder_paid({ name: payer, day: shortDay(state.date, today) })}</span>

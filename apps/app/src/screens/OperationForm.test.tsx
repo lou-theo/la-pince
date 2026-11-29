@@ -151,7 +151,7 @@ describe('adding an expense', () => {
     expect(at(location)).toBe('/nouvelle-depense?etape=repartition');
     expect(screen.getByRole('heading', { name: 'Répartition' })).toBeDefined();
     expect(screen.getByRole('tab', { name: 'En montants' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('À parts égales pour l’instant')).toBeDefined();
+    expect(screen.getByText("À parts égales pour l'instant")).toBeDefined();
     // Each line empty, its share computed as a placeholder, to the cent that is saved.
     const placeholders = () =>
       ['Montant de Alice', 'Montant de Bruno (moi)', 'Montant de Chloé'].map((name) => field(name).getAttribute('placeholder'));
@@ -219,7 +219,7 @@ describe('adding an expense', () => {
     expect(screen.getByText(shown(`${euros('30,00')} la part`))).toBeDefined();
     expect(screen.getByRole('button', { name: 'Une part de moins pour Alice' }).hasAttribute('disabled')).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Une part de plus pour Bruno (moi)' }));
-    expect(screen.getByLabelText('Parts de Bruno (moi)').textContent).toBe('2');
+    expect(screen.getByLabelText('Nombre de parts de Bruno (moi)').textContent).toBe('2');
     expect(screen.getByText('4 parts')).toBeDefined();
     expect(screen.getByText(shown(`${euros('22,50')} la part`))).toBeDefined();
     expect(screen.getByLabelText('Part de Bruno (moi)').textContent).toBe('45,00');
@@ -229,7 +229,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('tab', { name: 'En montants' }));
     await user.type(field('Montant de Alice'), '50');
     await user.click(screen.getByRole('tab', { name: 'En parts' }));
-    expect(screen.getByLabelText('Parts de Bruno (moi)').textContent).toBe('2');
+    expect(screen.getByLabelText('Nombre de parts de Bruno (moi)').textContent).toBe('2');
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(await screen.findByRole('heading', { name: 'Courses' })).toBeDefined();
     await waitFor(() => {
@@ -313,6 +313,48 @@ describe('adding an expense', () => {
       expect(at(location)).toBe('/nouvelle-depense');
     });
     expect(location.history).toHaveLength(1);
+  });
+
+  it('goes back to the form’s entry when reloaded on the split’s step it led to, keeping the history free of a second form', async () => {
+    window.history.replaceState({ splitFrom: '/nouvelle-depense' }, '');
+    try {
+      const { location } = await openAsBruno('/nouvelle-depense?etape=repartition');
+      expect(screen.getByRole('heading', { name: 'Nouvelle dépense' })).toBeDefined();
+      // The browser's back, which the memory location of the tests cannot take from its only entry: the address is not replaced.
+      expect(location.history.map((entry) => entry.replace(`/g/${token}`, ''))).toStrictEqual(['/nouvelle-depense?etape=repartition']);
+    } finally {
+      window.history.replaceState(null, '');
+    }
+  });
+
+  it('opens the split’s step reached again by the way forward on its amounts, saved as they are shown', async () => {
+    const { user, location, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Taxi');
+    await user.type(field('Montant'), '10');
+    await user.click(member('Alice'));
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    await user.type(field('Montant de Alice'), '4');
+    window.history.back();
+    await user.click(await screen.findByRole('button', { name: 'Remettre à parts égales' }));
+    location.navigate(`/g/${token}/nouvelle-depense?etape=repartition`);
+    expect(await screen.findByRole('tab', { name: 'En montants', selected: true })).toBeDefined();
+    await user.type(field('Montant de Alice'), '7');
+    expect(field('Montant de Bruno (moi)').getAttribute('placeholder')).toBe('3,00');
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(await screen.findByRole('heading', { name: 'Taxi' })).toBeDefined();
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted).toMatchObject([{ entry: { total: 1_000, lines: [{ member: 'm1', amount: 700 }, { member: 'm2', weight: 1 }] } }]);
+  });
+
+  it('leaves a total in error out of the reminder of the split’s step, instead of the sum of the lines', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Montant'), '12,345');
+    await user.click(member('Alice'));
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    await user.type(field('Montant de Alice'), '4');
+    expect(screen.getByRole('button', { name: /^Sans titre/ }).textContent).not.toContain('€');
   });
 
   it('asks before closing what was typed, and closes at once otherwise', async () => {

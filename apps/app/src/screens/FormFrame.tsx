@@ -86,12 +86,13 @@ export function useOperationForm(
     if (!mounted.current) {
       return;
     }
-    setSending(false);
     if (result.ok) {
-      // The detail takes the place of the form in the history, so that going back from it does not open the form again.
+      // Still sending while the history goes back from the split's step, so that the button cannot queue the expense twice; the detail then takes
+      // the place of the form in the history, so that going back from it does not open the form again.
       await steps?.leave();
       navigate(`/operations/${state.id}`, { replace: true });
     } else {
+      setSending(false);
       setQueueError(result.error);
     }
   };
