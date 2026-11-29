@@ -13,6 +13,7 @@ export const scenarios = [
   'members',
   'filters',
   'photos',
+  'split',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
