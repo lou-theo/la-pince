@@ -57,13 +57,13 @@ function BalanceLine({ balance, standing }: { readonly balance: number; readonly
   const amount = formatCents(Math.abs(balance));
   const sentence =
     standing === 'owes' ? m.list_balance_owes({ amount }) : standing === 'ahead' ? m.list_balance_ahead({ amount }) : m.list_balance_settled();
-  // The amount stands out within the sentence: the compiled text is cut around it, where it appears once.
+  // The amount stands out within the sentence: the compiled text is cut around it, where it appears once; none when settled.
   const at = sentence.indexOf(amount);
   return (
     // Named in full: a screen reader would join the sentence and « Soldes » into one, and a name of « Soldes » alone would be the tab's.
     <Link className={styles.balance} href="/soldes" aria-label={m.list_balance_link({ balance: sentence })}>
       <span className={styles.sentence}>
-        {standing === 'settled' ? (
+        {at === -1 ? (
           sentence
         ) : (
           <>

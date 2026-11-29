@@ -75,6 +75,7 @@
 
 .details {
   min-width: 0;
+  /* The last line on the baseline of the large figure. */
   padding-bottom: 0.3125rem;
   color: var(--color-muted);
   font-size: 0.8125rem;
