@@ -123,13 +123,6 @@ li:first-child > .member {
   font-weight: 600;
 }
 
-.chevron {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  color: var(--color-muted);
-}
-
 .addMember {
   display: flex;
   align-items: center;
