@@ -8,17 +8,17 @@ import { appUrl, balances, cents, openAs } from './app.ts';
 const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
 const me = idOf('Agathe');
-const effects = group.operations.map((operation) => computeEffect(operation.id, operation.entry));
+const effects = group.operations.map((operation) => ({ effect: computeEffect(operation.id, operation.entry), day: operation.date }));
 const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount > 0);
 const shareOf = (effect: Effect) => effect.shares.find((share) => share.member === me)?.amount ?? 0;
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /**
- * What the list should keep as Agathe under `keep`, computed by the core outside the app: the lines, and the expenses among them added up, her
- * share of them, what she paid of them and what she advanced for the others.
+ * What the list should keep as Agathe under `keep`, given each effect and its day, computed by the core outside the app: the lines, and the
+ * expenses among them added up, her share of them, what she paid of them and what she advanced for the others.
  */
-function expected(keep: (effect: Effect) => boolean) {
-  const kept = effects.filter(keep);
+function expected(keep: (effect: Effect, day: string) => boolean) {
+  const kept = effects.filter(({ effect, day }) => keep(effect, day)).map(({ effect }) => effect);
   const spending = kept.filter((effect) => effect.countsAsSpending);
   const paid = spending.filter((effect) => effect.payer === me);
   return {
@@ -121,6 +121,37 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   expect(await balanceLine(page)).toBe(balance);
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
   expect(await lines(page).count()).toBeGreaterThan(narrowed.lines);
+});
+
+test('the period narrows the demo group to the cent: « 30 jours », then days of the calendar over two months', async ({ page }, info) => {
+  // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » on its last weeks.
+  await page.clock.setFixedTime('2026-11-29T12:00:00');
+  await openAs(page, tokenFor(info.project.name, 'filters'), 'Agathe');
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+  const period = sheet.getByRole('region', { name: 'Période' });
+
+  // Today and the 29 days before; a period alone chooses no figure, the total first.
+  await period.getByRole('button', { name: '30 jours' }).click();
+  const last30 = expected((_, day) => day >= '2026-10-31' && day <= '2026-11-29');
+  expect(last30.lines).toBeGreaterThan(0);
+  await expect(lines(page)).toHaveCount(last30.lines);
+  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: last30.total, count: last30.count, detail: last30.share });
+
+  await period.getByRole('button', { name: 'Dates' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Choisir les dates' });
+  await calendar.getByRole('button', { name: 'Mois précédent' }).click();
+  await calendar.getByRole('button', { name: 'jeudi 15 octobre 2026' }).click();
+  await calendar.getByRole('button', { name: 'Mois suivant' }).click();
+  await calendar.getByRole('button', { name: 'mardi 10 novembre 2026' }).click();
+  await calendar.getByRole('button', { name: 'Du 15 octobre au 10 novembre' }).click();
+  await expect(calendar).toBeHidden();
+  const range = expected((_, day) => day >= '2026-10-15' && day <= '2026-11-10');
+  await expect(lines(page)).toHaveCount(range.lines);
+  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: range.total, count: range.count, detail: range.share });
+  await expect(period.getByRole('button', { name: 'Dates : Du 15 octobre au 10 novembre' })).toHaveText('15 oct. → 10 nov.');
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await expect(page.getByRole('button', { name: 'Modifier les filtres : Du 15 oct. au 10 nov.' })).toBeVisible();
 });
 
 test('a tag wider than the summary ends with an ellipsis', async ({ page }, info) => {
