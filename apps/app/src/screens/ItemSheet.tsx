@@ -6,6 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import { type ItemDraft, typedCents } from '../model/operationForm.ts';
 import { itemEach } from '../model/split.ts';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import { Box } from './FormFrame.tsx';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
@@ -36,6 +37,8 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
   const ids = { title: useId(), label: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
   const [draft, setDraft] = useState(initial);
+  // What the sheet holds reaches the form only at « OK »: a new version must not reload the page meanwhile.
+  useHoldUpdate(true);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
