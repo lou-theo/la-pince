@@ -155,6 +155,7 @@ describe('unknownMembers', () => {
     ['a payer', { ...expense, entry: { ...entry, payer: 'mallory' } }],
     ['a line', { ...expense, entry: { ...entry, lines: [...entry.lines, { member: 'mallory', weight: 1 }] } }],
     ['a member of a separate amount', { ...expense, entry: { ...entryV2, items: [{ amount: 300, members: ['bob', 'mallory'] }] } }],
+    ['a co-payer', { ...expense, entry: { ...entryV2, coPayers: [{ member: 'mallory', amount: 100 }] } }],
     ['an author', { ...expense, author: 'mallory' }],
     ['the author of a deletion', { ...deletion, author: 'mallory' }],
   ])('finds %s outside the group', (_, operation) => {
@@ -177,13 +178,19 @@ describe('unknownMembers', () => {
     expect(unknownMembers(operation, group('alice', 'bob'))).toStrictEqual(['mallory', 'peggy', 'oscar']);
   });
 
-  it('names the members of the separate amounts after the lines and before the author', () => {
+  it('names the co-payers after the payer, the members of the separate amounts after the lines and before the author', () => {
     const operation = parse({
       ...expense,
       author: 'oscar',
-      entry: { ...entryV2, payer: 'mallory', lines: [{ member: 'peggy', amount: 700 }], items: [{ amount: 300, members: ['trent', 'peggy'] }] },
+      entry: {
+        ...entryV2,
+        payer: 'mallory',
+        coPayers: [{ member: 'victor', amount: 100 }],
+        lines: [{ member: 'peggy', amount: 700 }],
+        items: [{ amount: 300, members: ['trent', 'peggy'] }],
+      },
     });
-    expect(unknownMembers(operation, group('alice', 'bob'))).toStrictEqual(['mallory', 'peggy', 'trent', 'oscar']);
+    expect(unknownMembers(operation, group('alice', 'bob'))).toStrictEqual(['mallory', 'victor', 'peggy', 'trent', 'oscar']);
   });
 
   it('finds none in a version 2 whose members are all in the group', () => {

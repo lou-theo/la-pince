@@ -5,7 +5,7 @@ import { Link, useLocation } from 'wouter';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDay } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
+import { myPayment, type OperationView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
@@ -13,12 +13,13 @@ import { holdUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
 import styles from './Operations.module.css';
 import { useMounted } from './useMounted.ts';
-import { type GroupView, inGroupOrder, meLast, sharesInOrder, who } from './view.ts';
+import { type GroupView, inGroupOrder, meLast, payersInOrder, sharesInOrder, who } from './view.ts';
 
-/** One operation: its amount, who paid, and the share of each member involved, in the order members were added. */
+/** One operation: its amount, who paid, what each paid when they are several, and the share of each member involved, in the order members were added. */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const splitTitle = useId();
   const itemsTitle = useId();
+  const paymentsTitle = useId();
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
   const mounted = useMounted();
@@ -59,6 +60,21 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         {operation.kind === 'reimbursement' ? <p className={layout.muted}>{formatDay(operation.date)}</p> : null}
         {operation.author === undefined ? null : <p className={layout.muted}>{m.operation_entered_by({ name: view.nameOf(operation.author) })}</p>}
       </header>
+      {operation.effect.payments.length > 1 ? (
+        <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
+          <h3 id={paymentsTitle} className={styles.sectionTitle}>
+            {m.operation_payments()}
+          </h3>
+          <ul className={styles.lines}>
+            {payersInOrder(view, operation).map((member) => (
+              <li key={member} className={member === view.me ? styles.mine : undefined}>
+                <span>{view.nameOf(member)}</span>
+                <span>{formatCents(myPayment(operation.effect, member))}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {/* A reimbursement to a single member says it all in its title line. */}
       {operation.kind === 'expense' || shares.length > 1 ? (
         <section className={styles.detailSection} aria-labelledby={splitTitle}>

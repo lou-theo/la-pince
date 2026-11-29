@@ -17,10 +17,11 @@ export const noticeSchema = z.strictObject({
 });
 export type Notice = z.infer<typeof noticeSchema>;
 
-// Members a version of an operation affects: its payer and every member with a non-zero share (wider than “involved”); none for a deletion.
+// Members a version of an operation affects: its payers, co-payers included, and every member with a non-zero share (wider than “involved”); none
+// for a deletion.
 function affectedMembers(operation: Operation | undefined): MemberId[] {
   const effect = operation === undefined ? undefined : operationEffect(operation);
-  return effect === undefined ? [] : [effect.payer, ...effect.shares.map((share) => share.member)];
+  return effect === undefined ? [] : [...effect.payments.map((payment) => payment.member), ...effect.shares.map((share) => share.member)];
 }
 
 const lives = (version: Operation | undefined) => version !== undefined && !('deleted' in version);
@@ -45,7 +46,7 @@ function noticeFor(member: MemberId, versions: readonly [Operation | undefined, 
 
 /**
  * Notices of each member about the revisions written by one batch, one per operation, in the order first written: a member is told about an
- * operation when it affects them (payer or non-zero share) before or after the revisions others entered in the batch, which `noticeFor` details.
+ * operation when it affects them (a payer or a non-zero share) before or after the revisions others entered in the batch, which `noticeFor` details.
  * `previous` holds the version of each operation before the batch. A revision without an author, which only an import writes, tells no one, so
  * that importing a group again does not notify every member of its whole history.
  */

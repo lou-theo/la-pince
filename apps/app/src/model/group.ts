@@ -86,6 +86,16 @@ export function myShare(effect: Effect, member: MemberId): number {
   return effect.shares.find((share) => share.member === member)?.amount ?? 0;
 }
 
+/** What that member paid of the operation, 0 when they are none of its payers. */
+export function myPayment(effect: Effect, member: MemberId): number {
+  return effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
+}
+
+/** Whether that member is one of the operation's payers, co-payers included. */
+export function isPayer(effect: Effect, member: MemberId): boolean {
+  return effect.payments.some((payment) => payment.member === member);
+}
+
 export interface BalanceLine {
   readonly member: Member;
   readonly balance: Balance;

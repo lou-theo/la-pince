@@ -64,17 +64,20 @@ export function operationEffect(operation: Operation): Effect | undefined {
 }
 
 /**
- * Members the operation names (payer, lines, members of the separate amounts, author) that are not members of the group, each once, in that order; the server rejects an operation
+ * Members the operation names (payer, co-payers, lines, members of the separate amounts, author) that are not members of the group, each once, in that order; the server rejects an operation
  * that names one, and the phone runs the same check before queuing it.
  */
 export function unknownMembers(operation: Operation, members: ReadonlySet<MemberId>): MemberId[] {
   const named: MemberId[] = [];
   if ('entry' in operation) {
     const { entry } = operation;
-    named.push(entry.payer, ...entry.lines.map((line) => line.member));
-    if (entry.version === 2) {
-      named.push(...(entry.items ?? []).flatMap((item) => item.members));
-    }
+    const v2 = entry.version === 2 ? entry : undefined;
+    named.push(
+      entry.payer,
+      ...(v2?.coPayers ?? []).map((coPayer) => coPayer.member),
+      ...entry.lines.map((line) => line.member),
+      ...(v2?.items ?? []).flatMap((item) => item.members),
+    );
   }
   if (operation.author !== undefined) {
     named.push(operation.author);

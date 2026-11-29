@@ -79,12 +79,29 @@
   overflow-wrap: anywhere;
 }
 
-/* As high as the first line of text (the line height of `.sub`), the avatar centered on it. */
+/* As high as the first line of text (the line height of `.sub`), the avatars centered on it. */
 .payer {
   display: flex;
   flex: none;
   align-items: center;
   height: 1.3em;
+}
+
+/* Several payers' faces overlap; a ring of the card's color keeps each face apart from the one it covers. */
+.face {
+  display: flex;
+  border-radius: 50%;
+}
+
+.face + .face {
+  margin-left: -0.3125rem;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.facesMore {
+  margin-left: 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 /* An operation entered on this phone and not yet sent. */

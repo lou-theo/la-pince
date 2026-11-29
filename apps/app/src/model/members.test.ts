@@ -37,6 +37,24 @@ describe('selectionOrder', () => {
     expect(names(selectionOrder(members, memberIdSchema.parse('m1'), operations))).toStrictEqual(['Alice', 'Chloé', 'Denis', 'Emma', 'Bruno']);
   });
 
+  it('counts a co-payer as a payer', () => {
+    const operations = liveOperations([
+      change({
+        id: 'a',
+        date: '2026-03-01',
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: 'm4',
+          coPayers: [{ member: 'm5', amount: 100 }],
+          total: 300,
+          lines: [{ member: 'm3', amount: 300 }],
+        },
+      }),
+    ]);
+    expect(names(selectionOrder(members, memberIdSchema.parse('m1'), operations))).toStrictEqual(['Alice', 'Chloé', 'Denis', 'Emma', 'Bruno']);
+  });
+
   it('keeps the order members were added in a group without operations', () => {
     expect(names(selectionOrder(members, memberIdSchema.parse('m3'), []))).toStrictEqual(['Chloé', 'Alice', 'Bruno', 'Denis', 'Emma']);
   });

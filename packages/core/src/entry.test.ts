@@ -125,6 +125,7 @@ describe('entryV1Schema', () => {
 
 const v2 = { version: 2, kind: 'expense', payer: 'alice' };
 const bottle = { label: 'Bouteille', amount: 2500, members: ['alice', 'bob', 'carol'] };
+const everyone = ['alice', 'bob', 'carol'].map((member) => ({ member, weightHundredths: 100 }));
 
 describe('entryV2Schema', () => {
   it.each([
@@ -150,6 +151,23 @@ describe('entryV2Schema', () => {
     ['a member in two separate amounts', { total: 5000, lines: [], items: [bottle, bottle] }],
     ['a weight at the cap', { total: 100, lines: [{ member: 'alice', weightHundredths: MAX_WEIGHT_HUNDREDTHS }] }],
     ['100 separate amounts', { total: 100, lines: [], items: Array.from({ length: 100 }, () => ({ amount: 1, members: ['bob'] })) }],
+    // e4: alice pays what bob's 40,00 leave of 100,00.
+    ['a co-payer', { total: 10000, coPayers: [{ member: 'bob', amount: 4000 }], lines: everyone }],
+    [
+      'co-payers who paid for none of it',
+      {
+        total: 300,
+        coPayers: [
+          { member: 'dave', amount: 1 },
+          { member: 'carol', amount: 298 },
+        ],
+        lines: everyone,
+      },
+    ],
+    [
+      '100 co-payers',
+      { total: 101, coPayers: Array.from({ length: 100 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })), lines: everyone },
+    ],
   ])('accepts %s', (_, fields) => {
     expect(entryV2Schema.safeParse({ ...v2, ...fields }).success).toBe(true);
   });
@@ -206,6 +224,32 @@ describe('entryV2Schema', () => {
     ['amounts_exceed_total', { total: 5000, lines: [{ member: 'dave', amount: 2500 }], items: [{ amount: 3000, members: ['alice'] }] }],
     ['zero_amount', { total: 0, lines: [{ member: 'alice', weightHundredths: 100 }] }],
     ['zero_amount', { total: 100, lines: [], items: [{ amount: 0, members: ['bob'] }] }],
+    ['zero_amount', { total: 100, coPayers: [{ member: 'bob', amount: 0 }], lines: everyone }],
+    ['duplicate_payer', { total: 100, coPayers: [{ member: 'alice', amount: 50 }], lines: everyone }],
+    [
+      'duplicate_payer',
+      {
+        total: 100,
+        coPayers: [
+          { member: 'bob', amount: 10 },
+          { member: 'bob', amount: 20 },
+        ],
+        lines: everyone,
+      },
+    ],
+    // e6: a co-payer of 50,00 on a total of 50,00 leaves the payer nothing to pay.
+    ['copayers_reach_total', { total: 5000, coPayers: [{ member: 'bob', amount: 5000 }], lines: everyone }],
+    [
+      'copayers_reach_total',
+      {
+        total: 5000,
+        coPayers: [
+          { member: 'bob', amount: 2000 },
+          { member: 'carol', amount: 3001 },
+        ],
+        lines: everyone,
+      },
+    ],
   ])('rejects with %s', (message, fields) => {
     const result = entryV2Schema.safeParse({ ...v2, ...fields });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(message);
@@ -228,7 +272,13 @@ describe('entryV2Schema', () => {
     ['an empty label', { total: 100, lines: [], items: [{ label: '', amount: 100, members: ['bob'] }] }],
     ['a label longer than 100', { total: 100, lines: [], items: [{ label: 'a'.repeat(101), amount: 100, members: ['bob'] }] }],
     ['an unknown field in a separate amount', { total: 100, lines: [], items: [{ amount: 100, members: ['bob'], weight: 1 }] }],
-    ['co-payers, not read yet', { total: 100, lines: [{ member: 'bob', amount: 100 }], coPayers: [{ member: 'bob', amount: 50 }] }],
+    ['an empty list of co-payers', { total: 100, coPayers: [], lines: everyone }],
+    [
+      'more than 100 co-payers',
+      { total: 102, coPayers: Array.from({ length: 101 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })), lines: everyone },
+    ],
+    ['a co-payer without an amount', { total: 100, coPayers: [{ member: 'bob' }], lines: everyone }],
+    ['an unknown field in a co-payer', { total: 100, coPayers: [{ member: 'bob', amount: 10, weight: 1 }], lines: everyone }],
     ['more than 100 lines', { total: 101, lines: Array.from({ length: 101 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })) }],
   ])('rejects %s', (_, fields) => {
     expect(entryV2Schema.safeParse({ ...v2, ...fields }).success).toBe(false);
