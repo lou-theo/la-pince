@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { type Cents, enteredAmountSchema } from './amount.ts';
-import { type Entry, entrySchema } from './entry.ts';
+import { type EntryV1, entryV1Schema } from './entry.ts';
 import { groupTitleSchema, memberNameSchema } from './group.ts';
 import { type GroupId, groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { operationTitleSchema } from './operation.ts';
@@ -50,7 +50,8 @@ export interface ImportedOperation {
   readonly title: string;
   /** Calendar day, `YYYY-MM-DD`. */
   readonly date: string;
-  readonly entry: Entry;
+  /** Always a version 1: an import never writes another version. */
+  readonly entry: EntryV1;
 }
 
 // Only the fields La Pince imports; Tricount sends many more (ids, timestamps, categories), ignored.
@@ -80,7 +81,7 @@ const registryEntrySchema = z
     if (operation.type_transaction === 'BALANCE' && (lines.length !== 1 || lines[0]?.member === operation.membership_owned)) {
       context.addIssue({ code: 'custom', message: 'unsupported_reimbursement', path: ['allocations'] });
     }
-    const entry = entrySchema.safeParse({
+    const entry = entryV1Schema.safeParse({
       version: 1,
       kind: operation.type_transaction === 'NORMAL' ? 'expense' : 'reimbursement',
       payer: operation.membership_owned,
