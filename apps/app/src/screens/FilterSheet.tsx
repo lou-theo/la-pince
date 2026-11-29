@@ -1,10 +1,13 @@
 import type { MemberId } from '@la-pince/core';
-import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
+import { daysChoice, type Period } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER } from '../model/listFilter.ts';
 import { Avatar } from './Avatar.tsx';
+import { DatesSheet } from './DatesSheet.tsx';
 import styles from './ListFilters.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type GroupView, memberOf, shortName } from './view.ts';
@@ -13,6 +16,8 @@ interface FilterSheetProps {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly view: GroupView;
   readonly filter: ListFilter;
+  /** The day of the phone, `YYYY-MM-DD`, which the period counts from. */
+  readonly today: string;
   /** Operations the filters keep, counted on the button that closes the sheet. */
   readonly kept: readonly OperationView[];
   readonly onChange: (filter: ListFilter) => void;
@@ -20,10 +25,10 @@ interface FilterSheetProps {
 }
 
 /**
- * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, who paid, who is involved, amounts and days. Each
+ * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, who paid, who is involved, amounts and period. Each
  * change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters staying.
  */
-export function FilterSheet({ dialog, view, filter, kept, onChange, onClose }: FilterSheetProps): ReactNode {
+export function FilterSheet({ dialog, view, filter, today, kept, onChange, onClose }: FilterSheetProps): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const set = (changes: Partial<ListFilter>) => {
@@ -143,22 +148,14 @@ export function FilterSheet({ dialog, view, filter, kept, onChange, onClose }: F
             }}
           />
         </div>
-        <div className={styles.pair}>
-          <DayBox
-            label={m.filters_from()}
-            value={filter.from}
-            onChange={(from) => {
-              set({ from });
-            }}
-          />
-          <DayBox
-            label={m.filters_to()}
-            value={filter.to}
-            onChange={(to) => {
-              set({ to });
-            }}
-          />
-        </div>
+        <PeriodRow
+          view={view}
+          period={filter.period}
+          today={today}
+          onChange={(period) => {
+            set({ period });
+          }}
+        />
         <button className={styles.submit} type="button" onClick={close}>
           {showLabel(kept)}
         </button>
@@ -410,18 +407,115 @@ function AmountBox({
   );
 }
 
-function DayBox({ label, value, onChange }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void }) {
-  return (
-    <label className={styles.box}>
-      <span className={styles.boxLabel}>{label}</span>
-      <input
-        className={styles.boxInput}
-        type="date"
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
+interface PeriodRowProps {
+  readonly view: GroupView;
+  readonly period: Period;
+  readonly today: string;
+  readonly onChange: (period: Period) => void;
+}
+
+/**
+ * « 30 jours », « Cette année » and « Dates », which opens the calendar and then shows the days chosen; the choice in force carries a cross that
+ * drops it, and a touch on it drops it too, or opens the calendar again for days.
+ */
+function PeriodRow({ view, period, today, onChange }: PeriodRowProps) {
+  const calendar = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  // The calendar's choice, applied by its button only, and its month, both taken from the period at each opening.
+  const [draft, setDraft] = useState<DaysDraft>(() => draftOf(period));
+  const [month, setMonth] = useState(() => monthOf(today));
+  const months = useMemo(() => {
+    const days = view.operations.map((operation) => operation.date);
+    return calendarMonths(period.kind === 'days' ? [...days, period.from] : days, today);
+  }, [period, view.operations, today]);
+  const openCalendar = () => {
+    setDraft(draftOf(period));
+    setMonth(period.kind === 'days' ? monthOf(period.from) : monthOf(today));
+    calendar.current?.showModal();
+  };
+  const clear = () => {
+    onChange({ kind: 'all' });
+  };
+  const fixed = (kind: 'last30' | 'thisYear', label: string) => (
+    <Choice active={period.kind === kind} onClear={clear}>
+      <button
+        className={styles.choiceButton}
+        type="button"
+        aria-pressed={period.kind === kind}
+        onClick={() => {
+          if (period.kind === kind) {
+            clear();
+          } else {
+            onChange({ kind });
+          }
         }}
+      >
+        {label}
+      </button>
+    </Choice>
+  );
+  return (
+    <section className={styles.period} aria-labelledby={titleId}>
+      <h3 id={titleId} className={styles.rowTitle}>
+        {m.filters_period()}
+      </h3>
+      <div className={styles.choices}>
+        {fixed('last30', m.filters_period_last30())}
+        {fixed('thisYear', m.filters_period_year())}
+        <Choice active={period.kind === 'days'} onClear={clear}>
+          <button
+            className={styles.choiceButton}
+            type="button"
+            aria-pressed={period.kind === 'days'}
+            aria-haspopup="dialog"
+            // The days shown kept in the name, for a voice command that says them.
+            aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
+            onClick={openCalendar}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M3 10h18M8 3v4M16 3v4" />
+            </svg>
+            {period.kind === 'days' ? daysChoice(period.from, period.to, today) : m.filters_period_dates()}
+          </button>
+        </Choice>
+      </div>
+      <DatesSheet
+        dialog={calendar}
+        today={today}
+        draft={draft}
+        onDraft={setDraft}
+        month={month}
+        months={months}
+        onMonth={setMonth}
+        onApply={onChange}
       />
-    </label>
+    </section>
+  );
+}
+
+/** A choice of the period, framed when in force, with the cross that drops it beside it, a button of its own. */
+function Choice({ active, onClear, children }: { readonly active: boolean; readonly onClear: () => void; readonly children: ReactNode }) {
+  return (
+    <span className={styles.choice} data-active={active}>
+      {children}
+      {active ? (
+        <button className={styles.choiceClear} type="button" aria-label={m.filters_period_clear()} onClick={onClear}>
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </span>
+        </button>
+      ) : null}
+    </span>
   );
 }
