@@ -37,9 +37,20 @@ export const seqSchema = z.int().positive();
 // `createdSeq`, the seq of the operation's first revision, does not move when the operation changes: it orders operations as they were entered.
 const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 
-/** Current revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision. */
+/**
+ * Current revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision.
+ * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision (the emoji of an expense) does not
+ * make a phone still on an older app refuse the whole page of changes, nor wipe its local copy, which is read again by this schema.
+ */
 export const changeSchema = z
-  .union([entryRevisionSchema.extend(changeFields), deletionSchema.extend(changeFields)])
+  .unknown()
+  .refine((raw) => !(typeof raw === 'object' && raw !== null && 'entry' in raw && 'deleted' in raw), 'entry_and_deleted')
+  .pipe(
+    z.union([
+      z.object({ ...revisionFields, entry: entrySchema, ...changeFields }),
+      z.object({ ...revisionFields, deleted: z.literal(true), ...changeFields }),
+    ]),
+  )
   .refine((change) => change.createdSeq <= change.seq, { message: 'created_after_change', path: ['createdSeq'] });
 export type Change = z.infer<typeof changeSchema>;
 
