@@ -398,6 +398,66 @@ describe('advances', () => {
       { from: bruno, to: chloe, amount: 1 },
       { from: bruno, to: denis, amount: 2 },
     ]);
+    // Three lenders of a cent, Denis lacking one and Eve two: each lender shares out over what is still lacking, so that Eve gets her two cents
+    // and Denis his one, not three and none.
+    const thirds = effectOf({
+      id: 'thirds',
+      date: '2026-11-01',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'm1',
+        coPayers: [
+          { member: 'm2', amount: 2 },
+          { member: 'm3', amount: 2 },
+        ],
+        total: 6,
+        lines: ['m1', 'm2', 'm3', 'm4', 'm5'].map((member) => ({ member, amount: member === 'm5' ? 2 : 1 })),
+      },
+    });
+    const eve = memberIdSchema.parse('m5');
+    expect(thirds === undefined ? [] : advances(thirds)).toStrictEqual([
+      { from: alice, to: eve, amount: 1 },
+      { from: bruno, to: eve, amount: 1 },
+      { from: chloe, to: denis, amount: 1 },
+    ]);
+  });
+
+  it('adds up to the cent for every lender and every debtor, over expenses of many payers', () => {
+    // A fixed series of pseudo-random expenses: two to five payers among six members, fixed shares.
+    let seed = 7;
+    const next = (bound: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % bound;
+    };
+    const members = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
+    for (let round = 0; round < 300; round += 1) {
+      const lines = members.map((member) => ({ member, amount: next(4) === 0 ? 0 : 1 + next(5_000) })).filter((line) => line.amount > 0);
+      const total = lines.reduce((all, line) => all + line.amount, 0);
+      const payers = members.filter(() => next(2) === 0).slice(0, 5);
+      if (lines.length === 0 || payers.length < 2) {
+        continue;
+      }
+      const [payer = 'm1', ...others] = payers;
+      const coPayers = others.map((member) => ({ member, amount: 1 + next(Math.max(1, Math.floor(total / payers.length))) }));
+      if (coPayers.reduce((all, coPayer) => all + coPayer.amount, 0) >= total) {
+        continue;
+      }
+      const effect = effectOf({ id: `r${String(round)}`, date: '2026-11-01', entry: { version: 2, kind: 'expense', payer, coPayers, total, lines } });
+      if (effect === undefined) {
+        throw new Error('no effect');
+      }
+      const given = advances(effect);
+      for (const member of members) {
+        const id = memberIdSchema.parse(member);
+        const net =
+          (effect.payments.find((payment) => payment.member === id)?.amount ?? 0) - (effect.shares.find((share) => share.member === id)?.amount ?? 0);
+        const lent = sum(given.filter((advance) => advance.from === id).map((advance) => advance.amount));
+        const received = sum(given.filter((advance) => advance.to === id).map((advance) => advance.amount));
+        expect([lent, received]).toStrictEqual([Math.max(0, net), Math.max(0, -net)]);
+      }
+      expect(given.every((advance) => advance.amount > 0)).toBe(true);
+    }
   });
 });
 

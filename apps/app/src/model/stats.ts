@@ -166,10 +166,33 @@ interface Advance {
 }
 
 /**
+ * `amount` shared out between `items` in proportion to their weight, whole units by largest remainder, in BigInt so that no product passes the
+ * safe integers; equal remainders go first to the item at `first`, then to the next ones in turn. Zero for each item when the weights add up to zero.
+ */
+function largestRemainder<T>(amount: number, items: readonly T[], weightOf: (item: T) => number, first = 0): { item: T; share: number }[] {
+  const total = BigInt(items.reduce((sum, item) => sum + weightOf(item), 0));
+  if (total === 0n) {
+    return items.map((item) => ({ item, share: 0 }));
+  }
+  const parts = items.map((item, index) => {
+    const exact = BigInt(amount) * BigInt(weightOf(item));
+    const floor = exact / total;
+    return { index, item, floor: Number(floor), remainder: exact - floor * total, turn: (index - first + items.length) % items.length };
+  });
+  const extra = new Set(
+    parts
+      .toSorted((a, b) => (a.remainder === b.remainder ? a.turn - b.turn : a.remainder > b.remainder ? -1 : 1))
+      .slice(0, amount - parts.reduce((sum, part) => sum + part.floor, 0))
+      .map((part) => part.index),
+  );
+  return parts.map(({ index, item, floor }) => ({ item, share: floor + (extra.has(index) ? 1 : 0) }));
+}
+
+/**
  * Who advanced what for whom in an expense: each member who paid more than their share (a lender) advanced the difference to those who paid less
- * than theirs (the debtors), in proportion to what each debtor lacks, by largest remainder, so that what a lender advanced adds up to the cent; equal
- * remainders go to the debtors in turn, starting one further at each lender, so that a cent does not always fall on the same debtor. With a single
- * payer, they advanced each other member's share.
+ * than theirs (the debtors). Lender after lender, each shares out what they lent in proportion to what each debtor still lacks (`largestRemainder`,
+ * ties starting one debtor further at each lender), so that what a lender advanced adds up to the cent, as what a debtor received, the last lender
+ * settling what is left. With a single payer, they advanced each other member's share.
  */
 export function advances(effect: Effect): Advance[] {
   const net = new Map<MemberId, number>();
@@ -180,30 +203,14 @@ export function advances(effect: Effect): Advance[] {
     net.set(member, (net.get(member) ?? 0) - amount);
   }
   const lenders = [...net].filter(([, amount]) => amount > 0);
-  const debtors = [...net].filter(([, amount]) => amount < 0).map(([member, amount]) => ({ member, owes: -amount }));
-  const owed = debtors.reduce((sum, debtor) => sum + debtor.owes, 0);
+  const debtors = [...net].filter(([, amount]) => amount < 0).map(([member, amount]) => ({ member, lacks: -amount }));
   return lenders.flatMap(([from, lent], lender) => {
-    if (lent === owed) {
-      return debtors.map(({ member, owes }) => ({ from, to: member, amount: owes }));
-    }
-    // In BigInt: a lent amount times a debt may pass the safe integers.
-    const parts = debtors.map(({ member, owes }, index) => {
-      const exact = BigInt(lent) * BigInt(owes);
-      const floor = exact / BigInt(owed);
-      return {
-        member,
-        floor: Number(floor),
-        remainder: exact - floor * BigInt(owed),
-        turn: (index - (lender % debtors.length) + debtors.length) % debtors.length,
-      };
+    // What a lender lent never passes what is still lacking, all lenders together lending what all debtors lack: no debtor gets more than they lack.
+    const given = largestRemainder(lent, debtors, (debtor) => debtor.lacks, lender % debtors.length);
+    return given.flatMap(({ item: debtor, share }) => {
+      debtor.lacks -= share;
+      return share === 0 ? [] : [{ from, to: debtor.member, amount: share }];
     });
-    const extra = new Set(
-      parts
-        .toSorted((a, b) => (a.remainder === b.remainder ? a.turn - b.turn : a.remainder > b.remainder ? -1 : 1))
-        .slice(0, lent - parts.reduce((sum, part) => sum + part.floor, 0))
-        .map((part) => part.member),
-    );
-    return parts.map(({ member, floor }) => ({ from, to: member, amount: floor + (extra.has(member) ? 1 : 0) }));
   });
 }
 
@@ -290,21 +297,7 @@ function middleAndMean(totals: readonly number[]): { median: number; mean: numbe
  * zeros without a count.
  */
 export function countPercents(counts: readonly number[]): (number | 'under1')[] {
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  if (total === 0) {
-    return counts.map(() => 0);
-  }
-  const parts = counts.map((count, index) => ({ index, count, floor: Math.floor((count * 100) / total), remainder: (count * 100) % total }));
-  const extra = new Set(
-    parts
-      .toSorted((a, b) => (a.remainder !== b.remainder ? b.remainder - a.remainder : a.index - b.index))
-      .slice(0, 100 - parts.reduce((sum, part) => sum + part.floor, 0))
-      .map((part) => part.index),
-  );
-  return parts.map(({ index, count, floor }) => {
-    const percent = floor + (extra.has(index) ? 1 : 0);
-    return percent === 0 && count > 0 ? 'under1' : percent;
-  });
+  return largestRemainder(100, counts, (count) => count).map(({ item: count, share }) => (share === 0 && count > 0 ? 'under1' : share));
 }
 
 /** Rows of a list cut to `limit`, the row of the person shown kept in sight: in place of the last one when it comes further. */
