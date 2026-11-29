@@ -482,7 +482,7 @@ describe('computeEffect of a version 2', () => {
       return { lines, items: sameItems, total: taken + (weights === null ? 0 : weights[1]) };
     });
 
-  it('keeps each share within a cent of the exact share when the separate amounts have the same members and the weights are equal on them', () => {
+  it('keeps each share within a cent of the exact share when the separate amounts have the same members and the weights are equal on them alone or absent', () => {
     const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
     fc.assert(
       fc.property(operationIds, sameMembers, (operationId, generated) => {
