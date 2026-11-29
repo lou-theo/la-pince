@@ -15,17 +15,22 @@ const budgets = {
   offlineOpenMs: 550,
   entryVisibleMs: 45,
   catchUpMs: 1_900,
-  // Twice the measure would pass the target: the target itself.
-  shellKb: 150,
+  // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
+  shellGrowthKb: 10,
 };
 
 // Measured on one browser: the budgets watch the app, not the engines; the computation of the core runs in the Node of the test runner, V8 as in Chromium.
 test.skip(({ browserName }) => browserName !== 'chromium', 'Budgets measured on Chromium only');
 
-function report(name: string, value: number, unit: string, budget: number) {
-  test.info().annotations.push({ type: 'mesure', description: `${name} : ${value.toFixed(1)} ${unit} (budget ${String(budget)} ${unit})` });
+function measure(name: string, value: number, unit: string, budget?: number) {
+  const line = `${name} : ${value.toFixed(1)} ${unit}${budget === undefined ? '' : ` (budget ${String(budget)} ${unit})`}`;
+  test.info().annotations.push({ type: 'mesure', description: line });
   // In the CI log, where the bases of the budgets are read.
-  process.stdout.write(`MESURE ${name} : ${value.toFixed(1)} ${unit} (budget ${String(budget)} ${unit})\n`);
+  process.stdout.write(`MESURE ${line}\n`);
+}
+
+function report(name: string, value: number, unit: string, budget: number) {
+  measure(name, value, unit, budget);
   expect(value, name).toBeLessThan(budget);
 }
 
@@ -42,15 +47,30 @@ test('balances and suggested transfers of 2,500 operations', () => {
   report('soldes et remboursements (cœur, Node)', median(runs), 'ms', budgets.balancesMs);
 });
 
-test('JS of the shell, compressed', async () => {
-  const dist = process.env.E2E_DIST ?? '';
+/** Kilobytes of the scripts of a built app, each compressed. */
+async function shellKb(dist: string): Promise<number> {
   const assets = join(dist, 'assets');
   const scripts = (await readdir(assets)).filter((file) => file.endsWith('.js'));
   let bytes = 0;
   for (const file of scripts) {
     bytes += gzipSync(await readFile(join(assets, file))).length;
   }
-  report('JS de la coquille (gzip)', bytes / 1024, 'Ko', budgets.shellKb);
+  return bytes / 1024;
+}
+
+test('JS of the shell, compressed, against its base', async () => {
+  const kb = await shellKb(process.env.E2E_DIST ?? '');
+  measure('JS de la coquille (gzip)', kb, 'Ko');
+  // The app of the base, built apart by the CI (.github/workflows/verifier.yml); a local run may point to one, or goes without the comparison.
+  const base = process.env.E2E_BASE_DIST;
+  if (base === undefined) {
+    expect(process.env.CI, 'the CI sets E2E_BASE_DIST').toBeUndefined();
+    test.info().annotations.push({ type: 'mesure', description: 'JS de la coquille : sans E2E_BASE_DIST, écart avec la base non contrôlé' });
+    return;
+  }
+  const baseKb = await shellKb(base);
+  measure('JS de la coquille de la base (gzip)', baseKb, 'Ko');
+  report('JS de la coquille, écart avec la base (gzip)', kb - baseKb, 'Ko', budgets.shellGrowthKb);
 });
 
 test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {

@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The first parent holds the base of the guard on the JS of the shell.
+          fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -32,6 +34,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verifier
+      # Base of the guard on the JS of the shell (tools/e2e/tests/budgets.spec.ts): the app of the first parent of the commit checked out, the base
+      # branch for a PR (checked out as its merge commit), the previous main for a push; built apart with its own dependencies.
+      - run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          pnpm --dir "$RUNNER_TEMP/base" install --frozen-lockfile
+          pnpm --dir "$RUNNER_TEMP/base" --filter @la-pince/app build
+          echo "E2E_BASE_DIST=$RUNNER_TEMP/base/apps/app/dist" >> "$GITHUB_ENV"
       # End to end: the app built with its service worker, in Chromium and WebKit, against the Worker on a local D1.
       - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps chromium webkit
       - run: pnpm e2e
