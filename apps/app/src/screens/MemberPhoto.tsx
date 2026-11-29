@@ -8,6 +8,7 @@ import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
 import { CloseIcon } from './FormFrame.tsx';
 import sheet from './Me.module.css';
 import { reducePhoto } from './reducePhoto.ts';
+import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
 import { type GroupView, memberOf, type PhotoResult } from './view.ts';
 
@@ -123,7 +124,7 @@ export function PhotoBadge({ view, id, edit }: { readonly view: GroupView; reado
   const input = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const pressedBackdrop = useRef(false);
+  const backdrop = useBackdropClose(menu);
   const member = memberOf(view, id);
   const mine = id === view.me;
   const hasPhoto = view.photoOf(member) !== undefined;
@@ -166,20 +167,7 @@ export function PhotoBadge({ view, id, edit }: { readonly view: GroupView; reado
         }}
       />
       {hasPhoto ? (
-        <dialog
-          ref={menu}
-          className={sheet.sheet}
-          aria-labelledby={titleId}
-          onPointerDown={(event) => {
-            pressedBackdrop.current = event.target === menu.current;
-          }}
-          onClick={(event) => {
-            // A touch on the backdrop lands on the dialog itself, its content filling the sheet.
-            if (pressedBackdrop.current && event.target === menu.current) {
-              menu.current.close();
-            }
-          }}
-        >
+        <dialog ref={menu} className={sheet.sheet} aria-labelledby={titleId} {...backdrop}>
           <div className={sheet.sheetContent}>
             <span className={sheet.handle} aria-hidden="true" />
             <div className={sheet.sheetHead}>
