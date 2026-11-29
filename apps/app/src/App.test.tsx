@@ -490,7 +490,8 @@ describe('a group as one of its members', () => {
 
 describe('an expense entered in version 2', () => {
   // Alice pays 60,00 €: wine 10,00 € for Bruno and Chloé, 5,00 € unnamed for all three, the rest by shares, Alice counting one and a half.
-  // Rest 45,00 by 150 / 100 / 100: 19,28 / 12,86 / 12,86; wine 5,00 each; the unnamed 5,00 1,67 to Alice and Chloé, 1,66 to Bruno.
+  // Exact shares 20,952 for Alice, 19,524 for Bruno and Chloé (rest 45,00 by 150 / 100 / 100, wine 5,00 each, the unnamed 1,667 each): the cent
+  // left goes to Bruno or Chloé, the largest remainders, Bruno first as hash("op-dinner") % 3 = 0.
   const dinner = change({
     id: 'op-dinner',
     date: '2026-11-09',
@@ -521,7 +522,7 @@ describe('an expense entered in version 2', () => {
 
   it('lists it with my share, from its effect', async () => {
     await openAsBruno('');
-    expect(screen.getByRole('link', { name: /^Dîner Alice a payé 60,00\s€ Je dois 19,52\s€$/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Dîner Alice a payé 60,00\s€ Je dois 19,53\s€$/ })).toBeDefined();
   });
 
   it('shows the share of each member, then the separate amounts under their name, “Sans nom” for one without', async () => {
@@ -529,8 +530,8 @@ describe('an expense entered in version 2', () => {
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
       'Alice20,95\u00a0€',
-      'Bruno (moi)19,52\u00a0€',
-      'Chloé19,53\u00a0€',
+      'Bruno (moi)19,53\u00a0€',
+      'Chloé19,52\u00a0€',
     ]);
     const items = within(screen.getByRole('region', { name: 'Montants à part' }));
     expect(items.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
@@ -545,8 +546,8 @@ describe('an expense entered in version 2', () => {
     const balances = within(screen.getByRole('region', { name: 'Soldes' }));
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, en positif, 39,05\u00a0€',
-      'Bruno (moi), doit, 19,52\u00a0€',
-      'Chloé, doit, 19,53\u00a0€',
+      'Chloé, doit, 19,52\u00a0€',
+      'Bruno (moi), doit, 19,53\u00a0€',
     ]);
   });
 
@@ -563,7 +564,7 @@ describe('an expense entered in version 2', () => {
       within(screen.getByRole('region', { name: 'Répartition' }))
         .getAllByRole('listitem')
         .map((line) => line.textContent),
-    ).toStrictEqual(['Alice20,95\u00a0€', 'Bruno (moi)19,52\u00a0€', 'Chloé19,53\u00a0€']);
+    ).toStrictEqual(['Alice20,95\u00a0€', 'Bruno (moi)19,53\u00a0€', 'Chloé19,52\u00a0€']);
   });
 
   it('does not open its form, which would lose what it holds, and lets it be deleted', async () => {

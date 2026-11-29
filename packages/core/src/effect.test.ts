@@ -23,22 +23,28 @@ const sharesOf = (effect: Effect): Record<string, number> => Object.fromEntries(
 const sorted = (effect: Effect): number[] => effect.shares.map((share) => share.amount).toSorted((a, b) => a - b);
 
 const memberPool = ['alice', 'bob', 'carol', 'dave', 'eve', 'frank', 'grace', 'heidi', 'ivan', 'judy', 'mallory', 'oscar', 'peggy'];
-const linesV1 = fc.uniqueArray(
-  fc.record({
-    member: fc.constantFrom(...memberPool),
-    share: fc.oneof(fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }) }), fc.record({ weight: fc.integer({ min: 1, max: 1_000 }) })),
-  }),
-  { minLength: 1, maxLength: memberPool.length, selector: (line) => line.member },
-);
-const entries = fc
-  .tuple(
-    linesV1.map((generated) => generated.map(({ member, share }): Line => ({ member, ...share }))),
-    fc.integer({ min: 1, max: 100_000_000 }),
-  )
-  .map(([generated, extra]) => {
-    const fixed = generated.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
-    return { lines: generated, entry: entry(generated, generated.some((line) => 'weight' in line) ? fixed + extra : undefined) };
-  });
+// Amounts and weights up to the given caps; small caps make equal remainders, and so the rotation, frequent.
+const entriesUpTo = (maxAmount: number, maxWeight: number) =>
+  fc
+    .tuple(
+      fc.uniqueArray(
+        fc.record({
+          member: fc.constantFrom(...memberPool),
+          share: fc.oneof(
+            fc.record({ amount: fc.integer({ min: 1, max: maxAmount }) }),
+            fc.record({ weight: fc.integer({ min: 1, max: maxWeight }) }),
+          ),
+        }),
+        { minLength: 1, maxLength: memberPool.length, selector: (line) => line.member },
+      ),
+      fc.integer({ min: 1, max: 100 * maxAmount }),
+    )
+    .map(([drawn, extra]) => {
+      const generated = drawn.map(({ member, share }): Line => ({ member, ...share }));
+      const fixed = generated.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+      return { lines: generated, entry: entry(generated, generated.some((line) => 'weight' in line) ? fixed + extra : undefined) };
+    });
+const entries = entriesUpTo(1_000_000, 1_000);
 const operationIds = fc.stringMatching(/^[A-Za-z0-9_-]{1,64}$/).map(id);
 
 describe('computeEffect', () => {
@@ -226,7 +232,8 @@ const balancesOf = (effect: Effect): Record<string, number> => Object.fromEntrie
 
 // Examples of the version 2 contract (docs/decisions/saisie-version-2.md), each cent recomputed apart from this code.
 describe('computeEffect of a version 2', () => {
-  it('gives the leftover cent of a separate amount by its seed when nobody received one before (e1)', () => {
+  it('gives the leftover cent to the largest remainder, ties broken by the rotation of the operation id (e1)', () => {
+    // Exact shares 27,0833 for alice, bob and carol, 18,75 for dave: the cent left goes to one of the three, alice first as hash("e1") % 4 = 3.
     const effect = computeEffect(
       id('e1'),
       entryV2('dave', 10000, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [
@@ -274,9 +281,9 @@ describe('computeEffect of a version 2', () => {
   const wine = { label: 'Vin', amount: 1000, members: ['alice', 'bob', 'carol'] };
   const dessert = { label: 'Dessert', amount: 500, members: ['alice', 'bob', 'carol'] };
 
-  it('gives the leftover cents of a separate amount first to those who received fewer of them before (e3)', () => {
+  it('gives each member their exact share when it is whole cents, though no separate amount splits evenly (e3)', () => {
     const effect = computeEffect(id('e3'), wineAndDessert(wine, dessert));
-    // Wine 3,33 / 3,33 / 3,34, carol drawn by the seed; dessert 1,67 / 1,67 / 1,66, its two cents to alice and bob, who had none; rest 13,75 each.
+    // Wine 3,3333 and dessert 1,6667 each for alice, bob and carol, rest 13,75 each: 18,75 for the three, 13,75 for dave, nothing to round.
     expect(sharesOf(effect)).toStrictEqual({ alice: 1875, bob: 1875, carol: 1875, dave: 1375 });
     expect(balancesOf(effect)).toStrictEqual({ alice: 5125, bob: -1875, carol: -1875, dave: -1375 });
   });
@@ -290,9 +297,8 @@ describe('computeEffect of a version 2', () => {
     );
   });
 
-  it('can put a member a whole cent off when the weights are on only some members of the separate amounts', () => {
-    // Rest 0,01 to alice, drawn by the seed; the first separate amount's cent to carol, ahead of bob in its rotation; the second's two cents to bob,
-    // who had none, then to carol, ahead of alice in its rotation: carol 1,02 for an exact 1,01, outside what the rule guarantees.
+  it('never gives a leftover cent to a member whose exact share is whole', () => {
+    // Exact shares 1,015 for alice and bob, 1,01 for carol: the cent left goes to alice or bob, never to carol, whatever the rotation.
     const effect = computeEffect(
       id('e6'),
       entryV2(
@@ -305,34 +311,25 @@ describe('computeEffect of a version 2', () => {
         ],
       ),
     );
-    expect(sharesOf(effect)).toStrictEqual({ alice: 1, bob: 1, carol: 102 });
+    expect(sharesOf(effect)).toStrictEqual({ alice: 2, bob: 1, carol: 101 });
   });
 
-  it('counts the leftover cent of the sharing by weight before those of the separate amounts', () => {
+  it('gives the leftover cents to the largest remainders, ahead of a member placed first by the rotation', () => {
     const effect = computeEffect(
       id('e1-1'),
       entryV2('dave', 10001, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [{ amount: 2500, members: ['alice', 'bob', 'carol'] }]),
     );
-    // Rest 75,01: 18,75 each and its cent to bob, drawn by the seed; the bottle's cent would go to bob too by its own seed, it goes to carol, next
-    // in the rotation among those without one. Bob 27,10 would be 1,42 cent above his exact 27,0858.
+    // Exact shares 27,085833 for alice, bob and carol, 18,7525 for dave: the two cents left go to two of the three, bob and carol as
+    // hash("e1-1") % 4 = 1, never to dave, who comes before alice in that rotation.
     expect(sharesOf(effect)).toStrictEqual({ alice: 2708, bob: 2709, carol: 2709, dave: 1875 });
   });
 
-  it('depends on the order of separate amounts on different members, the rank being part of the seed', () => {
+  it('gives the same shares whatever the order of separate amounts on different members', () => {
     const forBobCarolDave = { ...dessert, members: ['bob', 'carol', 'dave'] };
-    // Exact shares 17,0833 / 18,75 / 18,75 / 15,4167: the first order keeps each within a cent, the second puts carol a whole cent below.
-    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(wine, forBobCarolDave)))).toStrictEqual({
-      alice: 1708,
-      bob: 1875,
-      carol: 1875,
-      dave: 1542,
-    });
-    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(forBobCarolDave, wine)))).toStrictEqual({
-      alice: 1709,
-      bob: 1875,
-      carol: 1874,
-      dave: 1542,
-    });
+    // Exact shares 17,0833 / 18,75 / 18,75 / 15,4167: the cent left goes to dave, the largest remainder.
+    const expected = { alice: 1708, bob: 1875, carol: 1875, dave: 1542 };
+    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(wine, forBobCarolDave)))).toStrictEqual(expected);
+    expect(sharesOf(computeEffect(id('e3'), wineAndDessert(forBobCarolDave, wine)))).toStrictEqual(expected);
   });
 
   it('mixes a fixed amount, weights and a separate amount (e5)', () => {
@@ -400,7 +397,8 @@ describe('computeEffect of a version 2', () => {
       id('e8'),
       entryV2('alice', 102, [{ member: 'dave', amount: 100 }], [{ amount: 2, members: ['alice', 'bob', 'carol'] }]),
     );
-    expect(sharesOf(effect)).toStrictEqual({ alice: 1, bob: 1, dave: 100 });
+    // Exact shares 0,6667 for alice, bob and carol: the two cents go by the rotation, bob then carol as hash("e8") % 3 = 1.
+    expect(sharesOf(effect)).toStrictEqual({ bob: 1, carol: 1, dave: 100 });
   });
 
   it('stays exact at the caps of the total and of the weights', () => {
@@ -419,101 +417,102 @@ describe('computeEffect of a version 2', () => {
     ]);
   });
 
-  const lineShares = fc.uniqueArray(
-    fc.record({
-      member: fc.constantFrom(...memberPool),
-      share: fc.oneof(
-        fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }) }),
-        fc.record({ weightHundredths: fc.integer({ min: 1, max: MAX_WEIGHT_HUNDREDTHS }) }),
-      ),
-    }),
-    { maxLength: memberPool.length, selector: (line) => line.member },
-  );
-  const items = fc.array(
-    fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }),
-    { maxLength: 5 },
-  );
   // A payer and co-payers, each with a number of parts out of 1 000; a co-payer drawn as the payer is dropped.
   const payers = fc.tuple(
     fc.constantFrom(...memberPool),
     fc.uniqueArray(fc.tuple(fc.constantFrom(...memberPool), fc.integer({ min: 1, max: 1_000 })), { maxLength: 3, selector: ([member]) => member }),
   );
-  const entriesV2 = fc
-    .tuple(
-      lineShares.map((generated) => generated.map(({ member, share }): LineV2 => ({ member, ...share }))),
-      items,
-      fc.integer({ min: 1, max: 100_000_000 }),
-      payers,
-    )
-    .filter(([lines, generatedItems]) => lines.length > 0 || generatedItems.length > 0)
-    .map(([lines, generatedItems, extra, [payer, drawn]]) => {
-      const coPaying = drawn.filter(([member]) => member !== payer);
-      const taken =
-        lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0) + generatedItems.reduce((sum, item) => sum + item.amount, 0);
-      const total = taken + (lines.some((line) => 'weightHundredths' in line) ? extra : 0);
-      // At most 1 000 parts out of 1 000 × their number each keeps the co-payers below the total; one whose amount rounds to zero is left out.
-      const coPayers = coPaying
-        .map(([member, part]) => ({ member, amount: Math.floor(((total - 1) * part) / (1_000 * coPaying.length)) }))
-        .filter((coPayer) => coPayer.amount > 0);
-      return {
-        lines,
-        items: generatedItems,
-        coPayers,
-        entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined, coPayers.length > 0 ? coPayers : undefined),
-      };
-    });
+  const entriesV2UpTo = (maxAmount: number, maxWeightHundredths: number) =>
+    fc
+      .tuple(
+        fc.uniqueArray(
+          fc.record({
+            member: fc.constantFrom(...memberPool),
+            share: fc.oneof(
+              fc.record({ amount: fc.integer({ min: 1, max: maxAmount }) }),
+              fc.record({ weightHundredths: fc.integer({ min: 1, max: maxWeightHundredths }) }),
+            ),
+          }),
+          { maxLength: memberPool.length, selector: (line) => line.member },
+        ),
+        fc.array(
+          fc.record({ amount: fc.integer({ min: 1, max: maxAmount }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }),
+          { maxLength: 5 },
+        ),
+        fc.integer({ min: 1, max: 100 * maxAmount }),
+        payers,
+      )
+      .filter(([lines, generatedItems]) => lines.length > 0 || generatedItems.length > 0)
+      .map(([drawn, generatedItems, extra, [payer, drawnCoPayers]]) => {
+        const lines = drawn.map(({ member, share }): LineV2 => ({ member, ...share }));
+        const coPaying = drawnCoPayers.filter(([member]) => member !== payer);
+        const taken =
+          lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0) + generatedItems.reduce((sum, item) => sum + item.amount, 0);
+        const total = taken + (lines.some((line) => 'weightHundredths' in line) ? extra : 0);
+        // At most 1 000 parts out of 1 000 × their number each keeps the co-payers below the total; one whose amount rounds to zero is left out.
+        const coPayers = coPaying
+          .map(([member, part]) => ({ member, amount: Math.floor(((total - 1) * part) / (1_000 * coPaying.length)) }))
+          .filter((coPayer) => coPayer.amount > 0);
+        return {
+          lines,
+          items: generatedItems,
+          coPayers,
+          total,
+          entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined, coPayers.length > 0 ? coPayers : undefined),
+        };
+      });
+  const entriesV2 = fc.oneof(entriesV2UpTo(1_000_000, MAX_WEIGHT_HUNDREDTHS), entriesV2UpTo(10, 300));
+  const items = fc.array(
+    fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }),
+    { maxLength: 5 },
+  );
 
-  // Separate amounts all on the same members, equal weights on these members alone or none, fixed amounts on the others.
-  const sameMembers = fc
-    .tuple(
-      fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1, maxLength: 8 }),
-      fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 8 }),
-      fc.option(fc.tuple(fc.integer({ min: 1, max: MAX_WEIGHT_HUNDREDTHS }), fc.integer({ min: 1, max: 100_000_000 }))),
-      fc.array(fc.integer({ min: 1, max: 1_000_000 }), { maxLength: 3 }),
-    )
-    .map(([members, amounts, weights, fixedAmounts]) => {
-      const others = memberPool.filter((member) => !members.includes(member));
-      const lines: LineV2[] = [
-        ...(weights === null ? [] : everyoneAt(weights[0], members)),
-        ...others.slice(0, fixedAmounts.length).map((member, index) => ({ member, amount: fixedAmounts[index] ?? 1 })),
-      ];
-      const sameItems = amounts.map((amount) => ({ amount, members }));
-      const taken = [...sameItems, ...lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
-      return { lines, items: sameItems, total: taken + (weights === null ? 0 : weights[1]) };
-    });
-
-  it('keeps each share within a cent of the exact share when the separate amounts have the same members and the weights are equal on them alone or absent', () => {
+  it('keeps each share strictly within a cent of the exact share, in every case', () => {
     const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
+    // Fractions kept reduced, added one by one: a computation apart from the code's single denominator.
+    const plus = ([n1, d1]: [bigint, bigint], [n2, d2]: [bigint, bigint]): [bigint, bigint] => {
+      const n = n1 * d2 + n2 * d1;
+      const d = d1 * d2;
+      const divisor = gcd(n, d);
+      return [n / divisor, d / divisor];
+    };
     fc.assert(
-      fc.property(operationIds, sameMembers, (operationId, generated) => {
-        const effect = computeEffect(operationId, entryV2('alice', generated.total, generated.lines, generated.items));
+      fc.property(operationIds, entriesV2, (operationId, generated) => {
+        const total = generated.total;
         const totalWeight = generated.lines.reduce((sum, line) => sum + ('weightHundredths' in line ? line.weightHundredths : 0), 0);
-        const rest = generated.total - [...generated.items, ...generated.lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
-        // Exact shares as fractions over one denominator, in BigInt: no float rounds them.
-        const denominator = generated.items.reduce(
-          (d, item) => (d * BigInt(item.members.length)) / gcd(d, BigInt(item.members.length)),
-          BigInt(Math.max(totalWeight, 1)),
-        );
-        const exact = new Map<string, bigint>();
-        const add = (member: string, numerator: bigint) => exact.set(member, (exact.get(member) ?? 0n) + numerator);
+        const rest = total - [...generated.items, ...generated.lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
+        const exact = new Map<string, [bigint, bigint]>();
+        const add = (member: string, fraction: [bigint, bigint]) => exact.set(member, plus(exact.get(member) ?? [0n, 1n], fraction));
         for (const line of generated.lines) {
-          add(
-            line.member,
-            'amount' in line ? BigInt(line.amount) * denominator : (BigInt(rest * line.weightHundredths) * denominator) / BigInt(totalWeight),
-          );
+          add(line.member, 'amount' in line ? [BigInt(line.amount), 1n] : [BigInt(rest) * BigInt(line.weightHundredths), BigInt(totalWeight)]);
         }
         for (const item of generated.items) {
           for (const member of item.members) {
-            add(member, (BigInt(item.amount) * denominator) / BigInt(item.members.length));
+            add(member, [BigInt(item.amount), BigInt(item.members.length)]);
           }
         }
-        const shares = sharesOf(effect);
-        for (const [member, numerator] of exact) {
+        const shares = sharesOf(computeEffect(operationId, generated.entry));
+        expect(Object.keys(shares).every((member) => exact.has(member))).toBe(true);
+        for (const [member, [numerator, denominator]] of exact) {
           const gap = BigInt(shares[member] ?? 0) * denominator - numerator;
           expect(gap < denominator && gap > -denominator).toBe(true);
         }
       }),
+      { numRuns: 1_000 },
     );
+  });
+
+  it('computes the worst case, every cap reached, well within a second', () => {
+    const members = (offset: number) => Array.from({ length: 100 }, (_, index) => `m${String(offset + index)}`);
+    // 100 separate amounts of 100 members each, all different (10 000 members), 100 weighted lines on yet other members, prime weights.
+    const separate = Array.from({ length: 100 }, (_, index) => ({ amount: 1_000_003 + index, members: members(100 * index) }));
+    const lines = members(10_000).map((member, index) => ({ member, weightHundredths: MAX_WEIGHT_HUNDREDTHS - index }));
+    const worst = entryV2('m0', MAX_CENTS, lines, separate);
+    const start = performance.now();
+    const effect = computeEffect(id('w1'), worst);
+    const elapsed = performance.now() - start;
+    expect(effect.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(MAX_CENTS);
+    expect(elapsed).toBeLessThan(1_000);
   });
 
   it('gives each member of a separate amount its equal share rounded down or up', () => {
@@ -576,7 +575,7 @@ describe('computeEffect of a version 2', () => {
     );
   });
 
-  it('gives the same effect whatever the order of the lines, of the co-payers and of the members of each separate amount', () => {
+  it('gives the same effect whatever the order of the lines, of the co-payers, of the separate amounts and of the members of each', () => {
     fc.assert(
       fc.property(
         operationIds,
@@ -586,14 +585,16 @@ describe('computeEffect of a version 2', () => {
             fc.shuffledSubarray(generated.lines, { minLength: generated.lines.length }),
             fc.tuple(...generated.items.map((item) => fc.shuffledSubarray(item.members, { minLength: item.members.length }))),
             fc.shuffledSubarray(generated.coPayers, { minLength: generated.coPayers.length }),
+            fc.shuffledSubarray([...generated.items.keys()], { minLength: generated.items.length }),
           ),
         ),
-        (operationId, [generated, lines, itemMembers, coPayers]) => {
+        (operationId, [generated, lines, itemMembers, coPayers, itemOrder]) => {
+          const shuffledItems = generated.items.map((item, index) => ({ ...item, members: itemMembers[index] }));
           const reordered = entrySchema.parse({
             ...generated.entry,
             lines,
             ...(coPayers.length > 0 ? { coPayers } : {}),
-            ...(generated.items.length > 0 ? { items: generated.items.map((item, index) => ({ ...item, members: itemMembers[index] })) } : {}),
+            ...(generated.items.length > 0 ? { items: itemOrder.map((index) => shuffledItems[index]) } : {}),
           });
           expect(computeEffect(operationId, reordered)).toStrictEqual(computeEffect(operationId, generated.entry));
         },
@@ -603,7 +604,7 @@ describe('computeEffect of a version 2', () => {
 
   it('gives a version 1 with weights w and its version 2 with weights 100 × w the same effect to the cent', () => {
     fc.assert(
-      fc.property(operationIds, entries, (operationId, generated) => {
+      fc.property(operationIds, fc.oneof(entries, entriesUpTo(10, 3)), (operationId, generated) => {
         const v1 = computeEffect(operationId, generated.entry);
         const translated = entrySchema.parse({
           version: 2,
@@ -614,6 +615,7 @@ describe('computeEffect of a version 2', () => {
         });
         expect(computeEffect(operationId, translated)).toStrictEqual(v1);
       }),
+      { numRuns: 1_000 },
     );
   });
 });

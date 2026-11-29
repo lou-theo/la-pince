@@ -42,17 +42,23 @@ function hash(value: string): number {
   return result >>> 0;
 }
 
+/** The place of each of `count` candidates, ordered by member, in the rotation seeded by `seed` that breaks ties between equal remainders. */
+function rotation(seed: string, count: number): (index: number) => number {
+  const offset = hash(seed) % count;
+  return (index) => (index - offset + count) % count;
+}
+
 /**
  * Shares `amount` out by weight, by largest remainder (Hamilton apportionment, as in Spliit): every line gets the floor of its exact share,
- * then the cents left go to the largest remainders, ties broken by a rotation of the lines seeded by `seed`; each part says whether it got one.
+ * then the cents left go to the largest remainders, ties broken by a rotation of the lines seeded by `seed`.
  */
-function apportion(seed: string, amount: number, lines: readonly Weight[]): (Share & { readonly leftover: boolean })[] {
+function apportion(seed: string, amount: number, lines: readonly Weight[]): Share[] {
   const totalWeight = lines.reduce((sum, line) => sum + line.weight, 0);
-  const offset = hash(seed) % lines.length;
+  const place = rotation(seed, lines.length);
   const parts = lines.map((line, index) => {
     const exact = amount * line.weight;
     const floor = Math.floor(exact / totalWeight);
-    return { member: line.member, floor, remainder: exact - floor * totalWeight, rotated: (index - offset + lines.length) % lines.length };
+    return { member: line.member, floor, remainder: exact - floor * totalWeight, rotated: place(index) };
   });
   const left = amount - parts.reduce((sum, part) => sum + part.floor, 0);
   const extra = new Set(
@@ -62,37 +68,10 @@ function apportion(seed: string, amount: number, lines: readonly Weight[]): (Sha
       .map((part) => part.member),
   );
   // Whole, non-negative and summing to `amount`, a validated sum of cents.
-  return parts.map((part) => ({
-    member: part.member,
-    amount: (part.floor + (extra.has(part.member) ? 1 : 0)) as Cents,
-    leftover: extra.has(part.member),
-  }));
+  return parts.map((part) => ({ member: part.member, amount: (part.floor + (extra.has(part.member) ? 1 : 0)) as Cents }));
 }
 
 const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
-
-/**
- * Shares a separate amount equally between its members, ordered by `compareIds`: each gets the floor of the equal share; the cents left go first to
- * the members who received the fewest leftover cents so far in the entry (`received`, which it updates), then by the rotation seeded by `seed`, as
- * `apportion` breaks its ties. Without earlier leftover cents, the result is `apportion` with weights of 1.
- */
-function shareEqually(seed: string, amount: number, members: readonly MemberId[], received: Map<MemberId, number>): Share[] {
-  const floor = Math.floor(amount / members.length);
-  const left = amount - floor * members.length;
-  const offset = hash(seed) % members.length;
-  const extra = new Set(
-    members
-      .map((member, index) => ({ member, count: received.get(member) ?? 0, rotated: (index - offset + members.length) % members.length }))
-      .toSorted((a, b) => (a.count === b.count ? a.rotated - b.rotated : a.count - b.count))
-      .slice(0, left)
-      .map((part) => part.member),
-  );
-  for (const member of extra) {
-    received.set(member, (received.get(member) ?? 0) + 1);
-  }
-  // Whole, non-negative and summing to `amount`, a validated sum of cents.
-  return members.map((member) => ({ member, amount: (floor + (extra.has(member) ? 1 : 0)) as Cents }));
-}
 
 /** The non-zero shares, one per member (the sum of its parts), ordered by member: a zero share does not make a member involved. */
 function sharesOf(parts: readonly Share[]): Share[] {
@@ -122,34 +101,66 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
   };
 }
 
+const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
+
 /**
- * Version 2: the fixed amounts as entered; what the separate amounts and the fixed amounts leave, shared by weight with the operation id as seed, as in
- * version 1, so that a weight `w` there and `100 × w` here give the same cents; then each separate amount, in the order of the entry, shared equally
- * between its members, its leftover cents going first to the members who received the fewest leftover cents so far, those of the sharing by weight
- * included, then by a rotation seeded by the operation id and the rank of the separate amount (docs/decisions/saisie-version-2.md). Each member's
- * share then stays within a cent of their exact share whenever the separate amounts all have the same members and, if there are weights, each of
- * these members has the same weight and no one else has any; not always otherwise.
+ * Version 2, rounded once on each member's exact share (docs/decisions/saisie-version-2.md): their fixed amount, plus each separate amount they are a
+ * member of divided by its number of members, plus what the fixed and separate amounts leave times their weight over the sum of the weights. Each
+ * member gets the floor of this exact share in cents, then the cents left go to the largest remainders, ties broken by the rotation seeded by the
+ * operation id, as in `apportion`, over the members with a weight or in a separate amount, ordered by member. Each share is thus strictly within a
+ * cent of the exact share, whatever the order of the lines, of the separate amounts and of their members; without separate amounts, a weight `w` in
+ * version 1 and `100 × w` here give the same cents.
  */
 function effectV2(operationId: OperationId, entry: EntryV2): Effect {
-  const lines = entry.lines.toSorted(byMember);
-  const fixed = lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
-  const weighted = lines.flatMap((line) => ('weightHundredths' in line ? [{ member: line.member, weight: line.weightHundredths }] : []));
   const items = entry.items ?? [];
-  const rest = entry.total - items.reduce((sum, item) => sum + item.amount, 0) - fixed.reduce((sum, share) => sum + share.amount, 0);
-  const apportioned = weighted.length > 0 ? apportion(operationId, rest, weighted) : [];
-  const received = new Map(apportioned.map((share) => [share.member, share.leftover ? 1 : 0]));
-  // `:` is in no id: an item's seed never equals another operation's id.
-  const itemParts = items.flatMap((item, rank) =>
-    shareEqually(`${operationId}:${String(rank)}`, item.amount, item.members.toSorted(compareIds), received),
+  const weighted = entry.lines.flatMap((line) => ('weightHundredths' in line ? [line] : []));
+  const fixedTotal = entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+  const rest = BigInt(entry.total - items.reduce((sum, item) => sum + item.amount, 0) - fixedTotal);
+  const totalWeight = BigInt(weighted.reduce((sum, line) => sum + line.weightHundredths, 0));
+  // Exact shares as numerators over one denominator, in BigInt, so that no float rounds them. MAX_ITEMS separate amounts of at most MAX_LINES members
+  // keep the denominator at most lcm(1..100) × the sum of the weights, about 1e48, and the work to some ten thousand additions.
+  const denominator = items.reduce(
+    (lcm, item) => {
+      const count = BigInt(item.members.length);
+      return (lcm * count) / gcd(lcm, count);
+    },
+    weighted.length > 0 ? totalWeight : 1n,
+  );
+  const exact = new Map<MemberId, bigint>();
+  const add = (member: MemberId, numerator: bigint): void => {
+    exact.set(member, (exact.get(member) ?? 0n) + numerator);
+  };
+  for (const line of entry.lines) {
+    add(line.member, 'amount' in line ? BigInt(line.amount) * denominator : rest * BigInt(line.weightHundredths) * (denominator / totalWeight));
+  }
+  for (const item of items) {
+    const part = BigInt(item.amount) * (denominator / BigInt(item.members.length));
+    for (const member of item.members) {
+      add(member, part);
+    }
+  }
+  // A member with a fixed amount alone has no remainder; leaving them out of the rotation keeps it the one of version 1.
+  const inRotation = new Set([...weighted.map((line) => line.member), ...items.flatMap((item) => item.members)]);
+  const candidates = [...exact].filter(([member]) => inRotation.has(member)).toSorted(([a], [b]) => compareIds(a, b));
+  const place = rotation(operationId, Math.max(candidates.length, 1));
+  const floors = new Map([...exact].map(([member, numerator]) => [member, numerator / denominator]));
+  const left = BigInt(entry.total) - [...floors.values()].reduce((sum, floor) => sum + floor, 0n);
+  const extra = new Set(
+    candidates
+      .map(([member, numerator], index) => ({ member, remainder: numerator % denominator, rotated: place(index) }))
+      .toSorted((a, b) => (a.remainder === b.remainder ? a.rotated - b.rotated : a.remainder < b.remainder ? 1 : -1))
+      .slice(0, Number(left))
+      .map((part) => part.member),
   );
   const coPayers = entry.coPayers ?? [];
   // The entry schema keeps what the co-payers leave above zero.
-  const left = (entry.total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
+  const paidByPayer = (entry.total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
   return {
-    payments: [{ member: entry.payer, amount: left }, ...coPayers].toSorted(byMember),
+    payments: [{ member: entry.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
     countsAsSpending: true,
     total: entry.total,
-    shares: sharesOf([...fixed, ...apportioned, ...itemParts]),
+    // Whole, non-negative and summing to the total, a validated sum of cents.
+    shares: sharesOf([...floors].map(([member, floor]) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as Cents }))),
   };
 }
 
