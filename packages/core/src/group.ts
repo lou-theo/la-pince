@@ -85,8 +85,8 @@ export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
 /**
  * What two names of the same group must not share, the app refusing a second member under a name already taken: the name without its accents
- * (“Élodie” and “Elodie” are the same name, as a hurried keyboard would type it), without the characters a screen does not draw nor spaces at its ends, in lower case as in French. SQLite's `lower()` changes ASCII letters
- * only, so the comparison runs here, on the server and on the phone alike.
+ * (“Élodie” and “Elodie” are the same name), without the characters a screen does not draw nor spaces at its ends, in lower case as in French.
+ * SQLite's `lower()` changes ASCII letters only, so the comparison runs here, on the server and on the phone alike.
  */
 export function memberNameKey(name: string): string {
   return withoutAccents(withoutInvisible(name)).trim().toLocaleLowerCase('fr-FR');
