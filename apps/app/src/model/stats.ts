@@ -110,12 +110,16 @@ export interface MonthLabel {
   readonly year?: string;
 }
 
-/** Labels of the months of a chart, in order; the years left out when every month is in the year of `today`. */
+/**
+ * Labels of the months of a chart, in order; the years left out when every month is in the year of `today`, and under a first December followed by
+ * a January, whose year would run into the next.
+ */
 export function monthLabels(months: readonly string[], today: string): MonthLabel[] {
   const length = months.length <= 6 ? 'short' : 'letter';
   const years = months.some((month) => month.slice(0, 4) !== today.slice(0, 4));
   return months.map((month, index) => {
     const text = monthName(month, length);
-    return years && (index === 0 || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
+    const first = index === 0 && !(months[1]?.endsWith('-01') ?? false);
+    return years && (first || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
   });
 }

@@ -24,8 +24,8 @@ export function formatWholeEuros(cents: number, sign: 'sign' | 'bare' = 'sign'):
   if (!Number.isSafeInteger(cents) || cents < 0) {
     throw new RangeError(`not a whole, non-negative number of cents: ${String(cents)}`);
   }
-  const euros = String(Math.trunc((cents + 50) / 100)) as `${number}`;
-  return (sign === 'sign' ? wholeEuros : wholeNumbers).format(euros);
+  const rounded = String(Math.trunc((cents + 50) / 100)) as `${number}`;
+  return (sign === 'sign' ? wholeEuros : wholeNumbers).format(rounded);
 }
 
 /** Cents as a person types them (`1234,50`), to prefill a form field that `enteredAmountSchema` reads back to the same cents. */

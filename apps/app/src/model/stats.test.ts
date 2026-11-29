@@ -52,6 +52,9 @@ describe('statsSpan', () => {
     // « Cette année » ends on the 31st of December: today, unless an expense is dated later.
     expect(statsSpan(small, { kind: 'thisYear' }, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
     expect(statsSpan(small, { kind: 'thisYear' }, '2026-11-29')).toStrictEqual({ from: '2026-01-01', to: '2026-11-29' });
+    // In any order.
+    expect(statsSpan(small.toReversed(), { kind: 'thisYear' }, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
+    expect(statsSpan(small.toReversed(), { kind: 'all' }, '2026-03-01')).toStrictEqual({ from: '2025-12-31' });
   });
 });
 
@@ -126,6 +129,12 @@ describe('monthLabels', () => {
     ]);
     expect(monthLabels(['2026-09', '2026-10', '2026-11'], '2026-11-29')).toStrictEqual([{ text: 'sept.' }, { text: 'oct.' }, { text: 'nov.' }]);
     expect(monthLabels(['2025-09'], '2026-11-29')).toStrictEqual([{ text: 'sept.', year: '2025' }]);
+    // A first December before a January: its year would run into the next.
+    expect(monthLabels(['2025-12', '2026-01', '2026-02'], '2026-11-29')).toStrictEqual([
+      { text: 'déc.' },
+      { text: 'janv.', year: '2026' },
+      { text: 'févr.' },
+    ]);
   });
 });
 
