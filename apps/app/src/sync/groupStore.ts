@@ -112,15 +112,19 @@ export function createGroupStore(
     }
   };
   const queued = () => outbox.map((entry) => entry.operation);
-  // An outbox kept in memory is lost with the page: a new version waits for it to be sent.
+  // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
   let memoryHold: (() => void) | undefined;
-  const publishOutbox = () => {
-    if (memoryKey > 0 && outbox.length > 0) {
+  let left = false;
+  const holdMemoryOutbox = () => {
+    if (!left && memoryKey > 0 && outbox.length > 0) {
       memoryHold ??= hold();
     } else {
       memoryHold?.();
       memoryHold = undefined;
     }
+  };
+  const publishOutbox = () => {
+    holdMemoryOutbox();
     if (state.status === 'ready') {
       publish({ ...state, outbox: queued() });
     }
@@ -395,6 +399,8 @@ export function createGroupStore(
     },
     start() {
       started = true;
+      left = false;
+      holdMemoryOutbox();
       const wake = () => void sync();
       const wakeIfVisible = () => {
         if (document.visibilityState === 'visible') {
@@ -408,6 +414,8 @@ export function createGroupStore(
       wake();
       return () => {
         started = false;
+        left = true;
+        holdMemoryOutbox();
         window.removeEventListener('online', wake);
         document.removeEventListener('visibilitychange', wakeIfVisible);
         clearInterval(interval);

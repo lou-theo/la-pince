@@ -519,6 +519,20 @@ describe('the outbox', () => {
     expect(batches).toStrictEqual([['new-1', 'other-1']]);
     expect(shown(store.getSnapshot())).toMatchObject({ outbox: [] });
   });
+
+  it('lets a new version of the app in once the screen of a group whose outbox is in memory is left', async () => {
+    const release = vi.fn();
+    const hold = vi.fn(() => release);
+    const { store, network } = outboxWatch([], { openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')), hold });
+    await store.load();
+    network.up = false;
+    const stop = store.start();
+    await store.enqueue(expense('new', 'new-1'));
+    await store.sync();
+    expect(hold).toHaveBeenCalledOnce();
+    stop();
+    expect(release).toHaveBeenCalledOnce();
+  });
 });
 
 describe('waking the sync', () => {
