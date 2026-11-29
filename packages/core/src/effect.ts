@@ -83,7 +83,7 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
 /**
  * Version 2: the fixed amounts as entered; what the separate amounts and the fixed amounts leave, shared by weight with the operation id as seed, as in
  * version 1, so that a weight `w` there and `100 × w` here give the same cents; each separate amount shared equally between its members, seeded by
- * the operation id and its rank in the entry, so that the leftover cent of two separate amounts on the same members does not fall twice on the same one.
+ * the operation id and its rank in the entry, so that two separate amounts on the same members do not always give their leftover cent to the same one.
  */
 function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   const lines = entry.lines.toSorted(byMember);

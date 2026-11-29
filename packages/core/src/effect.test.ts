@@ -260,9 +260,10 @@ describe('computeEffect of a version 2', () => {
   const wine = { label: 'Vin', amount: 1000, members: ['alice', 'bob', 'carol'] };
   const dessert = { label: 'Dessert', amount: 500, members: ['alice', 'bob', 'carol'] };
 
-  it('does not give the leftover cents of two separate amounts on the same members to the same one (e3)', () => {
+  it('draws the leftover cent of each separate amount by its own seed (e3)', () => {
     const effect = computeEffect(id('e3'), wineAndDessert(wine, dessert));
-    // Wine 3,33 / 3,33 / 3,34, dessert 1,67 / 1,67 / 1,66, rest 13,75 each; one seed for both would give 18,76 / 18,75 / 18,74.
+    // Wine 3,33 / 3,33 / 3,34, dessert 1,67 / 1,67 / 1,66, rest 13,75 each; one seed for both would give 18,76 / 18,75 / 18,74. Equal shares here
+    // come from this operation id: the seeds spread the cents, they do not even them out for every id.
     expect(sharesOf(effect)).toStrictEqual({ alice: 1875, bob: 1875, carol: 1875, dave: 1375 });
     expect(balancesOf(effect)).toStrictEqual({ alice: 5125, bob: -1875, carol: -1875, dave: -1375 });
   });

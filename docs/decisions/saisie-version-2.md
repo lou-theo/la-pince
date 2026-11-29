@@ -19,14 +19,14 @@ Une saisie version 2 (`entryV2Schema`) se lit à côté de la version 1, gardée
 
 - Le modèle version 1 ne range ni un montant à part (une ligne porte un montant ou un poids, pas un nom ni une part d'un montant commun), ni une part à virgule, ni un second payeur.
 - Garder la version 1 telle quelle laisse lisibles par tous les téléphones les dépenses qui n'ont pas besoin de la version 2.
-- Une graine par montant à part : avec une seule graine, deux montants à part sur les mêmes membres donnent leurs deux centimes restants au même membre (exemple : vin 10,00 € et dessert 5,00 € pour trois, reste 55,00 € sur quatre ; 18,76 / 18,75 / 18,74 au lieu de 18,75 pour chacun).
+- Une graine par montant à part : avec une seule graine, deux montants à part sur les mêmes membres suivent la même rotation et donnent toujours leurs centimes restants en tête de la même liste (exemple : vin 10,00 € et dessert 5,00 € pour trois, reste 55,00 € sur quatre ; 18,76 / 18,75 / 18,74 au lieu de 18,75 pour chacun) ; tirés chacun par sa graine, ils se dispersent, sans garantie : sur cet exemple, les parts sont égales pour environ la moitié des identifiants d'opération (1 536 sur 3 000 identifiants tirés au hasard, calcul du 29/11/2026), jamais avec une seule graine.
 
 ## Alternatives écartées
 
 - **Liste `payers` où le premier prend le reste** : la position d'un élément aurait un sens et il faudrait une règle « un seul sans montant » ; `payer` plus `coPayers` laisse une dépense à un payeur dans la forme de la version 1.
 - **Garder `weight` avec une unité qui dépend de la version** : un code qui teste `'weight' in line` lirait 150 parts.
 - **Toujours écrire la version 2** : plus simple, mais chaque dépense deviendrait illisible pour un téléphone pas encore rouvert.
-- **Un tirage unique du centime restant pour toute la saisie**, ou un arrondi unique sur la somme exacte des parts de chacun : le premier fait tomber plusieurs centimes sur le même membre ; le second demande des fractions au dénominateur sans borne et casse l'équivalence avec la version 1.
+- **Un tirage unique du centime restant pour toute la saisie**, ou un arrondi unique sur la somme exacte des parts de chacun : le premier fait tomber les centimes de montants à part semblables sur les mêmes membres ; le second demande des fractions au dénominateur sans borne et casse l'équivalence avec la version 1.
 - **Refuser l'écriture d'une version 2 au serveur jusqu'à l'écran qui l'écrit** : garantit une base sans version 2, au prix d'un code temporaire, de ses tests et de son retrait.
 
 ## Coût si faux
