@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { emojiSchema, readEmojiSchema } from './emoji.ts';
+import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
@@ -44,13 +45,21 @@ const membersOf = <T extends { id: string }>(member: z.ZodType<T>) =>
 /**
  * A group as the server sends it (`GET /api/groups/:token` and the routes that edit it): its title and its members in the order they were added;
  * operations come by the changes. Tolerant of unknown fields, like `memberSchema`. `photos` tells that the instance keeps photos: without it, the
- * app offers none and no member has one. `icon`: the icon of the group, absent until someone chooses one.
+ * app offers none and no member has one. `icon`: the icon of the group, absent until someone chooses one. `emoji`: the emoji of the group, alive
+ * and deleted, given by an instance that keeps photos, whose KV holds their images too; absent when the group has none.
  */
 export const groupResponseSchema = z.object({
   title: groupTitleSchema,
   icon: readEmojiSchema,
   members: membersOf(memberSchema),
   photos: z.literal(true).optional(),
+  // Each emoji read on its own: one this version cannot read (written by a newer one) is left out, an operation that names it showing the default
+  // emoji, rather than making the whole group, and the changes read after it, unreadable.
+  emoji: z
+    .array(z.unknown())
+    .transform((emoji) => emoji.flatMap((entry) => groupEmojiSchema.safeParse(entry).data ?? []))
+    .refine((emoji) => new Set(emoji.map(({ id }) => id)).size === emoji.length, 'duplicate_emoji')
+    .optional(),
 });
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 

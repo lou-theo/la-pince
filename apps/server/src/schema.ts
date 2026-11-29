@@ -1,4 +1,5 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const groups = sqliteTable('groups', {
   id: text('id').primaryKey(),
@@ -24,6 +25,33 @@ export const members = sqliteTable(
     previousPhoto: text('previous_photo'),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.id] })],
+);
+
+// Emoji of a group, images imported by its members; the bytes live in KV under keys named by the version (`emoji.ts`). A deleted emoji keeps its line,
+// without image, naming its replacement, for the operations and the icon that still name it.
+export const groupEmoji = sqliteTable(
+  'group_emoji',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    // `memberNameKey` of the name: two emoji alive of a group never share it, which the partial index below guards.
+    nameKey: text('name_key').notNull(),
+    // JSON array of the keywords.
+    keywords: text('keywords').notNull(),
+    image: text('image'),
+    deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
+    // The emoji (`emojiSchema`) that replaces a deleted one, in JSON; null for none.
+    replacement: text('replacement'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.id] }),
+    uniqueIndex('group_emoji_names')
+      .on(table.groupId, table.nameKey)
+      .where(sql`${table.deleted} = 0`),
+  ],
 );
 
 // Every revision received, kept to recover an overwritten change; `seq` is the counter of the sync, shared by all groups, given again only after
