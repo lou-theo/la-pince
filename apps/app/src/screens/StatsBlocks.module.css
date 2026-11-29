@@ -1,0 +1,169 @@
+/* Lists of people: rows of 44 px, a face of 28 px, a trait between two rows. */
+.people {
+  --avatar-size: 1.75rem;
+
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+.people li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.name {
+  flex: none;
+  overflow: hidden;
+  width: 4.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen .name {
+  font-weight: 700;
+}
+
+/* The name over the number of expenses in common. */
+.twoLines {
+  display: flex;
+  flex-direction: column;
+  width: 5.75rem;
+  line-height: 1.2;
+}
+
+.count {
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.bars {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.barLine {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.bar {
+  flex: none;
+  min-width: 2px;
+  height: 0.5rem;
+  border-radius: 0 4px 4px 0;
+}
+
+.amount {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.paid {
+  background: var(--chart-paid);
+}
+
+.share {
+  background: var(--chart-share);
+}
+
+.note {
+  margin: 2px 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.more {
+  composes: link from './Layout.module.css';
+
+  align-self: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 0.375rem;
+  text-decoration: none;
+}
+
+/* The sizes of the expenses: a band cut in proportion of their number, then a line a size. */
+.band {
+  display: flex;
+  overflow: hidden;
+  gap: 2px;
+  height: 1.375rem;
+  margin: 0.75rem 0 0.5rem;
+  border-radius: 4px;
+}
+
+.band span {
+  flex-basis: 0;
+}
+
+.sizes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.sizes li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+}
+
+.swatch {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+}
+
+.size {
+  flex: 1;
+}
+
+.sizeCount {
+  font-weight: 600;
+}
+
+.percent {
+  min-width: 2.5rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.size0 {
+  background: var(--chart-size-0);
+}
+
+.size1 {
+  background: var(--chart-size-1);
+}
+
+.size2 {
+  background: var(--chart-size-2);
+}
+
+.size3 {
+  background: var(--chart-size-3);
+}
+
+.size4 {
+  background: var(--chart-size-4);
+}

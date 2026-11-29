@@ -39,6 +39,22 @@ const monthRows = () =>
     .getAllByRole('row')
     .map((row) => [...row.querySelectorAll('th, td')].map((cell) => plain(cell.textContent)));
 
+/** Rows of the hidden table of a block, read as a screen reader would, its header row first. */
+const tableRows = (name: string) =>
+  within(screen.getByRole('table', { name }))
+    .getAllByRole('row')
+    .map((row) => [...row.querySelectorAll('th, td')].map((cell) => plain(cell.textContent)));
+
+/** Texts of the rows of a block, as shown: its last list, after the legend of its colors. */
+const listRows = (block: string) =>
+  within(screen.getByRole('region', { name: block }))
+    .getAllByRole('list')
+    .at(-1)
+    ?.querySelectorAll('li')
+    .values()
+    .map((item) => plain(item.textContent))
+    .toArray();
+
 describe('statistics tab', () => {
   it('is the third tab of the menu, marked, and adds up my figures and the months to the cent, without a native select', async () => {
     await open();
@@ -225,5 +241,88 @@ describe('statistics tab', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it('shows who paid for what share, who I share the most with and the sizes of the expenses, to the cent', async () => {
+    await open();
+    expect(tableRows('Qui a payé, pour quelle part')).toStrictEqual([
+      ['Membre', 'A payé', 'Sa part des dépenses'],
+      ['Alice', '75,00 €', '40,00 €'],
+      ['Chloé', '20,00 €', '37,00 €'],
+      ['Moi', '12,00 €', '30,00 €'],
+    ]);
+    expect(listRows('Qui a payé, pour quelle part')).toStrictEqual(['AAlice75 €40 €', 'CChloé20 €37 €', 'BMoi12 €30 €']);
+    // The shopping and the train with both; the cinema I paid for Chloé, who has no share in mine.
+    const partners = screen.getByRole('region', { name: 'Avec qui je partage le plus' });
+    expect(within(partners).getByText('Nombre de dépenses en commun, sur mes 2. Hors remboursements.')).toBeDefined();
+    expect(tableRows('Avec qui je partage le plus')).toStrictEqual([
+      ['Membre', 'Dépenses en commun', "J'ai payé pour lui ou elle", 'A payé pour moi'],
+      ['Alice', '2', '0,00 €', '30,00 €'],
+      ['Chloé', '2', '12,00 €', '0,00 €'],
+    ]);
+    expect(tableRows('La taille des dépenses')).toStrictEqual([
+      ['Montant', 'Dépenses', 'Part des dépenses'],
+      ['Moins de 10 €', '0', '0 %'],
+      ['10 à 25 €', '2', '50 %'],
+      ['25 à 50 €', '2', '50 %'],
+      ['50 à 100 €', '0', '0 %'],
+      ['100 € et plus', '0', '0 %'],
+    ]);
+    // 12, 20, 30 and 45 €: the mean of the two in the middle.
+    expect(screen.getByText('La dépense du milieu fait 25,00 €, la moyenne 26,75 €.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Voir les/ })).toBeNull();
+  });
+
+  it('writes the blocks of another member in the third person, me as « Moi »', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
+    // The cinema I paid for her alone counts among her expenses, not among those in common with me; Alice first, 45,00 € between them.
+    const partners = screen.getByRole('region', { name: 'Avec qui Chloé partage le plus' });
+    expect(within(partners).getByText('Nombre de dépenses en commun, sur ses 3. Hors remboursements.')).toBeDefined();
+    expect(tableRows('Avec qui Chloé partage le plus')).toStrictEqual([
+      ['Membre', 'Dépenses en commun', 'Chloé a payé pour lui ou elle', 'A payé pour Chloé'],
+      ['Alice', '2', '20,00 €', '25,00 €'],
+      ['Moi', '2', '0,00 €', '12,00 €'],
+    ]);
+    expect(listRows('Avec qui Chloé partage le plus')).toStrictEqual(['AAlice2 dépenses20 €25 €', 'BMoi2 dépenses0 €12 €']);
+    // The same members whoever is shown.
+    expect(tableRows('Qui a payé, pour quelle part')[3]).toStrictEqual(['Moi', '12,00 €', '30,00 €']);
+  });
+
+  it('shows eight members, me in place of the last when further, and unfolds the others in place', async () => {
+    // Nine members out of the group's list, each paying a little more than 100 € for themselves.
+    const big = Array.from({ length: 9 }, (_, index) =>
+      change({
+        id: `op-big-${String(index)}`,
+        date: '2026-11-10',
+        payer: `m${String(index + 4)}`,
+        lines: [[`m${String(index + 4)}`, 10_001 + index]],
+      }),
+    );
+    const { user } = await open('/statistiques', [...more, ...big]);
+    const rows = listRows('Qui a payé, pour quelle part');
+    expect(rows).toHaveLength(8);
+    expect(rows?.[0]).toMatch(/^Mm12/);
+    expect(rows?.at(-1)).toMatch(/Moi/);
+    const toggle = screen.getByRole('button', { name: 'Voir les 12 membres' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await user.click(toggle);
+    expect(listRows('Qui a payé, pour quelle part')).toHaveLength(12);
+    expect(screen.getByRole('button', { name: 'Voir moins' }).getAttribute('aria-expanded')).toBe('true');
+    expect(tableRows('Qui a payé, pour quelle part')).toHaveLength(13);
+    expect(tableRows('La taille des dépenses')[5]).toStrictEqual(['100 € et plus', '9', '69 %']);
+  });
+
+  it('says another member shares nothing under filters that keep none of their expenses', async () => {
+    const { user } = await open('/');
+    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Alice' }));
+    // The cinema I paid for Chloé alone.
+    const partners = screen.getByRole('region', { name: 'Avec qui Alice partage le plus' });
+    expect(within(partners).getByText('Aucune dépense partagée dans ces filtres.')).toBeDefined();
+    expect(within(partners).queryByRole('table')).toBeNull();
   });
 });
