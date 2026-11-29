@@ -52,6 +52,12 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse(withPhotos)).toStrictEqual(withPhotos);
   });
 
+  it('keeps the icon of the group, and leaves out one of a kind it does not know rather than refusing the group', () => {
+    expect(groupResponseSchema.parse({ ...group, icon: '🏔️' })).toStrictEqual({ ...group, icon: '🏔️' });
+    expect(groupResponseSchema.parse({ ...group, icon: { group: 'chalet' } })).toStrictEqual({ ...group, icon: { group: 'chalet' } });
+    expect(groupResponseSchema.parse({ ...group, icon: { image: 'x' } })).toStrictEqual({ ...group, icon: undefined });
+  });
+
   it.each([
     ['a photo that is not a version', { ...group, members: [{ id: 'alice', name: 'Alice', photo: 'x' }] }],
     ['photos set to false', { ...group, photos: false }],
@@ -100,6 +106,12 @@ describe('groupUpdateSchema', () => {
     expect(groupUpdateSchema.parse({ title: `  ${'a'.repeat(100)}\n` })).toStrictEqual({ title: 'a'.repeat(100) });
   });
 
+  it('takes the icon alone, an emoji of the group, or `null` that removes it', () => {
+    expect(groupUpdateSchema.parse({ icon: '🏔️' })).toStrictEqual({ icon: '🏔️' });
+    expect(groupUpdateSchema.parse({ title: 'Trip', icon: { group: 'chalet' } })).toStrictEqual({ title: 'Trip', icon: { group: 'chalet' } });
+    expect(groupUpdateSchema.parse({ icon: null })).toStrictEqual({ icon: null });
+  });
+
   it.each([
     ['a title of spaces only', { title: '   ' }],
     ['a title over 100 characters once trimmed', { title: ` ${'a'.repeat(101)} ` }],
@@ -107,6 +119,8 @@ describe('groupUpdateSchema', () => {
     ['a tab inside the title', { title: 'Trip\tto the sea' }],
     ['a lone surrogate', { title: 'Trip\uD800' }],
     ['an unknown field', { title: 'Trip', members: [] }],
+    ['nothing to change', {}],
+    ['an icon that is not an emoji', { icon: 'Trip' }],
   ])('rejects %s', (_, request) => {
     expect(groupUpdateSchema.safeParse(request).success).toBe(false);
   });

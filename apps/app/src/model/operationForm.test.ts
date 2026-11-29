@@ -389,6 +389,18 @@ describe('editForm', () => {
     expect(saved(apply(editForm(current), { type: 'title', value: 'Renamed' }))?.shares).toStrictEqual(current.effect.shares);
   };
 
+  it('saves back the emoji of the operation it opened, and none when it had none', () => {
+    const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] };
+    const fields = { id: 'op-9', revisionId: 'r', title: 'Pizza', date: '2026-11-01', seq: 3, createdSeq: 1, entry };
+    const sent = (emoji: object) => {
+      const read = readForm(apply(editForm(view(changeSchema.parse({ ...fields, ...emoji }))), { type: 'title', value: 'Pizzas' }), send);
+      return read.ok ? read.value : undefined;
+    };
+    expect(sent({ emoji: '🍕' })).toMatchObject({ title: 'Pizzas', emoji: '🍕' });
+    expect(sent({ emoji: { group: 'raclette' } })).toMatchObject({ emoji: { group: 'raclette' } });
+    expect(sent({})).not.toHaveProperty('emoji');
+  });
+
   it('opens an entry of equal weights as an equal split, which saves back unchanged', () => {
     const current = view(
       parse({

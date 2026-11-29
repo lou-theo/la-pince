@@ -22,6 +22,13 @@
       "when": 1795646756006,
       "tag": "0002_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795971636989,
+      "tag": "0003_group_icon",
+      "breakpoints": true
     }
   ]
 }

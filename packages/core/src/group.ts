@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { emojiSchema, readEmojiSchema } from './emoji.ts';
 import { memberIdSchema } from './ids.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
@@ -43,9 +44,14 @@ const membersOf = <T extends { id: string }>(member: z.ZodType<T>) =>
 /**
  * A group as the server sends it (`GET /api/groups/:token` and the routes that edit it): its title and its members in the order they were added;
  * operations come by the changes. Tolerant of unknown fields, like `memberSchema`. `photos` tells that the instance keeps photos: without it, the
- * app offers none and no member has one.
+ * app offers none and no member has one. `icon`: the icon of the group, absent until someone chooses one.
  */
-export const groupResponseSchema = z.object({ title: groupTitleSchema, members: membersOf(memberSchema), photos: z.literal(true).optional() });
+export const groupResponseSchema = z.object({
+  title: groupTitleSchema,
+  icon: readEmojiSchema,
+  members: membersOf(memberSchema),
+  photos: z.literal(true).optional(),
+});
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 
 /**
@@ -66,8 +72,10 @@ export const groupTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 export const adminGroupSchema = z.strictObject({ title: groupTitleSchema, token: groupTokenSchema, members: membersOf(memberInputSchema) });
 export type AdminGroup = z.infer<typeof adminGroupSchema>;
 
-/** New title of a group (`PATCH /api/groups/:token`). */
-export const groupUpdateSchema = z.strictObject({ title: enteredGroupTitleSchema });
+/** Fields of the group changed from the app (`PATCH /api/groups/:token`), at least one; those left out stay as they are. `icon: null` removes the icon. */
+export const groupUpdateSchema = z
+  .strictObject({ title: enteredGroupTitleSchema.optional(), icon: emojiSchema.nullable().optional() })
+  .refine((update) => Object.values(update).some((value) => value !== undefined), 'nothing_to_update');
 export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
 
 /**

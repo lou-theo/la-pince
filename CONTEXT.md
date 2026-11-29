@@ -6,6 +6,9 @@ Chaque terme du domaine est défini une fois ici ; les docs et l'interface l'emp
 - **Jeton du lien** (`token`) : secret contenu dans le lien d'un groupe ; qui l'a lit et écrit le groupe, le serveur n'en garde qu'un haché.
 - **Membre** (`Member`) : personne d'un groupe, qu'elle ait l'app ou non ; quelqu'un d'autre peut saisir pour elle.
 - **Photo** (`photo`) : image carrée d'un membre, montrée à la place de son initiale ; posée, changée ou retirée par n'importe qui dans le groupe, désignée par l'empreinte de son contenu (`PhotoVersion`).
+- **Icône du groupe** (`icon`) : emoji unique du groupe, de Unicode ou emoji du groupe, choisi par n'importe qui dans le groupe ; montré devant son nom et, estompé, comme emoji par défaut d'une dépense.
+- **Emoji du groupe** (désigné par `{ group: <identifiant> }`, `GroupEmojiId`) : petite image importée par le groupe, avec un nom et des mots-clés, utilisable partout où l'on choisit un emoji.
+- **Emoji d'une dépense** (`emoji`) : emoji choisi pour une opération, de Unicode ou emoji du groupe, à côté de son titre ; facultatif, une opération sans emoji montrant l'emoji par défaut.
 - **Qui je suis** (`currentMember`) : le membre qu'une personne déclare être sur son téléphone ; il détermine « ma part » et les notifications reçues.
 - **Opération** (`Operation`) : ce qu'on enregistre dans un groupe, dépense ou remboursement ; seul objet de la synchronisation.
 - **Nature** (`kind`) : dépense (`expense`) ou remboursement (`reimbursement`) ; sert à l'affichage et, par l'effet, à dire si l'opération compte dans le total dépensé, jamais au calcul des parts, et ne se déduit pas de la forme (une avance pour un ami a la forme d'un remboursement).

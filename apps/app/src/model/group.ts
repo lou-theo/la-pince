@@ -3,6 +3,7 @@ import {
   type Change,
   computeBalances,
   type Effect,
+  type Emoji,
   type Entry,
   type Kind,
   type Member,
@@ -21,6 +22,8 @@ export interface OperationView {
   readonly date: string;
   readonly kind: Kind;
   readonly author: MemberId | undefined;
+  /** Chosen for the operation; none shows the default emoji. */
+  readonly emoji: Emoji | undefined;
   readonly createdSeq: number;
   readonly entry: Entry;
   readonly effect: Effect;
@@ -59,8 +62,19 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
   for (const revision of revisions) {
     const effect = operationEffect(revision);
     if ('entry' in revision && effect !== undefined) {
-      const { id, title, date, author, createdSeq } = revision;
-      operations.push({ id, title, date, kind: revision.entry.kind, author, createdSeq, entry: revision.entry, effect, pending: pending.has(id) });
+      const { id, title, date, author, emoji, createdSeq } = revision;
+      operations.push({
+        id,
+        title,
+        date,
+        kind: revision.entry.kind,
+        author,
+        emoji,
+        createdSeq,
+        entry: revision.entry,
+        effect,
+        pending: pending.has(id),
+      });
     }
   }
   // ISO days compare as strings.

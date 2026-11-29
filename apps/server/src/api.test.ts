@@ -60,7 +60,7 @@ const send = async (token: string, operations: unknown[]) => {
 };
 
 // Fields a change may carry: `changesResponseSchema` leaves out an unknown one, which would hide a column leaking into the response.
-const CHANGE_FIELDS = new Set(['id', 'revisionId', 'title', 'date', 'author', 'entry', 'deleted', 'seq', 'createdSeq']);
+const CHANGE_FIELDS = new Set(['id', 'revisionId', 'title', 'date', 'author', 'emoji', 'entry', 'deleted', 'seq', 'createdSeq']);
 
 const read = async (token: string, query: Record<string, string> = {}) => {
   const response = await server.fetch(`/api/groups/${token}/changes?${new URLSearchParams(query).toString()}`);
@@ -259,6 +259,16 @@ describe('POST /api/groups/:token/operations', () => {
       ],
       items: [{ label: 'Wine', amount: 300, members: itemMembers }],
     },
+  });
+
+  it('writes the emoji of an expense and serves it back, even an emoji of the group it does not know', async () => {
+    const { token } = await newGroup();
+    const sent = [
+      { ...expense('emoji1', 'emoji1-r1'), emoji: '🍕' },
+      { ...expense('emoji2', 'emoji2-r1'), emoji: { group: 'unknown' } },
+    ];
+    expect(await send(token, sent)).toMatchObject([{ status: 'written' }, { status: 'written' }]);
+    expect((await read(token)).changes).toMatchObject(sent);
   });
 
   it('writes a version 2 and serves it back as sent', async () => {

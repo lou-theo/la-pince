@@ -1,6 +1,7 @@
 import {
   computeEffect,
   type Effect,
+  type Emoji,
   enteredAmountSchema,
   type EntryV1,
   entryV1Schema,
@@ -42,6 +43,8 @@ export interface FormState {
   readonly amounts: Readonly<Record<MemberId, string>>;
   /** Number of shares of members of a split by shares; a member without one has 1. Each tab keeps its own values, only the active one counts. */
   readonly weights: Readonly<Record<MemberId, number>>;
+  /** The emoji of the operation opened, saved back with it until the form lets one choose it. */
+  readonly emoji?: Emoji;
 }
 
 export type FormAction =
@@ -184,6 +187,7 @@ export function editForm(operation: EditableOperation): FormState {
     kind: entry.kind,
     title: operation.title,
     date: operation.date,
+    ...(operation.emoji === undefined ? {} : { emoji: operation.emoji }),
     payer: entry.payer,
     amount: centsToInput(effect.total),
     amounts: {},
@@ -470,6 +474,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     title: title.data,
     date: state.date,
     author,
+    ...(state.emoji === undefined ? {} : { emoji: state.emoji }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {

@@ -9,6 +9,7 @@ import {
   operationSchema,
   seqSchema,
 } from '@la-pince/core';
+import { openDB } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type GroupDb, openGroupDb } from '../storage/groupDb.ts';
@@ -143,6 +144,32 @@ describe('createGroupStore', () => {
     await store.load();
     expect(server.calls.at(-1)).toBe(`/api/groups/${otherToken}/changes?since=0`);
     expect(store.getSnapshot()).toMatchObject({ status: 'ready', cursor: first.seq });
+  });
+
+  it('reads everything again over a copy of an older format, shown meanwhile, an operation gone from the server leaving the phone too', async () => {
+    const kept = change({ id: 'a', date: '2026-11-01' });
+    const gone = change({ id: 'gone', date: '2026-11-02' });
+    const db = await openGroupDb(otherToken);
+    await db.saveRead({
+      group,
+      since: cursorSchema.parse(0),
+      changes: [kept, gone],
+      cursor: cursorSchema.parse(gone.seq),
+      known: new Map([
+        [kept.id, kept],
+        [gone.id, gone],
+      ]),
+      reset: true,
+    });
+    const raw = await openDB(db.name);
+    const stored = (await raw.get('meta', 'read')) as { format?: number };
+    delete stored.format;
+    await raw.put('meta', stored, 'read');
+    raw.close();
+    const { store, states } = watch([kept], { token: otherToken });
+    await store.load();
+    expect(states.map(ids)).toStrictEqual([['a', 'gone'], ['a']]);
+    expect([...((await db.loadCopy())?.changes.keys() ?? [])]).toStrictEqual(['a']);
   });
 
   it('tells why a read failed, and reads again on retry', async () => {
