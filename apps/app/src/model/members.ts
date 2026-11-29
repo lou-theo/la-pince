@@ -6,7 +6,7 @@ const WINDOW_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 /**
- * Order of the members to choose from in a form (docs/decisions/ordre-des-membres.md): who I am first, then the members named by the most operations (as payer or with a
+ * Order of the members to choose from in a form (docs/decisions/ordre-des-membres.md): who I am first, then the members named by the most operations (as a payer or with a
  * share) over the 90 days before the group's last operation, ties in the order members were added.
  */
 export function selectionOrder(members: readonly Member[], me: MemberId, operations: readonly OperationView[]): Member[] {
@@ -20,7 +20,7 @@ export function selectionOrder(members: readonly Member[], me: MemberId, operati
     const from = new Date(Date.parse(`${last}T00:00:00Z`) - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
     for (const operation of operations) {
       if (operation.date > from) {
-        const named = new Set([operation.effect.payer, ...operation.effect.shares.map((share) => share.member)]);
+        const named = new Set([...operation.effect.payments, ...operation.effect.shares].map((part) => part.member));
         for (const member of named) {
           counts.set(member, (counts.get(member) ?? 0) + 1);
         }

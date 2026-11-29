@@ -185,7 +185,7 @@ describe('demo corpus', () => {
   it('gives every operation the payer and the shares of the export, to the cent', () => {
     // Read from the raw corpus, without the conversion: payer, then non-zero shares in cents, ordered by member.
     const expected = corpus.Response[0]?.Registry.all_registry_entry.map(({ RegistryEntry: operation }) => ({
-      payer: operation.membership_owned.RegistryMembershipNonUser.uuid,
+      payers: [operation.membership_owned.RegistryMembershipNonUser.uuid],
       shares: operation.allocations
         .map((allocation) => ({
           member: allocation.membership.RegistryMembershipNonUser.uuid,
@@ -195,7 +195,7 @@ describe('demo corpus', () => {
         .toSorted((a, b) => (a.member < b.member ? -1 : 1)),
     }));
     const actual = effects.map((effect) => ({
-      payer: effect.payer,
+      payers: effect.payments.map((payment) => payment.member),
       shares: effect.shares.map((line) => ({ member: line.member, cents: line.amount })),
     }));
     expect(actual).toStrictEqual(expected);

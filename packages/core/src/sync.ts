@@ -87,7 +87,7 @@ export function pageFollowsQuery(query: ChangesQuery, page: ChangesResponse): bo
 export const rejectionReasonSchema = z.enum([
   // The revision does not match `operationSchema`: unknown field, entry that does not add up, malformed title.
   'invalid_operation',
-  // The payer, a line, a member of a separate amount or the author is not a member of the group (`unknownMembers`).
+  // The payer, a co-payer, a line, a member of a separate amount or the author is not a member of the group (`unknownMembers`).
   'unknown_member',
   // The operation id belongs to another group.
   'operation_in_other_group',

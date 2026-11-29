@@ -43,6 +43,10 @@ export const entryItemSchema = z.strictObject({
 });
 export type EntryItem = z.infer<typeof entryItemSchema>;
 
+/** A payer of a version 2 entry beside `payer`, with the amount they paid; `payer` pays what the co-payers leave of the total. */
+export const coPayerSchema = z.strictObject({ member: memberIdSchema, amount: positiveCentsSchema });
+export type CoPayer = z.infer<typeof coPayerSchema>;
+
 export const kindSchema = z.enum(['expense', 'reimbursement']);
 export type Kind = z.infer<typeof kindSchema>;
 
@@ -80,15 +84,17 @@ export const entryV1Schema = z
 export type EntryV1 = z.infer<typeof entryV1Schema>;
 
 /**
- * What a person entered for an expense, version 2 (docs/decisions/saisie-version-2.md): the total, always given; separate amounts, each shared
- * equally between its members; then one line per member, a fixed amount or a weight in hundredths in the sharing of what is left. An expense only:
- * a reimbursement stays in version 1.
+ * What a person entered for an expense, version 2 (docs/decisions/saisie-version-2.md): who paid, `payer` paying what the co-payers leave; the
+ * total, always given; separate amounts, each shared equally between its members; then one line per member, a fixed amount or a weight in
+ * hundredths in the sharing of what is left. An expense only: a reimbursement stays in version 1.
  */
 export const entryV2Schema = z
   .strictObject({
     version: z.literal(2),
     kind: z.literal('expense'),
     payer: memberIdSchema,
+    // Absent with a single payer, so that such an expense keeps the shape of the version 1; at least one when present.
+    coPayers: z.array(coPayerSchema).min(1).max(MAX_LINES).optional(),
     total: positiveCentsSchema,
     // Empty when the separate amounts cover the whole total.
     lines: z.array(entryLineV2Schema).max(MAX_LINES),
@@ -98,6 +104,14 @@ export const entryV2Schema = z
   .superRefine((entry, context) => {
     if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
       context.addIssue({ code: 'custom', message: 'duplicate_member', path: ['lines'] });
+    }
+    const coPayers = entry.coPayers ?? [];
+    if (new Set([entry.payer, ...coPayers.map((coPayer) => coPayer.member)]).size !== coPayers.length + 1) {
+      context.addIssue({ code: 'custom', message: 'duplicate_payer', path: ['coPayers'] });
+    }
+    // `payer` pays what is left, more than nothing.
+    if (coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= entry.total) {
+      context.addIssue({ code: 'custom', message: 'copayers_reach_total', path: ['coPayers'] });
     }
     const items = entry.items ?? [];
     for (const [index, item] of items.entries()) {

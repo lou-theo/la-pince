@@ -32,6 +32,28 @@ describe('myPart', () => {
     expect(myPart(operation({ id: 'e', date: '2026-11-01', payer: 'm1', lines: [['m3', 450]] }), me)).toStrictEqual({ kind: 'not_involved' });
   });
 
+  it('says, when I paid with others, what I paid minus my share: advanced, still owed, or my share when the two are equal', () => {
+    // Alice pays what my co-payment leaves of 100,00 shared by the three: 33,33 / 33,33 / 33,34 (e4).
+    const together = (id: string, mine: number) =>
+      operation({
+        id,
+        date: '2026-11-01',
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: 'm1',
+          coPayers: [{ member: 'm2', amount: mine }],
+          total: 10_000,
+          lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+        },
+      });
+    expect(myPart(together('e4', 4_000), me)).toStrictEqual({ kind: 'advanced', amount: 667 });
+    expect(myPart(together('e4', 2_000), me)).toStrictEqual({ kind: 'owe', amount: 1_333 });
+    expect(myPart(together('e4', 3_333), me)).toStrictEqual({ kind: 'own', amount: 3_333 });
+    // Alice, who pays the rest, reads the same way: 66,67 paid for a share of 33,33.
+    expect(myPart(together('e4', 3_333), memberIdSchema.parse('m1'))).toStrictEqual({ kind: 'advanced', amount: 3_334 });
+  });
+
   it('says what a reimbursement does for me: received, sent, or nothing', () => {
     const reimbursement = (payer: string, lines: readonly (readonly [string, number])[]) =>
       operation({ id: 'r', date: '2026-11-01', kind: 'reimbursement', payer, lines });
