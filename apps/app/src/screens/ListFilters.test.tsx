@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -290,6 +290,20 @@ describe('period of the filters', () => {
     expect(screen.getByRole('button', { name: 'Modifier les filtres : 30 jours' })).toBeDefined();
   });
 
+  it('counts « 30 jours » from the new day once the app comes back to the screen past midnight', async () => {
+    const { user, sheet, period } = await openSheet();
+    await user.click(within(period).getByRole('button', { name: '30 jours' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 2 dépenses' }));
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
+    // The next day, the 4th of November drops out of the last 30 days.
+    vi.setSystemTime(new Date(2026, 11, 4, 8));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(titles()).toStrictEqual(['Courses']);
+    expect(heading()).toStrictEqual(['Total', '45,00 €', '1 dépense', 'ma part 20,00 €']);
+  });
+
   it('picks days in the calendar, applied by its button only, shown on the choice and in the summary', async () => {
     const { user, sheet, period } = await openSheet();
     await user.click(within(period).getByRole('button', { name: 'Dates' }));
@@ -309,8 +323,8 @@ describe('period of the filters', () => {
     expect(
       within(calendar)
         .getAllByRole('button', { pressed: true })
-        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toStrictEqual(['Du3 nov.', 'mardi 3 novembre 2026', 'mercredi 4 novembre 2026']);
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Du 3 nov.', 'mardi 3 novembre 2026', 'mercredi 4 novembre 2026']);
     // Left by Escape: nothing changes.
     fireEvent.keyDown(calendar, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Choisir les dates' })).toBeNull();
@@ -328,7 +342,7 @@ describe('period of the filters', () => {
     await user.click(within(calendar).getByRole('button', { name: 'Du 3 au 4 novembre' }));
     expect(screen.queryByRole('dialog', { name: 'Choisir les dates' })).toBeNull();
     expect(titles()).toStrictEqual(['Cinéma', 'Pizzas']);
-    const chosen = within(period).getByRole('button', { name: 'Dates : Du 3 au 4 novembre' });
+    const chosen = within(period).getByRole('button', { name: 'Dates : 3 → 4 nov.' });
     expect(chosen.textContent).toBe('3 → 4 nov.');
     await user.click(within(sheet).getByRole('button', { name: 'Voir 2 dépenses' }));
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Du 3 au 4 nov.' })).toBeDefined();
@@ -344,15 +358,17 @@ describe('period of the filters', () => {
     expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
 
     // A touch on the days chosen opens the calendar on their month.
-    await user.click(within(period).getByRole('button', { name: 'Dates : Depuis le 4 novembre' }));
+    await user.click(within(period).getByRole('button', { name: 'Dates : Depuis le 4 nov.' }));
     expect(within(calendar).getByRole('heading', { name: 'Novembre 2026' })).toBeDefined();
     expect(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(within(calendar).getByRole('button', { name: 'Effacer' }));
     expect(
       within(calendar)
         .getAllByRole('button', { pressed: true })
-        .map((button) => button.textContent),
-    ).toStrictEqual(['DuChoisir']);
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Du Choisir']);
+    // Without a first day, « Au » cannot be framed.
+    expect(within(calendar).getByRole('button', { name: 'Au Choisir' })).toHaveProperty('disabled', true);
     await user.click(within(calendar).getByRole('button', { name: 'Toutes les dates' }));
     expect(titles()).toHaveLength(4);
     expect(within(period).getByRole('button', { name: 'Dates' }).getAttribute('aria-pressed')).toBe('false');

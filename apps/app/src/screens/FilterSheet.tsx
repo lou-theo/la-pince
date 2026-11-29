@@ -3,7 +3,7 @@ import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from
 
 import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
-import { daysChoice, daysText, localDay, type Period } from '../model/dates.ts';
+import { daysChoice, type Period } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER } from '../model/listFilter.ts';
 import { Avatar } from './Avatar.tsx';
@@ -16,6 +16,8 @@ interface FilterSheetProps {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly view: GroupView;
   readonly filter: ListFilter;
+  /** The day of the phone, `YYYY-MM-DD`, which the period counts from. */
+  readonly today: string;
   /** Operations the filters keep, counted on the button that closes the sheet. */
   readonly kept: readonly OperationView[];
   readonly onChange: (filter: ListFilter) => void;
@@ -26,7 +28,7 @@ interface FilterSheetProps {
  * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, who paid, who is involved, amounts and period. Each
  * change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters staying.
  */
-export function FilterSheet({ dialog, view, filter, kept, onChange, onClose }: FilterSheetProps): ReactNode {
+export function FilterSheet({ dialog, view, filter, today, kept, onChange, onClose }: FilterSheetProps): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const set = (changes: Partial<ListFilter>) => {
@@ -149,6 +151,7 @@ export function FilterSheet({ dialog, view, filter, kept, onChange, onClose }: F
         <PeriodRow
           view={view}
           period={filter.period}
+          today={today}
           onChange={(period) => {
             set({ period });
           }}
@@ -407,6 +410,7 @@ function AmountBox({
 interface PeriodRowProps {
   readonly view: GroupView;
   readonly period: Period;
+  readonly today: string;
   readonly onChange: (period: Period) => void;
 }
 
@@ -414,11 +418,9 @@ interface PeriodRowProps {
  * « 30 jours », « Cette année » and « Dates », which opens the calendar and then shows the days chosen; the choice in force carries a cross that
  * drops it, and a touch on it drops it too, or opens the calendar again for days.
  */
-function PeriodRow({ view, period, onChange }: PeriodRowProps) {
+function PeriodRow({ view, period, today, onChange }: PeriodRowProps) {
   const calendar = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  // Read once, as the list does: « 30 jours » counts back from it.
-  const [today] = useState(() => localDay(new Date()));
   // The calendar's choice, applied by its button only, and its month, both taken from the period at each opening.
   const [draft, setDraft] = useState<DaysDraft>(() => draftOf(period));
   const [month, setMonth] = useState(() => monthOf(today));
@@ -441,7 +443,11 @@ function PeriodRow({ view, period, onChange }: PeriodRowProps) {
         type="button"
         aria-pressed={period.kind === kind}
         onClick={() => {
-          onChange(period.kind === kind ? { kind: 'all' } : { kind });
+          if (period.kind === kind) {
+            clear();
+          } else {
+            onChange({ kind });
+          }
         }}
       >
         {label}
@@ -462,7 +468,8 @@ function PeriodRow({ view, period, onChange }: PeriodRowProps) {
             type="button"
             aria-pressed={period.kind === 'days'}
             aria-haspopup="dialog"
-            aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysText(period.from, period.to, today, 'long') }) : undefined}
+            // The days shown kept in the name, for a voice command that says them.
+            aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
             onClick={openCalendar}
           >
             <svg

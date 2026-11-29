@@ -106,7 +106,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
 
   // On a narrow phone, the tags beyond the room are counted in « +N », which leaves once the screen is wide enough again; a bound that keeps
   // every line, so that the list stays as it is. Four tags take about 360 px with the system font of macOS, 390 with a wider one as on Linux:
-  // more than the 290 px of a phone, well within the 570 of the wide column (a fifth tag, « Depuis le », overflowed it on Linux).
+  // more than the 290 px of a phone, well within the 570 of the wide column (a fifth tag overflowed it on Linux).
   await page.setViewportSize({ width: 360, height: 740 });
   await page.getByRole('button', { name: /^Modifier les filtres :/ }).click();
   await sheet.getByRole('textbox', { name: 'Montant au plus' }).fill('99999');
@@ -149,7 +149,7 @@ test('the period narrows the demo group to the cent: « 30 jours », then days o
   const range = expected((_, day) => day >= '2026-10-15' && day <= '2026-11-10');
   await expect(lines(page)).toHaveCount(range.lines);
   expect(await figures(page)).toStrictEqual({ label: 'Total', amount: range.total, count: range.count, detail: range.share });
-  await expect(period.getByRole('button', { name: 'Dates : Du 15 octobre au 10 novembre' })).toHaveText('15 oct. → 10 nov.');
+  await expect(period.getByRole('button', { name: 'Dates : 15 oct. → 10 nov.' })).toHaveText('15 oct. → 10 nov.');
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Du 15 oct. au 10 nov.' })).toBeVisible();
 });

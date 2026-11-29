@@ -70,6 +70,8 @@ export function DatesSheet({ dialog, today, draft, onDraft, month, months, onMon
             day={draft.to}
             today={today}
             editing={draft.editing === 'to'}
+            // Without a first day, the next touch sets it whichever box is framed.
+            disabled={draft.from === undefined}
             onEdit={() => {
               onDraft({ ...draft, editing: 'to' });
             }}
@@ -168,15 +170,17 @@ interface BoundProps {
   readonly today: string;
   /** Whether the next touch on a day sets this bound. */
   readonly editing: boolean;
+  readonly disabled?: boolean;
   readonly onEdit: () => void;
 }
 
 /** « Du » or « Au » and its day, a touch making it the bound the calendar sets next. */
-function Bound({ label, day, today, editing, onEdit }: BoundProps) {
+function Bound({ label, day, today, editing, disabled, onEdit }: BoundProps) {
+  const text = day === undefined ? m.dates_unset() : compactDay(day, today);
   return (
-    <button className={styles.bound} type="button" aria-pressed={editing} onClick={onEdit}>
+    <button className={styles.bound} type="button" aria-label={`${label} ${text}`} aria-pressed={editing} disabled={disabled} onClick={onEdit}>
       <span className={styles.boundLabel}>{label}</span>
-      <span className={day === undefined ? styles.boundUnset : styles.boundDay}>{day === undefined ? m.dates_unset() : compactDay(day, today)}</span>
+      <span className={day === undefined ? styles.boundUnset : styles.boundDay}>{text}</span>
     </button>
   );
 }

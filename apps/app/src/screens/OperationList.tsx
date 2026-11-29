@@ -1,9 +1,9 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { dayHeading, localDay } from '../model/dates.ts';
+import { dayHeading } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
 import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
@@ -12,6 +12,7 @@ import { Avatar } from './Avatar.tsx';
 import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
+import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, sharesInOrder, who } from './view.ts';
 
 /**
@@ -19,8 +20,8 @@ import { type GroupView, memberOf, sharesInOrder, who } from './view.ts';
  * expense; above it, my balance, or what a filtered list adds up to.
  */
 export function OperationList({ view, filter }: { readonly view: GroupView; readonly filter: ListFilter }): ReactNode {
-  // Read once: the heading drops the year of the current year, and the period counts from it.
-  const [today] = useState(() => localDay(new Date()));
+  // The heading drops the year of the current year, and the period counts from it.
+  const today = useToday();
   const active = isActive(filter, view.me);
   const shown = useMemo(
     () => (active ? filterOperations(view.operations, filter, view.me, today) : view.operations),

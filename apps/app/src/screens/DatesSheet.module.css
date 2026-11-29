@@ -49,6 +49,10 @@
   cursor: pointer;
 }
 
+.bound:disabled {
+  cursor: default;
+}
+
 .bound[aria-pressed='true'] {
   border-color: var(--color-accent);
   /* 2 px without moving the text: the second pixel drawn inside. */

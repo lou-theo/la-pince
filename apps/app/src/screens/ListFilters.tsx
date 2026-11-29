@@ -2,13 +2,14 @@ import type { MemberId } from '@la-pince/core';
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { localDay, periodTag } from '../model/dates.ts';
+import { periodTag } from '../model/dates.ts';
 import { amountBound, filterOperations, hasAdvanced, type ListFilter, NO_FILTER, normalized, paidByMe, togglePaidByMe } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './ListFilters.module.css';
+import { useToday } from './useToday.ts';
 import { type GroupView, meLast, memberOf, shortName } from './view.ts';
 
 interface ListFilterBarProps {
@@ -25,8 +26,8 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
   const dialog = useRef<HTMLDialogElement>(null);
   // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
   const opener = useRef<HTMLButtonElement>(null);
-  // Read once, as the list does: the period counts from it.
-  const [today] = useState(() => localDay(new Date()));
+  // The day the period counts from, shared with the sheet.
+  const today = useToday();
   const kept = useMemo(() => filterOperations(view.operations, filter, view.me, today), [view.operations, filter, view.me, today]);
   const open = () => {
     dialog.current?.showModal();
@@ -78,6 +79,7 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
         dialog={dialog}
         view={view}
         filter={filter}
+        today={today}
         kept={kept}
         onChange={onChange}
         onClose={() => {
