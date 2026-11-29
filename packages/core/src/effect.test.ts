@@ -295,13 +295,23 @@ describe('computeEffect of a version 2', () => {
       id('e8'),
       entryV2('alice', 102, [{ member: 'dave', amount: 100 }], [{ amount: 2, members: ['alice', 'bob', 'carol'] }]),
     );
-    expect(effect.shares).toHaveLength(3);
-    expect(effect.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(102);
+    expect(sharesOf(effect)).toStrictEqual({ alice: 1, bob: 1, dave: 100 });
   });
 
   it('stays exact at the caps of the total and of the weights', () => {
     const effect = computeEffect(id('b1'), entryV2('alice', MAX_CENTS, everyoneAt(MAX_WEIGHT_HUNDREDTHS, ['alice', 'bob', 'carol'])));
     expect(sharesOf(effect)).toStrictEqual({ alice: 3_333_333_333, bob: 3_333_333_333, carol: 3_333_333_333 });
+    // Uneven weights at the cap, on ids whose code-unit order is not the alphabetical one: the leftover cents go by largest remainder.
+    const uneven = computeEffect(
+      id('b2'),
+      entryV2('Zed', MAX_CENTS, [...everyoneAt(MAX_WEIGHT_HUNDREDTHS, ['Zed']), ...everyoneAt(1, ['_x', '0a', 'alice'])]),
+    );
+    expect(uneven.shares).toStrictEqual([
+      { member: '0a', amount: 99_997 },
+      { member: 'Zed', amount: 9_999_700_008 },
+      { member: '_x', amount: 99_997 },
+      { member: 'alice', amount: 99_997 },
+    ]);
   });
 
   const lineShares = fc.uniqueArray(
@@ -333,7 +343,50 @@ describe('computeEffect of a version 2', () => {
       return { lines, items: generatedItems, entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined) };
     });
 
-  it('always splits the whole total into positive whole cents, one share per member at most, with balances summing to zero', () => {
+  it('gives each member of a separate amount its equal share rounded down or up', () => {
+    fc.assert(
+      fc.property(
+        operationIds,
+        items.filter((generated) => generated.length > 0),
+        (operationId, [item]) => {
+          if (item === undefined) {
+            return;
+          }
+          const shares = sharesOf(computeEffect(operationId, entryV2('alice', item.amount, [], [item])));
+          const exact = item.amount / item.members.length;
+          for (const member of item.members) {
+            expect(shares[member] ?? 0).toBeOneOf([Math.floor(exact), Math.ceil(exact)]);
+          }
+        },
+      ),
+    );
+  });
+
+  it('keeps the balances of versions 1 and 2 mixed summing to zero', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(
+            operationIds,
+            fc.oneof(
+              entries.map((generated) => generated.entry),
+              entriesV2.map((generated) => generated.entry),
+            ),
+          ),
+          {
+            minLength: 1,
+            maxLength: 5,
+          },
+        ),
+        (operations) => {
+          const balances = computeBalances(operations.map(([operationId, generated]) => computeEffect(operationId, generated)));
+          expect([...balances.values()].reduce((sum, balance) => sum + balance, 0)).toBe(0);
+        },
+      ),
+    );
+  });
+
+  it('always splits the whole total into positive whole cents, one share per member at most', () => {
     fc.assert(
       fc.property(operationIds, entriesV2, (operationId, generated) => {
         const effect = computeEffect(operationId, generated.entry);
@@ -342,7 +395,6 @@ describe('computeEffect of a version 2', () => {
         expect(effect.shares.every((share) => Number.isInteger(share.amount) && share.amount > 0)).toBe(true);
         const ids = effect.shares.map((share) => share.member);
         expect(ids).toStrictEqual([...new Set(ids)].toSorted());
-        expect([...computeBalances([effect]).values()].reduce((sum, balance) => sum + balance, 0)).toBe(0);
       }),
     );
   });
