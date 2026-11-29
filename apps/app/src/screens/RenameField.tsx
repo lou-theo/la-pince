@@ -38,7 +38,6 @@ export function RenameField({ value, maxLength, label, field, taken, online, onS
   // The pencil gets the focus back once the field closes, not when the screen opens.
   const closed = useRef(false);
   const mounted = useMounted();
-  // A new version waits for the field to close.
   useHoldUpdate(draft !== undefined);
 
   useEffect(() => {
