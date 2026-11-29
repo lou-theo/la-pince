@@ -4,8 +4,7 @@ import { useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { formatCents } from '../model/money.ts';
-import { type FormAction, type FormErrors, formReducer, type FormState, hasChanged, readForm, typedCents, typedSum } from '../model/operationForm.ts';
+import { type FormAction, type FormErrors, formReducer, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
@@ -34,11 +33,23 @@ export interface OperationFormFrame {
   readonly keep: () => void;
 }
 
+/** What a form in several steps does around a save: show the step of the first error before it takes the focus, leave its steps before the detail opens. */
+export interface FormSteps {
+  readonly show: (errors: FormErrors) => Promise<void>;
+  readonly leave: () => Promise<void>;
+}
+
 /**
- * The state of an operation's form, saved as a new revision by who I am, then the operation's detail; `back` is where closing it leads, and
- * `formRef` the form whose first field in error takes the focus.
+ * The state of an operation's form, saved as a new revision by who I am, then the operation's detail; `back` is where closing it leads, `formRef`
+ * the form whose first field in error takes the focus, and `steps` those of a form in several.
  */
-export function useOperationForm(view: GroupView, initial: FormState, back: string, formRef: RefObject<HTMLFormElement | null>): OperationFormFrame {
+export function useOperationForm(
+  view: GroupView,
+  initial: FormState,
+  back: string,
+  formRef: RefObject<HTMLFormElement | null>,
+  steps?: FormSteps,
+): OperationFormFrame {
   const [state, dispatch] = useReducer(formReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
   const [opened] = useState(initial);
@@ -58,6 +69,7 @@ export function useOperationForm(view: GroupView, initial: FormState, back: stri
     // Each send is a new revision, its identifier drawn here.
     const operation = readForm(state, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
     if (!operation.ok) {
+      await steps?.show(operation.errors);
       // The messages appear under their fields, maybe out of sight on a phone: the first field in error takes the focus.
       requestAnimationFrame(() => {
         formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], fieldset[aria-describedby]')?.focus();
@@ -74,10 +86,13 @@ export function useOperationForm(view: GroupView, initial: FormState, back: stri
     if (!mounted.current) {
       return;
     }
-    setSending(false);
     if (result.ok) {
+      // Still sending while the history goes back from the split's step, so that the button cannot queue the expense twice; the detail then takes
+      // the place of the form in the history, so that going back from it does not open the form again.
+      await steps?.leave();
       navigate(`/operations/${state.id}`, { replace: true });
     } else {
+      setSending(false);
       setQueueError(result.error);
     }
   };
@@ -110,28 +125,41 @@ export function useOperationForm(view: GroupView, initial: FormState, back: stri
   };
 }
 
-/** The band of a form: the cross that closes it, its title, and the button that saves it, out of the form and tied to it by `form`. */
+/**
+ * The band of a form: the cross that closes it, or an arrow back to its previous step; its title; and the button that saves it, if any, out of the
+ * form and tied to it by `form`.
+ */
 export function FormBar({
   frame,
   heading,
   action,
+  back,
 }: {
   readonly frame: OperationFormFrame;
   readonly heading: string;
-  readonly action: string;
+  readonly action?: string;
+  readonly back?: { readonly label: string; readonly onClick: () => void };
 }): ReactNode {
   return (
     <>
       <ScreenBar>
-        <button className={layout.iconButton} type="button" aria-label={m.form_close()} disabled={frame.sending} onClick={frame.close}>
-          <CloseIcon />
-        </button>
+        {back === undefined ? (
+          <button className={layout.iconButton} type="button" aria-label={m.form_close()} disabled={frame.sending} onClick={frame.close}>
+            <CloseIcon />
+          </button>
+        ) : (
+          <button className={layout.iconButton} type="button" aria-label={back.label} disabled={frame.sending} onClick={back.onClick}>
+            <BackIcon />
+          </button>
+        )}
         <h1 className={`${layout.name ?? ''} ${styles.heading ?? ''}`} title={heading}>
           {heading}
         </h1>
-        <button className={styles.save} type="submit" form={frame.formId} aria-disabled={!frame.valid} disabled={frame.sending}>
-          {frame.sending ? m.form_saving() : action}
-        </button>
+        {action === undefined ? null : (
+          <button className={styles.save} type="submit" form={frame.formId} aria-disabled={!frame.valid} disabled={frame.sending}>
+            {frame.sending ? m.form_saving() : action}
+          </button>
+        )}
       </ScreenBar>
       {frame.closing ? <Discard onDiscard={frame.discard} onKeep={frame.keep} /> : null}
     </>
@@ -203,6 +231,14 @@ export function FieldError({ id, error }: { readonly id: string; readonly error:
   );
 }
 
+function BackIcon(): ReactNode {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  );
+}
+
 export function CloseIcon(): ReactNode {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -264,19 +300,17 @@ export function Case({
   label,
   value,
   error,
-  highlighted = false,
   children,
 }: {
   readonly id: string;
   readonly label: string;
   readonly value: string;
   readonly error?: string | undefined;
-  readonly highlighted?: boolean;
   readonly children: ReactNode;
 }): ReactNode {
   return (
     <div className={styles.field}>
-      <div className={`${styles.box ?? ''} ${styles.case ?? ''} ${highlighted ? (styles.highlighted ?? '') : ''}`} data-invalid={error !== undefined}>
+      <div className={`${styles.box ?? ''} ${styles.case ?? ''}`} data-invalid={error !== undefined}>
         <span id={`${id}-label`} className={styles.label}>
           {label}
         </span>
@@ -291,22 +325,24 @@ export function Case({
 }
 
 // Records keyed by every error code: a new code cannot go without its message.
-export function amountError(errors: FormErrors, state: FormState): string | undefined {
+export function amountError(errors: FormErrors): string | undefined {
   const messages: Record<NonNullable<FormErrors['amount']>, () => string> = {
     required: m.form_error_amount_required,
     invalid: m.form_error_amount_invalid,
     zero: m.form_error_amount_zero,
-    mismatch: () => m.form_error_amount_mismatch({ sum: formatCents(typedSum(state)), total: formatCents(typedCents(state.amount) ?? 0) }),
   };
   return errors.amount === undefined ? undefined : messages[errors.amount]();
 }
 
+/** The message of an error of the whole split under « Pour qui »; those of the split's step are said there, above its lines. */
 export function splitError(errors: FormErrors, state: FormState): string | undefined {
-  const messages: Record<NonNullable<FormErrors['split']>, () => string> = {
+  const messages: Record<NonNullable<FormErrors['split']>, () => string | undefined> = {
     none_checked: state.kind === 'reimbursement' ? m.form_error_no_receiver : m.form_error_none_checked,
     same_member: m.form_error_same_member,
     too_large: m.form_error_too_large,
     several_receivers: m.form_reimbursement_several,
+    over: () => undefined,
+    unassigned: () => undefined,
   };
   return errors.split === undefined ? undefined : messages[errors.split]();
 }

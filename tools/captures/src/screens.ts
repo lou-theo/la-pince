@@ -206,6 +206,34 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('form input[inputmode="decimal"]').first().waitFor();
 };
 
+/**
+ * Opens the split's step of a new expense of 60,00 € for four members, by the second button at the bottom of the form, which the form before the
+ * two steps did not have: absent there.
+ */
+const openSplitStep = async (page: Page, demo: Demo): Promise<void> => {
+  await openNewExpense(page, demo);
+  await splitFromForm(page);
+};
+
+/** From the form of a new expense, the split's step of 60,00 € for four members. */
+const splitFromForm = async (page: Page): Promise<void> => {
+  await page.locator('form input[type="text"]').first().fill('Bar');
+  await page.locator('form input[inputmode="decimal"]').first().fill('60,00');
+  for (let added = 0; added < 3; added += 1) {
+    await page.locator('form ul button[aria-pressed="false"]').first().click();
+  }
+  await page.locator('form button[type="button"]').last().click();
+  await page.locator('[role="tablist"]').waitFor({ timeout: 2000 });
+};
+
+/** Types amounts on the first lines of the split's step. */
+const typeAmounts = async (page: Page, amounts: readonly string[]): Promise<void> => {
+  const lines = page.locator('form input[inputmode="decimal"]');
+  for (const [index, amount] of amounts.entries()) {
+    await lines.nth(index).fill(amount);
+  }
+};
+
 // What a phone's Chrome says of itself: the offer to install the app comes on a phone only.
 const androidChrome = 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
@@ -634,10 +662,16 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'depense-par-montants',
-    label: 'Dépense par montants, total en contrôle',
+    label: 'Dépense par montants : avant, total en contrôle ; après, étape « Répartition », un montant tapé',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openNewExpense(page, demo);
       const mode = page.locator('form select:has(option[value="amounts"])');
+      if ((await mode.count()) === 0 && (await page.locator('form select').count()) === 0) {
+        // shortcut: the two steps, without the phone's list of modes; the branches below shoot the versions before.
+        await splitFromForm(page);
+        await typeAmounts(page, ['', '', '', '6,00']);
+        return;
+      }
       if ((await mode.count()) > 0) {
         await mode.selectOption('amounts');
         // Two more members, from the avatars offered below the lines.
@@ -653,6 +687,47 @@ export const screens: readonly Screen[] = [
       await amounts.nth(0).fill('26,00');
       await amounts.nth(1).fill('8,00');
       await amounts.nth(2).fill('6,00');
+    },
+  },
+  {
+    name: 'repartition-arrivee',
+    label: 'Étape « Répartition » à l’arrivée : parts égales pour l’instant',
+    reach: openSplitStep,
+  },
+  {
+    name: 'repartition-depasse',
+    label: 'Étape « Répartition » : les montants dépassent le total',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openSplitStep(page, demo);
+      await typeAmounts(page, ['30,00', '25,00', '', '12,00']);
+    },
+  },
+  {
+    name: 'repartition-reste',
+    label: 'Étape « Répartition » : tout est tapé, il reste un montant à attribuer',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openSplitStep(page, demo);
+      await typeAmounts(page, ['14,90', '17,90', '12,50', '10,00']);
+    },
+  },
+  {
+    name: 'repartition-parts',
+    label: 'Étape « Répartition », onglet « En parts » : une personne compte double',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openSplitStep(page, demo);
+      await page.locator('[role="tab"]').nth(1).click();
+      // The plus of the second line, its last button.
+      await page.locator('form li').nth(1).locator('button').last().click();
+    },
+  },
+  {
+    name: 'repartition-precisee',
+    label: 'Retour à la dépense : carte « Répartition précisée »',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openSplitStep(page, demo);
+      await typeAmounts(page, ['', '', '', '6,00']);
+      await page.goBack();
+      await page.locator('form section').waitFor();
     },
   },
   {

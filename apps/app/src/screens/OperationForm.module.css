@@ -39,10 +39,10 @@
   gap: var(--space-2);
 }
 
-/* Three boxes of the same width whatever they show: a long name is cut. */
+/* Two boxes of the same width whatever they show: a long name is cut. */
 .cases {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -119,10 +119,6 @@
   white-space: nowrap;
 }
 
-.highlighted {
-  border-color: var(--color-accent);
-}
-
 /* The control over the whole box, invisible: the phone's own picker, or the button that opens a sheet. */
 .overlay {
   position: absolute;
@@ -180,79 +176,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.left {
-  color: var(--color-text);
-  font-weight: 700;
-}
-
-.over {
-  color: var(--color-danger);
-  font-weight: 700;
-}
-
-.lines {
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
-.line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 3.5rem;
-  padding: var(--space-1) 0;
-}
-
-.line + .line {
-  border-top: 1px solid var(--color-border);
-}
-
-.lineName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lineAmount {
-  width: 6rem;
-  min-height: 2.75rem;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.lineAmount:focus {
-  border-color: var(--color-accent);
-}
-
-.lineAmount[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.lineError {
-  flex-basis: 100%;
-  margin-top: calc(-1 * var(--space-1));
-  padding-bottom: var(--space-1);
-  font-size: 0.875rem;
-  text-align: right;
-}
-
-.addSomeone {
-  margin-top: var(--space-2);
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
 .discard {
   display: flex;
   flex-direction: column;
@@ -278,4 +201,61 @@
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Room under the form for its buttons, fixed at the bottom. */
+.withActions {
+  padding-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+}
+
+/* The buttons of the expense's step, at the bottom of the screen whatever the length of the form, within the column on a computer. */
+.actions {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)))
+    max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+
+.primary,
+.secondary {
+  min-height: 3rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary {
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+/* Greyed while the form has an error, still touchable: a touch shows what is wrong. */
+.primary[aria-disabled='true'] {
+  background: var(--color-border);
+  color: var(--color-muted);
+}
+
+.primary:disabled {
+  cursor: progress;
+}
+
+.secondary {
+  border: 1.5px solid var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.secondary:disabled {
+  border-color: var(--color-border);
+  color: var(--color-muted);
+  cursor: default;
 }

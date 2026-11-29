@@ -93,7 +93,7 @@ export function ReimbursementForm({ view, initial, back }: ReimbursementFormProp
           </p>
         )}
         <div className={styles.row}>
-          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors, state)}>
+          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors)}>
             <span className={formStyles.moneyLine}>
               <input
                 id={ids.amount}
@@ -103,7 +103,7 @@ export function ReimbursementForm({ view, initial, back }: ReimbursementFormProp
                 autoComplete="off"
                 placeholder="0,00"
                 value={state.amount}
-                {...labelled(ids.amount, amountError(errors, state))}
+                {...labelled(ids.amount, amountError(errors))}
                 onChange={(event) => {
                   dispatch({ type: 'amount', value: event.target.value });
                 }}

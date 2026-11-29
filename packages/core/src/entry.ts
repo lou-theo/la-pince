@@ -4,7 +4,7 @@ import { centsSchema, MAX_CENTS } from './amount.ts';
 import { memberIdSchema } from './ids.ts';
 
 // Keeps `amount × weight` (at most MAX_CENTS × MAX_WEIGHT, about 1e13) an exact integer while sharing out what the fixed amounts leave.
-const MAX_WEIGHT = 1_000;
+export const MAX_WEIGHT = 1_000;
 // Far above a group's size; keeps the sum of fixed amounts and of weights exact.
 const MAX_LINES = 100;
 

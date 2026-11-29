@@ -76,7 +76,7 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
   const shown = await page.evaluate(
     () =>
       new Promise<number>((resolve) => {
-        const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter');
+        const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
         const clicked = performance.now();
         const look = () => {
           if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === 'Mesure')) {
