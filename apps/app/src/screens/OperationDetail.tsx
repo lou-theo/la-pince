@@ -9,6 +9,7 @@ import type { OperationView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
+import { holdUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
 import styles from './Operations.module.css';
 import { useMounted } from './useMounted.ts';
@@ -132,7 +133,10 @@ function Delete({ view, operation, onDeleted }: { readonly view: GroupView; read
   const confirm = async () => {
     setSending(true);
     setError(undefined);
-    const result = await view.enqueue(deletionOf(operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me }));
+    const release = holdUpdate();
+    const result = await view
+      .enqueue(deletionOf(operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me }))
+      .finally(release);
     setSending(false);
     if (result.ok) {
       onDeleted();

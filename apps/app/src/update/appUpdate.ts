@@ -19,20 +19,20 @@ export interface AppUpdate {
  */
 export function startAppUpdate(host: UpdateHost): AppUpdate {
   let holds = 0;
-  let waiting = false;
+  let ready = false;
   let reloading = false;
   // The first service worker also takes over the page that installed it, which runs the same code: no reload then.
   let controlled = host.serviceWorker.controller !== null;
 
   const reloadIfFree = () => {
-    if (waiting && holds === 0 && !reloading) {
+    if (ready && holds === 0 && !reloading) {
       reloading = true;
       host.reload();
     }
   };
 
-  const ready = () => {
-    waiting = true;
+  const activated = () => {
+    ready = true;
     reloadIfFree();
   };
 
@@ -45,12 +45,12 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
     // The page's requests wait for the new worker to be activated, a second on Chromium: reloading before would show a blank page all along,
     // where the open page stays usable meanwhile.
     if (worker === null || worker.state === 'activated') {
-      ready();
+      activated();
       return;
     }
     worker.addEventListener('statechange', () => {
       if (worker.state === 'activated') {
-        ready();
+        activated();
       }
     });
   });
@@ -83,7 +83,7 @@ let current: AppUpdate | undefined;
 
 /** Starts following new versions for the whole page, from `main.tsx`; without it (tests, a browser without service workers) holds do nothing. */
 export function followAppUpdates(): void {
-  if ('serviceWorker' in navigator) {
+  if (current === undefined && 'serviceWorker' in navigator) {
     current = startAppUpdate({
       serviceWorker: navigator.serviceWorker,
       document,
@@ -92,6 +92,11 @@ export function followAppUpdates(): void {
       },
     });
   }
+}
+
+/** Keeps a new version from reloading the page until the returned function is called: a request that must outlive its screen. */
+export function holdUpdate(): () => void {
+  return current?.hold() ?? (() => undefined);
 }
 
 /** Keeps a new version from reloading the page while `active`: something typed and not yet saved, or a save on its way. */

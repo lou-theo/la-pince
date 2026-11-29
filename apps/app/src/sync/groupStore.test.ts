@@ -191,7 +191,7 @@ describe('the outbox', () => {
   /** A store whose server can be cut off, recording each batch it receives and the most requests it had to answer at once. */
   function outboxWatch(
     changes: Change[],
-    options: { token?: string; openDb?: () => Promise<GroupDb>; refuse?: (revisionId: string) => boolean } = {},
+    options: { token?: string; openDb?: () => Promise<GroupDb>; refuse?: (revisionId: string) => boolean; hold?: () => () => void } = {},
   ) {
     const link = options.token ?? token;
     const server = fakeServer({ token: link, group, changes });
@@ -248,7 +248,7 @@ describe('the outbox', () => {
         network.inFlight -= 1;
       }
     };
-    const store = createGroupStore(createApiClient(fetchFn), link, options.openDb);
+    const store = createGroupStore(createApiClient(fetchFn), link, options.openDb, options.hold);
     return { store, batches, network, changes };
   }
   const shown = (state: GroupState) =>
@@ -501,13 +501,23 @@ describe('the outbox', () => {
     expect(shown(noRoom.store.getSnapshot())).toMatchObject({ outbox: [] });
   });
 
-  it('queues in memory when the phone keeps nothing', async () => {
-    const { store, batches } = outboxWatch([], { openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')) });
+  it('queues in memory when the phone keeps nothing, a new version of the app waiting for it to be sent', async () => {
+    const release = vi.fn();
+    const hold = vi.fn(() => release);
+    const { store, batches, network } = outboxWatch([], { openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')), hold });
     await store.load();
+    network.up = false;
     await store.enqueue(expense('new', 'new-1'));
+    await store.enqueue(expense('other', 'other-1'));
+    // Settles the sends started by the entries, which fail.
     await store.sync();
-    expect(batches).toStrictEqual([['new-1']]);
-    expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['new'] });
+    expect(hold).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+    network.up = true;
+    await store.sync();
+    expect(release).toHaveBeenCalledOnce();
+    expect(batches).toStrictEqual([['new-1', 'other-1']]);
+    expect(shown(store.getSnapshot())).toMatchObject({ outbox: [] });
   });
 });
 
