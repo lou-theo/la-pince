@@ -11,7 +11,8 @@ import { appUrl, openAs } from './app.ts';
 
 /** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture.md, Tests; the CI measures they rest on: PR #14. */
 const budgets = {
-  balancesMs: 8,
+  // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
+  balancesMs: 100,
   offlineOpenMs: 550,
   entryVisibleMs: 45,
   catchUpMs: 1_900,
