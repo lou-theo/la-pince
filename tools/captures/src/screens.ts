@@ -410,6 +410,15 @@ export const screens: readonly Screen[] = [
       await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
     },
   },
+  {
+    name: 'filtres-paye-par-moi',
+    label: 'Filtre « Payé par moi » : en-tête du résultat',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator(filterPills).nth(1).click();
+      await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+    },
+  },
   { name: 'filtres-feuille', label: 'Feuille des filtres', reach: fillFilterSheet },
   {
     name: 'filtres-feuille-sombre',
