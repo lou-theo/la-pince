@@ -1,22 +1,40 @@
-import { type Change, changeSchema, memberIdSchema, operationEffect, operationIdSchema, revisionIdSchema } from '@la-pince/core';
+import {
+  type Change,
+  changeSchema,
+  convertTricount,
+  MAX_WEIGHT,
+  type MemberId,
+  memberIdSchema,
+  operationEffect,
+  operationIdSchema,
+  revisionIdSchema,
+} from '@la-pince/core';
+import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { liveOperations } from './group.ts';
 import {
   deletionOf,
+  eachShare,
   editForm,
   type FormAction,
   formReducer,
   type FormState,
   hasChanged,
+  isPrecised,
   newExpense,
   newReimbursement,
+  onlySplitErrors,
   previewEffect,
+  provisionalEffect,
   readEntry,
   readForm,
-  splitStatus,
+  savedMode,
+  shareOf,
   typedSum,
+  typedTotal,
+  weightOf,
 } from './operationForm.ts';
 
 const alice = memberIdSchema.parse('m1');
@@ -52,6 +70,7 @@ describe('a new expense', () => {
       mode: 'equal',
       checked: [bruno],
       amounts: {},
+      weights: {},
     });
   });
 
@@ -120,107 +139,196 @@ describe('a new expense', () => {
   });
 
   it('says each equal share, or the two shares a leftover cent makes', () => {
-    expect(splitStatus(apply(expense(), everyone, { type: 'amount', value: '9' }))).toStrictEqual({ kind: 'each', low: 300, high: 300 });
-    expect(splitStatus(apply(expense(), everyone, { type: 'amount', value: '10' }))).toStrictEqual({ kind: 'each', low: 333, high: 334 });
-    expect(splitStatus(apply(expense(), { type: 'amount', value: 'abc' }))).toBeUndefined();
+    expect(eachShare(apply(expense(), everyone, { type: 'amount', value: '9' }))).toStrictEqual({ low: 300, high: 300 });
+    expect(eachShare(apply(expense(), everyone, { type: 'amount', value: '10' }))).toStrictEqual({ low: 333, high: 334 });
+    expect(eachShare(apply(expense(), { type: 'amount', value: 'abc' }))).toBeUndefined();
     // 0,02 € for three: one member's share is 0.
-    expect(splitStatus(apply(expense(), everyone, { type: 'amount', value: '0,02' }))).toStrictEqual({ kind: 'each', low: 0, high: 1 });
+    expect(eachShare(apply(expense(), everyone, { type: 'amount', value: '0,02' }))).toStrictEqual({ low: 0, high: 1 });
   });
 });
 
 describe('an expense split by amounts', () => {
-  const byAmounts = () =>
-    apply(expense(), { type: 'title', value: 'Restaurant' }, { type: 'mode', mode: 'amounts' }, { type: 'toggle', member: bruno }, everyone);
+  const byAmounts = (total = '10') =>
+    apply(expense(), everyone, { type: 'title', value: 'Restaurant' }, { type: 'amount', value: total }, { type: 'tab', mode: 'amounts' });
 
-  it('keeps a line for each member checked, the total being their sum', () => {
-    const state = apply(
-      byAmounts(),
-      { type: 'memberAmount', member: alice, value: '12,50' },
-      { type: 'memberAmount', member: chloe, value: '7' },
-      { type: 'memberAmount', member: bruno, value: '3' },
-      { type: 'toggle', member: bruno },
-    );
-    expect(state.amounts).toStrictEqual({ [alice]: '12,50', [chloe]: '7' });
-    expect(typedSum(state)).toBe(1_950);
+  it('saves as an equal split while no amount is typed', () => {
+    const state = byAmounts();
+    expect(isPrecised(state)).toBe(false);
+    expect(savedMode(state)).toBe('equal');
+    expect(readEntry(state)).toStrictEqual(readEntry(apply(state, { type: 'equalize' })));
+    // Nothing typed and no total: the total is asked for, as on an equal split.
+    expect(readEntry(byAmounts(''))).toStrictEqual({ ok: false, errors: { amount: 'required' } });
+  });
+
+  it('fixes each amount typed, the others sharing what is left, each provisional share being the cent that is saved', () => {
+    const state = apply(byAmounts(), { type: 'memberAmount', member: alice, value: '4' });
+    expect(isPrecised(state)).toBe(true);
     expect(readEntry(state)).toStrictEqual({
       ok: true,
       value: {
         version: 1,
         kind: 'expense',
         payer: bruno,
+        total: 1_000,
         lines: [
-          { member: alice, amount: 1_250 },
-          { member: chloe, amount: 700 },
+          { member: alice, amount: 400 },
+          { member: bruno, weight: 1 },
+          { member: chloe, weight: 1 },
         ],
       },
     });
+    expect([shareOf(provisionalEffect(state), bruno), shareOf(provisionalEffect(state), chloe)]).toStrictEqual([300, 300]);
+    // 6,67 € left to two: the member charged the leftover cent beside their line is the one charged by what is saved, whatever the operation id.
+    const leftover = apply(state, { type: 'memberAmount', member: alice, value: '3,33' });
+    for (const other of ['op-1', 'op-2', 'op-3', 'op-4', 'op-5', 'op-6']) {
+      const withId = { ...leftover, id: operationIdSchema.parse(other) };
+      expect(provisionalEffect(withId)).toStrictEqual(saved(withId));
+      expect(previewEffect(withId)).toStrictEqual(saved(withId));
+    }
+    expect([bruno, chloe].map((member) => shareOf(provisionalEffect(leftover), member)).toSorted()).toStrictEqual([333, 334]);
   });
 
-  it('checks the sum against a control total when one is typed, saying what is left or over', () => {
-    const state = apply(
-      byAmounts(),
-      { type: 'toggle', member: bruno },
-      { type: 'memberAmount', member: alice, value: '12,50' },
-      { type: 'memberAmount', member: chloe, value: '7' },
-    );
-    expect(splitStatus(byAmounts())).toBeUndefined();
-    expect(splitStatus(apply(state, { type: 'uncheckAll' }))).toBeUndefined();
-    expect(splitStatus(apply(state, { type: 'uncheckAll' }, { type: 'amount', value: '0' }))).toBeUndefined();
-    expect(splitStatus(state)).toStrictEqual({ kind: 'matches' });
-    // A line left empty is missing from the sum: the amounts do not make the total yet.
-    const withEmpty = apply(state, { type: 'toggle', member: bruno });
-    expect(splitStatus(withEmpty)).toBeUndefined();
-    expect(splitStatus(apply(withEmpty, { type: 'amount', value: '19,50' }))).toBeUndefined();
-    expect(splitStatus(apply(withEmpty, { type: 'amount', value: '20' }))).toStrictEqual({ kind: 'left', amount: 50 });
-    expect(readEntry(apply(state, { type: 'amount', value: '19,50' })).ok).toBe(true);
-    expect(splitStatus(apply(state, { type: 'amount', value: '19,50' }))).toStrictEqual({ kind: 'matches' });
-    expect(readEntry(apply(state, { type: 'amount', value: '19,49' }))).toStrictEqual({ ok: false, errors: { amount: 'mismatch' } });
-    expect(splitStatus(apply(state, { type: 'amount', value: '19,49' }))).toStrictEqual({ kind: 'over', amount: 1 });
-    expect(splitStatus(apply(state, { type: 'amount', value: '26' }))).toStrictEqual({ kind: 'left', amount: 650 });
+  it('keeps typed amounts when the total or the members change, the others recomputed, a member unchecked losing theirs', () => {
+    const state = apply(byAmounts(), { type: 'memberAmount', member: alice, value: '4' }, { type: 'amount', value: '16' });
+    expect(state.amounts).toStrictEqual({ [alice]: '4' });
+    expect(shareOf(provisionalEffect(state), chloe)).toBe(600);
+    const unchecked = apply(state, { type: 'toggle', member: alice });
+    expect(unchecked.amounts).toStrictEqual({});
+    expect(shareOf(provisionalEffect(unchecked), chloe)).toBe(800);
+    // Back in the split, with an empty line: their share is computed.
+    expect([533, 534]).toContain(shareOf(provisionalEffect(apply(unchecked, { type: 'toggle', member: alice })), alice));
+    expect(apply(state, { type: 'release', member: alice }).amounts).toStrictEqual({});
+    expect(apply(state, { type: 'uncheckAll' })).toMatchObject({ checked: [], amounts: {}, weights: {} });
+  });
+
+  it('says when typed amounts go over the total, leave a part of it to nobody, or leave a share of 0', () => {
+    const typed = (...values: [MemberId, string][]) =>
+      apply(byAmounts(), ...values.map(([member, value]) => ({ type: 'memberAmount', member, value }) as const));
+    expect(readEntry(typed([alice, '12']))).toStrictEqual({ ok: false, errors: { split: 'over' } });
+    expect(readEntry(typed([alice, '8'], [bruno, '3']))).toStrictEqual({ ok: false, errors: { split: 'over' } });
+    expect(readEntry(typed([alice, '4'], [bruno, '3'], [chloe, '2']))).toStrictEqual({ ok: false, errors: { split: 'unassigned' } });
+    expect(readEntry(typed([alice, '4'], [bruno, '3'], [chloe, '4']))).toStrictEqual({ ok: false, errors: { split: 'over' } });
+    // Every line typed and making the total: fixed amounts alone, the total being their sum.
+    expect(readEntry(typed([alice, '5'], [bruno, '3'], [chloe, '2']))).toStrictEqual({
+      ok: true,
+      value: {
+        version: 1,
+        kind: 'expense',
+        payer: bruno,
+        lines: [
+          { member: alice, amount: 500 },
+          { member: bruno, amount: 300 },
+          { member: chloe, amount: 200 },
+        ],
+      },
+    });
+    // Typed amounts making the total leave nothing to the line left empty.
+    expect(readEntry(typed([alice, '6'], [bruno, '4']))).toStrictEqual({ ok: false, errors: { lines: { [chloe]: 'zero' } } });
+    expect(provisionalEffect(typed([alice, '6'], [bruno, '4']))).toBeUndefined();
+    // 1 cent left to two: one of them gets 0.
+    const cent = apply(typed([alice, '0,01']), { type: 'amount', value: '0,02' });
+    const read = readEntry(cent);
+    expect(read.ok ? [] : Object.values(read.errors.lines ?? {})).toStrictEqual(['zero']);
+    // A line at 0 or unreadable is in error, and left out of the shares of the others meanwhile.
+    expect(readEntry(typed([alice, '0'], [bruno, '1,234']))).toStrictEqual({ ok: false, errors: { lines: { [alice]: 'zero', [bruno]: 'invalid' } } });
+    expect(shareOf(provisionalEffect(typed([alice, '12,'])), chloe)).toBe(500);
+    expect(readEntry(typed([alice, 'abc'], [bruno, '5'], [chloe, '5']))).toStrictEqual({ ok: false, errors: { lines: { [alice]: 'invalid' } } });
+  });
+
+  it('without a total, needs every line typed, their sum making the total', () => {
+    const state = apply(byAmounts(''), { type: 'memberAmount', member: alice, value: '4' });
+    expect(readForm(state, send)).toStrictEqual({ ok: false, errors: { lines: { [bruno]: 'missing', [chloe]: 'missing' } } });
+    expect(provisionalEffect(state)).toBeUndefined();
+    expect(typedSum(state)).toBe(400);
+    const all = apply(state, { type: 'memberAmount', member: bruno, value: '3' }, { type: 'memberAmount', member: chloe, value: '2' });
+    expect(readEntry(all)).toMatchObject({ ok: true, value: { lines: [{ amount: 400 }, { amount: 300 }, { amount: 200 }] } });
+    expect(previewEffect(all)?.total).toBe(900);
+    // A total in error says nothing yet of the empty lines.
     expect(readEntry(apply(state, { type: 'amount', value: 'abc' }))).toStrictEqual({ ok: false, errors: { amount: 'invalid' } });
-    expect(splitStatus(apply(state, { type: 'amount', value: 'abc' }))).toBeUndefined();
+    expect(readEntry(apply(state, { type: 'amount', value: '0' }))).toStrictEqual({ ok: false, errors: { amount: 'zero' } });
   });
 
-  it('names each member whose line is empty, zero or unreadable, and refuses a split without anyone', () => {
+  it('refuses a sum above the largest total, and a split without anyone', () => {
     const state = apply(
-      byAmounts(),
-      { type: 'memberAmount', member: alice, value: '1,234' },
-      { type: 'memberAmount', member: chloe, value: '3' },
-      { type: 'memberAmount', member: bruno, value: '0,00' },
-      { type: 'amount', value: '3' },
-    );
-    expect(typedSum(state)).toBe(300);
-    expect(typedSum(byAmounts())).toBe(0);
-    expect(readForm(byAmounts(), send)).toStrictEqual({
-      ok: false,
-      errors: { amounts: { [alice]: 'missing', [bruno]: 'missing', [chloe]: 'missing' } },
-    });
-    expect(readEntry(state)).toStrictEqual({ ok: false, errors: { amounts: { [alice]: 'invalid', [bruno]: 'missing' } } });
-    expect(readEntry(apply(state, { type: 'memberAmount', member: bruno, value: ' ' }))).toMatchObject({
-      errors: { amounts: { [bruno]: 'missing' } },
-    });
-    expect(readEntry(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ ok: false, errors: { split: 'none_checked', amount: 'mismatch' } });
-  });
-
-  it('turns equal shares into amounts, each the share it was, and keeps the members checked', () => {
-    const equal = apply(expense(), everyone, { type: 'amount', value: '10' });
-    const amounts = apply(equal, { type: 'mode', mode: 'amounts' });
-    expect(amounts).toMatchObject({ mode: 'amounts', checked: [alice, bruno, chloe], amount: '10' });
-    expect(saved(amounts)?.shares).toStrictEqual(saved(equal)?.shares);
-    expect(apply(amounts, { type: 'mode', mode: 'amounts' })).toBe(amounts);
-    // Without a total to share, the lines are left as they were.
-    expect(apply(expense(), { type: 'mode', mode: 'amounts' }).amounts).toStrictEqual({});
-    expect(apply(amounts, { type: 'mode', mode: 'equal' })).toMatchObject({ mode: 'equal', checked: [alice, bruno, chloe] });
-  });
-
-  it('refuses a sum above the largest total', () => {
-    const state = apply(
-      byAmounts(),
+      byAmounts(''),
       { type: 'toggle', member: bruno },
       { type: 'memberAmount', member: alice, value: '99999999' },
       { type: 'memberAmount', member: chloe, value: '99999999' },
     );
     expect(readEntry(state)).toStrictEqual({ ok: false, errors: { split: 'too_large' } });
+    expect(readEntry(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ ok: false, errors: { amount: 'required', split: 'none_checked' } });
+  });
+
+  it('keeps the values of each tab, saving only those of the active one', () => {
+    const amounts = apply(byAmounts(), { type: 'memberAmount', member: alice, value: '4' });
+    const shares = apply(amounts, { type: 'tab', mode: 'weights' }, { type: 'weight', member: chloe, step: 1 });
+    expect(shares).toMatchObject({ mode: 'weights', amounts: { [alice]: '4' }, weights: { [chloe]: 2 } });
+    expect(readEntry(shares)).toMatchObject({ ok: true, value: { lines: [{ weight: 1 }, { weight: 1 }, { weight: 2 }] } });
+    expect(readEntry(apply(shares, { type: 'tab', mode: 'amounts' }))).toStrictEqual(readEntry(amounts));
+    expect(apply(shares, { type: 'equalize' })).toMatchObject({ mode: 'equal', amounts: {}, weights: {} });
+  });
+});
+
+describe('an expense split by shares', () => {
+  const byShares = () =>
+    apply(expense(), everyone, { type: 'title', value: 'Courses' }, { type: 'amount', value: '90' }, { type: 'tab', mode: 'weights' });
+
+  it('saves each weight, the total shared by them', () => {
+    const state = apply(byShares(), { type: 'weight', member: bruno, step: 1 }, { type: 'weight', member: bruno, step: 1 });
+    expect(weightOf(state, bruno)).toBe(3);
+    expect(readEntry(state)).toStrictEqual({
+      ok: true,
+      value: {
+        version: 1,
+        kind: 'expense',
+        payer: bruno,
+        total: 9_000,
+        lines: [
+          { member: alice, weight: 1 },
+          { member: bruno, weight: 3 },
+          { member: chloe, weight: 1 },
+        ],
+      },
+    });
+    expect(saved(state)?.shares.map((share) => share.amount)).toStrictEqual([1_800, 5_400, 1_800]);
+    expect(provisionalEffect(state)).toStrictEqual(saved(state));
+  });
+
+  it('stops the minus at one share and the plus at the cap of the entry', () => {
+    expect(weightOf(apply(byShares(), { type: 'weight', member: alice, step: -1 }), alice)).toBe(1);
+    const capped = { ...byShares(), weights: { [alice]: MAX_WEIGHT } };
+    expect(weightOf(apply(capped, { type: 'weight', member: alice, step: 1 }), alice)).toBe(MAX_WEIGHT);
+  });
+
+  it('saves as an equal split when every weight is the same', () => {
+    const state = apply(byShares(), ...[alice, bruno, chloe].map((member) => ({ type: 'weight', member, step: 1 }) as const));
+    expect(isPrecised(state)).toBe(false);
+    expect(readEntry(state)).toMatchObject({ ok: true, value: { lines: [{ weight: 1 }, { weight: 1 }, { weight: 1 }] } });
+  });
+
+  it('needs a total, and says which share comes out at 0', () => {
+    const state = apply(byShares(), { type: 'weight', member: alice, step: 1 });
+    expect(readEntry(apply(state, { type: 'amount', value: '' }))).toStrictEqual({ ok: false, errors: { amount: 'required' } });
+    const read = readEntry(apply(state, { type: 'amount', value: '0,02' }));
+    expect(read.ok ? [] : Object.keys(read.errors.lines ?? {}).length).toBe(1);
+  });
+});
+
+describe('the errors of the split’s step', () => {
+  it('are told apart from those of the expense itself', () => {
+    expect(onlySplitErrors({ split: 'over' })).toBe(true);
+    expect(onlySplitErrors({ split: 'unassigned', lines: { [alice]: 'zero' } })).toBe(true);
+    expect(onlySplitErrors({ lines: { [alice]: 'zero' }, title: 'required' })).toBe(false);
+    expect(onlySplitErrors({ split: 'none_checked' })).toBe(false);
+    expect(onlySplitErrors({})).toBe(false);
+  });
+
+  it('reads the total only when it is more than 0, and a share as 0 when the effect leaves the member out', () => {
+    expect(typedTotal(apply(expense(), { type: 'amount', value: '0' }))).toBeUndefined();
+    expect(typedTotal(apply(expense(), { type: 'amount', value: '1' }))).toBe(100);
+    expect(shareOf(undefined, alice)).toBeUndefined();
+    const reimbursement = newReimbursement({ id, title: 'R', today: '2026-11-05', from: undefined, to: undefined, amount: 500 });
+    expect(provisionalEffect(reimbursement)).toBeUndefined();
   });
 });
 
@@ -264,19 +372,25 @@ describe('a reimbursement', () => {
 describe('editForm', () => {
   const parse = (entry: object) =>
     changeSchema.parse({ id: 'op-9', revisionId: 'r', title: 'Courses', date: '2026-11-01', seq: 3, createdSeq: 1, entry: { version: 1, ...entry } });
+  /** Saving the form opened on an operation, renamed only, charges every member the same cents. */
+  const keepsShares = (current: ReturnType<typeof view>) => {
+    expect(saved(editForm(current))?.shares).toStrictEqual(current.effect.shares);
+    expect(saved(apply(editForm(current), { type: 'title', value: 'Renamed' }))?.shares).toStrictEqual(current.effect.shares);
+  };
 
   it('opens an entry of equal weights as an equal split, which saves back unchanged', () => {
-    const current = parse({
-      kind: 'expense',
-      payer: 'm1',
-      total: 1_000,
-      lines: [
-        { member: 'm1', weight: 2 },
-        { member: 'm3', weight: 2 },
-      ],
-    });
-    const state = editForm(view(current));
-    expect(state).toMatchObject({
+    const current = view(
+      parse({
+        kind: 'expense',
+        payer: 'm1',
+        total: 1_000,
+        lines: [
+          { member: 'm1', weight: 2 },
+          { member: 'm3', weight: 2 },
+        ],
+      }),
+    );
+    expect(editForm(current)).toMatchObject({
       id: 'op-9',
       title: 'Courses',
       date: '2026-11-01',
@@ -285,7 +399,7 @@ describe('editForm', () => {
       mode: 'equal',
       checked: ['m1', 'm3'],
     });
-    expect(readEntry(state)).toMatchObject({
+    expect(readEntry(editForm(current))).toMatchObject({
       ok: true,
       value: {
         total: 1_000,
@@ -295,47 +409,27 @@ describe('editForm', () => {
         ],
       },
     });
+    keepsShares(current);
   });
 
-  it('opens any other entry as amounts, each the share of its member, so that saving keeps every share', () => {
-    const current = parse({
-      kind: 'expense',
-      payer: 'm1',
-      total: 1_000,
-      lines: [
-        { member: 'm1', amount: 100 },
-        { member: 'm2', weight: 1 },
-        { member: 'm3', weight: 2 },
-      ],
-    });
-    const { effect } = view(current);
-    const state = editForm(view(current));
-    expect(state).toMatchObject({ mode: 'amounts', amount: '10,00', checked: ['m1', 'm2', 'm3'], amounts: { m1: '1,00', m2: '3,00', m3: '6,00' } });
-    expect(saved(state)?.shares).toStrictEqual(effect.shares);
+  it('opens fixed amounts as an equal split when an equal split gives them back to the cent, leftover cent included', () => {
+    const equal = view(parse({ kind: 'expense', payer: 'm1', total: 1_000, lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weight: 1 })) }));
+    const imported = view(parse({ kind: 'expense', payer: 'm1', lines: equal.effect.shares.map(({ member, amount }) => ({ member, amount })) }));
+    expect(editForm(imported)).toMatchObject({ mode: 'equal', checked: ['m1', 'm2', 'm3'], amount: '10,00' });
+    keepsShares(imported);
+    // The leftover cent on another member than the equal split's: the amounts stay typed.
+    const amounts = equal.effect.shares.map((share) => share.amount);
+    const moved = view(
+      parse({ kind: 'expense', payer: 'm1', lines: equal.effect.shares.map(({ member }, index) => ({ member, amount: amounts.at(index - 1) })) }),
+    );
+    expect(moved.effect.shares).not.toStrictEqual(equal.effect.shares);
+    expect(editForm(moved)).toMatchObject({ mode: 'amounts', checked: ['m1', 'm2', 'm3'] });
+    keepsShares(moved);
   });
 
-  it('keeps each share of unequal weights with a leftover cent, and of fixed amounts with their total, as imported', () => {
-    for (const entry of [
-      {
-        kind: 'expense',
-        payer: 'm2',
-        total: 1_001,
-        lines: [
-          { member: 'm1', weight: 1 },
-          { member: 'm2', weight: 1 },
-          { member: 'm3', weight: 3 },
-        ],
-      },
-      {
-        kind: 'expense',
-        payer: 'm2',
-        total: 1_000,
-        lines: [
-          { member: 'm1', weight: 1 },
-          { member: 'm3', weight: 2 },
-        ],
-      },
-      {
+  it('opens fixed amounts that are not equal shares typed, each the amount of its member', () => {
+    const current = view(
+      parse({
         kind: 'expense',
         payer: 'm1',
         total: 4_500,
@@ -344,11 +438,102 @@ describe('editForm', () => {
           { member: 'm2', amount: 2_000 },
           { member: 'm3', amount: 1_500 },
         ],
+      }),
+    );
+    expect(editForm(current)).toMatchObject({ mode: 'amounts', amounts: { m1: '10,00', m2: '20,00', m3: '15,00' } });
+    expect(isPrecised(editForm(current))).toBe(true);
+    keepsShares(current);
+  });
+
+  it('opens unequal weights as a split by shares, as they are', () => {
+    const current = view(
+      parse({
+        kind: 'expense',
+        payer: 'm2',
+        total: 1_001,
+        lines: [
+          { member: 'm1', weight: 1 },
+          { member: 'm2', weight: 1 },
+          { member: 'm3', weight: 3 },
+        ],
+      }),
+    );
+    expect(editForm(current)).toMatchObject({ mode: 'weights', checked: ['m1', 'm2', 'm3'], weights: { m1: 1, m2: 1, m3: 3 } });
+    keepsShares(current);
+  });
+
+  it('opens fixed amounts with equal weights as typed amounts, the others sharing what is left', () => {
+    const current = view(
+      parse({
+        kind: 'expense',
+        payer: 'm1',
+        total: 1_000,
+        lines: [
+          { member: 'm1', amount: 100 },
+          { member: 'm2', weight: 2 },
+          { member: 'm3', weight: 2 },
+        ],
+      }),
+    );
+    expect(editForm(current)).toMatchObject({ mode: 'amounts', checked: ['m1', 'm2', 'm3'], amounts: { m1: '1,00' } });
+    keepsShares(current);
+  });
+
+  it('opens a mix with unequal weights, or any share at 0, as every share typed', () => {
+    for (const entry of [
+      {
+        kind: 'expense',
+        payer: 'm1',
+        total: 1_000,
+        lines: [
+          { member: 'm1', amount: 100 },
+          { member: 'm2', weight: 1 },
+          { member: 'm3', weight: 2 },
+        ],
+      },
+      {
+        kind: 'expense',
+        payer: 'm1',
+        total: 1_000,
+        lines: [
+          { member: 'm1', amount: 999 },
+          { member: 'm2', weight: 1 },
+          { member: 'm3', weight: 1 },
+        ],
+      },
+      {
+        kind: 'expense',
+        payer: 'm1',
+        total: 1,
+        lines: [
+          { member: 'm1', weight: 1 },
+          { member: 'm3', weight: 2 },
+        ],
       },
     ]) {
       const current = view(parse(entry));
-      expect(saved(apply(editForm(current), { type: 'title', value: 'Renamed' }))?.shares).toStrictEqual(current.effect.shares);
+      expect(editForm(current)).toMatchObject({
+        mode: 'amounts',
+        checked: current.effect.shares.map((share) => share.member),
+        amounts: Object.fromEntries(current.effect.shares.map((share) => [share.member, expect.any(String)])),
+      });
+      keepsShares(current);
     }
+  });
+
+  it('keeps every share of every expense of the corpus saved unchanged, those of one member opening as equal splits', () => {
+    const { operations } = convertTricount(corpus);
+    const modes = { alone: new Set<string>(), several: new Set<string>() };
+    for (const operation of operations) {
+      const current = view(changeSchema.parse({ ...operation, revisionId: 'r', seq: 1, createdSeq: 1 }));
+      if (current.kind === 'reimbursement') {
+        continue;
+      }
+      keepsShares(current);
+      modes[current.effect.shares.length === 1 ? 'alone' : 'several'].add(editForm(current).mode);
+    }
+    // The import writes fixed amounts: an expense of one member is always equal, and those of several open as equal or typed.
+    expect(modes).toStrictEqual({ alone: new Set(['equal']), several: new Set(['equal', 'amounts']) });
   });
 
   it('opens a reimbursement on the member who received it', () => {
@@ -363,13 +548,26 @@ describe('hasChanged', () => {
     expect(hasChanged(initial, initial)).toBe(false);
     expect(hasChanged(initial, apply(initial, { type: 'title', value: 'Courses' }))).toBe(true);
     expect(hasChanged(initial, apply(initial, { type: 'toggle', member: alice }))).toBe(true);
-    // The same members checked in another order, and lines typed then left for equal shares, say the same thing.
+    // The same members checked in another order, and a tab opened without precising anything, say the same thing.
     expect(hasChanged(initial, apply(initial, { type: 'toggle', member: alice }, { type: 'toggle', member: alice }))).toBe(false);
-    expect(hasChanged(initial, apply(initial, { type: 'memberAmount', member: alice, value: '4' }))).toBe(false);
-    const amounts = apply(initial, { type: 'mode', mode: 'amounts' });
-    expect(hasChanged(amounts, apply(amounts, { type: 'memberAmount', member: alice, value: '4' }))).toBe(true);
-    const empty = apply(expense(), { type: 'mode', mode: 'amounts' });
-    expect(hasChanged(empty, apply(empty, { type: 'memberAmount', member: bruno, value: '' }))).toBe(false);
+    expect(hasChanged(initial, apply(initial, { type: 'tab', mode: 'amounts' }))).toBe(false);
+    expect(hasChanged(initial, apply(initial, { type: 'tab', mode: 'amounts' }, { type: 'memberAmount', member: alice, value: ' ' }))).toBe(false);
+    expect(hasChanged(initial, apply(initial, { type: 'tab', mode: 'amounts' }, { type: 'memberAmount', member: alice, value: '4' }))).toBe(true);
+    expect(hasChanged(initial, apply(initial, { type: 'tab', mode: 'weights' }, { type: 'weight', member: alice, step: 1 }))).toBe(true);
+    // Amounts typed in a tab left for the other do not count.
+    expect(
+      hasChanged(
+        initial,
+        apply(
+          initial,
+          { type: 'memberAmount', member: alice, value: '4' },
+          { type: 'tab', mode: 'weights' },
+          { type: 'weight', member: alice, step: -1 },
+        ),
+      ),
+    ).toBe(false);
+    const reimbursement = newReimbursement({ id, title: 'R', today: '2026-11-05', from: bruno, to: alice, amount: 500 });
+    expect(hasChanged(reimbursement, apply(reimbursement, { type: 'receiver', member: chloe }))).toBe(true);
   });
 });
 

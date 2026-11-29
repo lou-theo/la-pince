@@ -5,6 +5,7 @@ import {
   type Entry,
   entrySchema,
   type Kind,
+  MAX_WEIGHT,
   type MemberId,
   type Operation,
   type OperationId,
@@ -16,34 +17,44 @@ import {
 import type { OperationView } from './group.ts';
 import { centsToInput } from './money.ts';
 
-/** How an expense is split: the same share for each member checked, or an amount typed for each member. */
-export type SplitMode = 'equal' | 'amounts';
+/**
+ * How an expense is split: the same share for each member checked; amounts typed for some members, the others sharing what is left equally; or
+ * a number of shares (a weight) for each member. `amounts` and `weights` are the two tabs of the split's step; one with nothing precised (no
+ * amount typed, the same weight for all) saves as an equal split.
+ */
+export type SplitMode = 'equal' | 'amounts' | 'weights';
 
 /** What the form of an expense or a reimbursement holds, as typed: amounts stay strings until the form is read. */
 export interface FormState {
-  /** Fixed when the form opens: the leftover cent of an equal split depends on it, so the preview shows what will be saved. */
+  /** Fixed when the form opens: the leftover cent of a split depends on it, so the preview shows what will be saved. */
   readonly id: OperationId;
   readonly kind: Kind;
   readonly title: string;
   readonly date: string;
-  /** Total of an equal split or of a reimbursement; with amounts, an optional control total. */
+  /** Total of the expense or of the reimbursement; may stay empty when every member's amount is typed. */
   readonly amount: string;
   /** Who paid the expense or gives the reimbursement; none on a reimbursement opened from who receives it, until it is chosen. */
   readonly payer: MemberId | undefined;
   readonly mode: SplitMode;
   /** Members of the split, whatever its mode; for a reimbursement, the single member who receives it. */
   readonly checked: readonly MemberId[];
-  /** Amount typed for each member of a split by amounts; only those of the members checked count. */
+  /** Amount typed for members of a split by amounts, fixed; a member without one shares what is left. Only those of the members checked count. */
   readonly amounts: Readonly<Record<MemberId, string>>;
+  /** Number of shares of members of a split by shares; a member without one has 1. Each tab keeps its own values, only the active one counts. */
+  readonly weights: Readonly<Record<MemberId, number>>;
 }
 
 export type FormAction =
   | { readonly type: 'title' | 'date' | 'amount'; readonly value: string }
-  | { readonly type: 'payer' | 'toggle' | 'receiver'; readonly member: MemberId }
-  | { readonly type: 'mode'; readonly mode: SplitMode }
+  | { readonly type: 'payer' | 'toggle' | 'receiver' | 'release'; readonly member: MemberId }
+  | { readonly type: 'tab'; readonly mode: 'amounts' | 'weights' }
   | { readonly type: 'checkAll'; readonly members: readonly MemberId[] }
-  | { readonly type: 'uncheckAll' }
-  | { readonly type: 'memberAmount'; readonly member: MemberId; readonly value: string };
+  | { readonly type: 'uncheckAll' | 'equalize' }
+  | { readonly type: 'memberAmount'; readonly member: MemberId; readonly value: string }
+  | { readonly type: 'weight'; readonly member: MemberId; readonly step: 1 | -1 };
+
+const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== member)) as Record<MemberId, T>;
 
 export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
@@ -57,37 +68,65 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       if (!state.checked.includes(action.member)) {
         return { ...state, checked: [...state.checked, action.member] };
       }
-      // A member taken out of a split by amounts comes back with an empty line.
+      // A member taken out of the split comes back with an empty line and one share.
       return {
         ...state,
         checked: state.checked.filter((member) => member !== action.member),
-        amounts: Object.fromEntries(Object.entries(state.amounts).filter(([member]) => member !== action.member)),
+        amounts: without(state.amounts, action.member),
+        weights: without(state.weights, action.member),
       };
     }
     case 'receiver':
       return { ...state, checked: [action.member] };
-    case 'mode':
-      return action.mode === state.mode
-        ? state
-        : { ...state, mode: action.mode, amounts: action.mode === 'amounts' ? equalAmounts(state) : state.amounts };
+    case 'release':
+      return { ...state, amounts: without(state.amounts, action.member) };
+    case 'tab':
+      return { ...state, mode: action.mode };
     case 'checkAll':
       return { ...state, checked: [...action.members] };
     case 'uncheckAll':
-      return { ...state, checked: [], amounts: {} };
+      return { ...state, checked: [], amounts: {}, weights: {} };
+    case 'equalize':
+      return { ...state, mode: 'equal', amounts: {}, weights: {} };
     case 'memberAmount':
       return { ...state, amounts: { ...state.amounts, [action.member]: action.value } };
+    case 'weight': {
+      // The minus stops at one share: a member at none would be a line at 0, an error; leaving the split is unchecking them.
+      const weight = Math.min(MAX_WEIGHT, Math.max(1, weightOf(state, action.member) + action.step));
+      return { ...state, weights: { ...state.weights, [action.member]: weight } };
+    }
   }
 }
 
-/** Amounts of a split turning from equal to amounts: each member checked gets their equal share, when the total can be shared. */
-function equalAmounts(state: FormState): Readonly<Record<MemberId, string>> {
-  const preview = previewEffect(state);
-  return preview === undefined ? state.amounts : Object.fromEntries(preview.shares.map((share) => [share.member, centsToInput(share.amount)]));
+/** Number of shares of a member in a split by shares. */
+export function weightOf(state: FormState, member: MemberId): number {
+  return state.weights[member] ?? 1;
+}
+
+/** Amount typed for a member, trimmed; empty when none, the member then sharing what is left. */
+export function typedOf(state: FormState, member: MemberId): string {
+  return (state.amounts[member] ?? '').trim();
+}
+
+/** Whether the split says more than equal shares: an amount typed in a split by amounts, or weights not all the same in a split by shares. */
+export function isPrecised(state: FormState): boolean {
+  if (state.mode === 'amounts') {
+    return state.checked.some((member) => typedOf(state, member) !== '');
+  }
+  if (state.mode === 'weights') {
+    return new Set(state.checked.map((member) => weightOf(state, member))).size > 1;
+  }
+  return false;
+}
+
+/** The mode the form saves in: a split by amounts or by shares that precises nothing is an equal split. */
+export function savedMode(state: FormState): SplitMode {
+  return isPrecised(state) ? state.mode : 'equal';
 }
 
 /** A new expense: paid by who I am, for me alone at first, an expense concerning 3 members in the median and never the whole group. */
 export function newExpense({ id, me, today }: { id: OperationId; me: MemberId; today: string }): FormState {
-  return { id, kind: 'expense', title: '', date: today, amount: '', payer: me, mode: 'equal', checked: [me], amounts: {} };
+  return { id, kind: 'expense', title: '', date: today, amount: '', payer: me, mode: 'equal', checked: [me], amounts: {}, weights: {} };
 }
 
 /** A new reimbursement, with who gives it or who receives it when the page opens from one of them, and its amount when there is one. */
@@ -116,12 +155,16 @@ export function newReimbursement({
     mode: 'amounts',
     checked: to === undefined ? [] : [to],
     amounts: {},
+    weights: {},
   };
 }
 
 /**
- * The form of an operation to modify. An entry of equal weights opens as an equal split; any other (amounts, unequal weights, a mix) opens as
- * amounts, each member's amount being their share in the current effect, so that saving it unchanged keeps every share.
+ * The form of an operation to modify, opened so that saving it unchanged keeps every share to the cent:
+ * - equal weights, or fixed amounts that an equal split of the total gives back exactly (most imported expenses): an equal split;
+ * - unequal weights alone: a split by shares, as they are;
+ * - fixed amounts with equal weights: the amounts typed, the other members sharing what is left;
+ * - anything else (fixed amounts that are not equal shares, fixed amounts mixed with unequal weights): every member's share typed.
  */
 export function editForm(operation: OperationView): FormState {
   const { entry, effect } = operation;
@@ -132,13 +175,29 @@ export function editForm(operation: OperationView): FormState {
     date: operation.date,
     payer: entry.payer,
     amount: centsToInput(effect.total),
+    amounts: {},
+    weights: {},
   };
-  const weights = new Set(entry.lines.map((line) => ('weight' in line ? line.weight : undefined)));
-  if (entry.kind === 'expense' && weights.size === 1 && !weights.has(undefined)) {
-    return { ...base, mode: 'equal', checked: entry.lines.map((line) => line.member), amounts: {} };
-  }
   if (entry.kind === 'reimbursement') {
-    return { ...base, mode: 'amounts', checked: effect.shares.map((share) => share.member), amounts: {} };
+    return { ...base, mode: 'amounts', checked: effect.shares.map((share) => share.member) };
+  }
+  const members = entry.lines.map((line) => line.member);
+  const fixed = entry.lines.flatMap((line) => ('amount' in line ? [line] : []));
+  const weighted = entry.lines.flatMap((line) => ('weight' in line ? [line] : []));
+  const weights = new Set(weighted.map((line) => line.weight));
+  // A member whose share comes out at 0 would be a line in error: such an entry opens on the shares it has.
+  const allShared = effect.shares.length === entry.lines.length;
+  if (fixed.length === 0 && weights.size === 1) {
+    return { ...base, mode: 'equal', checked: members };
+  }
+  if (fixed.length > 0 && weighted.length === 0 && sameShares(computeEffect(operation.id, equalEntry(entry, effect.total)), effect)) {
+    return { ...base, mode: 'equal', checked: members };
+  }
+  if (fixed.length === 0 && allShared) {
+    return { ...base, mode: 'weights', checked: members, weights: Object.fromEntries(weighted.map((line) => [line.member, line.weight])) };
+  }
+  if (weighted.length > 0 && weights.size === 1 && allShared) {
+    return { ...base, mode: 'amounts', checked: members, amounts: Object.fromEntries(fixed.map((line) => [line.member, centsToInput(line.amount)])) };
   }
   return {
     ...base,
@@ -148,30 +207,54 @@ export function editForm(operation: OperationView): FormState {
   };
 }
 
-/** Whether the form says something else than when it opened, what a person would lose by leaving it; amounts count only in a split by amounts. */
+/** The same members and total shared equally, as the form would save them. */
+function equalEntry(entry: Entry, total: number): Entry {
+  return entrySchema.parse({
+    version: 1,
+    kind: entry.kind,
+    payer: entry.payer,
+    total,
+    lines: entry.lines.map(({ member }) => ({ member, weight: 1 })),
+  });
+}
+
+function sameShares(a: Effect, b: Effect): boolean {
+  return JSON.stringify(a.shares) === JSON.stringify(b.shares);
+}
+
+/** Whether the form says something else than when it opened, what a person would lose by leaving it; only the values of the saved mode count. */
 export function hasChanged(initial: FormState, state: FormState): boolean {
   const meaning = (form: FormState) => {
     const checked = form.checked.toSorted();
-    const amounts = form.mode === 'amounts' ? checked.map((member) => form.amounts[member] ?? '') : [];
-    return JSON.stringify([form.title, form.date, form.amount, form.payer, form.mode, checked, amounts]);
+    const mode = form.kind === 'reimbursement' ? form.mode : savedMode(form);
+    const lines =
+      mode === 'weights' ? checked.map((member) => weightOf(form, member)) : mode === 'amounts' ? checked.map((member) => typedOf(form, member)) : [];
+    return JSON.stringify([form.title, form.date, form.amount, form.payer, mode, checked, lines]);
   };
   return meaning(initial) !== meaning(state);
 }
 
-export type AmountError = 'required' | 'invalid' | 'zero' | 'mismatch';
-export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers';
+export type AmountError = 'required' | 'invalid' | 'zero';
+/** What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed amounts above or under the total. */
+export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned';
 
-/** What keeps the line of one member of a split by amounts from being read: empty or zero, or unreadable. */
-export type MemberAmountError = 'missing' | 'invalid';
+/** What keeps the line of one member of a precised split from being read: an empty amount without a total, unreadable, or a share of 0. */
+export type LineError = 'missing' | 'invalid' | 'zero';
 
-/** What is wrong with the form, field by field; `amounts` gives the members whose line cannot be read, and why. */
+/** What is wrong with the form, field by field; `lines` gives the members whose line of the split's step is wrong, and why. */
 export interface FormErrors {
   readonly title?: 'required' | 'too_long';
   readonly date?: 'invalid';
   readonly payer?: 'required';
   readonly amount?: AmountError;
   readonly split?: SplitError;
-  readonly amounts?: Readonly<Partial<Record<MemberId, MemberAmountError>>>;
+  readonly lines?: Readonly<Partial<Record<MemberId, LineError>>>;
+}
+
+/** Whether every error of the form is one of the split's step, which then shows them; the others are those of the expense itself. */
+export function onlySplitErrors(errors: FormErrors): boolean {
+  const keys = Object.keys(errors);
+  return keys.length > 0 && keys.every((key) => key === 'lines' || (key === 'split' && (errors.split === 'over' || errors.split === 'unassigned')));
 }
 
 type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: FormErrors };
@@ -184,56 +267,59 @@ export function typedCents(typed: string): number | undefined {
 
 /** Sum of the amounts typed for the members checked that can be read. */
 export function typedSum(state: FormState): number {
-  return state.checked.reduce((sum, member) => sum + (typedCents(state.amounts[member] ?? '') ?? 0), 0);
+  return state.checked.reduce((sum, member) => sum + (typedCents(typedOf(state, member)) ?? 0), 0);
+}
+
+/** The total typed, when it reads as more than 0. */
+export function typedTotal(state: FormState): number | undefined {
+  const total = typedCents(state.amount);
+  return total === undefined || total === 0 ? undefined : total;
 }
 
 /**
- * What the split says next to “For whom”: with equal shares, each one, `low` and `high` differing by the leftover cent; with amounts, what is
- * left to share or what goes over a typed total, or that the amounts make the total. None while the shares or the total cannot be read, or
- * before any amount.
+ * The effect of the split as it stands, for what the split's step shows beside each line before the form reads: the typed amounts that read
+ * fixed, the other members sharing what they leave of the total, or the shares of each weight. Computed as the saved entry is, so that every cent
+ * shown is the one saved. None without a total to share, or when the typed amounts leave nothing to share out.
  */
-export type SplitStatus =
-  | { readonly kind: 'each'; readonly low: number; readonly high: number }
-  | { readonly kind: 'left' | 'over'; readonly amount: number }
-  | { readonly kind: 'matches' };
-
-export function splitStatus(state: FormState): SplitStatus | undefined {
-  if (state.mode === 'equal') {
-    const shares = previewEffect(state)?.shares;
-    if (shares === undefined) {
-      return undefined;
-    }
-    const amounts = shares.map((share) => share.amount);
-    // A total under one cent each leaves some members a share of 0, which the effect leaves out.
-    const low = shares.length < state.checked.length ? 0 : Math.min(...amounts);
-    return { kind: 'each', low, high: Math.max(...amounts) };
-  }
-  // The amounts make the total only once every line reads: an empty line would be missing from the sum.
-  const allRead = state.checked.length > 0 && state.checked.every((member) => (typedCents(state.amounts[member] ?? '') ?? 0) > 0);
-  if (state.amount.trim() === '') {
-    return allRead ? { kind: 'matches' } : undefined;
-  }
-  const total = typedCents(state.amount);
-  if (total === undefined) {
+export function provisionalEffect(state: FormState): Effect | undefined {
+  const total = typedTotal(state);
+  const payer = state.payer ?? state.checked[0];
+  if (total === undefined || payer === undefined) {
     return undefined;
   }
-  const sum = typedSum(state);
-  if (total === sum) {
-    return allRead ? { kind: 'matches' } : undefined;
-  }
-  return total > sum ? { kind: 'left', amount: total - sum } : { kind: 'over', amount: sum - total };
+  const lines =
+    state.mode === 'weights'
+      ? state.checked.map((member) => ({ member, weight: weightOf(state, member) }))
+      : state.checked.flatMap((member): object[] => {
+          const typed = typedOf(state, member);
+          if (typed === '') {
+            return [{ member, weight: 1 }];
+          }
+          // A line being typed (« 12, ») or at 0 is left out until it reads, the others keeping their shares.
+          const amount = typedCents(typed) ?? 0;
+          return amount > 0 ? [{ member, amount }] : [];
+        });
+  const entry = entrySchema.safeParse({ version: 1, kind: state.kind, payer, total, lines });
+  return entry.success ? computeEffect(state.id, entry.data) : undefined;
+}
+
+/** Share of each member in an effect, 0 for those it leaves out. */
+export function shareOf(effect: Effect | undefined, member: MemberId): number | undefined {
+  return effect === undefined ? undefined : (effect.shares.find((share) => share.member === member)?.amount ?? 0);
 }
 
 /** The entry the form describes, or what keeps it from being one. */
 export function readEntry(state: FormState): Read<Entry> {
-  const errors: { payer?: 'required'; amount?: AmountError; split?: SplitError; amounts?: Partial<Record<MemberId, MemberAmountError>> } = {};
+  const errors: { payer?: 'required'; amount?: AmountError; split?: SplitError; lines?: Partial<Record<MemberId, LineError>> } = {};
   if (state.payer === undefined) {
     errors.payer = 'required';
   }
-  const typedTotal = state.amount.trim();
-  const total = typedCents(typedTotal);
-  if (state.mode === 'equal' || state.kind === 'reimbursement') {
-    if (typedTotal === '') {
+  const typedTotalText = state.amount.trim();
+  const total = typedCents(typedTotalText);
+  const mode = state.kind === 'reimbursement' ? 'reimbursement' : savedMode(state);
+  // Only a split whose every amount is typed may leave the total empty: it is their sum (docs/decisions/saisie-par-montants.md).
+  if (mode !== 'amounts' || typedTotalText !== '') {
+    if (typedTotalText === '') {
       errors.amount = 'required';
     } else if (total === undefined) {
       errors.amount = 'invalid';
@@ -241,8 +327,13 @@ export function readEntry(state: FormState): Read<Entry> {
       errors.amount = 'zero';
     }
   }
+  if (mode !== 'reimbursement' && state.checked.length === 0) {
+    errors.split = 'none_checked';
+  }
   let lines: readonly object[] = [];
-  if (state.kind === 'reimbursement') {
+  let withTotal = true;
+  if (mode === 'reimbursement') {
+    withTotal = false;
     const [receiver, ...others] = state.checked;
     if (others.length > 0) {
       // A reimbursement to several members, from another client: one total cannot say what each received.
@@ -255,48 +346,101 @@ export function readEntry(state: FormState): Read<Entry> {
       // Without a readable total the amount error stops the entry below.
       lines = [{ member: receiver, amount: total }];
     }
-  } else if (state.mode === 'equal') {
-    if (state.checked.length === 0) {
-      errors.split = 'none_checked';
-    }
+  } else if (mode === 'equal') {
     lines = state.checked.map((member) => ({ member, weight: 1 }));
+  } else if (mode === 'weights') {
+    lines = state.checked.map((member) => ({ member, weight: weightOf(state, member) }));
+    const lineErrors = zeroShares(state, state.checked);
+    if (lineErrors !== undefined) {
+      errors.lines = lineErrors;
+    }
   } else {
-    // Each member checked has a line to fill: an empty one is an error, not a member silently left out.
-    const fixed: { member: MemberId; amount: number }[] = [];
-    const unreadable: Partial<Record<MemberId, MemberAmountError>> = {};
-    for (const member of state.checked) {
-      const typed = state.amounts[member] ?? '';
-      const amount = typedCents(typed);
-      if (typed.trim() === '' || amount === 0) {
-        unreadable[member] = 'missing';
-      } else if (amount === undefined) {
-        unreadable[member] = 'invalid';
-      } else {
-        fixed.push({ member, amount });
-      }
+    // A total typed but in error says nothing yet of what the lines leave to share.
+    const read = readAmounts(state, typedTotalText === '' ? 'none' : errors.amount === undefined && total !== undefined ? total : 'unread');
+    lines = read.lines;
+    withTotal = read.withTotal;
+    if (read.split !== undefined) {
+      errors.split = read.split;
     }
-    const allRead = Object.keys(unreadable).length === 0;
-    if (!allRead) {
-      errors.amounts = unreadable;
-    } else if (fixed.length === 0) {
-      errors.split = 'none_checked';
+    if (Object.keys(read.lineErrors).length > 0) {
+      errors.lines = read.lineErrors;
     }
-    if (typedTotal !== '') {
-      if (total === undefined) {
-        errors.amount = 'invalid';
-      } else if (allRead && total !== fixed.reduce((sum, line) => sum + line.amount, 0)) {
-        errors.amount = 'mismatch';
-      }
-    }
-    lines = fixed;
   }
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
-  const withTotal = state.kind === 'expense' && state.mode === 'equal' ? { total } : {};
-  const entry = entrySchema.safeParse({ version: 1, kind: state.kind, payer: state.payer, ...withTotal, lines });
+  const entry = entrySchema.safeParse({ version: 1, kind: state.kind, payer: state.payer, ...(withTotal ? { total } : {}), lines });
   // What the fields allow and the schema refuses: a sum of amounts above the largest total.
   return entry.success ? { ok: true, value: entry.data } : { ok: false, errors: { split: 'too_large' } };
+}
+
+/** The lines of members among `open` whose share comes out at 0, which the effect would silently leave out. */
+function zeroShares(state: FormState, open: readonly MemberId[]): Partial<Record<MemberId, LineError>> | undefined {
+  const effect = provisionalEffect(state);
+  const zero = open.filter((member) => shareOf(effect, member) === 0);
+  return effect === undefined || zero.length === 0 ? undefined : Object.fromEntries(zero.map((member) => [member, 'zero' as const]));
+}
+
+/**
+ * The lines of a split by amounts: each amount typed fixed, each member without one sharing equally what they leave of `total`. Without a total,
+ * every line must be typed; with one, typed amounts must not go over it, nor leave a part of it to nobody.
+ */
+function readAmounts(
+  state: FormState,
+  total: number | 'none' | 'unread',
+): { lines: object[]; withTotal: boolean; split?: SplitError; lineErrors: Partial<Record<MemberId, LineError>> } {
+  const lineErrors: Partial<Record<MemberId, LineError>> = {};
+  const fixed: { member: MemberId; amount: number }[] = [];
+  const open: MemberId[] = [];
+  for (const member of state.checked) {
+    const typed = typedOf(state, member);
+    const amount = typedCents(typed);
+    if (typed === '') {
+      open.push(member);
+    } else if (amount === undefined) {
+      lineErrors[member] = 'invalid';
+    } else if (amount === 0) {
+      lineErrors[member] = 'zero';
+    } else {
+      fixed.push({ member, amount });
+    }
+  }
+  if (total === 'unread') {
+    return { lines: fixed, withTotal: false, lineErrors };
+  }
+  if (total === 'none') {
+    for (const member of open) {
+      lineErrors[member] = 'missing';
+    }
+    return { lines: fixed, withTotal: false, lineErrors };
+  }
+  const sum = fixed.reduce((result, line) => result + line.amount, 0);
+  const allRead = Object.keys(lineErrors).length === 0;
+  if (open.length === 0) {
+    const split = !allRead || sum === total ? undefined : sum > total ? 'over' : 'unassigned';
+    // Fixed amounts alone: the total is their sum, as an import writes it.
+    return { lines: fixed, withTotal: false, ...(split === undefined ? {} : { split }), lineErrors };
+  }
+  if (sum > total) {
+    return { lines: [], withTotal: true, split: 'over', lineErrors };
+  }
+  const zero = sum === total ? Object.fromEntries(open.map((member) => [member, 'zero' as const])) : zeroShares(state, open);
+  return { lines: [...fixed, ...open.map((member) => ({ member, weight: 1 }))], withTotal: true, lineErrors: { ...lineErrors, ...zero } };
+}
+
+/**
+ * What an equal split says next to “For whom”: each share, `low` and `high` differing by the leftover cent. None for a precised split, or while
+ * the shares or the total cannot be read.
+ */
+export function eachShare(state: FormState): { readonly low: number; readonly high: number } | undefined {
+  const shares = savedMode(state) === 'equal' ? previewEffect(state)?.shares : undefined;
+  if (shares === undefined) {
+    return undefined;
+  }
+  const amounts = shares.map((share) => share.amount);
+  // A total under one cent each leaves some members a share of 0, which the effect leaves out.
+  const low = shares.length < state.checked.length ? 0 : Math.min(...amounts);
+  return { low, high: Math.max(...amounts) };
 }
 
 /** Effect of the form as it stands, to preview each share before saving; none while the form is not an entry. */
