@@ -190,61 +190,6 @@
   font-weight: 700;
 }
 
-.grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
-  gap: var(--space-2) var(--space-1);
-}
-
-.cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  width: 100%;
-  padding: var(--space-1) 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  --avatar-size: 2.75rem;
-}
-
-.avatar {
-  position: relative;
-  display: inline-flex;
-  /* Not chosen: faded, the members chosen standing out. */
-  opacity: 0.45;
-}
-
-.cell[aria-pressed='true'] .avatar {
-  opacity: 1;
-}
-
-.check {
-  position: absolute;
-  top: -0.25rem;
-  right: -0.375rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: var(--color-text);
-  stroke: var(--color-background);
-}
-
-.cellName {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 0.8125rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cell[aria-pressed='true'] .cellName {
-  font-weight: 700;
-}
-
 .lines {
   list-style: none;
   margin: 0;
