@@ -5,15 +5,15 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, openAs } from './app.ts';
 
-test('an expense in version 2 written through the API shows its separate amounts, with balances equal to the core’s to the cent', async ({
+test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent', async ({
   page,
 }, info) => {
   const token = tokenFor(info.project.name, 'version2');
   const { members } = convertTricount(demoGroup(token));
   const idOf = (name: string) => members.find((member) => member.name === name)?.id;
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  // Sent through the API, so that the test holds this entry whatever the form writes: shares with decimals and two separate amounts, each with a
-  // leftover cent.
+  // Sent through the API, so that the test holds this entry whatever the form writes: shares with decimals, two separate amounts, each with a
+  // leftover cent, and a co-payer.
   const operation = operationSchema.parse({
     // The server knows operation ids across groups: one per browser.
     id: `e2e-version2-${info.project.name}`,
@@ -24,6 +24,7 @@ test('an expense in version 2 written through the API shows its separate amounts
       version: 2,
       kind: 'expense',
       payer: idOf('Basile'),
+      coPayers: [{ member: idOf('Capucine'), amount: 3_000 }],
       total: 10_001,
       lines: [
         { member: idOf('Agathe'), weightHundredths: 150 },
@@ -45,7 +46,10 @@ test('an expense in version 2 written through the API shows its separate amounts
   if (effect === undefined) {
     throw new Error('the operation sent has an entry');
   }
-  expected.set('Basile', (expected.get('Basile') ?? 0) + effect.total);
+  for (const payment of effect.payments) {
+    const name = nameOf.get(payment.member) ?? payment.member;
+    expected.set(name, (expected.get(name) ?? 0) + payment.amount);
+  }
   for (const share of effect.shares) {
     const name = nameOf.get(share.member) ?? share.member;
     expected.set(name, (expected.get(name) ?? 0) - share.amount);
@@ -58,6 +62,8 @@ test('an expense in version 2 written through the API shows its separate amounts
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText('Vin');
   await expect(items.nth(1)).toContainText('Sans nom');
+  await expect(page.getByText('Payé par Basile et Capucine')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/^Basile\s*70,01\s€$/, /^Capucine\s*30,00\s€$/]);
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeVisible();
 });
