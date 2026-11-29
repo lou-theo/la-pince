@@ -98,7 +98,7 @@ export function GroupHome({
   const view: GroupView = {
     ...computed,
     me: currentMember.id,
-    // Who I am is named “(toi)” wherever a member is named.
+    // Who I am is named “(moi)” wherever a member is named.
     nameOf: (id: MemberId) => {
       const name = group.members.find((member) => member.id === id)?.name ?? id;
       return id === currentMember.id ? `${name} (${m.you()})` : name;
@@ -178,7 +178,7 @@ export function GroupHome({
           <p className={layout.muted}>{m.not_found()}</p>
         </Route>
       </Switch>
-      {/* Below my sheet on the tab “Toi”; mounted on every screen of the group, at the same place, so that each opening saves the subscription again. */}
+      {/* Below my sheet on the tab “Moi”; mounted on every screen of the group, at the same place, so that each opening saves the subscription again. */}
       <div hidden={chrome.section !== 'me'}>
         <OnThisPhone
           install={<InstallEntry title={group.title} />}

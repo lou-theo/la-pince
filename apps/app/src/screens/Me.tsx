@@ -36,7 +36,7 @@ function MeBar({ view, tab }: { readonly view: GroupView; readonly tab: 'you' | 
   );
 }
 
-/** The tab “Toi” of my page: my sheet, then what is set on this phone, which the group's home shows below (`OnThisPhone`). */
+/** The tab “Moi” of my page: my sheet, then what is set on this phone, which the group's home shows below (`OnThisPhone`). */
 export function You({ view }: { readonly view: GroupView }): ReactNode {
   return (
     <>

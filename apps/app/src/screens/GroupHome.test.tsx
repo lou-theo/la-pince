@@ -40,7 +40,7 @@ describe('frame of a group', () => {
     const homeScreen = /ajoute d'abord La Pince à l'écran d'accueil/;
     expect((await screen.findByText(homeScreen)).closest('[hidden]')).not.toBeNull();
 
-    await user.click(screen.getByRole('link', { name: 'Tu es Bruno' }));
+    await user.click(screen.getByRole('link', { name: 'Je suis Bruno' }));
     expect(screen.getByText(homeScreen).closest('[hidden]')).toBeNull();
 
     // Left for the list, as by the back gesture, the guide open: the notifications stay mounted, hidden, and their guide must not stay modal over the list.
@@ -63,12 +63,12 @@ describe('frame of a group', () => {
       renderApp(`/g/${token}${path}`, server.fetch);
       // The band of a form holds its own bar, the way out first.
       await screen.findByRole('button', { name: 'Fermer' });
-      expect(screen.queryByText('Tu es Bruno')).toBeNull();
+      expect(screen.queryByText('Je suis Bruno')).toBeNull();
       expect(screen.queryByRole('navigation')).toBeNull();
       cleanup();
     }
     renderApp(`/g/${token}/operations/op-1`, server.fetch);
-    await screen.findByText('Tu es Bruno');
+    await screen.findByText('Je suis Bruno');
     expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
   });
 });

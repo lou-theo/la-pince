@@ -27,8 +27,8 @@ describe('adding an expense', () => {
       within(field('Payé par'))
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toStrictEqual(['Toi', 'Alice', 'Chloé']);
-    expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Bruno (toi)']);
+    ).toStrictEqual(['Moi', 'Alice', 'Chloé']);
+    expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Bruno (moi)']);
     expect(screen.getByText('Pour qui · 1 sur 3')).toBeDefined();
     expect(screen.getByText('aujourd’hui')).toBeDefined();
 
@@ -48,7 +48,7 @@ describe('adding an expense', () => {
     expect(await screen.findByRole('heading', { name: 'Péage' })).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\/[0-9a-f-]{36}$/);
     expect(screen.getByText('dimanche 8 novembre 2026')).toBeDefined();
-    expect(screen.getByText('Saisi par Bruno (toi)')).toBeDefined();
+    expect(screen.getByText('Saisi par Bruno (moi)')).toBeDefined();
     // Sent by the outbox once queued.
     await waitFor(() => {
       expect(posted).toHaveLength(1);
@@ -102,8 +102,8 @@ describe('adding an expense', () => {
     await user.click(member('Alice'));
     await user.click(member('Chloé'));
     expect(screen.queryByText("Ajouter quelqu'un")).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Retirer Bruno (toi)' }));
-    expect(screen.queryByLabelText('Montant de Bruno (toi)')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Retirer Bruno (moi)' }));
+    expect(screen.queryByLabelText('Montant de Bruno (moi)')).toBeNull();
     await user.type(field('Montant de Alice'), '12,50');
     await user.type(field('Montant de Chloé'), '7');
     // Without a total, the amounts make it.
@@ -148,7 +148,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('button', { name: 'Tous' }));
     await user.type(field('Montant'), '10');
     await user.selectOptions(field('Répartition'), 'montants');
-    const lines = ['Montant de Alice', 'Montant de Bruno (toi)', 'Montant de Chloé'].map(value);
+    const lines = ['Montant de Alice', 'Montant de Bruno (moi)', 'Montant de Chloé'].map(value);
     expect(lines.toSorted()).toStrictEqual(['3,33', '3,33', '3,34']);
     expect(value('Total, contrôle')).toBe('10');
     expect(screen.getByText('Total = somme')).toBeDefined();
@@ -163,7 +163,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(field('Montant de Alice').getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Montant illisible.')).toBeDefined();
-    expect(field('Montant de Bruno (toi)').getAttribute('aria-invalid')).toBe('true');
+    expect(field('Montant de Bruno (moi)').getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Montant manquant.')).toBeDefined();
     expect(posted).toStrictEqual([]);
   });
@@ -177,7 +177,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
     await user.type(field('Quoi'), 'Péage');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner cette saisie ? Ce que tu as écrit sera perdu.')).toBeDefined();
+    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Continuer la saisie' }));
     await user.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
     expect(value('Quoi')).toBe('Péage');
@@ -202,7 +202,7 @@ describe('adding an expense', () => {
     expect(within(screen.getByRole('link', { name: /Péage/ })).getByText("En attente d'envoi")).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     // Alice paid 45,00 € with 20,00 € on Bruno, who paid 10,00 € split with Alice: 10,00 - 20,00 - 5,00.
-    expect(screen.getByRole('link', { name: `Bruno (toi), doit, ${euros('15,00')}` })).toBeDefined();
+    expect(screen.getByRole('link', { name: `Bruno (moi), doit, ${euros('15,00')}` })).toBeDefined();
     expect(screen.getByText(/^Ces soldes comptent 1 saisie non envoyée\. Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
     expect(posted).toHaveLength(0);
 
@@ -224,7 +224,7 @@ describe('adding an expense', () => {
     // A wake that cannot reach the server says so, with the promise about what waits.
     window.dispatchEvent(new Event('online'));
     expect((await screen.findByRole('status')).textContent).toMatch(
-      /^Hors ligne, dernière synchro à \d\d:\d\d : tes saisies partiront au retour du réseau\./,
+      /^Hors ligne, dernière synchro à \d\d:\d\d : mes saisies partiront au retour du réseau\./,
     );
 
     offline = false;

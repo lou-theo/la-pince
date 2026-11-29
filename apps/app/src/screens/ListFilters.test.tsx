@@ -25,7 +25,7 @@ const titles = () =>
     });
 
 /** Text of the heading of a filtered list, its spaces made plain. */
-const heading = () => screen.queryByText(/ au total · ta part |remboursements? · /)?.textContent.replace(/\s/g, ' ');
+const heading = () => screen.queryByText(/ au total · ma part |remboursements? · /)?.textContent.replace(/\s/g, ' ');
 
 describe('pills of the list', () => {
   it('shows every operation without a heading at first, nothing pressed', async () => {
@@ -50,11 +50,11 @@ describe('pills of the list', () => {
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
     // The reimbursement is shown but not counted: expenses only.
-    expect(heading()).toBe('1 dépense · 45,00 € au total · ta part 20,00 €');
+    expect(heading()).toBe('1 dépense · 45,00 € au total · ma part 20,00 €');
 
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Remboursement cinéma']);
-    expect(heading()).toBe('2 dépenses · 57,00 € au total · ta part 20,00 €');
+    expect(heading()).toBe('2 dépenses · 57,00 € au total · ma part 20,00 €');
 
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(titles()).toStrictEqual(['Cinéma']);
@@ -82,7 +82,7 @@ describe('pills of the list', () => {
     const { user } = await open();
     await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(titles()).toStrictEqual(['Cinéma']);
-    await user.click(screen.getByRole('link', { name: 'Tu es Bruno' }));
+    await user.click(screen.getByRole('link', { name: 'Je suis Bruno' }));
     await user.click(screen.getByRole('button', { name: "Ce n'est pas moi" }));
     await user.click(screen.getByRole('button', { name: 'Chloé' }));
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
@@ -113,7 +113,7 @@ describe('sheet of the filters', () => {
     expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : « CINEMA », Remboursements' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('button', { name: 'Tout' }));
-    expect(heading()).toBe('1 dépense · 12,00 € au total · ta part 0,00 €');
+    expect(heading()).toBe('1 dépense · 12,00 € au total · ma part 0,00 €');
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -152,7 +152,7 @@ describe('sheet of the filters', () => {
       within(payers)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toStrictEqual(['Te retirer', 'Ajouter un payeur']);
+    ).toStrictEqual(['Me retirer', 'Ajouter un payeur']);
 
     await user.click(within(payers).getByRole('button', { name: 'Ajouter un payeur' }));
     const grid = screen.getByRole('dialog', { name: 'Payé par' });
@@ -160,7 +160,7 @@ describe('sheet of the filters', () => {
       within(grid)
         .getAllByRole('button', { pressed: true })
         .map((cell) => cell.getAttribute('aria-label')),
-    ).toStrictEqual(['Bruno (toi)']);
+    ).toStrictEqual(['Bruno (moi)']);
     await user.click(within(grid).getByRole('button', { name: 'Chloé' }));
     // Left by Escape: nothing changes.
     fireEvent.keyDown(within(grid).getByRole('button', { name: 'Chloé' }), { key: 'Escape' });
@@ -174,8 +174,10 @@ describe('sheet of the filters', () => {
     // The grid closing leaves the sheet open, the focus not sent behind it.
     expect(screen.getByRole('dialog', { name: 'Filtres' })).toBeDefined();
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: /^Modifier les filtres :/ }));
+    // Who I am comes last in a list of people.
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : De Chloé, moi' })).toBeDefined();
 
-    await user.click(within(payers).getByRole('button', { name: 'Te retirer' }));
+    await user.click(within(payers).getByRole('button', { name: 'Me retirer' }));
     expect(titles()).toStrictEqual(['Pizzas', 'Remboursement cinéma']);
     await user.click(within(payers).getByRole('button', { name: 'Ajouter un payeur' }));
     await user.click(within(grid).getByRole('button', { name: 'Aucun' }));
@@ -221,7 +223,7 @@ describe('sheet of the filters', () => {
     expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
     fireEvent.change(within(sheet).getByLabelText("Jusqu'au"), { target: { value: '2026-11-04' } });
     expect(titles()).toStrictEqual(['Cinéma']);
-    expect(heading()).toBe('1 dépense · 12,00 € au total · ta part 0,00 €');
+    expect(heading()).toBe('1 dépense · 12,00 € au total · ma part 0,00 €');
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
     const summary = screen.getByRole('button', { name: /^Modifier les filtres :/ });
     expect(summary.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(

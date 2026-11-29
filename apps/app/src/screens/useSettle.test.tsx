@@ -81,7 +81,7 @@ describe('useSettle', () => {
 
     // The fake group shows no operation: the reimbursement is marked live as the outbox would show it.
     const band = render(<UndoBanner view={view} settle={{ ...result.current, live: new Set([line.operation.id]) }} nav />);
-    expect(screen.getByRole('alert').textContent).toContain("Ce téléphone n'a pas pu garder ta saisie");
+    expect(screen.getByRole('alert').textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
     expect(screen.getByRole('button', { name: 'Annuler ce remboursement' })).toBeDefined();
     band.unmount();
 

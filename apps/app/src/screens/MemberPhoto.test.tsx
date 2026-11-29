@@ -116,9 +116,9 @@ describe('the camera badge of a sheet', () => {
   it('names my own photo as mine on my page', async () => {
     stubPicture();
     const { user } = await open('/moi');
-    await user.click(await screen.findByRole('button', { name: 'Changer ta photo' }));
+    await user.click(await screen.findByRole('button', { name: 'Changer ma photo' }));
     await user.upload(photoInput(), picture());
-    expect(await screen.findByText('Ta photo a changé')).toBeDefined();
+    expect(await screen.findByText('Ma photo a changé')).toBeDefined();
   });
 
   it('offers, for a member with a photo, to choose another or to take it away, which “Annuler” brings back', async () => {

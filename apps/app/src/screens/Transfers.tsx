@@ -34,42 +34,48 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
         <p className={layout.muted}>{m.transfers_none()}</p>
       ) : (
         <ul className={styles.debtors}>
-          {cards.map(({ debtor, total, rows }) => (
-            <li key={debtor} className={styles.card}>
-              <h2
-                className={styles.cardHead}
-                aria-label={
-                  total === 0
-                    ? m.balances_line_settled({ name: view.nameOf(debtor) })
-                    : m.balances_line({ name: view.nameOf(debtor), standing: m.balances_owes(), amount: formatCents(total) })
-                }
-              >
-                <Avatar member={memberOf(view, debtor)} view={view} />
-                <span className={styles.name} title={view.nameOf(debtor)}>
-                  {shortName(view, debtor)}
-                </span>
-                {total === 0 ? (
-                  <span className={styles.word}>{m.balances_settled()}</span>
-                ) : (
-                  <>
-                    <span className={`${styles.word ?? ''} ${styles.owes ?? ''}`}>{m.balances_owes()}</span>
-                    <span className={`${styles.amount ?? ''} ${styles.owes ?? ''}`}>{formatCents(total)}</span>
-                  </>
-                )}
-              </h2>
-              <ul className={styles.transferLines}>
-                {rows.map((row) => (
-                  <TransferLine
-                    key={rowKey(row)}
-                    view={view}
-                    row={row}
-                    settle={settle}
-                    text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
-                  />
-                ))}
-              </ul>
-            </li>
-          ))}
+          {cards.map(({ debtor, total, rows }) => {
+            // My card reads as a sentence, « Je dois 3,40 € », then « à » each member to pay.
+            const iOwe = debtor === view.me && total !== 0;
+            return (
+              <li key={debtor} className={styles.card}>
+                <h2
+                  className={styles.cardHead}
+                  aria-label={
+                    total === 0
+                      ? m.balances_line_settled({ name: view.nameOf(debtor) })
+                      : iOwe
+                        ? m.reimbursement_owes_me({ amount: formatCents(total) })
+                        : m.balances_line({ name: view.nameOf(debtor), standing: m.balances_owes(), amount: formatCents(total) })
+                  }
+                >
+                  <Avatar member={memberOf(view, debtor)} view={view} />
+                  <span className={styles.name} title={view.nameOf(debtor)}>
+                    {iOwe ? m.part_owe() : shortName(view, debtor)}
+                  </span>
+                  {total === 0 ? (
+                    <span className={styles.word}>{m.balances_settled()}</span>
+                  ) : (
+                    <>
+                      {iOwe ? null : <span className={`${styles.word ?? ''} ${styles.owes ?? ''}`}>{m.balances_owes()}</span>}
+                      <span className={`${styles.amount ?? ''} ${styles.owes ?? ''}`}>{formatCents(total)}</span>
+                    </>
+                  )}
+                </h2>
+                <ul className={styles.transferLines}>
+                  {rows.map((row) => (
+                    <TransferLine
+                      key={rowKey(row)}
+                      view={view}
+                      row={row}
+                      settle={settle}
+                      text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
+                    />
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
         </ul>
       )}
       <p className={layout.muted}>{syncLine(view)}</p>
@@ -119,7 +125,9 @@ export function TransferLine({
       </li>
     );
   }
-  const line = m.transfer_line({ from: view.nameOf(transfer.from), amount: formatCents(transfer.amount), to: view.nameOf(transfer.to) });
+  const amount = formatCents(transfer.amount);
+  const to = view.nameOf(transfer.to);
+  const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
   return (
     <li className={classes}>
       {other}

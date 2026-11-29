@@ -79,16 +79,16 @@ afterEach(() => {
 });
 
 describe('my page', () => {
-  it('opens on “Toi”, my sheet in my words, then this phone; “Le groupe” lists the members, each opening their sheet', async () => {
+  it('opens on “Moi”, my sheet in my words, then this phone; “Le groupe” lists the members, each opening their sheet', async () => {
     const { user, location } = await open('/moi');
-    const tabs = within(screen.getByRole('navigation', { name: 'Ta page' }));
+    const tabs = within(screen.getByRole('navigation', { name: 'Ma page' }));
     expect(tabs.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('aria-current')])).toStrictEqual([
-      ['Toi', 'page'],
+      ['Moi', 'page'],
       ['Le groupe', null],
     ]);
     expect(screen.getByRole('heading', { level: 2, name: 'Bruno' })).toBeDefined();
     expect(screen.getByText('À jour')).toBeDefined();
-    expect(screen.getByText('Rien à rembourser : tu es à jour avec tout le monde.')).toBeDefined();
+    expect(screen.getByText('Rien à rembourser : je suis à jour avec tout le monde.')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?de=m2&retour=%2Fmoi`,
     );
@@ -97,12 +97,12 @@ describe('my page', () => {
     await user.click(tabs.getByRole('link', { name: 'Le groupe' }));
     expect(at(location)).toBe('/moi/groupe');
     expect(screen.getByRole('link', { name: 'Le groupe', current: 'page' })).toBeDefined();
-    // This phone stays mounted for the notifications, hidden off “Toi”.
+    // This phone stays mounted for the notifications, hidden off “Moi”.
     expect(screen.getByRole('heading', { level: 2, name: 'Sur ce téléphone', hidden: true }).closest('[hidden]')).not.toBeNull();
     expect(screen.getByText('Week-end', { selector: 'span' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: '3 membres' })).toBeDefined();
-    expect(memberLines()).toStrictEqual(['Alice', 'Bruno (toi)', 'Chloé']);
-    expect(within(screen.getByRole('link', { name: 'Bruno (toi)' })).getByText('toi')).toBeDefined();
+    expect(memberLines()).toStrictEqual(['Alice', 'Bruno (moi)', 'Chloé']);
+    expect(within(screen.getByRole('link', { name: 'Bruno (moi)' })).getByText('moi')).toBeDefined();
 
     // A member's sheet from the group, back to the group; the reimbursement page from it comes back to the sheet, still leading to the group.
     await user.click(screen.getByRole('link', { name: 'Alice' }));
@@ -117,7 +117,7 @@ describe('my page', () => {
     expect(at(location)).toBe('/');
   });
 
-  it('sets the theme of this phone from “Toi”, kept for the next visit', async () => {
+  it('sets the theme of this phone from “Moi”, kept for the next visit', async () => {
     const { user } = await open('/moi');
     const themes = within(screen.getByRole('radiogroup', { name: 'Thème' }));
     expect(themes.getAllByRole('radio').map((radio) => [radio.parentElement?.textContent, (radio as HTMLInputElement).checked])).toStrictEqual([
@@ -233,12 +233,12 @@ describe('renaming in place', () => {
 
   it('renames who I am from my tab, the band of the group saying it at once', async () => {
     const { user } = await open('/moi');
-    await user.click(screen.getByRole('button', { name: 'Changer ton prénom' }));
+    await user.click(screen.getByRole('button', { name: 'Changer mon prénom' }));
     await user.clear(screen.getByRole('textbox', { name: 'Prénom' }));
     await user.type(screen.getByRole('textbox', { name: 'Prénom' }), 'Bruno-Paul{Enter}');
     expect(await screen.findByRole('heading', { level: 2, name: 'Bruno-Paul' })).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
-    expect(screen.getByRole('link', { name: 'Tu es Bruno-Paul' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Je suis Bruno-Paul' })).toBeDefined();
   });
 });
 
@@ -258,7 +258,7 @@ describe('adding a member', () => {
     await waitFor(() => {
       expect(sheet.hasAttribute('open')).toBe(false);
     });
-    expect(memberLines()).toStrictEqual(['Alice', 'Bruno (toi)', 'Chloé', 'Zoé']);
+    expect(memberLines()).toStrictEqual(['Alice', 'Bruno (moi)', 'Chloé', 'Zoé']);
     expect(screen.getByRole('heading', { level: 2, name: '4 membres' })).toBeDefined();
     const [first, second] = edits.map((sent) => newMemberSchema.parse(sent.body));
     expect(second).toStrictEqual(first);

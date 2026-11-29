@@ -436,10 +436,10 @@ export const screens: readonly Screen[] = [
       await filteredList(page, demo);
     },
   },
-  { name: 'moi', label: 'Toi : ta fiche et ce téléphone', reach: openMe },
+  { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
   {
     name: 'moi-sombre',
-    label: 'Toi, thème sombre',
+    label: 'Moi, thème sombre',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await openMe(page, demo);
@@ -447,7 +447,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'moi-theme-sombre-choisi',
-    label: 'Toi, thème sombre choisi sur un téléphone en clair',
+    label: 'Moi, thème sombre choisi sur un téléphone en clair',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openMe(page, demo);
       await page.locator('input[type="radio"][value="dark"]').check();
@@ -826,7 +826,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'installation-profil',
-    label: "Toi : l'entrée « Installer l'app », sur un téléphone",
+    label: "Moi : l'entrée « Installer l'app », sur un téléphone",
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await asAndroidChromeOffered(page);
       await openMe(page, demo);
@@ -834,7 +834,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'installation-profil-sombre',
-    label: "Toi : l'entrée « Installer l'app », thème sombre",
+    label: "Moi : l'entrée « Installer l'app », thème sombre",
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await asAndroidChromeOffered(page);

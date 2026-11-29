@@ -12,13 +12,13 @@ const heads = () => screen.getAllByRole('heading', { level: 2 }).map((heading) =
 describe("“C'est payé” on the transfers", () => {
   it('records the transfer at once, keeps its line “Payé” and the order of the cards, and offers to undo it', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
-    expect(heads()).toStrictEqual([`Bruno (toi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
-    await user.click(pay(`Bruno (toi) doit ${euros('20,00')} à Alice`));
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
 
     // Bruno is settled, his card staying first with its line struck.
-    expect(heads()).toStrictEqual(['Bruno (toi), à jour', `Chloé, doit, ${euros('15,00')}`]);
-    expect(screen.getByRole('listitem', { name: `Payé : Toi → Alice · ${euros('20,00')}` }).textContent).toBe(`à Alice${euros('20,00')}Payé`);
-    expect((await band()).textContent).toBe(`Remboursement enregistréToi → Alice · ${euros('20,00')}Annuler`);
+    expect(heads()).toStrictEqual(['Bruno (moi), à jour', `Chloé, doit, ${euros('15,00')}`]);
+    expect(screen.getByRole('listitem', { name: `Payé : Moi → Alice · ${euros('20,00')}` }).textContent).toBe(`à Alice${euros('20,00')}Payé`);
+    expect((await band()).textContent).toBe(`Remboursement enregistréMoi → Alice · ${euros('20,00')}Annuler`);
     await waitFor(() => {
       expect(batches).toHaveLength(1);
     });
@@ -31,7 +31,7 @@ describe("“C'est payé” on the transfers", () => {
     await waitFor(() => {
       expect(screen.getByRole('status').textContent).toContain(`Chloé → Alice · ${euros('15,00')}`);
     });
-    expect(heads()).toStrictEqual(['Bruno (toi), à jour', 'Chloé, à jour']);
+    expect(heads()).toStrictEqual(['Bruno (moi), à jour', 'Chloé, à jour']);
     expect(screen.queryByRole('button', { name: /^C'est payé/ })).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     expect(screen.getByText('Tout le monde est à jour')).toBeDefined();
@@ -39,28 +39,28 @@ describe("“C'est payé” on the transfers", () => {
 
   it('undoes the payment: its line leaves, the transfer comes back, the deletion is sent', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
-    await user.click(pay(`Bruno (toi) doit ${euros('20,00')} à Alice`));
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('button', { name: 'Annuler ce remboursement' }));
     await waitFor(() => {
       expect(screen.queryByRole('status')).toBeNull();
     });
     expect(screen.queryByRole('listitem', { name: /^Payé/ })).toBeNull();
-    expect(heads()).toStrictEqual([`Bruno (toi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
-    expect(pay(`Bruno (toi) doit ${euros('20,00')} à Alice`)).toBeDefined();
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
+    expect(pay(`Je dois ${euros('20,00')} à Alice`)).toBeDefined();
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(2);
     });
     const [added, deleted] = batches.flat();
     expect(deleted).toMatchObject({ id: added?.id, deleted: true, title: 'Remboursement', author: 'm2' });
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
-    expect(screen.getByRole('link', { name: `Bruno (toi), doit, ${euros('20,00')}` })).toBeDefined();
+    expect(screen.getByRole('link', { name: `Bruno (moi), doit, ${euros('20,00')}` })).toBeDefined();
   });
 
   it('records one payment for two touches while the phone saves it', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
     // Both touches land before the phone has stored the first.
-    const mine = pay(`Bruno (toi) doit ${euros('20,00')} à Alice`);
+    const mine = pay(`Je dois ${euros('20,00')} à Alice`);
     const chloe = pay(`Chloé doit ${euros('15,00')} à Alice`);
     fireEvent.click(mine);
     fireEvent.click(mine);
@@ -69,7 +69,7 @@ describe("“C'est payé” on the transfers", () => {
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(1);
     });
-    expect(heads()).toStrictEqual(['Bruno (toi), à jour', `Chloé, doit, ${euros('15,00')}`]);
+    expect(heads()).toStrictEqual(['Bruno (moi), à jour', `Chloé, doit, ${euros('15,00')}`]);
     // Once stored, the next one goes through.
     await user.click(pay(`Chloé doit ${euros('15,00')} à Alice`));
     await waitFor(() => {
@@ -82,14 +82,14 @@ describe("“C'est payé” on the transfers", () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements', { down: () => offline });
     offline = true;
     await user.click(pay(`Chloé doit ${euros('15,00')} à Alice`));
-    expect(heads()).toStrictEqual([`Bruno (toi), doit, ${euros('20,00')}`, 'Chloé, à jour']);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, 'Chloé, à jour']);
     await band();
     expect(screen.getByText(/^Ces soldes comptent 1 saisie non envoyée\./)).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Annuler ce remboursement' }));
     await waitFor(() => {
       expect(screen.queryByRole('status')).toBeNull();
     });
-    expect(heads()).toStrictEqual([`Bruno (toi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
     expect(batches).toStrictEqual([]);
 
     offline = false;
@@ -103,14 +103,14 @@ describe("“C'est payé” on the transfers", () => {
 
   it('forgets the band and the struck line once the screen is left, the reimbursement staying in the list', async () => {
     const { user } = await openAsBruno(token, '/soldes/virements');
-    await user.click(pay(`Bruno (toi) doit ${euros('20,00')} à Alice`));
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     await user.click(screen.getByRole('link', { name: /^Pour tout solder/ }));
     expect(screen.queryByRole('status')).toBeNull();
     expect(heads()).toStrictEqual([`Chloé, doit, ${euros('15,00')}`]);
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
-    expect(screen.getByRole('link', { name: /Remboursement/ }).textContent).toContain('Tu as remboursé Alice');
+    expect(screen.getByRole('link', { name: /Remboursement/ }).textContent).toContain("J'ai remboursé Alice");
   });
 });
 

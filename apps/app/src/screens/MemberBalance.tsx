@@ -56,7 +56,7 @@ interface MemberSheetProps {
   readonly id: MemberId;
   /** The address of this screen, where the reimbursement page comes back. */
   readonly here: string;
-  /** The tab “Toi” of my page: my name as I typed it, without “(toi)”. */
+  /** The tab “Moi” of my page: my name as I typed it, without “(moi)”. */
   readonly you: boolean;
 }
 

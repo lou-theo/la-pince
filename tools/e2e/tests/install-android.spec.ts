@@ -68,7 +68,7 @@ test.describe('Firefox', () => {
       "Touche « Ajouter » dans la fenêtre qui s'ouvre",
       "Touche l'icône La Pince sur ton écran d'accueil",
     ]);
-    await expect(page.getByText('Tu es Agathe')).toBeVisible();
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
   });
 });
 

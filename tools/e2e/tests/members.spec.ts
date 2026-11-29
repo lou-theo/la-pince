@@ -14,7 +14,7 @@ test('a member added, another renamed and the group renamed in one browser reach
   await openAs(second, token, 'Capucine');
   await openAs(page, token, 'Agathe');
 
-  await page.getByRole('link', { name: 'Tu es Agathe' }).click();
+  await page.getByRole('link', { name: 'Je suis Agathe' }).click();
   await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter un membre' }).click();
   const sheet = page.getByRole('dialog', { name: 'Nouveau membre' });
@@ -53,7 +53,7 @@ test('a member added, another renamed and the group renamed in one browser reach
 
   // Without network, the edits are greyed and the screen says why.
   await context.setOffline(true);
-  await page.getByRole('link', { name: 'Tu es Agathe' }).click();
+  await page.getByRole('link', { name: 'Je suis Agathe' }).click();
   await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
   await expect(page.getByText(/^Pas de réseau\. Les changements de prénom/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajouter un membre' })).toBeDisabled();

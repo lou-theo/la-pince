@@ -8,7 +8,7 @@ import { useMounted } from './useMounted.ts';
 import type { EditResult } from './view.ts';
 
 interface RenameFieldProps {
-  /** The text as stored, never the name marked « (toi) ». */
+  /** The text as stored, never the name marked « (moi) ». */
   readonly value: string;
   readonly maxLength: number;
   /** Name of the pencil: « Renommer Capucine ». */

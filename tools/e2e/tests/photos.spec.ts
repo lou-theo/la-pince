@@ -52,7 +52,7 @@ async function choosePhoto(page: Page, badge: string, file: Buffer, name: string
 const sheetPhoto = (page: Page) =>
   page
     .locator('main div')
-    .filter({ has: page.getByRole('button', { name: /^Changer (la|ta) photo/ }) })
+    .filter({ has: page.getByRole('button', { name: /^Changer (la|ma) photo/ }) })
     .locator(':scope > span > img');
 
 async function loaded(page: Page): Promise<void> {
@@ -112,7 +112,7 @@ const near = (expected: readonly number[]) => (actual: readonly number[]) =>
   actual.every((value, index) => Math.abs(value - (expected[index] ?? 0)) < 40);
 
 async function openSheet(page: Page, member: string): Promise<void> {
-  await page.getByRole('link', { name: /^Tu es / }).click();
+  await page.getByRole('link', { name: /^Je suis / }).click();
   await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
   await page.getByRole('link', { name: member, exact: true }).click();
   await expect(page.getByRole('heading', { level: 2, name: member })).toBeVisible();
