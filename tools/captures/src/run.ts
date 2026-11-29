@@ -8,7 +8,8 @@ import { promisify } from 'node:util';
 import { type Browser, type BrowserContextOptions, chromium } from 'playwright';
 
 import { boardHtml } from './board.ts';
-import { type Demo, installJourney, iphoneJourney, journey, otherAndroidJourney, screens } from './screens.ts';
+import { type Demo, installJourney, iphoneJourney, journey, otherAndroidJourney, type Screen, screens as allScreens } from './screens.ts';
+import { defaultOutput, selectScreens } from './select.ts';
 import { startStack } from './stack.ts';
 
 const exec = promisify(execFile);
@@ -40,8 +41,14 @@ const outputMarker = '.pnpm-captures';
 
 const git = async (cwd: string, ...args: string[]) => (await exec('git', args, { cwd })).stdout.trim();
 
-/** Shoots every screen in every viewport into `<out>/<version>/<viewport>/<screen>.png`; returns the screens found, by viewport. */
-async function shoot(browser: Browser, demo: Demo, out: string, print: (line: string) => void): Promise<Map<string, Set<string>>> {
+/** Shoots the screens in every viewport into `<out>/<version>/<viewport>/<screen>.png`; returns the screens found, by viewport. */
+async function shoot(
+  browser: Browser,
+  screens: readonly Screen[],
+  demo: Demo,
+  out: string,
+  print: (line: string) => void,
+): Promise<Map<string, Set<string>>> {
   const found = new Map<string, Set<string>>();
   for (const viewport of viewports) {
     const names = new Set<string>();
@@ -92,17 +99,20 @@ async function film(browser: Browser, demo: Demo, out: string, name: string, run
 export interface Options {
   /** Git ref of the version before, for the before and after board. */
   readonly before?: string | undefined;
-  /** Output folder; by default `temp/captures/<branch>` of the main checkout, which outlives a worktree. */
+  /** Output folder; by default `temp/captures/<branch>` of the main checkout, or `<branch>-ecrans` with `only`. */
   readonly out?: string | undefined;
+  /** Names of the screens to shoot, without the GIFs; every screen and GIF by default. */
+  readonly only?: readonly string[] | undefined;
   readonly print: (line: string) => void;
 }
 
-/** Shoots the boards and the GIF; returns false when a screen is missing from the branch, which the board alone would hide. */
-export async function captures({ before, out: outOption, print }: Options): Promise<boolean> {
+/** Shoots the boards and, unless `only` narrows the screens, the GIFs; returns false when a shot screen is missing from the branch, which the board alone would hide. */
+export async function captures({ before, out: outOption, only, print }: Options): Promise<boolean> {
+  const screens = selectScreens(allScreens, only);
   const root = await git(process.cwd(), 'rev-parse', '--show-toplevel');
   const branch = await git(root, 'rev-parse', '--abbrev-ref', 'HEAD');
   const mainCheckout = dirname(await git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
-  const out = outOption ?? join(mainCheckout, 'temp/captures', branch.replaceAll('/', '-'));
+  const out = outOption ?? defaultOutput(mainCheckout, branch, only);
   if (existsSync(out) && (await readdir(out)).length > 0 && !existsSync(join(out, outputMarker))) {
     throw new Error(`${out} is not empty and was not written by pnpm captures: choose a new or empty folder`);
   }
@@ -130,7 +140,7 @@ export async function captures({ before, out: outOption, print }: Options): Prom
           versions.push({ label: `Avant (${before})`, dir, found: new Map() });
         } else {
           try {
-            versions.push({ label: `Avant (${before})`, dir, found: await shoot(browser, stack.demo, dir, print) });
+            versions.push({ label: `Avant (${before})`, dir, found: await shoot(browser, screens, stack.demo, dir, print) });
           } finally {
             await stack.close();
           }
@@ -149,14 +159,16 @@ export async function captures({ before, out: outOption, print }: Options): Prom
     }
     try {
       const dir = join(out, 'apres');
-      versions.push({ label: `Après (${branch})`, dir, found: await shoot(browser, stack.demo, dir, print) });
-      print(`GIF: ${await film(browser, stack.demo, out, 'parcours', journey)}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation', installJourney)}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-safari', iphoneJourney('safari18', 5))}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-26', iphoneJourney('safari26', 7))}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-chrome', iphoneJourney('chrome', 5))}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation-firefox', otherAndroidJourney('firefox', 5))}`);
-      print(`GIF: ${await film(browser, stack.demo, out, 'installation-incapable', otherAndroidJourney('samsung', 3))}`);
+      versions.push({ label: `Après (${branch})`, dir, found: await shoot(browser, screens, stack.demo, dir, print) });
+      if (only === undefined) {
+        print(`GIF: ${await film(browser, stack.demo, out, 'parcours', journey)}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation', installJourney)}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-safari', iphoneJourney('safari18', 5))}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-26', iphoneJourney('safari26', 7))}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-chrome', iphoneJourney('chrome', 5))}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation-firefox', otherAndroidJourney('firefox', 5))}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'installation-incapable', otherAndroidJourney('samsung', 3))}`);
+      }
     } finally {
       await stack.close();
     }
