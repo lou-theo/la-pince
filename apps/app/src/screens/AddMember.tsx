@@ -7,6 +7,7 @@ import { CloseIcon } from './FormFrame.tsx';
 import styles from './Me.module.css';
 import { CameraIcon } from './MemberPhoto.tsx';
 import { reducePhoto } from './reducePhoto.ts';
+import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
 import type { EditResult, PhotoResult } from './view.ts';
 
@@ -43,8 +44,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
   const offlineId = useId();
   // The id of the sheet open now: an answer for a sheet closed meanwhile must not close, nor unblock, the next one.
   const current = useRef<MemberId>(undefined);
-  // Where the press began: a text selection released over the backdrop is not a touch on it.
-  const pressedBackdrop = useRef(false);
+  const backdrop = useBackdropClose(dialog);
   const [id, setId] = useState<MemberId>();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
@@ -150,15 +150,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
           // Browsers give the focus back to the button by themselves; a test environment may not.
           opener.current?.focus();
         }}
-        onPointerDown={(event) => {
-          pressedBackdrop.current = event.target === dialog.current;
-        }}
-        onClick={(event) => {
-          // A touch on the backdrop lands on the dialog itself, its content filling the sheet.
-          if (pressedBackdrop.current && event.target === dialog.current) {
-            close();
-          }
-        }}
+        {...backdrop}
       >
         <form
           className={styles.sheetContent}

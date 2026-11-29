@@ -1,11 +1,12 @@
 import type { MemberId } from '@la-pince/core';
-import { type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import type { OperationView } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER } from '../model/listFilter.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './ListFilters.module.css';
+import { useBackdropClose } from './useBackdropClose.ts';
 import { type GroupView, memberOf, shortName } from './view.ts';
 
 interface FilterSheetProps {
@@ -179,21 +180,6 @@ function showLabel(kept: readonly OperationView[]): string {
     return count === 1 ? m.filters_show_one() : m.filters_show({ count: String(count) });
   }
   return m.filters_show_mixed({ count: String(count) });
-}
-
-/** Closes a modal dialog on a touch on its backdrop, which lands on the dialog itself, its content filling it; a press begun inside does not count. */
-function useBackdropClose(dialog: RefObject<HTMLDialogElement | null>) {
-  const pressed = useRef(false);
-  return {
-    onPointerDown: (event: PointerEvent<HTMLDialogElement>) => {
-      pressed.current = event.target === dialog.current;
-    },
-    onClick: (event: MouseEvent<HTMLDialogElement>) => {
-      if (pressed.current && event.target === dialog.current) {
-        dialog.current.close();
-      }
-    },
-  };
 }
 
 interface SegmentedProps<T extends string> {
