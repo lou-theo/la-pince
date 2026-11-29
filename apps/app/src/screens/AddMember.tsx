@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { editErrorMessage, photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './Me.module.css';
 import { CameraIcon } from './MemberPhoto.tsx';
@@ -53,6 +54,8 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
   const [reducing, setReducing] = useState(false);
   const [notice, setNotice] = useState<string>();
   const mounted = useMounted();
+  // A new version waits for the sheet to close.
+  useHoldUpdate(id !== undefined);
 
   const name = draft.trim();
   // The member of this sheet, made by a try whose answer was lost, does not block the try that finds it.
