@@ -243,11 +243,12 @@ describe('PATCH /api/groups/:token/members/:id', () => {
 });
 
 describe('a name already taken in the group', () => {
-  it('refuses to add a member under the name of another, whatever the case, the accents typed or the spaces', async () => {
+  it('refuses to add a member under the name of another, whatever the case, the accents or the spaces', async () => {
     const { token } = await newGroup(['paul', 'elodie']);
     await editMember(token, 'elodie', { name: 'Élodie' });
     expect(await errorOf(await addMember(token, { id: 'p2', name: ' paul ' }))).toStrictEqual([409, 'member_name_taken']);
     expect(await errorOf(await addMember(token, { id: 'e2', name: 'ÉLODIE' }))).toStrictEqual([409, 'member_name_taken']);
+    expect(await errorOf(await addMember(token, { id: 'e3', name: 'Elodie' }))).toStrictEqual([409, 'member_name_taken']);
     expect(await names(token)).toStrictEqual(['PAUL', 'Élodie']);
   });
 
