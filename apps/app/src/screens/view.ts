@@ -68,6 +68,9 @@ export function who(view: GroupView, operation: OperationView): string {
       view,
       sharesInOrder(view, operation).map((share) => share.member),
     ).map((member) => view.nameOf(member));
+    if (payer === view.me) {
+      return m.operation_you_reimbursed({ to: to.join(', ') });
+    }
     return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
   }
   return m.operation_paid_by({ name: view.nameOf(payer) });

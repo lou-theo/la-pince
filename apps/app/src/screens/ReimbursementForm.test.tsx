@@ -36,7 +36,7 @@ describe('the reimbursement page', () => {
     expect(side(/^À :/).textContent).toBe('ÀAAlicechanger');
     await user.type(screen.getByLabelText('Montant'), '12,5');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(await screen.findByText('Bruno (moi) a remboursé Alice')).toBeDefined();
+    expect(await screen.findByText("J'ai remboursé Alice")).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\//);
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(1);

@@ -108,7 +108,7 @@ test('the free page records a reimbursement between the two members chosen', asy
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
   await page.getByLabel('Montant', { exact: true }).fill('5,25');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(page.getByText('Agathe (moi) a remboursé Basile')).toBeVisible();
+  await expect(page.getByText("J'ai remboursé Basile")).toBeVisible();
   await synced(page);
   expect(await balances(page)).toStrictEqual(afterReimbursement(before, 'Agathe', 'Basile', 525));
 });

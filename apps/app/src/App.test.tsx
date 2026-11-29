@@ -307,7 +307,7 @@ describe('a group as one of its members', () => {
     // Chloé added before Alice: both the title line and the split follow the group's order.
     const members = group.members.toReversed();
     renderApp(`/g/${token}/operations/op-split`, fakeServer({ token, group: { ...group, members }, changes: [split] }).fetch);
-    expect(await screen.findByText('Bruno (moi) a remboursé Chloé, Alice')).toBeDefined();
+    expect(await screen.findByText("J'ai remboursé Chloé, Alice")).toBeDefined();
     const lines = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(lines.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
   });
@@ -353,7 +353,7 @@ describe('a group as one of its members', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Soldes' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.getAttribute('aria-label'))).toStrictEqual([
-      'Bruno (moi), doit, 13,00\u00a0€',
+      'Je dois 13,00\u00a0€ au groupe.',
       'Chloé, doit, 10,00\u00a0€',
     ]);
     // My own card reads « Je dois », the others « Chloé doit ».

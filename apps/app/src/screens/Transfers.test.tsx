@@ -12,7 +12,7 @@ const heads = () => screen.getAllByRole('heading', { level: 2 }).map((heading) =
 describe("“C'est payé” on the transfers", () => {
   it('records the transfer at once, keeps its line “Payé” and the order of the cards, and offers to undo it', async () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements');
-    expect(heads()).toStrictEqual([`Bruno (moi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
     await user.click(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`));
 
     // Bruno is settled, his card staying first with its line struck.
@@ -46,7 +46,7 @@ describe("“C'est payé” on the transfers", () => {
       expect(screen.queryByRole('status')).toBeNull();
     });
     expect(screen.queryByRole('listitem', { name: /^Payé/ })).toBeNull();
-    expect(heads()).toStrictEqual([`Bruno (moi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
     expect(pay(`Bruno (moi) doit ${euros('20,00')} à Alice`)).toBeDefined();
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(2);
@@ -82,14 +82,14 @@ describe("“C'est payé” on the transfers", () => {
     const { user, batches } = await openAsBruno(token, '/soldes/virements', { down: () => offline });
     offline = true;
     await user.click(pay(`Chloé doit ${euros('15,00')} à Alice`));
-    expect(heads()).toStrictEqual([`Bruno (moi), doit, ${euros('20,00')}`, 'Chloé, à jour']);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, 'Chloé, à jour']);
     await band();
     expect(screen.getByText(/^Ces soldes comptent 1 saisie non envoyée\./)).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Annuler ce remboursement' }));
     await waitFor(() => {
       expect(screen.queryByRole('status')).toBeNull();
     });
-    expect(heads()).toStrictEqual([`Bruno (moi), doit, ${euros('20,00')}`, `Chloé, doit, ${euros('15,00')}`]);
+    expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
     expect(batches).toStrictEqual([]);
 
     offline = false;
