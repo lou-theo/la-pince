@@ -168,6 +168,8 @@ describe('memberNameKey', () => {
   it.each([
     ['another letter', 'Paul', 'Pauline'],
     ['a space inside', 'Jean Paul', 'JeanPaul'],
+    ['a mark that makes another letter outside the Latin script', '\u304B', '\u304C'],
+    ['the mark of a keycap', '1\uFE0F\u20E3', '1'],
   ])('tells names apart by %s', (_, a, b) => {
     expect(memberNameKey(a)).not.toBe(memberNameKey(b));
   });

@@ -16,9 +16,12 @@ export function withoutInvisible(text: string): string {
   return text.replace(INVISIBLE, '');
 }
 
-/** The text without its accents, cedillas and other marks set on a letter, decomposed in Unicode NFD: “Élodie” gives “Elodie”. */
+/**
+ * The text without the accents, cedillas and other marks set on a Latin letter, decomposed in Unicode NFD: “Élodie” gives “Elodie”. Marks are
+ * kept elsewhere: in other scripts a mark makes another letter (か and が), and the mark of a keycap makes the emoji (1️⃣).
+ */
 export function withoutAccents(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '');
+  return text.normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1');
 }
 
 /** Text typed by a person (title, name): not empty, at most `maxLength` UTF-16 code units, and well formed, so that storage in UTF-8 keeps it intact. */
