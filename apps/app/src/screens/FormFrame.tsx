@@ -256,7 +256,7 @@ export function DateInput({
 }
 
 /**
- * A box of fixed width showing a choice, its native control laid over it, invisible: a touch opens the phone's own picker. A long name is cut
+ * A box of fixed width showing a choice, its control laid over it, invisible: the phone's own picker, or a button that opens a sheet. A long name is cut
  * in the box, whole in the control.
  */
 export function Case({
