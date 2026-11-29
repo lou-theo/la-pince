@@ -43,6 +43,20 @@ export function monthDay(day: string, today: string): string {
   return (day.slice(0, 4) === today.slice(0, 4) ? longDaysOfYear : longDaysWithYear).format(midnight(day));
 }
 
+/** A day (`YYYY-MM-DD`) without its weekday, always with its year: `25 novembre 2025`. */
+export function fullDay(day: string): string {
+  return longDaysWithYear.format(midnight(day));
+}
+
+const monthLetters = new Intl.DateTimeFormat('fr-FR', { month: 'narrow', timeZone: 'UTC' });
+const monthsShort = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
+const monthsLong = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** A month (`YYYY-MM`) under a bar of a chart: its letter, `N`, or its short name, `sept.`; or in full with its year, `novembre 2025`. */
+export function monthName(month: string, length: 'letter' | 'short' | 'long'): string {
+  return (length === 'letter' ? monthLetters : length === 'short' ? monthsShort : monthsLong).format(midnight(`${month}-01`));
+}
+
 /** The day `count` days after `day`, before it when negative, counted from midnight UTC so that no change of hour moves it. */
 export function addDays(day: string, count: number): string {
   return new Date(midnight(day).getTime() + count * 86_400_000).toISOString().slice(0, 10);

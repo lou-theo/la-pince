@@ -13,6 +13,21 @@ export function formatCents(cents: number): string {
   return euros.format(decimal as `${number}`);
 }
 
+const wholeEuros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const wholeNumbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+
+/**
+ * Cents rounded to the nearest euro, half a euro up, for the scale and the peak of a chart (`2 391 €`, or `2 391` without the sign): the figures
+ * themselves stay to the cent. Rounded in integers, as `formatCents`.
+ */
+export function formatWholeEuros(cents: number, sign: 'sign' | 'bare' = 'sign'): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new RangeError(`not a whole, non-negative number of cents: ${String(cents)}`);
+  }
+  const euros = String(Math.trunc((cents + 50) / 100)) as `${number}`;
+  return (sign === 'sign' ? wholeEuros : wholeNumbers).format(euros);
+}
+
 /** Cents as a person types them (`1234,50`), to prefill a form field that `enteredAmountSchema` reads back to the same cents. */
 export function centsToInput(cents: number): string {
   if (!Number.isSafeInteger(cents) || cents < 0) {
