@@ -19,6 +19,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   const token = tokenFor(info.project.name, 'separate');
   const { members } = convertTricount(demoGroup(token));
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id;
   await openAs(page, token, 'Agathe');
 
   // 90,00 € for three, a bottle of 25,00 € for Agathe and Basile only, the rest shared by the three: a share of the rest in fractions of a cent.
@@ -52,7 +53,11 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   if (resto === undefined || !('entry' in resto)) {
     throw new Error('the restaurant reached the server as an expense');
   }
-  expect(resto.entry).toMatchObject({ version: 2, total: 9_000, items: [{ label: 'Bouteille', amount: 2_500 }] });
+  expect(resto.entry).toMatchObject({
+    version: 2,
+    total: 9_000,
+    items: [{ label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
+  });
 
   // Computed again by another browser from what the server holds: the core's balances, to the cent.
   const expected = balancesByName(demoGroup(token));
