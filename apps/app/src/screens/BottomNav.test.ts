@@ -55,13 +55,17 @@ describe('chromeOf', () => {
     ]);
   });
 
-  it('puts the filters in the band of the list only', () => {
-    expect(['/', '/operations/op-1', '/soldes', '/membres', '/moi'].map((path) => chromeOf(path).filters)).toStrictEqual([
-      true,
-      false,
-      false,
-      false,
-      false,
+  it('puts the filters in the band of the list and of the statistics only', () => {
+    expect(
+      ['/', '/statistiques', '/statistiques/', '/operations/op-1', '/soldes', '/membres', '/moi'].map((path) => chromeOf(path).filters),
+    ).toStrictEqual(['list', 'stats', 'stats', undefined, undefined, undefined, undefined]);
+  });
+
+  it('marks the statistics under the menu, an unknown path below them keeping the expenses', () => {
+    expect(['/statistiques', '/statistiques/', '/statistiques/x'].map(frame)).toStrictEqual([
+      ['stats', 'menu', 'group band'],
+      ['stats', 'menu', 'group band'],
+      ['operations', 'menu', 'group band'],
     ]);
   });
 });

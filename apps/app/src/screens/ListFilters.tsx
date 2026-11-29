@@ -3,7 +3,17 @@ import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useSt
 
 import { m } from '../i18n/paraglide/messages.js';
 import { periodTag } from '../model/dates.ts';
-import { amountBound, filterOperations, hasAdvanced, type ListFilter, NO_FILTER, normalized, paidByMe, togglePaidByMe } from '../model/listFilter.ts';
+import {
+  amountBound,
+  filterOperations,
+  hasAdvanced,
+  isActive,
+  type ListFilter,
+  NO_FILTER,
+  normalized,
+  paidByMe,
+  togglePaidByMe,
+} from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
@@ -16,13 +26,16 @@ interface ListFilterBarProps {
   readonly view: GroupView;
   readonly filter: ListFilter;
   readonly onChange: (filter: ListFilter) => void;
+  /** Put first in place of the two pills, the statistics' choice of a person: the summary then shows as soon as any filter is set. */
+  readonly lead?: ReactNode;
 }
 
 /**
  * Filters of the list, in the band under the group's title: the pills « Me concerne », « Payé par moi » and « Filtres », or, once a criterion of
- * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all.
+ * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all. The statistics share them,
+ * without the pills: « Filtres » alone, or the summary of any filter.
  */
-export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): ReactNode {
+export function ListFilterBar({ view, filter, onChange, lead }: ListFilterBarProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
   const opener = useRef<HTMLButtonElement>(null);
@@ -32,10 +45,18 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
   const open = () => {
     dialog.current?.showModal();
   };
+  const summary = lead === undefined ? hasAdvanced(filter, view.me) : isActive(filter, view.me);
+  const filters = (
+    <button ref={opener} className={styles.pill} type="button" aria-haspopup="dialog" onClick={open}>
+      <SlidersIcon />
+      {m.filters_open()}
+    </button>
+  );
   return (
     <>
-      {hasAdvanced(filter, view.me) ? (
+      {summary ? (
         <Summary
+          lead={lead}
           view={view}
           filter={filter}
           today={today}
@@ -45,7 +66,7 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
             onChange(NO_FILTER);
           }}
         />
-      ) : (
+      ) : lead === undefined ? (
         <div className={styles.pills} role="group" aria-label={m.filters_label()}>
           <button
             className={styles.pill}
@@ -69,10 +90,12 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
             {paidByMe(filter, view.me) ? <CheckIcon /> : null}
             {m.filters_paid_by_me()}
           </button>
-          <button ref={opener} className={styles.pill} type="button" aria-haspopup="dialog" onClick={open}>
-            <SlidersIcon />
-            {m.filters_open()}
-          </button>
+          {filters}
+        </div>
+      ) : (
+        <div className={styles.pills}>
+          {lead}
+          {filters}
         </div>
       )}
       <FilterSheet
@@ -92,6 +115,7 @@ export function ListFilterBar({ view, filter, onChange }: ListFilterBarProps): R
 }
 
 interface SummaryProps {
+  readonly lead: ReactNode;
   readonly view: GroupView;
   readonly filter: ListFilter;
   readonly today: string;
@@ -104,7 +128,7 @@ interface SummaryProps {
 const MORE_ROOM = 2.75;
 
 /** The filters set, as small square tags on one line, those beyond the room hidden and counted in « +N », the first one always shown. */
-function Summary({ view, filter, today, opener, onOpen, onClear }: SummaryProps) {
+function Summary({ lead, view, filter, today, opener, onOpen, onClear }: SummaryProps) {
   const tags = summaryTags(view, filter, today);
   const box = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState(0);
@@ -135,6 +159,7 @@ function Summary({ view, filter, today, opener, onOpen, onClear }: SummaryProps)
   }, [opener, tags.length, filter]);
   return (
     <div className={styles.summary}>
+      {lead}
       <button
         ref={opener}
         className={styles.summaryButton}

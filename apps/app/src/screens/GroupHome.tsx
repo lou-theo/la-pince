@@ -25,9 +25,10 @@ import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationList } from './OperationList.tsx';
 import { ShareLink } from './ShareLink.tsx';
+import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
 import { useOnline } from './useOnline.ts';
-import type { GroupEdit, GroupView } from './view.ts';
+import { type GroupEdit, type GroupView, isMember } from './view.ts';
 
 interface GroupHomeProps {
   /** Token of the group's link, which the members pass on to each other. */
@@ -70,6 +71,8 @@ export function GroupHome({
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [filter, setFilter] = useListFilter(token);
+  // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
+  const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   const computed = useMemo(() => {
     // Balances count what this phone entered and has not sent yet, computed by the same core.
     const { revisions, pending } = overlay(changes, outbox);
@@ -111,6 +114,8 @@ export function GroupHome({
     // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
     edit: { ...edits, online: online && readError !== 'network', photos: group.photos === true },
   };
+  // A member who left the group gives me back.
+  const person = statsPerson !== undefined && isMember(view, statsPerson) ? statsPerson : view.me;
   return (
     <Layout
       title={group.title}
@@ -123,7 +128,26 @@ export function GroupHome({
           </Link>
         </>
       }
-      below={chrome.filters ? <ListFilterBar view={view} filter={filter} onChange={setFilter} /> : undefined}
+      below={
+        chrome.filters === undefined ? undefined : (
+          <ListFilterBar
+            view={view}
+            filter={filter}
+            onChange={setFilter}
+            lead={
+              chrome.filters === 'stats' ? (
+                <StatsPerson
+                  view={view}
+                  person={person}
+                  onChoose={(member) => {
+                    setStatsPerson(member === view.me ? undefined : member);
+                  }}
+                />
+              ) : undefined
+            }
+          />
+        )
+      }
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
@@ -161,6 +185,9 @@ export function GroupHome({
         <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
         <Route path="/soldes">
           <Balances view={view} />
+        </Route>
+        <Route path="/statistiques">
+          <Statistics view={view} filter={filter} person={person} />
         </Route>
         <Route path="/soldes/virements">
           <Transfers view={view} />

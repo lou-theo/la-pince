@@ -1,0 +1,186 @@
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A block: a white card, its title, the legend of its colors. */
+.card {
+  position: relative;
+  padding: 0.875rem;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.swatch {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+}
+
+.swatch.paid {
+  background: var(--chart-paid);
+}
+
+.swatch.share {
+  background: var(--chart-share);
+}
+
+.swatch.rest {
+  background: var(--chart-rest);
+}
+
+/* The key figures: what the group spent, then the share and the payments of the person shown, side by side. */
+.total,
+.pair {
+  margin: 0;
+}
+
+.total dd,
+.pair dd {
+  margin: 0;
+}
+
+.pair {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.pair > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.label,
+.note {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.total .note {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+}
+
+.big {
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.figure {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* The chart of the months, as wide as the card; beyond the months it shows at once, it scrolls sideways. */
+.chart {
+  margin-top: 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chart svg {
+  display: block;
+  font-family: inherit;
+}
+
+.grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--color-muted);
+  font-size: 11px;
+}
+
+.year {
+  font-size: 10px;
+}
+
+.peak {
+  fill: var(--color-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chart .share {
+  fill: var(--chart-share);
+}
+
+.chart .rest {
+  fill: var(--chart-rest);
+}
+
+/* The person shown, in the band: a pill with a face. */
+.person {
+  --avatar-size: 1.75rem;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding: 0 0.625rem 0 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.125rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.person svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.sheet {
+  composes: sheet from './Me.module.css';
+
+  overflow-y: auto;
+}
+
+.sheetContent {
+  composes: sheetContent from './Me.module.css';
+}
+
+.handle {
+  composes: handle from './Me.module.css';
+}
+
+.sheetTitle {
+  composes: sheetTitle from './Me.module.css';
+}
