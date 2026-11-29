@@ -3,6 +3,9 @@ export function selectScreens<T extends { readonly name: string }>(all: readonly
   if (wanted === undefined) {
     return all;
   }
+  if (wanted.length === 0) {
+    throw new Error('no screen named');
+  }
   const known = new Set(all.map((screen) => screen.name));
   const unknown = wanted.filter((name) => !known.has(name));
   if (unknown.length > 0) {

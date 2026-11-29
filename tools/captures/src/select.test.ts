@@ -13,6 +13,10 @@ describe('selectScreens', () => {
     expect(selectScreens(all, ['moi', 'groupe'])).toStrictEqual([{ name: 'groupe' }, { name: 'moi' }]);
   });
 
+  it('rejects an empty list, which would shoot nothing and pass', () => {
+    expect(() => selectScreens(all, [])).toThrow('no screen named');
+  });
+
   it('rejects an unknown name and lists the known ones', () => {
     expect(() => selectScreens(all, ['soldes', 'solde'])).toThrow('unknown screen: solde; known screens: groupe, soldes, moi');
   });
