@@ -6,7 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
 import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
-import { eachShare, type FormAction, type FormErrors, type FormState, isPrecised, onlySplitErrors, typedSum } from '../model/operationForm.ts';
+import { eachShare, type FormAction, type FormErrors, type FormState, isCustomized, onlySplitErrors, typedSum } from '../model/operationForm.ts';
 import { amountError, Box, Case, DateInput, FormBar, type FormSteps, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
@@ -105,7 +105,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     );
   }
 
-  const precised = isPrecised(state);
+  const customized = isCustomized(state);
   return (
     <ExpenseStep
       view={view}
@@ -115,7 +115,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       shortName={shortName}
       today={today}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
-      submit={precised || editing ? action : m.form_add_equal()}
+      submit={customized || editing ? action : m.form_add_equal()}
       onSplit={() => {
         if (state.mode === 'equal') {
           dispatch({ type: 'tab', mode: 'amounts' });
@@ -140,12 +140,12 @@ interface ExpenseStepProps {
   readonly onSplit: () => void;
 }
 
-/** The expense's step: what, how much, who paid, when and who shares it; a precised split shows in a card, and the buttons stay at the bottom. */
+/** The expense's step: what, how much, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the bottom. */
 function ExpenseStep({ view, frame, formRef, members, shortName, today, heading, submit, onSplit }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
-  const precised = isPrecised(state);
+  const customized = isCustomized(state);
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
 
@@ -177,7 +177,7 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
                 inputMode="decimal"
                 autoComplete="off"
                 // Every amount typed without a total: they make it, shown as it will be saved.
-                placeholder={precised && state.mode === 'amounts' ? centsToInput(typedSum(state)) : '0,00'}
+                placeholder={customized && state.mode === 'amounts' ? centsToInput(typedSum(state)) : '0,00'}
                 value={state.amount}
                 {...labelled(ids.amount, amountError(errors))}
                 onChange={(event) => {
@@ -213,8 +213,8 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
             {frame.sending ? m.form_saving() : submit}
           </button>
           {/* Grey under two members, without moving: a split of one member has nothing to precise. */}
-          <button className={styles.secondary} type="button" disabled={frame.sending || (!precised && state.checked.length < 2)} onClick={onSplit}>
-            {precised ? m.form_modify_split() : m.form_precise()}
+          <button className={styles.secondary} type="button" disabled={frame.sending || (!customized && state.checked.length < 2)} onClick={onSplit}>
+            {customized ? m.form_modify_split() : m.form_precise()}
           </button>
         </div>
       </form>
@@ -291,7 +291,7 @@ function Split({ view, members, state, errors, shortName, dispatch, splitId }: S
   );
 }
 
-/** Next to “For whom”: each equal share; a precised split says its shares in its card. */
+/** Next to “For whom”: each equal share; a customized split says its shares in its card. */
 function Status({ state }: { readonly state: FormState }) {
   const each = eachShare(state);
   const text =

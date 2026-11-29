@@ -263,7 +263,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* On the expense's step, the card of a precised split. */
+/* On the expense's step, the card of a customized split. */
 .card {
   display: flex;
   flex-direction: column;

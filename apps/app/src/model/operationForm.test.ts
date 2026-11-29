@@ -22,7 +22,7 @@ import {
   formReducer,
   type FormState,
   hasChanged,
-  isPrecised,
+  isCustomized,
   newExpense,
   newReimbursement,
   onlySplitErrors,
@@ -153,7 +153,7 @@ describe('an expense split by amounts', () => {
 
   it('saves as an equal split while no amount is typed', () => {
     const state = byAmounts();
-    expect(isPrecised(state)).toBe(false);
+    expect(isCustomized(state)).toBe(false);
     expect(savedMode(state)).toBe('equal');
     expect(readEntry(state)).toStrictEqual(readEntry(apply(state, { type: 'equalize' })));
     // Nothing typed and no total: the total is asked for, as on an equal split.
@@ -162,7 +162,7 @@ describe('an expense split by amounts', () => {
 
   it('fixes each amount typed, the others sharing what is left, each provisional share being the cent that is saved', () => {
     const state = apply(byAmounts(), { type: 'memberAmount', member: alice, value: '4' });
-    expect(isPrecised(state)).toBe(true);
+    expect(isCustomized(state)).toBe(true);
     expect(readEntry(state)).toStrictEqual({
       ok: true,
       value: {
@@ -302,7 +302,7 @@ describe('an expense split by shares', () => {
 
   it('saves as an equal split when every weight is the same', () => {
     const state = apply(byShares(), ...[alice, bruno, chloe].map((member) => ({ type: 'weight', member, step: 1 }) as const));
-    expect(isPrecised(state)).toBe(false);
+    expect(isCustomized(state)).toBe(false);
     expect(readEntry(state)).toMatchObject({ ok: true, value: { lines: [{ weight: 1 }, { weight: 1 }, { weight: 1 }] } });
   });
 
@@ -441,7 +441,7 @@ describe('editForm', () => {
       }),
     );
     expect(editForm(current)).toMatchObject({ mode: 'amounts', amounts: { m1: '10,00', m2: '20,00', m3: '15,00' } });
-    expect(isPrecised(editForm(current))).toBe(true);
+    expect(isCustomized(editForm(current))).toBe(true);
     keepsShares(current);
   });
 

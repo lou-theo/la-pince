@@ -54,7 +54,7 @@ describe('perShare', () => {
 });
 
 describe('splitSummary', () => {
-  it('counts the amounts typed and whether the others share the rest, or the shares; none while nothing is precised', () => {
+  it('counts the amounts typed and whether the others share the rest, or the shares; none while nothing is customized', () => {
     const amounts = expense('60', 'amounts');
     expect(splitSummary(amounts)).toBeUndefined();
     expect(splitSummary(typed(amounts, ['m1', '6']))).toStrictEqual({ kind: 'amounts', typed: 1, rest: true });

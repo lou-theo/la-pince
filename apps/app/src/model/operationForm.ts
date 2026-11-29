@@ -19,7 +19,7 @@ import { centsToInput } from './money.ts';
 
 /**
  * How an expense is split: the same share for each member checked; amounts typed for some members, the others sharing what is left equally; or
- * a number of shares (a weight) for each member. `amounts` and `weights` are the two tabs of the split's step; one with nothing precised (no
+ * a number of shares (a weight) for each member. `amounts` and `weights` are the two tabs of the split's step; one with nothing customized (no
  * amount typed, the same weight for all) saves as an equal split.
  */
 export type SplitMode = 'equal' | 'amounts' | 'weights';
@@ -109,7 +109,7 @@ export function typedOf(state: FormState, member: MemberId): string {
 }
 
 /** Whether the split says more than equal shares: an amount typed in a split by amounts, or weights not all the same in a split by shares. */
-export function isPrecised(state: FormState): boolean {
+export function isCustomized(state: FormState): boolean {
   if (state.mode === 'amounts') {
     return state.checked.some((member) => typedOf(state, member) !== '');
   }
@@ -121,7 +121,7 @@ export function isPrecised(state: FormState): boolean {
 
 /** The mode the form saves in: a split by amounts or by shares that precises nothing is an equal split. */
 export function savedMode(state: FormState): SplitMode {
-  return isPrecised(state) ? state.mode : 'equal';
+  return isCustomized(state) ? state.mode : 'equal';
 }
 
 /** A new expense: paid by who I am, for me alone at first, an expense concerning 3 members in the median and never the whole group. */
@@ -238,7 +238,7 @@ export type AmountError = 'required' | 'invalid' | 'zero';
 /** What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed amounts above or under the total. */
 export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned';
 
-/** What keeps the line of one member of a precised split from being read: an empty amount without a total, unreadable, or a share of 0. */
+/** What keeps the line of one member of a customized split from being read: an empty amount without a total, unreadable, or a share of 0. */
 export type LineError = 'missing' | 'invalid' | 'zero';
 
 /** What is wrong with the form, field by field; `lines` gives the members whose line of the split's step is wrong, and why. */
@@ -429,7 +429,7 @@ function readAmounts(
 }
 
 /**
- * What an equal split says next to “For whom”: each share, `low` and `high` differing by the leftover cent. None for a precised split, or while
+ * What an equal split says next to “For whom”: each share, `low` and `high` differing by the leftover cent. None for a customized split, or while
  * the shares or the total cannot be read.
  */
 export function eachShare(state: FormState): { readonly low: number; readonly high: number } | undefined {

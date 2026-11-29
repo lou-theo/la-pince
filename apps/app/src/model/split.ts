@@ -1,4 +1,4 @@
-import { type FormState, isPrecised, typedCents, typedOf, typedTotal, weightOf } from './operationForm.ts';
+import { type FormState, isCustomized, typedCents, typedOf, typedTotal, weightOf } from './operationForm.ts';
 
 /**
  * What the split's step says above the lines. By amounts: without a total, to type each one; with one, nothing typed yet, what the amounts
@@ -42,12 +42,12 @@ export function perShare(total: number, weights: number): number {
   return Math.floor((2 * total + weights) / (2 * weights));
 }
 
-/** What the card of a precised split says on the expense's step: how many amounts are typed and whether the others share the rest, or the number of shares. */
+/** What the card of a customized split says on the expense's step: how many amounts are typed and whether the others share the rest, or the number of shares. */
 export type SplitSummary =
   { readonly kind: 'amounts'; readonly typed: number; readonly rest: boolean } | { readonly kind: 'weights'; readonly weights: number };
 
 export function splitSummary(state: FormState): SplitSummary | undefined {
-  if (!isPrecised(state)) {
+  if (!isCustomized(state)) {
     return undefined;
   }
   if (state.mode === 'weights') {

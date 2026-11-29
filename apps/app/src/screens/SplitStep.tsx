@@ -285,7 +285,7 @@ interface SplitCardProps {
   readonly shortName: (id: MemberId) => string;
 }
 
-/** On the expense's step, a precised split: what it says and each share, with the way back to equal shares. */
+/** On the expense's step, a customized split: what it says and each share, with the way back to equal shares. */
 export function SplitCard({ members, state, dispatch, shortName }: SplitCardProps): ReactNode {
   const titleId = useId();
   const summary = splitSummary(state);

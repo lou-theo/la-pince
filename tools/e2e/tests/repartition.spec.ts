@@ -22,7 +22,7 @@ async function modify(page: Page, title: string): Promise<void> {
   await page.getByRole('link', { name: 'Modifier' }).click();
 }
 
-test('a split precised in amounts then in shares is saved to the cent, reaches another browser, and the way back of the browser walks the steps', async ({
+test('a split customized in amounts then in shares is saved to the cent, reaches another browser, and the way back of the browser walks the steps', async ({
   page,
   browser,
 }, info) => {

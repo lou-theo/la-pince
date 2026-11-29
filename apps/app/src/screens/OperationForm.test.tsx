@@ -408,7 +408,7 @@ describe('modifying and deleting', () => {
     expect(field('Montant de Alice').getAttribute('placeholder')).toBe('15,00');
   });
 
-  it('opens an expense of amounts that are not equal shares with its split precised, and saves the change as a new revision', async () => {
+  it('opens an expense of amounts that are not equal shares with its split customized, and saves the change as a new revision', async () => {
     const { user, posted } = await openAsBruno('/operations/op-shopping');
     await user.click(screen.getByRole('link', { name: 'Modifier' }));
     expect(screen.getByRole('heading', { name: 'Modifier la dépense' })).toBeDefined();
