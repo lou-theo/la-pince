@@ -532,6 +532,9 @@ describe('the outbox', () => {
     expect(hold).toHaveBeenCalledOnce();
     stop();
     expect(release).toHaveBeenCalledOnce();
+    // Opened again, as React mounts an effect twice in development: held again.
+    store.start()();
+    expect(hold).toHaveBeenCalledTimes(2);
   });
 });
 
