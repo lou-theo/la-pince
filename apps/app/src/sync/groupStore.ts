@@ -196,8 +196,9 @@ export function createGroupStore(
       revision = undefined;
       changes.length = 0;
     };
-    if (since !== start && revision === undefined) {
-      // A copy that lacks the change at its cursor cannot name it.
+    // A copy that lacks the change at its cursor cannot name it; one at 0 that holds changes is of an older format (`loadCopy`). Both are read
+    // again whole, an operation the server no longer has leaving the phone too.
+    if (since === start ? known.size > 0 : revision === undefined) {
       restart();
     }
     for (;;) {
