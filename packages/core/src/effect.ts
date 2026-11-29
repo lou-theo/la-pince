@@ -127,8 +127,8 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
  * version 1, so that a weight `w` there and `100 × w` here give the same cents; then each separate amount, in the order of the entry, shared equally
  * between its members, its leftover cents going first to the members who received the fewest leftover cents so far, those of the sharing by weight
  * included, then by a rotation seeded by the operation id and the rank of the separate amount (docs/decisions/saisie-version-2.md). Each member's
- * share then stays within a cent of their exact share whenever the separate amounts all have the same members and the weights, if any, are equal
- * and on these members alone; not always otherwise.
+ * share then stays within a cent of their exact share whenever the separate amounts all have the same members and, if there are weights, each of
+ * these members has the same weight and no one else has any; not always otherwise.
  */
 function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   const lines = entry.lines.toSorted(byMember);

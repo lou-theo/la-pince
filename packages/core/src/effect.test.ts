@@ -226,7 +226,7 @@ const balancesOf = (effect: Effect): Record<string, number> => Object.fromEntrie
 
 // Examples of the version 2 contract (docs/decisions/saisie-version-2.md), each cent recomputed apart from this code.
 describe('computeEffect of a version 2', () => {
-  it('gives the leftover cent of a separate amount by its own seed (e1)', () => {
+  it('gives the leftover cent of a separate amount by its seed when nobody received one before (e1)', () => {
     const effect = computeEffect(
       id('e1'),
       entryV2('dave', 10000, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [
@@ -288,6 +288,24 @@ describe('computeEffect of a version 2', () => {
         expect(sharesOf(effect)).toStrictEqual({ alice: 1875, bob: 1875, carol: 1875, dave: 1375 });
       }),
     );
+  });
+
+  it('can put a member a whole cent off when the weights are on only some members of the separate amounts', () => {
+    // Rest 0,01 to alice, drawn by the seed; the first separate amount's cent to carol, ahead of bob in its rotation; the second's two cents to bob,
+    // who had none, then to carol, ahead of alice in its rotation: carol 1,02 for an exact 1,01, outside what the rule guarantees.
+    const effect = computeEffect(
+      id('e6'),
+      entryV2(
+        'alice',
+        104,
+        [{ member: 'carol', amount: 100 }, ...everyoneAt(100, ['alice', 'bob'])],
+        [
+          { amount: 1, members: ['alice', 'bob', 'carol'] },
+          { amount: 2, members: ['alice', 'bob', 'carol'] },
+        ],
+      ),
+    );
+    expect(sharesOf(effect)).toStrictEqual({ alice: 1, bob: 1, carol: 102 });
   });
 
   it('counts the leftover cent of the sharing by weight before those of the separate amounts', () => {
