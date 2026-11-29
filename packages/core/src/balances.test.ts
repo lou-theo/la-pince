@@ -56,7 +56,9 @@ describe('computeBalances', () => {
         const balances = computeBalances(computed);
         expect([...balances.values()].reduce((sum, balance) => sum + balance, 0)).toBe(0);
         for (const [member, balance] of balances) {
-          const paid = computed.filter((effect) => effect.payer === member).reduce((sum, effect) => sum + effect.total, 0);
+          const paid = computed
+            .flatMap((effect) => effect.payments.filter((payment) => payment.member === member))
+            .reduce((sum, payment) => sum + payment.amount, 0);
           const owed = computed
             .flatMap((effect) => effect.shares.filter((share) => share.member === member))
             .reduce((sum, share) => sum + share.amount, 0);

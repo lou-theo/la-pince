@@ -467,9 +467,12 @@ const sendOperation = async (demo: Demo, operation: object): Promise<void> => {
 /**
  * An expense in version 2, sent through the API so that the shot holds this entry whatever the form writes, under a new id at each shot, its detail
  * (or `then`) reached, and deleted after the shot. Shares with decimals and two separate amounts, one without a label, between the first three members, the
- * second paying. The version before refuses it: its screen is absent.
+ * second paying, with the first, who I am, as a co-payer of 30,00 € when `coPayer` is set. The version before refuses it: its screen is absent.
  */
-const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => Promise<void>; coPayer?: boolean } = {}): Pick<
+  Screen,
+  'reach' | 'leave'
+> => {
   let written: { id: string; title: string; date: string } | undefined;
   return {
     reach: async (page, demo) => {
@@ -483,6 +486,7 @@ const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, '
           version: 2,
           kind: 'expense',
           payer: second,
+          ...(coPayer ? { coPayers: [{ member: first, amount: 3_000 }] } : {}),
           total: 9_001,
           lines: [
             { member: first, weightHundredths: 150 },
@@ -903,9 +907,28 @@ export const screens: readonly Screen[] = [
   {
     name: 'modifier-depense-version-2',
     label: 'Modifier une dépense en version 2 : fermé',
-    ...versionTwoExpense(async (page) => {
-      await page.locator('a[href$="/modifier"]').click();
-      await page.locator('main p').first().waitFor();
+    ...versionTwoExpense({
+      then: async (page) => {
+        await page.locator('a[href$="/modifier"]').click();
+        await page.locator('main p').first().waitFor();
+      },
+    }),
+  },
+  { name: 'depense-deux-payeurs', label: 'Dépense à deux payeurs : détail', ...versionTwoExpense({ coPayer: true }) },
+  {
+    name: 'liste-deux-payeurs',
+    label: 'Dépense à deux payeurs : liste',
+    ...versionTwoExpense({
+      coPayer: true,
+      then: async (page) => {
+        await page.getByRole('link', { name: 'Retour aux dépenses' }).click();
+        const line = page.getByRole('link', { name: /^Dîner du samedi/ });
+        await line.waitFor();
+        // Away from the add button, which covers the bottom right of the list.
+        await line.evaluate((element) => {
+          element.scrollIntoView({ block: 'center' });
+        });
+      },
     }),
   },
   {

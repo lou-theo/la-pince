@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
 import { dayHeading } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
+import { isPayer, type OperationView } from '../model/group.ts';
 import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
@@ -13,7 +13,10 @@ import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
 import { useToday } from './useToday.ts';
-import { type GroupView, memberOf, sharesInOrder, who } from './view.ts';
+import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, who } from './view.ts';
+
+// Payers' faces shown on a line before « +N », overlapping.
+const MAX_PAYER_FACES = 2;
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, and the button to add an
@@ -59,13 +62,20 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
 
 function Line({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
   const part = myPart(operation, view.me);
+  const payers = payersInOrder(view, operation);
+  const more = payers.length - MAX_PAYER_FACES;
   return (
     <Link className={styles.row} href={`/operations/${operation.id}`}>
       <span className={styles.main}>
         <span className={styles.title}>{operation.title}</span>
         <span className={styles.sub}>
           <span className={styles.payer}>
-            <Avatar member={memberOf(view, operation.effect.payer)} view={view} />
+            {payers.slice(0, MAX_PAYER_FACES).map((member) => (
+              <span key={member} className={styles.face}>
+                <Avatar member={memberOf(view, member)} view={view} />
+              </span>
+            ))}
+            {more > 0 ? <span className={styles.facesMore}>{m.filters_more({ count: String(more) })}</span> : null}
           </span>
           <span>{subLine(view, operation, part)}</span>
         </span>
@@ -79,11 +89,21 @@ function Line({ view, operation }: { readonly view: GroupView; readonly operatio
   );
 }
 
-/** Who paid and how much, or who reimbursed whom, in the first person for who I am; the amount of an operation that leaves me out comes here. */
+/**
+ * Who paid and how much, or who reimbursed whom, in the first person for who I am, « moi » last among several payers; the amount of an operation
+ * that leaves me out comes here.
+ */
 function subLine(view: GroupView, operation: OperationView, part: MyPart): string {
-  const { payer, total } = operation.effect;
-  const amount = formatCents(total);
+  const payers = payersInOrder(view, operation);
+  const [payer = view.me] = payers;
+  const amount = formatCents(operation.effect.total);
   if (operation.kind === 'expense') {
+    if (payers.length > 1) {
+      const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
+      return isPayer(operation.effect, view.me)
+        ? m.operation_paid_with_me({ names: others.join(', '), amount })
+        : m.operation_paid_several({ names: joinNames(others), amount });
+    }
     return payer === view.me ? m.operation_you_paid({ amount }) : m.operation_paid({ name: view.nameOf(payer), amount });
   }
   const to = sharesInOrder(view, operation).map((share) => view.nameOf(share.member));

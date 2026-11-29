@@ -79,6 +79,22 @@ describe('changesResponseSchema', () => {
     expect(changesResponseSchema.parse(page)).toStrictEqual(page);
   });
 
+  it('leaves out a field it does not know, added to a revision by a newer server', () => {
+    const page = {
+      changes: [
+        { ...change(3), unknownField: 1 },
+        { ...change(7, true), createdSeq: 7, unknownField: 1 },
+      ],
+      cursor: 7,
+      hasMore: false,
+    };
+    expect(changesResponseSchema.parse(page)).toStrictEqual({
+      changes: [change(3), { ...change(7, true), createdSeq: 7 }],
+      cursor: 7,
+      hasMore: false,
+    });
+  });
+
   it('accepts an empty last page that leaves the cursor where it was', () => {
     expect(changesResponseSchema.parse({ changes: [], cursor: 12, hasMore: false })).toStrictEqual({ changes: [], cursor: 12, hasMore: false });
   });
@@ -92,6 +108,7 @@ describe('changesResponseSchema', () => {
     ['a missing hasMore', { changes: [], cursor: 0 }],
     ['a change without seq', { changes: [revision('op1', 'rev1')], cursor: 1, hasMore: false }],
     ['a seq of zero', { changes: [change(0)], cursor: 0, hasMore: false }],
+    ['a change with both an entry and the deletion mark', { changes: [{ ...change(3), deleted: true }], cursor: 3, hasMore: false }],
     ['a change without createdSeq', { changes: [{ ...change(3), createdSeq: undefined }], cursor: 3, hasMore: false }],
     ['an operation created after its change', { changes: [{ ...change(3), createdSeq: 4 }], cursor: 3, hasMore: false }],
     ['changes out of order', { changes: [change(7), change(3)], cursor: 3, hasMore: false }],

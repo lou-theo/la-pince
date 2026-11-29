@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { holdUpdate } from '../update/appUpdate.ts';
 import styles from './Balances.module.css';
 import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
 import { CloseIcon } from './FormFrame.tsx';
@@ -51,7 +52,10 @@ export function usePhotoEdit(view: GroupView, id: MemberId): PhotoEdit {
     }
     working.current = true;
     setBusy(true);
+    // Held until the photo is sent, which goes on once the sheet is left.
+    const release = holdUpdate();
     void work().finally(() => {
+      release();
       working.current = false;
       if (mounted.current) {
         setBusy(false);

@@ -17,7 +17,7 @@ registerRoute(
   async ({ request }) => servePhoto(request, await caches.open(PHOTO_CACHE), (asked) => fetch(asked)),
 );
 
-// A new service worker takes over at once, without reloading the open pages, which keep their code until the next start.
+// A new service worker takes over at once; the open page then reloads to run its code, once nothing typed would be lost (`src/update/appUpdate.ts`).
 self.addEventListener('install', () => {
   void self.skipWaiting();
 });

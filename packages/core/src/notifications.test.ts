@@ -64,6 +64,25 @@ describe('noticesByMember', () => {
     ]);
   });
 
+  it('tells a co-payer without a share about an added operation', () => {
+    const pizza = operationSchema.parse({
+      id: 'op1',
+      revisionId: 'rev-copayer',
+      title: 'Pizza',
+      date: '2026-11-19',
+      author: 'max',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'max',
+        coPayers: [{ member: 'tom', amount: 1000 }],
+        total: 2500,
+        lines: [{ member: 'lea', weightHundredths: 100 }],
+      },
+    });
+    expect(notified(noticesByMember(new Map(), [pizza]))).toStrictEqual({ tom: ['added op1 Pizza'], lea: ['added op1 Pizza'] });
+  });
+
   it('leaves out a member whose share comes to nothing', () => {
     // One cent shared by two: one of them gets nothing.
     const cent = revision({
