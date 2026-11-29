@@ -404,14 +404,22 @@ const asAndroidChromeOffered = async (page: Page): Promise<void> => {
   await asAndroidChrome(page, true);
 };
 
-/** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
+/** Sends one revision to the demo group through the API; a revision the server does not write fails with its reason. */
 const sendOperation = async (demo: Demo, operation: object): Promise<void> => {
-  await fetch(`${demo.appUrl}/api/groups/${demo.token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
+  const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}/operations`, {
+    method: 'POST',
+    body: JSON.stringify({ operations: [operation] }),
+  });
+  const answer = (await response.json()) as { results?: { status: string; reason?: string }[] };
+  const [result] = answer.results ?? [];
+  if (result?.status !== 'written') {
+    throw new Error(`revision not written: ${result?.reason ?? result?.status ?? String(response.status)}`);
+  }
 };
 
 /**
- * An expense in version 2, which no screen writes yet: sent through the API as a newer app would, under a new id at each shot, its detail (or `then`)
- * reached, and deleted after the shot. Shares with decimals and two separate amounts, one without a label, between the first three members, the
+ * An expense in version 2, sent through the API so that the shot holds this entry whatever the form writes, under a new id at each shot, its detail
+ * (or `then`) reached, and deleted after the shot. Shares with decimals and two separate amounts, one without a label, between the first three members, the
  * second paying. The version before refuses it: its screen is absent.
  */
 const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
@@ -420,9 +428,9 @@ const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, '
     reach: async (page, demo) => {
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
       const [first, second, third] = group.members.map((member) => member.id);
-      written = { id: `captures-v2-${crypto.randomUUID()}`, title: 'Dîner du samedi', date: '2026-11-21' };
+      const operation = { id: `captures-v2-${crypto.randomUUID()}`, title: 'Dîner du samedi', date: '2026-11-21' };
       await sendOperation(demo, {
-        ...written,
+        ...operation,
         revisionId: crypto.randomUUID(),
         entry: {
           version: 2,
@@ -440,8 +448,9 @@ const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, '
           ],
         },
       });
+      written = operation;
       await chooseFirstMember(page, demo);
-      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${written.id}`);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
       await page.locator('article').waitFor();
       await then?.(page);
     },
@@ -454,6 +463,7 @@ const versionTwoExpense = (then?: (page: Page) => Promise<void>): Pick<Screen, '
   };
 };
 
+/** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
     name: 'coller-le-lien',
