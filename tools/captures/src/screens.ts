@@ -201,6 +201,30 @@ const filteredList = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
 };
 
+// The choices of the period in the sheet, « 30 jours », « Cette année » then « Dates », absent before them; the days of the calendar over it.
+const periodChoices = 'dialog[open] section > div > span > button[aria-pressed]';
+const calendarDays = `${memberGrid} button[data-place]`;
+
+/**
+ * Opens the calendar of the period and picks the 3rd to the 16th of the month, on a clock fixed on 29 November 2026 at noon: the demo group's
+ * last weeks, whatever the day of the shot.
+ */
+const pickDays = async (page: Page, demo: Demo): Promise<void> => {
+  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00'));
+  await openFilterSheet(page, demo);
+  await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+  await page.locator(calendarDays).nth(2).click();
+  await page.locator(calendarDays).nth(15).click();
+};
+
+/** Those days applied: the choice says them, with the cross that drops them. */
+const chosenDays = async (page: Page, demo: Demo): Promise<void> => {
+  await pickDays(page, demo);
+  await page.locator(`${memberGrid} > div > button:last-child`).click();
+  await page.locator(memberGrid).waitFor({ state: 'detached' });
+  await page.locator(periodChoices).nth(2).scrollIntoViewIfNeeded();
+};
+
 /** Opens the form of a new expense, ready once its fields are there. */
 const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
@@ -527,6 +551,27 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openFilterSheet(page, demo);
       await pickMembers(page, 1, [0, 1]);
+    },
+  },
+  { name: 'filtres-periode', label: 'Période : dates choisies, avec leur croix', reach: chosenDays },
+  { name: 'filtres-calendrier', label: 'Calendrier de la période : du 3 au 16 novembre', reach: pickDays },
+  {
+    name: 'filtres-calendrier-sombre',
+    label: 'Calendrier de la période, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await pickDays(page, demo);
+    },
+  },
+  {
+    name: 'filtres-periode-seule',
+    label: 'Liste filtrée par « 30 jours » seul : résumé et en-tête',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.clock.setFixedTime(new Date('2026-11-29T12:00:00'));
+      await openFilterSheet(page, demo);
+      await page.locator(periodChoices).first().click({ timeout: 2000 });
+      await page.locator('dialog[open] > div > button:last-child').click();
+      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
     },
   },
   { name: 'filtres-resume', label: 'Liste filtrée : résumé et en-tête', reach: filteredList },

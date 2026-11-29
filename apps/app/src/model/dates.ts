@@ -1,3 +1,5 @@
+import { m } from '../i18n/paraglide/messages.js';
+
 // Days are formatted in UTC: `YYYY-MM-DD` is read as midnight UTC, and any other zone could show the day before.
 const longDays = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const headingDays = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -32,6 +34,83 @@ export function shortDay(day: string, today: string): string {
 export function compactDay(day: string, today: string): string {
   return (day.slice(0, 4) === today.slice(0, 4) ? shortDaysOfYear : shortDaysWithYear).format(midnight(day));
 }
+
+const longDaysOfYear = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const longDaysWithYear = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** A day (`YYYY-MM-DD`) without its weekday: `17 novembre`, with the year when not that of `today`. */
+export function monthDay(day: string, today: string): string {
+  return (day.slice(0, 4) === today.slice(0, 4) ? longDaysOfYear : longDaysWithYear).format(midnight(day));
+}
+
+/** The day `count` days after `day`, before it when negative, counted from midnight UTC so that no change of hour moves it. */
+export function addDays(day: string, count: number): string {
+  return new Date(midnight(day).getTime() + count * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The days a filter keeps, said by what was chosen rather than by fixed days, so that « 30 jours » and « Cette année » keep their meaning past
+ * midnight: the last 30 days, today included; the calendar year of the phone; or days from the calendar, the last one left out for « since ».
+ */
+export type Period =
+  | { readonly kind: 'all' }
+  | { readonly kind: 'last30' }
+  | { readonly kind: 'thisYear' }
+  | { readonly kind: 'days'; readonly from: string; readonly to?: string };
+
+/** First and last days of a period, both included, `YYYY-MM-DD`, on the phone whose day is `today`; none for a side without a bound. */
+export function periodBounds(period: Period, today: string): { readonly from?: string; readonly to?: string } {
+  switch (period.kind) {
+    case 'all':
+      return {};
+    case 'last30':
+      return { from: addDays(today, -29), to: today };
+    case 'thisYear':
+      return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };
+    case 'days':
+      return period.to === undefined ? { from: period.from } : { from: period.from, to: period.to };
+  }
+}
+
+/** Days from the calendar in words, short (`Du 3 au 16 nov.`) or long (`Du 3 au 16 novembre`), the first day's month said once when shared. */
+export function daysText(from: string, to: string | undefined, today: string, length: 'short' | 'long'): string {
+  const format = (day: string) => (length === 'short' ? compactDay(day, today) : monthDay(day, today));
+  if (to === undefined) {
+    return m.period_since({ day: format(from) });
+  }
+  if (to === from) {
+    return m.period_on({ day: format(from) });
+  }
+  return m.period_between({ from: sameMonth(from, to) ? dayOfMonth(from) : format(from), to: format(to) });
+}
+
+/** Days from the calendar on the choice of the sheet, in as few letters as can be: `3 → 16 nov.`. */
+export function daysChoice(from: string, to: string | undefined, today: string): string {
+  if (to === undefined) {
+    return m.period_since({ day: compactDay(from, today) });
+  }
+  if (to === from) {
+    return compactDay(from, today);
+  }
+  return m.period_arrow({ from: sameMonth(from, to) ? dayOfMonth(from) : compactDay(from, today), to: compactDay(to, today) });
+}
+
+/** What the summary of the filters says of a period: `30 jours`, `Cette année`, `Du 1 sept. au 29 nov.`; nothing without one. */
+export function periodTag(period: Period, today: string): string | undefined {
+  switch (period.kind) {
+    case 'all':
+      return undefined;
+    case 'last30':
+      return m.filters_period_last30();
+    case 'thisYear':
+      return m.filters_period_year();
+    case 'days':
+      return daysText(period.from, period.to, today, 'short');
+  }
+}
+
+const sameMonth = (from: string, to: string) => from.slice(0, 7) === to.slice(0, 7);
+const dayOfMonth = (day: string) => String(Number(day.slice(8, 10)));
 
 /** The day of `now` on this phone's calendar, `YYYY-MM-DD`: the day a person sees when entering an expense, not the UTC one. */
 export function localDay(now: Date): string {

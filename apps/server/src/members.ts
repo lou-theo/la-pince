@@ -71,7 +71,7 @@ export type UpdateOutcome = 'updated' | 'member_not_found' | 'member_name_taken'
 
 /**
  * Changes a member's fields, judged on `read`; a member of another group is not found, members being looked up within the group of the link. A
- * member may take its own name with another case. Two renamings of the same member: the last one written wins.
+ * member may take its own name with another case or other accents. Two renamings of the same member: the last one written wins.
  */
 export async function updateMember(db: D1Database, groupId: GroupId, id: MemberId, update: MemberUpdate, read: MembersRead): Promise<UpdateOutcome> {
   let current = read;

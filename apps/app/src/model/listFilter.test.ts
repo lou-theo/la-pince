@@ -45,7 +45,11 @@ const operations = liveOperations([
   change({ id: 'back', date: '2026-11-01', title: 'Remboursement', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] }),
 ]);
 
-const ids = (filter: Partial<ListFilter>) => filterOperations(operations, { ...NO_FILTER, ...filter }, me).map((operation) => operation.id);
+// The day of the phone, which the period counts from.
+const today = '2026-11-05';
+
+const ids = (filter: Partial<ListFilter>, on = today) =>
+  filterOperations(operations, { ...NO_FILTER, ...filter }, me, on).map((operation) => operation.id);
 
 describe('filterOperations', () => {
   it('keeps the whole list, in its order, without a filter', () => {
@@ -119,12 +123,20 @@ describe('filterOperations', () => {
     expect(ids({ minAmount: 'abc', maxAmount: '1,234' })).toStrictEqual(ids({}));
   });
 
-  it('bounds the day, both bounds included', () => {
-    expect(ids({ from: '2026-11-04' })).toStrictEqual(['shopping', 'cinema']);
-    expect(ids({ to: '2026-11-02' })).toStrictEqual(['pizza', 'back']);
-    expect(ids({ from: '2026-11-03', to: '2026-11-03' })).toStrictEqual(['coffee']);
-    // A year of five digits, which a date field can give, is no bound.
-    expect(ids({ from: '10000-01-01' })).toStrictEqual(ids({}));
+  it('keeps the days of the period, both bounds included', () => {
+    expect(ids({ period: { kind: 'days', from: '2026-11-04' } })).toStrictEqual(['shopping', 'cinema']);
+    expect(ids({ period: { kind: 'days', from: '2026-11-02', to: '2026-11-03' } })).toStrictEqual(['coffee', 'pizza']);
+    expect(ids({ period: { kind: 'days', from: '2026-11-03', to: '2026-11-03' } })).toStrictEqual(['coffee']);
+  });
+
+  it('counts « 30 jours » back from the day of the phone, today included, and « Cette année » on its calendar year', () => {
+    // The 1st is the 30th day before the 30th, the 31st of October the 31st.
+    expect(ids({ period: { kind: 'last30' } }, '2026-11-30')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
+    expect(ids({ period: { kind: 'last30' } }, '2026-12-01')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza']);
+    // Past midnight, the same choice keeps other days.
+    expect(ids({ period: { kind: 'last30' } }, '2026-12-04')).toStrictEqual(['shopping']);
+    expect(ids({ period: { kind: 'thisYear' } }, '2026-01-01')).toStrictEqual(ids({}));
+    expect(ids({ period: { kind: 'thisYear' } }, '2027-11-05')).toStrictEqual([]);
   });
 });
 
@@ -153,15 +165,16 @@ describe('the pills and the sheet', () => {
       { involved: [me] },
       { minAmount: '1' },
       { maxAmount: '0' },
-      { from: '2026-01-01' },
-      { to: '2026-01-01' },
+      { period: { kind: 'last30' } },
+      { period: { kind: 'thisYear' } },
+      { period: { kind: 'days', from: '2026-01-01' } },
     ];
     for (const criterion of advanced) {
       expect(hasAdvanced({ ...NO_FILTER, ...criterion }, me)).toBe(true);
       expect(isActive({ ...NO_FILTER, ...criterion }, me)).toBe(true);
     }
     // Blank or unreadable, a field sets nothing.
-    expect(hasAdvanced({ ...NO_FILTER, search: ' ', minAmount: 'x', maxAmount: ' ', from: '10000-01-01', to: '2026-1-1' }, me)).toBe(false);
+    expect(hasAdvanced({ ...NO_FILTER, search: ' ', minAmount: 'x', maxAmount: ' ' }, me)).toBe(false);
     // The mode alone, without members, sets nothing either.
     expect(hasAdvanced({ ...NO_FILTER, involvedMode: 'any' }, me)).toBe(false);
   });
@@ -182,14 +195,14 @@ describe('the pills and the sheet', () => {
 
 describe('headlineFocus', () => {
   it('puts first what I paid for the payers reduced to me alone, whatever narrows it beside people', () => {
-    for (const filter of [{}, { from: '2026-11-01' }, { search: 'café' }, { kind: 'expense' }, { minAmount: '10' }] as const) {
+    for (const filter of [{}, { period: { kind: 'last30' } }, { search: 'café' }, { kind: 'expense' }, { minAmount: '10' }] as const) {
       expect(headlineFocus({ ...NO_FILTER, payers: [me], ...filter }, me)).toBe('paid');
     }
   });
 
   it('puts first my share for « Me concerne » or the involved reduced to me, in either mode, without payers', () => {
     expect(headlineFocus({ ...NO_FILTER, involvesMe: true }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, from: '2026-11-01', search: 'café' }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, period: { kind: 'thisYear' }, search: 'café' }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involved: [me] }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involved: [me], involvedMode: 'any' }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involvesMe: true, involved: [me] }, me)).toBe('share');
@@ -207,7 +220,7 @@ describe('headlineFocus', () => {
       { involved: [me, m1], involvedMode: 'any' },
       { involvesMe: true, involved: [m1] },
       { search: 'café' },
-      { from: '2026-11-01' },
+      { period: { kind: 'days', from: '2026-11-01' } },
       { kind: 'expense' },
       {},
     ];
@@ -218,7 +231,7 @@ describe('headlineFocus', () => {
 describe('listHeading', () => {
   const heading = (filter: Partial<ListFilter>, balance = 0) => {
     const full = { ...NO_FILTER, ...filter };
-    return listHeading(full, filterOperations(operations, full, me), me, balance);
+    return listHeading(full, filterOperations(operations, full, me, today), me, balance);
   };
 
   it('says my balance without a filter, owing or ahead from the cent, settled at zero exactly', () => {
@@ -230,7 +243,7 @@ describe('listHeading', () => {
 
   it('says nothing over an empty list, filtered or not', () => {
     expect(listHeading(NO_FILTER, [], me, -1)).toStrictEqual({ kind: 'none' });
-    expect(heading({ from: '2027-01-01' })).toStrictEqual({ kind: 'none' });
+    expect(heading({ period: { kind: 'days', from: '2027-01-01' } })).toStrictEqual({ kind: 'none' });
   });
 
   it('counts the expenses shown, to the cent, the figure the filter chooses first, the reimbursements left out', () => {

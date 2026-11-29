@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno } from '../testing/group.ts';
@@ -193,7 +193,7 @@ describe('sheet of the filters', () => {
     expect(screen.getByRole('button', { name: 'Modifier les filtres : De Chloé' })).toBeDefined();
   });
 
-  it('offers « Tous » or « Au moins un » from two members involved, and bounds the amount and the day', async () => {
+  it('offers « Tous » or « Au moins un » from two members involved, and bounds the amount', async () => {
     const { user } = await open();
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
@@ -223,16 +223,13 @@ describe('sheet of the filters', () => {
     expect(within(sheet).getByRole('textbox', { name: 'Montant au plus' }).getAttribute('aria-invalid')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas']);
 
-    fireEvent.change(within(sheet).getByLabelText('Depuis le'), { target: { value: '2026-11-04' } });
-    expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
-    fireEvent.change(within(sheet).getByLabelText("Jusqu'au"), { target: { value: '2026-11-04' } });
+    await user.clear(within(sheet).getByRole('textbox', { name: 'Montant au plus' }));
+    await user.type(within(sheet).getByRole('textbox', { name: 'Montant au plus' }), '12');
     expect(titles()).toStrictEqual(['Cinéma']);
     expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
     const summary = screen.getByRole('button', { name: /^Modifier les filtres :/ });
-    expect(summary.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(
-      "Modifier les filtres : Pour l'un de Alice, Chloé, ≥ 12,00 €, Depuis le 4 nov., Jusqu'au 4 nov.",
-    );
+    expect(summary.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe("Modifier les filtres : Pour l'un de Alice, Chloé, ≥ 12,00 €, ≤ 12,00 €");
 
     await user.click(summary);
     await user.click(within(sheet).getByRole('button', { name: 'Tout effacer' }));
@@ -240,9 +237,140 @@ describe('sheet of the filters', () => {
     expect(within(sheet).getByRole('button', { name: 'Voir 4 résultats' })).toBeDefined();
     await user.click(within(within(sheet).getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Dépenses' }));
     expect(within(sheet).getByRole('button', { name: 'Voir 3 dépenses' })).toBeDefined();
-    fireEvent.change(within(sheet).getByLabelText('Depuis le'), { target: { value: '2027-01-01' } });
+    await user.type(within(sheet).getByRole('textbox', { name: 'Montant au moins' }), '100');
     expect(within(sheet).getByRole('button', { name: 'Aucun résultat' })).toBeDefined();
     expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
     expect(heading()).toBeUndefined();
+  });
+});
+
+describe('period of the filters', () => {
+  // The phone's clock on Thursday 3 December 2026 at noon: « 30 jours » goes back to the 4th of November.
+  beforeEach(() => {
+    // Only the date: the user events wait on real timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 3, 12));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openSheet = async () => {
+    const opened = await open();
+    await opened.user.click(screen.getByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    return { ...opened, sheet, period: within(sheet).getByRole('region', { name: 'Période' }) };
+  };
+
+  it('chooses « 30 jours » or « Cette année », dropped by its cross or a second touch, and tags it in the summary', async () => {
+    const { user, sheet, period } = await openSheet();
+    expect(within(period).queryByRole('button', { name: 'Effacer la période' })).toBeNull();
+    await user.click(within(period).getByRole('button', { name: '30 jours' }));
+    expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('true');
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
+    expect(heading()).toStrictEqual(['Total', '57,00 €', '2 dépenses', 'ma part 20,00 €']);
+
+    await user.click(within(period).getByRole('button', { name: 'Cette année' }));
+    expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('false');
+    expect(titles()).toHaveLength(4);
+    // A second touch drops it.
+    await user.click(within(period).getByRole('button', { name: 'Cette année' }));
+    expect(within(period).queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    expect(screen.queryByRole('group', { name: 'Chiffres de la liste' })).toBeNull();
+
+    await user.click(within(period).getByRole('button', { name: '30 jours' }));
+    await user.click(within(period).getByRole('button', { name: 'Effacer la période' }));
+    expect(titles()).toHaveLength(4);
+
+    // A period alone turns the pills into the summary.
+    await user.click(within(period).getByRole('button', { name: '30 jours' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 2 dépenses' }));
+    expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : 30 jours' })).toBeDefined();
+  });
+
+  it('counts « 30 jours » from the new day once the app comes back to the screen past midnight', async () => {
+    const { user, sheet, period } = await openSheet();
+    await user.click(within(period).getByRole('button', { name: '30 jours' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 2 dépenses' }));
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
+    // The next day, the 4th of November drops out of the last 30 days.
+    vi.setSystemTime(new Date(2026, 11, 4, 8));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(titles()).toStrictEqual(['Courses']);
+    expect(heading()).toStrictEqual(['Total', '45,00 €', '1 dépense', 'ma part 20,00 €']);
+  });
+
+  it('picks days in the calendar, applied by its button only, shown on the choice and in the summary', async () => {
+    const { user, sheet, period } = await openSheet();
+    await user.click(within(period).getByRole('button', { name: 'Dates' }));
+    const calendar = screen.getByRole('dialog', { name: 'Choisir les dates' });
+    // This month, which the group's operations do not pass.
+    expect(within(calendar).getByRole('heading', { name: 'Décembre 2026' })).toBeDefined();
+    expect(within(calendar).getByRole('button', { name: 'jeudi 3 décembre 2026' }).getAttribute('aria-current')).toBe('date');
+    expect(within(calendar).getByRole('button', { name: 'Mois suivant' })).toHaveProperty('disabled', true);
+    await user.click(within(calendar).getByRole('button', { name: 'Mois précédent' }));
+    expect(within(calendar).getByRole('heading', { name: 'Novembre 2026' })).toBeDefined();
+    // The oldest operation's month.
+    expect(within(calendar).getByRole('button', { name: 'Mois précédent' })).toHaveProperty('disabled', true);
+
+    await user.click(within(calendar).getByRole('button', { name: 'mardi 3 novembre 2026' }));
+    expect(within(calendar).getByRole('button', { name: 'Au Choisir' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }));
+    expect(
+      within(calendar)
+        .getAllByRole('button', { pressed: true })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Du 3 nov.', 'mardi 3 novembre 2026', 'mercredi 4 novembre 2026']);
+    // Left by Escape: nothing changes.
+    fireEvent.keyDown(calendar, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Choisir les dates' })).toBeNull();
+    expect(titles()).toHaveLength(4);
+
+    // Opened again, on this month, with nothing picked.
+    await user.click(within(period).getByRole('button', { name: 'Dates' }));
+    expect(within(calendar).getByRole('heading', { name: 'Décembre 2026' })).toBeDefined();
+    expect(within(calendar).getByRole('button', { name: 'Toutes les dates' })).toBeDefined();
+    await user.click(within(calendar).getByRole('button', { name: 'Mois précédent' }));
+    await user.click(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }));
+    // A day before the first while the last is set becomes the first.
+    await user.click(within(calendar).getByRole('button', { name: 'mardi 3 novembre 2026' }));
+    await user.click(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }));
+    await user.click(within(calendar).getByRole('button', { name: 'Du 3 au 4 novembre' }));
+    expect(screen.queryByRole('dialog', { name: 'Choisir les dates' })).toBeNull();
+    expect(titles()).toStrictEqual(['Cinéma', 'Pizzas']);
+    const chosen = within(period).getByRole('button', { name: 'Dates : 3 → 4 nov.' });
+    expect(chosen.textContent).toBe('3 → 4 nov.');
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 2 dépenses' }));
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Du 3 au 4 nov.' })).toBeDefined();
+  });
+
+  it('opens the calendar again on the days chosen, a single day meaning since then, « Effacer » dropping them', async () => {
+    const { user, period } = await openSheet();
+    await user.click(within(period).getByRole('button', { name: 'Dates' }));
+    const calendar = screen.getByRole('dialog', { name: 'Choisir les dates' });
+    await user.click(within(calendar).getByRole('button', { name: 'Mois précédent' }));
+    await user.click(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }));
+    await user.click(within(calendar).getByRole('button', { name: 'Depuis le 4 novembre' }));
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
+
+    // A touch on the days chosen opens the calendar on their month.
+    await user.click(within(period).getByRole('button', { name: 'Dates : Depuis le 4 nov.' }));
+    expect(within(calendar).getByRole('heading', { name: 'Novembre 2026' })).toBeDefined();
+    expect(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(calendar).getByRole('button', { name: 'Effacer' }));
+    expect(
+      within(calendar)
+        .getAllByRole('button', { pressed: true })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Du Choisir']);
+    // Without a first day, « Au » cannot be framed.
+    expect(within(calendar).getByRole('button', { name: 'Au Choisir' })).toHaveProperty('disabled', true);
+    await user.click(within(calendar).getByRole('button', { name: 'Toutes les dates' }));
+    expect(titles()).toHaveLength(4);
+    expect(within(period).getByRole('button', { name: 'Dates' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
