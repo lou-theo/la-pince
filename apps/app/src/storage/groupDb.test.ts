@@ -1,4 +1,4 @@
-import { type Change, cursorSchema, groupResponseSchema, memberIdSchema, operationSchema } from '@la-pince/core';
+import { type Change, changeSchema, cursorSchema, groupResponseSchema, memberIdSchema, operationSchema } from '@la-pince/core';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
@@ -164,21 +164,46 @@ describe('openGroupDb', () => {
     expect(await db.loadCurrentMember()).toBeUndefined();
   });
 
-  it('drops a copy saved before the emoji, which left them out, keeping the outbox and who I am, and keeps the emoji of a copy saved since', async () => {
+  it('shows a copy of an older format with its cursor at 0, then replaces it whole with a read from the start, keeping the outbox and who I am', async () => {
     const db = await openGroupDb(token);
-    const withEmoji = { ...change({ id: 'a', date: '2026-11-01' }), emoji: { group: 'raclette' } } as Change;
-    await db.saveRead(readOf(0, [withEmoji]));
-    expect((await db.loadCopy())?.changes.get(withEmoji.id)).toStrictEqual(withEmoji);
+    const plain = change({ id: 'a', date: '2026-11-01' });
+    await db.saveRead(readOf(0, [plain]));
     await db.saveCurrentMember(memberIdSchema.parse('m1'));
     await db.addToOutbox(operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
     const raw = await openDB(await databaseName());
-    const stored = (await raw.get('meta', 'read')) as { format?: number };
+    // As saved by an app before the emoji, which left the emoji of each change out.
+    const stored = (await raw.get('meta', 'read')) as { format?: number; cursor: number };
     delete stored.format;
     await raw.put('meta', stored, 'read');
-    expect(await db.loadCopy()).toBeUndefined();
-    expect(await raw.count('operations')).toBe(0);
+    raw.close();
+    const older = await db.loadCopy();
+    expect(older?.cursor).toBe(0);
+    expect([...(older?.changes.values() ?? [])]).toStrictEqual([plain]);
+    const withEmoji = changeSchema.parse({ ...plain, emoji: { group: 'raclette' } });
+    // The same seq as the stored change: only a whole replacement brings the emoji in.
+    expect((await db.saveRead(readOf(0, [withEmoji], [plain]))).changes.get(withEmoji.id)).toStrictEqual(withEmoji);
+    expect(await db.loadCopy()).toMatchObject({ cursor: withEmoji.seq });
     expect(await db.loadCurrentMember()).toBe('m1');
     expect(await db.loadOutbox()).toHaveLength(1);
+  });
+
+  it('closes the connection of an older app open in another window, keeping what it saved', async () => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    const name = `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+    const older = await openDB(name, 1, {
+      upgrade(database) {
+        database.createObjectStore('operations', { keyPath: 'id' });
+        database.createObjectStore('meta');
+        database.createObjectStore('outbox', { autoIncrement: true });
+      },
+      blocking() {
+        older.close();
+      },
+    });
+    await older.put('meta', 'm1', 'currentMember');
+    const db = await openGroupDb(token);
+    expect(await db.loadCurrentMember()).toBe('m1');
+    expect(() => older.transaction('outbox')).toThrow();
   });
 
   it('loads a copy saved by a newer version of the app, dropping the field this version does not know rather than the copy', async () => {
@@ -213,13 +238,13 @@ describe('the outbox of a group', () => {
     expect(reopened.name).toBe(await databaseName());
   });
 
-  it('drops a revision that no longer matches the schemas of the core', async () => {
+  it('leaves in place a revision it cannot read, which a newer app open in another window may send', async () => {
     const db = await openGroupDb(token);
     await db.addToOutbox(expense('a', 'a-1'));
     const raw = await openDB(await databaseName());
-    await raw.add('outbox', { id: 'b', title: 'An older format' });
+    await raw.add('outbox', { ...expense('b', 'b-1'), mood: 'a field of a newer app' });
     await db.addToOutbox(expense('c', 'c-1'));
     expect((await db.loadOutbox()).map((entry) => entry.operation.revisionId)).toStrictEqual(['a-1', 'c-1']);
-    expect(await raw.count('outbox')).toBe(2);
+    expect(await raw.count('outbox')).toBe(3);
   });
 });

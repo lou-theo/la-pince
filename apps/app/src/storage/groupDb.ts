@@ -44,13 +44,16 @@ export interface CompleteRead {
 
 /** The copy of one group kept on this phone, so that the app opens without network. */
 export interface GroupDb {
-  /** The last complete read, or nothing before the first one; a copy that no longer matches the schemas of the core is dropped. */
+  /**
+   * The last complete read, or nothing before the first one; a copy that no longer matches the schemas of the core is dropped, and one of an older
+   * format comes with the cursor at 0, to be read again from the start.
+   */
   readonly loadCopy: () => Promise<GroupCopy | undefined>;
   /** Saves a complete read in one transaction, then gives the copy as stored, which another window of the same group may have moved further. */
   readonly saveRead: (read: CompleteRead) => Promise<GroupCopy>;
   readonly loadCurrentMember: () => Promise<MemberId | undefined>;
   readonly saveCurrentMember: (member: MemberId) => Promise<void>;
-  /** The revisions of the outbox, in the order they were entered; one that no longer matches the schemas of the core is dropped. */
+  /** The revisions of the outbox this app can read, in the order they were entered. */
   readonly loadOutbox: () => Promise<Queued[]>;
   /** Queues a revision after the others, and gives its key. */
   readonly addToOutbox: (operation: Operation) => Promise<number>;
@@ -59,13 +62,13 @@ export interface GroupDb {
   readonly name: string;
 }
 
-// Format of the copy, raised when a change of the core makes an older copy miss what the server sent: a copy of another format is dropped and read
-// again from the start, the outbox and who I am being kept. 2: the emoji of an operation, which an app before it left out of the changes it saved.
+// Format of the copy, raised when a change of the core makes an older copy miss what the server sent (2: the emoji of an operation, which an older
+// app leaves out of the changes it saves). A copy without it is shown, then read again from the start.
 const FORMAT = 2;
 
 // `read`: the last complete read; `currentMember`: who I am in the group, as chosen on this phone.
 const storedReadSchema = z.strictObject({
-  format: z.literal(FORMAT),
+  format: z.literal(FORMAT).optional(),
   group: groupResponseSchema,
   cursor: cursorSchema,
   /** When the read ended, in milliseconds since the epoch. */
@@ -88,11 +91,15 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
   const name = `la-pince-group-${hex}`;
-  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 1, {
-    upgrade(database) {
-      database.createObjectStore('operations', { keyPath: 'id' });
-      database.createObjectStore('meta');
-      database.createObjectStore('outbox', { autoIncrement: true });
+  // Version 2 changes no store: opening it closes the connections of an older app open in another window (`blocking`), whose stricter schemas would
+  // drop from the shared outbox a revision carrying an emoji, amounts included.
+  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        database.createObjectStore('operations', { keyPath: 'id' });
+        database.createObjectStore('meta');
+        database.createObjectStore('outbox', { autoIncrement: true });
+      }
     },
     // A newer version of the app, open in another window, waits for this connection to close before changing the schema.
     blocking() {
@@ -118,7 +125,9 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       }
       if (read.success && changes.size === records.length) {
         await transaction.done;
-        return { group: read.data.group, changes, cursor: read.data.cursor, readAt: read.data.readAt };
+        // A copy of an older format is shown until a read from the start replaces it, which a cursor at 0 asks for: offline, the group stays on screen.
+        const cursor = read.data.format === FORMAT ? read.data.cursor : cursorSchema.parse(0);
+        return { group: read.data.group, changes, cursor, readAt: read.data.readAt };
       }
       // Dropped, so that the next save, finding no copy, writes a whole one instead of merging into records it cannot read.
       await Promise.all([meta.delete('read'), operations.clear()]);
@@ -134,7 +143,8 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
         const previous = storedReadSchema.safeParse(await meta.get('read'));
         let saved = cursor;
         let savedGroup = group;
-        const mergeable = !reset && previous.success && previous.data.cursor >= since;
+        // A copy of an older format lacks fields of its changes: never merged into, replaced whole.
+        const mergeable = !reset && previous.success && previous.data.format === FORMAT && previous.data.cursor >= since;
         // A change another window saved past where this read started, which this read, checked by the server from the same point, brought older, as
         // another revision under the same seq, or not at all, belongs to a history the server no longer has (database restored after that window
         // read it).
@@ -145,7 +155,7 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
         const diverged =
           mergeable && (await operations.getAll()).some((stored) => stored.seq > since && stored.seq <= cursor && fromLostHistory(stored));
         if (!mergeable || diverged) {
-          // No copy, one that misses changes before the read started (an earlier save failed), or one from a lost history: the window's whole copy
+          // No copy, one of an older format, one that misses changes before the read started (an earlier save failed), or one from a lost history: the window's whole copy
           // replaces it.
           await operations.clear();
           for (const change of known.values()) {
@@ -193,20 +203,16 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
     },
 
     async loadOutbox() {
-      const transaction = db.transaction('outbox', 'readwrite');
+      const transaction = db.transaction('outbox', 'readonly');
       const [keys, records] = await Promise.all([transaction.store.getAllKeys(), transaction.store.getAll()]);
       const queued: Queued[] = [];
-      const unreadable: Promise<void>[] = [];
       keys.forEach((key, index) => {
+        // One this app cannot read is left in place: it may come from a newer app, open in another window, which sends it.
         const parsed = operationSchema.safeParse(records[index]);
         if (parsed.success) {
           queued.push({ key, operation: parsed.data });
-        } else {
-          // Left by an older version of the app in a format the server would refuse: dropped like a refused revision.
-          unreadable.push(transaction.store.delete(key));
         }
       });
-      await Promise.all(unreadable);
       await transaction.done;
       return queued;
     },
