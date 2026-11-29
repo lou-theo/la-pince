@@ -1,29 +1,18 @@
 import type { Member, MemberId } from '@la-pince/core';
-import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
 import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
-import { type FormAction, type FormErrors, type FormState, type SplitMode, splitStatus, typedSum } from '../model/operationForm.ts';
-import { Avatar } from './Avatar.tsx';
-import {
-  amountError,
-  Box,
-  Case,
-  CloseIcon,
-  DateInput,
-  FormBar,
-  invalid,
-  labelled,
-  QueueErrorLine,
-  splitError,
-  useOperationForm,
-} from './FormFrame.tsx';
+import { eachShare, type FormAction, type FormErrors, type FormState, isPrecised, onlySplitErrors, typedSum } from '../model/operationForm.ts';
+import { amountError, Box, Case, DateInput, FormBar, type FormSteps, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
+import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import type { GroupView } from './view.ts';
 
@@ -34,27 +23,136 @@ interface OperationFormProps {
   readonly editing: boolean;
 }
 
-/** Form of an expense, new or to modify, on the whole screen; saved, it opens the expense's detail. */
+// The split's step is an entry of the history on the form's own address: the browser's back, the gesture of a phone and the arrow lead back to
+// the expense's step with what was typed, the form staying mounted.
+const SPLIT_STEP = 'etape=repartition';
+
+/** Goes back one entry of the history, once the browser has. */
+function historyBack(): Promise<void> {
+  return new Promise((resolve) => {
+    window.addEventListener(
+      'popstate',
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
+    window.history.back();
+  });
+}
+
+/**
+ * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, saved at once in equal shares; then, if
+ * asked, the split in amounts or in shares. Saved, it opens the expense's detail.
+ */
 export function OperationForm({ view, initial, editing }: OperationFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
-  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef);
+  const [path, navigate] = useLocation();
+  const splitStep = new URLSearchParams(useSearch()).get('etape') === 'repartition';
+  const steps: FormSteps = {
+    show: async (errors) => {
+      if (splitStep && !onlySplitErrors(errors)) {
+        await historyBack();
+      } else if (!splitStep && onlySplitErrors(errors)) {
+        navigate(`${path}?${SPLIT_STEP}`);
+      }
+    },
+    leave: () => (splitStep ? historyBack() : Promise.resolve()),
+  };
+  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, steps);
   const { state, dispatch, errors } = frame;
   // The day against which the date box says “aujourd’hui” or “hier”.
   const [today] = useState(() => localDay(new Date()));
-  const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), mode: useId(), split: useId() };
+  // Opened on the split's step (a reload): the expense's step, whose fields are not kept.
+  const [reloaded, setReloaded] = useState(splitStep);
+  if (reloaded && !splitStep) {
+    setReloaded(false);
+  }
+  useEffect(() => {
+    if (reloaded) {
+      navigate(path, { replace: true });
+    }
+  }, [reloaded, navigate, path]);
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
   // Who I am is “Moi” in the narrow places of the form, a member's full name being in the labels.
   const shortName = (id: MemberId) => (id === view.me ? m.form_you() : (view.members.find((member) => member.id === id)?.name ?? id));
+  const action = editing ? m.form_save() : m.form_add();
+
+  if (splitStep && !reloaded) {
+    return (
+      <>
+        <FormBar
+          frame={frame}
+          heading={m.form_split_title()}
+          action={action}
+          back={{ label: m.form_back_to_expense(), onClick: () => void historyBack() }}
+        />
+        <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate>
+          <SplitStep
+            view={view}
+            members={members}
+            state={state}
+            errors={errors}
+            dispatch={dispatch}
+            shortName={shortName}
+            today={today}
+            onBack={() => void historyBack()}
+          />
+          <QueueErrorLine error={frame.queueError} />
+        </form>
+      </>
+    );
+  }
+
+  const precised = isPrecised(state);
+  return (
+    <ExpenseStep
+      view={view}
+      frame={frame}
+      formRef={formRef}
+      members={members}
+      shortName={shortName}
+      today={today}
+      heading={editing ? m.form_edit_expense() : m.form_new_expense()}
+      submit={precised || editing ? action : m.form_add_equal()}
+      onSplit={() => {
+        if (state.mode === 'equal') {
+          dispatch({ type: 'tab', mode: 'amounts' });
+        }
+        navigate(`${path}?${SPLIT_STEP}`);
+      }}
+    />
+  );
+}
+
+interface ExpenseStepProps {
+  readonly view: GroupView;
+  readonly frame: ReturnType<typeof useOperationForm>;
+  readonly formRef: RefObject<HTMLFormElement | null>;
+  readonly members: readonly Member[];
+  readonly shortName: (id: MemberId) => string;
+  readonly today: string;
+  readonly heading: string;
+  /** The label of the button that saves the expense. */
+  readonly submit: string;
+  /** Opens the split's step. */
+  readonly onSplit: () => void;
+}
+
+/** The expense's step: what, how much, who paid, when and who shares it; a precised split shows in a card, and the buttons stay at the bottom. */
+function ExpenseStep({ view, frame, formRef, members, shortName, today, heading, submit, onSplit }: ExpenseStepProps) {
+  const { state, dispatch, errors } = frame;
+  const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
-  const amountsMode = state.mode === 'amounts';
+  const precised = isPrecised(state);
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
 
   return (
     <>
-      <FormBar frame={frame} heading={editing ? m.form_edit_expense() : m.form_new_expense()} action={editing ? m.form_save() : m.form_add()} />
-      <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate>
+      <FormBar frame={frame} heading={heading} />
+      <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input
@@ -70,12 +168,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
               }}
             />
           </Box>
-          <Box
-            id={ids.amount}
-            label={amountsMode ? (state.amount.trim() === '' ? m.form_computed_total() : m.form_control_total()) : m.form_amount()}
-            error={amountError(errors, state)}
-            money
-          >
+          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors)} money>
             <span className={styles.moneyLine}>
               <input
                 id={ids.amount}
@@ -83,10 +176,10 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                // Without a control total, the amounts make it: shown as it will be saved.
-                placeholder={amountsMode ? centsToInput(typedSum(state)) : '0,00'}
+                // Every amount typed without a total: they make it, shown as it will be saved.
+                placeholder={precised && state.mode === 'amounts' ? centsToInput(typedSum(state)) : '0,00'}
                 value={state.amount}
-                {...labelled(ids.amount, amountError(errors, state))}
+                {...labelled(ids.amount, amountError(errors))}
                 onChange={(event) => {
                   dispatch({ type: 'amount', value: event.target.value });
                 }}
@@ -111,26 +204,19 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
           <Case id={ids.date} label={m.form_date()} value={state.date === '' ? m.form_choose() : shortDay(state.date, today)} error={dateError}>
             <DateInput id={ids.date} value={state.date} error={dateError} dispatch={dispatch} />
           </Case>
-          <Case id={ids.mode} label={m.form_split()} value={modeLabel(state.mode)} highlighted={state.mode === 'amounts'}>
-            <select
-              id={ids.mode}
-              className={styles.overlay}
-              value={state.mode}
-              aria-labelledby={`${ids.mode}-label`}
-              onChange={(event) => {
-                dispatch({ type: 'mode', mode: event.target.value === 'amounts' ? 'amounts' : 'equal' });
-              }}
-            >
-              {(['equal', 'amounts'] as const).map((mode) => (
-                <option key={mode} value={mode}>
-                  {modeLabel(mode)}
-                </option>
-              ))}
-            </select>
-          </Case>
         </div>
         <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
+        <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />
         <QueueErrorLine error={frame.queueError} />
+        <div className={styles.actions}>
+          <button className={styles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
+            {frame.sending ? m.form_saving() : submit}
+          </button>
+          {/* Grey under two members, without moving: a split of one member has nothing to precise. */}
+          <button className={styles.secondary} type="button" disabled={frame.sending || (!precised && state.checked.length < 2)} onClick={onSplit}>
+            {precised ? m.form_modify_split() : m.form_precise()}
+          </button>
+        </div>
       </form>
       {/* Outside the form: its buttons are not the form's own, and those who look for the avatars of « Pour qui » in the form find them alone. */}
       <PayerSheet
@@ -158,14 +244,10 @@ interface SplitProps {
   readonly splitId: string;
 }
 
-/** Who shares an expense: a grid of avatars to check for equal shares; with amounts, a line for each member chosen and the others to add. */
+/** Who shares an expense: a grid of avatars to check, each equal share beside. */
 function Split({ view, members, state, errors, shortName, dispatch, splitId }: SplitProps) {
   const error = splitError(errors, state);
   const errorId = `${splitId}-error`;
-  const chosen = members.filter((member) => state.checked.includes(member.id));
-  const toggle = (member: MemberId) => {
-    dispatch({ type: 'toggle', member });
-  };
   return (
     <fieldset className={styles.split} {...(error === undefined ? {} : { 'aria-describedby': errorId, tabIndex: -1 })}>
       <legend className={layout.visuallyHidden}>{m.form_for_whom()}</legend>
@@ -191,67 +273,15 @@ function Split({ view, members, state, errors, shortName, dispatch, splitId }: S
         </button>
         <Status state={state} />
       </div>
-      {state.mode === 'equal' ? (
-        <MemberGrid view={view} members={members} checked={state.checked} shortName={shortName} onToggle={toggle} />
-      ) : (
-        <>
-          {chosen.length === 0 ? null : (
-            <ul className={styles.lines}>
-              {chosen.map((member) => {
-                const lineError = memberAmountError(errors, member.id);
-                const inputId = `${splitId}-${member.id}`;
-                return (
-                  <li key={member.id} className={styles.line}>
-                    <Avatar member={member} view={view} />
-                    <span className={styles.lineName}>{shortName(member.id)}</span>
-                    <input
-                      id={inputId}
-                      className={`${styles.input ?? ''} ${styles.lineAmount ?? ''}`}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder="0,00"
-                      aria-label={m.form_amount_of({ name: view.nameOf(member.id) })}
-                      value={state.amounts[member.id] ?? ''}
-                      {...invalid(inputId, lineError)}
-                      onChange={(event) => {
-                        dispatch({ type: 'memberAmount', member: member.id, value: event.target.value });
-                      }}
-                    />
-                    <button
-                      className={layout.iconButton}
-                      type="button"
-                      aria-label={m.form_remove({ name: view.nameOf(member.id) })}
-                      onClick={() => {
-                        toggle(member.id);
-                      }}
-                    >
-                      <CloseIcon />
-                    </button>
-                    {lineError === undefined ? null : (
-                      <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
-                        {lineError}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {chosen.length === members.length ? null : (
-            <>
-              <p className={styles.addSomeone}>{m.form_add_someone()}</p>
-              <MemberGrid
-                view={view}
-                members={members.filter((member) => !state.checked.includes(member.id))}
-                checked={[]}
-                shortName={shortName}
-                onToggle={toggle}
-              />
-            </>
-          )}
-        </>
-      )}
+      <MemberGrid
+        view={view}
+        members={members}
+        checked={state.checked}
+        shortName={shortName}
+        onToggle={(member) => {
+          dispatch({ type: 'toggle', member });
+        }}
+      />
       {error === undefined ? null : (
         <p id={errorId} className={layout.error}>
           {error}
@@ -261,27 +291,17 @@ function Split({ view, members, state, errors, shortName, dispatch, splitId }: S
   );
 }
 
-/** Next to “For whom”: each equal share, or what is left to share or over the control total. */
+/** Next to “For whom”: each equal share; a precised split says its shares in its card. */
 function Status({ state }: { readonly state: FormState }) {
-  const status = splitStatus(state);
-  let text = '';
-  let tone: string | undefined;
-  if (status?.kind === 'each') {
-    text =
-      status.low === status.high
-        ? m.form_each({ amount: formatCents(status.low) })
-        : m.form_each_range({ low: centsToInput(status.low), high: formatCents(status.high) });
-  } else if (status?.kind === 'left') {
-    text = m.form_left({ amount: formatCents(status.amount) });
-    tone = styles.left;
-  } else if (status?.kind === 'over') {
-    text = m.form_over({ amount: formatCents(status.amount) });
-    tone = styles.over;
-  } else if (status?.kind === 'matches') {
-    text = m.form_matches();
-  }
+  const each = eachShare(state);
+  const text =
+    each === undefined
+      ? ''
+      : each.low === each.high
+        ? m.form_each({ amount: formatCents(each.low) })
+        : m.form_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });
   return (
-    <span className={`${styles.status ?? ''} ${tone ?? ''}`} aria-live="polite">
+    <span className={styles.status} aria-live="polite">
       {text}
     </span>
   );
@@ -340,10 +360,6 @@ function PayerSheet({ dialog, opener, view, members, payer, shortName, onPick }:
   );
 }
 
-function modeLabel(mode: SplitMode): string {
-  return mode === 'equal' ? m.form_mode_equal() : m.form_mode_amounts();
-}
-
 // Records keyed by every error code: a new code cannot go without its message.
 const titleMessages: Record<NonNullable<FormErrors['title']>, () => string> = {
   required: m.form_error_title_required,
@@ -352,9 +368,4 @@ const titleMessages: Record<NonNullable<FormErrors['title']>, () => string> = {
 
 function titleError(errors: FormErrors): string | undefined {
   return errors.title === undefined ? undefined : titleMessages[errors.title]();
-}
-
-function memberAmountError(errors: FormErrors, member: MemberId): string | undefined {
-  const error = errors.amounts?.[member];
-  return error === undefined ? undefined : error === 'missing' ? m.form_error_member_missing() : m.form_error_member_amount();
 }

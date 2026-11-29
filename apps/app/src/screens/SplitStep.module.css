@@ -1,0 +1,323 @@
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* What the expense says, a touch away from its step. */
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reminderText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reminderTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.reminderMeta {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+/* The avatars of the members checked, overlapping. */
+.stack {
+  display: flex;
+  flex: none;
+  align-items: center;
+  --avatar-size: 1.625rem;
+}
+
+.stack > * + * {
+  margin-left: -0.4375rem;
+}
+
+.stack > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  background: var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+/* Two tabs, the active one raised on a pale track. */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-brand) 45%, var(--color-background));
+}
+
+.tab {
+  min-height: 2.5rem;
+  border: none;
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-flat);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.heading strong {
+  font-weight: 600;
+}
+
+.headingRest {
+  font-weight: 400;
+}
+
+/* By shares, their number on the left and the amount of one on the right. */
+.spread {
+  justify-content: space-between;
+}
+
+.over {
+  color: var(--color-danger);
+}
+
+/* What is left to nobody once every line is typed: a banner. */
+.unassigned {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  font-size: 0.875rem;
+}
+
+.panelError {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.5rem;
+  padding: var(--space-1) 0;
+  --avatar-size: 2.125rem;
+}
+
+.line + .line {
+  border-top: 1px solid var(--color-border);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount {
+  width: 6rem;
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 1rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.amount::placeholder {
+  color: var(--color-muted);
+}
+
+.amount:focus {
+  border-color: var(--color-accent);
+}
+
+/* A typed amount is fixed: bold, ringed with the accent. */
+.amount[data-fixed='true'] {
+  border: 2px solid var(--color-accent);
+  font-weight: 700;
+}
+
+.amount[data-over='true'],
+.amount[aria-invalid='true'] {
+  border: 2px solid var(--color-danger);
+}
+
+.lineError {
+  flex-basis: 100%;
+  margin: calc(-1 * var(--space-1)) 0 0;
+  padding-bottom: var(--space-1);
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+/* The minus and the plus of a number of shares, bare signs of 44 px. */
+.stepper {
+  flex: none;
+  width: 2.25rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: 1.375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stepper:disabled {
+  color: var(--color-border);
+  cursor: default;
+}
+
+/* Fixed width: the line does not move from 1 to 10 shares. */
+.weight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  min-height: 2.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) - 0.25rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.weight[data-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.share {
+  width: 4.5rem;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* On the expense's step, the card of a precised split. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.equalize {
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--space-3)) 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cardText {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.cardShares {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardShares li {
+  display: flex;
+  flex-direction: column;
+}
