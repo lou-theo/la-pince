@@ -67,7 +67,7 @@ export function who(view: GroupView, operation: OperationView): string {
     const to = meLast(
       view,
       sharesInOrder(view, operation).map((share) => share.member),
-    ).map(view.nameOf);
+    ).map((member) => view.nameOf(member));
     return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
   }
   return m.operation_paid_by({ name: view.nameOf(payer) });

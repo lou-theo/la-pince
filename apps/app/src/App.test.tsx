@@ -243,10 +243,11 @@ describe('a group as one of its members', () => {
         id: 'r-several',
         date: '2026-11-07',
         title: 'Partagé',
-        payer: 'm3',
+        payer: 'm1',
+        // Who I am comes before Chloé in the group, and after her in the sentence.
         lines: [
-          ['m1', 400],
           ['m2', 200],
+          ['m3', 400],
         ],
         kind: 'reimbursement',
       }),
@@ -256,7 +257,7 @@ describe('a group as one of its members', () => {
     await screen.findByText('Je suis Bruno');
     expect(rowsOf(screen.getByRole('list'))).toStrictEqual([
       ['Pour moi', "J'ai payé 9,00 €", 'Ma part', '9,00 €'],
-      ['Partagé', 'Chloé a remboursé Alice, Bruno (moi)', 'Reçu', '2,00 €'],
+      ['Partagé', 'Alice a remboursé Chloé, Bruno (moi)', 'Reçu', '2,00 €'],
       ['Reçu de Chloé', "Chloé m'a remboursé", 'Reçu', '3,00 €'],
       ['Rendu', "J'ai remboursé Alice", 'Versé', '5,00 €'],
     ]);

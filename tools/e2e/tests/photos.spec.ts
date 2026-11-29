@@ -52,7 +52,7 @@ async function choosePhoto(page: Page, badge: string, file: Buffer, name: string
 const sheetPhoto = (page: Page) =>
   page
     .locator('main div')
-    .filter({ has: page.getByRole('button', { name: /^Changer (la|ta) photo/ }) })
+    .filter({ has: page.getByRole('button', { name: /^Changer (la|ma) photo/ }) })
     .locator(':scope > span > img');
 
 async function loaded(page: Page): Promise<void> {

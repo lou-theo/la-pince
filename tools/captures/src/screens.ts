@@ -436,7 +436,7 @@ export const screens: readonly Screen[] = [
       await filteredList(page, demo);
     },
   },
-  { name: 'moi', label: 'Moi : ta fiche et ce téléphone', reach: openMe },
+  { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
   {
     name: 'moi-sombre',
     label: 'Moi, thème sombre',

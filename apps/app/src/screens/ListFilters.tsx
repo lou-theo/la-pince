@@ -184,9 +184,11 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
     tags.push({ key, content: <span className={styles.tagText}>{text}</span>, text, strong: true });
   };
   const people = (key: string, label: string, members: readonly MemberId[]) => {
-    const ordered = meLast(view, members);
-    const names = ordered.map((id) => shortName(view, id, 'object')).join(', ');
-    tags.push({ key, content: <Faces view={view} label={label} members={ordered} />, text: `${label} ${names}`, strong: false });
+    // Only the sentence names me last: the faces keep the order of the group, mine staying among the few shown.
+    const names = meLast(view, members)
+      .map((id) => shortName(view, id, 'object'))
+      .join(', ');
+    tags.push({ key, content: <Faces view={view} label={label} members={members} />, text: `${label} ${names}`, strong: false });
   };
   if (filter.involvesMe) {
     value('me', m.filters_involves_me());
