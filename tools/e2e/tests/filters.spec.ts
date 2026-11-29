@@ -11,6 +11,8 @@ const me = idOf('Agathe');
 const effects = group.operations.map((operation) => computeEffect(operation.id, operation.entry));
 const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount > 0);
 const shareOf = (effect: Effect) => effect.shares.find((share) => share.member === me)?.amount ?? 0;
+const paymentOf = (effect: Effect, member = me) => effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
+const paidBy = (effect: Effect, member = me) => paymentOf(effect, member) > 0;
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /**
@@ -20,15 +22,15 @@ const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => to
 function expected(keep: (effect: Effect) => boolean) {
   const kept = effects.filter(keep);
   const spending = kept.filter((effect) => effect.countsAsSpending);
-  const paid = spending.filter((effect) => effect.payer === me);
+  const paid = spending.filter((effect) => paidBy(effect));
   return {
     lines: kept.length,
     count: spending.length,
     total: sum(spending.map((effect) => effect.total)),
     share: sum(spending.map(shareOf)),
     paidCount: paid.length,
-    paid: sum(paid.map((effect) => effect.total)),
-    forOthers: sum(paid.map((effect) => effect.total - shareOf(effect))),
+    paid: sum(paid.map((effect) => paymentOf(effect))),
+    forOthers: sum(paid.map((effect) => Math.max(0, paymentOf(effect) - shareOf(effect)))),
   };
 }
 
@@ -72,11 +74,11 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(lines(page)).toHaveCount(mine.lines);
   expect(await figures(page)).toStrictEqual({ label: 'Ma part', amount: mine.share, count: mine.count, detail: mine.total });
   await page.getByRole('button', { name: 'Payé par moi' }).click();
-  const either = expected((effect) => involvesMe(effect) || effect.payer === me);
+  const either = expected((effect) => involvesMe(effect) || paidBy(effect));
   await expect(lines(page)).toHaveCount(either.lines);
   expect(await figures(page)).toStrictEqual({ label: 'Total', amount: either.total, count: either.count, detail: either.share });
   await page.getByRole('button', { name: 'Me concerne' }).click();
-  const paid = expected((effect) => effect.payer === me);
+  const paid = expected((effect) => paidBy(effect));
   await expect(lines(page)).toHaveCount(paid.lines);
   expect(await figures(page)).toStrictEqual({ label: "J'ai payé", amount: paid.paid, count: paid.paidCount, detail: paid.forOthers });
   await page.getByRole('button', { name: 'Me concerne' }).click();
@@ -90,7 +92,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await grid.getByRole('button', { name: 'Basile', exact: true }).click();
   await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
   await sheet.getByRole('textbox', { name: 'Montant au moins' }).fill('20');
-  const narrowed = expected((effect) => involvesMe(effect) && effect.payer === idOf('Basile') && effect.total >= 2_000);
+  const narrowed = expected((effect) => involvesMe(effect) && paidBy(effect, idOf('Basile')) && effect.total >= 2_000);
   await sheet.getByRole('button', { name: new RegExp(`^Voir ${String(narrowed.lines)} (dépenses?|remboursements?|résultats)$`) }).click();
   await expect(sheet).toBeHidden();
   await expect(lines(page)).toHaveCount(narrowed.lines);

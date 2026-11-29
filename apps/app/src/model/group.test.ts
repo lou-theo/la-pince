@@ -23,7 +23,12 @@ describe('liveOperations', () => {
       change({ id: 'r', date: '2026-11-04', kind: 'reimbursement', payer: 'm2', lines: [['m1', 2_500]], author: 'm2' }),
     ]);
     expect(reimbursement).toMatchObject({ id: 'r', title: 'Opération r', date: '2026-11-04', kind: 'reimbursement', author: 'm2' });
-    expect(reimbursement?.effect).toStrictEqual({ payer: 'm2', countsAsSpending: false, total: 2_500, shares: [{ member: 'm1', amount: 2_500 }] });
+    expect(reimbursement?.effect).toStrictEqual({
+      payments: [{ member: 'm2', amount: 2_500 }],
+      countsAsSpending: false,
+      total: 2_500,
+      shares: [{ member: 'm1', amount: 2_500 }],
+    });
   });
 });
 

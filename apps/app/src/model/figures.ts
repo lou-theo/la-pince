@@ -1,6 +1,6 @@
 import type { Effect, MemberId } from '@la-pince/core';
 
-import { myShare } from './group.ts';
+import { myPayment, myShare } from './group.ts';
 
 /** What a set of operations adds up to for a member, in whole cents: only what counts as spending (docs/decisions/nature-et-statistiques.md). */
 export interface SpendingFigures {
@@ -9,10 +9,10 @@ export interface SpendingFigures {
   readonly total: number;
   /** The member's share of them. */
   readonly share: number;
-  /** Those the member paid, and their total. */
+  /** Those the member paid, alone or with others, and what they paid of them. */
   readonly paidCount: number;
   readonly paid: number;
-  /** What the member paid beyond their own share: what they advanced for the others. */
+  /** What the member paid beyond their own share, operation by operation: what they advanced for the others; a co-payer who paid less than their share advanced nothing. */
   readonly paidForOthers: number;
 }
 
@@ -32,10 +32,11 @@ export function spendingFigures(operations: readonly { readonly effect: Effect }
     count += 1;
     total += effect.total;
     share += mine;
-    if (effect.payer === member) {
+    const payment = myPayment(effect, member);
+    if (payment > 0) {
       paidCount += 1;
-      paid += effect.total;
-      paidForOthers += effect.total - mine;
+      paid += payment;
+      paidForOthers += Math.max(0, payment - mine);
     }
   }
   return { count, total, share, paidCount, paid, paidForOthers };

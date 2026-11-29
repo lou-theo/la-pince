@@ -2,7 +2,7 @@ import type { Kind, MemberId } from '@la-pince/core';
 
 import { type Standing, standing } from './balances.ts';
 import { reimbursementFigures, spendingFigures } from './figures.ts';
-import { myShare, type OperationView } from './group.ts';
+import { isPayer, myShare, type OperationView } from './group.ts';
 import { typedCents } from './operationForm.ts';
 
 /**
@@ -15,7 +15,7 @@ export interface ListFilter {
   /** Part of the title, any case and accents. */
   readonly search: string;
   readonly kind: 'all' | Kind;
-  /** Who paid, any of them: an operation has a single payer. */
+  /** Who paid: an operation is kept when one of them is among its payers, co-payers included. */
   readonly payers: readonly MemberId[];
   /** Members who have a share, all of them or at least one according to `involvedMode`. */
   readonly involved: readonly MemberId[];
@@ -100,8 +100,8 @@ export function filterOperations(operations: readonly OperationView[], filter: L
   // « Me concerne » narrows them like any other criterion.
   const either = filter.involvesMe && paidByMe(filter, me);
   return operations.filter((operation) => {
-    const { payer, total } = operation.effect;
-    const paidBy = filter.payers.includes(payer);
+    const { total } = operation.effect;
+    const paidBy = filter.payers.some((member) => isPayer(operation.effect, member));
     if (either) {
       if (!involves(operation, me) && !paidBy) {
         return false;

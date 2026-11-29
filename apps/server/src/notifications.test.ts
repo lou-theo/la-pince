@@ -269,6 +269,23 @@ describe('queueNotifications', () => {
     expect(batches.flat().map((message) => message.member)).toStrictEqual(['tom']);
   });
 
+  it('notifies a co-payer of a version 2 who has no share', async () => {
+    const groupId = await newGroup();
+    await subscribe(groupId, 'lea', 'tom');
+    const { batches, notifier } = fakeQueue();
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'max',
+      coPayers: [{ member: 'tom', amount: 1000 }],
+      total: 2500,
+      lines: [{ member: 'max', amount: 2500 }],
+    };
+    const written = await write(groupId, [{ id: 'n10-taxi', author: 'max', entry }]);
+    expect(await queueNotifications(notifier, groupId, written, 'https://pince.example')).toBe(1);
+    expect(batches.flat().map((message) => message.member)).toStrictEqual(['tom']);
+  });
+
   it('tells about a change the members the version before concerned, read from the database', async () => {
     const groupId = await newGroup();
     await subscribe(groupId, 'lea', 'tom');

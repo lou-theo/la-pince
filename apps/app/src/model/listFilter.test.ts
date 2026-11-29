@@ -66,6 +66,29 @@ describe('filterOperations', () => {
     expect(ids({ payers: [m1, m3] })).toStrictEqual(['shopping', 'pizza', 'back']);
   });
 
+  it('keeps an expense paid by several when one of the payers chosen is among them, a co-payer included', () => {
+    const together = liveOperations([
+      change({
+        id: 'together',
+        date: '2026-11-06',
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: 'm1',
+          coPayers: [{ member: 'm2', amount: 100 }],
+          total: 300,
+          lines: [{ member: 'm3', amount: 300 }],
+        },
+      }),
+    ]);
+    const kept = (filter: Partial<ListFilter>) => filterOperations(together, { ...NO_FILTER, ...filter }, me).map((operation) => operation.id);
+    expect(kept({ payers: [me] })).toStrictEqual(['together']);
+    expect(kept({ payers: [m1] })).toStrictEqual(['together']);
+    expect(kept({ payers: [m3] })).toStrictEqual([]);
+    // Both pills: an expense I co-paid without a share of mine comes in.
+    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual(['together']);
+  });
+
   it('keeps the operations where all the members chosen have a share, or at least one of them', () => {
     expect(ids({ involved: [m1, m3] })).toStrictEqual(['shopping']);
     expect(ids({ involved: [m1, m3], involvedMode: 'any' })).toStrictEqual(['shopping', 'cinema', 'pizza']);

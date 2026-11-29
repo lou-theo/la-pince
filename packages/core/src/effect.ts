@@ -7,9 +7,19 @@ export interface Share {
   readonly amount: Cents;
 }
 
-/** What an operation changes to the accounts: its payer and the non-zero share of each involved member, ordered by member, summing to the total. */
+/** What a member paid of an operation's total. */
+export interface Payment {
+  readonly member: MemberId;
+  readonly amount: Cents;
+}
+
+/**
+ * What an operation changes to the accounts: what each payer paid and the non-zero share of each involved member, each list ordered by member and
+ * summing to the total.
+ */
 export interface Effect {
-  readonly payer: MemberId;
+  /** One payment at least, each non-zero; a single one for a version 1. */
+  readonly payments: readonly Payment[];
   /** Whether the operation counts in the total spent; each entry version decides, so that statistics never read the entry. */
   readonly countsAsSpending: boolean;
   readonly total: Cents;
@@ -77,7 +87,12 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
   // Without weights the total, when absent, is the sum of the fixed amounts, which the entry schema caps.
   const total = entry.total ?? (fixedTotal as Cents);
   const apportioned = weighted.length > 0 ? apportion(operationId, total - fixedTotal, weighted) : [];
-  return { payer: entry.payer, countsAsSpending: entry.kind === 'expense', total, shares: sharesOf([...fixed, ...apportioned]) };
+  return {
+    payments: [{ member: entry.payer, amount: total }],
+    countsAsSpending: entry.kind === 'expense',
+    total,
+    shares: sharesOf([...fixed, ...apportioned]),
+  };
 }
 
 /**
@@ -100,7 +115,15 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
       item.members.toSorted(compareIds).map((member) => ({ member, weight: 1 })),
     ),
   );
-  return { payer: entry.payer, countsAsSpending: true, total: entry.total, shares: sharesOf([...fixed, ...apportioned, ...itemParts]) };
+  const coPayers = entry.coPayers ?? [];
+  // The entry schema keeps what the co-payers leave above zero.
+  const left = (entry.total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
+  return {
+    payments: [{ member: entry.payer, amount: left }, ...coPayers].toSorted(byMember),
+    countsAsSpending: true,
+    total: entry.total,
+    shares: sharesOf([...fixed, ...apportioned, ...itemParts]),
+  };
 }
 
 /** Computes the effect of an operation from its entry; the same function runs on the phone and on the server. */

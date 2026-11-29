@@ -261,15 +261,33 @@ describe('POST /api/groups/:token/operations', () => {
     expect((await read(token)).changes).toMatchObject([expenseV2('v1', 'v1-r1')]);
   });
 
-  it('rejects a version 2 naming a member outside the group in a separate amount, and a version 2 reimbursement', async () => {
+  const withCoPayer = (id: string, member: string, amount = 400) => {
+    const base = expenseV2(id, `${id}-r1`);
+    return { ...base, entry: { ...base.entry, coPayers: [{ member, amount }] } };
+  };
+
+  it('writes a version 2 paid by several and serves it back as sent', async () => {
+    const { token } = await newGroup();
+    expect(await send(token, [withCoPayer('copaid', 'bob')])).toMatchObject([{ status: 'written' }]);
+    expect((await read(token)).changes).toMatchObject([withCoPayer('copaid', 'bob')]);
+  });
+
+  it('rejects a version 2 naming a member outside the group in a separate amount or as a co-payer, a co-payer paying it all, and a version 2 reimbursement', async () => {
     const { token } = await newGroup();
     const reimbursement = {
       ...expense('v3', 'v3-r1'),
       entry: { version: 2, kind: 'reimbursement', payer: 'alice', total: 1000, lines: [{ member: 'bob', amount: 1000 }] },
     };
-    const results = await send(token, [expenseV2('v2', 'v2-r1', ['bob', 'mallory']), reimbursement]);
+    const results = await send(token, [
+      expenseV2('v2', 'v2-r1', ['bob', 'mallory']),
+      withCoPayer('v4', 'mallory'),
+      withCoPayer('v5', 'bob', 1001),
+      reimbursement,
+    ]);
     expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual([
       'unknown_member',
+      'unknown_member',
+      'invalid_operation',
       'invalid_operation',
     ]);
     expect((await read(token)).changes).toStrictEqual([]);

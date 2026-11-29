@@ -587,3 +587,84 @@ describe('an expense entered in version 2', () => {
     });
   });
 });
+
+describe('an expense paid by several', () => {
+  // e4: Alice pays what Bruno's 40,00 leave of 100,00, shared by the three: 33,33 / 33,33 / 33,34 to Chloé.
+  const together = change({
+    id: 'e4',
+    date: '2026-11-09',
+    title: 'Courses',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      coPayers: [{ member: 'm2', amount: 4_000 }],
+      total: 10_000,
+      lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+    },
+  });
+  // All three paid 3,00 of 9,00 for Chloé alone: two faces, then « +1 ».
+  const taxi = change({
+    id: 'taxi',
+    date: '2026-11-08',
+    title: 'Taxi',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: 'm3',
+      coPayers: [
+        { member: 'm2', amount: 300 },
+        { member: 'm1', amount: 300 },
+      ],
+      total: 900,
+      lines: [{ member: 'm3', amount: 900 }],
+    },
+  });
+
+  async function openAs(member: string, path: string) {
+    await rememberMember(token, member);
+    renderApp(`/g/${token}${path}`, fakeServer({ token, group, changes: [together, taxi] }).fetch);
+    await screen.findAllByText(/^Je suis /);
+    return userEvent.setup();
+  }
+
+  it('lists it with its payers, me last, and what I paid minus my share', async () => {
+    await openAs('m2', '');
+    expect(screen.getByRole('link', { name: /^Courses Alice et moi avons payé 100,00\s€ J'ai avancé 6,67\s€$/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Taxi \+1 Alice, Chloé et moi avons payé 9,00\s€ J'ai avancé 3,00\s€$/ })).toBeDefined();
+    cleanup();
+    await openAs('m3', '');
+    expect(screen.getByRole('link', { name: /^Courses Alice et Bruno ont payé 100,00\s€ Je dois 33,34\s€$/ })).toBeDefined();
+  });
+
+  it('says who paid and what each paid in its detail', async () => {
+    await openAs('m3', '/operations/e4');
+    expect(screen.getByText('Payé par Alice et Bruno')).toBeDefined();
+    expect(
+      within(screen.getByRole('region', { name: 'Paiements' }))
+        .getAllByRole('listitem')
+        .map((line) => line.textContent),
+    ).toStrictEqual(['Alice60,00 €', 'Bruno40,00 €']);
+    cleanup();
+    await openAs('m2', '/operations/e4');
+    expect(screen.getByText('Payé par Alice et moi')).toBeDefined();
+  });
+
+  it('counts what each paid in the balances, to the cent', async () => {
+    const user = await openAs('m2', '');
+    await user.click(screen.getByRole('link', { name: 'Soldes' }));
+    // Courses: Alice +26,67, Bruno +6,67, Chloé -33,34; taxi: Alice and Bruno +3,00, Chloé -6,00.
+    const balances = within(screen.getByRole('region', { name: 'Soldes' }));
+    expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
+      'Alice, en positif, 29,67 €',
+      'Bruno (moi), en positif, 9,67 €',
+      'Chloé, doit, 39,34 €',
+    ]);
+  });
+
+  it('keeps it under « Payé par moi » for a co-payer', async () => {
+    const user = await openAs('m2', '');
+    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    expect(screen.getAllByRole('link', { name: /avons payé/ })).toHaveLength(2);
+  });
+});

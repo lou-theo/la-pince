@@ -8,6 +8,7 @@ import { computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
 import { type Entry, entrySchema, entryV1Schema, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
 import { type OperationId, operationIdSchema } from './ids.ts';
+import { suggestTransfers } from './transfers.ts';
 
 type Line = { member: string; amount: number } | { member: string; weight: number };
 
@@ -69,7 +70,7 @@ describe('computeEffect', () => {
       ]),
     );
     expect(effect).toStrictEqual({
-      payer: 'alice',
+      payments: [{ member: 'alice', amount: 1000 }],
       countsAsSpending: true,
       total: 1000,
       shares: [
@@ -150,7 +151,7 @@ describe('computeEffect', () => {
   it('gives a reimbursement its whole amount to the member reimbursed, outside the total spent', () => {
     const reimbursement = entryV1Schema.parse({ version: 1, kind: 'reimbursement', payer: 'bob', lines: [{ member: 'alice', amount: 1500 }] });
     expect(computeEffect(id('r1'), reimbursement)).toStrictEqual({
-      payer: 'bob',
+      payments: [{ member: 'bob', amount: 1500 }],
       countsAsSpending: false,
       total: 1500,
       shares: [{ member: 'alice', amount: 1500 }],
@@ -205,8 +206,21 @@ interface Item {
   members: string[];
 }
 
-const entryV2 = (payer: string, total: number, lines: LineV2[], items?: Item[]): Entry =>
-  entrySchema.parse({ version: 2, kind: 'expense', payer, total, lines, ...(items === undefined ? {} : { items }) });
+interface CoPayer {
+  member: string;
+  amount: number;
+}
+
+const entryV2 = (payer: string, total: number, lines: LineV2[], items?: Item[], coPayers?: CoPayer[]): Entry =>
+  entrySchema.parse({
+    version: 2,
+    kind: 'expense',
+    payer,
+    total,
+    lines,
+    ...(items === undefined ? {} : { items }),
+    ...(coPayers === undefined ? {} : { coPayers }),
+  });
 const everyoneAt = (weightHundredths: number, members: string[]): LineV2[] => members.map((member) => ({ member, weightHundredths }));
 const balancesOf = (effect: Effect): Record<string, number> => Object.fromEntries(computeBalances([effect]));
 
@@ -220,7 +234,7 @@ describe('computeEffect of a version 2', () => {
       ]),
     );
     expect(effect).toStrictEqual({
-      payer: 'dave',
+      payments: [{ member: 'dave', amount: 10000 }],
       countsAsSpending: true,
       total: 10000,
       shares: [
@@ -286,6 +300,47 @@ describe('computeEffect of a version 2', () => {
     expect(balancesOf(effect)).toStrictEqual({ bob: 5775, alice: -2225, carol: -2225, dave: -1325 });
   });
 
+  it('has each payer pay their amount, the payer what the co-payers leave (e4)', () => {
+    const effect = computeEffect(
+      id('e4'),
+      entryV2('alice', 10000, everyoneAt(100, ['alice', 'bob', 'carol']), undefined, [{ member: 'bob', amount: 4000 }]),
+    );
+    expect(effect).toStrictEqual({
+      payments: [
+        { member: 'alice', amount: 6000 },
+        { member: 'bob', amount: 4000 },
+      ],
+      countsAsSpending: true,
+      total: 10000,
+      shares: [
+        { member: 'alice', amount: 3333 },
+        { member: 'bob', amount: 3333 },
+        { member: 'carol', amount: 3334 },
+      ],
+    });
+    const balances = computeBalances([effect]);
+    expect(Object.fromEntries(balances)).toStrictEqual({ alice: 2667, bob: 667, carol: -3334 });
+    expect(suggestTransfers(balances)).toStrictEqual([
+      { from: 'carol', to: 'alice', amount: 2667 },
+      { from: 'carol', to: 'bob', amount: 667 },
+    ]);
+  });
+
+  it('orders the payments by member, whatever the order of the co-payers', () => {
+    const effect = computeEffect(
+      id('e9'),
+      entryV2('carol', 600, everyoneAt(100, ['dave']), undefined, [
+        { member: 'dave', amount: 100 },
+        { member: 'alice', amount: 200 },
+      ]),
+    );
+    expect(effect.payments).toStrictEqual([
+      { member: 'alice', amount: 200 },
+      { member: 'carol', amount: 300 },
+      { member: 'dave', amount: 100 },
+    ]);
+  });
+
   it('shares separate amounts alone, without lines', () => {
     const effect = computeEffect(id('e7'), entryV2('alice', 1000, [], [{ amount: 1000, members: ['carol', 'bob'] }]));
     expect(sharesOf(effect)).toStrictEqual({ bob: 500, carol: 500 });
@@ -329,19 +384,34 @@ describe('computeEffect of a version 2', () => {
     fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }),
     { maxLength: 5 },
   );
+  // A payer and co-payers, each with a number of parts out of 1 000; a co-payer drawn as the payer is dropped.
+  const payers = fc.tuple(
+    fc.constantFrom(...memberPool),
+    fc.uniqueArray(fc.tuple(fc.constantFrom(...memberPool), fc.integer({ min: 1, max: 1_000 })), { maxLength: 3, selector: ([member]) => member }),
+  );
   const entriesV2 = fc
     .tuple(
       lineShares.map((generated) => generated.map(({ member, share }): LineV2 => ({ member, ...share }))),
       items,
       fc.integer({ min: 1, max: 100_000_000 }),
-      fc.constantFrom(...memberPool),
+      payers,
     )
     .filter(([lines, generatedItems]) => lines.length > 0 || generatedItems.length > 0)
-    .map(([lines, generatedItems, extra, payer]) => {
+    .map(([lines, generatedItems, extra, [payer, drawn]]) => {
+      const coPaying = drawn.filter(([member]) => member !== payer);
       const taken =
         lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0) + generatedItems.reduce((sum, item) => sum + item.amount, 0);
       const total = taken + (lines.some((line) => 'weightHundredths' in line) ? extra : 0);
-      return { lines, items: generatedItems, entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined) };
+      // At most 1 000 parts out of 1 000 × their number each keeps the co-payers below the total; one whose amount rounds to zero is left out.
+      const coPayers = coPaying
+        .map(([member, part]) => ({ member, amount: Math.floor(((total - 1) * part) / (1_000 * coPaying.length)) }))
+        .filter((coPayer) => coPayer.amount > 0);
+      return {
+        lines,
+        items: generatedItems,
+        coPayers,
+        entry: entryV2(payer, total, lines, generatedItems.length > 0 ? generatedItems : undefined, coPayers.length > 0 ? coPayers : undefined),
+      };
     });
 
   it('gives each member of a separate amount its equal share rounded down or up', () => {
@@ -392,6 +462,10 @@ describe('computeEffect of a version 2', () => {
       fc.property(operationIds, entriesV2, (operationId, generated) => {
         const effect = computeEffect(operationId, generated.entry);
         expect(effect.total).toBe(generated.entry.total);
+        expect(effect.payments.reduce((sum, payment) => sum + payment.amount, 0)).toBe(effect.total);
+        expect(effect.payments.every((payment) => Number.isInteger(payment.amount) && payment.amount > 0)).toBe(true);
+        const payerIds = effect.payments.map((payment) => payment.member);
+        expect(payerIds).toStrictEqual([...new Set(payerIds)].toSorted());
         expect(effect.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(effect.total);
         expect(effect.shares.every((share) => Number.isInteger(share.amount) && share.amount > 0)).toBe(true);
         const ids = effect.shares.map((share) => share.member);
@@ -400,7 +474,7 @@ describe('computeEffect of a version 2', () => {
     );
   });
 
-  it('gives the same effect whatever the order of the lines and of the members of each separate amount', () => {
+  it('gives the same effect whatever the order of the lines, of the co-payers and of the members of each separate amount', () => {
     fc.assert(
       fc.property(
         operationIds,
@@ -409,12 +483,14 @@ describe('computeEffect of a version 2', () => {
             fc.constant(generated),
             fc.shuffledSubarray(generated.lines, { minLength: generated.lines.length }),
             fc.tuple(...generated.items.map((item) => fc.shuffledSubarray(item.members, { minLength: item.members.length }))),
+            fc.shuffledSubarray(generated.coPayers, { minLength: generated.coPayers.length }),
           ),
         ),
-        (operationId, [generated, lines, itemMembers]) => {
+        (operationId, [generated, lines, itemMembers, coPayers]) => {
           const reordered = entrySchema.parse({
             ...generated.entry,
             lines,
+            ...(coPayers.length > 0 ? { coPayers } : {}),
             ...(generated.items.length > 0 ? { items: generated.items.map((item, index) => ({ ...item, members: itemMembers[index] })) } : {}),
           });
           expect(computeEffect(operationId, reordered)).toStrictEqual(computeEffect(operationId, generated.entry));

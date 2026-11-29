@@ -53,7 +53,9 @@ describe('spendingFigures', () => {
   it('keeps what a member paid equal to their share of it plus what they advanced', () => {
     for (const member of [alice, bruno, chloe]) {
       const figures = spendingFigures(operations, member);
-      const paidByThem = operations.filter((operation) => operation.effect.countsAsSpending && operation.effect.payer === member);
+      const paidByThem = operations.filter(
+        (operation) => operation.effect.countsAsSpending && operation.effect.payments.some((payment) => payment.member === member),
+      );
       expect(figures.paid - figures.paidForOthers).toBe(spendingFigures(paidByThem, member).share);
     }
   });
@@ -70,6 +72,44 @@ describe('spendingFigures', () => {
     const none = { count: 0, total: 0, share: 0, paidCount: 0, paid: 0, paidForOthers: 0 };
     expect(spendingFigures([], bruno)).toStrictEqual(none);
     expect(spendingFigures(operations.slice(3), bruno)).toStrictEqual(none);
+  });
+});
+
+describe('spendingFigures of an expense with several payers', () => {
+  // Alice paid 60,00 and Bruno 40,00 of 100,00 shared by Alice, Bruno and Chloé: 33,33 / 33,33 / 33,34 (e4); then Chloé paid 5,00 and Bruno
+  // 1,00 of 6,00 for Bruno alone.
+  const shared = liveOperations([
+    change({
+      id: 'e4',
+      date: '2026-11-05',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'm1',
+        coPayers: [{ member: 'm2', amount: 4_000 }],
+        total: 10_000,
+        lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+      },
+    }),
+    change({
+      id: 'taxi',
+      date: '2026-11-04',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'm3',
+        coPayers: [{ member: 'm2', amount: 100 }],
+        total: 600,
+        lines: [{ member: 'm2', amount: 600 }],
+      },
+    }),
+  ]);
+
+  it('counts what each payer paid, and as advanced only what went beyond their share, operation by operation', () => {
+    expect(spendingFigures(shared, alice)).toMatchObject({ paidCount: 1, paid: 6_000, paidForOthers: 6_000 - 3_333 });
+    // Bruno advanced 6,67 on the first and nothing on the second, where he paid 1,00 of his 6,00.
+    expect(spendingFigures(shared, bruno)).toMatchObject({ share: 3_333 + 600, paidCount: 2, paid: 4_100, paidForOthers: 4_000 - 3_333 });
+    expect(spendingFigures(shared, chloe)).toMatchObject({ share: 3_334, paidCount: 1, paid: 500, paidForOthers: 500 });
   });
 });
 
