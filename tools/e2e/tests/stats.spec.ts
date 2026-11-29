@@ -9,6 +9,7 @@ const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
 const operations = group.operations.map((operation) => ({ effect: computeEffect(operation.id, operation.entry), day: operation.date }));
 const shareOf = (effect: Effect, member: string | undefined) => effect.shares.find((share) => share.member === member)?.amount ?? 0;
+const paymentOf = (effect: Effect, member: string | undefined) => effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /**
@@ -18,7 +19,7 @@ const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => to
 function expected(person: string, keep: (effect: Effect) => boolean) {
   const id = idOf(person);
   const kept = operations.filter(({ effect }) => effect.countsAsSpending && keep(effect));
-  const paid = kept.filter(({ effect }) => effect.payer === id);
+  const paid = kept.filter(({ effect }) => paymentOf(effect, id) > 0);
   const byMonth = new Map<string, { total: number; share: number }>();
   const days = kept.map(({ day }) => day).toSorted();
   const [first = '', last = ''] = [days[0], days.at(-1)];
@@ -42,7 +43,7 @@ function expected(person: string, keep: (effect: Effect) => boolean) {
       count: kept.length,
       share,
       percent: Math.round((share * 100) / total),
-      paid: sum(paid.map(({ effect }) => effect.total)),
+      paid: sum(paid.map(({ effect }) => paymentOf(effect, id))),
       paidCount: paid.length,
     },
     months: [...byMonth.values()],
