@@ -345,7 +345,17 @@ describe('adding an expense', () => {
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
-    expect(posted).toMatchObject([{ entry: { total: 1_000, lines: [{ member: 'm1', amount: 700 }, { member: 'm2', weight: 1 }] } }]);
+    expect(posted).toMatchObject([
+      {
+        entry: {
+          total: 1_000,
+          lines: [
+            { member: 'm1', amount: 700 },
+            { member: 'm2', weight: 1 },
+          ],
+        },
+      },
+    ]);
   });
 
   it('leaves a total in error out of the reminder of the split’s step, instead of the sum of the lines', async () => {
