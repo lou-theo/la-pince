@@ -123,3 +123,196 @@ export function monthLabels(months: readonly string[], today: string): MonthLabe
     return years && (first || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
   });
 }
+
+/** What a member paid of the expenses and their share of them, in whole cents. */
+export interface MemberSpending {
+  readonly member: MemberId;
+  readonly paid: number;
+  readonly share: number;
+}
+
+/** Another member beside the person shown. */
+export interface Partner {
+  readonly member: MemberId;
+  /** Expenses both have a share of. */
+  readonly common: number;
+  /** In whole cents, what the person shown advanced for this member, and what this member advanced for the person shown (`advances`). */
+  readonly paidFor: number;
+  readonly paidBy: number;
+}
+
+/** Lower bounds of the sizes of the expenses after the first, in cents: under 10 €, 10 to 25, 25 to 50, 50 to 100, 100 € and more. */
+export const SIZE_BOUNDS = [1_000, 2_500, 5_000, 10_000] as const;
+
+/** The figures of the blocks under the months, over the expenses of `operations`, for the person shown. */
+export interface BlockFigures {
+  /** Every member who paid or has a share, and the person shown even without: by what they paid, then their share, then the group's order. */
+  readonly members: readonly MemberSpending[];
+  /** Expenses the person shown has a share of. */
+  readonly involved: number;
+  /** The others with an expense in common or an amount between them: by expenses in common, then the sum of both amounts, then the group's order. */
+  readonly partners: readonly Partner[];
+  /** Expenses per size, a lower bound in a size and the upper one out of it: one count more than `SIZE_BOUNDS`. */
+  readonly sizes: readonly number[];
+  /** Totals of the expenses, in whole cents: the middle one (the mean of the two in the middle for an even count) and the mean, half a cent up. */
+  readonly median: number;
+  readonly mean: number;
+}
+
+interface Advance {
+  readonly from: MemberId;
+  readonly to: MemberId;
+  readonly amount: number;
+}
+
+/**
+ * Who advanced what for whom in an expense: each member who paid more than their share (a lender) advanced the difference to those who paid less
+ * than theirs (the debtors), in proportion to what each debtor lacks, by largest remainder, so that what a lender advanced adds up to the cent; equal
+ * remainders go to the debtors in turn, starting one further at each lender, so that a cent does not always fall on the same debtor. With a single
+ * payer, they advanced each other member's share.
+ */
+export function advances(effect: Effect): Advance[] {
+  const net = new Map<MemberId, number>();
+  for (const { member, amount } of effect.payments) {
+    net.set(member, (net.get(member) ?? 0) + amount);
+  }
+  for (const { member, amount } of effect.shares) {
+    net.set(member, (net.get(member) ?? 0) - amount);
+  }
+  const lenders = [...net].filter(([, amount]) => amount > 0);
+  const debtors = [...net].filter(([, amount]) => amount < 0).map(([member, amount]) => ({ member, owes: -amount }));
+  const owed = debtors.reduce((sum, debtor) => sum + debtor.owes, 0);
+  return lenders.flatMap(([from, lent], lender) => {
+    if (lent === owed) {
+      return debtors.map(({ member, owes }) => ({ from, to: member, amount: owes }));
+    }
+    // In BigInt: a lent amount times a debt may pass the safe integers.
+    const parts = debtors.map(({ member, owes }, index) => {
+      const exact = BigInt(lent) * BigInt(owes);
+      const floor = exact / BigInt(owed);
+      return {
+        member,
+        floor: Number(floor),
+        remainder: exact - floor * BigInt(owed),
+        turn: (index - (lender % debtors.length) + debtors.length) % debtors.length,
+      };
+    });
+    const extra = new Set(
+      parts
+        .toSorted((a, b) => (a.remainder === b.remainder ? a.turn - b.turn : a.remainder > b.remainder ? -1 : 1))
+        .slice(0, lent - parts.reduce((sum, part) => sum + part.floor, 0))
+        .map((part) => part.member),
+    );
+    return parts.map(({ member, floor }) => ({ from, to: member, amount: floor + (extra.has(member) ? 1 : 0) }));
+  });
+}
+
+/** The figures of the blocks in a single pass over `operations`, for `person`; `order` is the group's order of its members, a member out of it last. */
+export function blockFigures(operations: readonly { readonly effect: Effect }[], person: MemberId, order: readonly MemberId[]): BlockFigures {
+  const spending = new Map<MemberId, { paid: number; share: number }>([[person, { paid: 0, share: 0 }]]);
+  const partners = new Map<MemberId, { common: number; paidFor: number; paidBy: number }>();
+  const spendingOf = (member: MemberId) => entry(spending, member, () => ({ paid: 0, share: 0 }));
+  const partnerOf = (member: MemberId) => entry(partners, member, () => ({ common: 0, paidFor: 0, paidBy: 0 }));
+  const totals: number[] = [];
+  let involved = 0;
+  for (const { effect } of operations) {
+    if (!effect.countsAsSpending) {
+      continue;
+    }
+    totals.push(effect.total);
+    for (const { member, amount } of effect.payments) {
+      spendingOf(member).paid += amount;
+    }
+    for (const { member, amount } of effect.shares) {
+      spendingOf(member).share += amount;
+    }
+    if (myShare(effect, person) > 0) {
+      involved += 1;
+      for (const { member } of effect.shares) {
+        if (member !== person) {
+          partnerOf(member).common += 1;
+        }
+      }
+    }
+    for (const { from, to, amount } of advances(effect)) {
+      if (from === person) {
+        partnerOf(to).paidFor += amount;
+      } else if (to === person) {
+        partnerOf(from).paidBy += amount;
+      }
+    }
+  }
+  const place = (member: MemberId) => {
+    const index = order.indexOf(member);
+    return index === -1 ? order.length : index;
+  };
+  return {
+    members: [...spending]
+      .filter(([member, { paid, share }]) => member === person || paid > 0 || share > 0)
+      .map(([member, figures]) => ({ member, ...figures }))
+      .toSorted((a, b) => (a.paid !== b.paid ? b.paid - a.paid : a.share !== b.share ? b.share - a.share : place(a.member) - place(b.member))),
+    involved,
+    partners: [...partners]
+      .filter(([, { common, paidFor, paidBy }]) => common > 0 || paidFor > 0 || paidBy > 0)
+      .map(([member, figures]) => ({ member, ...figures }))
+      .toSorted((a, b) => {
+        const between = (partner: Partner) => partner.paidFor + partner.paidBy;
+        return a.common !== b.common ? b.common - a.common : between(a) !== between(b) ? between(b) - between(a) : place(a.member) - place(b.member);
+      }),
+    sizes: [0, ...SIZE_BOUNDS].map((_, size) => totals.filter((total) => SIZE_BOUNDS.filter((bound) => total >= bound).length === size).length),
+    ...middleAndMean(totals),
+  };
+}
+
+function entry<V>(map: Map<MemberId, V>, member: MemberId, create: () => V): V {
+  const found = map.get(member);
+  if (found !== undefined) {
+    return found;
+  }
+  const created = create();
+  map.set(member, created);
+  return created;
+}
+
+/** The middle total (the mean of the two in the middle for an even count) and the mean, half a cent up; zero without a total. */
+function middleAndMean(totals: readonly number[]): { median: number; mean: number } {
+  const sorted = totals.toSorted((a, b) => a - b);
+  const [low = 0, high = low] = sorted.slice((sorted.length - 1) >> 1, (sorted.length >> 1) + 1);
+  const sum = sorted.reduce((all, total) => all + total, 0);
+  return {
+    median: Math.trunc((low + high + 1) / 2),
+    mean: sorted.length === 0 ? 0 : Math.trunc((2 * sum + sorted.length) / (2 * sorted.length)),
+  };
+}
+
+/**
+ * Whole percents of `counts` that add up to 100, by largest remainder (ties to the first), `under1` for a count above zero that would read « 0 % »;
+ * zeros without a count.
+ */
+export function countPercents(counts: readonly number[]): (number | 'under1')[] {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total === 0) {
+    return counts.map(() => 0);
+  }
+  const parts = counts.map((count, index) => ({ index, count, floor: Math.floor((count * 100) / total), remainder: (count * 100) % total }));
+  const extra = new Set(
+    parts
+      .toSorted((a, b) => (a.remainder !== b.remainder ? b.remainder - a.remainder : a.index - b.index))
+      .slice(0, 100 - parts.reduce((sum, part) => sum + part.floor, 0))
+      .map((part) => part.index),
+  );
+  return parts.map(({ index, count, floor }) => {
+    const percent = floor + (extra.has(index) ? 1 : 0);
+    return percent === 0 && count > 0 ? 'under1' : percent;
+  });
+}
+
+/** Rows of a list cut to `limit`, the row of the person shown kept in sight: in place of the last one when it comes further. */
+export function firstRows<T>(rows: readonly T[], limit: number, isPerson: (row: T) => boolean): T[] {
+  const first = rows.slice(0, limit);
+  if (rows.length <= limit || first.some(isPerson)) {
+    return first;
+  }
+  const person = rows.find(isPerson);
+  return person === undefined ? first : [...first.slice(0, limit - 1), person];
+}
