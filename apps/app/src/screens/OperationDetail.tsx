@@ -1,4 +1,4 @@
-import { revisionIdSchema } from '@la-pince/core';
+import { type MemberId, revisionIdSchema } from '@la-pince/core';
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
@@ -36,8 +36,13 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     );
   }
   const shares = sharesInOrder(view, operation);
-  // Only shown: the shares above, from the effect, already count them.
+  // Display only: the shares above come from the effect, which already counts these amounts.
   const items = operation.entry.version === 2 ? (operation.entry.items ?? []) : [];
+  const namesOf = (members: readonly MemberId[]) =>
+    meLast(
+      view,
+      inGroupOrder(view, members, (member) => member),
+    ).map((member) => view.nameOf(member));
   return (
     <article className={styles.detail}>
       {back}
@@ -80,14 +85,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
               <li key={index}>
                 <span>
                   {item.label ?? m.operation_item_unnamed()}
-                  <span className={styles.itemMembers}>
-                    {meLast(
-                      view,
-                      inGroupOrder(view, item.members, (member) => member),
-                    )
-                      .map((member) => view.nameOf(member))
-                      .join(', ')}
-                  </span>
+                  <span className={styles.itemMembers}>{namesOf(item.members).join(', ')}</span>
                 </span>
                 <span>{formatCents(item.amount)}</span>
               </li>
