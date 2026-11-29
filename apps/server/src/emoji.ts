@@ -21,7 +21,7 @@ const keyOf = (groupId: GroupId, emojiId: GroupEmojiId, version: EmojiImageVersi
 
 /**
  * A version drawn at random for each image sent, the same image sent again included: a key is never pointed to again once its line moved on, so
- * that `dropImages`, which reads the line then deletes, never deletes bytes a later change points to.
+ * that `dropImages`, which deletes after the answer, never deletes bytes a later change points to.
  */
 const newVersion = (): EmojiImageVersion => emojiImageVersionSchema.parse(toBase64Url(crypto.getRandomValues(new Uint8Array(16))));
 
