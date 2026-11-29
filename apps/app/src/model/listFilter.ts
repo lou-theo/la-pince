@@ -1,4 +1,4 @@
-import type { Kind, MemberId } from '@la-pince/core';
+import { type Kind, type MemberId, withoutAccents } from '@la-pince/core';
 
 import { type Standing, standing } from './balances.ts';
 import { type Period, periodBounds } from './dates.ts';
@@ -75,7 +75,7 @@ export function isActive(filter: ListFilter, me: MemberId): boolean {
 
 /** A title as the search compares it: without accents, in lower case, trimmed. */
 export function normalized(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr-FR').trim();
+  return withoutAccents(text).toLocaleLowerCase('fr-FR').trim();
 }
 
 /** Operations, already in the order of the list, that every set criterion keeps; `today`, `YYYY-MM-DD`, is the day of the phone. */

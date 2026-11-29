@@ -237,7 +237,10 @@ export function fakeServer({
 
 let seq = 0;
 
-/** A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, or a deletion; seqs grow with each call. */
+/**
+ * A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, a deletion, or the `entry` given as it is (a version 2);
+ * seqs grow with each call.
+ */
 export function change(fields: {
   id: string;
   date: string;
@@ -248,6 +251,7 @@ export function change(fields: {
   kind?: 'expense' | 'reimbursement';
   author?: string;
   deleted?: boolean;
+  entry?: object;
 }): Change {
   seq += 1;
   const base = {
@@ -261,6 +265,9 @@ export function change(fields: {
   };
   if (fields.deleted === true) {
     return changeSchema.parse({ ...base, deleted: true });
+  }
+  if (fields.entry !== undefined) {
+    return changeSchema.parse({ ...base, entry: fields.entry });
   }
   const lines = (fields.lines ?? [['m1', 1_000]]).map(([member, amount]) => ({ member, amount }));
   return changeSchema.parse({ ...base, entry: { version: 1, kind: fields.kind ?? 'expense', payer: fields.payer ?? 'm1', lines } });

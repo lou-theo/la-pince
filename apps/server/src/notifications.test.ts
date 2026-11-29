@@ -139,9 +139,9 @@ const fakeQueue = () => {
 let revisions = 0;
 const write = async (
   groupId: GroupId,
-  operations: readonly { id: string; title?: string; payer?: string; members?: readonly string[]; author?: string; deleted?: true }[],
+  operations: readonly { id: string; title?: string; payer?: string; members?: readonly string[]; author?: string; deleted?: true; entry?: object }[],
 ): Promise<RevisionId[]> => {
-  const batch = operations.map(({ id, title = 'Pizza', payer = 'max', members = ['lea', 'max'], author, deleted }) => {
+  const batch = operations.map(({ id, title = 'Pizza', payer = 'max', members = ['lea', 'max'], author, deleted, entry }) => {
     revisions += 1;
     const revisionId = revisionIdSchema.parse(`nrev${String(revisions)}`);
     const raw = {
@@ -152,7 +152,7 @@ const write = async (
       ...(author === undefined ? {} : { author }),
       ...(deleted === true
         ? { deleted }
-        : { entry: { version: 1, kind: 'expense', payer, total: 2500, lines: members.map((member) => ({ member, weight: 1 })) } }),
+        : { entry: entry ?? { version: 1, kind: 'expense', payer, total: 2500, lines: members.map((member) => ({ member, weight: 1 })) } }),
     };
     return { revisionId, raw };
   });
@@ -250,6 +250,23 @@ describe('queueNotifications', () => {
       notices: [{ kind: 'added', operationId: 'n1-pizza', title: 'Pizza', author: 'max', authorName: 'MAX' }],
     });
     expect(batches[0]?.[0]?.subject).toBe('https://pince.example');
+  });
+
+  it('notifies a member who has a part only in a separate amount of a version 2', async () => {
+    const groupId = await newGroup();
+    await subscribe(groupId, 'lea', 'tom');
+    const { batches, notifier } = fakeQueue();
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'max',
+      total: 2500,
+      lines: [{ member: 'max', amount: 1500 }],
+      items: [{ amount: 1000, members: ['tom'] }],
+    };
+    const written = await write(groupId, [{ id: 'n9-wine', author: 'max', entry }]);
+    expect(await queueNotifications(notifier, groupId, written, 'https://pince.example')).toBe(1);
+    expect(batches.flat().map((message) => message.member)).toStrictEqual(['tom']);
   });
 
   it('tells about a change the members the version before concerned, read from the database', async () => {

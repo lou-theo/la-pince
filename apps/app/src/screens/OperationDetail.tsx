@@ -1,4 +1,4 @@
-import { revisionIdSchema } from '@la-pince/core';
+import { type MemberId, revisionIdSchema } from '@la-pince/core';
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
@@ -12,11 +12,12 @@ import type { QueueError } from '../sync/groupStore.ts';
 import layout from './Layout.module.css';
 import styles from './Operations.module.css';
 import { useMounted } from './useMounted.ts';
-import { type GroupView, sharesInOrder, who } from './view.ts';
+import { type GroupView, inGroupOrder, meLast, sharesInOrder, who } from './view.ts';
 
 /** One operation: its amount, who paid, and the share of each member involved, in the order members were added. */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const splitTitle = useId();
+  const itemsTitle = useId();
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
   const mounted = useMounted();
@@ -35,6 +36,13 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     );
   }
   const shares = sharesInOrder(view, operation);
+  // Display only: the shares above come from the effect, which already counts these amounts.
+  const items = operation.entry.version === 2 ? (operation.entry.items ?? []) : [];
+  const namesOf = (members: readonly MemberId[]) =>
+    meLast(
+      view,
+      inGroupOrder(view, members, (member) => member),
+    ).map((member) => view.nameOf(member));
   return (
     <article className={styles.detail}>
       {back}
@@ -61,6 +69,25 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
               <li key={share.member} className={share.member === view.me ? styles.mine : undefined}>
                 <span>{view.nameOf(share.member)}</span>
                 <span>{formatCents(share.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {items.length > 0 ? (
+        <section className={styles.detailSection} aria-labelledby={itemsTitle}>
+          <h3 id={itemsTitle} className={styles.sectionTitle}>
+            {m.operation_items()}
+          </h3>
+          <ul className={styles.lines}>
+            {items.map((item, index) => (
+              // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
+              <li key={index}>
+                <span>
+                  {item.label ?? m.operation_item_unnamed()}
+                  <span className={styles.itemMembers}>{namesOf(item.members).join(', ')}</span>
+                </span>
+                <span>{formatCents(item.amount)}</span>
               </li>
             ))}
           </ul>

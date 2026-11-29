@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_CENTS } from './amount.ts';
-import { entrySchema } from './entry.ts';
+import { entrySchema, entryV1Schema, entryV2Schema, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
 
 const base = { version: 1, kind: 'expense', payer: 'alice' };
 
-describe('entrySchema', () => {
+describe('entryV1Schema', () => {
   it.each([
     [
       'an equal split',
@@ -49,11 +49,11 @@ describe('entrySchema', () => {
     ['a payer who is not involved', { lines: [{ member: 'bob', amount: 1500 }] }],
     ['a total at the cap', { lines: [{ member: 'alice', amount: MAX_CENTS }] }],
   ])('accepts %s', (_, fields) => {
-    expect(entrySchema.safeParse({ ...base, ...fields }).success).toBe(true);
+    expect(entryV1Schema.safeParse({ ...base, ...fields }).success).toBe(true);
   });
 
   it('accepts a reimbursement', () => {
-    expect(entrySchema.safeParse({ ...base, kind: 'reimbursement', lines: [{ member: 'bob', amount: 1500 }] }).success).toBe(true);
+    expect(entryV1Schema.safeParse({ ...base, kind: 'reimbursement', lines: [{ member: 'bob', amount: 1500 }] }).success).toBe(true);
   });
 
   it.each([
@@ -101,7 +101,7 @@ describe('entrySchema', () => {
     ['total_mismatch', { lines: [{ member: 'alice', amount: 1000 }], total: 1001 }],
     ['zero_amount', { lines: [{ member: 'alice', amount: 0 }] }],
   ])('rejects with %s', (message, fields) => {
-    const result = entrySchema.safeParse({ ...base, ...fields });
+    const result = entryV1Schema.safeParse({ ...base, ...fields });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(message);
   });
 
@@ -115,9 +115,152 @@ describe('entrySchema', () => {
     ['an amount in euros', { lines: [{ member: 'bob', amount: 12.5 }] }],
     ['an empty member id', { lines: [{ member: '', amount: 100 }] }],
     ['an unknown field', { lines: [{ member: 'bob', amount: 100 }], title: 'Pizza' }],
-    ['another version', { version: 2, lines: [{ member: 'bob', amount: 100 }] }],
+    // The Tricount conversion parses this schema: an import never writes a version 2.
+    ['a version 2', { version: 2, total: 100, lines: [{ member: 'bob', amount: 100 }] }],
     ['an unknown kind', { kind: 'income', lines: [{ member: 'bob', amount: 100 }] }],
   ])('rejects %s', (_, fields) => {
-    expect(entrySchema.safeParse({ ...base, ...fields }).success).toBe(false);
+    expect(entryV1Schema.safeParse({ ...base, ...fields }).success).toBe(false);
+  });
+});
+
+const v2 = { version: 2, kind: 'expense', payer: 'alice' };
+const bottle = { label: 'Bouteille', amount: 2500, members: ['alice', 'bob', 'carol'] };
+
+describe('entryV2Schema', () => {
+  it.each([
+    [
+      'weights in hundredths',
+      {
+        total: 1001,
+        lines: [
+          { member: 'alice', weightHundredths: 150 },
+          { member: 'bob', weightHundredths: 100 },
+        ],
+      },
+    ],
+    ['a separate amount and an equal split of the rest', { total: 10000, lines: [{ member: 'alice', weightHundredths: 100 }], items: [bottle] }],
+    ['a separate amount without a label', { total: 2500, lines: [], items: [{ amount: 2500, members: ['bob'] }] }],
+    ['separate amounts covering the whole total, without lines', { total: 3000, lines: [], items: [bottle, { amount: 500, members: ['dave'] }] }],
+    ['fixed amounts covering what the separate amounts leave', { total: 3000, lines: [{ member: 'dave', amount: 500 }], items: [bottle] }],
+    [
+      'a separate amount smaller than its number of members',
+      { total: 102, lines: [{ member: 'dave', amount: 100 }], items: [{ amount: 2, members: ['alice', 'bob', 'carol'] }] },
+    ],
+    ['a member both in a separate amount and on a line', { total: 3000, lines: [{ member: 'alice', amount: 500 }], items: [bottle] }],
+    ['a member in two separate amounts', { total: 5000, lines: [], items: [bottle, bottle] }],
+    ['a weight at the cap', { total: 100, lines: [{ member: 'alice', weightHundredths: MAX_WEIGHT_HUNDREDTHS }] }],
+    ['100 separate amounts', { total: 100, lines: [], items: Array.from({ length: 100 }, () => ({ amount: 1, members: ['bob'] })) }],
+  ])('accepts %s', (_, fields) => {
+    expect(entryV2Schema.safeParse({ ...v2, ...fields }).success).toBe(true);
+  });
+
+  it.each([
+    [
+      'duplicate_member',
+      {
+        total: 200,
+        lines: [
+          { member: 'bob', amount: 100 },
+          { member: 'bob', weightHundredths: 100 },
+        ],
+      },
+    ],
+    ['duplicate_item_member', { total: 2500, lines: [], items: [{ amount: 2500, members: ['bob', 'bob'] }] }],
+    // e6: 20,00 apart and dave fixed at 30,00 leave nothing of 50,00 for carol's weight.
+    [
+      'nothing_left_for_weights',
+      {
+        total: 5000,
+        lines: [
+          { member: 'dave', amount: 3000 },
+          { member: 'carol', weightHundredths: 100 },
+        ],
+        items: [{ amount: 2000, members: ['alice'] }],
+      },
+    ],
+    // e6: alice and bob fixed at 20,00 each leave 10,00 of 50,00 to nobody.
+    [
+      'unassigned_rest',
+      {
+        total: 5000,
+        lines: [
+          { member: 'alice', amount: 2000 },
+          { member: 'bob', amount: 2000 },
+        ],
+      },
+    ],
+    ['unassigned_rest', { total: 3000, lines: [], items: [bottle] }],
+    ['unassigned_rest', { total: 100, lines: [] }],
+    // e6: 30,00 apart and 25,00 fixed exceed 50,00.
+    [
+      'amounts_exceed_total',
+      {
+        total: 5000,
+        lines: [
+          { member: 'dave', amount: 2500 },
+          { member: 'carol', weightHundredths: 100 },
+        ],
+        items: [{ amount: 3000, members: ['alice'] }],
+      },
+    ],
+    ['amounts_exceed_total', { total: 5000, lines: [{ member: 'dave', amount: 2500 }], items: [{ amount: 3000, members: ['alice'] }] }],
+    ['zero_amount', { total: 0, lines: [{ member: 'alice', weightHundredths: 100 }] }],
+    ['zero_amount', { total: 100, lines: [], items: [{ amount: 0, members: ['bob'] }] }],
+  ])('rejects with %s', (message, fields) => {
+    const result = entryV2Schema.safeParse({ ...v2, ...fields });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(message);
+  });
+
+  it('reports a duplicate member under its separate amount', () => {
+    const result = entryV2Schema.safeParse({ ...v2, total: 3000, lines: [], items: [bottle, { amount: 500, members: ['bob', 'bob'] }] });
+    expect(result.error?.issues).toContainEqual(expect.objectContaining({ message: 'duplicate_item_member', path: ['items', 1, 'members'] }));
+  });
+
+  it.each([
+    ['a reimbursement', { kind: 'reimbursement', total: 100, lines: [{ member: 'bob', amount: 100 }] }],
+    ['no total', { lines: [{ member: 'bob', amount: 100 }] }],
+    ['a weight in whole shares', { total: 100, lines: [{ member: 'bob', weight: 1 }] }],
+    ['a weight above the cap', { total: 100, lines: [{ member: 'bob', weightHundredths: MAX_WEIGHT_HUNDREDTHS + 1 }] }],
+    ['a fractional weight in hundredths', { total: 100, lines: [{ member: 'bob', weightHundredths: 150.5 }] }],
+    ['an empty list of separate amounts', { total: 100, lines: [{ member: 'bob', amount: 100 }], items: [] }],
+    ['more than 100 separate amounts', { total: 101, lines: [], items: Array.from({ length: 101 }, () => ({ amount: 1, members: ['bob'] })) }],
+    ['a separate amount without members', { total: 100, lines: [], items: [{ amount: 100, members: [] }] }],
+    ['an empty label', { total: 100, lines: [], items: [{ label: '', amount: 100, members: ['bob'] }] }],
+    ['a label longer than 100', { total: 100, lines: [], items: [{ label: 'a'.repeat(101), amount: 100, members: ['bob'] }] }],
+    ['an unknown field in a separate amount', { total: 100, lines: [], items: [{ amount: 100, members: ['bob'], weight: 1 }] }],
+    ['co-payers, not read yet', { total: 100, lines: [{ member: 'bob', amount: 100 }], coPayers: [{ member: 'bob', amount: 50 }] }],
+    ['more than 100 lines', { total: 101, lines: Array.from({ length: 101 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })) }],
+  ])('rejects %s', (_, fields) => {
+    expect(entryV2Schema.safeParse({ ...v2, ...fields }).success).toBe(false);
+  });
+});
+
+describe('entrySchema', () => {
+  it.each([
+    ['a version 1', { version: 1, kind: 'reimbursement', payer: 'alice', lines: [{ member: 'bob', amount: 100 }] }],
+    ['a version 2', { ...v2, total: 3000, lines: [], items: [bottle, { amount: 500, members: ['dave'] }] }],
+  ])('reads %s as it is', (_, input) => {
+    expect(entrySchema.parse(input)).toStrictEqual(input);
+  });
+
+  it.each([
+    ['a version 1 line in a version 2', { ...v2, total: 100, lines: [{ member: 'bob', weight: 1 }] }],
+    [
+      'a version 2 line in a version 1',
+      { version: 1, kind: 'expense', payer: 'alice', total: 100, lines: [{ member: 'bob', weightHundredths: 100 }] },
+    ],
+    [
+      'separate amounts in a version 1',
+      { version: 1, kind: 'expense', payer: 'alice', total: 100, lines: [{ member: 'bob', amount: 100 }], items: [bottle] },
+    ],
+    ['an unknown version', { version: 3, kind: 'expense', payer: 'alice', total: 100, lines: [{ member: 'bob', amount: 100 }] }],
+    ['no version', { kind: 'expense', payer: 'alice', total: 100, lines: [{ member: 'bob', amount: 100 }] }],
+  ])('rejects %s', (_, input) => {
+    expect(entrySchema.safeParse(input).success).toBe(false);
+  });
+
+  it('runs the checks of the version it reads', () => {
+    const result = entrySchema.safeParse({ ...v2, total: 3000, lines: [], items: [bottle] });
+    expect(result.error?.issues.map((issue) => issue.message)).toStrictEqual(['unassigned_rest']);
   });
 });

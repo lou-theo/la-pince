@@ -50,13 +50,18 @@ export interface GroupView {
   readonly edit: GroupEdit;
 }
 
-/** Shares of an operation in the order members were added, a member missing from the group's list last. */
-export function sharesInOrder(view: GroupView, operation: OperationView): Share[] {
+/** Items in the order their members were added to the group, a member missing from the group's list last. */
+export function inGroupOrder<T>(view: GroupView, items: readonly T[], memberIdOf: (item: T) => MemberId): T[] {
   const position = (member: MemberId) => {
     const index = view.members.findIndex((candidate) => candidate.id === member);
     return index === -1 ? view.members.length : index;
   };
-  return operation.effect.shares.toSorted((a, b) => position(a.member) - position(b.member));
+  return items.toSorted((a, b) => position(memberIdOf(a)) - position(memberIdOf(b)));
+}
+
+/** Shares of an operation in the order members were added, a member missing from the group's list last. */
+export function sharesInOrder(view: GroupView, operation: OperationView): Share[] {
+  return inGroupOrder(view, operation.effect.shares, (share) => share.member);
 }
 
 /** Who paid an expense, or who reimbursed whom. */

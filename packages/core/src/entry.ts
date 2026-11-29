@@ -2,27 +2,55 @@ import { z } from 'zod';
 
 import { centsSchema, MAX_CENTS } from './amount.ts';
 import { memberIdSchema } from './ids.ts';
+import { textSchema } from './text.ts';
 
 // Keeps `amount × weight` (at most MAX_CENTS × MAX_WEIGHT, about 1e13) an exact integer while sharing out what the fixed amounts leave.
 export const MAX_WEIGHT = 1_000;
+// Same cap as MAX_WEIGHT, in hundredths: MAX_CENTS × 100 000, about 1e15, stays below 2^53.
+export const MAX_WEIGHT_HUNDREDTHS = 100 * MAX_WEIGHT;
 // Far above a group's size; keeps the sum of fixed amounts and of weights exact.
 const MAX_LINES = 100;
+// Far above the separate amounts of a receipt; with MAX_CENTS each, their sum stays an exact integer.
+const MAX_ITEMS = 100;
+// Same bound as an operation's title.
+const MAX_ITEM_LABEL_LENGTH = 100;
 
-const fixedLineSchema = z.strictObject({ member: memberIdSchema, amount: centsSchema.refine((amount) => amount > 0, 'zero_amount') });
+const positiveCentsSchema = centsSchema.refine((amount) => amount > 0, 'zero_amount');
+
+const fixedLineSchema = z.strictObject({ member: memberIdSchema, amount: positiveCentsSchema });
 const weightedLineSchema = z.strictObject({ member: memberIdSchema, weight: z.int().positive().max(MAX_WEIGHT) });
 
 /** Line of one member of the split: a fixed amount, or a weight in the sharing of what the fixed amounts leave of the total. */
 export const entryLineSchema = z.union([fixedLineSchema, weightedLineSchema]);
 export type EntryLine = z.infer<typeof entryLineSchema>;
 
+/**
+ * Line of the version 2: a fixed amount, or a weight in hundredths (150 is one share and a half). A key distinct from the version 1 `weight`, so that
+ * code reading a version 1 line never takes hundredths for whole shares.
+ */
+export const entryLineV2Schema = z.union([
+  fixedLineSchema,
+  z.strictObject({ member: memberIdSchema, weightHundredths: z.int().positive().max(MAX_WEIGHT_HUNDREDTHS) }),
+]);
+export type EntryLineV2 = z.infer<typeof entryLineV2Schema>;
+
+/** Separate amount of a version 2 entry (a bottle, a delivery): taken out of the total and shared equally between its members. */
+export const entryItemSchema = z.strictObject({
+  /** What the amount paid for; absent when none was typed, never an empty text. */
+  label: textSchema(MAX_ITEM_LABEL_LENGTH).optional(),
+  amount: positiveCentsSchema,
+  members: z.array(memberIdSchema).min(1).max(MAX_LINES),
+});
+export type EntryItem = z.infer<typeof entryItemSchema>;
+
 export const kindSchema = z.enum(['expense', 'reimbursement']);
 export type Kind = z.infer<typeof kindSchema>;
 
 /**
  * What a person entered for an operation, version 1: one payer and one line per member of the split. Equal split: same weight on every line;
- * exact amounts: fixed amounts only, the total being their sum; both can be mixed. Only an entry parsed by this schema can be computed.
+ * exact amounts: fixed amounts only, the total being their sum; both can be mixed. Only an entry parsed by an entry schema can be computed.
  */
-export const entrySchema = z
+export const entryV1Schema = z
   .strictObject({
     version: z.literal(1),
     kind: kindSchema,
@@ -48,5 +76,50 @@ export const entrySchema = z
       context.addIssue({ code: 'custom', message: weighted ? 'nothing_left_for_weights' : 'total_mismatch', path: ['total'] });
     }
   })
-  .brand('Entry');
+  .brand('EntryV1');
+export type EntryV1 = z.infer<typeof entryV1Schema>;
+
+/**
+ * What a person entered for an expense, version 2 (docs/decisions/saisie-version-2.md): the total, always given; separate amounts, each shared
+ * equally between its members; then one line per member, a fixed amount or a weight in hundredths in the sharing of what is left. An expense only:
+ * a reimbursement stays in version 1.
+ */
+export const entryV2Schema = z
+  .strictObject({
+    version: z.literal(2),
+    kind: z.literal('expense'),
+    payer: memberIdSchema,
+    total: positiveCentsSchema,
+    // Empty when the separate amounts cover the whole total.
+    lines: z.array(entryLineV2Schema).max(MAX_LINES),
+    // At least one when present: “none” has a single spelling.
+    items: z.array(entryItemSchema).min(1).max(MAX_ITEMS).optional(),
+  })
+  .superRefine((entry, context) => {
+    if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
+      context.addIssue({ code: 'custom', message: 'duplicate_member', path: ['lines'] });
+    }
+    const items = entry.items ?? [];
+    for (const [index, item] of items.entries()) {
+      if (new Set(item.members).size !== item.members.length) {
+        context.addIssue({ code: 'custom', message: 'duplicate_item_member', path: ['items', index, 'members'] });
+      }
+    }
+    const taken =
+      items.reduce((sum, item) => sum + item.amount, 0) + entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+    const weighted = entry.lines.some((line) => 'weightHundredths' in line);
+    if (taken > entry.total) {
+      context.addIssue({ code: 'custom', message: 'amounts_exceed_total', path: ['total'] });
+    } else if (weighted && taken === entry.total) {
+      context.addIssue({ code: 'custom', message: 'nothing_left_for_weights', path: ['total'] });
+    } else if (!weighted && taken !== entry.total) {
+      // Unlike the version 1, the total is never inferred: what nobody's share covers is an error, not a smaller total.
+      context.addIssue({ code: 'custom', message: 'unassigned_rest', path: ['total'] });
+    }
+  })
+  .brand('EntryV2');
+export type EntryV2 = z.infer<typeof entryV2Schema>;
+
+/** An entry of any version, told apart by `version`; a reader that knows only one version narrows on it before reading the lines. */
+export const entrySchema = z.discriminatedUnion('version', [entryV1Schema, entryV2Schema]);
 export type Entry = z.infer<typeof entrySchema>;

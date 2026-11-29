@@ -1,7 +1,24 @@
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Share } from './effect.ts';
-export { type Entry, type EntryLine, entryLineSchema, entrySchema, type Kind, kindSchema, MAX_WEIGHT } from './entry.ts';
+export {
+  type Entry,
+  type EntryItem,
+  entryItemSchema,
+  type EntryLine,
+  entryLineSchema,
+  type EntryLineV2,
+  entryLineV2Schema,
+  entrySchema,
+  type EntryV1,
+  entryV1Schema,
+  type EntryV2,
+  entryV2Schema,
+  type Kind,
+  kindSchema,
+  MAX_WEIGHT,
+  MAX_WEIGHT_HUNDREDTHS,
+} from './entry.ts';
 export {
   type AdminGroup,
   adminGroupSchema,
@@ -98,5 +115,6 @@ export {
   type RevisionResult,
   revisionResultSchema,
 } from './sync.ts';
+export { withoutAccents } from './text.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
 export { convertTricount, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';
