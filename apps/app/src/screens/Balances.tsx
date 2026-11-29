@@ -67,6 +67,7 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
   const mine = member.id === view.me;
   const word = where === 'ahead' ? m.balances_ahead() : where === 'owes' ? m.balances_owes() : m.balances_settled();
   const amount = formatCents(Math.abs(balance));
+  const sign = where === 'ahead' ? '+' : '\u2212';
   const label =
     where === 'settled'
       ? m.balances_line_settled({ name: view.nameOf(member.id) })
@@ -83,12 +84,12 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
         <span className={styles.name} title={view.nameOf(member.id)}>
           {shortName(view, member.id)}
         </span>
-        {/* A sign rather than a word: « Moi doit » read wrong, and the link's name keeps the words. */}
+        {/* A sign rather than a word; the link's name keeps the words. */}
         {where === 'settled' ? (
           <span className={styles.word}>{word}</span>
         ) : (
           <span className={`${styles.amount ?? ''} ${styles[where] ?? ''}`}>
-            {where === 'ahead' ? '+' : '−'}
+            {sign}
             {amount}
           </span>
         )}

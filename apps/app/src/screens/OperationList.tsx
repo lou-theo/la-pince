@@ -77,7 +77,7 @@ function Line({ view, operation }: { readonly view: GroupView; readonly operatio
   );
 }
 
-/** Who paid and how much, or who reimbursed whom, “you” standing for who I am; the amount of an operation that leaves me out comes here. */
+/** Who paid and how much, or who reimbursed whom, in the first person for who I am; the amount of an operation that leaves me out comes here. */
 function subLine(view: GroupView, operation: OperationView, part: MyPart): string {
   const { payer, total } = operation.effect;
   const amount = formatCents(total);
@@ -89,7 +89,7 @@ function subLine(view: GroupView, operation: OperationView, part: MyPart): strin
     return m.operation_you_reimbursed({ to: to.join(', ') });
   }
   if (part.kind === 'received') {
-    // To me alone it reads as “paid you back”; to several members, each is named.
+    // To me alone it reads as “paid me back”; to several members, each is named.
     return to.length === 1 ? m.operation_reimbursed_you({ from: view.nameOf(payer) }) : who(view, operation);
   }
   return m.operation_reimbursed_amount({ from: view.nameOf(payer), amount, to: to.join(', ') });
