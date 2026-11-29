@@ -160,7 +160,6 @@ export function fakeServer({
         }
         const { title = served.title, icon } = update.data;
         const { icon: kept, ...rest } = served;
-        // `null` removes the icon, an icon left out keeps it.
         const next = icon === undefined ? kept : (icon ?? undefined);
         served = { ...rest, title, ...(next === undefined ? {} : { icon: next }) };
         return answerGroup();

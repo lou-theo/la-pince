@@ -27,7 +27,7 @@ export function compareIds(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** Identifier of an emoji of the group, created on the phone that imports it, so that an import sent again never adds a second one. */
+/** Identifier of an emoji of the group, as an operation or the icon of the group names it. */
 export const groupEmojiIdSchema = idSchema.brand('GroupEmojiId');
 export type GroupEmojiId = z.infer<typeof groupEmojiIdSchema>;
 

@@ -12,6 +12,10 @@ describe('emojiSchema', () => {
     ['a subdivision flag of tags', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}'],
     ['a keycap', '1️⃣'],
     ['a pictograph not yet given to an emoji, which a newer Unicode may give', '\u{1fadf}'],
+    ['64 code points, counted as code points rather than UTF-16 units', '🍕'.repeat(64)],
+    // Checked by the characters, not as one emoji of Unicode: a text emoji, a lone regional indicator or a few emoji in a row pass; the app sends one.
+    ['a text emoji', '\u00a9'],
+    ['a lone regional indicator', '\u{1f1eb}'],
   ])('accepts %s', (_, emoji) => {
     expect(emojiSchema.parse(emoji)).toBe(emoji);
   });
