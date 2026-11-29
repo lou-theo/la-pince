@@ -7,9 +7,11 @@ import { App } from './App.tsx';
 import { captureInstallPrompt } from './install/platform.ts';
 import { startTheme } from './screens/theme.ts';
 import { createApiClient } from './sync/client.ts';
+import { followAppUpdates } from './update/appUpdate.ts';
 
 captureInstallPrompt();
 startTheme();
+followAppUpdates();
 
 const root = document.getElementById('root');
 if (root === null) {

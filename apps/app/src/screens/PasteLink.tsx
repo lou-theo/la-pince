@@ -3,6 +3,7 @@ import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { tokenFromLink } from '../model/link.ts';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
@@ -13,6 +14,7 @@ export function PasteLink(): ReactNode {
   const [, navigate] = useLocation();
   const [text, setText] = useState('');
   const [invalid, setInvalid] = useState(false);
+  useHoldUpdate(text !== '');
   const inputId = useId();
   const errorId = useId();
 

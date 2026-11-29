@@ -6,6 +6,7 @@ import { localDay } from '../model/dates.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import { type PaidTransfer, settlementOf } from '../model/settle.ts';
 import type { QueueError } from '../sync/groupStore.ts';
+import { holdUpdate } from '../update/appUpdate.ts';
 import { useBand } from './Band.tsx';
 import { useMounted } from './useMounted.ts';
 import type { GroupView } from './view.ts';
@@ -50,9 +51,11 @@ export function useSettle(view: GroupView): Settle {
     }
     working.current = true;
     setBusy(kind);
+    const release = holdUpdate();
     try {
       await work();
     } finally {
+      release();
       working.current = false;
       if (mounted.current) {
         setBusy(undefined);

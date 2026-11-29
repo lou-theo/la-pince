@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './RenameField.module.css';
 import { useMounted } from './useMounted.ts';
@@ -37,6 +38,7 @@ export function RenameField({ value, maxLength, label, field, taken, online, onS
   // The pencil gets the focus back once the field closes, not when the screen opens.
   const closed = useRef(false);
   const mounted = useMounted();
+  useHoldUpdate(draft !== undefined);
 
   useEffect(() => {
     if (draft === undefined && closed.current) {

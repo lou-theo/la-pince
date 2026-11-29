@@ -11,6 +11,7 @@ import {
 } from '@la-pince/core';
 
 import { askPersistentStorage, type CompleteRead, type GroupDb, openGroupDb, type Queued } from '../storage/groupDb.ts';
+import { holdUpdate } from '../update/appUpdate.ts';
 import type { ApiClient, LoadError } from './client.ts';
 
 export type GroupState =
@@ -73,9 +74,14 @@ const FIRST_RETRY = 1_000;
 /**
  * The group of one link, read by the screens through `useSyncExternalStore` and kept on the phone by `openDb`. A read is published and saved only
  * once complete (a page with `hasMore: false`): balances computed from part of the changes would leave operations out. Without storage (refused,
- * private browsing), the group and its outbox live in memory only.
+ * private browsing), the group and its outbox live in memory only, and `hold` keeps a new version of the app from reloading the page meanwhile.
  */
-export function createGroupStore(client: ApiClient, token: string, openDb: () => Promise<GroupDb> = () => openGroupDb(token)): GroupStore {
+export function createGroupStore(
+  client: ApiClient,
+  token: string,
+  openDb: () => Promise<GroupDb> = () => openGroupDb(token),
+  hold: () => () => void = holdUpdate,
+): GroupStore {
   let state: GroupState = { status: 'loading' };
   const listeners = new Set<() => void>();
   let reading: Promise<void> | undefined;
@@ -106,7 +112,19 @@ export function createGroupStore(client: ApiClient, token: string, openDb: () =>
     }
   };
   const queued = () => outbox.map((entry) => entry.operation);
+  // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
+  let memoryHold: (() => void) | undefined;
+  let left = false;
+  const holdMemoryOutbox = () => {
+    if (!left && memoryKey > 0 && outbox.length > 0) {
+      memoryHold ??= hold();
+    } else {
+      memoryHold?.();
+      memoryHold = undefined;
+    }
+  };
   const publishOutbox = () => {
+    holdMemoryOutbox();
     if (state.status === 'ready') {
       publish({ ...state, outbox: queued() });
     }
@@ -381,6 +399,8 @@ export function createGroupStore(client: ApiClient, token: string, openDb: () =>
     },
     start() {
       started = true;
+      left = false;
+      holdMemoryOutbox();
       const wake = () => void sync();
       const wakeIfVisible = () => {
         if (document.visibilityState === 'visible') {
@@ -394,6 +414,8 @@ export function createGroupStore(client: ApiClient, token: string, openDb: () =>
       wake();
       return () => {
         started = false;
+        left = true;
+        holdMemoryOutbox();
         window.removeEventListener('online', wake);
         document.removeEventListener('visibilitychange', wakeIfVisible);
         clearInterval(interval);

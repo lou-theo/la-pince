@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { editErrorMessage, photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './Me.module.css';
 import { CameraIcon } from './MemberPhoto.tsx';
@@ -53,6 +54,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
   const [reducing, setReducing] = useState(false);
   const [notice, setNotice] = useState<string>();
   const mounted = useMounted();
+  useHoldUpdate(id !== undefined);
 
   const name = draft.trim();
   // The member of this sheet, made by a try whose answer was lost, does not block the try that finds it.
@@ -81,28 +83,34 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
     // An answer for a sheet closed meanwhile, or a screen left, changes nothing.
     const gone = () => !mounted.current || current.current !== id;
     setBusy(true);
-    const result = await onAdd({ id, name });
-    if (gone()) {
-      return;
-    }
-    if (!result.ok) {
+    // Held until the photo is sent too, which goes on once the sheet is closed.
+    const release = holdUpdate();
+    try {
+      const result = await onAdd({ id, name });
+      if (gone()) {
+        return;
+      }
+      if (!result.ok) {
+        setBusy(false);
+        setError(editErrorMessage(result.error));
+        return;
+      }
+      const sent = chosen === undefined ? undefined : await onPhoto(id, chosen.photo);
+      if (!mounted.current) {
+        return;
+      }
+      // Said below the button, outside the sheet: still said when the sheet was closed while the photo was on its way.
+      if (sent?.ok === false) {
+        setNotice(m.add_member_photo_failed({ reason: photoErrorMessage(sent.error) }));
+      }
+      if (gone()) {
+        return;
+      }
       setBusy(false);
-      setError(editErrorMessage(result.error));
-      return;
+      close();
+    } finally {
+      release();
     }
-    const sent = chosen === undefined ? undefined : await onPhoto(id, chosen.photo);
-    if (!mounted.current) {
-      return;
-    }
-    // Said below the button, outside the sheet: still said when the sheet was closed while the photo was on its way.
-    if (sent?.ok === false) {
-      setNotice(m.add_member_photo_failed({ reason: photoErrorMessage(sent.error) }));
-    }
-    if (gone()) {
-      return;
-    }
-    setBusy(false);
-    close();
   };
   const choose = async (file: File) => {
     setReducing(true);

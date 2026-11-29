@@ -6,6 +6,7 @@ import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { type FormAction, type FormErrors, formReducer, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
 import styles from './OperationForm.module.css';
@@ -62,6 +63,8 @@ export function useOperationForm(
   const formId = useId();
 
   const read = readForm(state, { revisionId: draft, author: view.me });
+  // A new version waits for what was typed to be saved or given up; a form opened and left as it was reloads as it was.
+  useHoldUpdate(sending || hasChanged(opened, state));
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
