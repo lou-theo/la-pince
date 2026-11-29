@@ -134,6 +134,7 @@ export function GroupHome({
             view={view}
             filter={filter}
             onChange={setFilter}
+            variant={chrome.filters}
             lead={
               chrome.filters === 'stats' ? (
                 <StatsPerson

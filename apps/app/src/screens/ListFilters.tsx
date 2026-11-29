@@ -26,7 +26,12 @@ interface ListFilterBarProps {
   readonly view: GroupView;
   readonly filter: ListFilter;
   readonly onChange: (filter: ListFilter) => void;
-  /** Put first in place of the two pills, the statistics' choice of a person: the summary then shows as soon as any filter is set. */
+  /**
+   * The list's band, with its two pills and a summary once a criterion of the sheet is set; or the statistics' band, without the pills, its
+   * summary as soon as any filter is set.
+   */
+  readonly variant: 'list' | 'stats';
+  /** Put first in the band, the statistics' choice of a person. */
   readonly lead?: ReactNode;
 }
 
@@ -35,7 +40,7 @@ interface ListFilterBarProps {
  * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all. The statistics share them,
  * without the pills: « Filtres » alone, or the summary of any filter.
  */
-export function ListFilterBar({ view, filter, onChange, lead }: ListFilterBarProps): ReactNode {
+export function ListFilterBar({ view, filter, onChange, variant, lead }: ListFilterBarProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
   const opener = useRef<HTMLButtonElement>(null);
@@ -45,7 +50,7 @@ export function ListFilterBar({ view, filter, onChange, lead }: ListFilterBarPro
   const open = () => {
     dialog.current?.showModal();
   };
-  const summary = lead === undefined ? hasAdvanced(filter, view.me) : isActive(filter, view.me);
+  const summary = variant === 'list' ? hasAdvanced(filter, view.me) : isActive(filter, view.me);
   const filters = (
     <button ref={opener} className={styles.pill} type="button" aria-haspopup="dialog" onClick={open}>
       <SlidersIcon />
@@ -66,7 +71,7 @@ export function ListFilterBar({ view, filter, onChange, lead }: ListFilterBarPro
             onChange(NO_FILTER);
           }}
         />
-      ) : lead === undefined ? (
+      ) : variant === 'list' ? (
         <div className={styles.pills} role="group" aria-label={m.filters_label()}>
           <button
             className={styles.pill}

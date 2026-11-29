@@ -50,11 +50,11 @@ export function fullDay(day: string): string {
 
 const monthLetters = new Intl.DateTimeFormat('fr-FR', { month: 'narrow', timeZone: 'UTC' });
 const monthsShort = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
-const monthsLong = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthsWithYear = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /** A month (`YYYY-MM`) under a bar of a chart: its letter, `N`, or its short name, `sept.`; or in full with its year, `novembre 2025`. */
-export function monthName(month: string, length: 'letter' | 'short' | 'long'): string {
-  return (length === 'letter' ? monthLetters : length === 'short' ? monthsShort : monthsLong).format(midnight(`${month}-01`));
+export function monthName(month: string, length: 'letter' | 'short' | 'withYear'): string {
+  return (length === 'letter' ? monthLetters : length === 'short' ? monthsShort : monthsWithYear).format(midnight(`${month}-01`));
 }
 
 /** The day `count` days after `day`, before it when negative, counted from midnight UTC so that no change of hour moves it. */

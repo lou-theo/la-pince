@@ -1,5 +1,5 @@
 import type { MemberId } from '@la-pince/core';
-import { type ReactNode, type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { fullDay, monthDay, monthName } from '../model/dates.ts';
@@ -12,8 +12,10 @@ import { Avatar } from './Avatar.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
+import { StatsCard } from './StatsCard.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useToday } from './useToday.ts';
+import { useWidth } from './useWidth.ts';
 import { type GroupView, memberOf, shortName } from './view.ts';
 
 interface StatisticsProps {
@@ -88,7 +90,7 @@ export function Statistics({ view, filter, person }: StatisticsProps): ReactNode
             <tbody>
               {months.map((month) => (
                 <tr key={month.month}>
-                  <th scope="row">{monthName(month.month, 'long')}</th>
+                  <th scope="row">{monthName(month.month, 'withYear')}</th>
                   <td>{formatCents(month.total)}</td>
                   <td>{formatCents(month.share)}</td>
                 </tr>
@@ -115,43 +117,6 @@ function spanText(count: number, { from, to }: StatsSpan): string {
   return count === 1 ? m.stats_count_between_one(days) : m.stats_count_between({ count: String(count), ...days });
 }
 
-/** A color of the charts, the same meaning on every block: what a member paid, a share, or the rest of the group. */
-export type ChartColor = 'paid' | 'share' | 'rest';
-
-interface StatsCardProps {
-  /** The block's title, shown; or `label`, its name for a screen reader alone. */
-  readonly title?: string;
-  readonly label?: string;
-  /** What each color of the block means, under its title. */
-  readonly legend?: readonly { readonly color: ChartColor; readonly label: string }[];
-  readonly children: ReactNode;
-}
-
-/** A block of the statistics: a white card, its title and the legend of its colors. */
-export function StatsCard({ title, label, legend, children }: StatsCardProps): ReactNode {
-  const titleId = useId();
-  return (
-    <section className={styles.card} {...(title === undefined ? { 'aria-label': label } : { 'aria-labelledby': titleId })}>
-      {title === undefined ? null : (
-        <h2 id={titleId} className={styles.title}>
-          {title}
-        </h2>
-      )}
-      {legend === undefined ? null : (
-        <ul className={styles.legend}>
-          {legend.map((item) => (
-            <li key={item.color}>
-              <span className={`${styles.swatch ?? ''} ${styles[item.color] ?? ''}`} aria-hidden="true" />
-              {item.label}
-            </li>
-          ))}
-        </ul>
-      )}
-      {children}
-    </section>
-  );
-}
-
 // Geometry of the chart of the months, in pixels: the scale's labels on the left, the bars over a base line, the months and the years under it.
 const AXIS = 40;
 const BASE = 166;
@@ -162,6 +127,11 @@ const BAR = 14;
 // Space between a share and the rest of the group above it.
 const GAP = 2;
 const RADIUS = 3;
+// Lines of the months' names and of their years, under the base line.
+const MONTH_Y = 181;
+const YEAR_Y = 194;
+// Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
+const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
 const MONTHS_IN_VIEW = 24;
 // Width of the card on a phone of 390 px, until the card is measured.
@@ -181,7 +151,7 @@ function roundedTop(x: number, y: number, width: number, height: number): string
  */
 function MonthlyChart({ months, today }: { readonly months: readonly MonthFigures[]; readonly today: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const width = useWidth(box);
+  const width = useWidth(box, FALLBACK_WIDTH);
   const step = (width - AXIS) / Math.min(months.length, MONTHS_IN_VIEW);
   const drawn = AXIS + step * months.length;
   const bar = Math.min(BAR, step * 0.62);
@@ -193,11 +163,11 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
   );
   const highest = months.findIndex((month) => month.total === peak);
   useLayoutEffect(() => {
-    // Beyond the months in view, the latest ones show first.
+    // Beyond the months in view, the latest ones show first, again once the card is measured: the chart then widens.
     box.current?.scrollTo({ left: box.current.scrollWidth });
-  }, [months.length]);
+  }, [months.length, width]);
   const peakCenter = AXIS + step * (highest + 0.5);
-  const peakAnchor = peakCenter + 25 > drawn ? 'end' : peakCenter - 25 < AXIS ? 'start' : 'middle';
+  const peakAnchor = peakCenter + PEAK_HALF_LABEL > drawn ? 'end' : peakCenter - PEAK_HALF_LABEL < AXIS ? 'start' : 'middle';
   return (
     <div ref={box} className={styles.chart}>
       <svg width={round(drawn)} height={HEIGHT} viewBox={`0 0 ${String(round(drawn))} ${String(HEIGHT)}`} aria-hidden="true">
@@ -225,11 +195,11 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
                 <rect className={styles.share} x={round(x)} y={round(BASE - share)} width={round(bar)} height={round(share)} />
               )}
               {rest === 0 ? null : <path className={styles.rest} d={roundedTop(x, BASE - share - (share > 0 ? GAP : 0) - rest, bar, rest)} />}
-              <text className={styles.axis} x={round(x + bar / 2)} y={181} textAnchor="middle">
+              <text className={styles.axis} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
                 {label?.text}
               </text>
               {label?.year === undefined ? null : (
-                <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={194} textAnchor="middle">
+                <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={YEAR_Y} textAnchor="middle">
                   {label.year}
                 </text>
               )}
@@ -249,29 +219,6 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
       </svg>
     </div>
   );
-}
-
-/** Width of an element, followed as it changes; `FALLBACK_WIDTH` until measured, and where nothing is laid out. */
-function useWidth(element: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(FALLBACK_WIDTH);
-  useLayoutEffect(() => {
-    const current = element.current;
-    if (current === null) {
-      return;
-    }
-    const measure = () => {
-      if (current.clientWidth > 0) {
-        setWidth(current.clientWidth);
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(current);
-    return () => {
-      observer.disconnect();
-    };
-  }, [element]);
-  return width;
 }
 
 interface StatsPersonProps {
@@ -298,7 +245,7 @@ export function StatsPerson({ view, person, onChoose }: StatsPersonProps): React
         }}
       >
         <Avatar member={memberOf(view, person)} view={view} />
-        {shortName(view, person)}
+        <span className={styles.personName}>{shortName(view, person)}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>

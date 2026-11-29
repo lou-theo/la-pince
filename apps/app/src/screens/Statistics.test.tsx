@@ -1,5 +1,5 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno } from '../testing/group.ts';
@@ -25,7 +25,7 @@ const more = [
   change({ id: 'op-back', date: '2026-11-02', title: 'Remboursement cinéma', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] }),
 ];
 
-const open = (path = '/statistiques', operations = more) => openAsBruno(token, path, { more: operations });
+const open = (path = '/statistiques', operations = more, withoutShopping = false) => openAsBruno(token, path, { more: operations, withoutShopping });
 
 const plain = (text: string | null) => (text ?? '').replace(/\s/g, ' ');
 
@@ -105,6 +105,7 @@ describe('statistics tab', () => {
     ).toStrictEqual(['La part de Chloé', 'Le reste du groupe']);
 
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(screen.getByRole('link', { name: /^Courses/ }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     expect(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' }));
@@ -157,7 +158,7 @@ describe('statistics tab', () => {
     expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
   });
 
-  it('says the group is empty, and writes a share above zero but under half a percent as less than one percent', async () => {
+  it('writes a share above zero but under half a percent as less than one percent', async () => {
     await open('/statistiques', [
       change({
         id: 'op-flat',
@@ -171,5 +172,58 @@ describe('statistics tab', () => {
       }),
     ]);
     expect(keyFigures().slice(4, 6)).toStrictEqual(['20,01 €', 'moins de 1 % du total']);
+  });
+
+  it('counts the expenses alone beside a reimbursement, and says the filters keep none under « Me concerne » alone', async () => {
+    const { user } = await open(
+      '/',
+      [
+        change({ id: 'op-pizza', date: '2026-11-03', title: 'Pizzas', payer: 'm3', lines: [['m1', 2_000]] }),
+        change({ id: 'op-back', date: '2026-11-02', title: 'Remboursement', kind: 'reimbursement', payer: 'm3', lines: [['m1', 1_200]] }),
+      ],
+      true,
+    );
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['20,00 €', '1 dépense depuis le 3 novembre 2026']);
+    // Pizzas Chloé paid for Alice, and Chloé paying Alice back: nothing that concerns me.
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
+  });
+
+  it('says there is no expense yet in a group of reimbursements alone', async () => {
+    await open(
+      '/statistiques',
+      [change({ id: 'op-back', date: '2026-11-02', title: 'Remboursement cinéma', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] })],
+      true,
+    );
+    expect(screen.getByText("Aucune dépense pour l'instant.")).toBeDefined();
+  });
+
+  it('draws a month per column beyond two years, the latest in view once the card is measured', async () => {
+    // A train every month from October 2024 to November 2026: 26 months.
+    const trains = Array.from({ length: 26 }, (_, index) => {
+      const month = new Date(Date.UTC(2024, 9 + index, 1)).toISOString().slice(0, 7);
+      return change({ id: `op-train-${month}`, date: `${month}-15`, title: 'Train', payer: 'm1', lines: [['m2', 1_000]] });
+    });
+    // A card wider than the phone's, which the chart only knows once measured: 24 months on 580 px, 26 drawn wider.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(580);
+    const drawnWhenScrolled: (string | null)[] = [];
+    vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(function (this: Element) {
+      drawnWhenScrolled.push(this.querySelector('svg')?.getAttribute('width') ?? null);
+    });
+    try {
+      await open('/statistiques', trains);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(monthRows()).toHaveLength(27);
+      expect(monthRows()[1]).toStrictEqual(['octobre 2024', '10,00 €', '10,00 €']);
+      // (580 - 40) / 24 × 26 + 40
+      expect(drawnWhenScrolled.at(-1)).toBe('625');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

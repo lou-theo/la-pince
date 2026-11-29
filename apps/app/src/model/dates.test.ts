@@ -83,7 +83,7 @@ describe('monthName', () => {
   it('writes a month by its letter, short, or in full with its year, never the month before', () => {
     expect(['2026-01', '2026-09', '2026-12'].map((month) => monthName(month, 'letter'))).toStrictEqual(['J', 'S', 'D']);
     expect(['2026-06', '2026-07', '2026-09'].map((month) => monthName(month, 'short'))).toStrictEqual(['juin', 'juil.', 'sept.']);
-    expect(monthName('2025-11', 'long')).toBe('novembre 2025');
+    expect(monthName('2025-11', 'withYear')).toBe('novembre 2025');
   });
 });
 
