@@ -184,7 +184,7 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
     tags.push({ key, content: <span className={styles.tagText}>{text}</span>, text, strong: true });
   };
   const people = (key: string, label: string, members: readonly MemberId[]) => {
-    // Only the sentence names me last: the faces keep the order of the group, mine staying among the few shown.
+    // Only the sentence names me last: the faces keep the order of the group.
     const names = meLast(view, members)
       .map((id) => shortName(view, id, 'object'))
       .join(', ');
