@@ -52,6 +52,15 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse(withPhotos)).toStrictEqual(withPhotos);
   });
 
+  it('keeps the emoji of the group, and rejects one listed twice', () => {
+    const emoji = [
+      { id: 'raclette', name: 'Raclette', keywords: [], image: 'a'.repeat(22) },
+      { id: 'old', name: 'Old', keywords: [], deleted: true, replacement: { group: 'raclette' } },
+    ];
+    expect(groupResponseSchema.parse({ ...group, photos: true, emoji })).toStrictEqual({ ...group, photos: true, emoji });
+    expect(groupResponseSchema.safeParse({ ...group, emoji: [emoji[0], emoji[0]] }).success).toBe(false);
+  });
+
   it('keeps the icon of the group, and leaves out one of a kind it does not know rather than refusing the group', () => {
     expect(groupResponseSchema.parse({ ...group, icon: '🏔️' })).toStrictEqual({ ...group, icon: '🏔️' });
     expect(groupResponseSchema.parse({ ...group, icon: { group: 'chalet' } })).toStrictEqual({ ...group, icon: { group: 'chalet' } });

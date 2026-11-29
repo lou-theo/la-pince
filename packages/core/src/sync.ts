@@ -122,7 +122,10 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * group has no member with that id; `too_many_members`: the group already holds `MAX_GROUP_MEMBERS`;
  * `member_name_taken`: another member of the group has the same name (`memberNameKey`); `photos_disabled`: the instance keeps no photos;
  * `photo_not_found`: no photo stored under that version; `photo_changed`: the photo an undo names was changed in between by someone else;
- * `photos_unavailable`: the store of the photos refused to write (daily quota spent, or an outage), to try again later.
+ * `photos_unavailable`: the store of the photos refused to write (daily quota spent, or an outage), to try again later; the emoji of the group,
+ * whose images live in the same store, answer these three too. `emoji_not_found`: the group has no emoji with that id, or it is deleted;
+ * `emoji_name_taken`: another emoji of the group alive has the same name (`memberNameKey`); `too_many_emoji`: the group already holds
+ * `MAX_GROUP_EMOJI` alive; `replacement_unavailable`: the emoji of the group chosen as a replacement is the one deleted, unknown or deleted.
  */
 export const apiErrorSchema = z.strictObject({
   error: z.enum([
@@ -141,6 +144,10 @@ export const apiErrorSchema = z.strictObject({
     'photo_not_found',
     'photo_changed',
     'photos_unavailable',
+    'emoji_not_found',
+    'emoji_name_taken',
+    'too_many_emoji',
+    'replacement_unavailable',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

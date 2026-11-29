@@ -46,6 +46,26 @@ export {
   photoChangeResponseSchema,
 } from './group.ts';
 export {
+  type EmojiImageVersion,
+  emojiImageVersionSchema,
+  type GroupEmoji,
+  type GroupEmojiDeletion,
+  groupEmojiDeletionSchema,
+  groupEmojiSchema,
+  type GroupEmojiUpdate,
+  groupEmojiUpdateSchema,
+  isAcceptedEmojiImage,
+  MAX_EMOJI_IMAGE_BYTES,
+  MAX_EMOJI_IMAGE_SIDE,
+  MAX_EMOJI_KEYWORD_LENGTH,
+  MAX_EMOJI_KEYWORDS,
+  MAX_EMOJI_NAME_LENGTH,
+  MAX_GROUP_EMOJI,
+  type NewGroupEmoji,
+  newGroupEmojiSchema,
+  pngSize,
+} from './groupEmoji.ts';
+export {
   compareIds,
   type GroupEmojiId,
   groupEmojiIdSchema,
