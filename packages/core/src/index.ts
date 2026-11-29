@@ -2,6 +2,7 @@ export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS } from './amoun
 export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 export { type Emoji, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
+export { type EmojiCatalog, emojiCatalogSchema, type PastOperation, searchWords, suggestEmoji, type SuggestionSources } from './emojiSuggestion.ts';
 export {
   type CoPayer,
   coPayerSchema,
@@ -64,6 +65,7 @@ export {
   type NewGroupEmoji,
   newGroupEmojiSchema,
   pngSize,
+  resolveEmoji,
 } from './groupEmoji.ts';
 export {
   compareIds,
