@@ -1,3 +1,10 @@
+import { join } from 'node:path';
+
+/** Default output folder under the main checkout, which outlives a worktree; a quick pass of a few screens gets its own, so that it keeps the GIFs of the full one. */
+export function defaultOutput(mainCheckout: string, branch: string, only: readonly string[] | undefined): string {
+  return join(mainCheckout, 'temp/captures', `${branch.replaceAll('/', '-')}${only === undefined ? '' : '-ecrans'}`);
+}
+
 /** Keeps the screens named in `wanted`, in their order in `all`; every screen when `wanted` is undefined. Throws on a name that `all` lacks, listing the known ones. */
 export function selectScreens<T extends { readonly name: string }>(all: readonly T[], wanted: readonly string[] | undefined): readonly T[] {
   if (wanted === undefined) {

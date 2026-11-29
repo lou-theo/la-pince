@@ -9,7 +9,7 @@ import { type Browser, type BrowserContextOptions, chromium } from 'playwright';
 
 import { boardHtml } from './board.ts';
 import { type Demo, installJourney, iphoneJourney, journey, otherAndroidJourney, type Screen, screens as allScreens } from './screens.ts';
-import { selectScreens } from './select.ts';
+import { defaultOutput, selectScreens } from './select.ts';
 import { startStack } from './stack.ts';
 
 const exec = promisify(execFile);
@@ -99,7 +99,7 @@ async function film(browser: Browser, demo: Demo, out: string, name: string, run
 export interface Options {
   /** Git ref of the version before, for the before and after board. */
   readonly before?: string | undefined;
-  /** Output folder; by default `temp/captures/<branch>` of the main checkout, which outlives a worktree, or `<branch>-ecrans` with `only`, so that a quick pass keeps the GIFs of the full one. */
+  /** Output folder; by default `temp/captures/<branch>` of the main checkout, or `<branch>-ecrans` with `only`. */
   readonly out?: string | undefined;
   /** Names of the screens to shoot, without the GIFs; every screen and GIF by default. */
   readonly only?: readonly string[] | undefined;
@@ -112,7 +112,7 @@ export async function captures({ before, out: outOption, only, print }: Options)
   const root = await git(process.cwd(), 'rev-parse', '--show-toplevel');
   const branch = await git(root, 'rev-parse', '--abbrev-ref', 'HEAD');
   const mainCheckout = dirname(await git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
-  const out = outOption ?? join(mainCheckout, 'temp/captures', `${branch.replaceAll('/', '-')}${only === undefined ? '' : '-ecrans'}`);
+  const out = outOption ?? defaultOutput(mainCheckout, branch, only);
   if (existsSync(out) && (await readdir(out)).length > 0 && !existsSync(join(out, outputMarker))) {
     throw new Error(`${out} is not empty and was not written by pnpm captures: choose a new or empty folder`);
   }
