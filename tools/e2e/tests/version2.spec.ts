@@ -12,8 +12,8 @@ test('an expense in version 2 written through the API shows its separate amounts
   const { members } = convertTricount(demoGroup(token));
   const idOf = (name: string) => members.find((member) => member.name === name)?.id;
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  // Sent through the API, so that the test holds this entry whatever the form writes: shares with decimals, two separate amounts, each with a
-  // leftover cent, and a co-payer.
+  // Sent through the API, so that the test holds this entry whatever the form writes: shares with decimals, two separate amounts that do not split
+  // into whole cents, and a co-payer.
   const operation = operationSchema.parse({
     // The server knows operation ids across groups: one per browser.
     id: `e2e-version2-${info.project.name}`,
