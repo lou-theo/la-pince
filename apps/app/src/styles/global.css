@@ -48,6 +48,11 @@
   --color-undo: #86d4a8;
   /* A transfer paid on the screen: a pale green line. */
   --color-paid: #ecf6ef;
+  /* Charts of the statistics, one meaning each on the whole screen: what a member paid, a share, the rest of the group; the grey a background that
+     recedes rather than a series (docs/decisions/statistiques.md). */
+  --chart-paid: #1d4ed8;
+  --chart-share: #c2410c;
+  --chart-rest: #c4bcb0;
   --radius: 0.75rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -92,6 +97,9 @@
   --color-mine: #3a3532;
   --color-undo: #2f6b4f;
   --color-paid: #1f3a2c;
+  --chart-paid: #3b82f6;
+  --chart-share: #ea580c;
+  --chart-rest: #78716c;
 
   color-scheme: dark;
 }

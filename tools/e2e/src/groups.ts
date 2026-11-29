@@ -12,6 +12,7 @@ export const scenarios = [
   'declare',
   'members',
   'filters',
+  'stats',
   'photos',
   'split',
   'version2',

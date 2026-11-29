@@ -225,6 +225,29 @@ const chosenDays = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator(periodChoices).nth(2).scrollIntoViewIfNeeded();
 };
 
+const statsTab = 'nav a[href$="/statistiques"]';
+// The button of the person shown, first in the band of the statistics.
+const statsPerson = 'header button[aria-haspopup="dialog"]';
+
+/**
+ * Opens the statistics of the first member, ready once the chart of the months is drawn, on a clock fixed on 29 November 2026 at noon: the demo
+ * group's year, whatever the day of the shot. `before` runs on the list first, to set its filters.
+ */
+const openStats = async (page: Page, demo: Demo, before?: () => Promise<void>): Promise<void> => {
+  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00'));
+  await chooseFirstMember(page, demo);
+  await before?.();
+  await page.locator(statsTab).click({ timeout: 2000 });
+  await page.locator('main section svg').waitFor();
+};
+
+/** The grid of the members over the statistics, opened by the button of the person shown. */
+const openStatsPerson = async (page: Page, demo: Demo): Promise<void> => {
+  await openStats(page, demo);
+  await page.locator(statsPerson).first().click();
+  await page.locator('dialog[open] ul button').first().waitFor();
+};
+
 /** Opens the form of a new expense, ready once its fields are there. */
 const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
@@ -682,6 +705,36 @@ export const screens: readonly Screen[] = [
       // The only button of the detail, next to the link to edit; « Oui, supprimer » is never touched.
       await page.locator('article > div > button').click();
       await page.locator('article > div > div button').first().waitFor();
+    },
+  },
+  { name: 'stats', label: 'Statistiques : chiffres clés et mois par mois', reach: openStats },
+  {
+    name: 'stats-sombre',
+    label: 'Statistiques, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openStats(page, demo);
+    },
+  },
+  { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
+  {
+    name: 'stats-autre',
+    label: "Statistiques d'un autre membre",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStatsPerson(page, demo);
+      // A name of the demo group, the member of the mock-up.
+      await page.locator('dialog[open] ul button[aria-label="Gaspard"]').click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'stats-filtre',
+    label: 'Statistiques sous « Me concerne » posé dans la liste : étiquettes',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo, async () => {
+        await page.locator(filterPills).first().click();
+        await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+      });
     },
   },
   { name: 'soldes', label: 'Soldes', reach: openBalances },

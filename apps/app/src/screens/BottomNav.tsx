@@ -5,46 +5,49 @@ import { m } from '../i18n/paraglide/messages.js';
 import styles from './BottomNav.module.css';
 
 /**
- * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the two tabs of my page (who I am
- * and the group), a member's sheet, or a form.
+ * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the statistics, the two tabs of my
+ * page (who I am and the group), a member's sheet, or a form.
  */
-export type Section = 'operations' | 'balances' | 'me' | 'members' | 'sheet' | 'form';
+export type Section = 'operations' | 'balances' | 'stats' | 'me' | 'members' | 'sheet' | 'form';
 
 /** What frames a screen: its section, whether the menu at the bottom shows, and whether the band holds the screen's own bar instead of the group's. */
 export interface Chrome {
   readonly section: Section;
   readonly nav: boolean;
   readonly screenBar: boolean;
-  /** The band holds the filters of the list, on the list only. */
-  readonly filters: boolean;
+  /** The band holds the filters, shared by the list and the statistics: with their two pills on the list, after the choice of a person on the statistics. */
+  readonly filters: 'list' | 'stats' | undefined;
 }
 
 // The routes match with or without one trailing slash, as wouter's do.
 const trimmed = (location: string) => location.replace(/(.)\/$/, '$1');
 
 /**
- * Frame of a path under the group's link. The menu shows under the two tabs it leads to, the transfers included; my page, a member's sheet and the
+ * Frame of a path under the group's link. The menu shows under the three tabs it leads to, the transfers included; my page, a member's sheet and the
  * forms take the whole screen with their own bar, a sheet opening from several screens, which its arrow leads back to. An unknown path keeps the
  * group's band, nothing filling a screen's own.
  */
 export function chromeOf(location: string): Chrome {
   const path = trimmed(location);
   if (path === '/soldes' || path.startsWith('/soldes/')) {
-    return { section: 'balances', nav: true, screenBar: path === '/soldes/virements', filters: false };
+    return { section: 'balances', nav: true, screenBar: path === '/soldes/virements', filters: undefined };
   }
   if (path === '/moi' || path === '/moi/groupe') {
-    return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: false };
+    return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/membres\/[^/]+$/.test(path)) {
-    return { section: 'sheet', nav: false, screenBar: true, filters: false };
+    return { section: 'sheet', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier)$/.test(path)) {
-    return { section: 'form', nav: false, screenBar: true, filters: false };
+    return { section: 'form', nav: false, screenBar: true, filters: undefined };
   }
-  return { section: 'operations', nav: true, screenBar: false, filters: path === '/' };
+  if (path === '/statistiques') {
+    return { section: 'stats', nav: true, screenBar: false, filters: 'stats' };
+  }
+  return { section: 'operations', nav: true, screenBar: false, filters: path === '/' ? 'list' : undefined };
 }
 
-/** Menu at the bottom of the group's screens: the expenses and the balances, the current one marked. */
+/** Menu at the bottom of the group's screens: the expenses, the balances and the statistics, the current one marked. */
 export function BottomNav({ section }: { readonly section: Section }): ReactNode {
   return (
     <nav className={styles.nav} aria-label={m.tabs_label()}>
@@ -53,6 +56,9 @@ export function BottomNav({ section }: { readonly section: Section }): ReactNode
       </Tab>
       <Tab href="/soldes" active={section === 'balances'} label={m.tab_balances()}>
         <path d="M12 3v18M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z" />
+      </Tab>
+      <Tab href="/statistiques" active={section === 'stats'} label={m.tab_stats()}>
+        <path d="M5 20V11M12 20V4M19 20v-6" />
       </Tab>
     </nav>
   );
