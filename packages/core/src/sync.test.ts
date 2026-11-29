@@ -82,8 +82,8 @@ describe('changesResponseSchema', () => {
   it('leaves out a field it does not know, added to a revision by a newer server', () => {
     const page = {
       changes: [
-        { ...change(3), emoji: '🍕' },
-        { ...change(7, true), createdSeq: 7, emoji: '🍕' },
+        { ...change(3), unknownField: 1 },
+        { ...change(7, true), createdSeq: 7, unknownField: 1 },
       ],
       cursor: 7,
       hasMore: false,

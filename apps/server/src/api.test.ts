@@ -59,10 +59,16 @@ const send = async (token: string, operations: unknown[]) => {
   return operationBatchResponseSchema.parse(await response.json()).results;
 };
 
+// Fields a change may carry: `changesResponseSchema` leaves out an unknown one, which would hide a column leaking into the response.
+const CHANGE_FIELDS = new Set(['id', 'revisionId', 'title', 'date', 'author', 'entry', 'deleted', 'seq', 'createdSeq']);
+
 const read = async (token: string, query: Record<string, string> = {}) => {
   const response = await server.fetch(`/api/groups/${token}/changes?${new URLSearchParams(query).toString()}`);
   expect(response.status).toBe(200);
-  const page = changesResponseSchema.parse(await response.json());
+  const body: unknown = await response.json();
+  const page = changesResponseSchema.parse(body);
+  const raw = body as { changes: object[] };
+  expect(raw.changes.flatMap((change) => Object.keys(change).filter((field) => !CHANGE_FIELDS.has(field)))).toStrictEqual([]);
   expect(pageFollowsQuery(changesQuerySchema.parse(query), page)).toBe(true);
   return page;
 };
