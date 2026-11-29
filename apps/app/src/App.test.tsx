@@ -463,6 +463,8 @@ describe('a group as one of its members', () => {
     await rememberMember(token, 'm2');
     renderApp(`/g/${token}`);
     expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
+    // No balance over a list without anything in it.
+    expect(screen.queryByRole('link', { name: /voir les soldes$/ })).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     // Neither banners nor amounts, and no transfers to open.
     const balances = within(screen.getByRole('region', { name: 'Soldes' }));

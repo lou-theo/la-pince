@@ -1,0 +1,81 @@
+import { memberIdSchema } from '@la-pince/core';
+import { describe, expect, it } from 'vitest';
+
+import { change } from '../testing/fake-server.ts';
+import { reimbursementFigures, spendingFigures } from './figures.ts';
+import { liveOperations } from './group.ts';
+
+const alice = memberIdSchema.parse('m1');
+const bruno = memberIdSchema.parse('m2');
+const chloe = memberIdSchema.parse('m3');
+
+const operations = liveOperations([
+  // Alice paid for the three, 10,01 + 20,02 + 15,03: a cent off any round figure.
+  change({
+    id: 'shopping',
+    date: '2026-11-05',
+    title: 'Courses',
+    payer: 'm1',
+    lines: [
+      ['m1', 1_001],
+      ['m2', 2_002],
+      ['m3', 1_503],
+    ],
+  }),
+  // Bruno paid for Chloé alone: an advance without a share of his.
+  change({ id: 'cinema', date: '2026-11-04', title: 'Cinéma', payer: 'm2', lines: [['m3', 1_199]] }),
+  // Bruno paid his own coffee.
+  change({ id: 'coffee', date: '2026-11-03', title: 'Café', payer: 'm2', lines: [['m2', 251]] }),
+  // Chloé paid Bruno back: no figure of spending counts it.
+  change({ id: 'back', date: '2026-11-01', title: 'Remboursement', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_199]] }),
+]);
+
+describe('spendingFigures', () => {
+  it('adds the expenses, the share of a member, what they paid and advanced for the others, to the cent, the reimbursement left out', () => {
+    expect(spendingFigures(operations, bruno)).toStrictEqual({
+      count: 3,
+      total: 4_506 + 1_199 + 251,
+      share: 2_002 + 251,
+      paidCount: 2,
+      paid: 1_199 + 251,
+      paidForOthers: 1_199,
+    });
+    expect(spendingFigures(operations, alice)).toStrictEqual({
+      count: 3,
+      total: 5_956,
+      share: 1_001,
+      paidCount: 1,
+      paid: 4_506,
+      paidForOthers: 2_002 + 1_503,
+    });
+  });
+
+  it('keeps what a member paid equal to their share of it plus what they advanced', () => {
+    for (const member of [alice, bruno, chloe]) {
+      const figures = spendingFigures(operations, member);
+      const paidByThem = operations.filter((operation) => operation.effect.countsAsSpending && operation.effect.payer === member);
+      expect(figures.paid - figures.paidForOthers).toBe(spendingFigures(paidByThem, member).share);
+    }
+  });
+
+  it('counts nothing for a member who paid nothing, and nothing at all without an expense', () => {
+    expect(spendingFigures(operations, chloe)).toStrictEqual({
+      count: 3,
+      total: 5_956,
+      share: 1_503 + 1_199,
+      paidCount: 0,
+      paid: 0,
+      paidForOthers: 0,
+    });
+    const none = { count: 0, total: 0, share: 0, paidCount: 0, paid: 0, paidForOthers: 0 };
+    expect(spendingFigures([], bruno)).toStrictEqual(none);
+    expect(spendingFigures(operations.slice(3), bruno)).toStrictEqual(none);
+  });
+});
+
+describe('reimbursementFigures', () => {
+  it('counts what is not spending and its total', () => {
+    expect(reimbursementFigures(operations)).toStrictEqual({ count: 1, total: 1_199 });
+    expect(reimbursementFigures([])).toStrictEqual({ count: 0, total: 0 });
+  });
+});

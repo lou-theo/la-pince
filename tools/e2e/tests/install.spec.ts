@@ -105,7 +105,7 @@ test('the guide starts again from my page after « Plus tard », and from the sc
   await expect(guide).toBeVisible();
   await page.goBack();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Soldes' }).click();
+  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
   await expect(page).toHaveURL(/\/soldes$/);
 
   await page.goto(`${appUrl()}/lien`);
@@ -130,7 +130,7 @@ test.describe('in the browser built into an app', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${appUrl()}/g/${token}`);
 
     // The group stays in reach; past the 3 s a browser is given for its window, nothing offered.
-    await page.getByRole('link', { name: 'Soldes' }).click();
+    await page.getByRole('link', { name: 'Soldes', exact: true }).click();
     await expect(banner).toBeVisible();
     await page.waitForTimeout(3500);
     await expect(page.getByRole('dialog')).toHaveCount(0);

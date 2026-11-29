@@ -8,6 +8,7 @@ import type { BalanceLine } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
+import { Chevron } from './Chevron.tsx';
 import { Bag, Ball } from './Decor.tsx';
 import layout from './Layout.module.css';
 import { type GroupView, shortName, syncLine } from './view.ts';
@@ -95,23 +96,5 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
         )}
       </Link>
     </li>
-  );
-}
-
-/** The arrow that says a line leads further. */
-function Chevron(): ReactNode {
-  return (
-    <svg
-      className={styles.chevron}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 6l6 6-6 6" />
-    </svg>
   );
 }
