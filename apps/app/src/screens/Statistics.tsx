@@ -7,12 +7,22 @@ import { spendingFigures } from '../model/figures.ts';
 import { filterOperations, isActive, type ListFilter } from '../model/listFilter.ts';
 import { selectionOrder } from '../model/members.ts';
 import { formatCents, formatWholeEuros } from '../model/money.ts';
-import { chartTicks, type MonthFigures, monthLabels, monthlySpending, sharePercent, type StatsSpan, statsSpan } from '../model/stats.ts';
+import {
+  blockFigures,
+  chartTicks,
+  type MonthFigures,
+  monthLabels,
+  monthlySpending,
+  sharePercent,
+  type StatsSpan,
+  statsSpan,
+} from '../model/stats.ts';
 import { Avatar } from './Avatar.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
-import { StatsCard } from './StatsCard.tsx';
+import { ExpenseSizes, PaidAndShares, Partners } from './StatsBlocks.tsx';
+import { StatsCard, StatsTable } from './StatsCard.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useToday } from './useToday.ts';
 import { useWidth } from './useWidth.ts';
@@ -26,13 +36,25 @@ interface StatisticsProps {
   readonly person: MemberId;
 }
 
-/** The statistics tab: what the group spent over the operations my filters keep, and the share of `person`, in key figures and month by month. */
+/**
+ * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
+ * paid for what share, who `person` shares the most with, and the sizes of the expenses.
+ */
 export function Statistics({ view, filter, person }: StatisticsProps): ReactNode {
   const today = useToday();
   const kept = useMemo(() => filterOperations(view.operations, filter, view.me, today), [view.operations, filter, view.me, today]);
   const figures = useMemo(() => spendingFigures(kept, person), [kept, person]);
   const span = useMemo(() => statsSpan(kept, filter.period, today), [kept, filter.period, today]);
   const months = useMemo(() => (span === undefined ? [] : monthlySpending(kept, person, span)), [kept, person, span]);
+  const blocks = useMemo(
+    () =>
+      blockFigures(
+        kept,
+        person,
+        view.members.map((member) => member.id),
+      ),
+    [kept, person, view.members],
+  );
   if (span === undefined) {
     const empty = view.operations.length === 0 || !isActive(filter, view.me);
     return <p className={layout.muted}>{empty ? m.operations_empty() : kept.length === 0 ? m.filters_empty() : m.stats_only_reimbursements()}</p>;
@@ -76,29 +98,18 @@ export function Statistics({ view, filter, person }: StatisticsProps): ReactNode
         ]}
       >
         <MonthlyChart months={months} today={today} />
-        {/* Within a hidden box: a table grows to its content whatever its own width, and would widen the page. */}
-        <div className={layout.visuallyHidden}>
-          <table>
-            <caption>{m.stats_months_title()}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{m.stats_month()}</th>
-                <th scope="col">{m.stats_spent()}</th>
-                <th scope="col">{shareLegend}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {months.map((month) => (
-                <tr key={month.month}>
-                  <th scope="row">{monthName(month.month, 'withYear')}</th>
-                  <td>{formatCents(month.total)}</td>
-                  <td>{formatCents(month.share)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StatsTable
+          caption={m.stats_months_title()}
+          head={[m.stats_month(), m.stats_spent(), shareLegend]}
+          rows={months.map((month) => ({
+            key: month.month,
+            cells: [monthName(month.month, 'withYear'), formatCents(month.total), formatCents(month.share)],
+          }))}
+        />
       </StatsCard>
+      <PaidAndShares view={view} person={person} figures={blocks} />
+      <Partners view={view} person={person} figures={blocks} />
+      <ExpenseSizes figures={blocks} />
     </div>
   );
 }

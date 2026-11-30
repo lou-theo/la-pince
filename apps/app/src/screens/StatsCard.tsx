@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react';
 
+import layout from './Layout.module.css';
 import styles from './Statistics.module.css';
 
 /** A color of the charts, the same meaning on every block: what a member paid, a share, or the rest of the group. */
@@ -15,6 +16,8 @@ type StatsCardProps = (
       readonly label: string;
     }
 ) & {
+  /** A line under the title. */
+  readonly note?: string | undefined;
   /** What each color of the block means, under its title. */
   readonly legend?: readonly { readonly color: ChartColor; readonly label: string }[];
   readonly children: ReactNode;
@@ -23,7 +26,7 @@ type StatsCardProps = (
 /** A block of the statistics: a white card, its title and the legend of its colors. */
 export function StatsCard(props: StatsCardProps): ReactNode {
   const titleId = useId();
-  const { legend, children } = props;
+  const { note, legend, children } = props;
   return (
     <section className={styles.card} {...('title' in props ? { 'aria-labelledby': titleId } : { 'aria-label': props.label })}>
       {'title' in props ? (
@@ -31,6 +34,7 @@ export function StatsCard(props: StatsCardProps): ReactNode {
           {props.title}
         </h2>
       ) : null}
+      {note === undefined ? null : <p className={styles.cardNote}>{note}</p>}
       {legend === undefined ? null : (
         <ul className={styles.legend}>
           {legend.map((item) => (
@@ -43,5 +47,45 @@ export function StatsCard(props: StatsCardProps): ReactNode {
       )}
       {children}
     </section>
+  );
+}
+
+/** A block's figures for screen readers, to the cent, the first cell of a row naming it; read by the end-to-end test too. */
+export function StatsTable({
+  caption,
+  head,
+  rows,
+}: {
+  readonly caption: string;
+  /** Distinct, the cells of a column keyed by its head. */
+  readonly head: readonly string[];
+  readonly rows: readonly { readonly key: string; readonly cells: readonly [string, ...string[]] }[];
+}): ReactNode {
+  return (
+    // Within a hidden box: a table grows to its content whatever its own width, and would widen the page.
+    <div className={layout.visuallyHidden}>
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            {head.map((cell) => (
+              <th key={cell} scope="col">
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ key, cells: [first, ...cells] }) => (
+            <tr key={key}>
+              <th scope="row">{first}</th>
+              {cells.map((cell, column) => (
+                <td key={head[column + 1]}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
