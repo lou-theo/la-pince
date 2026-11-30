@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,17 @@ describe('run', () => {
       `group: https://la-pince.example/g/${String(token)}`,
       'Groupe de démo: 0 revisions written, 0 of them deletions',
     ]);
+  });
+
+  it("says when it gives the group the tricount's emoji as its icon", async () => {
+    // Under other ids, the corpus being already imported by the test above.
+    const text = (await readFile(corpusPath, 'utf8')).replaceAll('"uuid": "', '"uuid": "icon-');
+    const corpus = JSON.parse(text) as { Response: [{ Registry: Record<string, unknown> }] };
+    corpus.Response[0].Registry.emoji = '🏖️';
+    const path = join(await mkdtemp(join(tmpdir(), 'import-tricount-')), 'export.json');
+    await writeFile(path, JSON.stringify(corpus));
+    const { code, lines } = await cli([path], { ADMIN_TOKEN, LA_PINCE_URL, LA_PINCE_NEW_LINK: '1' });
+    expect([code, lines[3]]).toStrictEqual([0, 'icon of the group set from the export']);
   });
 
   it('prints its usage without an export file, an admin token, or a choice between the link token and a new one', async () => {

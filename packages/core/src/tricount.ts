@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { type Cents, enteredAmountSchema } from './amount.ts';
+import { type Emoji, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
+import { type EmojiCatalog, REIMBURSEMENT_EMOJI, suggestEmoji } from './emojiSuggestion.ts';
 import { type EntryV1, entryV1Schema } from './entry.ts';
 import { groupTitleSchema, memberNameSchema } from './group.ts';
 import { type GroupId, groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
@@ -113,6 +115,8 @@ const tricountExportSchema = z.object({
           // (`public_identifier_token`), which gives write access to the tricount and is not read.
           uuid: groupIdSchema,
           title: groupTitleSchema,
+          // The tricount's emoji, read without refusing the export: one La Pince cannot store leaves the group without an icon.
+          emoji: z.unknown().optional(),
           memberships: z.array(memberSchema),
           all_registry_entry: z.array(z.object({ RegistryEntry: registryEntrySchema })),
         })
@@ -148,6 +152,8 @@ export interface ImportedMember {
 export interface ImportedGroup {
   readonly id: GroupId;
   readonly title: string;
+  /** The tricount's emoji, for the icon of a group that has none. */
+  readonly icon?: StandardEmoji;
   readonly members: readonly ImportedMember[];
   readonly operations: readonly ImportedOperation[];
 }
@@ -160,10 +166,23 @@ export interface ImportedGroup {
  */
 export function convertTricount(data: unknown): ImportedGroup {
   const registry = tricountExportSchema.parse(data).Response[0].Registry;
+  const icon = standardEmojiSchema.safeParse(registry.emoji);
   return {
     id: registry.uuid,
     title: registry.title,
+    ...(icon.success ? { icon: icon.data } : {}),
     members: registry.memberships.map(({ uuid, alias }) => ({ id: uuid, name: alias.display_name })),
     operations: registry.all_registry_entry,
   };
+}
+
+/**
+ * The emoji an import writes on an operation (decision `docs/decisions/emoji.md`, point 18): 🤝 on a reimbursement, otherwise the first one its
+ * title suggests by the house words and the keywords of Unicode, never by the group's history, so that the same export always gives the same emoji.
+ */
+export function importedEmoji(operation: ImportedOperation, catalog: EmojiCatalog | undefined): Emoji | undefined {
+  if (operation.entry.kind === 'reimbursement') {
+    return REIMBURSEMENT_EMOJI;
+  }
+  return suggestEmoji(operation.title, { history: [], groupEmoji: [], catalog }, true)[0];
 }

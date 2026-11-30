@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 
 import corpus from '../fixtures/tricount-demo.json' with { type: 'json' };
+import catalogData from '../generated/emoji-catalog.json' with { type: 'json' };
 import { computeBalances } from './balances.ts';
 import { computeEffect } from './effect.ts';
+import { emojiCatalogSchema } from './emojiSuggestion.ts';
 import { groupResponseSchema } from './group.ts';
 import { operationSchema, unknownMembers } from './operation.ts';
 import { suggestTransfers } from './transfers.ts';
-import { convertTricount } from './tricount.ts';
+import { convertTricount, importedEmoji } from './tricount.ts';
 
 const member = (uuid: string) => ({ RegistryMembershipNonUser: { uuid } });
 const euros = (value: string) => ({ currency: 'EUR', value });
@@ -40,6 +42,18 @@ const exportOf = (operations: Record<string, unknown>[], { members = ['alice', '
 });
 
 describe('convertTricount', () => {
+  it("takes the tricount's emoji for the icon, and leaves out one La Pince cannot store", () => {
+    const withEmoji = (emoji: unknown) => {
+      const data = exportOf([]);
+      Object.assign(data.Response[0]?.Registry ?? {}, { emoji });
+      return convertTricount(data);
+    };
+    expect(withEmoji('🏖️').icon).toBe('🏖️');
+    expect(withEmoji('abc')).not.toHaveProperty('icon');
+    expect(withEmoji(42)).not.toHaveProperty('icon');
+    expect(convertTricount(exportOf([]))).not.toHaveProperty('icon');
+  });
+
   it('converts an expense into exact amounts paid by its owner, leaving out zero shares', () => {
     const group = convertTricount(
       exportOf([{ amount: euros('-10.01'), allocations: [share('alice', '-3.33'), share('bob', '-6.68'), share('carol', '0.00')] }], {
@@ -230,5 +244,22 @@ describe('demo corpus', () => {
       settled.set(transfer.to, (settled.get(transfer.to) ?? 0) - transfer.amount);
     }
     expect([...settled.values()].every((balance) => balance === 0)).toBe(true);
+  });
+});
+
+describe('importedEmoji', () => {
+  const catalog = emojiCatalogSchema.parse(catalogData);
+  const [expense, reimbursement] = convertTricount(
+    exportOf([{ description: 'Raclette' }, { type_transaction: 'BALANCE', description: 'Raclette', allocations: [share('bob', '-10.00')] }]),
+  ).operations;
+
+  it('writes 🤝 on a reimbursement and the first emoji its title suggests on an expense', () => {
+    expect(expense === undefined ? undefined : importedEmoji(expense, catalog)).toBe('🧀');
+    expect(reimbursement === undefined ? undefined : importedEmoji(reimbursement, catalog)).toBe('🤝');
+  });
+
+  it('compares the last word of the title whole, the title being written in full', () => {
+    const [operation] = convertTricount(exportOf([{ description: 'Piz' }])).operations;
+    expect(operation === undefined ? 'none' : importedEmoji(operation, catalog)).toBeUndefined();
   });
 });
