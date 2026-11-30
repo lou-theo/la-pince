@@ -12,7 +12,7 @@ const TODAY = '2026-11-29';
 const NUMBER = String.raw`\d{1,3}(?:\s\d{3})*`;
 const AMOUNT = String.raw`${NUMBER},\d{2}\s€`;
 
-/** The parts of `text` that `pattern`, anchored at both ends, captures; throws on another text, which `expect.poll` retries. */
+/** The parts of `text` that `pattern`, anchored at both ends, captures; throws on another text, which `toPass` retries. */
 function parts(pattern: string, text: string): string[] {
   const match = new RegExp(`^${pattern}$`).exec(text);
   if (match === null) {
@@ -66,7 +66,7 @@ async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
 }
 
 /**
- * The statistics tab read back in one snapshot, separate reads of the screen possibly mixing two renders while `expect.poll` retries: the key
+ * The statistics tab read back in one snapshot, separate reads of the screen possibly mixing two renders while `toPass` retries: the key
  * figures and their labels, the hidden table of each block, the title and the line under it of the partners and of the sizes; amounts in cents.
  */
 async function readStats(page: Page) {
@@ -159,11 +159,16 @@ async function checkStats(page: Page, filter: ReferenceFilter, me: string, perso
   const expected = expectedStats(filter, me, person);
   // Not an empty table checked against an empty reference.
   expect(expected.figures.count).toBeGreaterThan(0);
-  await expect.poll(() => readStats(page)).toStrictEqual(expected);
+  // `toPass` rather than `expect.poll`, which stops on a read that throws: a render on its way may not have the form of the texts yet.
+  await expect(async () => {
+    expect(await readStats(page)).toStrictEqual(expected);
+  }).toPass({ timeout: 10_000 });
 }
 
 async function checkHeading(page: Page, filter: ReferenceFilter, me: string): Promise<void> {
-  await expect.poll(() => readHeading(page)).toStrictEqual(heading(filter, me));
+  await expect(async () => {
+    expect(await readHeading(page)).toStrictEqual(heading(filter, me));
+  }).toPass({ timeout: 10_000 });
 }
 
 const tab = (page: Page, name: 'Dépenses' | 'Stats') => page.getByRole('link', { name, exact: true }).click();
@@ -286,7 +291,7 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await sheet.getByRole('button', { name: /^Voir / }).click();
   const last30 = { from: '2026-10-31', to: TODAY };
   await checkStats(page, last30, 'Gaspard', 'Agathe');
-  // A member without any expense in these days: zeros, kept in the first block, and no partner.
+  // A member without any expense in these days: zeros, a row kept among who paid, and no partner.
   await choosePerson(page, 'Agathe', 'Mélusine');
   await checkStats(page, last30, 'Gaspard', 'Mélusine');
   await choosePerson(page, 'Mélusine', 'Agathe');
