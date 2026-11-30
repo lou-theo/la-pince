@@ -196,6 +196,9 @@ describe('the picker of emoji', () => {
     await user.click(screen.getByRole('button', { name: "Plus d'emoji" }));
     const sheet = screen.getByRole('dialog', { name: 'Choisir un emoji' });
     expect(await within(sheet).findByText("Les emoji n'ont pas pu être chargés.")).toBeDefined();
+    // Nothing more is coming: the row is not busy, a test of the whole app waiting on it would wait for nothing.
+    const busy = () => screen.getByRole('group', { name: 'Emoji de la dépense', hidden: true }).getAttribute('aria-busy');
+    expect(busy()).toBe('false');
     down = false;
     await user.click(within(sheet).getByRole('button', { name: 'Réessayer' }));
     expect(await within(sheet).findByRole('region', { name: 'Drapeaux' })).toBeDefined();
