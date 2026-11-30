@@ -74,6 +74,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
             field={m.members_title()}
             online={view.edit.online}
             onSave={view.edit.renameGroup}
+            errorMessage={editErrorMessage}
           >
             <span className={styles.groupTitle}>{view.title}</span>
           </RenameField>
