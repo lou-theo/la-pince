@@ -44,8 +44,6 @@ jobs:
       # End to end: the app built with its service worker, in Chromium and WebKit, against the Worker on a local D1.
       - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps chromium webkit
       - run: pnpm e2e
-      - if: failure()
-        run: find tools/e2e/test-results -name error-context.md -exec sh -c 'echo "== $1"; head -80 "$1"' _ {} \;
 
   deployer:
     name: deployer
