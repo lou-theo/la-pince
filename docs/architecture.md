@@ -16,6 +16,7 @@ La Pince est une PWA installable (iPhone, Android, ordinateur), sans compte, uti
 | `apps/server`           | Worker Hono, accès D1 par Drizzle, API de synchronisation et route d'administration ; Web Push à venir                                                    | core         |
 | `tools/import-tricount` | script local : convertit un export Tricount, écrase le groupe par la route d'administration et l'API de synchronisation, puis relit ses soldes au centime | core         |
 | `tools/captures`        | script local : captures des écrans sur le groupe de démo, planches avant/après et GIF d'un parcours, pour les PR                                          | core, import |
+| `tools/docs`            | test qui plafonne la longueur des lignes du doc d'architecture                                                                                            | aucun paquet |
 | `tools/e2e`             | tests de bout en bout et budgets de performance (Playwright) sur l'app construite et le Worker local                                                      | core, import |
 
 Le même cœur de calcul tourne sur le téléphone et sur le serveur : le téléphone calcule tout pour afficher hors ligne, le serveur valide chaque saisie par les mêmes schémas pour refuser une saisie incohérente.

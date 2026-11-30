@@ -14,6 +14,8 @@ ESLint avec les règles strictes et typées de typescript-eslint, plus des règl
 
 Sur `main`, le job `deployer` publie ensuite l'instance dont les secrets sont posés (décision [Déploiement à chaque fusion](../decisions/deploiement-continu.md)).
 
+Le doc d'architecture est plafonné à 800 caractères par ligne par le test de `tools/docs`, qui tourne avec `pnpm verifier` : au-delà, un paragraphe porte plusieurs faits, et deux PR qui en ajoutent chacune un se heurtent sur la même ligne (décision [Doc d'architecture](../decisions/doc-d-architecture.md)).
+
 ## Développement
 
 Le proxy de Vite passe `/api` au serveur local (`wrangler dev`, port 8787).
