@@ -29,7 +29,12 @@ interface Sent {
 async function open({
   group = withEmoji,
   answer,
-}: { group?: GroupResponse; answer?: (sent: Sent, init: RequestInit) => Response | Promise<Response> | undefined } = {}) {
+  readsFail = () => false,
+}: {
+  group?: GroupResponse;
+  answer?: (sent: Sent, init: RequestInit) => Response | Promise<Response> | undefined;
+  readsFail?: () => boolean;
+} = {}) {
   const server = fakeServer({ token, group });
   const sent: Sent[] = [];
   const fetchFn: Fetch = (url, init) => {
@@ -41,6 +46,9 @@ async function open({
       if (replaced !== undefined) {
         return Promise.resolve(replaced);
       }
+    }
+    if (init?.method === undefined && readsFail()) {
+      return Promise.reject(new TypeError('Failed to fetch'));
     }
     return server.fetch(url, init);
   };
@@ -221,6 +229,30 @@ describe('importing an emoji of the group', () => {
     });
     expect(sent).toHaveLength(1);
     expect(screen.getByText('Canard')).toBeDefined();
+  });
+
+  it('takes it for done too when another image was chosen before the group could be read again', async () => {
+    let offline = false;
+    const { user, location, sent, server } = await open({
+      answer: (_fields, init) => {
+        offline = true;
+        return server.fetch(`/api/groups/${token}/emoji`, init).then(() => {
+          throw new TypeError('Failed to fetch');
+        });
+      },
+      readsFail: () => offline,
+    });
+    await choose(user);
+    await user.type(nameField(), 'Canard');
+    await user.click(add());
+    await screen.findByText('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+    await choose(user, { width: 100, height: 100, encode: () => syntheticPng(100) });
+    offline = false;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => {
+      expect(at(location)).toBe('/moi/groupe/emoji');
+    });
+    expect(sent).toHaveLength(1);
   });
 
   it('asks before leaving while the picture chosen is still being reduced', async () => {

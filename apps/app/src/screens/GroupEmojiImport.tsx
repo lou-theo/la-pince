@@ -45,6 +45,8 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
   const picker = useRef<HTMLInputElement>(null);
   const mounted = useMounted();
   const [id, setId] = useState(drawId);
+  // Every id sent from this screen: an import under an id drawn before the image changed may still have reached the server.
+  const [sentIds, setSentIds] = useState<readonly GroupEmojiId[]>([]);
   const [chosen, setChosen] = useState<Chosen>();
   const [reducing, setReducing] = useState(false);
   // « Garder quand même » folds the warning of a background away.
@@ -60,7 +62,7 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
   const changed = reducing || chosen !== undefined || name.trim() !== '' || keywords.length > 0 || keywordDraft.trim() !== '';
   useHoldUpdate(changed);
   // An import whose answer was lost may have reached the server: the group read again then shows it, and the import is done.
-  const landed = view.groupEmoji.some((emoji) => emoji.id === id && emoji.deleted !== true);
+  const landed = view.groupEmoji.some((emoji) => emoji.deleted !== true && sentIds.includes(emoji.id));
   useEffect(() => {
     if (landed && !busy) {
       navigate(LIST, { replace: true });
@@ -110,6 +112,7 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
       return;
     }
     setKeywords(fields.data.keywords);
+    setSentIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
     setKeywordDraft('');
     setBusy(true);
     setError(undefined);
