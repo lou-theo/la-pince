@@ -1,14 +1,19 @@
-import { MAX_GROUP_TITLE_LENGTH, type MemberId, memberNameKey } from '@la-pince/core';
-import { type ReactNode, useId, useSyncExternalStore } from 'react';
+import { type Emoji, MAX_GROUP_TITLE_LENGTH, type MemberId, memberNameKey, type SuggestionSources } from '@la-pince/core';
+import { type ReactNode, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'wouter';
 
+import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { sheetHref } from '../model/back.ts';
+import { iconOf } from '../model/emojiDisplay.ts';
+import { historyOf } from '../model/emojiPicker.ts';
 import type { ThemeChoice } from '../storage/device.ts';
 import { AddMember } from './AddMember.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Chevron } from './Chevron.tsx';
 import { EditOffline } from './EditOffline.tsx';
+import { EmojiGlyph, Mascot } from './EmojiGlyph.tsx';
+import { EmojiSheet } from './EmojiPicker.tsx';
 import installStyles from './Install.module.css';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import { BackBar } from './Layout.tsx';
@@ -16,6 +21,8 @@ import styles from './Me.module.css';
 import { MemberSheet } from './MemberBalance.tsx';
 import { RenameField } from './RenameField.tsx';
 import { chooseTheme, currentTheme, subscribeTheme } from './theme.ts';
+import { useEmojiCatalog } from './useEmojiCatalog.ts';
+import { useMounted } from './useMounted.ts';
 import type { GroupView } from './view.ts';
 
 /**
@@ -71,6 +78,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
           </RenameField>
         </div>
       </div>
+      <IconChoice view={view} />
       <section className={styles.section} aria-labelledby={count}>
         <h2 id={count} className={styles.sectionTitle}>
           {view.members.length === 1 ? m.members_count_one() : m.members_count({ count: String(view.members.length) })}
@@ -92,6 +100,93 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
         </ul>
       </section>
     </>
+  );
+}
+
+/**
+ * The line of the icon of the group (decision `docs/decisions/emoji.md`, points 8 and 13), which opens the picker straight away: what the group's name
+ * suggests first, and a choice of no icon once there is one. A touch on an emoji sends it at once and closes the sheet; the catalog of Unicode is
+ * read at the first opening, not with the tab, where the group is renamed.
+ */
+function IconChoice({ view }: { readonly view: GroupView }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const hint = useId();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const mounted = useMounted();
+  const catalogLoad = useEmojiCatalog(open);
+  const { catalog } = catalogLoad;
+  const sources = useMemo(
+    (): SuggestionSources => ({ history: historyOf(view.operations), groupEmoji: view.groupEmoji, catalog }),
+    [view.operations, view.groupEmoji, catalog],
+  );
+  const icon = iconOf(view.icon, view.groupEmoji);
+  const choose = async (chosen: Emoji | null) => {
+    dialog.current?.close();
+    setBusy(true);
+    setError(undefined);
+    const result = await view.edit.setIcon(chosen);
+    if (!mounted.current) {
+      return;
+    }
+    setBusy(false);
+    if (!result.ok) {
+      setError(editErrorMessage(result.error));
+    }
+  };
+  return (
+    <div className={styles.iconChoice}>
+      <button
+        ref={opener}
+        className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
+        type="button"
+        aria-label={m.group_icon()}
+        aria-describedby={hint}
+        aria-haspopup="dialog"
+        disabled={!view.edit.online || busy}
+        onClick={() => {
+          setOpen(true);
+          setError(undefined);
+          dialog.current?.showModal();
+          if (catalogLoad.failed) {
+            catalogLoad.retry();
+          }
+        }}
+      >
+        <span className={styles.rowText}>
+          <span className={styles.titleLabel}>{m.group_icon()}</span>
+          <span id={hint} className={styles.iconHint}>
+            {busy ? m.edit_sending() : m.group_icon_hint()}
+          </span>
+        </span>
+        <span className={styles.iconPreview}>{icon === undefined ? <Mascot /> : <EmojiGlyph emoji={icon} view={view} fallback={<Mascot />} />}</span>
+        <Chevron />
+      </button>
+      {error === undefined ? null : (
+        <p className={styles.iconError} role="alert">
+          {error}
+        </p>
+      )}
+      <EmojiSheet
+        dialog={dialog}
+        open={open}
+        onClosed={() => {
+          setOpen(false);
+          // Browsers give the focus back to the button by themselves; a test environment may not.
+          opener.current?.focus();
+        }}
+        view={view}
+        title={view.title}
+        sources={sources}
+        loadFailed={catalogLoad.failed}
+        onRetry={catalogLoad.retry}
+        selected={view.icon}
+        onPick={(emoji) => void choose(emoji)}
+        {...(view.icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
+      />
+    </div>
   );
 }
 
