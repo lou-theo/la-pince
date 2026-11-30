@@ -14,7 +14,7 @@
 
 ## Calcul
 
-Modules purs de `packages/core`, appelés à l'identique par le téléphone et par le serveur :
+Modules purs de `packages/core`, appelés à l'identique par le téléphone et par le serveur (la suggestion d'emoji, jamais par le serveur) :
 
 ### Saisie
 

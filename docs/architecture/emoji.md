@@ -4,6 +4,16 @@
 
 Un emoji (`emojiSchema`, emoji de Unicode ou emoji du groupe par son identifiant), à la racine d'une version de dépense comme icône du groupe, est lu par `readEmojiSchema`, par l'app comme par le serveur qui relit l'icône : une sorte d'emoji inconnue est retirée au lieu de faire refuser la page ou le groupe ; le serveur accepte un emoji de Unicode par les propriétés de ses caractères, pas par la liste des emoji, pour qu'un emoji plus récent que lui ne fasse pas refuser une dépense, et ne contrôle jamais qu'un emoji du groupe existe.
 
+## Suggestion d'emoji
+
+Repères : `suggestEmoji`, `packages/core/src/emojiSuggestion.ts`.
+
+Depuis le titre d'une opération, les emoji à proposer, meilleur d'abord, chacun une fois : ceux des opérations passées du groupe dont le titre contient tous les mots tapés (le plus utilisé d'abord, puis le plus récent), puis les emoji vivants du groupe par leur nom et leurs mots-clés, puis une liste maison de mots de dépense que Unicode rate ou trompe (« resto », « loyer », « courses »), puis les noms et mots-clés de Unicode en français et en anglais ; à rang égal, d'abord ce qui rencontre le plus de mots entiers.
+
+Les mots se comparent sans casse, accents, caractères invisibles ni pluriel (s ou x final, « -aux » pour « -al »), ligatures écrites à part (« œ » en « oe »), un mot maison étant un seul mot de recherche, les mots de liaison (« de », « la », « et ») mis de côté ; pendant la frappe, le dernier mot vaut pour un début de mot. Un titre vide donne les emoji que le groupe utilise le plus. Un emoji du groupe supprimé suit son remplaçant (`resolveEmoji`).
+
+Le catalogue de Unicode n'est pas dans le code : `pnpm generate` l'écrit depuis emojibase (`packages/core/scripts/emoji-catalog.ts`, licence MIT) dans `packages/core/generated/emoji-catalog.json`, ignoré par git, sans les teintes de peau, passé au moteur par qui l'appelle (l'import aujourd'hui) ; sans lui, le moteur répond par les autres sources.
+
 ## Emoji du groupe
 
 Repères : `packages/core/src/groupEmoji.ts`, `apps/server/src/emoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 12, 14 et 19.

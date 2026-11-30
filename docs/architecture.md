@@ -45,7 +45,7 @@ Mécanismes communs, que plusieurs fonctions appellent, et ce qui vaut pour tout
 
 Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonction.
 
-- [emoji.md](architecture/emoji.md) : emoji des dépenses et emoji du groupe.
+- [emoji.md](architecture/emoji.md) : emoji des dépenses, suggestion d'emoji, emoji du groupe.
 - [filtres.md](architecture/filtres.md) : filtres de la liste et chiffre au-dessus d'elle.
 - [groupe.md](architecture/groupe.md) : groupe et membres, édition, partage du lien.
 - [installation.md](architecture/installation.md) : installation sur téléphone, PWA, mise à jour de l'app, icônes.

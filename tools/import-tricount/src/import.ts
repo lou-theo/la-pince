@@ -7,6 +7,10 @@ import {
   computeBalances,
   computeEffect,
   convertTricount,
+  type Emoji,
+  emojiCatalogSchema,
+  groupResponseSchema,
+  importedEmoji,
   type ImportedOperation,
   MAX_BATCH_REVISIONS,
   type MemberId,
@@ -17,6 +21,7 @@ import {
   operationSchema,
   pageFollowsQuery,
 } from '@la-pince/core';
+import catalogData from '@la-pince/core/emoji-catalog.json' with { type: 'json' };
 
 /** A failure the import reports and stops on: a refusal of the server, or a group read back that differs from the export. */
 export class ImportError extends Error {}
@@ -38,14 +43,19 @@ export interface ImportReport {
   /** Revisions the server wrote: new or changed operations, then deletions. */
   readonly written: number;
   readonly deleted: number;
+  /** Whether the import gave the group the tricount's emoji as its icon, the group having none. */
+  readonly iconSet: boolean;
   /** Totals read back from the server, in cents. */
   readonly spent: number;
   readonly reimbursed: number;
   readonly balances: ReadonlyMap<MemberId, Balance>;
 }
 
-// An operation as the export wants it on the server: imported, or the mark of one deleted.
-type Content = ImportedOperation | { readonly id: OperationId; readonly title: string; readonly date: string; readonly deleted: true };
+// An operation as the export wants it on the server: imported with the emoji its title gives, or the mark of one deleted.
+type Imported = ImportedOperation & { readonly emoji?: Emoji };
+type Content = Imported | { readonly id: OperationId; readonly title: string; readonly date: string; readonly deleted: true };
+
+const catalog = emojiCatalogSchema.parse(catalogData);
 
 const REVISION_FIELDS = new Set(['revisionId', 'seq', 'createdSeq']);
 
@@ -59,8 +69,8 @@ async function sha256(text: string): Promise<string> {
 }
 
 /**
- * Overwrites the group on the server with the export: title and members by the admin route, operations by the sync API, an
- * operation absent from the export being marked deleted. Then reads the group back and stops at the first difference with the export, balances
+ * Overwrites the group on the server with the export: title and members by the admin route, operations by the sync API with the emoji their title
+ * gives, an operation absent from the export being marked deleted; the tricount's emoji becomes the icon of a group that has none. Then reads the group back and stops at the first difference with the export, balances
  * compared to the cent.
  */
 export async function importTricount(options: ImportOptions): Promise<ImportReport> {
@@ -78,6 +88,14 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
     headers: { Authorization: `Bearer ${options.adminToken}` },
     body: JSON.stringify({ title: group.title, token: options.token, members: group.members }),
   });
+  // The icon is a setting of the group: given once, never overwritten by a new import.
+  // shortcut: an icon chosen in the app between the read and the write is overwritten; the import being run by hand, a guarded write on the server is
+  // left for when the import runs on its own.
+  let iconSet = false;
+  if (group.icon !== undefined && groupResponseSchema.parse(await call(`/api/groups/${options.token}`)).icon === undefined) {
+    await call(`/api/groups/${options.token}`, { method: 'PATCH', body: JSON.stringify({ icon: group.icon }) });
+    iconSet = true;
+  }
   const readAll = async (): Promise<Map<OperationId, Change>> => {
     const current = new Map<OperationId, Change>();
     let revision: string | undefined;
@@ -98,10 +116,14 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
   };
 
   const before = await readAll();
-  const exported = new Map(group.operations.map((operation) => [operation.id, operation]));
+  const imported = group.operations.map((operation): Imported => {
+    const emoji = importedEmoji(operation, catalog);
+    return emoji === undefined ? operation : { ...operation, emoji };
+  });
+  const exported = new Map(imported.map((operation) => [operation.id, operation]));
   // Tricount lists the newest first: sent oldest first, operations get their `createdSeq` in the order they were entered.
   const wanted: Content[] = [
-    ...group.operations.toReversed(),
+    ...imported.toReversed(),
     ...[...before.values()]
       .filter((change) => !exported.has(change.id) && !('deleted' in change))
       .map((change): Content => ({ id: change.id, title: change.title, date: change.date, deleted: true })),
@@ -140,7 +162,7 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
   const after = await readAll();
   const differences = [
     ...[...after.values()].flatMap((change) => (exported.has(change.id) || 'deleted' in change ? [] : [`${change.id}: not in the export`])),
-    ...group.operations.flatMap((operation) => {
+    ...imported.flatMap((operation) => {
       const change = after.get(operation.id);
       return change !== undefined && contentOf(change) === contentOf(operation) ? [] : [`${operation.id}: differs from the export`];
     }),
@@ -165,6 +187,7 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
     title: group.title,
     written,
     deleted: revisions.filter((revision) => 'deleted' in revision).length,
+    iconSet,
     spent: total(true),
     reimbursed: total(false),
     balances,

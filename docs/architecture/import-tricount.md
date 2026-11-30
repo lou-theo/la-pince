@@ -26,6 +26,8 @@ Chronologie d'un import (`tools/import-tricount`, lancé sur la machine du maint
 
    L'identifiant de version est le SHA-256 du groupe, du contenu, du `seq` de la version remplacée et de l'identifiant de la version qui précède dans l'import (au départ, celle du dernier changement du groupe) : un import identique n'envoie rien, deux imports du même export lancés ensemble envoient les mêmes versions, comptées une fois, un retour à un état antérieur fait une nouvelle version au lieu d'être pris pour un renvoi, et après une restauration de la base, un import qui diffère quelque part donne d'autres identifiants à toutes les versions qui suivent, si bien qu'un curseur de téléphone ne nomme jamais une version d'un historique qu'il n'a pas lu.
 
+   Chaque opération part avec l'emoji que donne son titre (`importedEmoji`) : 🤝 sur un remboursement, sinon le premier que suggèrent les mots maison et le catalogue de Unicode, le dernier mot comparé entier et sans l'historique du groupe, pour qu'un même export donne toujours le même emoji et qu'un ré-import identique n'écrive rien ; un titre qui ne donne rien part sans emoji. Avant les opérations, l'emoji du tricount devient l'icône d'un groupe qui n'en a pas (`PATCH /api/groups/:token`), jamais celle d'un groupe qui en a une ; les emoji du groupe ne sont jamais touchés.
+
    Aucun garde-fou contre un export vide : un fichier valide sans opération marque supprimée chaque opération du groupe, ce que répare un import du bon export.
 
 4. Il relit le groupe et s'arrête en erreur au moindre écart avec l'export : version refusée, opération en trop ou différente, solde d'un membre différent au centime du calcul fait par le cœur depuis l'export.

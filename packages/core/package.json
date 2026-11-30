@@ -4,9 +4,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./emoji-catalog.json": "./generated/emoji-catalog.json",
     "./fixtures/tricount-demo.json": "./fixtures/tricount-demo.json"
   },
   "scripts": {
+    "generate": "node scripts/emoji-catalog.ts",
     "typecheck": "tsc --project tsconfig.json",
     "test": "vitest run --coverage"
   },
@@ -15,7 +17,9 @@
   },
   "devDependencies": {
     "@la-pince/config": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "emojibase-data": "catalog:",
     "fast-check": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
