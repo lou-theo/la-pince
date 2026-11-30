@@ -116,6 +116,9 @@ describe('the picker of emoji', () => {
     await user.click(screen.getByRole('button', { name: "Plus d'emoji" }));
     const sheet = screen.getByRole('dialog', { name: 'Choisir un emoji' });
     await within(sheet).findByRole('region', { name: 'Drapeaux' });
+    // The sections of Unicode are there: the list is no longer busy. The form's sheet offers no choice of « no emoji ».
+    expect(sheet.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: /^Aucun/ })).toBeNull();
     const regions = within(sheet)
       .getAllByRole('region')
       .map((region) => region.getAttribute('aria-labelledby'))
@@ -199,6 +202,7 @@ describe('the picker of emoji', () => {
     // Nothing more is coming: the row is not busy, a test of the whole app waiting on it would wait for nothing.
     const busy = () => screen.getByRole('group', { name: 'Emoji de la dépense', hidden: true }).getAttribute('aria-busy');
     expect(busy()).toBe('false');
+    expect(sheet.querySelector('[aria-busy="true"]')).toBeNull();
     down = false;
     await user.click(within(sheet).getByRole('button', { name: 'Réessayer' }));
     expect(await within(sheet).findByRole('region', { name: 'Drapeaux' })).toBeDefined();

@@ -57,13 +57,19 @@ export interface EmojiCatalogLoad {
   readonly retry: () => void;
 }
 
-/** The catalog of Unicode's emoji, read once for the screens that open after it. */
-export function useEmojiCatalog(): EmojiCatalogLoad {
+/**
+ * The catalog of Unicode's emoji, read once for the screens that open after it; `active` false waits before reading it (a screen that shows the
+ * picker only once opened), the catalog read once kept.
+ */
+export function useEmojiCatalog(active = true): EmojiCatalogLoad {
   const client = useApiClient();
   const [catalog, setCatalog] = useState<EmojiCatalog>();
   const [failed, setFailed] = useState(false);
   const [attempt, nextAttempt] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
+    if (!active) {
+      return undefined;
+    }
     let current = true;
     void load(client).then((loaded) => {
       if (current) {
@@ -77,7 +83,7 @@ export function useEmojiCatalog(): EmojiCatalogLoad {
     return () => {
       current = false;
     };
-  }, [client, attempt]);
+  }, [client, attempt, active]);
   return {
     catalog,
     failed,

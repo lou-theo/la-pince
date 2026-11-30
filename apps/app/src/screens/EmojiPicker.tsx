@@ -1,36 +1,13 @@
-import { type Emoji, type EmojiCatalog, resolveEmoji, type SuggestionSources } from '@la-pince/core';
+import type { Emoji, EmojiCatalog, SuggestionSources } from '@la-pince/core';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { emojiKey, emojiName, type EmojiRow, isSearch, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
+import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import styles from './EmojiPicker.module.css';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
-import type { GroupView } from './view.ts';
-
-type EmojiView = Pick<GroupView, 'groupEmoji' | 'emojiImageOf'>;
-
-/**
- * An emoji as drawn: one of Unicode by its characters, one of the group by its image, a deleted one by its replacement; nothing for one unknown
- * to the group or deleted for none. Decorative, its name said by the control that holds it.
- */
-export function EmojiGlyph({ emoji, view }: { readonly emoji: Emoji; readonly view: EmojiView }): ReactNode {
-  const shown = resolveEmoji(emoji, view.groupEmoji);
-  if (shown === undefined) {
-    return null;
-  }
-  if (typeof shown === 'string') {
-    return (
-      <span className={styles.glyph} aria-hidden="true">
-        {shown}
-      </span>
-    );
-  }
-  const known = view.groupEmoji.find((entry) => entry.id === shown.group);
-  const url = known === undefined ? undefined : view.emojiImageOf(known);
-  return url === undefined ? null : <img className={styles.image} src={url} alt="" aria-hidden="true" decoding="async" />;
-}
 
 interface EmojiChoiceProps {
   readonly view: EmojiView;
@@ -122,16 +99,24 @@ interface EmojiSheetProps {
   readonly open: boolean;
   readonly onClosed: () => void;
   readonly view: EmojiView;
+  /** What the first section suggests for, « Pour « title » »: the expense's title, the group's name. */
   readonly title: string;
   readonly sources: SuggestionSources;
   readonly loadFailed: boolean;
   readonly onRetry: () => void;
   readonly selected: Emoji | undefined;
   readonly onPick: (emoji: Emoji) => void;
+  /** A first choice of no emoji at all, by its label (« Aucune icône »), above the sections. */
+  readonly none?: { readonly label: string; readonly onPick: () => void };
+  /** An emoji the sheet must not offer (an emoji of the group that another one replaces). */
+  readonly excluded?: Emoji;
 }
 
-/** The picker, a sheet from the bottom over the form, a native modal dialog: a touch on an emoji chooses it and closes the sheet. */
-function EmojiSheet({ dialog, open, onClosed, ...content }: EmojiSheetProps) {
+/**
+ * The picker, a sheet from the bottom over a screen, a native modal dialog: a touch on an emoji chooses it, `onPick` closing the sheet when it
+ * should. Opened by the form's row (`EmojiChoice`), or alone from a line of a screen (the icon of the group).
+ */
+export function EmojiSheet({ dialog, open, onClosed, ...content }: EmojiSheetProps): ReactNode {
   const backdrop = useBackdropClose(dialog);
   return (
     <dialog ref={dialog} className={`${sheet.sheet ?? ''} ${styles.sheet ?? ''}`} aria-label={m.emoji_sheet()} onClose={onClosed} {...backdrop}>
@@ -140,13 +125,23 @@ function EmojiSheet({ dialog, open, onClosed, ...content }: EmojiSheetProps) {
   );
 }
 
-function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onPick }: Omit<EmojiSheetProps, 'dialog' | 'open' | 'onClosed'>) {
+function SheetContent({
+  view,
+  title,
+  sources,
+  loadFailed,
+  onRetry,
+  selected,
+  onPick,
+  none,
+  excluded,
+}: Omit<EmojiSheetProps, 'dialog' | 'open' | 'onClosed'>) {
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const searchId = useId();
   const sectionId = useId();
-  const sections = pickerSections(title, query, sources);
+  const sections = pickerSections(title, query, sources, excluded);
   const searching = isSearch(query);
   const [current, setCurrent] = useState(0);
   const { catalog } = sources;
@@ -202,6 +197,8 @@ function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onP
       <div
         ref={list}
         className={styles.list}
+        // The sections of Unicode are still to come: the catalog is loading.
+        aria-busy={catalog === undefined && !loadFailed}
         onScroll={(event) => {
           // The section whose heading went past the top of the list, which the bar below shows.
           const top = event.currentTarget.scrollTop + 8;
@@ -214,6 +211,12 @@ function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onP
           );
         }}
       >
+        {none === undefined || searching ? null : (
+          <button className={styles.none} type="button" onClick={none.onPick}>
+            <NoneIcon />
+            {none.label}
+          </button>
+        )}
         {sections.map((section, index) => (
           <section key={sectionKey(section)} id={idOf(index)} className={styles.section} aria-labelledby={`${idOf(index)}-title`}>
             <h3 id={`${idOf(index)}-title`} className={styles.sectionTitle}>
@@ -363,6 +366,15 @@ function SearchIcon() {
     <LineIcon>
       <circle cx="11" cy="11" r="7" />
       <path d="M20 20l-4-4" />
+    </LineIcon>
+  );
+}
+
+function NoneIcon() {
+  return (
+    <LineIcon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.6 18.4L18.4 5.6" />
     </LineIcon>
   );
 }
