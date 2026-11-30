@@ -56,8 +56,16 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
   const [error, setError] = useState<EmojiError | ReduceError>();
   const [closing, setClosing] = useState(false);
 
-  const changed = chosen !== undefined || name.trim() !== '' || keywords.length > 0 || keywordDraft.trim() !== '';
+  // A picture still being reduced counts: leaving or reloading would lose it.
+  const changed = reducing || chosen !== undefined || name.trim() !== '' || keywords.length > 0 || keywordDraft.trim() !== '';
   useHoldUpdate(changed);
+  // An import whose answer was lost may have reached the server: the group read again then shows it, and the import is done.
+  const landed = view.groupEmoji.some((emoji) => emoji.id === id && emoji.deleted !== true);
+  useEffect(() => {
+    if (landed && !busy) {
+      navigate(LIST, { replace: true });
+    }
+  }, [landed, busy, navigate]);
   useEffect(
     () => () => {
       if (chosen !== undefined) {

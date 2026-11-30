@@ -26,7 +26,10 @@ interface Sent {
 }
 
 /** Opens the screen to import as Bruno; records each import sent; `answer` replaces the server's answer to one. */
-async function open({ group = withEmoji, answer }: { group?: GroupResponse; answer?: (sent: Sent) => Response | undefined } = {}) {
+async function open({
+  group = withEmoji,
+  answer,
+}: { group?: GroupResponse; answer?: (sent: Sent, init: RequestInit) => Response | Promise<Response> | undefined } = {}) {
   const server = fakeServer({ token, group });
   const sent: Sent[] = [];
   const fetchFn: Fetch = (url, init) => {
@@ -34,7 +37,7 @@ async function open({ group = withEmoji, answer }: { group?: GroupResponse; answ
       const form = init.body;
       const fields = { id: form.get('id'), name: form.get('name'), keywords: JSON.parse(form.get('keywords') as string) as unknown };
       sent.push(fields);
-      const replaced = answer?.(fields);
+      const replaced = answer?.(fields, init);
       if (replaced !== undefined) {
         return Promise.resolve(replaced);
       }
@@ -201,6 +204,33 @@ describe('importing an emoji of the group', () => {
       expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Canard » (majuscules et accents ne comptent pas).');
     });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('takes an import whose answer was lost for done once the group read again shows it', async () => {
+    const { user, location, sent, server } = await open({
+      answer: (_fields, init) =>
+        server.fetch(`/api/groups/${token}/emoji`, init).then(() => {
+          throw new TypeError('Failed to fetch');
+        }),
+    });
+    await choose(user);
+    await user.type(nameField(), 'Canard');
+    await user.click(add());
+    await waitFor(() => {
+      expect(at(location)).toBe('/moi/groupe/emoji');
+    });
+    expect(sent).toHaveLength(1);
+    expect(screen.getByText('Canard')).toBeDefined();
+  });
+
+  it('asks before leaving while the picture chosen is still being reduced', async () => {
+    const { user, location } = await open();
+    stubPicture({ type: 'image/png' });
+    vi.stubGlobal('createImageBitmap', () => new Promise(() => undefined));
+    await user.upload(fileInput(), picture());
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
+    expect(at(location)).toBe('/moi/groupe/emoji/nouveau');
   });
 
   it('says a picture the browser cannot read', async () => {
