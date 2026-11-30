@@ -37,3 +37,15 @@ Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), 
 ## Couleurs
 
 Couleurs des graphiques en variables (`--chart-paid` bleu, ce qu'un membre a payé ; `--chart-share` orange, une part ; `--chart-rest` gris, le reste du groupe, fond qui s'efface plutôt que série ; `--chart-size-0` à `--chart-size-4`, rampe du vert de la marque des petites aux grosses dépenses, foncée vers la fin en clair, claire vers la fin en sombre), une variante par thème.
+
+## Tests
+
+### Bout en bout
+
+Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`.
+
+En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
+
+Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », « Payé par moi », les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
+
+Le corpus n'a qu'un payeur par opération : la répartition entre co-payeurs n'est couverte que par les tests de l'app.
