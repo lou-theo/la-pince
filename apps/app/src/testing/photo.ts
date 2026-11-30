@@ -71,3 +71,16 @@ export function memoryCache(): ResponseCache & { readonly urls: () => string[] }
     urls: () => [...kept.keys()],
   };
 }
+
+/**
+ * A synthetic PNG of `width` × `height` as the server checks it (signature, header chunk and end chunk), `seed` in the header's CRC so that two
+ * images differ; its image data is not decodable.
+ */
+export function syntheticPng(width = 256, height = width, seed = 0): Uint8Array<ArrayBuffer> {
+  const word = (value: number) => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+  return new Uint8Array([
+    ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    ...[0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...word(width), ...word(height), 8, 6, 0, 0, 0, ...word(seed)],
+    ...[0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82],
+  ]);
+}

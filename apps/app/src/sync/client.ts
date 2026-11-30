@@ -8,11 +8,13 @@ import {
   emojiCatalogSchema,
   type EmojiImageVersion,
   type GroupEmojiId,
+  type GroupEmojiUpdate,
   type GroupId,
   type GroupResponse,
   groupResponseSchema,
   MAX_CHANGES,
   type MemberId,
+  type NewGroupEmoji,
   type NewMember,
   type Operation,
   operationBatchResponseSchema,
@@ -61,6 +63,22 @@ export type GroupEditError = LoadError | 'invalid_request' | 'member_not_found' 
  */
 export type PhotoError = LoadError | 'photos_disabled' | 'photo_changed' | 'photos_unavailable' | 'invalid_request' | 'member_not_found';
 
+/**
+ * Why a change of an emoji of the group failed: `photos_disabled`, the instance keeps no images; `photos_unavailable`, it could not store the image
+ * (daily quota, outage), to try again later; `invalid_request`, the server refused the fields or the image; `emoji_not_found`, no such emoji alive;
+ * `emoji_name_taken`, another emoji alive has the name; `too_many_emoji`, the group holds the most; `replacement_unavailable`, the replacement of a
+ * deletion is deleted or unknown.
+ */
+export type EmojiError =
+  | LoadError
+  | 'photos_disabled'
+  | 'photos_unavailable'
+  | 'invalid_request'
+  | 'emoji_not_found'
+  | 'emoji_name_taken'
+  | 'too_many_emoji'
+  | 'replacement_unavailable';
+
 /** Address of a version of a member's photo, whose bytes never change: browsers and the service worker keep it as long as they like. */
 export function photoUrl(token: string, member: MemberId, version: PhotoVersion): string {
   return `/api/groups/${encodeURIComponent(token)}/members/${encodeURIComponent(member)}/photos/${version}`;
@@ -103,6 +121,17 @@ export interface ApiClient {
   readonly removePhoto: (token: string, id: MemberId) => Promise<ApiResult<PhotoChangeResponse, PhotoError>>;
   /** Undoes a change of photo by the undo its answer gave, as is: only the server knows which version the change replaced. */
   readonly undoPhoto: (token: string, id: MemberId, undo: PhotoUndo) => Promise<ApiResult<PhotoChangeResponse, PhotoError>>;
+  /**
+   * Imports an emoji of the group, its fields and its PNG in one form; gives the whole group. The id is drawn once, when the screen to import opens,
+   * and sent again with each try: a request whose answer was lost then finds the emoji it created instead of adding a second one.
+   */
+  readonly createEmoji: (token: string, emoji: NewGroupEmoji, image: Blob) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  /** Replaces the image of an emoji of the group by a PNG the phone reduced; gives the whole group. */
+  readonly replaceEmojiImage: (token: string, id: GroupEmojiId, image: Blob) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  /** Renames an emoji of the group or changes its keywords; gives the whole group. */
+  readonly updateEmoji: (token: string, id: GroupEmojiId, update: GroupEmojiUpdate) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  /** Deletes an emoji of the group, `replacement` shown where it was used, `null` for none; gives the whole group. */
+  readonly deleteEmoji: (token: string, id: GroupEmojiId, replacement: Emoji | null) => Promise<ApiResult<GroupResponse, EmojiError>>;
 }
 
 // A request still pending past this is given up as a network failure: an answer that never ends would otherwise hold the outbox lock forever.
@@ -118,6 +147,17 @@ const noBody: Schema<undefined> = { safeParse: () => ({ success: true, data: und
 const EDIT_ERRORS = ['group_not_found', 'invalid_request', 'member_not_found', 'too_many_members', 'member_name_taken'] as const;
 
 const PHOTO_ERRORS = ['group_not_found', 'photos_disabled', 'photo_changed', 'photos_unavailable', 'invalid_request', 'member_not_found'] as const;
+
+const EMOJI_ERRORS = [
+  'group_not_found',
+  'photos_disabled',
+  'photos_unavailable',
+  'invalid_request',
+  'emoji_not_found',
+  'emoji_name_taken',
+  'too_many_emoji',
+  'replacement_unavailable',
+] as const;
 
 const NOTIFICATION_ERRORS = [
   'group_not_found',
@@ -163,6 +203,7 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
   }
 
   const groupUrl = (token: string) => `/api/groups/${encodeURIComponent(token)}`;
+  const emojiUrl = (token: string, id: GroupEmojiId) => `${groupUrl(token)}/emoji/${encodeURIComponent(id)}`;
   const sendJson = (method: string, body: unknown): RequestInit => ({
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -232,6 +273,28 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async undoPhoto(token, id, undo) {
       return read(`${groupUrl(token)}/members/${encodeURIComponent(id)}/photo/undo`, photoChangeResponseSchema, PHOTO_ERRORS, sendJson('POST', undo));
+    },
+    async createEmoji(token, emoji, image) {
+      const form = new FormData();
+      form.append('id', emoji.id);
+      form.append('name', emoji.name);
+      form.append('keywords', JSON.stringify(emoji.keywords));
+      form.append('image', image, 'emoji.png');
+      // Without a Content-Type of its own: the browser writes the multipart boundary in it.
+      return read(`${groupUrl(token)}/emoji`, groupResponseSchema, EMOJI_ERRORS, { method: 'POST', body: form });
+    },
+    async replaceEmojiImage(token, id, image) {
+      return read(`${emojiUrl(token, id)}/image`, groupResponseSchema, EMOJI_ERRORS, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/png' },
+        body: image,
+      });
+    },
+    async updateEmoji(token, id, update) {
+      return read(emojiUrl(token, id), groupResponseSchema, EMOJI_ERRORS, sendJson('PATCH', update));
+    },
+    async deleteEmoji(token, id, replacement) {
+      return read(emojiUrl(token, id), groupResponseSchema, EMOJI_ERRORS, sendJson('DELETE', { replacement }));
     },
   };
 }
