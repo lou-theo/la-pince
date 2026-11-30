@@ -116,6 +116,7 @@ export function GroupHome({
     enqueue,
     readAt,
     title: group.title,
+    icon: group.icon,
     // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
     edit: { ...edits, online: online && readError !== 'network', photos: group.photos === true },
   };

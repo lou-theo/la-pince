@@ -2,6 +2,7 @@ import {
   type ApiError,
   type Change,
   cursorSchema,
+  emojiSchema,
   groupResponseSchema,
   memberIdSchema,
   newMemberSchema,
@@ -263,6 +264,24 @@ describe('editing the group', () => {
       `/api/groups/${token}/members`,
       `/api/groups/${token}/members/m3`,
     ]);
+  });
+
+  it('sets the icon of the group, a standard emoji or one of the group, and removes it by null, each giving the whole group back', async () => {
+    const server = fakeServer({ token, group });
+    const client = createApiClient(server.fetch);
+    const sent: unknown[] = [];
+    const recording = createApiClient((url, init) => {
+      sent.push(JSON.parse(typeof init?.body === 'string' ? init.body : 'null'));
+      return server.fetch(url, init);
+    });
+    expect(await recording.setIcon(token, emojiSchema.parse('🏡'))).toStrictEqual({ ok: true, value: { ...group, icon: '🏡' } });
+    expect(await recording.setIcon(token, emojiSchema.parse({ group: 'e1' }))).toStrictEqual({
+      ok: true,
+      value: { ...group, icon: { group: 'e1' } },
+    });
+    expect(await recording.setIcon(token, null)).toStrictEqual({ ok: true, value: group });
+    expect(sent).toStrictEqual([{ icon: '🏡' }, { icon: { group: 'e1' } }, { icon: null }]);
+    expect(await client.setIcon('another-token-of-the-client-tests-0123', null)).toStrictEqual({ ok: false, error: 'group_not_found' });
   });
 
   it('passes on the errors of the edit routes, and refuses an answer outside the contract', async () => {
