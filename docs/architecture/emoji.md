@@ -52,7 +52,7 @@ Le bandeau d'un groupe montre son icône seule devant son nom (prop `icon` de `L
 
 Repères : `IconChoice` dans `apps/app/src/screens/Me.tsx`, `EmojiSheet` dans `apps/app/src/screens/EmojiPicker.tsx`, `setIcon` dans `apps/app/src/sync/client.ts`.
 
-La ligne « Icône du groupe » de l'onglet Le groupe ouvre directement la feuille du sélecteur, sans section « Pour » (le moteur, fait pour des titres de dépense, propose les groupes sanguins pour un nom qui contient « groupe »), une case « Aucune icône » en tête quand une icône est posée ; une touche envoie l'icône aussitôt (`PATCH` du groupe, `null` la retirant), comme un renommage, réseau requis.
+La ligne « Icône du groupe » de l'onglet Le groupe ouvre directement la feuille du sélecteur, sans section « Pour » (le moteur, fait pour des titres de dépense, propose les groupes sanguins pour un nom qui contient « groupe »), une case « Aucune icône » en tête quand une icône s'affiche, l'icône marquée étant celle affichée (`iconOf`), le remplaçant d'un emoji du groupe supprimé ; une touche envoie l'icône aussitôt (`PATCH` du groupe, `null` la retirant), comme un renommage, réseau requis.
 
 Le catalogue n'est lu qu'à la première ouverture de la feuille (`useEmojiCatalog`, argument `active`), jamais au montage de l'onglet, où l'on renomme le groupe : un rendu pendant une saisie peut vider le champ sous WebKit. La liste de la feuille est dite occupée (`aria-busy`) tant que le catalogue se charge, et les tests de bout en bout attendent la fin avant de taper une recherche (`searchEmoji`, `tools/e2e/tests/app.ts`).
 

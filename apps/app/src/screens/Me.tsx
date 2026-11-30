@@ -189,9 +189,9 @@ function IconChoice({ view }: { readonly view: GroupView }) {
         sources={sources}
         loadFailed={catalogLoad.failed}
         onRetry={catalogLoad.retry}
-        selected={view.icon}
+        selected={icon}
         onPick={(emoji) => void choose(emoji)}
-        {...(view.icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
+        {...(icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
       />
     </div>
   );
