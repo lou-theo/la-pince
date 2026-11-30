@@ -1,3 +1,4 @@
+/* eslint-disable -- temporary diagnostic of the WebKit runs, reverted before merging */
 import { expect, type Page } from '@playwright/test';
 
 export const appUrl = (): string => {
@@ -18,6 +19,46 @@ export const restoreUrl = (): string => {
 
 /** Opens the group of a link as one of its members, and waits for the service worker to control the page, so that it can reload offline. */
 export async function openAs(page: Page, token: string, member: string): Promise<void> {
+  if (process.env.CI !== undefined) {
+    const t0 = Date.now();
+    const log = (what: string) => {
+      console.log(`DIAG ${String(Date.now() - t0).padStart(6)} ${what}`);
+    };
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) log(`nav ${frame.url()}`);
+    });
+    page.on('console', (message) => {
+      log(`console ${message.type()} ${message.text()}`);
+    });
+    page.on('pageerror', (error) => {
+      log(`pageerror ${error.message}`);
+    });
+    page.on('response', (response) => {
+      if (response.url().includes('emoji-catalog')) log(`catalog ${response.status()}`);
+    });
+    page.on('requestfailed', (request) => {
+      log(`failed ${request.url()}`);
+    });
+    await page.addInitScript(() => {
+      for (const type of ['input', 'focusin', 'focusout', 'change']) {
+        document.addEventListener(
+          type,
+          (event) => {
+            const target = event.target as HTMLInputElement;
+            console.log(`ev ${type} ${target.tagName} ${target.name || target.id} [${target.value ?? ''}] connected=${String(target.isConnected)}`);
+          },
+          true,
+        );
+      }
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            if (node instanceof Element && node.querySelector('input')) console.log(`removed ${node.tagName}.${node.className}`);
+          }
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+  }
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('button', { name: member, exact: true }).click();
   await expect(page.getByText(`Je suis ${member}`)).toBeVisible();
