@@ -565,6 +565,12 @@ function othersMessage(rest: number): string {
   return rest < 0 ? m.form_error_copayers_over({ amount: formatCents(-rest) }) : m.form_error_copayers_total();
 }
 
+const coPayerCaseMessages: Record<CoPayerError, (inputs: { name: string }) => string> = {
+  missing: m.form_error_copayer_missing,
+  invalid: m.form_error_copayer_invalid,
+  zero: m.form_error_copayer_zero,
+};
+
 const coPayerLineMessages: Record<CoPayerError, () => string> = {
   missing: m.form_error_member_missing,
   invalid: m.form_error_member_amount,
@@ -576,17 +582,14 @@ function payerError(errors: FormErrors, state: FormState, view: GroupView): stri
   if (errors.payer === 'required') {
     return m.form_error_payer_required();
   }
-  const wrong = state.coPayers.find((coPayer) => errors.coPayers?.[coPayer.member] !== undefined);
-  const code = wrong === undefined ? undefined : errors.coPayers?.[wrong.member];
-  if (wrong !== undefined && code !== undefined) {
-    const messages: Record<CoPayerError, (inputs: { name: string }) => string> = {
-      missing: m.form_error_copayer_missing,
-      invalid: m.form_error_copayer_invalid,
-      zero: m.form_error_copayer_zero,
-    };
-    return messages[code]({ name: view.nameOf(wrong.member) });
+  for (const { member } of state.coPayers) {
+    const code = errors.coPayers?.[member];
+    if (code !== undefined) {
+      return coPayerCaseMessages[code]({ name: view.nameOf(member) });
+    }
   }
-  return errors.payer === 'nothing_left' ? othersMessage(payerRest(state) ?? 0) : undefined;
+  const rest = payerRest(state);
+  return errors.payer === 'nothing_left' && rest !== undefined ? othersMessage(rest) : undefined;
 }
 
 // Records keyed by every error code: a new code cannot go without its message.
