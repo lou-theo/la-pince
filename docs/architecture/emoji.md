@@ -107,3 +107,37 @@ Les tests de bout en bout créent un emoji du groupe par l'API (`createGroupEmoj
 Table D1 (`apps/server/src/schema.ts`) :
 
 - `group_emoji` : emoji du groupe, vivants et supprimés, avec leur nom, la clé qui le compare, leurs mots-clés et la version de leur image ou leur remplaçant (emoji en JSON).
+
+## Écran Emoji du groupe
+
+Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/screens/GroupEmojiList.tsx`, `apps/app/src/screens/GroupEmojiImport.tsx`, `apps/app/src/screens/KeywordTags.tsx`, `apps/app/src/model/groupEmoji.ts`, `apps/app/src/screens/reduceEmoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 10 à 12 et 20.
+
+La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji vivants, montre les quatre premières images dans l'ordre des noms et ouvre l'écran `/moi/groupe/emoji` ; ligne et routes n'existent que sur une instance qui garde des images (`photos` de la réponse du groupe).
+
+L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
+
+L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi comptent, les remboursements jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
+
+La recherche garde un emoji dont chaque mot cherché commence un mot de son nom ou de ses mots-clés, sans casse ni accents (`searchGroupEmoji`) ; le titre de la liste dit le nombre trouvé.
+
+Le + de l'en-tête ouvre l'import `/moi/groupe/emoji/nouveau` ; hors ligne ou à `MAX_GROUP_EMOJI` emoji vivants, il est grisé et l'écran dit pourquoi, la liste restant lisible.
+
+L'import réduit l'image dès son choix (`reduceEmoji`) : décodée comme une photo (`decode` de `reducePhoto.ts`, première image d'un GIF animé), réduite par moitiés tant qu'elle dépasse deux fois la cible (`reductionSides`), puis dessinée une fois entière au milieu d'un carré transparent de `MAX_EMOJI_IMAGE_SIDE` au plus (`fitInSquare`), jamais agrandie, et encodée en PNG.
+
+Une image dont au moins 90 % des pixels du bord dessiné ont un alpha de 250 ou plus déclenche l'avertissement « fond non transparent » (`hasOpaqueEdges`), qui ne bloque pas « Ajouter » ; « Garder quand même » le replie, « Choisir une autre image » rouvre le choix.
+
+Deux aperçus montrent l'image à sa taille sur une ligne et dans le sélecteur, sur les surfaces des thèmes clair et sombre.
+
+Un nom qu'un autre emoji vivant porte, sans casse ni accents, est refusé avant l'envoi par « Déjà pris par « X » » (`nameTakenBy`) ; un `emoji_name_taken` du serveur, le groupe relu, se dit par ce même message.
+
+Les mots-clés se saisissent en étiquettes (`KeywordTags`) : Entrée ou une virgule ajoute le mot tapé, une croix le retire ; 20 au plus de 30 caractères, sans doublon sans casse ni accents (`addKeyword`), le mot tapé et pas encore ajouté partant avec l'import.
+
+L'identifiant de l'emoji est tiré à l'ouverture de l'écran et renvoyé à chaque essai, pour qu'un envoi dont la réponse s'est perdue retrouve l'emoji qu'il a créé ; une autre image choisie en tire un neuf, le rejeu d'un premier import répondant avec sa propre image.
+
+Un import dont la réponse s'est perdue a pu aboutir : dès que le groupe relu montre un emoji vivant sous l'un des identifiants envoyés depuis l'écran, l'import est tenu pour fait et l'écran revient à la liste, au lieu de dire « déjà pris » de son propre emoji.
+
+Après un import réussi, l'image envoyée est rangée dans le cache avant que le groupe répondu ne s'applique (`keepSentEmoji`), puis l'écran revient à la liste ; un refus (`too_many_emoji`, `photos_unavailable`, `emoji_name_taken`) est dit sous le formulaire, ce qui est saisi restant en place.
+
+Une nouvelle version de l'app attend tant qu'une image est choisie, même en cours de réduction, ou qu'un texte est tapé (`useHoldUpdate`), et pendant l'envoi ; quitter l'écran dans cet état demande confirmation.
+
+Les tests de bout en bout (`tools/e2e/tests/emoji-du-groupe.spec.ts`) importent des images dessinées par le test (`drawnPng`, `twoImageGif`) : un disque transparent de 600 × 300 relu en 256 × 256 aux marges transparentes et vu d'un second navigateur, dans la liste, par sa recherche et dans le sélecteur ; une image opaque avertie sans blocage ; la première image d'un GIF animé ; un nom déjà pris sans accents refusé avant l'envoi, puis le + grisé hors ligne.
