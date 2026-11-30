@@ -3,6 +3,15 @@ export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 export { type Emoji, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 export {
+  type EmojiCatalog,
+  emojiCatalogSchema,
+  type PastOperation,
+  REIMBURSEMENT_EMOJI,
+  searchWords,
+  suggestEmoji,
+  type SuggestionSources,
+} from './emojiSuggestion.ts';
+export {
   type CoPayer,
   coPayerSchema,
   type Entry,
@@ -64,6 +73,7 @@ export {
   type NewGroupEmoji,
   newGroupEmojiSchema,
   pngSize,
+  resolveEmoji,
 } from './groupEmoji.ts';
 export {
   compareIds,
@@ -142,4 +152,4 @@ export {
 } from './sync.ts';
 export { withoutAccents } from './text.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
-export { convertTricount, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';
+export { convertTricount, importedEmoji, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';

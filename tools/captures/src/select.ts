@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-/** Default output folder under the main checkout, which outlives a worktree; a quick pass of a few screens gets its own, so that it keeps the GIFs of the full one. */
+/** Default output folder under the main checkout, which outlives a worktree; a pass of a few screens gets its own, so that it keeps the GIFs of a full one. */
 export function defaultOutput(mainCheckout: string, branch: string, only: readonly string[] | undefined): string {
   return join(mainCheckout, 'temp/captures', `${branch.replaceAll('/', '-')}${only === undefined ? '' : '-ecrans'}`);
 }

@@ -1,0 +1,26 @@
+# Tests
+
+Tests par l'interface publique ; simulations seulement hors de notre code. Cinq niveaux, chacun créé avec le code qu'il couvre :
+
+- **Cœur** : [calcul.md](calcul.md).
+- **Serveur, base et import** : [synchronisation.md](synchronisation.md) et [import-tricount.md](import-tricount.md).
+- **App** : [interface.md](interface.md) et [telephone.md](telephone.md).
+- **Bout en bout** et **performance** : ci-dessous ; les scénarios d'une fonction sont décrits dans son fichier.
+
+## Bout en bout
+
+Repères : `tools/e2e`, Playwright, Chromium et WebKit.
+
+L'app construite comme à la livraison, service worker compris, servie depuis le disque à chaque requête avec `/api` passé au Worker dans workerd sur une D1 locale ; un groupe de démo par scénario et par navigateur, tiré du corpus sous d'autres identifiants et importé par l'outil d'import.
+
+## Performance
+
+Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.
+
+Sur le corpus répété 10 fois (environ 2 700 opérations), soldes et remboursements suggérés, JS de la coquille compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
+
+Cibles : ouverture hors ligne jusqu'aux soldes sous 1 s, saisie visible sous 100 ms, rattrapage depuis 0 sous 2 s en local.
+
+Chaque limite vaut environ deux fois la mesure de la CI sans dépasser sa cible, sauf celle des soldes et remboursements suggérés, posée à 100 ms par le mainteneur (« un seuil si bas ne me semble pas avoir de sens », le 29/11/2026 ; mesures de la CI entre 5 et 9 ms, la limite de 8 ms échouant sur le seul bruit de la machine) ; une limite qui échoue sans régression se relève après plusieurs passages de la CI, jamais au-delà de la cible.
+
+Le JS de la coquille compressé n'a pas de plafond mais un écart : il ne grossit pas de plus de 10 Ko par rapport à sa base, l'app du premier parent du commit vérifié, que la CI construit à part avant `pnpm e2e` (`E2E_BASE_DIST`), un passage local sans elle mesurant sans comparer (décision [Budget du JS de la coquille](../decisions/budget-de-la-coquille.md)).

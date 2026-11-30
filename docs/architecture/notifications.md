@@ -1,0 +1,83 @@
+# Notifications
+
+Une version écrite notifie, sur chacun de leurs téléphones abonnés, les membres qu'elle concerne avant ou après elle, sauf son auteur ; une version sans auteur, qui ne vient que d'un import, ne notifie personne.
+
+Un envoi de plusieurs versions fait une seule notification par téléphone, qui porte les premiers avis et leur nombre, un par opération : chaque membre est averti de ce qui a changé pour lui entre la version d'avant l'envoi et la dernière, pas des versions intermédiaires ; une opération ajoutée puis supprimée dans un même envoi (un remboursement enregistré par « C'est payé » puis annulé avant de quitter le téléphone) n'en donne aucun, alors qu'en deux envois elle donne « ajouté » puis « supprimé ».
+
+## Serveur
+
+### Destinataires dans le cœur
+
+`noticesByMember` (`packages/core`) calcule les avis de chaque membre depuis l'effet de la version d'avant l'envoi et de la dernière, pure et couverte à 100 %.
+
+### Envoi par une file
+
+File : Cloudflare Queues.
+
+La requête qui écrit répond d'abord, puis relit les versions écrites et leurs précédentes et dépose un message par téléphone dans la file ; le consommateur lit un message par invocation, le chiffre (RFC 8291) et l'envoie au service de notifications du téléphone, signé par les clés VAPID de l'instance (RFC 8292).
+
+Le message porte les `MAX_PUSH_NOTICES` (5) premiers avis, leur nombre et le nom de l'auteur de chacun, le service worker n'ayant pas la liste des membres ; le service de notifications le garde un jour (`ttl`).
+
+Le chiffrement d'un message coûte environ 0,6 ms de CPU sur Workers : tous les envois dans une seule invocation dépasseraient régulièrement les 10 ms de l'offre gratuite dès une dizaine de destinataires, ce qu'une invocation par message évite (mesures : décision [Notifications](../decisions/notifications.md)).
+
+L'écriture d'une version ne dépend jamais de l'envoi.
+
+### Chiffrement et clés
+
+Par `@block65/webcrypto-web-push` (essayée le 16/11/2026), qui s'appuie sur Web Crypto, une seule dépendance (`web-push` dépend de Node) ; clés VAPID générées par `apps/server/scripts/vapid-keys.ts` (`docs/auto-hebergement.md`, Clés des notifications) ; l'adresse de l'instance sert de contact VAPID, si bien que la config ne demande aucune adresse e-mail.
+
+### Taille des messages
+
+Chaque message est complété d'espaces jusqu'à 2 800 octets avant chiffrement (`MAX_PUSH_BYTES`), pour que sa longueur ne dise rien de son contenu au service de notifications, et réduit à ses premiers avis s'il dépasse cette taille (un avis tient toujours, `count` gardant le nombre).
+
+La taille est choisie sous ce que porte le service de Firefox sur Android : il relaie le message chiffré à FCM en base64, avec ses propres champs, dans 4 096 octets (son serveur, autopush-rs), soit 2 913 octets de message au plus, et refuse par un 413 un message chiffré de 4 096 octets, taille à laquelle la bibliothèque complète chaque message par défaut (constaté le 23/11/2026 sur un téléphone Android : reçu dans Chrome, refusé pour Firefox).
+
+### Abonnements
+
+Table `subscriptions` (groupe, adresse du téléphone chez son service de notifications, membre, clés), 200 au plus par groupe ; seuls les services de notifications des navigateurs sont acceptés comme adresse, pour que le lien d'un groupe ne fasse pas envoyer des requêtes ailleurs.
+
+Un abonnement que son service dit disparu (404 ou 410) est oublié dans tous les groupes ; un service injoignable ou saturé fait réessayer le message 30 s plus tard, 3 réessais au plus (`max_retries` de la file) avant abandon, chaque essai journalisé avec son numéro.
+
+### Instance sans notifications
+
+Sans la file ou sans les clés, l'instance tourne comme avant, et la route de la clé publique répond `notifications_disabled`.
+
+## Contrat
+
+Repères : `packages/core/src/notifications.ts`.
+
+- Clé publique de l'instance (`GET /api/notifications/key`, `pushKeyResponseSchema`), que le téléphone donne à son service de notifications.
+- Abonnement d'un téléphone sous un membre (`PUT /api/groups/:token/subscription`, `subscribeRequestSchema`, réponse `subscribeResponseSchema` qui donne l'identifiant du groupe, seul nom du groupe dans un message reçu), arrêt (`DELETE`, `endpointRequestSchema`, 204) et notification d'essai (`POST /api/groups/:token/subscription/test`, 202).
+- Message reçu par le téléphone (`pushMessageSchema`).
+
+Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`, `subscription_not_found`, `too_many_subscriptions`.
+
+## App
+
+Repères : `src/screens/Notifications.tsx`, PR #31.
+
+Une entrée du bloc « Sur ce téléphone » de l'onglet Moi (`/moi`), ouvert par l'avatar du bandeau (le bloc reste monté à la même place de l'arbre, caché, sur les autres écrans du groupe, pour renvoyer l'abonnement à chaque ouverture), active les notifications du groupe pour « qui je suis », envoie une notification d'essai, les désactive ; masquée sur une instance sans notifications et dans un navigateur sans Push API, sauf sur iPhone, où elle dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
+
+Un navigateur n'a qu'un abonnement push, partagé par ses groupes : chaque groupe abonné est noté sur le téléphone sous l'identifiant que le serveur renvoie à l'abonnement (`src/storage/notificationDb.ts`, une base pour tout le téléphone), avec le jeton du lien, le titre, l'adresse de l'abonnement et le membre ; l'abonnement du navigateur n'est retiré qu'avec le dernier groupe.
+
+À chaque ouverture du groupe et à chaque changement de « qui je suis », l'abonnement est renvoyé au serveur (membre et adresse du moment, ce qui le rétablit aussi sur une base restaurée), un envoi à la fois pour toute la page ; un abonnement que le navigateur a perdu, ou fait avec d'autres clés que celles de l'instance, est oublié.
+
+Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
+
+Le téléphone apprend l'identifiant du groupe par la réponse à l'abonnement plutôt que par celle du groupe, que le contrat ne change pas.
+
+Limites assumées : `pushsubscriptionchange` n'est pas traité (un abonnement renouvelé par le navigateur ne reçoit plus rien jusqu'à la prochaine ouverture du groupe), un groupe renommé garde son ancien titre dans la notification jusque-là, et après un nouveau lien du groupe le toucher ouvre l'ancien lien, invalide, l'écran du nouveau lien proposant de réactiver, ce qui répare.
+
+Le toucher d'une notification n'a pas de test automatique (le protocole DevTools n'offre pas de clic sur une notification) : il se vérifie sur un téléphone.
+
+### Petite icône de la barre d'état
+
+Sans `badge` dans `showNotification`, Android montre celle du navigateur, `icon` ne donnant que la grande icône à côté du texte ; Android n'en garde que la transparence, d'où une silhouette blanche sur fond transparent (`public/badge.svg`, `badge-96.png` tiré par `rsvg-convert -w 96`, 24 dp à la plus forte densité).
+
+Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Firefox plutôt que l'app installée.
+
+## Tests
+
+### Bout en bout
+
+Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).

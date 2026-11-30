@@ -1,6 +1,6 @@
 # Détection d'une base restaurée
 
-19/11/2026, mécanisme proposé par l'assistant et validé par le mainteneur, « ok c'est bien comme ça go ». Mise en œuvre dans le serveur, l'app et l'outil d'import, test de bout en bout et limites connues : `docs/architecture.md`, Synchronisation hors ligne.
+19/11/2026, mécanisme proposé par l'assistant et validé par le mainteneur, « ok c'est bien comme ça go ». Mise en œuvre dans le serveur, l'app et l'outil d'import, test de bout en bout et limites connues : `docs/architecture/synchronisation.md`, `telephone.md` et `import-tricount.md`.
 
 - (a) le téléphone nomme avec son curseur la version reçue sous ce `seq`, et le serveur répond `409 unknown_cursor` s'il ne l'a plus sous ce `seq` : c'est ainsi qu'une restauration de la base, qui fait revenir son compteur en arrière, se détecte sans geste de l'administrateur
 - (b) le téléphone efface sa copie et relit depuis 0, sa file d'envoi gardée : une opération perdue par la restauration disparaît aussi des téléphones (dit par le mainteneur : « ok c'est bien comme ça »)

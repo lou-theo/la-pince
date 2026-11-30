@@ -4,5 +4,5 @@
     // The demo corpus is a JSON file read by the tests.
     "resolveJsonModule": true
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["src", "scripts", "vitest.config.ts"]
 }
