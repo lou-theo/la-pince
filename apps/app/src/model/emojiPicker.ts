@@ -55,17 +55,29 @@ export const isSearch = (query: string): boolean => hasWords(query);
  * The row under the title (decision `docs/decisions/emoji.md`, point 3): those suggested for the title, then those the group uses most, so that
  * the row keeps its size whatever is typed; the emoji chosen keeps its place when the row shows it, else comes first. The first suggested is
  * selected until one is chosen.
+ *
+ * The rows of one set of sources: the emoji the group uses most are read once, and the last row is kept, a form reading it several times a
+ * render, each read going through every expense of the group (some 3 ms for 2,700 on a laptop).
  */
-export function emojiRow(title: string, chosen: Emoji | undefined, sources: SuggestionSources): EmojiRow {
-  const suggested = hasWords(title) ? suggestEmoji(title, sources) : [];
-  const frequent = suggestEmoji('', sources);
-  const offered = unique([...suggested, ...frequent]).slice(0, ROW_SIZE);
-  // A touch on an emoji of the row leaves it under the finger.
-  const shown = chosen === undefined || offered.some((emoji) => emojiKey(emoji) === emojiKey(chosen)) ? offered : [chosen, ...offered];
-  return {
-    emoji: shown.slice(0, ROW_SIZE),
-    selected: chosen ?? suggested[0],
-    faded: chosen === undefined && suggested.length === 0 && !hasWords(title),
+export function emojiRows(sources: SuggestionSources): (title: string, chosen: Emoji | undefined) => EmojiRow {
+  let frequent: Emoji[] | undefined;
+  let last: { readonly title: string; readonly chosen: Emoji | undefined; readonly row: EmojiRow } | undefined;
+  return (title, chosen) => {
+    if (last?.title === title && last.chosen === chosen) {
+      return last.row;
+    }
+    frequent ??= suggestEmoji('', sources);
+    const suggested = hasWords(title) ? suggestEmoji(title, sources) : [];
+    const offered = unique([...suggested, ...frequent]).slice(0, ROW_SIZE);
+    // A touch on an emoji of the row leaves it under the finger.
+    const shown = chosen === undefined || offered.some((emoji) => emojiKey(emoji) === emojiKey(chosen)) ? offered : [chosen, ...offered];
+    const row = {
+      emoji: shown.slice(0, ROW_SIZE),
+      selected: chosen ?? suggested[0],
+      faded: chosen === undefined && suggested.length === 0 && !hasWords(title),
+    };
+    last = { title, chosen, row };
+    return row;
   };
 }
 

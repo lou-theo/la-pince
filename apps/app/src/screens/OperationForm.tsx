@@ -4,7 +4,7 @@ import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
-import { emojiRow, historyOf } from '../model/emojiPicker.ts';
+import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
 import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
 import {
@@ -107,9 +107,10 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     (): SuggestionSources => ({ history: historyOf(view.operations), groupEmoji: view.groupEmoji, catalog }),
     [view.operations, view.groupEmoji, catalog],
   );
+  const rowOf = useMemo(() => emojiRows(sources), [sources]);
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
-    savedEmoji: (current) => emojiRow(current.title, current.emoji, sources).selected,
+    savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
   });
   const { state, dispatch, errors } = frame;
   // The day against which the date box says “aujourd’hui” or “hier”.
@@ -176,6 +177,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       shortName={shortName}
       today={today}
       sources={sources}
+      row={rowOf(state.title, state.emoji)}
       catalogLoad={catalogLoad}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
       submit={customized || editing ? action : m.form_add_equal()}
@@ -193,6 +195,8 @@ interface ExpenseStepProps {
   readonly today: string;
   /** What the emoji suggested for the title are drawn from. */
   readonly sources: SuggestionSources;
+  /** The row under the title, for the title and the emoji chosen. */
+  readonly row: EmojiRow;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
   /** The label of the button that saves the expense. */
@@ -205,7 +209,7 @@ interface ExpenseStepProps {
  * The expense's step: what, how much, its emoji, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the
  * bottom.
  */
-function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, catalogLoad, heading, submit, onSplit }: ExpenseStepProps) {
+function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, row, catalogLoad, heading, submit, onSplit }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
@@ -259,7 +263,7 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, sources,
         <EmojiChoice
           view={view}
           title={state.title}
-          row={emojiRow(state.title, state.emoji, sources)}
+          row={row}
           sources={sources}
           loadFailed={catalogLoad.failed}
           onRetry={catalogLoad.retry}

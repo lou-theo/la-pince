@@ -2,7 +2,7 @@ import { type EmojiCatalog, emojiCatalogSchema, emojiSchema, type GroupEmoji, gr
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { drawnCatalog, emojiKey, emojiName, emojiRow, hasColor, historyOf, isSearch, pickerSections } from './emojiPicker.ts';
+import { drawnCatalog, emojiKey, emojiName, emojiRows, hasColor, historyOf, isSearch, pickerSections } from './emojiPicker.ts';
 import { liveOperations } from './group.ts';
 
 const emoji = (value: unknown) => emojiSchema.parse(value);
@@ -59,32 +59,40 @@ describe('emojiKey', () => {
   });
 });
 
-describe('emojiRow', () => {
+describe('emojiRows', () => {
   it('greys the emoji the group uses most while nothing is typed, none selected', () => {
-    expect(emojiRow('', undefined, sources)).toStrictEqual({ emoji: ['🍻', '🍕'], selected: undefined, faded: true });
-    expect(emojiRow('  ', undefined, sources).faded).toBe(true);
+    expect(emojiRows(sources)('', undefined)).toStrictEqual({ emoji: ['🍻', '🍕'], selected: undefined, faded: true });
+    expect(emojiRows(sources)('  ', undefined).faded).toBe(true);
   });
 
   it('selects the first emoji the title suggests, the most used after it to keep the row full', () => {
-    expect(emojiRow('Bière', undefined, sources)).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍻', faded: false });
+    expect(emojiRows(sources)('Bière', undefined)).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍻', faded: false });
   });
 
   it('puts the emoji chosen first when the row lacks it and keeps it selected, whatever the title', () => {
     const chosen = emoji({ group: 'e1' });
-    expect(emojiRow('Bière', chosen, sources)).toStrictEqual({ emoji: [chosen, '🍻', '🍺', '🍕'], selected: chosen, faded: false });
-    expect(emojiRow('', chosen, sources).faded).toBe(false);
+    expect(emojiRows(sources)('Bière', chosen)).toStrictEqual({ emoji: [chosen, '🍻', '🍺', '🍕'], selected: chosen, faded: false });
+    expect(emojiRows(sources)('', chosen).faded).toBe(false);
   });
 
   it('leaves the emoji chosen in the row at its place', () => {
-    expect(emojiRow('Bière', emoji('🍕'), sources)).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍕', faded: false });
+    expect(emojiRows(sources)('Bière', emoji('🍕'))).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍕', faded: false });
   });
 
   it('selects nothing for a title that meets no emoji, the most used shown in color', () => {
-    expect(emojiRow('Zzz', undefined, sources)).toStrictEqual({ emoji: ['🍻', '🍕'], selected: undefined, faded: false });
+    expect(emojiRows(sources)('Zzz', undefined)).toStrictEqual({ emoji: ['🍻', '🍕'], selected: undefined, faded: false });
   });
 
   it('keeps four emoji at most', () => {
-    expect(emojiRow('pizza bière', emoji('😀'), sources).emoji).toHaveLength(4);
+    expect(emojiRows(sources)('pizza bière', emoji('😀')).emoji).toHaveLength(4);
+  });
+
+  it('reads a row again only when its title or its emoji changes', () => {
+    const rowOf = emojiRows(sources);
+    const row = rowOf('Bière', undefined);
+    expect(rowOf('Bière', undefined)).toBe(row);
+    expect(rowOf('Bières', undefined)).not.toBe(row);
+    expect(rowOf('Bières', emoji('🍕')).selected).toBe('🍕');
   });
 });
 

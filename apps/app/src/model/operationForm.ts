@@ -66,7 +66,7 @@ export interface FormState {
   readonly weights: Readonly<Record<MemberId, string>>;
   /** Separate amounts, common to both tabs, in their order: the order is saved, as the order of the entry's items. */
   readonly items: readonly ItemDraft[];
-  /** The emoji chosen, or that of the operation opened; without one, the form saves the first emoji its title suggests (`emojiRow`). */
+  /** The emoji chosen, or that of the operation opened; without one, the form saves the first emoji its title suggests (`emojiRows`). */
   readonly emoji?: Emoji;
 }
 
