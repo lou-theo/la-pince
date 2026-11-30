@@ -22,6 +22,7 @@ export const scenarios = [
   'emoji',
   'group-emoji',
   'group-icon',
+  'emoji-import',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
