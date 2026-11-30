@@ -208,7 +208,7 @@ function GroupEmojiLine({ view }: { readonly view: GroupView }) {
   const alive = useMemo(() => aliveByName(view.groupEmoji), [view.groupEmoji]);
   return (
     <Link
-      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
+      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''} ${styles.emojiLine ?? ''}`}
       href="/moi/groupe/emoji"
       aria-label={m.emoji_group()}
       aria-describedby={hint}
