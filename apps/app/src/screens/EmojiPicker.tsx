@@ -362,7 +362,7 @@ function MoreIcon() {
   );
 }
 
-function SearchIcon() {
+export function SearchIcon(): ReactNode {
   return (
     <LineIcon>
       <circle cx="11" cy="11" r="7" />

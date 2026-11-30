@@ -1,12 +1,14 @@
-import type { Emoji, GroupEmoji, Member, MemberId, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
+import type { Emoji, GroupEmoji, Member, MemberId, NewGroupEmoji, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { BalanceLine, OperationView } from '../model/group.ts';
-import type { GroupEditError, PhotoError } from '../sync/client.ts';
+import type { EmojiError, GroupEditError, PhotoError } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 
 export type EditResult = { readonly ok: true } | { readonly ok: false; readonly error: GroupEditError };
+
+export type EmojiResult = { readonly ok: true } | { readonly ok: false; readonly error: EmojiError };
 
 /** A change of photo made, with the undo the server gave for it, absent when there is nothing to put back; or why it failed. */
 export type PhotoResult = { readonly ok: true; readonly undo?: PhotoUndo } | { readonly ok: false; readonly error: PhotoError };
@@ -28,6 +30,8 @@ export interface GroupEdit {
   readonly removePhoto: (id: MemberId) => Promise<PhotoResult>;
   /** Undoes a change of photo by the undo its answer gave. */
   readonly undoPhoto: (id: MemberId, undo: PhotoUndo) => Promise<PhotoResult>;
+  /** Imports an emoji of the group whose id was drawn when the screen to import opened, sent again with each try, its image a PNG reduced on the phone. */
+  readonly createEmoji: (emoji: NewGroupEmoji, image: Blob) => Promise<EmojiResult>;
 }
 
 /** What the group's screens read: its live operations and balances, the server's copy overlaid with the outbox, seen as “who I am”. */

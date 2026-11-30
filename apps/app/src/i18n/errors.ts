@@ -1,5 +1,5 @@
 import type { ReduceError } from '../screens/reducePhoto.ts';
-import type { GroupEditError, LoadError, NotificationError, PhotoError } from '../sync/client.ts';
+import type { EmojiError, GroupEditError, LoadError, NotificationError, PhotoError } from '../sync/client.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { m } from './paraglide/messages.js';
 
@@ -78,6 +78,34 @@ export function photoErrorMessage(error: PhotoError | ReduceError): string {
       return m.error_photo_not_encoded();
     case 'member_not_found':
       return m.error_member_not_found();
+    case 'group_not_found':
+    case 'network':
+    case 'unexpected':
+      return loadErrorMessage(error);
+  }
+}
+
+/** Message shown when a change of an emoji of the group failed, or when the phone could not make an image of the picture chosen. */
+export function emojiErrorMessage(error: EmojiError | ReduceError): string {
+  switch (error) {
+    case 'emoji_name_taken':
+      return m.error_emoji_name_taken();
+    case 'too_many_emoji':
+      return m.error_too_many_emoji();
+    case 'emoji_not_found':
+      return m.error_emoji_not_found();
+    case 'replacement_unavailable':
+      return m.error_replacement_unavailable();
+    case 'invalid_request':
+      return m.error_emoji_invalid();
+    case 'photos_unavailable':
+      return m.error_emoji_unavailable();
+    case 'photos_disabled':
+      return m.error_emoji_disabled();
+    case 'unreadable':
+      return m.error_emoji_unreadable();
+    case 'not_encoded':
+      return m.error_emoji_not_encoded();
     case 'group_not_found':
     case 'network':
     case 'unexpected':

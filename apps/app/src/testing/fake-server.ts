@@ -4,13 +4,23 @@ import {
   changeSchema,
   changesQuerySchema,
   changesResponseSchema,
+  type Emoji,
+  type EmojiImageVersion,
+  emojiImageVersionSchema,
+  type GroupEmoji,
+  groupEmojiDeletionSchema,
+  groupEmojiIdSchema,
+  groupEmojiUpdateSchema,
   type GroupResponse,
   groupResponseSchema,
   groupUpdateSchema,
+  isAcceptedEmojiImage,
   isAcceptedPhoto,
+  MAX_GROUP_EMOJI,
   MAX_GROUP_MEMBERS,
   memberNameKey,
   memberUpdateSchema,
+  newGroupEmojiSchema,
   newMemberSchema,
   operationBatchResponseSchema,
   operationBatchSchema,
@@ -51,10 +61,21 @@ export async function photoVersionOf(bytes: Uint8Array<ArrayBuffer>): Promise<Ph
   );
 }
 
+/** Version of an image of an emoji of the group as the server draws it: 16 random bytes in base64url, new at each image sent. */
+export function drawEmojiImageVersion(): EmojiImageVersion {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return emojiImageVersionSchema.parse(
+    btoa(String.fromCharCode(...bytes))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replace(/=+$/, ''),
+  );
+}
+
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds and renames its members, sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -96,6 +117,128 @@ export function fakeServer({
   };
   const answerPhoto = (undo: PhotoUndo | undefined) =>
     Promise.resolve(json({ ...groupResponseSchema.parse(served), ...(undo === undefined ? {} : { undo }) } satisfies PhotoChangeResponse));
+  // Images of the group's emoji by emoji and version.
+  const emojiImages = new Map<string, Uint8Array<ArrayBuffer>>();
+  const liveEmoji = () => (served.emoji ?? []).filter((emoji) => emoji.deleted !== true);
+  const emojiNameTaken = (name: string, self: string) =>
+    liveEmoji().some((emoji) => emoji.id !== self && memberNameKey(emoji.name) === memberNameKey(name));
+  const setEmoji = (emoji: readonly GroupEmoji[]) => {
+    const rest = { ...served };
+    delete rest.emoji;
+    served = emoji.length === 0 ? rest : { ...rest, emoji: [...emoji] };
+  };
+  const pngOf = async (body: unknown): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+    if (!(body instanceof Blob) || body.type !== 'image/png') {
+      return undefined;
+    }
+    const read = new Uint8Array(await body.arrayBuffer());
+    return isAcceptedEmojiImage(read) ? read : undefined;
+  };
+  const keepImage = (id: string, png: Uint8Array<ArrayBuffer>) => {
+    const version = drawEmojiImageVersion();
+    emojiImages.set(`${id}/${version}`, png);
+    return version;
+  };
+  const emojiError = (code: ApiError['error'], status: number) => json({ error: code } satisfies ApiError, status);
+  const parsed = (text: FormDataEntryValue | null | undefined): unknown => {
+    try {
+      return typeof text === 'string' ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const importEmoji = async (form: FormData | undefined): Promise<Response> => {
+    const fields = newGroupEmojiSchema.safeParse({ id: form?.get('id'), name: form?.get('name'), keywords: parsed(form?.get('keywords')) });
+    const png = await pngOf(form?.get('image'));
+    if (!fields.success || png === undefined) {
+      return emojiError('invalid_request', 400);
+    }
+    if ((served.emoji ?? []).some((emoji) => emoji.id === fields.data.id)) {
+      return answerGroup();
+    }
+    if (liveEmoji().length >= MAX_GROUP_EMOJI) {
+      return emojiError('too_many_emoji', 409);
+    }
+    if (emojiNameTaken(fields.data.name, fields.data.id)) {
+      return emojiError('emoji_name_taken', 409);
+    }
+    setEmoji([...(served.emoji ?? []), { ...fields.data, image: keepImage(fields.data.id, png) }]);
+    return answerGroup(201);
+  };
+  // The emoji deleted, `next` replacing it, and the lines that named it as their replacement naming `next` too, as the server rewrites them.
+  const deleteEmoji = (id: string, next: Emoji | null) => {
+    const deleted = (emoji: GroupEmoji): GroupEmoji => {
+      return { id: emoji.id, name: emoji.name, keywords: emoji.keywords, deleted: true, ...(next === null ? {} : { replacement: next }) };
+    };
+    const pointsHere = (emoji: GroupEmoji) => typeof emoji.replacement === 'object' && emoji.replacement.group === id;
+    setEmoji((served.emoji ?? []).map((emoji) => (emoji.id === id || pointsHere(emoji) ? deleted(emoji) : emoji)));
+  };
+  const emojiRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
+    if (served.photos !== true) {
+      return emojiError('photos_disabled', 404);
+    }
+    const [, rawId = '', rest = ''] = /^\/emoji(?:\/([^/]+))?(?:\/(.*))?$/.exec(url.slice(base.length)) ?? [];
+    const id = decodeURIComponent(rawId);
+    if (id === '' && init?.method === 'POST') {
+      return importEmoji(init.body instanceof FormData ? init.body : undefined);
+    }
+    if (rest.startsWith('images/')) {
+      const kept = emojiImages.get(`${id}/${rest.slice('images/'.length)}`);
+      return kept === undefined ? emojiError('emoji_not_found', 404) : new Response(kept.slice(), { headers: { 'Content-Type': 'image/png' } });
+    }
+    const valid = groupEmojiIdSchema.safeParse(id).success;
+    const current = liveEmoji().find((emoji) => emoji.id === id);
+    const replace = (changed: GroupEmoji) => {
+      setEmoji((served.emoji ?? []).map((emoji) => (emoji.id === id ? changed : emoji)));
+    };
+    if (rest === 'image' && init?.method === 'PUT') {
+      const png = await pngOf(init.body);
+      if (!valid || png === undefined) {
+        return emojiError('invalid_request', 400);
+      }
+      if (current === undefined) {
+        return emojiError('emoji_not_found', 404);
+      }
+      replace({ ...current, image: keepImage(id, png) });
+      return answerGroup();
+    }
+    if (rest === '' && init?.method === 'PATCH') {
+      const update = groupEmojiUpdateSchema.safeParse(bodyOf(init));
+      if (!valid || !update.success) {
+        return emojiError('invalid_request', 400);
+      }
+      if (current === undefined) {
+        return emojiError('emoji_not_found', 404);
+      }
+      const { name = current.name, keywords = current.keywords } = update.data;
+      if (emojiNameTaken(name, id)) {
+        return emojiError('emoji_name_taken', 409);
+      }
+      replace({ ...current, name, keywords });
+      return answerGroup();
+    }
+    const deletion = groupEmojiDeletionSchema.safeParse(bodyOf(init));
+    if (rest !== '' || init?.method !== 'DELETE' || !valid || !deletion.success) {
+      return emojiError('invalid_request', 400);
+    }
+    // A deletion sent again is a replay, whatever replacement it asks, as the server answers it.
+    if ((served.emoji ?? []).some((emoji) => emoji.id === id && emoji.deleted === true)) {
+      return answerGroup();
+    }
+    if (current === undefined) {
+      return emojiError('emoji_not_found', 404);
+    }
+    const { replacement } = deletion.data;
+    if (
+      typeof replacement === 'object' &&
+      replacement !== null &&
+      (replacement.group === id || !liveEmoji().some((emoji) => emoji.id === replacement.group))
+    ) {
+      return emojiError('replacement_unavailable', 409);
+    }
+    deleteEmoji(id, replacement);
+    return answerGroup();
+  };
   const photoRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
     const [, id = '', rest = ''] = /^\/members\/([^/]+)\/(.*)$/.exec(url.slice(base.length)) ?? [];
     const member = decodeURIComponent(id);
@@ -158,6 +301,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/members\/[^/]+\/photos?(\/|$)/.test(url.slice(base.length))) {
         return photoRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/emoji(\/|$)/.test(url.slice(base.length))) {
+        return emojiRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
         const update = groupUpdateSchema.safeParse(bodyOf(init));

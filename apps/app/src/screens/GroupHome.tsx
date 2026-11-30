@@ -15,6 +15,8 @@ import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
+import { GroupEmojiImport } from './GroupEmojiImport.tsx';
+import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
 import { InAppBanner } from './InAppBanner.tsx';
 import layout from './Layout.module.css';
@@ -211,6 +213,17 @@ export function GroupHome({
         <Route path="/moi/groupe">
           <GroupMembers view={view} />
         </Route>
+        {/* An instance without images has no emoji of the group: their screens show as an unknown path. */}
+        {view.edit.photos ? (
+          <Route path="/moi/groupe/emoji">
+            <GroupEmojiList view={view} />
+          </Route>
+        ) : null}
+        {view.edit.photos ? (
+          <Route path="/moi/groupe/emoji/nouveau">
+            <GroupEmojiImport view={view} />
+          </Route>
+        ) : null}
         <Route>
           <p className={layout.muted}>{m.not_found()}</p>
         </Route>

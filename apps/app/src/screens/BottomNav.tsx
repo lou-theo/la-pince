@@ -6,7 +6,7 @@ import styles from './BottomNav.module.css';
 
 /**
  * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the statistics, the two tabs of my
- * page (who I am and the group), a member's sheet, or a form.
+ * page (who I am and the group, its emoji included), a member's sheet, or a form.
  */
 export type Section = 'operations' | 'balances' | 'stats' | 'me' | 'members' | 'sheet' | 'form';
 
@@ -32,13 +32,13 @@ export function chromeOf(location: string): Chrome {
   if (path === '/soldes' || path.startsWith('/soldes/')) {
     return { section: 'balances', nav: true, screenBar: path === '/soldes/virements', filters: undefined };
   }
-  if (path === '/moi' || path === '/moi/groupe') {
+  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji') {
     return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/membres\/[^/]+$/.test(path)) {
     return { section: 'sheet', nav: false, screenBar: true, filters: undefined };
   }
-  if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier)$/.test(path)) {
+  if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier|moi\/groupe\/emoji\/nouveau)$/.test(path)) {
     return { section: 'form', nav: false, screenBar: true, filters: undefined };
   }
   if (path === '/statistiques') {

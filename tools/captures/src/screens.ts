@@ -661,7 +661,7 @@ export async function splitJourney(page: Page, demo: Demo): Promise<void> {
 }
 
 /** Sets the icon of the demo group through the API, `null` taking it away. */
-const setIcon = async (demo: Demo, icon: string | null): Promise<void> => {
+const setIcon = async (demo: Demo, icon: string | { readonly group: string } | null): Promise<void> => {
   const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -702,6 +702,113 @@ const withIcon = (then: (page: Page, demo: Demo) => Promise<void>, withoutEmoji 
       }
     },
   };
+};
+
+// Emoji of the group drawn for the shots, invented shapes on a transparent background (never a real logo nor a person): name and SVG content.
+const DRAWN_EMOJI: readonly (readonly [string, string])[] = [
+  [
+    'Canard de bain',
+    '<circle cx="120" cy="150" r="80" fill="#f5c518"/><circle cx="170" cy="80" r="48" fill="#f5c518"/><path d="M210 78l40 12-40 14z" fill="#e8742c"/><circle cx="182" cy="70" r="7" fill="#1c1917"/>',
+  ],
+  [
+    'Le boulet',
+    '<circle cx="128" cy="150" r="90" fill="#292524"/><circle cx="98" cy="120" r="18" fill="#a8a29e"/><path d="M170 70c20-40 50-40 60-20" stroke="#57534e" stroke-width="10" fill="none"/>',
+  ],
+  [
+    'Soleil du gîte',
+    '<circle cx="128" cy="128" r="64" fill="#f59e0b"/><g stroke="#f59e0b" stroke-width="14" stroke-linecap="round"><path d="M128 20v30M128 206v30M20 128h30M206 128h30M52 52l22 22M182 182l22 22M52 204l22-22M182 74l22-22"/></g>',
+  ],
+  [
+    'Trèfle',
+    '<circle cx="128" cy="80" r="46" fill="#2f6b4f"/><circle cx="80" cy="150" r="46" fill="#2f6b4f"/><circle cx="176" cy="150" r="46" fill="#2f6b4f"/><path d="M128 150v90" stroke="#2f6b4f" stroke-width="14"/>',
+  ],
+  [
+    'Pastèque',
+    '<path d="M24 100a104 104 0 0 0 208 0z" fill="#3a8a3a"/><path d="M40 100a88 88 0 0 0 176 0z" fill="#e5484d"/><g fill="#1c1917"><circle cx="100" cy="130" r="6"/><circle cx="128" cy="150" r="6"/><circle cx="156" cy="130" r="6"/></g>',
+  ],
+];
+
+/** A drawing of 256 px on a transparent background, as a PNG drawn by the browser. */
+const drawnPng = async (page: Page, svg: string, background = 'transparent'): Promise<Buffer> => {
+  const browser = page.context().browser();
+  if (browser === null) {
+    throw new Error('no browser to draw the emoji');
+  }
+  const painter = await browser.newPage({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 });
+  try {
+    await painter.setContent(
+      `<body style="margin:0;background:${background}"><svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">${svg}</svg></body>`,
+    );
+    return await painter.screenshot({ omitBackground: background === 'transparent' });
+  } finally {
+    await painter.close();
+  }
+};
+
+/**
+ * A screen of the demo group given drawn emoji of the group through the API, the first one its icon, deleted after the shot with the icon taken
+ * away; the lines of the emoji deleted stay in the local base of the run, as the server keeps them, and no screen shows them.
+ */
+const withGroupEmoji = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+  const created: string[] = [];
+  return {
+    reach: async (page, demo) => {
+      for (const [name, svg] of DRAWN_EMOJI) {
+        const id = `captures-${crypto.randomUUID()}`;
+        const form = new FormData();
+        form.append('id', id);
+        form.append('name', name);
+        form.append('keywords', JSON.stringify([]));
+        form.append('image', new Blob([new Uint8Array(await drawnPng(page, svg))], { type: 'image/png' }), 'emoji.png');
+        const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}/emoji`, { method: 'POST', body: form });
+        if (!response.ok) {
+          throw new Error(`emoji not imported: ${String(response.status)}`);
+        }
+        created.push(id);
+      }
+      const [icon] = created;
+      if (icon !== undefined) {
+        await setIcon(demo, { group: icon });
+      }
+      await then(page, demo);
+    },
+    leave: async (demo) => {
+      await setIcon(demo, null);
+      for (const id of created.splice(0)) {
+        await fetch(`${demo.appUrl}/api/groups/${demo.token}/emoji/${id}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ replacement: null }),
+        });
+      }
+    },
+  };
+};
+
+/** Opens the screen of the emoji of the group from its line on the tab Le groupe, ready once their images are there. */
+const openGroupEmoji = async (page: Page, demo: Demo): Promise<void> => {
+  await openGroupTab(page, demo);
+  await page.locator('main a[href$="/moi/groupe/emoji"]').click();
+  await page.locator('main li img').first().waitFor();
+  await settle(page);
+};
+
+/**
+ * The screen to import an emoji, a picture with a background chosen and a name another emoji has typed, keywords as tags; nothing is sent, the
+ * import held if it were.
+ */
+const openEmojiImport = async (page: Page, demo: Demo): Promise<void> => {
+  await openGroupEmoji(page, demo);
+  await page.route('**/api/groups/*/emoji', () => new Promise(() => undefined));
+  await page.locator('header a[href$="/moi/groupe/emoji/nouveau"]').click();
+  const picture = await drawnPng(page, DRAWN_EMOJI[0]?.[1] ?? '', '#cfe8f7');
+  await page.locator('main input[type="file"]').setInputFiles({ name: 'canard.png', mimeType: 'image/png', buffer: picture });
+  // The picture reduced renders the screen again: typed after it.
+  await page.locator('main [role="group"][aria-busy="false"] img').waitFor();
+  const name = page.locator('main form input[type="text"]').first();
+  await name.fill('canard de BAIN');
+  await page.locator('main form input[type="text"]').nth(1).fill('apéro,bain,');
+  await page.locator('main [role="alert"]').last().waitFor();
 };
 
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
@@ -821,6 +928,25 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi-groupe', label: 'Le groupe', reach: openGroupTab },
+  { name: 'moi-groupe-emoji', label: 'Le groupe, avec des emoji du groupe', ...withGroupEmoji(openGroupTab) },
+  { name: 'emoji-du-groupe', label: 'Emoji du groupe : la liste', ...withGroupEmoji(openGroupEmoji) },
+  {
+    name: 'emoji-du-groupe-recherche',
+    label: 'Emoji du groupe : recherche « tr »',
+    ...withGroupEmoji(async (page, demo) => {
+      await openGroupEmoji(page, demo);
+      await page.locator('main input[type="search"]').fill('tr');
+    }),
+  },
+  { name: 'emoji-import', label: "Import d'un emoji : fond non transparent, nom déjà pris, mots-clés", ...withGroupEmoji(openEmojiImport) },
+  {
+    name: 'emoji-import-sombre',
+    label: "Import d'un emoji, thème sombre",
+    ...withGroupEmoji(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openEmojiImport(page, demo);
+    }),
+  },
   {
     name: 'icone-feuille',
     label: "Le groupe : choix de l'icône, une icône posée",

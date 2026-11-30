@@ -14,12 +14,12 @@ export function centeredSquare(width: number, height: number): Square {
 }
 
 /**
- * The sides the square goes through on its way to `MAX_PHOTO_SIDE`, the last one being the photo's: halved while more than twice too large, since
- * one smoothed drawing that shrinks more than about four times skips pixels and leaves a grainy picture. A picture smaller than the photo stays as
- * it is.
+ * The sides the square goes through on its way to `max` (`MAX_PHOTO_SIDE` for a photo), the last one being the photo's: halved while more than
+ * twice too large, since one smoothed drawing that shrinks more than about four times skips pixels and leaves a grainy picture. A picture smaller
+ * than the photo stays as it is.
  */
-export function reductionSides(side: number): number[] {
-  const target = Math.min(side, MAX_PHOTO_SIDE);
+export function reductionSides(side: number, max: number = MAX_PHOTO_SIDE): number[] {
+  const target = Math.min(side, max);
   const sides: number[] = [];
   let current = side;
   while (current > target * 2) {

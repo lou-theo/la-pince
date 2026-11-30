@@ -17,7 +17,7 @@ interface Decoded {
 }
 
 /** The picture decoded, turned as its EXIF orientation says, or `undefined`; by `createImageBitmap`, else by an image element for older browsers. */
-async function decode(file: Blob): Promise<Decoded | undefined> {
+export async function decode(file: Blob): Promise<Decoded | undefined> {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     return {

@@ -3,7 +3,7 @@ import { crc32, inflateSync } from 'node:zlib';
 import { isAcceptedEmojiImage, pngSize } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { flatPng } from './groupEmoji.ts';
+import { flatPng, twoImageGif } from './groupEmoji.ts';
 
 describe('flatPng', () => {
   it('draws a PNG the server accepts, each quadrant of its color, every chunk with its CRC', () => {
@@ -36,5 +36,17 @@ describe('flatPng', () => {
       [7, 8, 9, 255],
       [10, 11, 12, 128],
     ]);
+  });
+});
+
+describe('twoImageGif', () => {
+  it('writes a GIF of two images, each of one color of its palette', () => {
+    const gif = twoImageGif([200, 30, 30], [30, 30, 200], 4);
+    expect(gif.subarray(0, 6).toString('ascii')).toBe('GIF89a');
+    expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toStrictEqual([4, 4]);
+    expect([...gif.subarray(13, 19)]).toStrictEqual([200, 30, 30, 30, 30, 200]);
+    // Two image descriptors, and the trailer last.
+    expect([...gif].filter((byte, index) => byte === 0x2c && gif[index - 1] === 0)).toHaveLength(2);
+    expect(gif.at(-1)).toBe(0x3b);
   });
 });

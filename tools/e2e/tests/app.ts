@@ -25,14 +25,20 @@ export async function openAs(page: Page, token: string, member: string): Promise
 }
 
 /**
- * Types the title of an expense once its form holds the catalog of emoji: the form renders again when it arrives, and in WebKit a render that
- * falls during `fill` may put the field back to empty (cause not established). Read back at once, so that a title lost otherwise fails here.
+ * Types in a field once `busy` no longer says it is busy (`aria-busy`): what it waits for renders the screen again, and in WebKit a render that
+ * falls during `fill` may put the field back to empty (cause not established). Read back at once, so that a text lost otherwise fails here.
  */
+export async function fillField(field: Locator, value: string, busy?: Locator): Promise<void> {
+  if (busy !== undefined) {
+    await expect(busy).not.toHaveAttribute('aria-busy', 'true');
+  }
+  await field.fill(value);
+  await expect(field).toHaveValue(value);
+}
+
+/** Types the title of an expense once its form holds the catalog of emoji (`fillField`). */
 export async function fillTitle(page: Page, title: string): Promise<void> {
-  await expect(page.getByRole('group', { name: 'Emoji de la dépense' })).not.toHaveAttribute('aria-busy', 'true');
-  const field = page.getByLabel('Quoi', { exact: true });
-  await field.fill(title);
-  await expect(field).toHaveValue(title);
+  await fillField(page.getByLabel('Quoi', { exact: true }), title, page.getByRole('group', { name: 'Emoji de la dépense' }));
 }
 
 /**

@@ -190,7 +190,7 @@ export function QueueErrorLine({ error }: { readonly error: QueueError | undefin
 }
 
 /** The question asked before leaving a form whose content changed. */
-function Discard({ onDiscard, onKeep }: { readonly onDiscard: () => void; readonly onKeep: () => void }) {
+export function Discard({ onDiscard, onKeep }: { readonly onDiscard: () => void; readonly onKeep: () => void }): ReactNode {
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     keep.current?.focus();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { editErrorMessage, notificationErrorMessage, photoErrorMessage, queueErrorMessage } from './errors.ts';
+import { editErrorMessage, emojiErrorMessage, notificationErrorMessage, photoErrorMessage, queueErrorMessage } from './errors.ts';
 
 describe('queueErrorMessage', () => {
   it('tells why a revision could not be queued', () => {
@@ -41,5 +41,20 @@ describe('photoErrorMessage', () => {
     expect(photoErrorMessage('not_encoded')).toBe("Ce navigateur n'a pas pu préparer la photo : choisis-en une autre.");
     expect(photoErrorMessage('member_not_found')).toBe("Ce membre n'est plus dans le groupe : recharge la page.");
     expect(photoErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+  });
+});
+
+describe('emojiErrorMessage', () => {
+  it('tells why a change of an emoji of the group failed or the picture could not become its image, and the read errors as a read tells them', () => {
+    expect(emojiErrorMessage('emoji_name_taken')).toBe('Un autre emoji du groupe porte déjà ce nom.');
+    expect(emojiErrorMessage('too_many_emoji')).toBe('Le groupe a déjà 200 emoji, le plus possible.');
+    expect(emojiErrorMessage('emoji_not_found')).toBe("Cet emoji n'existe plus.");
+    expect(emojiErrorMessage('replacement_unavailable')).toBe("L'emoji de remplacement n'existe plus : choisis-en un autre.");
+    expect(emojiErrorMessage('invalid_request')).toBe('Le serveur refuse cet emoji : vérifie le nom ou choisis une autre image.');
+    expect(emojiErrorMessage('photos_unavailable')).toBe('Emoji non enregistré, réessaie plus tard.');
+    expect(emojiErrorMessage('photos_disabled')).toBe("Ce serveur ne garde pas d'images.");
+    expect(emojiErrorMessage('unreadable')).toBe('Format non pris en charge, choisis une autre image.');
+    expect(emojiErrorMessage('not_encoded')).toBe("Ce navigateur n'a pas pu préparer l'image : choisis-en une autre.");
+    expect(emojiErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
   });
 });
