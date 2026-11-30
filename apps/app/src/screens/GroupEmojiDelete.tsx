@@ -131,7 +131,7 @@ function DeleteContent({
       }
     }
   };
-  const expenses = use.expenses === 1 ? m.emoji_delete_expenses_one() : m.emoji_delete_expenses({ count: String(use.expenses) });
+  const expenses = use.expenses === 1 ? m.group_emoji_expenses_one() : m.group_emoji_expenses({ count: String(use.expenses) });
   const question =
     use.expenses > 0 && use.icon
       ? m.emoji_delete_used_both({ expenses })

@@ -28,7 +28,7 @@ const LIST = '/moi/groupe/emoji';
 const keyOf = (emoji: Emoji | null | undefined) => (emoji === null || emoji === undefined ? null : emojiKey(emoji));
 
 /** How the emoji opened is used, as its head says it: « Pas encore utilisé », « Utilisé par 3 dépenses et comme icône du groupe ». */
-export function describeOpenUse({ expenses, icon }: EmojiUse): string {
+function describeOpenUse({ expenses, icon }: EmojiUse): string {
   if (expenses === 0) {
     return icon ? m.emoji_use_icon() : m.emoji_use_none();
   }
