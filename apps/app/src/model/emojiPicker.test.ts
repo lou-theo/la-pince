@@ -124,6 +124,17 @@ describe('pickerSections', () => {
     expect(pickerSections('', 'beer', sources)).toStrictEqual([{ kind: 'found', emoji: ['🍺', '🍻'] }]);
     expect(pickerSections('', 'xyz', sources)).toStrictEqual([]);
   });
+
+  it('leaves out an excluded emoji from every section, a section it emptied included', () => {
+    expect(pickerSections('Pizza', '', sources, emoji({ group: 'e1' }))).toStrictEqual([
+      { kind: 'title', emoji: ['🍕'] },
+      { kind: 'frequent', emoji: ['🍻', '🍕'] },
+      { kind: 'standard', section: 0, emoji: ['😀', '🥲', '🫠'] },
+      { kind: 'standard', section: 1, emoji: ['🍕', '🍺', '🍻', '🫗', '🧑‍🍳'] },
+    ]);
+    expect(pickerSections('', 'piz', sources, emoji('🍕'))).toStrictEqual([{ kind: 'foundGroup', emoji: [{ group: 'e1' }] }]);
+    expect(pickerSections('', '', sources, emoji('🍺'))[3]).toStrictEqual({ kind: 'standard', section: 1, emoji: ['🍕', '🍻', '🫗', '🧑‍🍳'] });
+  });
 });
 
 describe('emojiName', () => {

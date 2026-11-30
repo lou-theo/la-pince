@@ -107,9 +107,9 @@ function standardSections(catalog: EmojiCatalog): PickerSection[] {
 /**
  * The sections of the picker (decision `docs/decisions/emoji.md`, point 4), empty ones left out: with a search, the emoji of the group then those of
  * Unicode that it finds, in French or in English; without, what the title suggests, the most used, the emoji of the group alive, then the sections
- * of Unicode, which wait for the catalog.
+ * of Unicode, which wait for the catalog. `excluded`, an emoji the picker must not offer (an emoji of the group that another one replaces).
  */
-export function pickerSections(title: string, query: string, sources: SuggestionSources): PickerSection[] {
+export function pickerSections(title: string, query: string, sources: SuggestionSources, excluded?: Emoji): PickerSection[] {
   const { groupEmoji, catalog } = sources;
   const sections: PickerSection[] = isSearch(query)
     ? searchSections(query, groupEmoji, catalog)
@@ -119,7 +119,14 @@ export function pickerSections(title: string, query: string, sources: Suggestion
         { kind: 'group', emoji: groupEmoji.filter((emoji) => emoji.deleted !== true).map((emoji) => ({ group: emoji.id })) },
         ...(catalog === undefined ? [] : standardSections(catalog)),
       ];
-  return sections.filter((section) => section.emoji.length > 0);
+  const kept = excluded === undefined ? sections : sections.map((section) => withoutEmoji(section, emojiKey(excluded)));
+  return kept.filter((section) => section.emoji.length > 0);
+}
+
+function withoutEmoji(section: PickerSection, key: string): PickerSection {
+  return section.kind === 'standard'
+    ? { ...section, emoji: section.emoji.filter((emoji) => emoji !== key) }
+    : { ...section, emoji: section.emoji.filter((emoji) => emojiKey(emoji) !== key) };
 }
 
 function searchSections(query: string, groupEmoji: readonly GroupEmoji[], catalog: EmojiCatalog | undefined): PickerSection[] {
