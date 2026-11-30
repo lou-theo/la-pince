@@ -752,7 +752,7 @@ describe('several payers', () => {
     // Opened again, the sheet is still in several payers.
     await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
     expect(inSheet().queryByRole('button', { name: 'Plusieurs payeurs' })).toBeNull();
-    expect((inSheet().getByLabelText('Montant payé par Alice') as HTMLInputElement).value).toBe('30');
+    expect(inSheet().getByLabelText<HTMLInputElement>('Montant payé par Alice').value).toBe('30');
     await user.click(inSheet().getByRole('button', { name: 'OK' }));
 
     // The split's step recalls who paid.
@@ -765,7 +765,8 @@ describe('several payers', () => {
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
-    expect(posted[0]?.entry).toStrictEqual({
+    const [sent] = posted;
+    expect(sent !== undefined && 'entry' in sent ? sent.entry : undefined).toStrictEqual({
       version: 2,
       kind: 'expense',
       payer: 'm2',
@@ -860,7 +861,7 @@ describe('several payers', () => {
     expect(screen.queryByText(/version plus récente/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
     expect(rest('Alice')).toBe('60,00');
-    expect((inSheet().getByLabelText('Montant payé par Bruno (moi)') as HTMLInputElement).value).toBe('40,00');
+    expect(inSheet().getByLabelText<HTMLInputElement>('Montant payé par Bruno (moi)').value).toBe('40,00');
     await user.click(inSheet().getByRole('button', { name: 'OK' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {

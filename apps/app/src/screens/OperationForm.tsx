@@ -237,12 +237,7 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
           </Box>
         </div>
         <div className={styles.cases}>
-          <Case
-            id={ids.payer}
-            label={m.form_payer()}
-            value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)}
-            error={payerMessage}
-          >
+          <Case id={ids.payer} label={m.form_payer()} value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)} error={payerMessage}>
             <button
               ref={payerOpener}
               className={styles.overlay}
