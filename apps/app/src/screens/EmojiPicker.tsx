@@ -184,6 +184,7 @@ function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onP
             aria-label={m.emoji_search_clear()}
             onClick={() => {
               setQuery('');
+              list.current?.scrollTo({ top: 0 });
               // The button goes away: the focus goes back to the field.
               search.current?.focus();
             }}
@@ -230,8 +231,10 @@ function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onP
             </div>
           </section>
         ))}
-        {searching && sections.length === 0 ? <p className={styles.empty}>{m.emoji_none_found({ query: query.trim() })}</p> : null}
-        {searching || catalog !== undefined ? null : loadFailed ? (
+        {searching && catalog !== undefined && sections.length === 0 ? (
+          <p className={styles.empty}>{m.emoji_none_found({ query: query.trim() })}</p>
+        ) : null}
+        {catalog !== undefined ? null : loadFailed ? (
           <div className={styles.empty} role="alert">
             <p>{m.emoji_load_failed()}</p>
             <button className={layout.link} type="button" onClick={onRetry}>

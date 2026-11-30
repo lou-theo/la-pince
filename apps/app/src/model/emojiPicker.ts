@@ -74,7 +74,7 @@ export function emojiRows(sources: SuggestionSources): (title: string, chosen: E
     const row = {
       emoji: shown.slice(0, ROW_SIZE),
       selected: chosen ?? suggested[0],
-      faded: chosen === undefined && suggested.length === 0 && !hasWords(title),
+      faded: chosen === undefined && !hasWords(title),
     };
     last = { title, chosen, row };
     return row;
@@ -156,8 +156,7 @@ const ONE_CHARACTER = /^.\uFE0F?$/u;
  * The emoji of the catalog that this phone draws: an emoji newer than its font shows as an empty box, a sequence as its pieces. For each version of
  * Unicode, the first emoji of one character (a variation selector aside) is drawn by `draws`, from the newest; the catalog keeps the emoji of the
  * newest version drawn and before, a version without such an emoji (12.1, 13.1, 15.1: sequences only) following the one before it, whose sequences an
- * older font shows as their pieces. `draws` answering yes to
- * all keeps the whole catalog.
+ * older font shows as their pieces. `draws` answering yes to all keeps the whole catalog.
  */
 export function drawnCatalog(catalog: EmojiCatalog, draws: (emoji: string) => boolean): EmojiCatalog {
   const samples = new Map<number, string>();

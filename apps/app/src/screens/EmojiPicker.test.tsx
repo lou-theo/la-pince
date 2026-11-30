@@ -49,6 +49,14 @@ describe('the emoji of an expense', () => {
     expect(posted).toMatchObject([{ emoji: '🍺' }]);
   });
 
+  it('selects an emoji that only the catalog knows once it is loaded', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense');
+    await user.type(screen.getByLabelText('Quoi'), 'Grenouille');
+    await waitFor(() => {
+      expect(pressed(row())).toStrictEqual(['grenouille']);
+    });
+  });
+
   it('keeps an emoji of the row chosen by a touch, whatever is typed after', async () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense', {
       more: [change({ id: 'op-pizza', date: '2026-11-06', title: 'Pizzas', emoji: '🍕' })],
@@ -187,5 +195,18 @@ describe('the picker of emoji', () => {
     down = false;
     await user.click(within(sheet).getByRole('button', { name: 'Réessayer' }));
     expect(await within(sheet).findByRole('region', { name: 'Drapeaux' })).toBeDefined();
+  });
+
+  it('says the emoji could not be loaded during a search too, rather than that nothing was found', async () => {
+    let down = true;
+    const { user } = await openAsBruno('/nouvelle-depense', { down: (url) => down && url.includes('emoji-catalog') });
+    await user.click(screen.getByRole('button', { name: "Plus d'emoji" }));
+    const sheet = screen.getByRole('dialog', { name: 'Choisir un emoji' });
+    await user.type(within(sheet).getByRole('searchbox'), 'frog');
+    expect(await within(sheet).findByText("Les emoji n'ont pas pu être chargés.")).toBeDefined();
+    expect(within(sheet).queryByText(/Aucun emoji/)).toBeNull();
+    down = false;
+    await user.click(within(sheet).getByRole('button', { name: 'Réessayer' }));
+    expect(await within(sheet).findByRole('button', { name: /grenouille/i })).toBeDefined();
   });
 });
