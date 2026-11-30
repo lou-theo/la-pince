@@ -1,197 +1,233 @@
-import { computeEffect, convertTricount, type Effect } from '@la-pince/core';
-import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
+import { heading, type ReferenceFilter, type ReferenceHeading, stats } from '../src/reference.ts';
 import { cents, openAs } from './app.ts';
 
-const group = convertTricount(corpus);
-const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
-const operations = group.operations.map((operation) => ({ effect: computeEffect(operation.id, operation.entry), day: operation.date }));
-const shareOf = (effect: Effect, member: string | undefined) => effect.shares.find((share) => share.member === member)?.amount ?? 0;
-const paymentOf = (effect: Effect, member: string | undefined) => effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
-const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
+// The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
+const TODAY = '2026-11-29';
+
+/** Digits of a text as a number: « 1 022 dépenses » gives 1022. */
+const count = (text: string) => Number(text.replace(/\D/g, ''));
+/** « 16 % » as 16, « moins de 1 % » as `under1`. */
+const percent = (text: string) => (text.startsWith('moins de 1') ? 'under1' : count(text));
 
 /**
- * What the statistics should show of `person` over the expenses `keep` keeps, computed by the core outside the app: the total, the share and the
- * payments of the person, and every month from the first expense to the last, those without one at zero.
+ * The heading of the list read back in one go: my balance from the name of its line (« Je dois 99,10 € au groupe, voir les soldes »), or the
+ * figures of a filtered list, the large amount and the detail in cents.
  */
-function expected(person: string, keep: (effect: Effect) => boolean) {
-  const id = idOf(person);
-  const kept = operations.filter(({ effect }) => effect.countsAsSpending && keep(effect));
-  const paid = kept.filter(({ effect }) => paymentOf(effect, id) > 0);
-  const byMonth = new Map<string, { total: number; share: number }>();
-  const days = kept.map(({ day }) => day).toSorted();
-  const [first = '', last = ''] = [days[0], days.at(-1)];
-  for (let month = first.slice(0, 7); month <= last.slice(0, 7);) {
-    byMonth.set(month, { total: 0, share: 0 });
-    const [year = 0, number = 0] = month.split('-').map(Number);
-    month = number === 12 ? `${String(year + 1)}-01` : `${String(year)}-${String(number + 1).padStart(2, '0')}`;
+async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
+  const read = await page.evaluate(() => {
+    const line = document.querySelector('a[aria-label$=", voir les soldes"]');
+    const figures = document.querySelector('[role="group"][aria-label="Chiffres de la liste"]');
+    return {
+      balance: line?.getAttribute('aria-label') ?? undefined,
+      figures: figures === null ? undefined : [...figures.querySelectorAll('span')].map((span) => span.textContent),
+    };
+  });
+  if (read.balance !== undefined) {
+    const [, owe, ahead] =
+      /^Je (?:dois (.+) au groupe|suis en positif de (.+)|suis à jour avec tout le monde), voir les soldes$/.exec(read.balance) ?? [];
+    return { kind: 'balance', balance: owe === undefined ? (ahead === undefined ? 0 : cents(ahead)) : -cents(owe) };
   }
-  for (const { effect, day } of kept) {
-    const month = byMonth.get(day.slice(0, 7));
-    if (month !== undefined) {
-      month.total += effect.total;
-      month.share += shareOf(effect, id);
-    }
+  if (read.figures === undefined) {
+    return undefined;
   }
-  const total = sum(kept.map(({ effect }) => effect.total));
-  const share = sum(kept.map(({ effect }) => shareOf(effect, id)));
+  const [label = '', amount = '', number = '', detail = ''] = read.figures;
+  return { label, amount: cents(amount), count: count(number), detail: cents(detail) };
+}
+
+/**
+ * The statistics tab read back in one go, as a screen reader would: the key figures, the hidden table of each block, the line under the title of
+ * the partners (how many expenses the person has a share of) and of the sizes (the middle expense and the mean); amounts in cents.
+ */
+async function readStats(page: Page) {
+  const read = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    const text = (element: Element | null | undefined) => element?.textContent ?? '';
+    return {
+      key: [...(main?.querySelectorAll('section[aria-label="Chiffres clés"] dd') ?? [])].map(text),
+      tables: [...(main?.querySelectorAll('table') ?? [])].map((table) => ({
+        caption: text(table.caption),
+        rows: [...(table.tBodies[0]?.rows ?? [])].map((row) => [...row.cells].map(text)),
+      })),
+      notes: [...(main?.querySelectorAll('section') ?? [])].map((section) => ({
+        title: text(section.querySelector('h2')),
+        note: section.querySelector(':scope > p')?.textContent,
+      })),
+    };
+  });
+  const [total = '', spanText = '', share = '', sharePercent = '', paid = '', paidCount = ''] = read.key;
+  const rows = (caption: RegExp) => read.tables.find((table) => caption.test(table.caption))?.rows ?? [];
+  const note = (title: RegExp) => read.notes.find((section) => title.test(section.title))?.note ?? '';
+  const partnersNote = note(/^Avec qui /);
+  const [, involved] = /sur (?:mes|ses) (\d+)\./.exec(partnersNote) ?? [];
+  const [, median = '', mean = ''] = /^La dépense du milieu fait (.+), la moyenne (.+)\.$/.exec(note(/^La taille des dépenses$/)) ?? [];
   return {
     figures: {
-      total,
-      count: kept.length,
-      share,
-      percent: Math.round((share * 100) / total),
-      paid: sum(paid.map(({ effect }) => paymentOf(effect, id))),
-      paidCount: paid.length,
+      total: cents(total),
+      count: count(spanText.split(' dépense')[0] ?? ''),
+      share: cents(share),
+      percent: percent(sharePercent),
+      paid: cents(paid),
+      paidCount: count(paidCount),
     },
-    months: [...byMonth.values()],
-    first,
-  };
-}
-
-/** The key figures read back from the screen: what the group spent and how many expenses, the share and its percent, what the person paid. */
-async function figures(page: Page) {
-  const texts = await page.getByRole('region', { name: 'Chiffres clés' }).locator('dd').allTextContents();
-  const [total = '', count = '', share = '', percent = '', paid = '', paidCount = ''] = texts;
-  const number = (text: string) => Number(text.replace(/\D/g, ''));
-  return {
-    total: cents(total),
-    count: number(count.split(' dépense')[0] ?? ''),
-    share: cents(share),
-    percent: number(percent),
-    paid: cents(paid),
-    paidCount: number(paidCount),
-  };
-}
-
-/** The table of the months, read as a screen reader would, its amounts in cents. */
-async function months(page: Page) {
-  const rows = page.getByRole('table', { name: 'Mois par mois' }).locator('tbody tr');
-  return (await rows.all()).map(async (row) => {
-    const [, total = '', share = ''] = await row.locator('th, td').allTextContents();
-    return { total: cents(total), share: cents(share) };
-  });
-}
-
-/**
- * The three blocks under the months, computed by the core outside the app over the same expenses: every member who paid or has a share, by what
- * they paid, then their share, then the group's order; the others beside the person, by expenses in common, then the sum of both amounts, then the
- * group's order; the number of expenses of each size, a lower bound in. A single payer an expense in the corpus: what the person paid for another
- * is the share of the other in what the person paid.
- */
-function expectedBlocks(person: string, keep: (effect: Effect) => boolean) {
-  const id = idOf(person);
-  const kept = operations.filter(({ effect }) => effect.countsAsSpending && keep(effect)).map(({ effect }) => effect);
-  const label = (name: string) => (name === 'Agathe' ? 'Moi' : name);
-  const order = group.members.map((member) => member.name);
-  const byOrder = (a: { name: string }, b: { name: string }) => order.indexOf(a.name) - order.indexOf(b.name);
-  const members = group.members
-    .map((member) => ({
-      name: member.name,
-      paid: sum(kept.map((effect) => paymentOf(effect, member.id))),
-      share: sum(kept.map((effect) => shareOf(effect, member.id))),
-    }))
-    .filter((member) => member.name === person || member.paid > 0 || member.share > 0)
-    .toSorted((a, b) => (a.paid !== b.paid ? b.paid - a.paid : a.share !== b.share ? b.share - a.share : byOrder(a, b)));
-  const payerOf = (effect: Effect) => effect.payments[0]?.member;
-  const partners = group.members
-    .filter((member) => member.id !== id)
-    .map((member) => ({
-      name: member.name,
-      common: kept.filter((effect) => shareOf(effect, id) > 0 && shareOf(effect, member.id) > 0).length,
-      paidFor: sum(kept.filter((effect) => payerOf(effect) === id).map((effect) => shareOf(effect, member.id))),
-      paidBy: sum(kept.filter((effect) => payerOf(effect) === member.id).map((effect) => shareOf(effect, id))),
-    }))
-    .filter((partner) => partner.common > 0 || partner.paidFor > 0 || partner.paidBy > 0)
-    .toSorted((a, b) =>
-      a.common !== b.common
-        ? b.common - a.common
-        : a.paidFor + a.paidBy !== b.paidFor + b.paidBy
-          ? b.paidFor + b.paidBy - (a.paidFor + a.paidBy)
-          : byOrder(a, b),
-    );
-  const totals = kept.map((effect) => effect.total).toSorted((a, b) => a - b);
-  const bounds = [0, 1_000, 2_500, 5_000, 10_000, Infinity];
-  const middle = Math.floor(totals.length / 2);
-  const median = totals.length % 2 === 1 ? (totals[middle] ?? 0) : Math.round(((totals[middle - 1] ?? 0) + (totals[middle] ?? 0)) / 2);
-  return {
-    members: members.map((member) => [label(member.name), member.paid, member.share]),
-    partners: partners.map((partner) => [label(partner.name), partner.common, partner.paidFor, partner.paidBy]),
-    sizes: bounds.slice(0, -1).map((low, index) => totals.filter((total) => total >= low && total < (bounds[index + 1] ?? 0)).length),
-    median,
-    mean: Math.round(sum(totals) / totals.length),
-  };
-}
-
-/** The hidden table of a block, its header left out: its first cell as written, the others in cents, or as numbers for a count. */
-async function blockTable(page: Page, name: string) {
-  const rows = await page.getByRole('table', { name }).locator('tbody tr').all();
-  return Promise.all(
-    rows.map(async (row) => {
-      const [first = '', ...cells] = await row.locator('th, td').allTextContents();
-      return [first, ...cells.map((cell) => (cell.includes('€') ? cents(cell) : Number(cell.replace(/\D/g, ''))))];
-    }),
-  );
-}
-
-/** The three blocks read back from their hidden tables, and the middle and mean expense from the line under the title of the sizes. */
-async function readBlocks(page: Page, partnersTitle: string) {
-  const note = (await page.getByText(/^La dépense du milieu fait/).textContent()) ?? '';
-  const [median = '', mean = ''] = note.split(', la moyenne ');
-  return {
-    members: await blockTable(page, 'Qui a payé, pour quelle part'),
-    partners: await blockTable(page, partnersTitle),
-    sizes: (await blockTable(page, 'La taille des dépenses')).map((row) => row[1]),
+    span: spanText,
+    months: rows(/^Mois par mois$/).map(([month = '', spent = '', part = '']) => [month, cents(spent), cents(part)]),
+    members: rows(/^Qui a payé, pour quelle part$/).map(([name = '', paidBy = '', part = '']) => [name, cents(paidBy), cents(part)]),
+    partners: rows(/^Avec qui /).map(([name = '', common = '', paidFor = '', paidBy = '']) => [name, count(common), cents(paidFor), cents(paidBy)]),
+    // « sur ma seule dépense » for one, nothing without a share.
+    involved: involved === undefined ? (/sur (?:ma|sa) seule dépense/.test(partnersNote) ? 1 : 0) : Number(involved),
+    sizes: rows(/^La taille des dépenses$/).map(([, expenses = '', part = '']) => [count(expenses), percent(part)]),
     median: cents(median),
     mean: cents(mean),
   };
 }
 
-const read = async (page: Page) => ({ figures: await figures(page), months: await Promise.all(await months(page)) });
+/** What the tab should show, the partners' line saying nothing without a partner. */
+function expectedStats(filter: ReferenceFilter, me: string, person: string) {
+  const reference = stats(filter, me, person, TODAY);
+  return { ...reference, involved: reference.partners.length === 0 ? 0 : reference.involved };
+}
 
-test('the statistics add up the demo group to the cent for Agathe and for Gaspard, with and without « Me concerne » set in the list', async ({
+/** Every figure of the tab equal to the reference, waited for since a change of filter or person renders again; the span text returned. */
+async function checkStats(page: Page, filter: ReferenceFilter, me: string, person: string): Promise<string> {
+  const expected = expectedStats(filter, me, person);
+  // Not an empty table checked against an empty reference.
+  expect(expected.figures.count).toBeGreaterThan(0);
+  await expect.poll(async () => ({ ...(await readStats(page)), span: '' })).toStrictEqual({ ...expected, span: '' });
+  return (await readStats(page)).span;
+}
+
+async function checkHeading(page: Page, filter: ReferenceFilter, me: string): Promise<void> {
+  await expect.poll(() => readHeading(page)).toStrictEqual(heading(filter, me));
+}
+
+const tab = (page: Page, name: 'Dépenses' | 'Stats') => page.getByRole('link', { name, exact: true }).click();
+
+async function choosePerson(page: Page, current: string, next: string) {
+  await page.getByRole('button', { name: `Statistiques de ${current}, changer de personne` }).click();
+  await page.getByRole('dialog', { name: 'Les statistiques de qui ?' }).getByRole('button', { name: next, exact: true }).click();
+}
+
+test('the list heading and the statistics of Agathe add up the demo group to the cent, filter kept from the list to the tab and back', async ({
   page,
 }, info) => {
-  // The corpus ends on 25 November 2026.
-  await page.clock.setFixedTime('2026-11-29T12:00:00');
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
   await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
-  await page.getByRole('link', { name: 'Stats', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('aria-current', 'page');
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+  const summary = (text: string) => page.getByRole('button', { name: `Modifier les filtres : ${text}`, exact: true });
 
-  const all = expected('Agathe', () => true);
-  expect(all.months).toHaveLength(13);
-  expect(await read(page)).toStrictEqual({ figures: all.figures, months: all.months });
-  await expect(page.getByText(`${String(all.figures.count)} dépenses depuis le 25 novembre 2025`)).toBeVisible();
-  // A single payer an expense in the corpus, which the pairs computed here suppose.
-  expect(operations.every(({ effect }) => effect.payments.length === 1)).toBe(true);
-  expect(await readBlocks(page, 'Avec qui je partage le plus')).toStrictEqual(expectedBlocks('Agathe', () => true));
+  // Without a filter: my balance over the list, every expense in the tab, for me then for Gaspard.
+  await checkHeading(page, {}, 'Agathe');
+  await tab(page, 'Stats');
+  expect(await checkStats(page, {}, 'Agathe', 'Agathe')).toBe('250 dépenses depuis le 25 novembre 2025');
+  await choosePerson(page, 'moi', 'Gaspard');
+  await checkStats(page, {}, 'Agathe', 'Gaspard');
 
-  await page.getByRole('button', { name: 'Statistiques de moi, changer de personne' }).click();
-  await page.getByRole('dialog', { name: 'Les statistiques de qui ?' }).getByRole('button', { name: 'Gaspard', exact: true }).click();
-  const gaspard = expected('Gaspard', () => true);
-  await expect(page.getByText('Gaspard a payé', { exact: true })).toBeVisible();
-  expect(await read(page)).toStrictEqual({ figures: gaspard.figures, months: gaspard.months });
-  expect(await readBlocks(page, 'Avec qui Gaspard partage le plus')).toStrictEqual(expectedBlocks('Gaspard', () => true));
-
-  // « Me concerne » set in the list stays mine while Gaspard is shown: his share of the expenses I have a share of.
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  // « Me concerne » set in the list: my share first, then the tab under the same filter, still mine while Gaspard is shown.
+  await tab(page, 'Dépenses');
   await page.getByRole('button', { name: 'Me concerne' }).click();
-  await page.getByRole('link', { name: 'Stats', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Modifier les filtres : Me concerne' })).toBeVisible();
-  const involvesAgathe = (effect: Effect) => shareOf(effect, idOf('Agathe')) > 0;
-  const gaspardForMe = expected('Gaspard', involvesAgathe);
-  expect(await read(page)).toStrictEqual({ figures: gaspardForMe.figures, months: gaspardForMe.months });
-  expect(await readBlocks(page, 'Avec qui Gaspard partage le plus')).toStrictEqual(expectedBlocks('Gaspard', involvesAgathe));
+  await checkHeading(page, { involvesMe: true }, 'Agathe');
+  await tab(page, 'Stats');
+  await expect(summary('Me concerne')).toBeVisible();
+  await checkStats(page, { involvesMe: true }, 'Agathe', 'Gaspard');
+  await choosePerson(page, 'Gaspard', 'Agathe (moi)');
+  await checkStats(page, { involvesMe: true }, 'Agathe', 'Agathe');
 
-  await page.getByRole('button', { name: 'Statistiques de Gaspard, changer de personne' }).click();
-  await page.getByRole('dialog', { name: 'Les statistiques de qui ?' }).getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
-  const mine = expected('Agathe', involvesAgathe);
-  await expect(page.getByText('Ma part', { exact: true }).first()).toBeVisible();
-  expect(await read(page)).toStrictEqual({ figures: mine.figures, months: mine.months });
-  expect(await readBlocks(page, 'Avec qui je partage le plus')).toStrictEqual(expectedBlocks('Agathe', involvesAgathe));
-  // The months start on the first expense kept.
-  await expect(page.getByText(new RegExp(`^${String(mine.figures.count)} dépenses depuis le `))).toBeVisible();
-  expect(mine.first > all.first).toBe(true);
+  // Back on the list, the pill still pressed; « Payé par moi » alone, then both pills.
+  await tab(page, 'Dépenses');
+  await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'true');
+  await checkHeading(page, { involvesMe: true }, 'Agathe');
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await checkHeading(page, { paidByMe: true }, 'Agathe');
+  await tab(page, 'Stats');
+  await checkStats(page, { paidByMe: true }, 'Agathe', 'Agathe');
+  await tab(page, 'Dépenses');
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await checkHeading(page, { involvesMe: true, paidByMe: true }, 'Agathe');
+  await tab(page, 'Stats');
+  await checkStats(page, { involvesMe: true, paidByMe: true }, 'Agathe', 'Agathe');
+
+  // A search, from the sheet of the list: the total first.
+  await tab(page, 'Dépenses');
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('searchbox').fill('courses');
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await checkHeading(page, { search: 'courses' }, 'Agathe');
+  await tab(page, 'Stats');
+  await expect(summary('« courses »')).toBeVisible();
+  await checkStats(page, { search: 'courses' }, 'Agathe', 'Agathe');
+
+  // Days of the calendar over two months, set from the tab instead of the search: they follow back in the list.
+  await summary('« courses »').click();
+  await sheet.getByRole('searchbox').fill('');
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: 'Dates' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Choisir les dates' });
+  await calendar.getByRole('button', { name: 'Mois précédent' }).click();
+  await calendar.getByRole('button', { name: 'Mois précédent' }).click();
+  await calendar.getByRole('button', { name: 'lundi 14 septembre 2026' }).click();
+  await calendar.getByRole('button', { name: 'Mois suivant' }).click();
+  await calendar.getByRole('button', { name: 'mardi 20 octobre 2026' }).click();
+  await calendar.getByRole('button', { name: 'Du 14 septembre au 20 octobre' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  const days = { from: '2026-09-14', to: '2026-10-20' };
+  await expect(summary('Du 14 sept. au 20 oct.')).toBeVisible();
+  expect(await checkStats(page, days, 'Agathe', 'Agathe')).toMatch(/^\d+ dépenses du 14 septembre au 20 octobre 2026$/);
+  await choosePerson(page, 'moi', 'Gaspard');
+  await checkStats(page, days, 'Agathe', 'Gaspard');
+  await tab(page, 'Dépenses');
+  await expect(summary('Du 14 sept. au 20 oct.')).toBeVisible();
+  await checkHeading(page, days, 'Agathe');
+
+  // All together: « Me concerne », this year and a search; my share first, the period and the search only narrowing it.
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('searchbox').fill('Pizza');
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: 'Cette année' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  const together = { involvesMe: true, search: 'Pizza', from: '2026-01-01', to: '2026-12-31' };
+  await checkHeading(page, together, 'Agathe');
+  await tab(page, 'Stats');
+  await expect(summary('Me concerne, « Pizza », Cette année')).toBeVisible();
+  await checkStats(page, together, 'Agathe', 'Gaspard');
+  await choosePerson(page, 'Gaspard', 'Agathe (moi)');
+  await checkStats(page, together, 'Agathe', 'Agathe');
+  await tab(page, 'Dépenses');
+  await checkHeading(page, together, 'Agathe');
+});
+
+test('the list heading and the statistics of Gaspard add up the demo group to the cent, a period set from the tab', async ({ page }, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), 'Gaspard');
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+
+  await checkHeading(page, {}, 'Gaspard');
+  await tab(page, 'Stats');
+  await checkStats(page, {}, 'Gaspard', 'Gaspard');
+  await choosePerson(page, 'moi', 'Agathe');
+  await checkStats(page, {}, 'Gaspard', 'Agathe');
+
+  // « 30 jours » from the tab: today and the 29 days before, the total first back in the list.
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: '30 jours' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  const last30 = { from: '2026-10-31', to: TODAY };
+  await checkStats(page, last30, 'Gaspard', 'Agathe');
+  await tab(page, 'Dépenses');
+  await expect(page.getByRole('button', { name: 'Modifier les filtres : 30 jours', exact: true })).toBeVisible();
+  await checkHeading(page, last30, 'Gaspard');
+
+  // « Payé par moi » stays Gaspard's while Agathe is shown.
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await checkHeading(page, { paidByMe: true }, 'Gaspard');
+  await tab(page, 'Stats');
+  await checkStats(page, { paidByMe: true }, 'Gaspard', 'Agathe');
+  await choosePerson(page, 'Agathe', 'Gaspard (moi)');
+  await checkStats(page, { paidByMe: true }, 'Gaspard', 'Gaspard');
 });
