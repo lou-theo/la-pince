@@ -2,7 +2,7 @@
 
 Routes sous `/g/:token` : `/operations/:id/modifier` et `/nouvelle-depense`.
 
-L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon, et ouvre le formulaire sur toute saisie sauf une version 2 à co-payeurs ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
+L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
 
 ## Deux étapes
 
@@ -26,7 +26,13 @@ Les poids se tapent en décimales (centièmes, `weightHundredths`), les boutons 
 
 Une dépense s'ouvre sous la première forme candidate dont `previewEffect` redonne les mêmes parts au centime (parts égales, puis montants à part avec poids égaux, puis parts sans montant fixé), sinon en saisie de chaque part en montants fixés, les montants à part perdus : enregistrer sans rien changer redonne toujours les mêmes parts (propriété vérifiée par fast-check sur des versions 2 tirées au hasard).
 
-Une version 2 à co-payeurs ne s'ouvre pas encore et garde le message « Saisie avec une version plus récente de l'app ».
+## Plusieurs payeurs
+
+`OperationForm.tsx` et `operationForm.ts` : « Plusieurs payeurs », sous la grille de la feuille « Payé par », la passe en sélection multiple, où chaque appui ajoute ou retire un payeur sans la fermer ; le premier payeur (`payer`) paie le reste du total, montré grisé et jamais tapé, les autres (`coPayers`) tapent leur montant. La feuille rouvre en mode multiple tant qu'il y a des co-payeurs, en mode simple sinon. Le premier retiré passe le reste au suivant, dont le montant tapé est effacé ; un seul payeur restant redonne la version 1, plus personne laisse « Choisir » en erreur.
+
+Un co-payeur demande la version 2, même à parts égales (poids de 100). La case « Payé par » et le rappel de l'étape de la répartition disent les payeurs, moi en dernier (« Joséphine et moi »), et la case porte leurs erreurs, dites après la première tentative d'enregistrement comme les autres : le montant d'un co-payeur vide, illisible ou à 0, dit aussi sur sa ligne ; des co-payeurs au total ou au-delà, refusés par le cœur (`copayers_reach_total`), dit aussi sur la ligne du premier payeur, qui passe à 0,00 en rouge dès la frappe.
+
+Sans total tapé, le total des payeurs est la somme des montants une fois toutes les lignes et tous les montants à part lisibles, comme à l'enregistrement. Les parts affichées ne dépendent pas des payeurs (`previewShares`). Une dépense à co-payeurs s'ouvre avec ses payeurs tels quels : la propriété d'ouverture vérifie aussi les paiements. Un remboursement vers celui qui le donne ne s'ouvre pas dans le formulaire, où seul un autre bénéficiaire lèverait son erreur, et se supprime seulement.
 
 ## Modèle
 

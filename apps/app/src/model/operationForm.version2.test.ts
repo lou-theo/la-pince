@@ -21,7 +21,6 @@ import {
   type FormState,
   hasChanged,
   isCustomized,
-  isEditable,
   newExpense,
   onlySplitErrors,
   provisionalEffect,
@@ -399,7 +398,7 @@ const operationOf = (id: string, entry: object) => {
   const [operation] = liveOperations([
     changeSchema.parse({ id, revisionId: 'r', title: 'Courses', date: '2026-11-01', seq: 3, createdSeq: 1, entry }),
   ]);
-  if (operation === undefined || !isEditable(operation)) {
+  if (operation === undefined) {
     throw new Error('the operation has no form');
   }
   return operation;
@@ -500,8 +499,8 @@ describe('editForm on a version 2', () => {
   });
 });
 
-// Entries of an expense with a single payer, drawn at random and kept when the entry schema accepts them; small amounts make equal remainders,
-// and so the rotation, frequent.
+// Entries of an expense, with a single payer or co-payers, drawn at random and kept when the entry schema accepts them; small amounts make equal
+// remainders, and so the rotation, frequent.
 const memberPool = ['alice', 'bob', 'carol', 'dave', 'eve'];
 const lineOf = fc.oneof(fc.record({ amount: fc.integer({ min: 1, max: 3_000 }) }), fc.record({ weightHundredths: fc.integer({ min: 1, max: 600 }) }));
 const randomV2 = fc
@@ -517,9 +516,13 @@ const randomV2 = fc
     ),
     extra: fc.integer({ min: 0, max: 5_000 }),
     payer: fc.constantFrom(...memberPool),
+    coPayers: fc.uniqueArray(fc.record({ member: fc.constantFrom(...memberPool), amount: fc.integer({ min: 1, max: 2_000 }) }), {
+      maxLength: 2,
+      selector: (coPayer) => coPayer.member,
+    }),
     id: fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f', 'g'),
   })
-  .map(({ lines, items, extra, payer, id }) => {
+  .map(({ lines, items, extra, payer, coPayers, id }) => {
     const written = lines.map(({ member, share }) => ({ member, ...share }));
     const taken = items.reduce((sum, drawn) => sum + drawn.amount, 0) + written.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
     const weighted = written.some((line) => 'weightHundredths' in line);
@@ -529,6 +532,7 @@ const randomV2 = fc
         version: 2,
         kind: 'expense',
         payer,
+        ...(coPayers.length === 0 ? {} : { coPayers }),
         total: weighted ? taken + extra + 1 : taken,
         lines: written,
         ...(items.length === 0
@@ -539,13 +543,14 @@ const randomV2 = fc
   })
   .filter(({ entry }) => entrySchema.safeParse(entry).success);
 
-describe('the form opened on any version 2 with a single payer', () => {
-  it('saves back the same shares unchanged, and keeps its separate amounts whenever a tab says the lines', () => {
+describe('the form opened on any version 2', () => {
+  it('saves back the same shares and payments unchanged, and keeps its separate amounts whenever a tab says the lines', () => {
     fc.assert(
       fc.property(randomV2, ({ id, entry }) => {
         const operation = operationOf(id, entry);
         const form = editForm(operation);
         expect(saved(form)?.shares).toStrictEqual(operation.effect.shares);
+        expect(saved(form)?.payments).toStrictEqual(operation.effect.payments);
         expect(hasChanged(form, form)).toBe(false);
         // A tab says the lines when they are fixed amounts, weights alone, or fixed amounts beside equal weights; a member of a separate amount needs a
         // line when something is left for the weights; and every member must pay something.

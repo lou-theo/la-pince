@@ -670,10 +670,10 @@ describe('an expense paid by several', () => {
     ]);
   });
 
-  it('does not open its form, which would lose its co-payers', async () => {
+  it('opens its form with its payers, me last', async () => {
     await openAs('m2', '/operations/e4/modifier');
-    expect(screen.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Ajouter|Enregistrer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Payé par Alice et moi' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDefined();
   });
 
   it('keeps it under « Payé par moi » for a co-payer', async () => {

@@ -23,7 +23,6 @@ import {
   type FormState,
   hasChanged,
   isCustomized,
-  isEditable,
   newExpense,
   newReimbursement,
   onlySplitErrors,
@@ -53,8 +52,8 @@ const saved = (state: FormState) => {
 };
 const view = (value: Change) => {
   const [operation] = liveOperations([value]);
-  if (operation === undefined || !isEditable(operation)) {
-    throw new Error('a deleted operation, or one of a newer version, has no form');
+  if (operation === undefined) {
+    throw new Error('a deleted operation has no form');
   }
   return operation;
 };
@@ -68,6 +67,7 @@ describe('a new expense', () => {
       date: '2026-11-05',
       amount: '',
       payer: bruno,
+      coPayers: [],
       mode: 'equal',
       checked: [bruno],
       amounts: {},
@@ -374,18 +374,6 @@ describe('a reimbursement', () => {
     const fromReceiver = newReimbursement({ id, title: 'R', today: '2026-11-05', from: undefined, to: alice, amount: undefined });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }))).toStrictEqual({ ok: false, errors: { payer: 'required' } });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }, { type: 'payer', member: bruno }))).toMatchObject({ ok: true });
-  });
-});
-
-describe('isEditable', () => {
-  it('opens a version 1, or a version 2 with a single payer, the form writing all it holds', () => {
-    const fields = { id: 'op-9', revisionId: 'r', title: 'Courses', date: '2026-11-01', seq: 3, createdSeq: 1 };
-    const v1 = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 500 }] };
-    const v2 = { version: 2, kind: 'expense', payer: 'm1', total: 500, lines: [{ member: 'm2', weightHundredths: 150 }] };
-    const coPaid = { ...v2, coPayers: [{ member: 'm3', amount: 100 }] };
-    expect(liveOperations([changeSchema.parse({ ...fields, entry: v1 })]).map(isEditable)).toStrictEqual([true]);
-    expect(liveOperations([changeSchema.parse({ ...fields, entry: v2 })]).map(isEditable)).toStrictEqual([true]);
-    expect(liveOperations([changeSchema.parse({ ...fields, entry: coPaid })]).map(isEditable)).toStrictEqual([false]);
   });
 });
 

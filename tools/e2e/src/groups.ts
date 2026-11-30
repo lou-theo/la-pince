@@ -18,6 +18,7 @@ export const scenarios = [
   'version2',
   'separate',
   'reopen',
+  'payers',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;

@@ -281,6 +281,25 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 /**
+ * A new expense of 124,00 € for four, its payer's sheet turned to several payers by the button under the grid, which the sheet before had not:
+ * absent there. The second member of the grid pays 30,00 beside who I am; `amount` replaces it.
+ */
+const severalPayers = async (page: Page, demo: Demo, amount = '30'): Promise<void> => {
+  await openNewExpense(page, demo);
+  await page.locator('form input[type="text"]').first().fill('Chez Lulu');
+  await page.locator('form input[inputmode="decimal"]').first().fill('124');
+  const grid = page.locator('form fieldset ul button');
+  for (const index of [1, 2, 3]) {
+    await grid.nth(index).click();
+  }
+  await page.locator('form button[aria-haspopup="dialog"]').click();
+  const sheet = page.locator('dialog[open]');
+  await sheet.locator(':scope > div > button').last().click({ timeout: 2000 });
+  await sheet.locator('ul button').nth(3).click();
+  await sheet.locator('input[inputmode="decimal"]').fill(amount);
+};
+
+/**
  * Opens the split's step of a new expense of 60,00 € for four members, by the second button at the bottom of the form, which the form before the
  * two steps did not have: absent there.
  */
@@ -967,6 +986,27 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'payeurs-montants',
+    label: '« Plusieurs payeurs » : qui a payé combien, le premier payant le reste',
+    reach: severalPayers,
+  },
+  {
+    name: 'payeurs-total-atteint',
+    label: '« Plusieurs payeurs » : les autres font le total, le premier à 0,00 en rouge',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await severalPayers(page, demo, '124');
+    },
+  },
+  {
+    name: 'payeurs-resultat',
+    label: 'Nouvelle dépense à deux payeurs : la case « Payé par » dit les deux, moi en dernier',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await severalPayers(page, demo);
+      await page.locator('dialog[open] h2 + button').click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    },
+  },
+  {
     name: 'depense-par-montants',
     label: 'Dépense par montants : avant, total en contrôle ; après, étape « Répartition », un montant tapé',
     reach: async (page: Page, demo: Demo): Promise<void> => {
@@ -1124,12 +1164,12 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'modifier-depense-deux-payeurs',
-    label: 'Modifier une dépense à deux payeurs : fermée',
+    label: 'Modifier une dépense à deux payeurs : ouverte, ses payeurs dans la case « Payé par »',
     ...versionTwoExpense({
       coPayer: true,
       then: async (page) => {
         await page.locator('a[href$="/modifier"]').click();
-        await page.locator('main p').first().waitFor();
+        await page.locator('main form, main p').first().waitFor();
       },
     }),
   },

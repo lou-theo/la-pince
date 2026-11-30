@@ -14,7 +14,7 @@ Routeur wouter. `/g/:token` ouvre un groupe par le jeton de son lien, contrôlé
 
 Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la personne des statistiques, de l'ajout d'un membre et du menu de la photo sont des `dialog` modaux natifs, fermés par Échap et par un toucher de l'arrière-plan (`src/screens/useBackdropClose.ts`, un appui commencé dans la feuille ne comptant pas), le focus rendu au bouton qui les a ouvertes.
 
-`MemberGrid.tsx` est la grille d'avatars à toucher de la saisie d'une dépense, dans l'ordre de la décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md), cochés en clair : « Pour qui » (plusieurs cochés), la feuille « Payé par » et celle « Les statistiques de qui ? » (un seul, un appui choisit et referme).
+`MemberGrid.tsx` est la grille d'avatars à toucher de la saisie d'une dépense, dans l'ordre de la décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md), cochés en clair : « Pour qui » (plusieurs cochés), la feuille « Payé par » et celle « Les statistiques de qui ? » (un seul, un appui choisit et referme ; « Plusieurs payeurs » passe la feuille « Payé par » en plusieurs cochés).
 
 ## Bandeau d'annulation
 
