@@ -201,7 +201,7 @@ describe('a group as one of its members', () => {
     within(list)
       .getAllByRole('listitem')
       .map((row) => {
-        const avatar = row.querySelector('[aria-hidden]');
+        const avatar = row.querySelector(`.${avatarStyles.avatar ?? ''}`);
         return [avatar?.textContent, avatar?.classList.contains(avatarStyles.me ?? '') ?? false];
       });
 

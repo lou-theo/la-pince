@@ -1,14 +1,17 @@
+import type { Emoji } from '@la-pince/core';
 import { type ReactNode, useMemo } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
 import { dayHeading } from '../model/dates.ts';
+import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, type OperationView } from '../model/group.ts';
 import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
+import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
@@ -30,6 +33,8 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
     () => (active ? filterOperations(view.operations, filter, view.me, today) : view.operations),
     [active, view.operations, filter, view.me, today],
   );
+  // The default emoji, read once for every line.
+  const icon = iconOf(view.icon, view.groupEmoji);
   return (
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
@@ -43,7 +48,7 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
               <ul className={styles.list}>
                 {operations.map((operation) => (
                   <li key={operation.id}>
-                    <Line view={view} operation={operation} />
+                    <Line view={view} operation={operation} icon={icon} />
                   </li>
                 ))}
               </ul>
@@ -60,12 +65,15 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
   );
 }
 
-function Line({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+function Line({ view, operation, icon }: { readonly view: GroupView; readonly operation: OperationView; readonly icon: Emoji | undefined }) {
   const part = myPart(operation, view.me);
   const payers = payersInOrder(view, operation);
   const more = payers.length - MAX_PAYER_FACES;
   return (
     <Link className={styles.row} href={`/operations/${operation.id}`}>
+      <span className={styles.emoji}>
+        <OperationEmoji operation={operation} view={view} icon={icon} />
+      </span>
       <span className={styles.main}>
         <span className={styles.title}>{operation.title}</span>
         <span className={styles.sub}>

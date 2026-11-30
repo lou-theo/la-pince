@@ -5,11 +5,13 @@ import { Link, useLocation } from 'wouter';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDay } from '../model/dates.ts';
+import { iconOf } from '../model/emojiDisplay.ts';
 import { myPayment, type OperationView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
+import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import styles from './Operations.module.css';
 import { useMounted } from './useMounted.ts';
@@ -50,7 +52,12 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
       {back}
       <header className={styles.detailHeader}>
         <p className={layout.muted}>{operation.kind === 'reimbursement' ? m.operation_reimbursement() : formatDay(operation.date)}</p>
-        <h2 className={layout.title}>{operation.title}</h2>
+        <div className={styles.titleLine}>
+          <span className={styles.emoji}>
+            <OperationEmoji operation={operation} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
+          </span>
+          <h2 className={layout.title}>{operation.title}</h2>
+        </div>
         <p className={styles.bigAmount}>
           <span className={layout.visuallyHidden}>{m.operation_total()} </span>
           {formatCents(operation.effect.total)}

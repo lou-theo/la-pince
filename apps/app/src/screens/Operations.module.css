@@ -64,3 +64,28 @@
 .danger {
   background: var(--color-danger);
 }
+
+/* The emoji of the operation before its title, as on its line of the list, larger. */
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.titleLine > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.emoji {
+  --emoji-size: 2.5rem;
+  --emoji-default-size: 2.125rem;
+
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+}

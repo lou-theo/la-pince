@@ -1,8 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { groupResponseSchema } from '@la-pince/core';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno } from '../testing/group.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
+import glyph from './EmojiGlyph.module.css';
 
 const token = 'demo-token-of-the-operation-list-tests-01';
 
@@ -35,5 +37,77 @@ describe('balance over the list', () => {
       name: 'Je suis à jour avec tout le monde, voir les soldes',
       text: 'Je suis à jour avec tout le mondeSoldes',
     });
+  });
+});
+
+describe('emoji of the lines', () => {
+  const image = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const more = [
+    change({ id: 'op-pizza', date: '2026-11-06', title: 'Pizzas', payer: 'm2', emoji: '🍕' }),
+    change({ id: 'op-head', date: '2026-11-06', title: 'Apéro chez Basile', payer: 'm2', emoji: { group: 'e1' } }),
+    change({ id: 'op-bar', date: '2026-11-06', title: 'Vieux bar', payer: 'm2', emoji: { group: 'e2' } }),
+    change({ id: 'op-gone', date: '2026-11-06', title: 'Oublié', payer: 'm2', emoji: { group: 'e3' } }),
+    change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm2', lines: [['m1', 500]], kind: 'reimbursement', emoji: '🍕' }),
+  ];
+  const groupOf = (icon?: unknown) =>
+    groupResponseSchema.parse({
+      ...testGroup,
+      ...(icon === undefined ? {} : { icon }),
+      emoji: [
+        { id: 'e1', name: 'Tête de Basile', keywords: [], image },
+        { id: 'e2', name: 'Vieux bar', keywords: [], deleted: true, replacement: '🍺' },
+        { id: 'e3', name: 'Oublié', keywords: [], deleted: true },
+        { id: 'e4', name: 'Maison', keywords: [], image: 'BBBBBBBBBBBBBBBBBBBBBB' },
+      ],
+    });
+
+  /** What the line of an operation shows before its title, an emoji's characters or an image's address (the mascot's included), and whether greyed as the default. */
+  const emojiOf = (title: string) => {
+    const cell = screen.getByRole('link', { name: new RegExp(`^${title} `) }).firstElementChild;
+    const shown = [...(cell?.querySelectorAll(`.${glyph.glyph ?? ''}, img:not(.${glyph.loading ?? ''})`) ?? [])].map((element) =>
+      element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
+    );
+    return { shown, faded: cell?.querySelector(`.${glyph.faded ?? ''}`) !== null };
+  };
+  const imageOf = (id: string, version: string) => `/api/groups/${token}/emoji/${id}/images/${version}`;
+
+  it('shows the emoji of each operation, 🤝 for a reimbursement, and the icon of the group greyed for one without', async () => {
+    await openAsBruno(token, '/', { more, group: groupOf('🏡') });
+    expect(emojiOf('Pizzas')).toStrictEqual({ shown: ['🍕'], faded: false });
+    expect(emojiOf('Rendu')).toStrictEqual({ shown: ['🤝'], faded: false });
+    // Deleted, by its replacement; deleted for none, the default.
+    expect(emojiOf('Vieux bar')).toStrictEqual({ shown: ['🍺'], faded: false });
+    expect(emojiOf('Oublié')).toStrictEqual({ shown: ['🏡'], faded: true });
+    expect(emojiOf('Courses')).toStrictEqual({ shown: ['🏡'], faded: true });
+  });
+
+  it('shows the default emoji until the image of an emoji of the group is loaded, and again when it fails, until the next read', async () => {
+    await openAsBruno(token, '/', { more, group: groupOf({ group: 'e4' }) });
+    // Neither image loaded yet: the icon's mascot, greyed.
+    expect(emojiOf('Apéro chez Basile')).toStrictEqual({ shown: ['/logo.svg'], faded: true });
+    expect(emojiOf('Courses')).toStrictEqual({ shown: ['/logo.svg'], faded: true });
+    for (const img of document.querySelectorAll<HTMLImageElement>(`img[src="${imageOf('e4', 'BBBBBBBBBBBBBBBBBBBBBB')}"]`)) {
+      fireEvent.load(img);
+    }
+    expect(emojiOf('Courses')).toStrictEqual({ shown: [imageOf('e4', 'BBBBBBBBBBBBBBBBBBBBBB')], faded: true });
+    // The image of the line fails: the default, the icon greyed, stays.
+    const head = screen.getByRole('link', { name: /^Apéro chez Basile / }).querySelector<HTMLImageElement>(`img[src="${imageOf('e1', image)}"]`);
+    fireEvent.error(head ?? document.body);
+    expect(emojiOf('Apéro chez Basile')).toStrictEqual({ shown: [imageOf('e4', 'BBBBBBBBBBBBBBBBBBBBBB')], faded: true });
+    const headImage = () => screen.getByRole('link', { name: /^Apéro chez Basile / }).querySelector(`img[src="${imageOf('e1', image)}"]`);
+    expect(headImage()).toBeNull();
+    // The network back, the group read again: the image is asked for again, behind the default.
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(headImage()).not.toBeNull();
+    });
+    expect(emojiOf('Apéro chez Basile')).toStrictEqual({ shown: [imageOf('e4', 'BBBBBBBBBBBBBBBBBBBBBB')], faded: true });
+  });
+
+  it('shows the mascot greyed for an operation without emoji in a group without an icon', async () => {
+    await openAsBruno(token, '/', { more, group: groupOf() });
+    expect(emojiOf('Courses')).toStrictEqual({ shown: ['/logo.svg'], faded: true });
   });
 });
