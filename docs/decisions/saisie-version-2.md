@@ -14,7 +14,7 @@ Une saisie version 2 (`entryV2Schema`) se lit à côté de la version 1, gardée
 - **Règle figée** : la règle du centime restant fait partie du contrat et ne change plus dès qu'une version 2 est stockée, l'écran l'écrivant, chaque téléphone recalculant les effets depuis les saisies.
 - **Serveur** : il accepte la version 2 dès que le cœur la lit, avec le schéma strict de chaque étape, sans migration D1 (la saisie est stockée en JSON).
 - **Irréversibilité** : dès la première version 2 stockée, la lecture ne peut plus être retirée : les notifications relisent les versions par le schéma du cœur et les téléphones refuseraient la page de changements entière. Seule l'écriture par l'écran peut être annulée.
-- **Code antérieur** : un téléphone qui ne connaît pas la version 2 refuse la page de changements qui en porte une et garde sa copie ; il lit la page une fois rouvert sur le nouveau code (déduit du code de lecture, non mesuré) ; d'où la lecture livrée quelques jours avant l'écriture. Une version 2 que le code sait lire sans savoir l'écrire (aujourd'hui, celle à co-payeurs) n'ouvre pas son formulaire (« Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier ») et se laisse supprimer (choix de l'assistant).
+- **Code antérieur** : un téléphone qui ne connaît pas la version 2 refuse la page de changements qui en porte une et garde sa copie ; il lit la page une fois rouvert sur le nouveau code (déduit du code de lecture, non mesuré) ; d'où la lecture livrée quelques jours avant l'écriture. L'app sait écrire tout ce qu'elle lit de la version 2, co-payeurs compris : toute version 2 s'ouvre dans le formulaire.
 
 ## Raisons
 
