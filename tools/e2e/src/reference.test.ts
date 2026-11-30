@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+
+import { balanceOf, centsOf, heading, keeps, reference, stats } from './reference.ts';
+
+// Anchors of the reference itself: figures of the demo group read in the export, so that a mistake in the reading of the corpus fails here
+// rather than lining up with the same mistake in the app.
+describe('the reference figures of the demo corpus', () => {
+  it('reads amounts in cents from their digits', () => {
+    expect(centsOf('-32.00')).toBe(3_200);
+    expect(centsOf('-0.07')).toBe(7);
+    expect(centsOf('0.00')).toBe(0);
+    expect(() => centsOf('-3.5')).toThrow();
+  });
+
+  it('reads 250 expenses and 16 reimbursements, one payer each, shares adding up to the total', () => {
+    expect(reference.members).toHaveLength(14);
+    expect(reference.operations.filter((operation) => operation.spending)).toHaveLength(250);
+    expect(reference.operations.filter((operation) => !operation.spending)).toHaveLength(16);
+    for (const operation of reference.operations) {
+      expect([...operation.shares.values()].reduce((total, amount) => total + amount, 0)).toBe(operation.total);
+    }
+  });
+
+  it('gives the balances checked against Tricount', () => {
+    // The same as the conversion's test in the core, itself checked against a computation made outside the repo.
+    expect(balanceOf('Agathe')).toBe(-9_910);
+    expect(balanceOf('Gaspard')).toBe(13_923);
+    expect(reference.members.reduce((total, member) => total + balanceOf(member), 0)).toBe(0);
+  });
+
+  it('gives the group total, Agathe’s share and what she paid', () => {
+    const all = stats({}, 'Agathe', 'Agathe', '2026-11-29');
+    expect(all.figures).toStrictEqual({ total: 1_022_689, count: 250, share: 216_491, percent: 21, paid: 294_501, paidCount: 67 });
+    expect(all.months).toHaveLength(13);
+    expect(all.months.reduce((total, [, spent]) => total + spent, 0)).toBe(all.figures.total);
+    expect(all.months.reduce((total, [, , share]) => total + share, 0)).toBe(all.figures.share);
+    expect(all.members.reduce((total, [, paid]) => total + paid, 0)).toBe(all.figures.total);
+    expect(all.members.reduce((total, [, , share]) => total + share, 0)).toBe(all.figures.total);
+    // What I paid for the others adds up to what I advanced beyond my share.
+    expect(all.partners.reduce((total, [, , paidFor]) => total + paidFor, 0)).toBe(226_425);
+    expect(all.sizes).toStrictEqual([
+      [41, 16],
+      [68, 27],
+      [64, 26],
+      [63, 25],
+      [14, 6],
+    ]);
+    expect([all.median, all.mean]).toStrictEqual([3_000, 4_091]);
+    expect(heading({ paidByMe: true }, 'Agathe')).toStrictEqual({ label: "J'ai payé", amount: 294_501, count: 67, detail: 226_425 });
+    expect(heading({ involvesMe: true }, 'Agathe')).toStrictEqual({ label: 'Ma part', amount: 216_491, count: 162, detail: 700_953 });
+  });
+
+  it('keeps by the filter: both pills either, the search any case and accents, the days bounds included', () => {
+    const operation = { title: 'Crêpes', day: '2026-10-15', spending: true, total: 1_000, payer: 'Basile', shares: new Map([['Agathe', 1_000]]) };
+    expect(keeps(operation, { involvesMe: true, paidByMe: true }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { paidByMe: true }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { search: ' CREPE ' }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { from: '2026-10-15', to: '2026-10-15' }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { from: '2026-10-16' }, 'Agathe')).toBe(false);
+  });
+});
