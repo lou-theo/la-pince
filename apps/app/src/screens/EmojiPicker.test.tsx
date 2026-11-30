@@ -51,6 +51,10 @@ describe('the emoji of an expense', () => {
 
   it('selects an emoji that only the catalog knows once it is loaded', async () => {
     const { user } = await openAsBruno('/nouvelle-depense');
+    expect(row().getAttribute('aria-busy')).toBe('true');
+    await waitFor(() => {
+      expect(row().getAttribute('aria-busy')).toBe('false');
+    });
     await user.type(screen.getByLabelText('Quoi'), 'Grenouille');
     await waitFor(() => {
       expect(pressed(row())).toStrictEqual(['grenouille']);

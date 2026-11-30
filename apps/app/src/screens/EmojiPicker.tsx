@@ -55,7 +55,13 @@ export function EmojiChoice({ view, title, row, sources, loadFailed, onRetry, on
   const selectedKey = row.selected === undefined ? undefined : emojiKey(row.selected);
   return (
     <>
-      <div className={`${styles.row ?? ''} ${row.faded ? (styles.faded ?? '') : ''}`} role="group" aria-label={m.emoji_row()}>
+      <div
+        className={`${styles.row ?? ''} ${row.faded ? (styles.faded ?? '') : ''}`}
+        role="group"
+        aria-label={m.emoji_row()}
+        // Suggestions may still change: the catalog of Unicode's emoji is loading.
+        aria-busy={sources.catalog === undefined && !loadFailed}
+      >
         {row.emoji.map((emoji) => (
           <button
             key={emojiKey(emoji)}
