@@ -8,7 +8,16 @@ import { promisify } from 'node:util';
 import { type Browser, type BrowserContextOptions, chromium } from 'playwright';
 
 import { boardHtml } from './board.ts';
-import { type Demo, installJourney, iphoneJourney, journey, otherAndroidJourney, type Screen, screens as allScreens } from './screens.ts';
+import {
+  type Demo,
+  installJourney,
+  iphoneJourney,
+  journey,
+  otherAndroidJourney,
+  type Screen,
+  screens as allScreens,
+  splitJourney,
+} from './screens.ts';
 import { defaultOutput, selectScreens } from './select.ts';
 import { startStack } from './stack.ts';
 
@@ -165,6 +174,7 @@ export async function captures({ before, out: outOption, only, print }: Options)
       versions.push({ label: `Après (${branch})`, dir, found: await shoot(browser, screens, stack.demo, dir, print) });
       if (only === undefined) {
         print(`GIF: ${await film(browser, stack.demo, out, 'parcours', journey)}`);
+        print(`GIF: ${await film(browser, stack.demo, out, 'saisie-montant-a-part', splitJourney)}`);
         print(`GIF: ${await film(browser, stack.demo, out, 'installation', installJourney)}`);
         print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-safari', iphoneJourney('safari18', 5))}`);
         print(`GIF: ${await film(browser, stack.demo, out, 'installation-iphone-26', iphoneJourney('safari26', 7))}`);

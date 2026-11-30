@@ -134,19 +134,151 @@
   color: var(--color-danger);
 }
 
-/* What is left to nobody once every line is typed: a banner. */
+/* What the heading says on the left, « total » above the shares on the right beside separate amounts. */
+.headingRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.headingRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.totalColumn {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+/* What is left to nobody once every line is typed: a banner, with the button that shares it between everyone. */
 .unassigned {
-  margin: 0;
-  padding: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border: 1px solid var(--color-accent);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
   font-size: 0.875rem;
 }
 
-.panelError {
+.unassignedText {
   margin: 0;
-  font-size: 0.875rem;
+}
+
+.shareRest {
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: 1.25rem;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* « + Mettre un montant à part », the same place in both tabs, so that the screen does not move. */
+.addItem {
+  min-height: 3rem;
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.items {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+/* The whole separate amount but its cross, a touch away from its sheet. */
+.itemOpen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemName,
+.itemUnnamed {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemUnnamed {
+  color: var(--color-muted);
+}
+
+.itemEach {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Its amount, fixed as a typed amount is. */
+.itemAmount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 6rem;
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.itemAmount[data-over='true'],
+.itemAmount[data-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+/* The members of the sheet of a separate amount, those checked at the expense's step. */
+.itemGrid {
+  margin: 0 calc(-1 * var(--space-1));
 }
 
 .lines {
@@ -239,21 +371,33 @@
   cursor: default;
 }
 
-/* Fixed width: the line does not move from 1 to 10 shares. */
+/* Fixed width: the line does not move from 1 to 10 shares, nor to 1,25 typed. */
 .weight {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 3rem;
+  width: 3.25rem;
   min-height: 2.25rem;
+  padding: 0 var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: calc(var(--radius) - 0.25rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+  outline: none;
 }
 
-.weight[data-invalid='true'] {
-  border-color: var(--color-danger);
+.weight:focus {
+  border-color: var(--color-accent);
+}
+
+/* A number with decimals, which only typing gives: ringed as a typed amount. */
+.weight[data-fixed='true'] {
+  border: 2px solid var(--color-accent);
+}
+
+.weight[aria-invalid='true'] {
+  border: 2px solid var(--color-danger);
 }
 
 .share {

@@ -22,12 +22,12 @@ describe('splitHeading', () => {
   it('by amounts: equal for now, what is left to the others, over the total, left to nobody, or the total made', () => {
     const state = expense('60', 'amounts');
     expect(splitHeading(state)).toStrictEqual({ kind: 'equalForNow' });
-    expect(splitHeading(typed(state, ['m1', '6']))).toStrictEqual({ kind: 'left', amount: 5_400, count: 2 });
+    expect(splitHeading(typed(state, ['m1', '6']))).toStrictEqual({ kind: 'left', amount: 5_400, count: 2, each: undefined });
     expect(splitHeading(typed(state, ['m1', '30'], ['m2', '37']))).toStrictEqual({ kind: 'over', amount: 700 });
     expect(splitHeading(typed(state, ['m1', '30'], ['m2', '20'], ['m3', '5']))).toStrictEqual({ kind: 'unassigned', amount: 500 });
     expect(splitHeading(typed(state, ['m1', '30'], ['m2', '20'], ['m3', '10']))).toStrictEqual({ kind: 'matches' });
     // An amount being typed counts once it reads.
-    expect(splitHeading(typed(state, ['m1', '6,']))).toStrictEqual({ kind: 'left', amount: 6_000, count: 2 });
+    expect(splitHeading(typed(state, ['m1', '6,']))).toStrictEqual({ kind: 'left', amount: 6_000, count: 2, each: undefined });
   });
 
   it('by amounts without a total: each to type; none while the total cannot be read', () => {
@@ -38,9 +38,18 @@ describe('splitHeading', () => {
 
   it('by shares: their number and the amount of one, when there is a total', () => {
     const state = apply(expense('90', 'weights'), { type: 'weight', member: bruno, step: 1 });
-    expect(splitHeading(state)).toStrictEqual({ kind: 'weights', weights: 4, perShare: 2_250 });
-    expect(splitHeading(apply(state, { type: 'amount', value: '' }))).toStrictEqual({ kind: 'weights', weights: 4, perShare: undefined });
-    expect(splitHeading(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ kind: 'weights', weights: 0, perShare: undefined });
+    expect(splitHeading(state)).toStrictEqual({ kind: 'weights', weights: '4', perShare: 2_250, rest: undefined });
+    expect(splitHeading(apply(state, { type: 'amount', value: '' }))).toStrictEqual({
+      kind: 'weights',
+      weights: '4',
+      perShare: undefined,
+      rest: undefined,
+    });
+    expect(splitHeading(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ kind: 'weights', weights: '0', perShare: undefined, rest: undefined });
+    // A number of shares with decimals counts as typed; one that cannot be read counts for nothing.
+    const half = apply(state, { type: 'memberWeight', member: alice, value: '0,5' });
+    expect(splitHeading(half)).toStrictEqual({ kind: 'weights', weights: '3,5', perShare: 2_571, rest: undefined });
+    expect(splitHeading(apply(half, { type: 'memberWeight', member: alice, value: '0,' }))).toMatchObject({ weights: '3' });
   });
 });
 
@@ -57,9 +66,15 @@ describe('splitSummary', () => {
   it('counts the amounts typed and whether the others share the rest, or the shares; none while nothing is customized', () => {
     const amounts = expense('60', 'amounts');
     expect(splitSummary(amounts)).toBeUndefined();
-    expect(splitSummary(typed(amounts, ['m1', '6']))).toStrictEqual({ kind: 'amounts', typed: 1, rest: true });
-    expect(splitSummary(typed(amounts, ['m1', '30'], ['m2', '20'], ['m3', '10']))).toStrictEqual({ kind: 'amounts', typed: 3, rest: false });
-    expect(splitSummary(apply(expense('60', 'weights'), { type: 'weight', member: alice, step: 1 }))).toStrictEqual({ kind: 'weights', weights: 4 });
+    expect(splitSummary(typed(amounts, ['m1', '6']))).toStrictEqual({ items: undefined, lines: { kind: 'amounts', typed: 1, rest: true } });
+    expect(splitSummary(typed(amounts, ['m1', '30'], ['m2', '20'], ['m3', '10']))).toStrictEqual({
+      items: undefined,
+      lines: { kind: 'amounts', typed: 3, rest: false },
+    });
+    expect(splitSummary(apply(expense('60', 'weights'), { type: 'weight', member: alice, step: 1 }))).toStrictEqual({
+      items: undefined,
+      lines: { kind: 'weights', weights: '4' },
+    });
   });
 
   it('leaves the share of each to an equal split only', () => {
