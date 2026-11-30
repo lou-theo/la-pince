@@ -97,7 +97,7 @@ describe('keepSentEmoji', () => {
 });
 
 describe('preloadGroupEmoji', () => {
-  it('asks one image at a time for those the cache lacks, and tells whether all of them answered', async () => {
+  it('asks one image at a time for those the cache lacks, and asks again next time for one that failed', async () => {
     stubCache();
     const asked: string[] = [];
     let pending = 0;
@@ -111,10 +111,32 @@ describe('preloadGroupEmoji', () => {
       return request.url.endsWith('v2') ? new Response('', { status: 404 }) : png();
     };
     const urls = [path('v1', 'token', 'e1'), path('v2', 'token', 'e2'), path('v3', 'token', 'e3')];
-    expect(await preloadGroupEmoji('token', urls, fetchFn)).toBe(false);
+    await preloadGroupEmoji('token', urls, fetchFn);
     expect(most).toBe(1);
-    expect(await preloadGroupEmoji('token', urls, fetchFn)).toBe(false);
+    await preloadGroupEmoji('token', urls, fetchFn);
     expect(asked).toStrictEqual([urls[0], urls[1], urls[2], urls[1]]);
+  });
+
+  it('looks up no image when all are kept, and asks again for one lost since or that could not be kept', async () => {
+    const cache = stubCache();
+    const asked: string[] = [];
+    const fetchFn = (request: Request) => {
+      asked.push(new URL(request.url).pathname);
+      return Promise.resolve(png());
+    };
+    const urls = [path('v1', 'token', 'e1'), path('v2', 'token', 'e2')];
+    const put = vi.spyOn(cache, 'put').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    await preloadGroupEmoji('token', urls, fetchFn);
+    put.mockRestore();
+    const match = vi.spyOn(cache, 'match');
+    await preloadGroupEmoji('token', urls, fetchFn);
+    expect(asked).toStrictEqual([urls[0], urls[1], urls[0]]);
+    match.mockClear();
+    await preloadGroupEmoji('token', urls, fetchFn);
+    expect(match).not.toHaveBeenCalled();
+    await cache.delete(urls[1] ?? '');
+    await preloadGroupEmoji('token', urls, fetchFn);
+    expect(asked).toStrictEqual([urls[0], urls[1], urls[0], urls[1]]);
   });
 
   it('drops the images its group no longer shows, and never another group’s', async () => {
@@ -123,7 +145,7 @@ describe('preloadGroupEmoji', () => {
     await preloadGroupEmoji('token', [path('v1', 'token', 'e1'), path('v2', 'token', 'e2')], fetchFn);
     await preloadGroupEmoji('other', [path('w1', 'other', 'e1')], fetchFn);
     // e1's image replaced, e2 deleted, e3 imported.
-    expect(await preloadGroupEmoji('token', [path('v9', 'token', 'e1'), path('v3', 'token', 'e3')], fetchFn)).toBe(true);
+    await preloadGroupEmoji('token', [path('v9', 'token', 'e1'), path('v3', 'token', 'e3')], fetchFn);
     expect(keptPaths(cache)).toStrictEqual([path('w1', 'other', 'e1'), path('v9', 'token', 'e1'), path('v3', 'token', 'e3')]);
   });
 
@@ -135,6 +157,18 @@ describe('preloadGroupEmoji', () => {
     expect(keptPaths(cache)).toStrictEqual([path('v1', 'token2')]);
   });
 
+  it('keeps an image just sent through a list read before it, then drops it once a list has named it and another no longer does', async () => {
+    const cache = stubCache();
+    const fetchFn = () => Promise.resolve(png());
+    const sent = path('s1', 'sender', 'e1');
+    await keepSentEmoji(sent, new Blob(['sent']));
+    await preloadGroupEmoji('sender', [], fetchFn);
+    expect(keptPaths(cache)).toStrictEqual([sent]);
+    await preloadGroupEmoji('sender', [sent], fetchFn);
+    await preloadGroupEmoji('sender', [], fetchFn);
+    expect(keptPaths(cache)).toStrictEqual([]);
+  });
+
   it('asks for nothing where the browser has no cache', async () => {
     vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
     let asked = 0;
@@ -142,32 +176,12 @@ describe('preloadGroupEmoji', () => {
       asked += 1;
       return Promise.resolve(png());
     };
-    expect(await preloadGroupEmoji('token', [path('v1')], fetchFn)).toBe(true);
+    await preloadGroupEmoji('token', [path('v1')], fetchFn);
     expect(asked).toBe(0);
   });
 });
 
 describe('groupEmojiPreloader', () => {
-  it('asks nothing again for a list whose images are all kept, and asks again after a failure', async () => {
-    const cache = stubCache();
-    const asked: string[] = [];
-    let fails = true;
-    const preload = groupEmojiPreloader((request) => {
-      asked.push(new URL(request.url).pathname);
-      return Promise.resolve(fails ? new Response('', { status: 404 }) : png());
-    });
-    const match = vi.spyOn(cache, 'match');
-    await preload('token', [path('v1')]);
-    fails = false;
-    await preload('token', [path('v1')]);
-    match.mockClear();
-    await preload('token', [path('v1')]);
-    expect(asked).toStrictEqual([path('v1'), path('v1')]);
-    expect(match).not.toHaveBeenCalled();
-    await preload('token', [path('v1'), path('v2')]);
-    expect(asked).toStrictEqual([path('v1'), path('v1'), path('v2')]);
-  });
-
   it('runs one preload at a time, and only the latest of the lists given meanwhile', async () => {
     stubCache();
     const asked: string[] = [];

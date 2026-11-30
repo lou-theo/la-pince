@@ -59,17 +59,11 @@ export async function openCache(name: string): Promise<ResponseCache | undefined
   }
 }
 
-/**
- * Asks for each address in turn, through `serve`, so that the cache gets those it lacks; whether each one answered 200 of `type`, from the cache or
- * the network.
- */
-export async function loadInTurn(urls: readonly string[], serve: (request: Request) => Promise<Response>, type: string): Promise<boolean> {
-  let all = true;
+/** Asks for each address in turn, through `serve`, so that the cache gets those it lacks. */
+export async function loadInTurn(urls: readonly string[], serve: (request: Request) => Promise<Response>): Promise<void> {
   for (const url of urls) {
     const response = await serve(new Request(new URL(url, location.href)));
-    all &&= isOkOfType(response, type);
     // Read to the end, so that the browser can reuse the connection.
     await response.arrayBuffer().catch(() => undefined);
   }
-  return all;
 }

@@ -78,8 +78,7 @@ function GroupLoader({ token }: { readonly token: string }) {
       void preloadPhotos(urls, (request) => fetch(request)).catch(() => undefined);
     }
   }, [group, readAt, token]);
-  // The images of the group's emoji likewise; the preloader skips a list it already holds, and touches no state of React, so that no render falls
-  // during typing.
+  // The images of the group's emoji likewise; the preloader touches no state of React, so that no render falls during typing.
   const [preloadEmoji] = useState(() => groupEmojiPreloader((request) => fetch(request)));
   useEffect(() => {
     if (group !== undefined) {

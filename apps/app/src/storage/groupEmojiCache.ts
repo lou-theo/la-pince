@@ -31,50 +31,55 @@ export async function serveGroupEmoji(request: Request, cache: ResponseCache, fe
   );
 }
 
+// Images this page sent that no list of the group has named yet: a preload of a list read before the import must not drop them, the server's
+// store being possibly a minute late to show them.
+const sentNotListed = new Set<string>();
+
 /** Keeps the image this phone just sent under its address, so that the one who imports an emoji sees it at once, without waiting for the server's store. */
 export async function keepSentEmoji(url: string, png: Blob): Promise<void> {
   const cache = await openCache(GROUP_EMOJI_CACHE);
   if (cache !== undefined && (await cache.match(url)) === undefined) {
+    sentNotListed.add(new URL(url, location.href).href);
     await keepNewest(cache, url, new Response(png, { headers: { 'Content-Type': PNG } }), MAX_GROUP_EMOJI_IMAGES);
   }
 }
 
 /**
- * Drops the images of the group of `token` that `urls` no longer names (image replaced, emoji deleted), leaving the other groups' alone, then loads
- * those the cache lacks, one after the other, so that they show offline. Whether every image of `urls` answered, from the cache or the network.
+ * Drops the images of the group of `token` that `urls` no longer names (image replaced, emoji deleted), leaving the other groups' and those just
+ * sent alone, then loads those the cache lacks, one after the other, so that they show offline. A single listing of the cache tells which: no lookup
+ * per image when all are kept, and an image lost since (failure, eviction by the browser) is asked again.
  */
-export async function preloadGroupEmoji(token: string, urls: readonly string[], fetchFn: FetchFn): Promise<boolean> {
+export async function preloadGroupEmoji(token: string, urls: readonly string[], fetchFn: FetchFn): Promise<void> {
   const cache = await openCache(GROUP_EMOJI_CACHE);
   if (cache === undefined) {
-    return true;
+    return;
   }
   const prefix = `/api/groups/${encodeURIComponent(token)}/emoji/`;
   const shown = new Set(urls.map((url) => new URL(url, location.href).href));
+  const kept = new Set<string>();
   for (const key of await cache.keys()) {
-    if (new URL(key.url).pathname.startsWith(prefix) && !shown.has(key.url)) {
+    if (new URL(key.url).pathname.startsWith(prefix) && !shown.has(key.url) && !sentNotListed.has(key.url)) {
       await cache.delete(key);
+    } else {
+      kept.add(key.url);
     }
   }
-  return loadInTurn(urls, (request) => serveGroupEmoji(request, cache, fetchFn), PNG);
+  for (const url of shown) {
+    sentNotListed.delete(url);
+  }
+  const missing = urls.filter((url) => !kept.has(new URL(url, location.href).href));
+  await loadInTurn(missing, (request) => serveGroupEmoji(request, cache, fetchFn));
 }
 
-/**
- * Preloads the images of a group after each of its reads, one preload at a time, the latest list only: a list whose images are all kept is not
- * asked again, so that a read every 30 s costs no lookup in the cache, and a list with a failure is tried again at the next read.
- */
+/** Preloads the images of a group after each of its reads, one preload at a time, the latest list only. */
 export function groupEmojiPreloader(fetchFn: FetchFn): (token: string, urls: readonly string[]) => Promise<void> {
-  let loaded: string | undefined;
-  let latest: string | undefined;
+  let latest: readonly string[] | undefined;
   let queue = Promise.resolve();
   return (token, urls) => {
-    const key = JSON.stringify([token, urls]);
-    latest = key;
+    latest = urls;
     queue = queue.then(async () => {
-      if (key !== latest || key === loaded) {
-        return;
-      }
-      if (await preloadGroupEmoji(token, urls, fetchFn).catch(() => false)) {
-        loaded = key;
+      if (urls === latest) {
+        await preloadGroupEmoji(token, urls, fetchFn).catch(() => undefined);
       }
     });
     return queue;

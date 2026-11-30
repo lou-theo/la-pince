@@ -47,6 +47,6 @@ export async function keepSentPhoto(url: string, photo: Blob): Promise<void> {
 export async function preloadPhotos(urls: readonly string[], fetchFn: FetchFn): Promise<void> {
   const cache = await openCache(PHOTO_CACHE);
   if (cache !== undefined) {
-    await loadInTurn(urls, (request) => servePhoto(request, cache, fetchFn), PHOTO_TYPE);
+    await loadInTurn(urls, (request) => servePhoto(request, cache, fetchFn));
   }
 }
