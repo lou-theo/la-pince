@@ -68,7 +68,7 @@ La vérification coûte au serveur une lecture par clé primaire à chaque lectu
 
 L'outil d'import envoie de même la révision de son curseur en lisant ses pages.
 
-### Limites de la détection d'une base restaurée
+### Base restaurée
 
 **Limites connues de la détection d'une base restaurée** (déduites du code, non mesurées, jugées négligeables dans la décision) :
 
@@ -78,7 +78,7 @@ L'outil d'import envoie de même la révision de son curseur en lisant ses pages
 
 ### Erreurs
 
-Erreurs d'une requête entière (`apiErrorSchema`) communes à toute l'API : `invalid_request`, `group_not_found`, `unknown_cursor`, `unauthorized`, `token_in_use` ; chaque fonction décrit les siennes dans son fichier.
+Erreurs d'une requête entière (`apiErrorSchema`) : `invalid_request`, `group_not_found`, et `unknown_cursor` à la lecture des changements ; chaque fonction décrit les siennes dans son fichier.
 
 ## Serveur
 

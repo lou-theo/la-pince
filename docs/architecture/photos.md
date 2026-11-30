@@ -43,7 +43,7 @@ Le cache `la-pince-photos` garde les photos (300 au plus, les plus anciennes ret
 
 ### Serveur
 
-Les photos y tournent sur le KV local de workerd, dont l'écriture est visible aussitôt (la propagation de KV, le quota et la juridiction ne se testent pas en local), et une instance sans KV par une config en ligne sans la liaison.
+Dans les tests du serveur ([synchronisation.md](synchronisation.md)), les photos tournent sur le KV local de workerd, dont l'écriture est visible aussitôt (la propagation de KV, le quota et la juridiction ne se testent pas en local), et une instance sans KV par une config en ligne sans la liaison.
 
 ### Bout en bout
 

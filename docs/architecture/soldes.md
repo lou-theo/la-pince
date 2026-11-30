@@ -8,6 +8,8 @@ Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcu
 
 « C'est payé » (`settle.ts` : remboursement d'un virement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
 
-## Test de bout en bout
+## Tests
+
+### Bout en bout
 
 « C'est payé » hors ligne, puis soldes d'un second navigateur égaux au centime, « Annuler » d'un paiement déjà envoyé qui les ramène, et remboursement saisi par la page libre.

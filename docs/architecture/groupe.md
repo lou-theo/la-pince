@@ -16,7 +16,7 @@ Une édition de membre (`apps/server/src/members.ts`) juge sur une lecture des m
 
 Une instance qui garde des photos l'annonce par `photos: true` dans la réponse du groupe, et chaque membre qui en a une y porte la version de sa photo (`photo`), et le groupe ses emoji (`emoji`, absent s'il n'en a aucun) ; la route d'administration refuse ces champs.
 
-Erreurs propres à l'édition du groupe (`apiErrorSchema`) : `member_not_found`, `too_many_members`, `member_name_taken`.
+Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` et `token_in_use` pour la route d'administration, `member_not_found`, `too_many_members` et `member_name_taken` pour l'édition du groupe.
 
 Tables D1 (`apps/server/src/schema.ts`) :
 

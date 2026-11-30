@@ -31,9 +31,9 @@ Une ligne par fichier, dans l'ordre alphabétique de chaque groupe.
 
 ### Socles
 
-Mécanismes communs, que plusieurs fonctions appellent.
+Mécanismes communs, que plusieurs fonctions appellent, et ce qui vaut pour tout le dépôt (outillage, tests, import).
 
-- [calcul.md](architecture/calcul.md) : modèle de données, saisie, effet, soldes, remboursements suggérés, centime restant.
+- [calcul.md](architecture/calcul.md) : modèle de données, schémas de saisie (versions 1 et 2), effet, soldes, remboursements suggérés, centime restant.
 - [import-tricount.md](architecture/import-tricount.md) : conversion d'un export Tricount et import dans un serveur.
 - [interface.md](architecture/interface.md) : routes communes, feuilles et grille des membres, bandeau d'annulation, mise en page, textes.
 - [outillage.md](architecture/outillage.md) : dépôt, CI, développement et production.
@@ -51,6 +51,6 @@ Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonct
 - [installation.md](architecture/installation.md) : installation sur téléphone, PWA, mise à jour de l'app, icônes.
 - [notifications.md](architecture/notifications.md) : envoi par le serveur, abonnement et réception sur le téléphone.
 - [photos.md](architecture/photos.md) : photos des membres.
-- [saisie.md](architecture/saisie.md) : saisie d'une dépense en deux étapes.
-- [soldes.md](architecture/soldes.md) : écran des soldes, « C'est payé », remboursement libre.
+- [saisie.md](architecture/saisie.md) : écran de saisie d'une dépense en deux étapes, modèle du formulaire.
+- [soldes.md](architecture/soldes.md) : routes des soldes, « C'est payé », remboursement libre.
 - [statistiques.md](architecture/statistiques.md) : onglet Stats.

@@ -12,7 +12,7 @@ Un envoi de plusieurs versions fait une seule notification par téléphone, qui 
 
 ### Envoi par une file
 
-Repères : Cloudflare Queues.
+File : Cloudflare Queues.
 
 La requête qui écrit répond d'abord, puis relit les versions écrites et leurs précédentes et dépose un message par téléphone dans la file ; le consommateur lit un message par invocation, le chiffre (RFC 8291) et l'envoie au service de notifications du téléphone, signé par les clés VAPID de l'instance (RFC 8292).
 
@@ -76,6 +76,8 @@ Sans `badge` dans `showNotification`, Android montre celle du navigateur, `icon`
 
 Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Firefox plutôt que l'app installée.
 
-## Test de bout en bout
+## Tests
+
+### Bout en bout
 
 Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).

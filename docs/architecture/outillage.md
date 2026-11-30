@@ -4,7 +4,7 @@
 
 GitHub Actions gratuit sur les runners standard parce que le repo est public ; pas de CI payante (choix du mainteneur).
 
-Pnpm avec catalogue de versions (une version par dépendance pour tout le repo) ; Node et pnpm épinglés (`.node-version`, `packageManager`) ; pas d'orchestrateur de monorepo tant que `pnpm --recursive` suffit.
+pnpm avec catalogue de versions (une version par dépendance pour tout le repo) ; Node et pnpm épinglés (`.node-version`, `packageManager`) ; pas d'orchestrateur de monorepo tant que `pnpm --recursive` suffit.
 
 TypeScript strict, en 6.0 tant que typescript-eslint ne prend pas en charge la 7 ; dépendances publiées depuis plus d'un jour seulement (défaut de pnpm 11) ; le code se lit en source, sans étape de build entre paquets (Vite et Wrangler compilent à la livraison) ; seuls les textes de l'app sont générés (`pnpm generate`).
 

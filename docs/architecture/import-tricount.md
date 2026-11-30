@@ -34,4 +34,4 @@ Chronologie d'un import (`tools/import-tricount`, lancé sur la machine du maint
 
 ## Tests
 
-L'import tourne de bout en bout contre ce serveur sur le corpus de démo : 10 226,89 € de dépenses et 1 131,19 € de remboursements relus, soldes égaux au centime, ré-import identique sans version, opération retirée de l'export marquée supprimée, opération modifiée en une version, arrêt sur un serveur qui refuse, perd un centime ou acquitte sans écrire.
+L'import tourne de bout en bout contre le Worker des tests du serveur (workerd et D1 locale, [synchronisation.md](synchronisation.md)) sur le corpus de démo : 10 226,89 € de dépenses et 1 131,19 € de remboursements relus, soldes égaux au centime, ré-import identique sans version, opération retirée de l'export marquée supprimée, opération modifiée en une version, arrêt sur un serveur qui refuse, perd un centime ou acquitte sans écrire.

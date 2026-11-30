@@ -42,7 +42,11 @@ Les paiements (`payments`) donnent, triés par membre, le payeur au total en ver
 
 L'effet dit aussi si l'opération compte dans le total dépensé (`countsAsSpending`), décidé par la version de saisie (version 1 : une dépense compte, un remboursement non), pour que les statistiques ne lisent jamais la saisie.
 
-**Effet** (`operationEffect`) : `computeEffect(operation.id, saisie)`, identique au centime d'un appel à l'autre, d'une version à l'autre et après le transit et le stockage en UTF-8 ; aucun pour une opération supprimée.
+### Effet d'une opération du contrat
+
+Repères : `operationEffect`.
+
+`computeEffect(operation.id, saisie)`, identique au centime d'un appel à l'autre, d'une version à l'autre et après le transit et le stockage en UTF-8 ; aucun pour une opération supprimée.
 
 ### Soldes et remboursements suggérés
 

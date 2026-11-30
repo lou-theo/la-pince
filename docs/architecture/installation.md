@@ -19,7 +19,7 @@ Guides faits :
 - Android par le bouton de l'app et par le menu de Chrome.
 - Firefox sur Android par ⋮, « Plus » et « Ajouter l'application à l'écran d'accueil » (libellés lus dans le code de Firefox 161, l'entrée ne prenant ce nom que sur une page à manifeste), puis la fenêtre d'Android qui pose l'icône.
 - Navigateur qui ne sait pas installer (`CannotInstall.tsx`) : Chrome recommandé, ouvert sur la page par un lien `intent:` au paquet `com.android.chrome` dont le repli `S.browser_fallback_url`, sans Chrome, est sa fiche du Play Store (la page elle-même rechargerait l'app sans la proposition, déjà notée), le lien à copier en plus, « Déjà installée ? » pour un autre Chromium, qui a pu installer l'app par son menu, puis le raccourci par le menu du navigateur, libellés génériques.
-- IPhone par Partager, dans la barre du bas de Safari avant 26, dans le menu « … » ou la barre de Safari 26 selon la barre choisie, au bout de l'adresse de Chrome et des autres navigateurs de l'iPhone.
+- iPhone par Partager, dans la barre du bas de Safari avant 26, dans le menu « … » ou la barre de Safari 26 selon la barre choisie, au bout de l'adresse de Chrome et des autres navigateurs de l'iPhone.
 - Dans un navigateur intégré, rien n'est proposé et la proposition reste à faire.
 
 `InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de l'écran sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
@@ -68,9 +68,7 @@ La barre du navigateur prend la couleur du bandeau : une balise `theme-color` pa
 
 Le `theme_color` du manifeste, lui, n'a qu'une valeur, le gris sombre du menu du bas en thème sombre, que Chrome donne à la barre de navigation d'Android quel que soit le thème, l'app installée le gardant jusqu'à sa mise à jour par Chrome (décision [Logo et couleurs](../decisions/logo-et-couleurs.md), point e).
 
-## Icône d'une app déjà installée
-
-Chrome sur Android.
+## Icône d'une app déjà installée (Chrome sur Android)
 
 Chrome vérifie le manifeste au plus une fois par 24 h, à l'ouverture de l'app.
 

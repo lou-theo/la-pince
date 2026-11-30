@@ -44,6 +44,6 @@ Chaque code d'erreur passe par une table exhaustive (`src/i18n/errors.ts`).
 
 ## Tests
 
-Repères : Vitest, happy-dom, Testing Library.
+Vitest, happy-dom, Testing Library.
 
 Écrans rendus par leurs routes avec un faux transport dont les réponses passent par les schémas du cœur, fonctions pures de `src/model/` couvertes à 100 %.
