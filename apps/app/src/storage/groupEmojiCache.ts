@@ -5,7 +5,7 @@ export const GROUP_EMOJI_CACHE = 'la-pince-group-emoji';
 
 /**
  * Images kept at most, the oldest dropped first: a mere safety, five groups of `MAX_GROUP_EMOJI` (200) staying below, since each preload drops the
- * images its group no longer shows rather than leaving them to this ceiling, which two full groups would otherwise make evict each other.
+ * images its group no longer shows. Left to this ceiling alone, the images left behind would pile up, and groups would end up evicting each other.
  */
 export const MAX_GROUP_EMOJI_IMAGES = 1000;
 

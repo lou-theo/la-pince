@@ -83,16 +83,16 @@ describe('serveGroupEmoji', () => {
 describe('keepSentEmoji', () => {
   it('keeps the image sent under its address as a PNG, never over a copy already kept', async () => {
     const cache = stubCache();
-    await keepSentEmoji(path('v1'), new Blob(['sent']));
-    await keepSentEmoji(path('v1'), new Blob(['again']));
-    const kept = await cache.match(path('v1'));
+    await keepSentEmoji(path('v1', 'kept'), new Blob(['sent']));
+    await keepSentEmoji(path('v1', 'kept'), new Blob(['again']));
+    const kept = await cache.match(path('v1', 'kept'));
     expect(kept?.headers.get('Content-Type')).toBe('image/png');
     expect(await kept?.text()).toBe('sent');
   });
 
   it('does nothing where the browser has no cache', async () => {
     vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
-    await expect(keepSentEmoji(path('v1'), new Blob(['sent']))).resolves.toBeUndefined();
+    await expect(keepSentEmoji(path('v1', 'kept'), new Blob(['sent']))).resolves.toBeUndefined();
   });
 });
 
