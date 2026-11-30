@@ -1,7 +1,7 @@
 import type { EmojiCatalog } from '@la-pince/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
-import { drawnCatalog } from '../model/emojiPicker.ts';
+import { drawnCatalog, hasColor } from '../model/emojiPicker.ts';
 import type { ApiClient } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 
@@ -25,14 +25,7 @@ function colorDrawing(): ((emoji: string) => boolean) | undefined {
   return (emoji) => {
     context.clearRect(0, 0, SIDE, SIDE);
     context.fillText(emoji, 0, 0);
-    const pixels = context.getImageData(0, 0, SIDE, SIDE).data;
-    for (let index = 0; index < pixels.length; index += 4) {
-      const [red, green, blue, alpha] = [pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]];
-      if (alpha !== 0 && (red !== green || green !== blue)) {
-        return true;
-      }
-    }
-    return false;
+    return hasColor(context.getImageData(0, 0, SIDE, SIDE).data);
   };
 }
 
@@ -56,20 +49,41 @@ function load(client: ApiClient): Promise<EmojiCatalog | undefined> {
   return loading;
 }
 
-/** The catalog of Unicode's emoji that this phone draws, `undefined` while it loads or when it could not: the suggestion then goes without it. */
-export function useEmojiCatalog(): EmojiCatalog | undefined {
+export interface EmojiCatalogLoad {
+  /** The catalog of Unicode's emoji that this phone draws, `undefined` while it loads or when it could not: the suggestion then goes without it. */
+  readonly catalog: EmojiCatalog | undefined;
+  /** The last load failed, `retry` trying again. */
+  readonly failed: boolean;
+  readonly retry: () => void;
+}
+
+/** The catalog of Unicode's emoji, read once for the screens that open after it. */
+export function useEmojiCatalog(): EmojiCatalogLoad {
   const client = useApiClient();
   const [catalog, setCatalog] = useState<EmojiCatalog>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, nextAttempt] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     let current = true;
     void load(client).then((loaded) => {
-      if (current && loaded !== undefined) {
-        setCatalog(loaded);
+      if (current) {
+        if (loaded === undefined) {
+          setFailed(true);
+        } else {
+          setCatalog(loaded);
+        }
       }
     });
     return () => {
       current = false;
     };
-  }, [client]);
-  return catalog;
+  }, [client, attempt]);
+  return {
+    catalog,
+    failed,
+    retry: () => {
+      setFailed(false);
+      nextAttempt();
+    },
+  };
 }

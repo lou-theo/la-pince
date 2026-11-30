@@ -521,5 +521,6 @@
   "emoji_found": "Emoji",
   "emoji_none_found": "Aucun emoji pour « {query} »",
   "emoji_sections": "Sections",
-  "emoji_loading": "Chargement des emoji…"
+  "emoji_loading": "Chargement des emoji…",
+  "emoji_load_failed": "Les emoji n'ont pas pu être chargés."
 }

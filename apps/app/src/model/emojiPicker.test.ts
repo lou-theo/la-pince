@@ -2,7 +2,7 @@ import { type EmojiCatalog, emojiCatalogSchema, emojiSchema, type GroupEmoji, gr
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { drawnCatalog, emojiKey, emojiName, emojiRow, historyOf, pickerSections } from './emojiPicker.ts';
+import { drawnCatalog, emojiKey, emojiName, emojiRow, hasColor, historyOf, isSearch, pickerSections } from './emojiPicker.ts';
 import { liveOperations } from './group.ts';
 
 const emoji = (value: unknown) => emojiSchema.parse(value);
@@ -69,10 +69,14 @@ describe('emojiRow', () => {
     expect(emojiRow('Bière', undefined, sources)).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍻', faded: false });
   });
 
-  it('puts the emoji chosen first and keeps it selected, whatever the title', () => {
+  it('puts the emoji chosen first when the row lacks it and keeps it selected, whatever the title', () => {
     const chosen = emoji({ group: 'e1' });
     expect(emojiRow('Bière', chosen, sources)).toStrictEqual({ emoji: [chosen, '🍻', '🍺', '🍕'], selected: chosen, faded: false });
     expect(emojiRow('', chosen, sources).faded).toBe(false);
+  });
+
+  it('leaves the emoji chosen in the row at its place', () => {
+    expect(emojiRow('Bière', emoji('🍕'), sources)).toStrictEqual({ emoji: ['🍻', '🍺', '🍕'], selected: '🍕', faded: false });
   });
 
   it('selects nothing for a title that meets no emoji, the most used shown in color', () => {
@@ -119,7 +123,6 @@ describe('emojiName', () => {
     expect(emojiName(emoji({ group: 'e1' }), groupEmoji, catalog)).toBe('Tête de Basile');
     expect(emojiName(emoji({ group: 'e9' }), groupEmoji, catalog)).toBe('');
     expect(emojiName(emoji('🍺'), groupEmoji, catalog)).toBe('chope de bière');
-    expect(emojiName(emoji('🍺'), groupEmoji, catalog)).toBe('chope de bière');
   });
 
   it('names an emoji by itself while the catalog is not loaded, or when the catalog lacks it', () => {
@@ -136,9 +139,26 @@ describe('drawnCatalog', () => {
     expect(drawnCatalog(catalog, () => false)).toBe(catalog);
   });
 
-  it('leaves out the emoji of the versions after the newest drawn, a version without a sample following the one before it', () => {
+  it('leaves out the emoji of the versions after the newest drawn, a version without a sample among them', () => {
     const drawn = drawnCatalog(catalog, (sample) => sample !== '🫠');
     expect(versions(drawn)).toStrictEqual([1, 13, 12.1]);
-    expect(drawnCatalog(catalog, (sample) => sample === '😀').emoji.map((entry) => entry.emoji)).toStrictEqual(['😀', '🍕', '🍺', '🍻', '🧑‍🍳']);
+    expect(drawnCatalog(catalog, (sample) => sample === '😀').emoji.map((entry) => entry.emoji)).toStrictEqual(['😀', '🍕', '🍺', '🍻']);
+  });
+});
+
+describe('hasColor', () => {
+  it('tells pixels of a color from those of a grey or transparent', () => {
+    expect(hasColor([0, 0, 0, 255, 128, 128, 128, 255])).toBe(false);
+    expect(hasColor([200, 0, 0, 0])).toBe(false);
+    expect(hasColor([0, 0, 0, 255, 200, 0, 0, 255])).toBe(true);
+    expect(hasColor([10, 10, 20, 255])).toBe(true);
+  });
+});
+
+describe('isSearch', () => {
+  it('looks for words, not for an emoji or a sign typed alone', () => {
+    expect(isSearch('pi')).toBe(true);
+    expect(isSearch(' ? ')).toBe(false);
+    expect(isSearch('🍕')).toBe(false);
   });
 });

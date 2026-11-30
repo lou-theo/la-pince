@@ -48,15 +48,22 @@ function unique(emoji: readonly Emoji[]): Emoji[] {
 
 const hasWords = (text: string) => searchWords(text).length > 0;
 
+/** Whether a search typed in the picker looks for something: a text without a word (an emoji, a sign) shows the sections as without a search. */
+export const isSearch = (query: string): boolean => hasWords(query);
+
 /**
- * The row under the title (decision `docs/decisions/emoji.md`, point 3): the emoji chosen first, then those suggested for the title, then those the
- * group uses most, so that the row keeps its size whatever is typed; the first suggested is selected until one is chosen.
+ * The row under the title (decision `docs/decisions/emoji.md`, point 3): those suggested for the title, then those the group uses most, so that
+ * the row keeps its size whatever is typed; the emoji chosen keeps its place when the row shows it, else comes first. The first suggested is
+ * selected until one is chosen.
  */
 export function emojiRow(title: string, chosen: Emoji | undefined, sources: SuggestionSources): EmojiRow {
   const suggested = hasWords(title) ? suggestEmoji(title, sources) : [];
   const frequent = suggestEmoji('', sources);
+  const offered = unique([...suggested, ...frequent]).slice(0, ROW_SIZE);
+  // A touch on an emoji of the row leaves it under the finger.
+  const shown = chosen === undefined || offered.some((emoji) => emojiKey(emoji) === emojiKey(chosen)) ? offered : [chosen, ...offered];
   return {
-    emoji: unique([...(chosen === undefined ? [] : [chosen]), ...suggested, ...frequent]).slice(0, ROW_SIZE),
+    emoji: shown.slice(0, ROW_SIZE),
     selected: chosen ?? suggested[0],
     faded: chosen === undefined && suggested.length === 0 && !hasWords(title),
   };
@@ -92,7 +99,7 @@ function standardSections(catalog: EmojiCatalog): PickerSection[] {
  */
 export function pickerSections(title: string, query: string, sources: SuggestionSources): PickerSection[] {
   const { groupEmoji, catalog } = sources;
-  const sections: PickerSection[] = hasWords(query)
+  const sections: PickerSection[] = isSearch(query)
     ? searchSections(query, groupEmoji, catalog)
     : [
         { kind: 'title', emoji: hasWords(title) ? suggestEmoji(title, sources).slice(0, SECTION_SIZE) : [] },
@@ -134,9 +141,10 @@ export function emojiName(emoji: Emoji, groupEmoji: readonly GroupEmoji[], catal
 const ONE_CHARACTER = /^.\uFE0F?$/u;
 
 /**
- * The emoji of the catalog that this phone draws: an emoji newer than its font shows as an empty box. For each version of Unicode, the first emoji
- * of one character (a variation selector aside) is drawn by `draws`, from the newest; the catalog keeps the emoji up to the newest version drawn,
- * a version without such an emoji counting as drawn when an older one is. `draws` answering yes to all keeps the whole catalog.
+ * The emoji of the catalog that this phone draws: an emoji newer than its font shows as an empty box, a sequence as its pieces. For each version of
+ * Unicode, the first emoji of one character (a variation selector aside) is drawn by `draws`, from the newest; the catalog keeps the emoji of the
+ * newest version drawn and before, a version without such an emoji (12.1, 15.1: sequences only) being left out after it. `draws` answering yes to
+ * all keeps the whole catalog.
  */
 export function drawnCatalog(catalog: EmojiCatalog, draws: (emoji: string) => boolean): EmojiCatalog {
   const samples = new Map<number, string>();
@@ -147,6 +155,20 @@ export function drawnCatalog(catalog: EmojiCatalog, draws: (emoji: string) => bo
   }
   const newest = [...samples].toSorted(([a], [b]) => b - a).find(([, sample]) => draws(sample))?.[0];
   // None drawn at all (no font of emoji): nothing to compare with, the catalog stays whole.
-  const missing = [...samples.keys()].filter((version) => newest !== undefined && version > newest).toSorted((a, b) => a - b)[0];
+  const missing =
+    newest === undefined
+      ? undefined
+      : [...new Set(catalog.emoji.map((entry) => entry.version))].filter((version) => version > newest).toSorted((a, b) => a - b)[0];
   return missing === undefined ? catalog : { ...catalog, emoji: catalog.emoji.filter((entry) => entry.version < missing) };
+}
+
+/** Whether pixels of a canvas, four values each, hold a color: a font that lacks an emoji draws it of a single grey, a box or nothing. */
+export function hasColor(pixels: ArrayLike<number>): boolean {
+  for (let index = 0; index + 3 < pixels.length; index += 4) {
+    const [red, green, blue, alpha] = [pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]];
+    if (alpha !== 0 && (red !== green || green !== blue)) {
+      return true;
+    }
+  }
+  return false;
 }

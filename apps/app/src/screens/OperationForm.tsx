@@ -43,7 +43,7 @@ import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
-import { useEmojiCatalog } from './useEmojiCatalog.ts';
+import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
 
 interface OperationFormProps {
@@ -101,19 +101,16 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     },
     leave: () => (splitStep ? historyBack() : Promise.resolve()),
   };
-  const catalog = useEmojiCatalog();
+  const catalogLoad = useEmojiCatalog();
+  const { catalog } = catalogLoad;
   const sources = useMemo(
     (): SuggestionSources => ({ history: historyOf(view.operations), groupEmoji: view.groupEmoji, catalog }),
     [view.operations, view.groupEmoji, catalog],
   );
-  const frame = useOperationForm(
-    view,
-    initial,
-    editing ? `/operations/${initial.id}` : '/',
-    formRef,
+  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
-    (current) => emojiRow(current.title, current.emoji, sources).selected,
-  );
+    savedEmoji: (current) => emojiRow(current.title, current.emoji, sources).selected,
+  });
   const { state, dispatch, errors } = frame;
   // The day against which the date box says “aujourd’hui” or “hier”.
   const [today] = useState(() => localDay(new Date()));
@@ -179,6 +176,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       shortName={shortName}
       today={today}
       sources={sources}
+      catalogLoad={catalogLoad}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
       submit={customized || editing ? action : m.form_add_equal()}
       onSplit={openSplitStep}
@@ -195,6 +193,7 @@ interface ExpenseStepProps {
   readonly today: string;
   /** What the emoji suggested for the title are drawn from. */
   readonly sources: SuggestionSources;
+  readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
   /** The label of the button that saves the expense. */
   readonly submit: string;
@@ -206,7 +205,7 @@ interface ExpenseStepProps {
  * The expense's step: what, how much, its emoji, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the
  * bottom.
  */
-function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, heading, submit, onSplit }: ExpenseStepProps) {
+function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, catalogLoad, heading, submit, onSplit }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
@@ -262,6 +261,8 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, sources,
           title={state.title}
           row={emojiRow(state.title, state.emoji, sources)}
           sources={sources}
+          loadFailed={catalogLoad.failed}
+          onRetry={catalogLoad.retry}
           onChoose={(emoji) => {
             dispatch({ type: 'emoji', emoji });
           }}

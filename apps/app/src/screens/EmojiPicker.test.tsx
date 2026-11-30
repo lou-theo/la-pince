@@ -166,4 +166,26 @@ describe('the picker of emoji', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(pressed(row())).toStrictEqual([]);
   });
+
+  // Enter in the search, which a browser would take as a submit of the expense's form, is tested end to end (tools/e2e/tests/emoji.spec.ts).
+  it('shows the sections for a search without a word, which can still be cleared', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense');
+    await user.click(screen.getByRole('button', { name: "Plus d'emoji" }));
+    const sheet = screen.getByRole('dialog', { name: 'Choisir un emoji' });
+    const search = within(sheet).getByRole('searchbox', { name: 'Rechercher un emoji' });
+    await user.type(search, '?');
+    expect(within(sheet).getByRole('navigation', { name: 'Sections' })).toBeDefined();
+    expect(within(sheet).getByRole('button', { name: 'Effacer la recherche' })).toBeDefined();
+  });
+
+  it('says when the emoji could not be loaded, and tries again', async () => {
+    let down = true;
+    const { user } = await openAsBruno('/nouvelle-depense', { down: (url) => down && url.includes('emoji-catalog') });
+    await user.click(screen.getByRole('button', { name: "Plus d'emoji" }));
+    const sheet = screen.getByRole('dialog', { name: 'Choisir un emoji' });
+    expect(await within(sheet).findByText("Les emoji n'ont pas pu être chargés.")).toBeDefined();
+    down = false;
+    await user.click(within(sheet).getByRole('button', { name: 'Réessayer' }));
+    expect(await within(sheet).findByRole('region', { name: 'Drapeaux' })).toBeDefined();
+  });
 });

@@ -375,7 +375,7 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
           : [];
     const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted()]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
-    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items]);
+    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null]);
   };
   return meaning(initial) !== meaning(state);
 }

@@ -2,7 +2,7 @@ import { type Emoji, type EmojiCatalog, resolveEmoji, type SuggestionSources } f
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { emojiKey, emojiName, type EmojiRow, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
+import { emojiKey, emojiName, type EmojiRow, isSearch, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
 import styles from './EmojiPicker.module.css';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
@@ -37,6 +37,9 @@ interface EmojiChoiceProps {
   readonly title: string;
   readonly row: EmojiRow;
   readonly sources: SuggestionSources;
+  /** The catalog could not be read: the sheet says so instead of loading. */
+  readonly loadFailed: boolean;
+  readonly onRetry: () => void;
   readonly onChoose: (emoji: Emoji) => void;
 }
 
@@ -44,7 +47,7 @@ interface EmojiChoiceProps {
  * The emoji of an expense (decision `docs/decisions/emoji.md`, points 3 and 4): a row of emoji under the title, the one saved in a tinted round,
  * and a button that opens the picker, a sheet of every emoji section after section with a search at the top.
  */
-export function EmojiChoice({ view, title, row, sources, onChoose }: EmojiChoiceProps): ReactNode {
+export function EmojiChoice({ view, title, row, sources, loadFailed, onRetry, onChoose }: EmojiChoiceProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -76,6 +79,9 @@ export function EmojiChoice({ view, title, row, sources, onChoose }: EmojiChoice
           onClick={() => {
             setOpen(true);
             dialog.current?.showModal();
+            if (loadFailed) {
+              onRetry();
+            }
           }}
         >
           <MoreIcon />
@@ -92,6 +98,8 @@ export function EmojiChoice({ view, title, row, sources, onChoose }: EmojiChoice
         view={view}
         title={title}
         sources={sources}
+        loadFailed={loadFailed}
+        onRetry={onRetry}
         selected={row.selected}
         onPick={(emoji) => {
           onChoose(emoji);
@@ -110,28 +118,30 @@ interface EmojiSheetProps {
   readonly view: EmojiView;
   readonly title: string;
   readonly sources: SuggestionSources;
+  readonly loadFailed: boolean;
+  readonly onRetry: () => void;
   readonly selected: Emoji | undefined;
   readonly onPick: (emoji: Emoji) => void;
 }
 
 /** The picker, a sheet from the bottom over the form, a native modal dialog: a touch on an emoji chooses it and closes the sheet. */
-function EmojiSheet({ dialog, open, onClosed, view, title, sources, selected, onPick }: EmojiSheetProps) {
+function EmojiSheet({ dialog, open, onClosed, ...content }: EmojiSheetProps) {
   const backdrop = useBackdropClose(dialog);
   return (
     <dialog ref={dialog} className={`${sheet.sheet ?? ''} ${styles.sheet ?? ''}`} aria-label={m.emoji_sheet()} onClose={onClosed} {...backdrop}>
-      {open ? <SheetContent view={view} title={title} sources={sources} selected={selected} onPick={onPick} /> : null}
+      {open ? <SheetContent {...content} /> : null}
     </dialog>
   );
 }
 
-function SheetContent({ view, title, sources, selected, onPick }: Omit<EmojiSheetProps, 'dialog' | 'open' | 'onClosed'>) {
+function SheetContent({ view, title, sources, loadFailed, onRetry, selected, onPick }: Omit<EmojiSheetProps, 'dialog' | 'open' | 'onClosed'>) {
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const searchId = useId();
   const sectionId = useId();
   const sections = pickerSections(title, query, sources);
-  const searching = query.trim() !== '';
+  const searching = isSearch(query);
   const [current, setCurrent] = useState(0);
   const { catalog } = sources;
   const name = (emoji: Emoji) => emojiName(emoji, view.groupEmoji, catalog);
@@ -160,8 +170,14 @@ function SheetContent({ view, title, sources, selected, onPick }: Omit<EmojiShee
             setQuery(event.target.value);
             list.current?.scrollTo({ top: 0 });
           }}
+          onKeyDown={(event) => {
+            // The sheet sits inside the expense's form: Enter in its field would save the expense.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+            }
+          }}
         />
-        {searching ? (
+        {query === '' ? null : (
           <button
             className={styles.clear}
             type="button"
@@ -174,7 +190,7 @@ function SheetContent({ view, title, sources, selected, onPick }: Omit<EmojiShee
           >
             <ClearIcon />
           </button>
-        ) : null}
+        )}
       </div>
       <div
         ref={list}
@@ -215,11 +231,18 @@ function SheetContent({ view, title, sources, selected, onPick }: Omit<EmojiShee
           </section>
         ))}
         {searching && sections.length === 0 ? <p className={styles.empty}>{m.emoji_none_found({ query: query.trim() })}</p> : null}
-        {!searching && catalog === undefined ? (
+        {searching || catalog !== undefined ? null : loadFailed ? (
+          <div className={styles.empty} role="alert">
+            <p>{m.emoji_load_failed()}</p>
+            <button className={layout.link} type="button" onClick={onRetry}>
+              {m.group_retry()}
+            </button>
+          </div>
+        ) : (
           <p className={styles.empty} role="status">
             {m.emoji_loading()}
           </p>
-        ) : null}
+        )}
       </div>
       {searching ? null : (
         <nav className={styles.nav} aria-label={m.emoji_sections()}>

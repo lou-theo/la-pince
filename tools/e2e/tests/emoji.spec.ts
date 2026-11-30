@@ -18,14 +18,18 @@ test('an emoji chosen offline in the picker, from the catalog the app keeps, rea
   await page.getByLabel('Quoi', { exact: true }).fill('Bière');
   const row = page.getByRole('group', { name: 'Emoji de la dépense' });
   await expect(row.getByRole('button', { pressed: true })).toHaveCount(1);
+  await page.getByLabel('Montant', { exact: true }).fill('4,00');
   await row.getByRole('button', { name: "Plus d'emoji" }).click();
   const sheet = page.getByRole('dialog', { name: 'Choisir un emoji' });
   await expect(sheet.getByRole('region', { name: 'Drapeaux' })).toBeAttached();
-  await sheet.getByRole('searchbox', { name: 'Rechercher un emoji' }).fill('frog');
+  const search = sheet.getByRole('searchbox', { name: 'Rechercher un emoji' });
+  await search.fill('frog');
+  // The sheet sits inside the expense's form: Enter in the search saves nothing.
+  await search.press('Enter');
+  await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'grenouille', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(row.getByRole('button', { name: 'grenouille', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('Montant', { exact: true }).fill('4,00');
   await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bière' })).toBeVisible();
   const detail = new URL(page.url()).pathname;

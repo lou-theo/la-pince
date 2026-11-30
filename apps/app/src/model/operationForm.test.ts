@@ -2,6 +2,7 @@ import {
   type Change,
   changeSchema,
   convertTricount,
+  emojiSchema,
   MAX_WEIGHT,
   type MemberId,
   memberIdSchema,
@@ -568,6 +569,7 @@ describe('hasChanged', () => {
     expect(hasChanged(initial, initial)).toBe(false);
     expect(hasChanged(initial, apply(initial, { type: 'title', value: 'Courses' }))).toBe(true);
     expect(hasChanged(initial, apply(initial, { type: 'toggle', member: alice }))).toBe(true);
+    expect(hasChanged(initial, apply(initial, { type: 'emoji', emoji: emojiSchema.parse('🍕') }))).toBe(true);
     // The same members checked in another order, and a tab opened without precising anything, say the same thing.
     expect(hasChanged(initial, apply(initial, { type: 'toggle', member: alice }, { type: 'toggle', member: alice }))).toBe(false);
     expect(hasChanged(initial, apply(initial, { type: 'tab', mode: 'amounts' }))).toBe(false);
