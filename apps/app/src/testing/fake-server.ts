@@ -140,13 +140,15 @@ export function fakeServer({
     return version;
   };
   const emojiError = (code: ApiError['error'], status: number) => json({ error: code } satisfies ApiError, status);
+  const parsed = (text: FormDataEntryValue | null | undefined): unknown => {
+    try {
+      return typeof text === 'string' ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const importEmoji = async (form: FormData | undefined): Promise<Response> => {
-    const keywords = form?.get('keywords');
-    const fields = newGroupEmojiSchema.safeParse({
-      id: form?.get('id'),
-      name: form?.get('name'),
-      keywords: typeof keywords === 'string' ? (JSON.parse(keywords) as unknown) : undefined,
-    });
+    const fields = newGroupEmojiSchema.safeParse({ id: form?.get('id'), name: form?.get('name'), keywords: parsed(form?.get('keywords')) });
     const png = await pngOf(form?.get('image'));
     if (!fields.success || png === undefined) {
       return emojiError('invalid_request', 400);
@@ -218,6 +220,10 @@ export function fakeServer({
     const deletion = groupEmojiDeletionSchema.safeParse(bodyOf(init));
     if (rest !== '' || init?.method !== 'DELETE' || !valid || !deletion.success) {
       return emojiError('invalid_request', 400);
+    }
+    // A deletion sent again is a replay, whatever replacement it asks, as the server answers it.
+    if ((served.emoji ?? []).some((emoji) => emoji.id === id && emoji.deleted === true)) {
+      return answerGroup();
     }
     if (current === undefined) {
       return emojiError('emoji_not_found', 404);

@@ -403,8 +403,14 @@ describe('emoji of the group', () => {
       ok: true,
       value: { ...withPhotos, emoji: [{ id: 'e1', name: 'Chef', keywords: [], deleted: true, replacement: '🍳' }] },
     });
+    // Sent again, whatever its replacement: a replay, the replacement kept.
+    expect(await client.deleteEmoji(token, e1, emojiSchema.parse({ group: 'e1' }))).toStrictEqual({
+      ok: true,
+      value: { ...withPhotos, emoji: [{ id: 'e1', name: 'Chef', keywords: [], deleted: true, replacement: '🍳' }] },
+    });
     expect(server.calls.slice(1)).toStrictEqual([
       `/api/groups/${token}/emoji/e1/image`,
+      `/api/groups/${token}/emoji/e1`,
       `/api/groups/${token}/emoji/e1`,
       `/api/groups/${token}/emoji/e1`,
     ]);
