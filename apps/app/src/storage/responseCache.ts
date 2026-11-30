@@ -1,0 +1,69 @@
+/** The part of the Cache API used by the caches of the app, so that a test hands a cache of its own. */
+export type ResponseCache = Pick<Cache, 'match' | 'put' | 'keys' | 'delete'>;
+
+export type FetchFn = (request: Request) => Promise<Response>;
+
+/** Whether a request is a GET on the app's origin whose path matches `path`. */
+export function isGetOf(request: Request, origin: string, path: RegExp): boolean {
+  const url = new URL(request.url);
+  return request.method === 'GET' && url.origin === origin && path.test(url.pathname);
+}
+
+/** Whether an answer is a 200 of the given type, the only answers the caches of the app keep. */
+export function isOkOfType(response: Response, type: string): boolean {
+  return response.status === 200 && response.headers.get('Content-Type') === type;
+}
+
+/**
+ * An answer from the cache, else from the network, handed to `keep` when `keeps` accepts it; a failure to keep it never fails the answer. Without
+ * network and without a copy, a network error, which the screen shows by its fallback.
+ */
+export async function serveCached(
+  request: Request,
+  cache: ResponseCache,
+  fetchFn: FetchFn,
+  keeps: (response: Response) => boolean,
+  keep: (copy: Response) => Promise<void>,
+): Promise<Response> {
+  const kept = await cache.match(request);
+  if (kept !== undefined) {
+    return kept;
+  }
+  let response: Response;
+  try {
+    response = await fetchFn(request);
+  } catch {
+    return Response.error();
+  }
+  if (keeps(response)) {
+    await keep(response.clone()).catch(() => undefined);
+  }
+  return response;
+}
+
+/** Keeps an answer, then drops the oldest past `max` (the keys come in the order they were put). */
+export async function keepNewest(cache: ResponseCache, request: Request | string, response: Response, max: number): Promise<void> {
+  await cache.put(request, response);
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - max))) {
+    await cache.delete(old);
+  }
+}
+
+/** Opens a cache, or `undefined` where the browser has none (a page served without HTTPS, a test environment). */
+export async function openCache(name: string): Promise<ResponseCache | undefined> {
+  try {
+    return await caches.open(name);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Asks for each address in turn, through `serve`, so that the cache gets those it lacks. */
+export async function loadInTurn(urls: readonly string[], serve: (request: Request) => Promise<Response>): Promise<void> {
+  for (const url of urls) {
+    const response = await serve(new Request(new URL(url, location.href)));
+    // Read to the end, so that the browser can reuse the connection.
+    await response.arrayBuffer().catch(() => undefined);
+  }
+}

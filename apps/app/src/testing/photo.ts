@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { PhotoCache } from '../storage/photoCache.ts';
+import type { ResponseCache } from '../storage/responseCache.ts';
 
 const segment = (marker: number, payload: readonly number[]) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff, ...payload];
 
@@ -57,7 +57,7 @@ export function stubPicture({
 }
 
 /** A cache in memory, keys in the order they were put, as the Cache API keeps them; a relative address resolves against the page's. */
-export function memoryCache(): PhotoCache & { readonly urls: () => string[] } {
+export function memoryCache(): ResponseCache & { readonly urls: () => string[] } {
   const kept = new Map<string, Response>();
   const urlOf = (request: RequestInfo | URL) => (request instanceof Request ? request.url : new URL(String(request), location.href).href);
   return {

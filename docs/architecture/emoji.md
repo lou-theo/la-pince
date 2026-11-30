@@ -36,7 +36,7 @@ Le sélecteur est une feuille (`<dialog>` modal) dont le contenu n'est construit
 
 ## Emoji du groupe
 
-Repères : `packages/core/src/groupEmoji.ts`, `apps/server/src/emoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 12, 14 et 19.
+Repères : `packages/core/src/groupEmoji.ts`, `apps/server/src/emoji.ts`, `apps/app/src/storage/groupEmojiCache.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 12, 14 et 19.
 
 Images PNG dans le même espace KV que les photos, sous la clé `emoji/<groupe>/<emoji>/<version>`, version tirée au hasard par le serveur à chaque image envoyée, même identique à une précédente, pour qu'une clé quittée ne soit jamais redésignée et que l'effacement d'après la réponse ne vise jamais une image en place ; nom, mots-clés, version de l'image, marque de suppression et remplaçant dans D1 (table `group_emoji`).
 
@@ -61,6 +61,22 @@ Les octets s'écrivent avant la ligne et ceux qu'aucune ligne ne désigne plus (
 La suppression garde la ligne, qui désigne son remplaçant, et reporte sur lui, dans le même lot, les lignes des emoji supprimés avant qui désignaient celui-ci ; un remplaçant du groupe doit être un autre emoji vivant, contrôlé par ce lot. Une suppression renvoyée est un rejeu, quel que soit le remplaçant demandé, le groupe répondu montrant celui gardé ; les lignes supprimées restent, sans plafond. Ni les opérations ni l'icône ne sont réécrites : l'app suit le remplaçant.
 
 Erreurs propres aux emoji du groupe (`apiErrorSchema`) : `emoji_not_found`, `emoji_name_taken`, `too_many_emoji`, `replacement_unavailable`.
+
+Le cache `la-pince-group-emoji` garde les images : le service worker y sert une image d'abord et n'y range qu'une réponse 200 en `image/png`, jamais une 404, une image tout juste envoyée d'un autre téléphone pouvant manquer une minute au KV ; hors ligne et sans copie, il répond une erreur réseau, comme pour une photo.
+
+Après chaque lecture du groupe, la page y charge, une à la fois, les images des emoji vivants qui lui manquent (`groupEmojiPreloader`), pour les montrer hors ligne, sans toucher l'état de React, donc sans rendu pendant une saisie.
+
+Une seule liste des clés du cache dit à chaque lecture quelles images manquent, sans recherche image par image : une image perdue depuis (échec, éviction par le navigateur, rangement refusé) est redemandée à la lecture suivante.
+
+Un préchargement à la fois : une liste reçue pendant un préchargement attend sa fin, seule la dernière étant chargée.
+
+Chaque préchargement retire d'abord du cache les images de son groupe que la liste ne nomme plus (image remplacée, emoji supprimé), sans toucher les autres groupes.
+
+Le plafond de 1 000 images, les plus anciennes retirées (`MAX_GROUP_EMOJI_IMAGES`), n'est qu'une sécurité : laissé seul à l'éviction, les images quittées s'y accumuleraient jusqu'à ce que les groupes se chassent l'un l'autre, leurs images retéléchargées à chaque lecture.
+
+`keepSentEmoji` range sous son adresse l'image que la page vient d'envoyer, pour que celui qui importe la voie sans attendre KV ; l'élagage l'épargne tant qu'aucune liste du groupe ne l'a nommée, une liste lue avant l'import pouvant arriver après.
+
+Les tests de bout en bout créent un emoji du groupe par l'API (`createGroupEmoji`, `tools/e2e/src/groupEmoji.ts`, PNG d'aplats dessiné par le test, jamais une image réelle) et vérifient que son image, jamais affichée avant, se montre hors ligne dans le sélecteur après un rechargement, le cache HTTP de Chromium vidé avant pour que seule la copie du service worker puisse la montrer.
 
 Table D1 (`apps/server/src/schema.ts`) :
 
