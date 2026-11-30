@@ -660,6 +660,50 @@ export async function splitJourney(page: Page, demo: Demo): Promise<void> {
   await page.waitForTimeout(2500);
 }
 
+/** Sets the icon of the demo group through the API, `null` taking it away. */
+const setIcon = async (demo: Demo, icon: string | null): Promise<void> => {
+  const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ icon }),
+  });
+  if (!response.ok) {
+    throw new Error(`icon not set: ${String(response.status)}`);
+  }
+};
+
+/**
+ * A screen of the demo group given the icon 🏡 through the API, taken away after the shot; `withoutEmoji` also sends an expense without emoji, the
+ * latest of the list, deleted after the shot, so that the default emoji shows.
+ */
+const withIcon = (then: (page: Page, demo: Demo) => Promise<void>, withoutEmoji = false): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      await setIcon(demo, '🏡');
+      if (withoutEmoji) {
+        const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+        const [first, second] = group.members.map((member) => member.id);
+        const operation = { id: `captures-icon-${crypto.randomUUID()}`, title: 'Divers', date: '2026-11-26' };
+        await sendOperation(demo, {
+          ...operation,
+          revisionId: crypto.randomUUID(),
+          entry: { version: 1, kind: 'expense', payer: second, lines: [{ member: first, amount: 1_250 }] },
+        });
+        written = operation;
+      }
+      await then(page, demo);
+    },
+    leave: async (demo) => {
+      await setIcon(demo, null);
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -686,6 +730,13 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await chooseFirstMember(page, demo);
     },
+  },
+  {
+    name: 'groupe-icone',
+    label: 'Ses dépenses, le groupe avec une icône, une dépense sans emoji en tête',
+    ...withIcon(async (page, demo) => {
+      await chooseFirstMember(page, demo);
+    }, true),
   },
   {
     name: 'filtres-me-concerne',
@@ -770,6 +821,16 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi-groupe', label: 'Le groupe', reach: openGroupTab },
+  {
+    name: 'icone-feuille',
+    label: "Le groupe : choix de l'icône, une icône posée",
+    ...withIcon(async (page, demo) => {
+      await openGroupTab(page, demo);
+      await page.locator('main button[aria-haspopup="dialog"]').first().click();
+      await page.locator('dialog[open] section').nth(3).waitFor();
+      await settle(page);
+    }),
+  },
   {
     name: 'moi-groupe-sombre',
     label: 'Le groupe, thème sombre',

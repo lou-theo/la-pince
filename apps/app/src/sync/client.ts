@@ -3,6 +3,7 @@ import {
   type ChangesResponse,
   changesResponseSchema,
   type Cursor,
+  type Emoji,
   type EmojiCatalog,
   emojiCatalogSchema,
   type EmojiImageVersion,
@@ -87,6 +88,8 @@ export interface ApiClient {
   readonly sendTest: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
   /** Renames the group; gives the whole group as the server holds it. */
   readonly renameGroup: (token: string, title: string) => Promise<ApiResult<GroupResponse, GroupEditError>>;
+  /** Sets the icon of the group, `null` removing it; gives the whole group. */
+  readonly setIcon: (token: string, icon: Emoji | null) => Promise<ApiResult<GroupResponse, GroupEditError>>;
   /**
    * Adds a member at the end of the list; gives the whole group. The id is drawn once, when the sheet to add a member opens, and sent again with each
    * new try: a request whose answer was lost then finds the member it created instead of adding a second one.
@@ -207,6 +210,9 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async renameGroup(token, title) {
       return read(groupUrl(token), groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { title }));
+    },
+    async setIcon(token, icon) {
+      return read(groupUrl(token), groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { icon }));
     },
     async addMember(token, member) {
       return read(`${groupUrl(token)}/members`, groupResponseSchema, EDIT_ERRORS, sendJson('POST', member));

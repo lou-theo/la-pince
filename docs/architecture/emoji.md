@@ -34,6 +34,32 @@ L'historique que lit la suggestion est celui des dépenses du groupe, remboursem
 
 Le sélecteur est une feuille (`<dialog>` modal) dont le contenu n'est construit qu'ouverte : recherche en tête, sections l'une après l'autre (« Pour « titre » », « Fréquents », « Emoji du groupe » vivants, puis les sections d'Unicode, dont les hors de vue ne sont mises en page qu'en approchant, `content-visibility`), barre d'une icône par section en bas, les personnes partageant celle des smileys comme sur un clavier de téléphone. Une recherche montre à part les emoji du groupe et ceux d'Unicode qu'elle trouve, par le même moteur que la suggestion, sans l'historique.
 
+## Emoji affichés
+
+Repères : `apps/app/src/model/emojiDisplay.ts`, `apps/app/src/screens/EmojiGlyph.tsx`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 7 à 9.
+
+Chaque ligne de la liste des dépenses et le détail d'une opération montrent son emoji devant le titre (`shownEmoji`) : 🤝 pour un remboursement, quoi qu'il porte, sans que l'app l'écrive ; sinon l'emoji enregistré, un emoji du groupe supprimé montrant son remplaçant ; sinon l'emoji par défaut, plus petit, gris et à 35 % d'opacité : l'icône du groupe, ou la mascotte (`public/logo.svg`, sans son carré) pour un groupe sans icône.
+
+La liste ne lit jamais le moteur de suggestion : chaque emoji est résolu une fois par liste des emoji du groupe (`resolvedEmoji`, `resolveEmoji` gardé dans une table par tableau, que le groupe ne remplace qu'à sa relecture), et l'emoji par défaut une fois par rendu de la liste ; l'ouverture hors ligne jusqu'à la liste a sa mesure (`tools/e2e/tests/budgets.spec.ts`).
+
+Un emoji de Unicode plus récent que la police du téléphone s'affiche tel quel sur la liste, en case vide ou en morceaux : seul le sélecteur écarte ces emoji (`drawnCatalog`).
+
+Le bandeau d'un groupe montre son icône seule devant son nom (prop `icon` de `Layout`), le logo de l'app pour un groupe sans icône ; les écrans sans groupe et « Qui suis-je ? » gardent le logo et le nom de l'app.
+
+`EmojiGlyph` prend sa taille de `--emoji-size`, posée par sa place. L'image d'un emoji du groupe pas encore chargée laisse voir son repli (sur une ligne, l'emoji par défaut ; dans le bandeau, le logo), puis le remplace une fois chargée ; une image qui échoue garde le repli jusqu'à la fin d'une lecture suivante du groupe, comme la photo d'un membre (`Avatar`), et une image chargée une fois s'affiche ensuite sans repli tant que la page reste ouverte.
+
+## Icône du groupe
+
+Repères : `IconChoice` dans `apps/app/src/screens/Me.tsx`, `EmojiSheet` dans `apps/app/src/screens/EmojiPicker.tsx`, `setIcon` dans `apps/app/src/sync/client.ts`.
+
+La ligne « Icône du groupe » de l'onglet Le groupe ouvre directement la feuille du sélecteur, sans section « Pour » (le moteur, fait pour des titres de dépense, propose les groupes sanguins pour un nom qui contient « groupe »), une case « Aucune icône » en tête quand une icône est posée ; une touche envoie l'icône aussitôt (`PATCH` du groupe, `null` la retirant), comme un renommage, réseau requis.
+
+Le catalogue n'est lu qu'à la première ouverture de la feuille (`useEmojiCatalog`, argument `active`), jamais au montage de l'onglet, où l'on renomme le groupe : un rendu pendant une saisie peut vider le champ sous WebKit. La liste de la feuille est dite occupée (`aria-busy`) tant que le catalogue se charge, et les tests de bout en bout attendent la fin avant de taper une recherche (`searchEmoji`, `tools/e2e/tests/app.ts`).
+
+Le choix « aucun » de `EmojiSheet` a un libellé libre (`none`) et ne se montre qu'hors recherche ; un emoji peut aussi être retiré de toutes ses sections (`excluded`), ce que la ligne de l'icône n'utilise pas.
+
+Les tests de bout en bout posent un emoji du groupe en icône depuis Le groupe, le retrouvent dans le bandeau et en emoji par défaut estompé d'une dépense sans emoji, puis dans le bandeau après un rechargement hors ligne et dans un second navigateur.
+
 ## Emoji du groupe
 
 Repères : `packages/core/src/groupEmoji.ts`, `apps/server/src/emoji.ts`, `apps/app/src/storage/groupEmojiCache.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 12, 14 et 19.

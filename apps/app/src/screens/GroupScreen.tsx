@@ -60,6 +60,7 @@ function GroupLoader({ token }: { readonly token: string }) {
     };
     return {
       renameGroup: async (title) => shown(await client.renameGroup(token, title)),
+      setIcon: async (icon) => shown(await client.setIcon(token, icon)),
       addMember: async (member) => shown(await client.addMember(token, member)),
       renameMember: async (id, name) => shown(await client.renameMember(token, id, name)),
       setPhoto: async (id, photo) => photoShown(await client.setPhoto(token, id, photo), id, photo),

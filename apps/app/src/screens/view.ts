@@ -1,4 +1,4 @@
-import type { GroupEmoji, Member, MemberId, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
+import type { Emoji, GroupEmoji, Member, MemberId, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
@@ -16,6 +16,8 @@ export interface GroupEdit {
   /** Whether the server can be reached: no read failed for want of network, and the browser does not say it is offline. */
   readonly online: boolean;
   readonly renameGroup: (title: string) => Promise<EditResult>;
+  /** Sets the icon of the group, `null` removing it, the mascot showing again. */
+  readonly setIcon: (icon: Emoji | null) => Promise<EditResult>;
   /** Adds a member whose id was drawn when the sheet to add one opened, sent again with each try. */
   readonly addMember: (member: NewMember) => Promise<EditResult>;
   readonly renameMember: (id: MemberId, name: string) => Promise<EditResult>;
@@ -51,6 +53,8 @@ export interface GroupView {
   readonly readAt: number;
   /** Title of the group, in the bar of the screens that take the whole screen. */
   readonly title: string;
+  /** Icon of the group as stored, `undefined` for none; shown resolved (`iconOf`). */
+  readonly icon: Emoji | undefined;
   readonly edit: GroupEdit;
 }
 

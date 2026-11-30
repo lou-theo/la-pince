@@ -8,6 +8,7 @@ import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { renderApp } from '../testing/render.tsx';
+import glyph from './EmojiGlyph.module.css';
 import { chooseTheme } from './theme.ts';
 
 const token = 'demo-token-of-the-my-page-tests-01234567';
@@ -36,7 +37,9 @@ async function open(
 ) {
   const server = fakeServer({ token, group: options.group ?? testGroup });
   const edits: Sent[] = [];
+  const requested: string[] = [];
   const fetchFn: Fetch = (url, init) => {
+    requested.push(url);
     const method = init?.method ?? 'GET';
     if (method === 'PATCH' || (method === 'POST' && url.endsWith('/members'))) {
       const sent = {
@@ -64,7 +67,7 @@ async function open(
   await rememberMember(token, 'm2');
   const location = renderApp(`/g/${token}${path}`, fetchFn);
   await screen.findByRole('heading', { level: 1, name: 'Week-end' });
-  return { user: userEvent.setup(), location, edits };
+  return { user: userEvent.setup(), location, edits, requested };
 }
 
 const memberLines = () =>
@@ -363,6 +366,91 @@ describe('adding a member', () => {
   });
 });
 
+describe('icon of the group', () => {
+  const sheet = () => screen.getByRole('dialog', { name: 'Choisir un emoji' });
+  /** What the line of the icon shows, an emoji's characters or an image's address, the mascot's included. */
+  const preview = () =>
+    [...screen.getByRole('button', { name: 'Icône du groupe' }).querySelectorAll(`.${glyph.glyph ?? ''}, img`)].map((element) =>
+      element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
+    );
+
+  // One opening of the sheet per test: built with the whole catalog, about two thousand buttons, each opening costs jsdom most of a test's time.
+  it('opens the picker from its line, the catalog read then only, nothing suggested for its name, and sends the emoji touched', async () => {
+    const { user, edits, requested } = await open('/moi/groupe');
+    expect(preview()).toStrictEqual(['/logo.svg']);
+    expect(screen.getByRole('button', { name: 'Icône du groupe' }).getAttribute('aria-describedby')).not.toBeNull();
+    expect(requested.some((url) => url.includes('emoji-catalog'))).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
+    // Searched once the catalog is loaded: a field typed in while it loads could lose its text in a browser.
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    expect(requested.some((url) => url.includes('emoji-catalog'))).toBe(true);
+    // Nothing suggested for the group's name: the engine reads expense titles.
+    expect([...sheet().querySelectorAll('h3')].map((title) => title.textContent).filter((title) => title.startsWith('Pour'))).toStrictEqual([]);
+    // No icon yet: nothing to take away.
+    expect(within(sheet()).queryByText('Aucune icône')).toBeNull();
+    // Pasted rather than typed: each letter would draw the sheet again, typing being the business of the picker's own tests.
+    await user.click(within(sheet()).getByLabelText('Rechercher un emoji'));
+    await user.paste('maison');
+    await user.click(within(sheet()).getAllByRole('button', { name: /^maison$/ })[0] ?? document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => {
+      expect(preview()).toStrictEqual(['🏠']);
+    });
+    expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { icon: '🏠' } }]);
+  });
+
+  it('opens the picker on the icon chosen, which can be taken away', async () => {
+    const { user, edits } = await open('/moi/groupe', { group: groupResponseSchema.parse({ ...testGroup, icon: '🏠' }) });
+    expect(preview()).toStrictEqual(['🏠']);
+    await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    expect([...sheet().querySelectorAll('[aria-pressed="true"]')].map((button) => button.getAttribute('aria-label'))).toContain('maison');
+    await user.click(within(sheet()).getByText('Aucune icône'));
+    await waitFor(() => {
+      expect(preview()).toStrictEqual(['/logo.svg']);
+    });
+    expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { icon: null } }]);
+  });
+
+  it('keeps its line enabled while the icon is sent, a touch on it then doing nothing', async () => {
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, edits } = await open('/moi/groupe', { hold });
+    const line = () => screen.getByRole('button', { name: 'Icône du groupe' });
+    await user.click(line());
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    await user.click(within(within(sheet()).getAllByRole('region').at(-1) ?? sheet()).getAllByRole('button')[0] ?? document.body);
+    expect(await screen.findByText('Envoi…')).toBeDefined();
+    // Enabled, so that browsers can give it the focus back when the sheet closes (jsdom never takes it from a disabled button).
+    expect(line().hasAttribute('disabled')).toBe(false);
+    expect(line().getAttribute('aria-disabled')).toBe('true');
+    await user.click(line());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release(undefined);
+    await waitFor(() => {
+      expect(line().getAttribute('aria-disabled')).toBe('false');
+    });
+    expect(edits).toHaveLength(1);
+  });
+
+  it('says why the icon could not be changed, and keeps the one before', async () => {
+    const { user } = await open('/moi/groupe', { fail: (sent) => sent.method === 'PATCH' });
+    await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    await user.click(within(within(sheet()).getAllByRole('region').at(-1) ?? sheet()).getAllByRole('button')[0] ?? document.body);
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(preview()).toStrictEqual(['/logo.svg']);
+  });
+});
+
 describe('without network', () => {
   it('greys every edit and says why, when the browser is offline or a read failed for want of network', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -371,6 +459,7 @@ describe('without network', () => {
     expect(screen.getByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Icône du groupe' }).disabled).toBe(true);
     await user.click(screen.getByRole('link', { name: 'Alice' }));
     expect(screen.getByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(true);

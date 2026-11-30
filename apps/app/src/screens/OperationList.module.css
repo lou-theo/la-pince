@@ -34,14 +34,28 @@
 .row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 0.625rem;
   min-height: 3.5rem;
-  padding: 0.5625rem 0.875rem;
+  padding: 0.5625rem 0.875rem 0.5625rem 0.625rem;
   border-radius: var(--radius);
   background: var(--color-surface);
   color: inherit;
   text-decoration: none;
   font-variant-numeric: tabular-nums;
+}
+
+/* The emoji of the operation, chosen or by default, in a cell of 36 px. */
+.emoji {
+  --emoji-size: 1.75rem;
+  --emoji-default-size: 1.5rem;
+
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .main,

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const appUrl = (): string => {
   const url = process.env.E2E_APP_URL;
@@ -33,6 +33,19 @@ export async function fillTitle(page: Page, title: string): Promise<void> {
   const field = page.getByLabel('Quoi', { exact: true });
   await field.fill(title);
   await expect(field).toHaveValue(title);
+}
+
+/**
+ * Types a search in the sheet of emoji once it holds the catalog, for the same reason as `fillTitle`: the sheet renders again when the catalog
+ * arrives. Read back at once.
+ */
+export async function searchEmoji(sheet: Locator, text: string): Promise<void> {
+  // The search field first: the sheet's content is only built once it is open, and an absent list is not busy either.
+  const search = sheet.getByRole('searchbox', { name: 'Rechercher un emoji' });
+  await expect(search).toBeVisible();
+  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
+  await search.fill(text);
+  await expect(search).toHaveValue(text);
 }
 
 /** A member's name without the « (moi) » mark that names who I am. */

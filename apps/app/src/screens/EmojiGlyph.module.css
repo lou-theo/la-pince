@@ -1,0 +1,45 @@
+/* The emoji of a Unicode font, at the size its place sets (`--emoji-size`): the row and the sheet's grid by default. */
+.glyph {
+  font-size: var(--emoji-size, 1.75rem);
+  line-height: 1;
+}
+
+/* An emoji of the group, whole in its square: an image in length keeps its margins. */
+.image {
+  display: block;
+  width: var(--emoji-size, 1.75rem);
+  height: var(--emoji-size, 1.75rem);
+  object-fit: contain;
+}
+
+/* An image loading behind its fallback, out of the layout until it has loaded. */
+.loading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The mascot fills its square loosely, sleeve and note included: a bit larger than an emoji. */
+.mascot {
+  display: block;
+  width: calc(var(--emoji-size, 1.75rem) * 1.3);
+  height: calc(var(--emoji-size, 1.75rem) * 1.3);
+}
+
+/* As the logo of the band: its black outlines and navy sleeve vanish on a dark background without a thin sand outline. */
+:global(:root[data-theme='dark']) .mascot {
+  filter: drop-shadow(0 0 0.5px #f3d9a4) drop-shadow(0 0 0.5px #f3d9a4);
+}
+
+/* The default emoji, smaller than a chosen one and greyed, so that it never reads as a choice. */
+.faded {
+  --emoji-size: var(--emoji-default-size, 1.5rem);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.35;
+  filter: grayscale(1);
+}

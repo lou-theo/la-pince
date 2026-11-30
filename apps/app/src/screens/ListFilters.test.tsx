@@ -18,7 +18,8 @@ const open = (path = '/') => openAsBruno(token, path, { more });
 /** Titles of the lines of the list, in its order. */
 const titles = () =>
   [...screen.getByRole('main').querySelectorAll('a[href*="/operations/"]')].flatMap((link) => {
-    const title = link.querySelector('span span');
+    // The emoji first, then the title over who paid.
+    const title = link.querySelector(':scope > span + span > span');
     return title === null ? [] : [title.textContent];
   });
 

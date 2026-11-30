@@ -1,5 +1,5 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import { rememberInstallOffered } from '../storage/device.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { renderApp } from '../testing/render.tsx';
+import glyph from './EmojiGlyph.module.css';
 
 const token = 'demo-token-of-the-group-home-tests-01234';
 const group = groupResponseSchema.parse({
@@ -70,5 +71,61 @@ describe('frame of a group', () => {
     renderApp(`/g/${token}/operations/op-1`, server.fetch);
     await screen.findByText('Je suis Bruno');
     expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
+  });
+});
+
+describe('icon of the group in the band', () => {
+  const image = 'AAAAAAAAAAAAAAAAAAAAAA';
+  /** What stands before the name in the band: an emoji's characters or an image's address, the logo's included. */
+  const beforeName = () => {
+    const slot = screen.getByRole('heading', { level: 1 }).previousElementSibling;
+    return [...(slot?.querySelectorAll(`.${glyph.glyph ?? ''}, img:not(.${glyph.loading ?? ''})`) ?? [])].map((element) =>
+      element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
+    );
+  };
+
+  // A token per group served: the phone keeps each group it read, shown before the server answers.
+  const tokens = [
+    'demo-token-of-the-group-icon-tests-01-ab',
+    'demo-token-of-the-group-icon-tests-02-ab',
+    'demo-token-of-the-group-icon-tests-03-ab',
+  ] as const;
+  const open = async (at: string, served: unknown) => {
+    await rememberMember(at, 'm2');
+    renderApp(`/g/${at}`, fakeServer({ token: at, group: groupResponseSchema.parse(served) }).fetch);
+    await screen.findByText('Je suis Bruno');
+  };
+
+  it('shows the icon of the group alone before its name, the logo of the app for a group without one', async () => {
+    await open(tokens[0], { ...group, icon: '🏡' });
+    expect(beforeName()).toStrictEqual(['🏡']);
+    cleanup();
+    await rememberMember(token, 'm2');
+    renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
+    await screen.findByText('Je suis Bruno');
+    expect(beforeName()).toStrictEqual(['/logo.svg']);
+  });
+
+  it('shows the logo until the image of an icon of the group is loaded, and an icon deleted for none as no icon', async () => {
+    const emoji = [
+      { id: 'e1', name: 'Maison', keywords: [], image },
+      { id: 'e2', name: 'Oublié', keywords: [], deleted: true },
+    ];
+    await open(tokens[1], { ...group, emoji, icon: { group: 'e1' } });
+    expect(beforeName()).toStrictEqual(['/logo.svg']);
+    const url = `/api/groups/${tokens[1]}/emoji/e1/images/${image}`;
+    fireEvent.load(document.querySelector(`img[src="${url}"]`) ?? document.body);
+    expect(beforeName()).toStrictEqual([url]);
+    cleanup();
+    await open(tokens[2], { ...group, emoji, icon: { group: 'e2' } });
+    expect(beforeName()).toStrictEqual(['/logo.svg']);
+  });
+
+  it('keeps the logo and the name of the app while asking who I am', async () => {
+    const at = 'demo-token-of-the-group-icon-tests-04-ab';
+    renderApp(`/g/${at}`, fakeServer({ token: at, group: groupResponseSchema.parse({ ...group, icon: '🏡' }) }).fetch);
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    expect(screen.getByText('La Pince').previousElementSibling?.querySelector('img')?.getAttribute('src')).toBe('/logo.svg');
+    expect(screen.queryByText('🏡')).toBeNull();
   });
 });

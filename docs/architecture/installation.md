@@ -60,7 +60,7 @@ Repères : décision [Logo et couleurs](../decisions/logo-et-couleurs.md).
 
 `public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond sable plein par `-w 180 -b '#f3d9a4'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
 
-L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte.
+L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe et sur « Qui suis-je ? » ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
 
 Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré sable plein, sans coins arrondis, réduit (échelle 0,65 au lieu de 0,86) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
 
