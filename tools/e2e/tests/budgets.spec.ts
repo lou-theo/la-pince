@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, fillTitle, openAs } from './app.ts';
 
 /** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14. */
 const budgets = {
@@ -18,6 +18,8 @@ const budgets = {
   catchUpMs: 1_900,
   // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
   shellGrowthKb: 10,
+  // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
+  emojiCatalogKb: 100,
 };
 
 // Measured on one browser: the budgets watch the app, not the engines; the computation of the core runs in the Node of the test runner, V8 as in Chromium.
@@ -74,6 +76,14 @@ test('JS of the shell, compressed, against its base', async () => {
   report('JS de la coquille, écart avec la base (gzip)', kb - baseKb, 'Ko', budgets.shellGrowthKb);
 });
 
+test('catalog of emoji, compressed', async () => {
+  const assets = join(process.env.E2E_DIST ?? '', 'assets');
+  const catalogs = (await readdir(assets)).filter((file) => file.startsWith('emoji-catalog') && file.endsWith('.json'));
+  expect(catalogs).toHaveLength(1);
+  const bytes = gzipSync(await readFile(join(assets, catalogs[0] ?? ''))).length;
+  report('catalogue des emoji (gzip)', bytes / 1024, 'Ko', budgets.emojiCatalogKb);
+});
+
 test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {
   // From the link to « who am I », shown once the whole group is read.
   let start = performance.now();
@@ -91,7 +101,7 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
 
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Mesure');
+  await fillTitle(page, 'Mesure');
   await page.getByLabel('Montant', { exact: true }).fill('12,00');
   // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
   const shown = await page.evaluate(

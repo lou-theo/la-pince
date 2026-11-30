@@ -1,4 +1,4 @@
-import { revisionIdSchema } from '@la-pince/core';
+import { type Emoji, revisionIdSchema } from '@la-pince/core';
 import { type ReactNode, type RefObject, type SubmitEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 
@@ -40,16 +40,23 @@ export interface FormSteps {
   readonly leave: () => Promise<void>;
 }
 
+interface OperationFormOptions {
+  /** The steps of a form in several. */
+  readonly steps?: FormSteps;
+  /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
+  readonly savedEmoji?: (state: FormState) => Emoji | undefined;
+}
+
 /**
  * The state of an operation's form, saved as a new revision by who I am, then the operation's detail; `back` is where closing it leads, `formRef`
- * the form whose first field in error takes the focus, and `steps` those of a form in several.
+ * the form whose first field in error takes the focus.
  */
 export function useOperationForm(
   view: GroupView,
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  steps?: FormSteps,
+  { steps, savedEmoji }: OperationFormOptions = {},
 ): OperationFormFrame {
   const [state, dispatch] = useReducer(formReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
@@ -62,7 +69,11 @@ export function useOperationForm(
   const mounted = useMounted();
   const formId = useId();
 
-  const read = readForm(state, { revisionId: draft, author: view.me });
+  const withEmoji = (current: FormState): FormState => {
+    const emoji = savedEmoji?.(current);
+    return emoji === undefined ? current : { ...current, emoji };
+  };
+  const read = readForm(withEmoji(state), { revisionId: draft, author: view.me });
   // A new version waits for what was typed to be saved or given up; a form opened and left as it was reloads as it was.
   useHoldUpdate(sending || hasChanged(opened, state));
 
@@ -70,7 +81,7 @@ export function useOperationForm(
     event.preventDefault();
     setSubmitted(true);
     // Each send is a new revision, its identifier drawn here.
-    const operation = readForm(state, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
+    const operation = readForm(withEmoji(state), { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
     if (!operation.ok) {
       await steps?.show(operation.errors);
       // The messages appear under their fields, maybe out of sight on a phone: the first field in error takes the focus.

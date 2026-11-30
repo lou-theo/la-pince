@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs, synced } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -67,7 +67,7 @@ test('an expense in version 2 written through the API shows its separate amounts
   // Opened in the form and saved with only its title changed: the same payments and shares to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
-  await page.getByLabel('Quoi', { exact: true }).fill('Dîner à trois du vendredi');
+  await fillTitle(page, 'Dîner à trois du vendredi');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
   await synced(page);
@@ -117,7 +117,7 @@ test('an expense in version 2 with a single payer opens in the form, and saved w
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Courses à virgule');
   await expect(page.getByText("Saisie avec une version plus récente de l'app")).toHaveCount(0);
-  await page.getByLabel('Quoi', { exact: true }).fill('Courses à virgule du samedi');
+  await fillTitle(page, 'Courses à virgule du samedi');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Courses à virgule du samedi' })).toBeVisible();
   await synced(page);

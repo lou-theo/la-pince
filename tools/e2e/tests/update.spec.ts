@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, type Page, test, type TestInfo } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { openAs } from './app.ts';
+import { fillTitle, openAs } from './app.ts';
 
 /** A new deployment: the service worker changes, as with any new build. */
 async function deploy(info: TestInfo, label: string): Promise<void> {
@@ -33,7 +33,7 @@ async function comeBack(page: Page): Promise<void> {
 test('a new version waits for the expense being entered, then reloads the page once it is given up', async ({ page }, info) => {
   await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Saisie en cours');
+  await fillTitle(page, 'Saisie en cours');
   await watch(page);
 
   await deploy(info, 'during an entry');

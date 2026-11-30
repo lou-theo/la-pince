@@ -12,7 +12,27 @@ Depuis le titre d'une opération, les emoji à proposer, meilleur d'abord, chacu
 
 Les mots se comparent sans casse, accents, caractères invisibles ni pluriel (s ou x final, « -aux » pour « -al »), ligatures écrites à part (« œ » en « oe »), un mot maison étant un seul mot de recherche, les mots de liaison (« de », « la », « et ») mis de côté ; pendant la frappe, le dernier mot vaut pour un début de mot. Un titre vide donne les emoji que le groupe utilise le plus. Un emoji du groupe supprimé suit son remplaçant (`resolveEmoji`).
 
-Le catalogue de Unicode n'est pas dans le code : `pnpm generate` l'écrit depuis emojibase (`packages/core/scripts/emoji-catalog.ts`, licence MIT) dans `packages/core/generated/emoji-catalog.json`, ignoré par git, sans les teintes de peau, passé au moteur par qui l'appelle (l'import aujourd'hui) ; sans lui, le moteur répond par les autres sources.
+Le catalogue de Unicode n'est pas dans le code : `pnpm generate` l'écrit depuis emojibase (`packages/core/scripts/emoji-catalog.ts`, licence MIT) dans `packages/core/generated/emoji-catalog.json`, ignoré par git, sans les teintes de peau, passé au moteur par qui l'appelle (l'import et l'app) ; sans lui, le moteur répond par les autres sources.
+
+## Choix de l'emoji d'une dépense
+
+Repères : `apps/app/src/screens/EmojiPicker.tsx`, `apps/app/src/model/emojiPicker.ts`, `apps/app/src/screens/useEmojiCatalog.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 3 et 4.
+
+L'app sert le catalogue comme un fichier à part (`assets/emoji-catalog-<empreinte>.json`, importé par `?url` dans `src/sync/client.ts`), hors du JS de la coquille, lu à l'ouverture du premier formulaire de la session ; le service worker le garde à la première lecture (`src/storage/emojiCatalogCache.ts`, cache `la-pince-emoji`, seule une réponse JSON y entrant et seule la version de l'app en cours y restant) pour que la suggestion et le sélecteur marchent ensuite hors ligne ; il est passé au moteur ; sa taille compressée a son budget de performance (`tools/e2e/tests/budgets.spec.ts`).
+
+Tant que le catalogue se charge, la rangée d'emoji de la saisie est dite occupée (`aria-busy`). Les tests de bout en bout attendent la fin de ce chargement avant de taper le titre (`fillTitle`, `tools/e2e/tests/app.ts`) : sous WebKit, un rendu qui tombe pendant le `fill` de Playwright peut remettre le champ à vide. La cause n'est pas établie, et l'attente ne couvre que le rendu dû à l'arrivée du catalogue.
+
+Le téléphone écarte du catalogue les emoji plus récents que sa police (`drawnCatalog`) : pour chaque version d'Unicode, un emoji d'un seul caractère est dessiné sur un canevas, une police qui ne l'a pas le dessinant d'une seule couleur ; les emoji des versions après la plus récente dessinée en couleur sont retirés, pour qu'aucune case vide ne s'affiche.
+
+Une version faite seulement de séquences (12.1, 13.1, 15.1), sans emoji d'un seul caractère à dessiner, suit la précédente : sur un téléphone dont la police s'arrête à cette version précédente, ses séquences s'affichent en morceaux plutôt que d'être retirées à tort d'un téléphone qui les dessine.
+
+Sous le titre de la saisie, une rangée courte d'emoji (`emojiRows`, `ROW_SIZE`) : ceux que le titre suggère, puis ceux que le groupe utilise le plus, pour qu'elle garde sa taille ; celui choisi garde sa place s'il y est, sinon passe en tête ; titre vide et rien de choisi, la rangée est estompée. Le premier suggéré est sélectionné et enregistré avec la dépense tant qu'aucun n'est choisi (`useOperationForm`, option `savedEmoji`), une dépense rouverte sans emoji comprise ; un titre qui n'en suggère aucun enregistre la dépense sans emoji, l'emoji par défaut se calculant à l'affichage.
+
+Un emoji choisi d'une touche, dans la rangée ou le sélecteur, reste choisi quoi qu'on tape ensuite ; une dépense rouverte s'ouvre sur le sien, gardé de même, faute de savoir s'il avait été choisi ou proposé.
+
+L'historique que lit la suggestion est celui des dépenses du groupe, remboursements exclus (`historyOf`) : leur 🤝 ne remonte ni dans les fréquents ni dans les suggestions.
+
+Le sélecteur est une feuille (`<dialog>` modal) dont le contenu n'est construit qu'ouverte : recherche en tête, sections l'une après l'autre (« Pour « titre » », « Fréquents », « Emoji du groupe » vivants, puis les sections d'Unicode, dont les hors de vue ne sont mises en page qu'en approchant, `content-visibility`), barre d'une icône par section en bas, les personnes partageant celle des smileys comme sur un clavier de téléphone. Une recherche montre à part les emoji du groupe et ceux d'Unicode qu'elle trouve, par le même moteur que la suggestion, sans l'historique.
 
 ## Emoji du groupe
 

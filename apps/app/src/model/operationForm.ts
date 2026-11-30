@@ -66,7 +66,7 @@ export interface FormState {
   readonly weights: Readonly<Record<MemberId, string>>;
   /** Separate amounts, common to both tabs, in their order: the order is saved, as the order of the entry's items. */
   readonly items: readonly ItemDraft[];
-  /** The emoji of the operation opened, saved back with it until the form lets one choose it. */
+  /** The emoji chosen, or that of the operation opened; without one, the form saves the first emoji its title suggests (`emojiRows`). */
   readonly emoji?: Emoji;
 }
 
@@ -81,7 +81,8 @@ export type FormAction =
   | { readonly type: 'weight'; readonly member: MemberId; readonly step: 1 | -1 }
   /** A separate amount added at the end, or the one at `index` replaced, keeping its rank. */
   | { readonly type: 'item'; readonly index: number | undefined; readonly item: ItemDraft }
-  | { readonly type: 'removeItem'; readonly index: number };
+  | { readonly type: 'removeItem'; readonly index: number }
+  | { readonly type: 'emoji'; readonly emoji: Emoji };
 
 const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => key !== member)) as Record<MemberId, T>;
@@ -94,6 +95,8 @@ export function formReducer(state: FormState, action: FormAction): FormState {
     case 'date':
     case 'amount':
       return { ...state, [action.type]: action.value };
+    case 'emoji':
+      return { ...state, emoji: action.emoji };
     case 'payer':
       return { ...state, payer: action.member, coPayers: [] };
     case 'togglePayer': {
@@ -372,7 +375,7 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
           : [];
     const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted()]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
-    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items]);
+    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null]);
   };
   return meaning(initial) !== meaning(state);
 }

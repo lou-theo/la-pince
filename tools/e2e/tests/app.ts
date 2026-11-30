@@ -24,6 +24,17 @@ export async function openAs(page: Page, token: string, member: string): Promise
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
+/**
+ * Types the title of an expense once its form holds the catalog of emoji: the form renders again when it arrives, and in WebKit a render that
+ * falls during `fill` may put the field back to empty (cause not established). Read back at once, so that a title lost otherwise fails here.
+ */
+export async function fillTitle(page: Page, title: string): Promise<void> {
+  await expect(page.getByRole('group', { name: 'Emoji de la dépense' })).not.toHaveAttribute('aria-busy', 'true');
+  const field = page.getByLabel('Quoi', { exact: true });
+  await field.fill(title);
+  await expect(field).toHaveValue(title);
+}
+
 /** A member's name without the « (moi) » mark that names who I am. */
 export function withoutMark(name: string): string {
   return name.replace(' (moi)', '');
@@ -76,7 +87,7 @@ export async function enterExpense(
 ): Promise<void> {
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill(expense.title);
+  await fillTitle(page, expense.title);
   await page.getByLabel('Montant', { exact: true }).fill(expense.amount);
   if (expense.paidBy !== undefined) {
     await page.getByRole('button', { name: /^Payé par / }).click();

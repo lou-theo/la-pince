@@ -1,4 +1,4 @@
-import { type Change, groupResponseSchema, type Operation, operationBatchSchema } from '@la-pince/core';
+import { type Change, type GroupResponse, groupResponseSchema, type Operation, operationBatchSchema } from '@la-pince/core';
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -19,12 +19,18 @@ export const testGroup = groupResponseSchema.parse({
 /**
  * Opens the group as Bruno on a fake server holding one expense of Alice (45,00 €: 10,00 on her, 20,00 on Bruno, 15,00 on Chloé), and records what
  * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post until
- * it settles; `withoutShopping` leaves that expense out.
+ * it settles; `withoutShopping` leaves that expense out; `group` replaces the group served.
  */
 export async function openAsBruno(
   token: string,
   path: string,
-  options: { down?: (url: string, init?: RequestInit) => boolean; hold?: Promise<void>; more?: Change[]; withoutShopping?: boolean } = {},
+  options: {
+    down?: (url: string, init?: RequestInit) => boolean;
+    hold?: Promise<void>;
+    more?: Change[];
+    withoutShopping?: boolean;
+    group?: GroupResponse;
+  } = {},
 ): Promise<{ user: ReturnType<typeof userEvent.setup>; location: ReturnType<typeof renderApp>; batches: Operation[][]; posted: Operation[] }> {
   const changes: Change[] = [
     ...(options.withoutShopping === true
@@ -44,7 +50,7 @@ export async function openAsBruno(
         ]),
     ...(options.more ?? []),
   ];
-  const server = fakeServer({ token, group: testGroup, changes });
+  const server = fakeServer({ token, group: options.group ?? testGroup, changes });
   const batches: Operation[][] = [];
   const posted: Operation[] = [];
   const fetchFn: Fetch = (url, init) => {
