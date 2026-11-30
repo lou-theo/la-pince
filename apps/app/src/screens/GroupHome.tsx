@@ -5,6 +5,7 @@ import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { iconOf } from '../model/emojiDisplay.ts';
 import { liveOperations, overlay, sortedBalances, transfers } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
@@ -12,11 +13,12 @@ import type { QueueResult } from '../sync/groupStore.ts';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
+import { EmojiGlyph } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
 import styles from './GroupHome.module.css';
 import { InAppBanner } from './InAppBanner.tsx';
 import layout from './Layout.module.css';
-import { Layout } from './Layout.tsx';
+import { Layout, Logo } from './Layout.tsx';
 import { useListFilter } from './listFilterMemory.ts';
 import { ListFilterBar } from './ListFilters.tsx';
 import { GroupMembers, InstallEntry, OnThisPhone, You } from './Me.tsx';
@@ -125,6 +127,7 @@ export function GroupHome({
   return (
     <Layout
       title={group.title}
+      icon={<GroupIcon view={view} />}
       actions={
         <>
           <ShareLink token={token} title={group.title} />
@@ -224,6 +227,15 @@ export function GroupHome({
       </div>
     </Layout>
   );
+}
+
+/**
+ * The icon of the group in the band, alone before its name (decision `docs/decisions/emoji.md`, point 8): the mascot for a group without one, and
+ * while the image of its emoji of the group is missing.
+ */
+function GroupIcon({ view }: { readonly view: GroupView }) {
+  const icon = iconOf(view.icon, view.groupEmoji);
+  return icon === undefined ? <Logo /> : <EmojiGlyph emoji={icon} view={view} fallback={<Logo />} />;
 }
 
 interface WhoAmIProps {

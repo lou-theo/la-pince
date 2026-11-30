@@ -65,11 +65,23 @@
   height: 1.375rem;
 }
 
-.logo {
-  /* The drawing fills the square loosely, sleeve and note included: a bit larger than the text. */
+/* Before the title, the logo or the icon of the group, over the band's padding. */
+.icon {
+  --emoji-size: 1.875rem;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
   margin: calc(-1 * var(--space-2)) 0;
+}
+
+.logo {
+  /* The drawing fills the square loosely, sleeve and note included: a bit larger than the text. */
+  width: 100%;
+  height: 100%;
 }
 
 /* The logo's black outlines and navy sleeve vanish on the dark band: a thin sand outline brings them back. */
