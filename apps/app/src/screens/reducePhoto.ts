@@ -9,7 +9,7 @@ import { centeredSquare, JPEG_QUALITIES, reductionSides } from '../model/photo.t
 export type ReduceError = 'unreadable' | 'not_encoded';
 export type ReduceResult = { readonly ok: true; readonly photo: Blob } | { readonly ok: false; readonly error: ReduceError };
 
-interface Decoded {
+export interface Decoded {
   readonly source: CanvasImageSource;
   readonly width: number;
   readonly height: number;
@@ -17,7 +17,7 @@ interface Decoded {
 }
 
 /** The picture decoded, turned as its EXIF orientation says, or `undefined`; by `createImageBitmap`, else by an image element for older browsers. */
-async function decode(file: Blob): Promise<Decoded | undefined> {
+export async function decode(file: Blob): Promise<Decoded | undefined> {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     return {
