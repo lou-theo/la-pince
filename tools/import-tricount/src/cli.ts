@@ -48,6 +48,9 @@ export async function run({ args, env, print }: CliOptions): Promise<number> {
   try {
     const report = await importTricount({ data, serverUrl, adminToken, token });
     print(`${report.title}: ${String(report.written)} revisions written, ${String(report.deleted)} of them deletions`);
+    if (report.iconSet) {
+      print('icon of the group set from the export');
+    }
     print(`spent ${euros(report.spent)}, reimbursed ${euros(report.reimbursed)}, balances equal to the export's to the cent`);
     return 0;
   } catch (error) {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { emojiSchema, readEmojiSchema } from './emoji.ts';
+import { type Emoji, emojiSchema, readEmojiSchema } from './emoji.ts';
 import { groupEmojiIdSchema } from './ids.ts';
 import { enteredTextSchema, textSchema } from './text.ts';
 
@@ -93,6 +93,18 @@ export const groupEmojiUpdateSchema = z
   .strictObject({ name: enteredNameSchema.optional(), keywords: enteredKeywordsSchema.optional() })
   .refine((update) => Object.values(update).some((value) => value !== undefined), 'nothing_to_update');
 export type GroupEmojiUpdate = z.infer<typeof groupEmojiUpdateSchema>;
+
+/**
+ * The emoji to show for one chosen in the app: an emoji of the group deleted gives its replacement, `undefined` for none (the app then shows the
+ * default emoji), as does one unknown to the group; a replacement always names an emoji alive, so one step is enough.
+ */
+export function resolveEmoji(emoji: Emoji, groupEmoji: readonly GroupEmoji[]): Emoji | undefined {
+  if (typeof emoji === 'string') {
+    return emoji;
+  }
+  const known = groupEmoji.find((entry) => entry.id === emoji.group);
+  return known?.deleted === true ? known.replacement : known === undefined ? undefined : emoji;
+}
 
 /** Deletion of an emoji of the group (`DELETE /api/groups/:token/emoji/:id`): the emoji that replaces it where it is used, or `null` for none. */
 export const groupEmojiDeletionSchema = z.strictObject({ replacement: emojiSchema.nullable() });
