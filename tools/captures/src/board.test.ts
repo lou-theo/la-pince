@@ -35,6 +35,7 @@ describe('boardHtml', () => {
     const html = boardHtml({ ...board, screensGo: 'across' });
     expect(html).toContain('<thead><tr><th></th><th>Accueil</th><th>Soldes</th></tr></thead>');
     expect(html).toContain(`<tr><th scope="row">Avant</th>${image('avant/accueil.png', 'Accueil')}${image('avant/soldes.png', 'Soldes')}</tr>`);
+    expect(html).toContain(`<tr><th scope="row">Après</th>${image('apres/accueil.png', 'Accueil')}<td class="absent">absent</td></tr>`);
     expect(html).toContain(
       `<thead><tr><th></th><th>Qui je suis</th></tr></thead>\n<tbody>\n<tr><th scope="row">Après</th>${image('apres/qui-je-suis.png', 'Qui je suis')}</tr>`,
     );
@@ -46,6 +47,12 @@ describe('boardHtml', () => {
     expect(onlyNew).toContain('<h2>Nouveaux écrans</h2>');
     const single = boardHtml({ ...board, versions: ['Après'], screens: [{ label: 'Accueil', images: ['apres/accueil.png'] }] });
     expect(single).not.toContain('Nouveaux écrans');
+  });
+
+  it('keeps a screen absent from every version among the changed ones, marked absent in each', () => {
+    const html = boardHtml({ ...board, screens: [{ label: 'Perdu', images: [undefined, undefined] }] });
+    expect(html).toContain('<tr><th scope="row">Perdu</th><td class="absent">absent</td><td class="absent">absent</td></tr>');
+    expect(html).not.toContain('Nouveaux écrans');
   });
 
   it('escapes the texts it is given', () => {
