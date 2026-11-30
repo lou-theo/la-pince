@@ -161,6 +161,20 @@ describe('several payers', () => {
       );
     expect(readEntry(typed('30'))).toStrictEqual({ ok: false, errors: { payer: 'nothing_left' } });
     expect(readEntry(typed('29'))).toMatchObject({ ok: true, value: { version: 2, total: 3_000, coPayers: [{ member: alice, amount: 2_900 }] } });
+    // A line left empty, or unreadable, leaves the total unknown: no error on the payers, as nothing in the sheet says one.
+    for (const value of ['', 'abc']) {
+      const partial = apply(typed('30'), { type: 'memberAmount', member: bob, value });
+      expect(payersTotal(partial)).toBeUndefined();
+      const read = readEntry(partial);
+      expect(read).toMatchObject({ ok: false, errors: { lines: { [bob]: value === '' ? 'missing' : 'invalid' } } });
+      expect(read.ok ? {} : read.errors).not.toHaveProperty('payer');
+    }
+    // A separate amount without anyone, or nobody checked, leaves it unknown too.
+    const lonely = apply(typed('30'), { type: 'item', index: undefined, item: { label: '', amount: '5', members: [] } });
+    expect(payersTotal(lonely)).toBeUndefined();
+    const nobody = apply(forThree(''), { type: 'uncheckAll' }, togglePayer(alice), paid(alice, '30'));
+    expect(payersTotal(nobody)).toBeUndefined();
+    expect(readEntry(nobody)).toStrictEqual({ ok: false, errors: { amount: 'required', split: 'none_checked' } });
     // A total in error says nothing of what the payers share.
     expect(readEntry(apply(forThree('abc'), togglePayer(alice), paid(alice, '200')))).toStrictEqual({ ok: false, errors: { amount: 'invalid' } });
   });

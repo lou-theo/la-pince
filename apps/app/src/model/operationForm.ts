@@ -430,10 +430,21 @@ export function payersOf(state: FormState): MemberId[] {
   return state.payer === undefined ? [] : [state.payer, ...state.coPayers.map((coPayer) => coPayer.member)];
 }
 
-/** The total the payers share: the one typed, or left empty the sum of the amounts typed, all of them in a split by amounts; none while unknown. */
+/**
+ * The total the payers share: the one typed, or left empty the sum of the amounts once every line of a split by amounts and every separate amount
+ * reads, as `readEntry` takes it; none while unknown.
+ */
 export function payersTotal(state: FormState): number | undefined {
-  const total = state.amount.trim() === '' ? (savedMode(state) === 'amounts' ? typedSum(state) : 0) : (typedTotal(state) ?? 0);
-  return total === 0 ? undefined : total;
+  if (state.amount.trim() !== '') {
+    return typedTotal(state);
+  }
+  const reads = (typed: string) => (typedCents(typed) ?? 0) > 0;
+  const complete =
+    savedMode(state) === 'amounts' &&
+    state.checked.every((member) => reads(typedOf(state, member))) &&
+    state.items.every((item) => reads(item.amount) && item.members.length > 0);
+  const sum = typedSum(state);
+  return complete && sum > 0 ? sum : undefined;
 }
 
 /** What the first payer pays: what the co-payers' amounts that read leave of the total; none while the total is unknown. At 0 or less, an error. */
@@ -706,7 +717,7 @@ export function readEntry(state: FormState): Read<Entry> {
       coPayers.push({ member, amount });
     }
   }
-  const paidTotal = sharedTotal ?? (typedTotalText === '' && open.length === 0 && allRead ? taken : undefined);
+  const paidTotal = sharedTotal ?? (typedTotalText === '' && mode === 'amounts' && open.length === 0 && allRead && taken > 0 ? taken : undefined);
   if (
     Object.keys(coPayerErrors).length === 0 &&
     paidTotal !== undefined &&
