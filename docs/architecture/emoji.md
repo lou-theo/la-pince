@@ -168,4 +168,8 @@ Un emoji du groupe choisi puis supprimé par un autre téléphone n'est plus un 
 
 Une suppression déjà faite par un autre téléphone est un rejeu qui garde le premier remplaçant : quand il diffère de celui demandé, l'écran le dit (« Cet emoji a été supprimé » et ce remplaçant) au lieu de revenir à la liste.
 
+Une suppression dont la réponse s'est perdue (`network`, `unexpected`) a pu aboutir : le groupe relu qui la montre faite avec le remplaçant demandé ramène à la liste, comme une réponse reçue.
+
+La fenêtre reste ouverte pendant l'envoi, Échap et le fond sans effet, pour qu'un refus s'y dise ; un emoji qui n'est plus utilisé, par un changement d'un autre téléphone, part sans remplaçant et le bouton dit « Supprimer ».
+
 Les tests de bout en bout (`tools/e2e/tests/emoji-ouvert.spec.ts`, deux navigateurs) renomment un emoji, lui ajoutent un mot-clé et remplacent son image, vue d'un second navigateur par sa recherche ; suppriment un emoji d'une dépense pour 🍻, vu sur la ligne de la dépense dans le second navigateur ; puis suppriment A pour B par la recherche du sélecteur, et B sans remplaçant, la dépense de A montrant l'emoji par défaut.

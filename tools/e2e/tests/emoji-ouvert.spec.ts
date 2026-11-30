@@ -112,7 +112,7 @@ test('an emoji used by an expense, deleted for 🍻, shows 🍻 on the line of t
   await openEmoji(page, 'Agathe', 'Pintouze');
   await expect(page.getByText('Utilisé par 1 dépense')).toBeVisible();
   const dialog = await askDeletion(page);
-  await expect(dialog.getByText('Utilisé par 1 dépense. Elles afficheront à la place :')).toBeVisible();
+  await expect(dialog.getByText('Utilisé par 1 dépense. Elle affichera à la place :')).toBeVisible();
   // Nothing chosen beforehand.
   await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Supprimer', exact: true })).toHaveAttribute('aria-disabled', 'true');

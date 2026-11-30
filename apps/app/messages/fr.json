@@ -584,6 +584,7 @@
   "emoji_delete_unused": "Aucune dépense ne l'utilise.",
   "emoji_delete_expenses_one": "1 dépense",
   "emoji_delete_expenses": "{count} dépenses",
+  "emoji_delete_used_one": "Utilisé par 1 dépense. Elle affichera à la place :",
   "emoji_delete_used": "Utilisé par {expenses}. Elles afficheront à la place :",
   "emoji_delete_used_icon": "C'est l'icône du groupe. Elle affichera à la place :",
   "emoji_delete_used_both": "Utilisé par {expenses} et comme icône du groupe. Toutes afficheront à la place :",

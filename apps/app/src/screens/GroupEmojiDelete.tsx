@@ -34,22 +34,36 @@ interface GroupEmojiDeleteProps {
  */
 export function GroupEmojiDelete({ dialog, open, onClosed, ...content }: GroupEmojiDeleteProps): ReactNode {
   const backdrop = useBackdropClose(dialog);
+  // Kept open while the deletion is sent, so that its refusal is said where it was asked.
+  const [busy, setBusy] = useState(false);
   return (
     <dialog
       ref={dialog}
       className={styles.confirm}
       aria-label={m.emoji_delete_title({ name: content.emoji.name })}
+      onCancel={(event) => {
+        if (busy) {
+          event.preventDefault();
+        }
+      }}
       onClose={(event) => {
         // The picker opened from this dialog closes within it: its close is its own.
         if (event.target === event.currentTarget) {
           onClosed();
         }
       }}
-      {...backdrop}
+      onPointerDown={backdrop.onPointerDown}
+      onClick={(event) => {
+        if (!busy) {
+          backdrop.onClick(event);
+        }
+      }}
     >
       {open ? (
         <DeleteContent
           {...content}
+          busy={busy}
+          setBusy={setBusy}
           close={() => {
             dialog.current?.close();
           }}
@@ -64,8 +78,14 @@ function DeleteContent({
   emoji,
   use,
   onDelete,
+  busy,
+  setBusy,
   close,
-}: Omit<GroupEmojiDeleteProps, 'dialog' | 'open' | 'onClosed'> & { readonly close: () => void }) {
+}: Omit<GroupEmojiDeleteProps, 'dialog' | 'open' | 'onClosed'> & {
+  readonly busy: boolean;
+  readonly setBusy: (busy: boolean) => void;
+  readonly close: () => void;
+}) {
   const used = use.expenses > 0 || use.icon;
   const sheet = useRef<HTMLDialogElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -74,7 +94,6 @@ function DeleteContent({
   const [searching, setSearching] = useState(false);
   // `undefined`: nothing chosen yet; `null`: « Aucun emoji ».
   const [picked, setPicked] = useState<Emoji | null>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<EmojiError>();
   const catalogLoad = useEmojiCatalog(used);
   const { catalog } = catalogLoad;
@@ -88,7 +107,9 @@ function DeleteContent({
       ? undefined
       : picked;
   const choices = useMemo(() => (used ? replacementChoices(emoji, sources, choice ?? undefined) : []), [used, emoji, sources, choice]);
-  const blocked = busy || !view.edit.online || (used && choice === undefined);
+  // What is sent: an emoji no longer used, by a change from another phone, is deleted for none, whatever was chosen.
+  const replacement = used ? choice : null;
+  const blocked = busy || !view.edit.online || replacement === undefined;
   const nameOf = (other: Emoji) => emojiName(other, view.groupEmoji, catalog);
   const remove = async () => {
     if (blocked) {
@@ -96,11 +117,12 @@ function DeleteContent({
     }
     setBusy(true);
     setError(undefined);
-    const result = await onDelete(used ? (choice ?? null) : null);
+    const result = await onDelete(replacement ?? null);
+    // Held by the dialog, which outlives this content when a browser closes it anyway (a second Escape): freed in any case.
+    setBusy(false);
     if (!mounted.current) {
       return;
     }
-    setBusy(false);
     if (!result.ok) {
       setError(result.error);
       // Deleted meanwhile: the group read again offers what is left, to choose again.
@@ -113,17 +135,19 @@ function DeleteContent({
   const question =
     use.expenses > 0 && use.icon
       ? m.emoji_delete_used_both({ expenses })
-      : use.expenses > 0
-        ? m.emoji_delete_used({ expenses })
-        : use.icon
-          ? m.emoji_delete_used_icon()
-          : m.emoji_delete_unused();
+      : use.expenses === 1
+        ? m.emoji_delete_used_one()
+        : use.expenses > 0
+          ? m.emoji_delete_used({ expenses })
+          : use.icon
+            ? m.emoji_delete_used_icon()
+            : m.emoji_delete_unused();
   const submit =
-    choice === undefined || choice === null
+    replacement === undefined || replacement === null
       ? m.emoji_delete_submit()
-      : typeof choice === 'string'
-        ? m.emoji_delete_replace({ emoji: choice })
-        : m.emoji_delete_replace_group({ name: nameOf(choice) });
+      : typeof replacement === 'string'
+        ? m.emoji_delete_replace({ emoji: replacement })
+        : m.emoji_delete_replace_group({ name: nameOf(replacement) });
   const selectedKey = choice === undefined || choice === null ? undefined : emojiKey(choice);
   return (
     <div className={styles.confirmContent}>
@@ -215,12 +239,12 @@ function DeleteContent({
           className={`${layout.button ?? ''} ${styles.deleteButton ?? ''}`}
           type="button"
           aria-disabled={blocked}
-          aria-describedby={used && choice === undefined ? hintId : undefined}
+          aria-describedby={replacement === undefined ? hintId : undefined}
           onClick={() => void remove()}
         >
           {busy ? m.edit_sending() : submit}
         </button>
-        {used && choice === undefined ? (
+        {replacement === undefined ? (
           <p id={hintId} className={styles.hint}>
             {m.emoji_delete_choose()}
           </p>

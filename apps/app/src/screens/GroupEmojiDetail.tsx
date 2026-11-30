@@ -61,7 +61,8 @@ export function GroupEmojiDetail({ view, id }: { readonly view: GroupView; reado
   const remove = async (replacement: Emoji | null): Promise<EmojiResult> => {
     setAsked({ replacement });
     const result = await view.edit.deleteEmoji(emoji.id, replacement);
-    if (!result.ok) {
+    // A deletion whose answer is lost may have been done: the group read again tells, and the screen leaves if it was done as asked.
+    if (!result.ok && result.error !== 'network' && result.error !== 'unexpected') {
       setAsked(undefined);
     }
     return result;

@@ -328,6 +328,75 @@ describe('the deletion of an emoji of the group', () => {
     expect(server.group().emoji?.find((emoji) => emoji.id === 'e-beer')?.deleted).toBeUndefined();
   });
 
+  it('keeps the question open while the deletion is sent, Escape and the backdrop doing nothing, and says its refusal there', async () => {
+    let release: () => void = () => undefined;
+    const { user } = await open('/moi/groupe/emoji/e-beer', {
+      answer: (edit) =>
+        edit.method === 'DELETE'
+          ? new Promise<Response>((resolve) => {
+              release = () => {
+                resolve(json({ error: 'photos_unavailable' } satisfies ApiError, 503));
+              };
+            })
+          : undefined,
+    });
+    await askDeletion(user);
+    await user.click(choice('🍻'));
+    await user.click(submit());
+    expect(within(deleteDialog()).getByRole('button', { name: 'Envoi…' })).toBeDefined();
+    const cancel = new Event('cancel', { cancelable: true });
+    deleteDialog().dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    fireEvent.pointerDown(deleteDialog());
+    fireEvent.click(deleteDialog());
+    expect((deleteDialog() as HTMLDialogElement).open).toBe(true);
+    release();
+    expect((await within(deleteDialog()).findByRole('alert')).textContent).toBe('Emoji non enregistré, réessaie plus tard.');
+  });
+
+  it('opens the question again ready to send when a browser closed it anyway while the deletion was sent', async () => {
+    let release: () => void = () => undefined;
+    const { user } = await open('/moi/groupe/emoji/e-beer', {
+      answer: (edit) =>
+        edit.method === 'DELETE'
+          ? new Promise<Response>((resolve) => {
+              release = () => {
+                resolve(json({ error: 'photos_unavailable' } satisfies ApiError, 503));
+              };
+            })
+          : undefined,
+    });
+    await askDeletion(user);
+    await user.click(choice('🍻'));
+    await user.click(submit());
+    // A second Escape, which browsers may not let a page prevent.
+    (deleteDialog() as HTMLDialogElement).close();
+    release();
+    await askDeletion(user);
+    await waitFor(() => {
+      expect(submit().textContent).toBe('Supprimer');
+    });
+    expect(within(deleteDialog()).getByRole<HTMLButtonElement>('button', { name: 'Annuler' }).disabled).toBe(false);
+  });
+
+  it('goes back to the list when the answer of a deletion done is lost, the group read again showing it done as asked', async () => {
+    const { user, location, server } = await open('/moi/groupe/emoji/e-beer', {
+      answer: (edit, init) =>
+        edit.method === 'DELETE'
+          ? (async () => {
+              await server.fetch(`/api/groups/${token}${edit.path}`, init);
+              throw new TypeError('Failed to fetch');
+            })()
+          : undefined,
+    });
+    await askDeletion(user);
+    await user.click(choice('🍻'));
+    await user.click(submit());
+    await waitFor(() => {
+      expect(at(location)).toBe('/moi/groupe/emoji');
+    });
+  });
+
   it('says the replacement kept when another phone deleted it first with another one', async () => {
     const { user, server, location } = await open('/moi/groupe/emoji/e-beer', {
       answer: (edit, init) =>
