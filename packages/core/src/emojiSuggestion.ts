@@ -91,7 +91,7 @@ export const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🧹', ['ménage']],
 ];
 
-// Plural of French and English nouns: “-aux” for “-al” (“journaux”, but “bateaux”), else a final s or x, kept on words of three letters or less (“bus”, “gaz”),
+// Plural of French and English nouns: “-aux” for “-al” (“journaux”, but “bateaux”; “tuyaux” lost to “tuyau”, rare in expenses), else a final s or x, kept on words of three letters or less (“bus”, “gaz”),
 // which a phone types whole anyway.
 function singular(word: string): string {
   if (word.length > 4 && word.endsWith('aux') && !word.endsWith('eaux')) {

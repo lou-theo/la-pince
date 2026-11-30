@@ -83,7 +83,8 @@ describe('suggestEmoji', () => {
     expect(suggestEmoji('piz', { history: [], groupEmoji: [], catalog }, true)).toStrictEqual([]);
     expect(first('piz ')).toStrictEqual([]);
     expect(first('piz\u200B')).toStrictEqual(first('piz'));
-    expect(first('pe\u0301a')).toStrictEqual(first('péa'));
+    expect(first('pe\u0301')).toStrictEqual(first('pé'));
+    expect(first('pé')).not.toStrictEqual([]);
   });
 
   it('puts the candidates that meet more words in full first', () => {
