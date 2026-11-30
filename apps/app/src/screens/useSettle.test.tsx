@@ -48,6 +48,7 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
       setPhoto: unused,
       removePhoto: unused,
       undoPhoto: unused,
+      createEmoji: unused,
     },
   };
   return { view, queued };
