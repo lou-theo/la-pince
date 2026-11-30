@@ -5,3 +5,5 @@ docs/cadrage/essais/
 apps/server/drizzle/
 # Compiled from the messages by Paraglide.
 apps/app/src/i18n/paraglide/
+# Written from emojibase by `packages/core/scripts/emoji-catalog.ts`.
+packages/core/generated/

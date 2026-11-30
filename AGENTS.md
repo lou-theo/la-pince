@@ -35,8 +35,8 @@ Un paquet n'importe que ce qu'il déclare dans son `package.json` (règle ESLint
 
 ## Commandes
 
-- `pnpm install` : installe, compile les textes de l'app (`pnpm generate`) et pose le hook git avant push (lefthook) ; à lancer dans chaque copie de travail, worktree compris, sans quoi le hook peut laisser passer le push sans rien vérifier.
-- `pnpm verifier` : textes compilés (`pnpm generate`), format, lint, typecheck et tests de tous les paquets ; lancé avant chaque push et rejoué par la CI.
+- `pnpm install` : installe, compile les textes de l'app et écrit le catalogue des emoji depuis emojibase (`pnpm generate`) et pose le hook git avant push (lefthook) ; à lancer dans chaque copie de travail, worktree compris, sans quoi le hook peut laisser passer le push sans rien vérifier.
+- `pnpm verifier` : textes compilés et catalogue des emoji écrit (`pnpm generate`), format, lint, typecheck et tests de tous les paquets ; lancé avant chaque push et rejoué par la CI.
 - `pnpm format` : reformate tout le repo (Prettier, largeur 150).
 - `pnpm --filter @la-pince/core test` : tests d'un seul paquet, avec couverture.
 - `pnpm --filter @la-pince/server migrations:generate` : écrit la migration d'un changement de `apps/server/src/schema.ts`, à committer avec lui.

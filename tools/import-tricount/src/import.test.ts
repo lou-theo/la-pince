@@ -1,4 +1,4 @@
-import { changesResponseSchema, computeBalances, computeEffect, convertTricount } from '@la-pince/core';
+import { changesResponseSchema, computeBalances, computeEffect, convertTricount, groupResponseSchema } from '@la-pince/core';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
@@ -73,6 +73,7 @@ describe('importTricount', () => {
       title: 'Groupe de démo',
       written: 266,
       deleted: 0,
+      iconSet: false,
       spent: 1_022_689,
       reimbursed: 113_119,
       balances: computeBalances(group.operations.map((operation) => computeEffect(operation.id, operation.entry))),
@@ -82,6 +83,23 @@ describe('importTricount', () => {
     expect(read.toSorted((a, b) => a.createdSeq - b.createdSeq).map((change) => change.id)).toStrictEqual(
       group.operations.map((operation) => operation.id).toReversed(),
     );
+    // Each operation with the emoji its title gives: 🤝 on every reimbursement, and one on every expense, the house words covering the corpus.
+    const reimbursements = read.filter((change) => 'entry' in change && change.entry.kind === 'reimbursement');
+    expect(reimbursements.length).toBeGreaterThan(0);
+    expect(reimbursements.every((change) => 'emoji' in change && change.emoji === '🤝')).toBe(true);
+    expect(read.find((change) => change.title === 'Courses')).toMatchObject({ emoji: '🛒' });
+    expect(read.filter((change) => !('emoji' in change))).toStrictEqual([]);
+  });
+
+  it("gives the group the tricount's emoji as its icon when it has none, and never overwrites the one it has", async () => {
+    const { data, token } = newCorpus();
+    Object.assign(registryOf(data), { emoji: '🏖️' });
+    expect(await run(data, token)).toMatchObject({ iconSet: true });
+    const icon = async () => groupResponseSchema.parse(await (await fetch(new URL(`/api/groups/${token}`, serverUrl))).json()).icon;
+    expect(await icon()).toBe('🏖️');
+    await fetch(new URL(`/api/groups/${token}`, serverUrl), { method: 'PATCH', body: JSON.stringify({ icon: '🧀' }) });
+    expect(await run(data, token)).toMatchObject({ iconSet: false, written: 0 });
+    expect(await icon()).toBe('🧀');
   });
 
   it('finishes an import stopped between two batches when run again, operations keeping the order they were entered', async () => {

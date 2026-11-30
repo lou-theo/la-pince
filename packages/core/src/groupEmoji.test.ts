@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { emojiSchema } from './emoji.ts';
 import {
   groupEmojiDeletionSchema,
   groupEmojiSchema,
@@ -9,6 +10,7 @@ import {
   MAX_EMOJI_IMAGE_BYTES,
   newGroupEmojiSchema,
   pngSize,
+  resolveEmoji,
 } from './groupEmoji.ts';
 
 const word = (value: number) => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
@@ -153,5 +155,24 @@ describe('groupEmojiDeletionSchema', () => {
     expect(groupEmojiDeletionSchema.parse({ replacement: null })).toStrictEqual({ replacement: null });
     expect(groupEmojiDeletionSchema.parse({ replacement: { group: 'b' } })).toStrictEqual({ replacement: { group: 'b' } });
     expect(groupEmojiDeletionSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('resolveEmoji', () => {
+  const list = [
+    groupEmojiSchema.parse({ id: 'truck', name: 'Truck', keywords: [], image }),
+    groupEmojiSchema.parse({ id: 'old', name: 'Old', keywords: [], deleted: true, replacement: { group: 'truck' } }),
+    groupEmojiSchema.parse({ id: 'gone', name: 'Gone', keywords: [], deleted: true }),
+  ];
+
+  it('keeps a standard emoji and an emoji of the group still alive', () => {
+    expect(resolveEmoji(emojiSchema.parse('🧀'), list)).toBe('🧀');
+    expect(resolveEmoji(emojiSchema.parse({ group: 'truck' }), list)).toStrictEqual({ group: 'truck' });
+  });
+
+  it('gives the replacement of a deleted emoji, and nothing for one deleted for none or unknown', () => {
+    expect(resolveEmoji(emojiSchema.parse({ group: 'old' }), list)).toStrictEqual({ group: 'truck' });
+    expect(resolveEmoji(emojiSchema.parse({ group: 'gone' }), list)).toBeUndefined();
+    expect(resolveEmoji(emojiSchema.parse({ group: 'unknown' }), list)).toBeUndefined();
   });
 });
