@@ -163,11 +163,13 @@ function Keywords({ view, emoji }: { readonly view: GroupView; readonly emoji: G
     latest.current += 1;
     const turn = latest.current;
     sending.current = sending.current.then(async () => {
-      if (turn !== latest.current) {
+      // A change waiting when the screen is left is dropped: sent later, it would undo the keywords saved by the screen opened again meanwhile.
+      const current = () => turn === latest.current && mounted.current;
+      if (!current()) {
         return;
       }
       const result = await view.edit.updateEmoji(emoji.id, { keywords: [...keywords] });
-      if (!mounted.current || turn !== latest.current) {
+      if (!current()) {
         return;
       }
       setChanged(undefined);
@@ -245,7 +247,8 @@ function ImageSection({
     setChosen({ ...reduced, preview: URL.createObjectURL(reduced.image) });
   };
   const replace = async () => {
-    if (chosen === undefined || busy || !online) {
+    // Another picture being reduced would replace the one sent once the answer is in.
+    if (chosen === undefined || busy || reducing || !online) {
       return;
     }
     setBusy(true);
@@ -360,7 +363,7 @@ function ImageSection({
             <button
               className={layout.link}
               type="button"
-              disabled={busy}
+              disabled={busy || reducing}
               onClick={() => {
                 setChosen(undefined);
                 setError(undefined);

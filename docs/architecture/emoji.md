@@ -150,7 +150,9 @@ Une ligne de la liste ouvre `/moi/groupe/emoji/:id` (`GroupEmojiDetail`), sous l
 
 Chaque mot-clé ajouté ou retiré part aussitôt, la liste entière (`PATCH`), une requête à la fois : un changement fait pendant un envoi attend sa fin, seul le dernier partant ; la liste est dite occupée (`aria-busy`) jusqu'à la réponse, et un échec remet les mots-clés du groupe et dit pourquoi.
 
-« Remplacer l'image » ouvre le choix du téléphone, réduit l'image comme l'import (`reduceEmoji`), avertit d'un fond non transparent sans bloquer, montre les deux aperçus, puis « Remplacer » l'envoie (`PUT`) ; les dépenses gardent l'emoji, qui montre sa nouvelle image partout, et une nouvelle version de l'app attend tant qu'une image est choisie.
+Un changement qui attend encore son tour quand on quitte l'écran est abandonné : parti plus tard, il déferait les mots-clés enregistrés entre-temps par l'écran rouvert.
+
+« Remplacer l'image » ouvre le choix du téléphone, réduit l'image comme l'import (`reduceEmoji`), avertit d'un fond non transparent sans bloquer, montre les deux aperçus, puis « Remplacer » l'envoie (`PUT`), sans effet, comme « Annuler », pendant la réduction d'une autre image ; les dépenses gardent l'emoji, qui montre sa nouvelle image partout, et une nouvelle version de l'app attend tant qu'une image est choisie.
 
 Un emoji inconnu ou supprimé, par un autre téléphone pendant qu'il est ouvert ou d'ici avec un autre remplaçant que celui demandé, montre « Cet emoji a été supprimé », le remplaçant que ses dépenses affichent (ou l'emoji par défaut) et un lien vers la liste ; supprimé d'ici comme demandé, l'écran revient à la liste.
 

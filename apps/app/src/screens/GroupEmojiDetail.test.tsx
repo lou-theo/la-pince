@@ -151,6 +151,36 @@ describe('an emoji of the group opened', () => {
     ]);
   });
 
+  it('sends a change made while one is on its way once it is answered, the latest list only, and none once the screen is left', async () => {
+    const held: (() => void)[] = [];
+    const { user, sent, server } = await open('/moi/groupe/emoji/e-chef', {
+      answer: (edit, init) =>
+        edit.method === 'PATCH'
+          ? new Promise<Response>((resolve) => {
+              held.push(() => {
+                resolve(server.fetch(`/api/groups/${token}${edit.path}`, init));
+              });
+            })
+          : undefined,
+    });
+    const field = screen.getByRole('textbox', { name: 'Ajouter un mot-clé' });
+    await user.type(field, 'a{Enter}');
+    await user.type(field, 'b{Enter}');
+    await user.type(field, 'c{Enter}');
+    expect(sent.map((edit) => edit.body)).toStrictEqual([{ keywords: ['a'] }]);
+    held.shift()?.();
+    await waitFor(() => {
+      expect(sent.map((edit) => edit.body)).toStrictEqual([{ keywords: ['a'] }, { keywords: ['a', 'b', 'c'] }]);
+    });
+    await user.type(field, 'd{Enter}');
+    await user.click(screen.getByRole('link', { name: 'Retour aux emoji du groupe' }));
+    held.shift()?.();
+    await waitFor(() => {
+      expect(server.group().emoji?.find((emoji) => emoji.id === 'e-chef')?.keywords).toStrictEqual(['a', 'b', 'c']);
+    });
+    expect(sent).toHaveLength(2);
+  });
+
   it('replaces its image, warning of a background without blocking, and keeps the bytes sent under the version this request wrote only', async () => {
     const cache = memoryCache();
     vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
@@ -195,6 +225,21 @@ describe('an emoji of the group opened', () => {
     expect(written).not.toBeNull();
     expect(shown).not.toBe(written);
     expect(cache.urls()).toStrictEqual([new URL(`/api/groups/${token}/emoji/e-chef/images/${String(written)}`, window.location.href).href]);
+  });
+
+  it('sends nothing and keeps « Annuler » greyed while another picture is reduced', async () => {
+    const { user, sent } = await open('/moi/groupe/emoji/e-chef');
+    stubPicture({ width: 64, height: 64, encode: () => syntheticPng(64, 64, 1), type: 'image/png', alpha: () => 0 });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]') ?? document.body;
+    await user.upload(input, new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }));
+    const replacing = await screen.findByRole('region', { name: "Remplacer l'image" });
+    // The second picture never ends its decoding.
+    vi.stubGlobal('createImageBitmap', () => new Promise(() => undefined));
+    await user.upload(input, new File([new Uint8Array([2])], 'b.png', { type: 'image/png' }));
+    await within(replacing).findByText("Préparation de l'image…");
+    await user.click(within(replacing).getByRole('button', { name: 'Remplacer' }));
+    expect(sent).toStrictEqual([]);
+    expect(within(replacing).getByRole<HTMLButtonElement>('button', { name: 'Annuler' }).disabled).toBe(true);
   });
 
   it('says it was deleted by another phone while open, and what its expenses show now', async () => {

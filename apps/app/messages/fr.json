@@ -568,7 +568,6 @@
   "emoji_use_many": "Utilisé par {count} dépenses",
   "emoji_use_icon": "Utilisé comme icône du groupe",
   "emoji_use_and_icon": "{use} et comme icône du groupe",
-  "emoji_keywords_saving": "Enregistrement des mots-clés…",
   "emoji_keywords_failed": "Mots-clés non enregistrés : {reason}",
   "emoji_replace": "Remplacer l'image",
   "emoji_replace_hint": "les dépenses gardent cet emoji",
