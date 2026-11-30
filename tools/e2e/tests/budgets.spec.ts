@@ -18,6 +18,8 @@ const budgets = {
   catchUpMs: 1_900,
   // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
   shellGrowthKb: 10,
+  // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
+  emojiCatalogKb: 100,
 };
 
 // Measured on one browser: the budgets watch the app, not the engines; the computation of the core runs in the Node of the test runner, V8 as in Chromium.
@@ -72,6 +74,14 @@ test('JS of the shell, compressed, against its base', async () => {
   const baseKb = await shellKb(base);
   measure('JS de la coquille de la base (gzip)', baseKb, 'Ko');
   report('JS de la coquille, écart avec la base (gzip)', kb - baseKb, 'Ko', budgets.shellGrowthKb);
+});
+
+test('catalog of emoji, compressed', async () => {
+  const assets = join(process.env.E2E_DIST ?? '', 'assets');
+  const catalogs = (await readdir(assets)).filter((file) => file.startsWith('emoji-catalog') && file.endsWith('.json'));
+  expect(catalogs).toHaveLength(1);
+  const bytes = gzipSync(await readFile(join(assets, catalogs[0] ?? ''))).length;
+  report('catalogue des emoji (gzip)', bytes / 1024, 'Ko', budgets.emojiCatalogKb);
 });
 
 test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {

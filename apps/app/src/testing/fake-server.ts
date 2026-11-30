@@ -22,6 +22,8 @@ import {
   type RevisionResult,
   unknownMembers,
 } from '@la-pince/core';
+import catalog from '@la-pince/core/emoji-catalog.json';
+import emojiCatalogUrl from '@la-pince/core/emoji-catalog.json?url';
 
 import type { Fetch } from '../sync/client.ts';
 
@@ -52,7 +54,7 @@ export async function photoVersionOf(bytes: Uint8Array<ArrayBuffer>): Promise<Ph
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds and renames its members, sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`); `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -149,6 +151,10 @@ export function fakeServer({
       const replaced = answer?.(url);
       if (replaced !== undefined) {
         return replaced;
+      }
+      // Served with the app, not by the API.
+      if (url === emojiCatalogUrl) {
+        return Promise.resolve(json(catalog));
       }
       if (url.startsWith(base) && /^\/members\/[^/]+\/photos?(\/|$)/.test(url.slice(base.length))) {
         return photoRoute(url, init);
@@ -255,6 +261,7 @@ export function change(fields: {
   author?: string;
   deleted?: boolean;
   entry?: object;
+  emoji?: unknown;
 }): Change {
   seq += 1;
   const base = {
@@ -265,6 +272,7 @@ export function change(fields: {
     seq,
     createdSeq: fields.createdSeq ?? seq,
     ...(fields.author === undefined ? {} : { author: fields.author }),
+    ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
   };
   if (fields.deleted === true) {
     return changeSchema.parse({ ...base, deleted: true });

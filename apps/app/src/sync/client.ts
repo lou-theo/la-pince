@@ -3,6 +3,10 @@ import {
   type ChangesResponse,
   changesResponseSchema,
   type Cursor,
+  type EmojiCatalog,
+  emojiCatalogSchema,
+  type EmojiImageVersion,
+  type GroupEmojiId,
   type GroupId,
   type GroupResponse,
   groupResponseSchema,
@@ -22,6 +26,9 @@ import {
   type SubscribeRequest,
   subscribeResponseSchema,
 } from '@la-pince/core';
+// The catalog of Unicode's emoji, written by `pnpm generate`: a file of its own, fetched when a screen needs it and precached by the service worker,
+// out of the JS of the shell.
+import emojiCatalogUrl from '@la-pince/core/emoji-catalog.json?url';
 
 /** The part of `fetch` the client uses, so that tests hand it a fake transport. */
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -58,7 +65,14 @@ export function photoUrl(token: string, member: MemberId, version: PhotoVersion)
   return `/api/groups/${encodeURIComponent(token)}/members/${encodeURIComponent(member)}/photos/${version}`;
 }
 
+/** Address of a version of the image of an emoji of the group, whose bytes never change. */
+export function groupEmojiImageUrl(token: string, emoji: GroupEmojiId, version: EmojiImageVersion): string {
+  return `/api/groups/${encodeURIComponent(token)}/emoji/${encodeURIComponent(emoji)}/images/${version}`;
+}
+
 export interface ApiClient {
+  /** The catalog of Unicode's emoji, in French and in English, served with the app. */
+  readonly fetchEmojiCatalog: () => Promise<ApiResult<EmojiCatalog, 'network' | 'unexpected'>>;
   readonly fetchGroup: (token: string) => Promise<ApiResult<GroupResponse>>;
   /** One page of the changes since the cursor, given with the revision received at it past 0, checked to answer that very query. */
   readonly fetchChanges: (token: string, since: Cursor, revision: RevisionId | undefined) => Promise<ApiResult<ChangesResponse, ChangesError>>;
@@ -153,6 +167,9 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
   });
 
   return {
+    async fetchEmojiCatalog() {
+      return read(emojiCatalogUrl, emojiCatalogSchema, []);
+    },
     async fetchGroup(token) {
       return read(groupUrl(token), groupResponseSchema, ['group_not_found']);
     },

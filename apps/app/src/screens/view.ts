@@ -1,4 +1,4 @@
-import type { Member, MemberId, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
+import type { GroupEmoji, Member, MemberId, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
@@ -39,6 +39,10 @@ export interface GroupView {
   readonly members: readonly Member[];
   /** Address of a member's photo, or `undefined` for one without, or on an instance that keeps none. */
   readonly photoOf: (member: Member) => string | undefined;
+  /** Emoji of the group, alive and deleted, in the order the server gives them. */
+  readonly groupEmoji: readonly GroupEmoji[];
+  /** Address of the image of an emoji of the group, `undefined` for one deleted. */
+  readonly emojiImageOf: (emoji: GroupEmoji) => string | undefined;
   /** Queues a revision of an operation on the phone, shown at once, sent as soon as the server answers. */
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Operations whose revision waits in the outbox, counted in the balances. */

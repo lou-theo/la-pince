@@ -1,9 +1,10 @@
-import type { Member, MemberId } from '@la-pince/core';
+import type { Member, MemberId, SuggestionSources } from '@la-pince/core';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
+import { emojiRow, historyOf } from '../model/emojiPicker.ts';
 import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
 import {
@@ -20,6 +21,7 @@ import {
   typedSum,
 } from '../model/operationForm.ts';
 import { Avatar } from './Avatar.tsx';
+import { EmojiChoice } from './EmojiPicker.tsx';
 import {
   amountError,
   Box,
@@ -41,6 +43,7 @@ import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
+import { useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
 
 interface OperationFormProps {
@@ -98,7 +101,19 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     },
     leave: () => (splitStep ? historyBack() : Promise.resolve()),
   };
-  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, steps);
+  const catalog = useEmojiCatalog();
+  const sources = useMemo(
+    (): SuggestionSources => ({ history: historyOf(view.operations), groupEmoji: view.groupEmoji, catalog }),
+    [view.operations, view.groupEmoji, catalog],
+  );
+  const frame = useOperationForm(
+    view,
+    initial,
+    editing ? `/operations/${initial.id}` : '/',
+    formRef,
+    steps,
+    (current) => emojiRow(current.title, current.emoji, sources).selected,
+  );
   const { state, dispatch, errors } = frame;
   // The day against which the date box says “aujourd’hui” or “hier”.
   const [today] = useState(() => localDay(new Date()));
@@ -163,6 +178,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       members={members}
       shortName={shortName}
       today={today}
+      sources={sources}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
       submit={customized || editing ? action : m.form_add_equal()}
       onSplit={openSplitStep}
@@ -177,6 +193,8 @@ interface ExpenseStepProps {
   readonly members: readonly Member[];
   readonly shortName: (id: MemberId) => string;
   readonly today: string;
+  /** What the emoji suggested for the title are drawn from. */
+  readonly sources: SuggestionSources;
   readonly heading: string;
   /** The label of the button that saves the expense. */
   readonly submit: string;
@@ -184,8 +202,11 @@ interface ExpenseStepProps {
   readonly onSplit: () => void;
 }
 
-/** The expense's step: what, how much, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the bottom. */
-function ExpenseStep({ view, frame, formRef, members, shortName, today, heading, submit, onSplit }: ExpenseStepProps) {
+/**
+ * The expense's step: what, how much, its emoji, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the
+ * bottom.
+ */
+function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, heading, submit, onSplit }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
@@ -236,6 +257,15 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
             </span>
           </Box>
         </div>
+        <EmojiChoice
+          view={view}
+          title={state.title}
+          row={emojiRow(state.title, state.emoji, sources)}
+          sources={sources}
+          onChoose={(emoji) => {
+            dispatch({ type: 'emoji', emoji });
+          }}
+        />
         <div className={styles.cases}>
           <Case id={ids.payer} label={m.form_payer()} value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)} error={payerMessage}>
             <button

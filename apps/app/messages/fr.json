@@ -509,5 +509,17 @@
   "stats_size_percent_title": "Part des dépenses",
   "stats_percent": "{percent} %",
   "stats_percent_under_one": "moins de 1 %",
-  "stats_under_one_euro": "moins de 1 €"
+  "stats_under_one_euro": "moins de 1 €",
+  "emoji_row": "Emoji de la dépense",
+  "emoji_more": "Plus d'emoji",
+  "emoji_sheet": "Choisir un emoji",
+  "emoji_search": "Rechercher un emoji",
+  "emoji_search_clear": "Effacer la recherche",
+  "emoji_for_title": "Pour « {title} »",
+  "emoji_frequent": "Fréquents",
+  "emoji_group": "Emoji du groupe",
+  "emoji_found": "Emoji",
+  "emoji_none_found": "Aucun emoji pour « {query} »",
+  "emoji_sections": "Sections",
+  "emoji_loading": "Chargement des emoji…"
 }

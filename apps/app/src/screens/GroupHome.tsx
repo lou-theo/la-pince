@@ -1,4 +1,4 @@
-import type { Change, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
+import type { Change, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -7,7 +7,7 @@ import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { liveOperations, overlay, sortedBalances, transfers } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
-import { type LoadError, photoUrl } from '../sync/client.ts';
+import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
@@ -29,6 +29,9 @@ import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
 import { useOnline } from './useOnline.ts';
 import { type GroupEdit, type GroupView, isMember } from './view.ts';
+
+// The same empty list at each render: what the form's suggestion reads stays the same until the group changes.
+const NO_EMOJI: readonly GroupEmoji[] = [];
 
 interface GroupHomeProps {
   /** Token of the group's link, which the members pass on to each other. */
@@ -108,6 +111,8 @@ export function GroupHome({
     },
     members: group.members,
     photoOf: (member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined),
+    groupEmoji: group.emoji ?? NO_EMOJI,
+    emojiImageOf: (emoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image)),
     enqueue,
     readAt,
     title: group.title,

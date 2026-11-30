@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+
+import { tokenFor } from '../src/groups.ts';
+import { openAs, synced, wake } from './app.ts';
+
+test('an emoji chosen offline in the picker, from the catalog the app keeps, reaches another browser with the expense', async ({
+  page,
+  context,
+  browser,
+}, info) => {
+  const token = tokenFor(info.project.name, 'emoji');
+  await openAs(page, token, 'Agathe');
+  await context.setOffline(true);
+  // The catalog of emoji comes from the service worker's cache, with the shell.
+  await page.reload();
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await page.getByLabel('Quoi', { exact: true }).fill('Bière');
+  const row = page.getByRole('group', { name: 'Emoji de la dépense' });
+  await expect(row.getByRole('button', { pressed: true })).toHaveCount(1);
+  await row.getByRole('button', { name: "Plus d'emoji" }).click();
+  const sheet = page.getByRole('dialog', { name: 'Choisir un emoji' });
+  await expect(sheet.getByRole('region', { name: 'Drapeaux' })).toBeAttached();
+  await sheet.getByRole('searchbox', { name: 'Rechercher un emoji' }).fill('frog');
+  await sheet.getByRole('button', { name: 'grenouille', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(row.getByRole('button', { name: 'grenouille', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Montant', { exact: true }).fill('4,00');
+  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bière' })).toBeVisible();
+  const detail = new URL(page.url()).pathname;
+  await context.setOffline(false);
+  await wake(page);
+  await synced(page);
+
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await openAs(second, token, 'Basile');
+  await second.goto(new URL(`${detail}/modifier`, second.url()).toString());
+  await expect(second.getByRole('group', { name: 'Emoji de la dépense' }).getByRole('button', { pressed: true })).toHaveAccessibleName('grenouille');
+  await other.close();
+});

@@ -35,6 +35,8 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
     readAt: 0,
     title: 'Week-end',
     photoOf: () => undefined,
+    groupEmoji: [],
+    emojiImageOf: () => undefined,
     edit: {
       online: true,
       renameGroup: unused,

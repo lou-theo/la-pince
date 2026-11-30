@@ -1,0 +1,204 @@
+/* The emoji of a Unicode font, at the size of the row and of the sheet's grid. */
+.glyph {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+/* An emoji of the group, whole in its square: an image in length keeps its margins. */
+.image {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+}
+
+/* Under the title, emoji bare, the one saved in a tinted round; the button that opens the picker last. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.choice,
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.choice[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-background));
+}
+
+/* Nothing typed yet: the emoji the group uses most, greyed, until the first letter. */
+.faded .choice {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.more {
+  color: var(--color-accent);
+}
+
+.more svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+/* The sheet stays as tall whatever a search leaves, so that the list does not jump under the finger. */
+.sheet {
+  height: min(80dvh, 46rem);
+}
+
+.sheetContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-background);
+  color: var(--color-muted);
+}
+
+.search:focus-within {
+  border-color: var(--color-accent);
+}
+
+.search svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  /* 16 px at least: iOS zooms into a smaller field. */
+  font-size: 1rem;
+  outline: none;
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Sections out of sight are laid out when they come near: some 1,900 emoji in all. */
+.section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20rem;
+}
+
+.sectionTitle {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.75rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.pick[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+}
+
+.empty {
+  margin: var(--space-4) 0;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* A button per section, which brings it to the top of the list; the one in view tinted. */
+.nav {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+}
+
+.navButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.navButton svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.navButton[aria-current='true'] {
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+  color: var(--color-accent);
+}
