@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { balanceOf, centsOf, heading, keeps, reference, stats } from './reference.ts';
 
-// Anchors of the reference itself: figures of the demo group read in the export, so that a mistake in the reading of the corpus fails here
-// rather than lining up with the same mistake in the app.
+// Anchors of the reference itself. The balances and the totals of the expenses and of the reimbursements are known outside this code (checked
+// against Tricount, and by the import's test), so that a mistake in the reading of the corpus fails here rather than lining up with the same
+// mistake in the app; the other figures are those of the mockups, which only keep the reference from drifting.
 describe('the reference figures of the demo corpus', () => {
   it('reads amounts in cents from their digits', () => {
     expect(centsOf('-32.00')).toBe(3_200);
@@ -12,10 +13,13 @@ describe('the reference figures of the demo corpus', () => {
     expect(() => centsOf('-3.5')).toThrow();
   });
 
-  it('reads 250 expenses and 16 reimbursements, one payer each, shares adding up to the total', () => {
-    expect(reference.members).toHaveLength(14);
+  it('reads 14 members of distinct names, 250 expenses and 16 reimbursements, shares adding up to the total', () => {
+    expect(new Set(reference.members).size).toBe(14);
     expect(reference.operations.filter((operation) => operation.spending)).toHaveLength(250);
     expect(reference.operations.filter((operation) => !operation.spending)).toHaveLength(16);
+    const totalOf = (spending: boolean) =>
+      reference.operations.filter((operation) => operation.spending === spending).reduce((sum, operation) => sum + operation.total, 0);
+    expect([totalOf(true), totalOf(false)]).toStrictEqual([1_022_689, 113_119]);
     for (const operation of reference.operations) {
       expect([...operation.shares.values()].reduce((total, amount) => total + amount, 0)).toBe(operation.total);
     }

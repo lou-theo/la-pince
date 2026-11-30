@@ -7,14 +7,40 @@ import { cents, openAs } from './app.ts';
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
 const TODAY = '2026-11-29';
 
-/** Digits of a text as a number: « 1 022 dépenses » gives 1022. */
-const count = (text: string) => Number(text.replace(/\D/g, ''));
-/** « 16 % » as 16, « moins de 1 % » as `under1`. */
-const percent = (text: string) => (text.startsWith('moins de 1') ? 'under1' : count(text));
+// A count or an amount as the app writes it, thousands apart by a space of any width (« 1 022 », « 1 022,89 € »): read only when its whole text has this form, so that a
+// changed text fails rather than giving the same digits.
+const NUMBER = String.raw`\d{1,3}(?:\s\d{3})*`;
+const AMOUNT = String.raw`${NUMBER},\d{2}\s€`;
+
+/** The parts of `text` that `pattern`, anchored at both ends, captures; throws on another text, which `expect.poll` retries. */
+function parts(pattern: string, text: string): string[] {
+  const match = new RegExp(`^${pattern}$`).exec(text);
+  if (match === null) {
+    throw new Error(`« ${text} » is not of the form ${pattern}`);
+  }
+  // A group that did not take part is undefined at run time, whatever its type says.
+  return match.slice(1).map((part: string | undefined) => part ?? '');
+}
+const amount = (text: string, pattern = `(${AMOUNT})`) => cents(parts(pattern, text)[0] ?? '');
+const number = (text: string, pattern = `(${NUMBER})`) => Number((parts(pattern, text)[0] ?? '').replace(/\D/g, ''));
+/** « 16 % » as 16, « moins de 1 % » as `under1`, `after` following the sign. */
+function percent(text: string, after = ''): number | 'under1' {
+  if (text.startsWith('moins de 1')) {
+    parts(String.raw`moins de 1\s%${after}`, text);
+    return 'under1';
+  }
+  return number(text, String.raw`(\d+)\s%${after}`);
+}
+
+const DETAILS: Readonly<Record<string, string>> = {
+  'Ma part': `(${AMOUNT}) au total`,
+  "J'ai payé": `dont (${AMOUNT}) pour les autres`,
+  Total: `ma part (${AMOUNT})`,
+};
 
 /**
- * The heading of the list read back in one go: my balance from the name of its line (« Je dois 99,10 € au groupe, voir les soldes »), or the
- * figures of a filtered list, the large amount and the detail in cents.
+ * The heading of the list read back in one snapshot: my balance from the name of its line (« Je dois 99,10 € au groupe, voir les soldes »), or the
+ * figures of a filtered list, the large amount, the count of expenses and the detail the label calls for, in cents.
  */
 async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
   const read = await page.evaluate(() => {
@@ -26,77 +52,114 @@ async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
     };
   });
   if (read.balance !== undefined) {
-    const [, owe, ahead] =
-      /^Je (?:dois (.+) au groupe|suis en positif de (.+)|suis à jour avec tout le monde), voir les soldes$/.exec(read.balance) ?? [];
-    return { kind: 'balance', balance: owe === undefined ? (ahead === undefined ? 0 : cents(ahead)) : -cents(owe) };
+    if (read.balance === 'Je suis à jour avec tout le monde, voir les soldes') {
+      return { kind: 'balance', balance: 0 };
+    }
+    const [owe = '', ahead = ''] = parts(`Je (?:dois (${AMOUNT}) au groupe|suis en positif de (${AMOUNT})), voir les soldes`, read.balance);
+    return { kind: 'balance', balance: owe === '' ? cents(ahead) : -cents(owe) };
   }
   if (read.figures === undefined) {
     return undefined;
   }
-  const [label = '', amount = '', number = '', detail = ''] = read.figures;
-  return { label, amount: cents(amount), count: count(number), detail: cents(detail) };
+  const [label = '', large = '', count = '', detail = ''] = read.figures;
+  return { label, amount: amount(large), count: number(count, `(${NUMBER}) dépenses?`), detail: amount(detail, DETAILS[label] ?? 'no detail') };
 }
 
 /**
- * The statistics tab read back in one go, as a screen reader would: the key figures, the hidden table of each block, the line under the title of
- * the partners (how many expenses the person has a share of) and of the sizes (the middle expense and the mean); amounts in cents.
+ * The statistics tab read back in one snapshot, separate reads of the screen possibly mixing two renders while `expect.poll` retries: the key
+ * figures and their labels, the hidden table of each block, the title and the line under it of the partners and of the sizes; amounts in cents.
  */
 async function readStats(page: Page) {
   const read = await page.evaluate(() => {
     const main = document.querySelector('main');
     const text = (element: Element | null | undefined) => element?.textContent ?? '';
+    const key = main?.querySelectorAll('section[aria-label="Chiffres clés"] :is(dt, dd)') ?? [];
     return {
-      key: [...(main?.querySelectorAll('section[aria-label="Chiffres clés"] dd') ?? [])].map(text),
+      key: [...key].map(text),
       tables: [...(main?.querySelectorAll('table') ?? [])].map((table) => ({
         caption: text(table.caption),
         rows: [...(table.tBodies[0]?.rows ?? [])].map((row) => [...row.cells].map(text)),
       })),
       notes: [...(main?.querySelectorAll('section') ?? [])].map((section) => ({
         title: text(section.querySelector('h2')),
-        note: section.querySelector(':scope > p')?.textContent,
+        note: section.querySelector(':scope > p')?.textContent ?? undefined,
       })),
     };
   });
-  const [total = '', spanText = '', share = '', sharePercent = '', paid = '', paidCount = ''] = read.key;
-  const rows = (caption: RegExp) => read.tables.find((table) => caption.test(table.caption))?.rows ?? [];
-  const note = (title: RegExp) => read.notes.find((section) => title.test(section.title))?.note ?? '';
-  const partnersNote = note(/^Avec qui /);
-  const [, involved] = /sur (?:mes|ses) (\d+)\./.exec(partnersNote) ?? [];
-  const [, median = '', mean = ''] = /^La dépense du milieu fait (.+), la moyenne (.+)\.$/.exec(note(/^La taille des dépenses$/)) ?? [];
+  const [spentLabel = '', total = '', span = '', shareLabel = '', share = '', sharePercent = '', paidLabel = '', paid = '', paidCount = ''] =
+    read.key;
+  const rows = (caption: string) => read.tables.find((table) => table.caption === caption)?.rows ?? [];
+  const partners = read.notes.find((section) => section.title.startsWith('Avec qui '));
+  const sizesNote = read.notes.find((section) => section.title === 'La taille des dépenses')?.note ?? '';
+  const [median = '', mean = ''] = parts(`La dépense du milieu fait (${AMOUNT}), la moyenne (${AMOUNT})\\.`, sizesNote);
   return {
+    labels: [spentLabel, shareLabel, paidLabel],
     figures: {
-      total: cents(total),
-      count: count(spanText.split(' dépense')[0] ?? ''),
-      share: cents(share),
-      percent: percent(sharePercent),
-      paid: cents(paid),
-      paidCount: count(paidCount),
+      total: amount(total),
+      count: number(span, `(${NUMBER}) dépenses? .*`),
+      share: amount(share),
+      percent: percent(sharePercent, ' du total'),
+      paid: amount(paid),
+      paidCount: number(paidCount, `(${NUMBER}) dépenses?`),
     },
-    span: spanText,
-    months: rows(/^Mois par mois$/).map(([month = '', spent = '', part = '']) => [month, cents(spent), cents(part)]),
-    members: rows(/^Qui a payé, pour quelle part$/).map(([name = '', paidBy = '', part = '']) => [name, cents(paidBy), cents(part)]),
-    partners: rows(/^Avec qui /).map(([name = '', common = '', paidFor = '', paidBy = '']) => [name, count(common), cents(paidFor), cents(paidBy)]),
-    // « sur ma seule dépense » for one, nothing without a share.
-    involved: involved === undefined ? (/sur (?:ma|sa) seule dépense/.test(partnersNote) ? 1 : 0) : Number(involved),
-    sizes: rows(/^La taille des dépenses$/).map(([, expenses = '', part = '']) => [count(expenses), percent(part)]),
+    span,
+    months: rows('Mois par mois').map(([month = '', spent = '', part = '']) => [month, amount(spent), amount(part)]),
+    members: rows('Qui a payé, pour quelle part').map(([name = '', paidBy = '', part = '']) => [name, amount(paidBy), amount(part)]),
+    partnersTitle: partners?.title,
+    partnersNote: partners?.note,
+    partners: rows(partners?.title ?? '').map(([name = '', common = '', paidFor = '', paidBy = '']) => [
+      name,
+      number(common, String.raw`(\d+)`),
+      amount(paidFor),
+      amount(paidBy),
+    ]),
+    sizes: rows('La taille des dépenses').map(([, expenses = '', part = '']) => [number(expenses, String.raw`(\d+)`), percent(part)]),
     median: cents(median),
     mean: cents(mean),
   };
 }
 
-/** What the tab should show, the partners' line saying nothing without a partner. */
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+/** `2026-09-14` as « 14 septembre 2026 », or without its year. */
+const longDay = (day: string, withYear = true) =>
+  `${String(Number(day.slice(8, 10)))} ${MONTHS[Number(day.slice(5, 7)) - 1] ?? ''}${withYear ? ` ${day.slice(0, 4)}` : ''}`;
+
+/**
+ * What the tab should show of `person` while `me` has set `filter`: the figures of the reference, and the texts that name them, in the first person
+ * for me and the third for another (docs/decisions/statistiques.md, point 16).
+ */
 function expectedStats(filter: ReferenceFilter, me: string, person: string) {
-  const reference = stats(filter, me, person, TODAY);
-  return { ...reference, involved: reference.partners.length === 0 ? 0 : reference.involved };
+  const { span: days, involved, ...figures } = stats(filter, me, person, TODAY);
+  const isMe = person === me;
+  const expenses = (count: number) => `${String(count)} dépense${count > 1 ? 's' : ''}`;
+  const span =
+    days.to === undefined
+      ? `${expenses(figures.figures.count)} depuis le ${longDay(days.from)}`
+      : days.to === days.from
+        ? `${expenses(figures.figures.count)} le ${longDay(days.from)}`
+        : `${expenses(figures.figures.count)} du ${longDay(days.from, days.from.slice(0, 4) !== days.to.slice(0, 4))} au ${longDay(days.to)}`;
+  const mine = isMe ? 'mes' : 'ses';
+  const partnersNote =
+    figures.partners.length === 0
+      ? 'Aucune dépense partagée dans ces filtres.'
+      : involved === 0
+        ? undefined
+        : `Nombre de dépenses en commun, sur ${involved === 1 ? `${isMe ? 'ma' : 'sa'} seule dépense` : `${mine} ${String(involved)}`}. Hors remboursements.`;
+  return {
+    labels: ['Dépensé par le groupe', isMe ? 'Ma part' : 'Sa part', isMe ? "J'ai payé" : `${person} a payé`],
+    ...figures,
+    span,
+    partnersTitle: isMe ? 'Avec qui je partage le plus' : `Avec qui ${person} partage le plus`,
+    partnersNote,
+  };
 }
 
-/** Every figure of the tab equal to the reference, waited for since a change of filter or person renders again; the span text returned. */
-async function checkStats(page: Page, filter: ReferenceFilter, me: string, person: string): Promise<string> {
+/** Every figure and text of the tab equal to the reference, waited for since a change of filter or person renders again. */
+async function checkStats(page: Page, filter: ReferenceFilter, me: string, person: string): Promise<void> {
   const expected = expectedStats(filter, me, person);
   // Not an empty table checked against an empty reference.
   expect(expected.figures.count).toBeGreaterThan(0);
-  await expect.poll(async () => ({ ...(await readStats(page)), span: '' })).toStrictEqual({ ...expected, span: '' });
-  return (await readStats(page)).span;
+  await expect.poll(() => readStats(page)).toStrictEqual(expected);
 }
 
 async function checkHeading(page: Page, filter: ReferenceFilter, me: string): Promise<void> {
@@ -121,7 +184,8 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   // Without a filter: my balance over the list, every expense in the tab, for me then for Gaspard.
   await checkHeading(page, {}, 'Agathe');
   await tab(page, 'Stats');
-  expect(await checkStats(page, {}, 'Agathe', 'Agathe')).toBe('250 dépenses depuis le 25 novembre 2025');
+  await checkStats(page, {}, 'Agathe', 'Agathe');
+  await expect(page.getByText('250 dépenses depuis le 25 novembre 2025', { exact: true })).toBeVisible();
   await choosePerson(page, 'moi', 'Gaspard');
   await checkStats(page, {}, 'Agathe', 'Gaspard');
 
@@ -176,7 +240,7 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   await sheet.getByRole('button', { name: /^Voir / }).click();
   const days = { from: '2026-09-14', to: '2026-10-20' };
   await expect(summary('Du 14 sept. au 20 oct.')).toBeVisible();
-  expect(await checkStats(page, days, 'Agathe', 'Agathe')).toMatch(/^\d+ dépenses du 14 septembre au 20 octobre 2026$/);
+  await checkStats(page, days, 'Agathe', 'Agathe');
   await choosePerson(page, 'moi', 'Gaspard');
   await checkStats(page, days, 'Agathe', 'Gaspard');
   await tab(page, 'Dépenses');
@@ -211,6 +275,10 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await checkStats(page, {}, 'Gaspard', 'Gaspard');
   await choosePerson(page, 'moi', 'Agathe');
   await checkStats(page, {}, 'Gaspard', 'Agathe');
+  // A member with a share under 1 % of the total, in a single expense.
+  await choosePerson(page, 'Agathe', 'Philibert');
+  await checkStats(page, {}, 'Gaspard', 'Philibert');
+  await choosePerson(page, 'Philibert', 'Agathe');
 
   // « 30 jours » from the tab: today and the 29 days before, the total first back in the list.
   await page.getByRole('button', { name: 'Filtres' }).click();
@@ -218,6 +286,10 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await sheet.getByRole('button', { name: /^Voir / }).click();
   const last30 = { from: '2026-10-31', to: TODAY };
   await checkStats(page, last30, 'Gaspard', 'Agathe');
+  // A member without any expense in these days: zeros, kept in the first block, and no partner.
+  await choosePerson(page, 'Agathe', 'Mélusine');
+  await checkStats(page, last30, 'Gaspard', 'Mélusine');
+  await choosePerson(page, 'Mélusine', 'Agathe');
   await tab(page, 'Dépenses');
   await expect(page.getByRole('button', { name: 'Modifier les filtres : 30 jours', exact: true })).toBeVisible();
   await checkHeading(page, last30, 'Gaspard');

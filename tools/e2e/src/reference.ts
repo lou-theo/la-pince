@@ -14,7 +14,7 @@ export interface ReferenceOperation {
   /** NORMAL is an expense, which counts as spending; BALANCE a reimbursement, which does not. */
   readonly spending: boolean;
   readonly total: number;
-  /** The only payer: Tricount has one an operation, its owner. */
+  /** The only payer: Tricount has one payer per operation, its owner, so that co-payers never occur in the corpus. */
   readonly payer: string;
   readonly shares: ReadonlyMap<string, number>;
 }
@@ -72,7 +72,6 @@ function readCorpus() {
   return { members: [...names.values()], operations };
 }
 
-/** Members in the group's order, and every operation of the corpus. */
 export const reference = readCorpus();
 
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
@@ -199,6 +198,8 @@ export interface ReferenceStats {
     readonly paid: number;
     readonly paidCount: number;
   };
+  /** The days the figures say they cover: the last one left out for an open end. */
+  readonly span: { readonly from: string; readonly to?: string };
   /** Every month of the span, `août 2026`, with what the group spent and the person's share. */
   readonly months: readonly (readonly [string, number, number])[];
   /** Who paid, for what share: name (« Moi » for me), paid, share. */
@@ -213,12 +214,8 @@ export interface ReferenceStats {
 }
 
 /**
- * The statistics of `person` over the expenses `filter` keeps, the filter being mine whoever is shown: the key figures; the months from the first
- * day of the period, or the first expense, to its last day, stopped on today, or the last expense for an open end; every member who paid or has a
- * share, and the person, by what they paid, then their share, then the group's order; the others the person shares expenses with or paid for, or
- * who paid for the person, by expenses in common (both have a share), then the sum of both amounts, then the group's order; one payer an operation
- * in the corpus, what the person paid for another is the other's share of what the person paid; the sizes, the middle expense and the mean, half a
- * cent up.
+ * The statistics of `person` over the expenses `filter` keeps, the filter being mine whoever is shown, by the rules of docs/decisions/statistiques.md
+ * (points 8 and 10 to 15). One payer an operation in the corpus: what the person paid for another is the other's share of what the person paid.
  */
 export function stats(filter: ReferenceFilter, me: string, person: string, today: string): ReferenceStats {
   const kept = reference.operations.filter((operation) => operation.spending && keeps(operation, filter, me));
@@ -229,9 +226,10 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
   const days = kept.map((operation) => operation.day).toSorted();
   const from = filter.from ?? days[0] ?? '';
   const last = days.at(-1) ?? '';
-  const to = filter.to === undefined ? last : filter.to <= today ? filter.to : last > today ? last : today;
+  // A last day after today stops on today, or on an expense kept past it.
+  const end = filter.to === undefined ? undefined : filter.to <= today ? filter.to : last > today ? last : today;
   const months: [string, number, number][] = [];
-  for (let month = from.slice(0, 7); month <= to.slice(0, 7); month = nextMonth(month)) {
+  for (let month = from.slice(0, 7); month <= (end ?? last).slice(0, 7); month = nextMonth(month)) {
     const inMonth = kept.filter((operation) => operation.day.startsWith(month));
     months.push([
       `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ''} ${month.slice(0, 4)}`,
@@ -276,6 +274,7 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
       paid: sum(paid.map((operation) => operation.total)),
       paidCount: paid.length,
     },
+    span: end === undefined ? { from } : { from, to: end },
     months,
     members: members.map((row) => [label(row.name), row.paid, row.share]),
     partners: partners.map((row) => [label(row.name), row.common, row.paidFor, row.paidBy]),
