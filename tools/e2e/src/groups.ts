@@ -20,6 +20,7 @@ export const scenarios = [
   'reopen',
   'payers',
   'emoji',
+  'group-emoji',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;

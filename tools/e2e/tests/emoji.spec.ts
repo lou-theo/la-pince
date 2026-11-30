@@ -1,7 +1,39 @@
 import { expect, test } from '@playwright/test';
 
+import { createGroupEmoji } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { fillTitle, openAs, synced, wake } from './app.ts';
+import { appUrl, fillTitle, openAs, synced, wake } from './app.ts';
+
+test('the image of an emoji of the group, loaded after the group is read, shows offline in the picker without having been shown before', async ({
+  page,
+  context,
+}, info) => {
+  const token = tokenFor(info.project.name, 'group-emoji');
+  const version = await createGroupEmoji(appUrl(), token, { id: 'squares', name: 'Carreaux' });
+  const image = `/api/groups/${token}/emoji/squares/images/${version}`;
+  await openAs(page, token, 'Agathe');
+  await expect
+    .poll(() => page.evaluate(async (address) => (await (await caches.open('la-pince-group-emoji')).match(address)) !== undefined, image))
+    .toBe(true);
+  // The catalog of emoji, kept once a form opens, so that the picker opens offline.
+  const catalog = page.waitForResponse((response) => response.url().includes('/assets/emoji-catalog-') && response.ok());
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await catalog;
+  await page.goBack();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await page.getByRole('group', { name: 'Emoji de la dépense' }).getByRole('button', { name: "Plus d'emoji" }).click();
+  const shown = page
+    .getByRole('dialog', { name: 'Choisir un emoji' })
+    .getByRole('region', { name: 'Emoji du groupe' })
+    .getByRole('button', { name: 'Carreaux', exact: true })
+    .locator('img');
+  await expect(shown).toHaveAttribute('src', image);
+  await expect.poll(() => shown.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)).toBeGreaterThan(0);
+  await context.setOffline(false);
+});
 
 test('an emoji chosen offline in the picker, from the catalog the app keeps, reaches another browser with the expense', async ({
   page,
