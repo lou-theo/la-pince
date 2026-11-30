@@ -258,6 +258,11 @@ describe('importedEmoji', () => {
     expect(reimbursement === undefined ? undefined : importedEmoji(reimbursement, catalog)).toBe('🤝');
   });
 
+  it('gives an emoji to every operation of the demo corpus, whose invented titles the house words cover', () => {
+    const { operations } = convertTricount(corpus);
+    expect(operations.filter((operation) => importedEmoji(operation, catalog) === undefined)).toStrictEqual([]);
+  });
+
   it('compares the last word of the title whole, the title being written in full', () => {
     const [operation] = convertTricount(exportOf([{ description: 'Piz' }])).operations;
     expect(operation === undefined ? 'none' : importedEmoji(operation, catalog)).toBeUndefined();

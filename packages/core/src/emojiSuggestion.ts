@@ -121,15 +121,10 @@ interface TitleWords {
 }
 
 // Words that tie the others together (“courses de la semaine”), which the keywords of Unicode hold by chance: never compared once typed in full.
-const LINKING_WORDS: ReadonlySet<string> = new Set(
-  ['a', 'au', 'aux', 'avec', 'd', 'de', 'des', 'du', 'en', 'et', 'l', 'la', 'le', 'les', 'pour', 'sur', 'un', 'une'].concat([
-    'and',
-    'for',
-    'of',
-    'the',
-    'with',
-  ]),
-);
+const LINKING_WORDS: ReadonlySet<string> = new Set([
+  ...['a', 'au', 'aux', 'avec', 'd', 'de', 'des', 'du', 'en', 'et', 'l', 'la', 'le', 'les', 'pour', 'sur', 'un', 'une'],
+  ...['and', 'for', 'of', 'the', 'with'],
+]);
 
 function titleWords(title: string, complete: boolean): TitleWords {
   const words = searchWords(title);
@@ -173,7 +168,7 @@ function ranked<T>(title: TitleWords, candidates: readonly T[], words: (candidat
 
 const houseWords = HOUSE_WORDS.map(([emoji, words]) => ({ emoji: standardEmojiSchema.parse(emoji), words: wordsOf(words) }));
 
-/** The emoji of a reimbursement, written by the import and shown when one has none. */
+/** The emoji of a reimbursement, written by the import. */
 export const REIMBURSEMENT_EMOJI: StandardEmoji = standardEmojiSchema.parse('🤝');
 
 /** An earlier operation of the group: its title, and its emoji when it has one. Given from the oldest to the newest. */

@@ -83,12 +83,12 @@ describe('importTricount', () => {
     expect(read.toSorted((a, b) => a.createdSeq - b.createdSeq).map((change) => change.id)).toStrictEqual(
       group.operations.map((operation) => operation.id).toReversed(),
     );
-    // Each operation with the emoji its title gives: 🤝 on every reimbursement, one on most expenses.
+    // Each operation with the emoji its title gives: 🤝 on every reimbursement, and one on every expense, the house words covering the corpus.
     const reimbursements = read.filter((change) => 'entry' in change && change.entry.kind === 'reimbursement');
     expect(reimbursements.length).toBeGreaterThan(0);
     expect(reimbursements.every((change) => 'emoji' in change && change.emoji === '🤝')).toBe(true);
     expect(read.find((change) => change.title === 'Courses')).toMatchObject({ emoji: '🛒' });
-    expect(read.filter((change) => 'emoji' in change).length / read.length).toBeGreaterThan(0.7);
+    expect(read.filter((change) => !('emoji' in change))).toStrictEqual([]);
   });
 
   it("gives the group the tricount's emoji as its icon when it has none, and never overwrites the one it has", async () => {

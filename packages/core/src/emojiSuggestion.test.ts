@@ -57,14 +57,14 @@ describe('searchWords', () => {
 
 describe('suggestEmoji', () => {
   it('finds the words of expenses that Unicode misses, before Unicode', () => {
-    expect(first('Resto', [], {}).at(0)).toBe('🍽️');
+    expect(first('Resto').at(0)).toBe('🍽️');
     expect(first('Raclette chez Paul').at(0)).toBe('🧀');
     expect(first('Courses de la semaine').at(0)).toBe('🛒');
     expect(first('Péage A6').at(0)).toBe('🛣️');
   });
 
   it('falls back on the names and keywords of Unicode, in French and in English', () => {
-    expect(first('girafe', [], { history: [] })).toContain('🦒');
+    expect(first('girafe')).toContain('🦒');
     expect(first('giraffe ')).toContain('🦒');
   });
 
@@ -152,13 +152,5 @@ describe('suggestEmoji', () => {
     ];
     expect(suggestEmoji('', { history, groupEmoji: [], catalog })).toStrictEqual(['🛒', '🍻', '🍽️']);
     expect(suggestEmoji('  ', { history: [], groupEmoji: [], catalog })).toStrictEqual([]);
-  });
-
-  it('suggests something for most titles of the demo group', async () => {
-    const { default: demo } = await import('../fixtures/tricount-demo.json', { with: { type: 'json' } });
-    const titles = JSON.stringify(demo).match(/"description":"[^"]*"/g) ?? [];
-    expect(titles.length).toBeGreaterThan(100);
-    const found = titles.filter((title) => suggestEmoji(title.slice(15, -1), { history: [], groupEmoji: [], catalog }, true).length > 0);
-    expect(found.length / titles.length).toBeGreaterThan(0.7);
   });
 });

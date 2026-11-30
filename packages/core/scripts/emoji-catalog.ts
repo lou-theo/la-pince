@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { emojiCatalogSchema } from '../src/emojiSuggestion.ts';
+
 interface Entry {
   readonly emoji: string;
   readonly label: string;
@@ -50,4 +52,5 @@ const catalog = {
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'generated', 'emoji-catalog.json');
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify(catalog));
+// Read back by the schema the app reads it with: an emojibase whose shape changed stops `pnpm generate` instead of writing a wrong catalog.
+writeFileSync(out, JSON.stringify(emojiCatalogSchema.parse(catalog)));
