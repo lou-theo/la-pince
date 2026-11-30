@@ -25,6 +25,12 @@ export const emojiImageVersionSchema = z
   .brand('EmojiImageVersion');
 export type EmojiImageVersion = z.infer<typeof emojiImageVersionSchema>;
 
+/**
+ * Header of the answer to an import or a replacement of an image that names the version this request wrote: the group answered is read after the
+ * write and may already show the image another phone sent in between, so that only this header proves which version holds the bytes sent.
+ */
+export const EMOJI_IMAGE_VERSION_HEADER = 'Emoji-Image-Version';
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 // Length 13 and type `IHDR` of the header chunk, which a PNG starts with; `IEND`, its last chunk, empty, with its fixed CRC.
 const HEADER_CHUNK = [0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];

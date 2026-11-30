@@ -3,6 +3,7 @@ import {
   type ApiError,
   changesQuerySchema,
   type ChangesResponse,
+  EMOJI_IMAGE_VERSION_HEADER,
   emojiImageVersionSchema,
   endpointRequestSchema,
   groupEmojiDeletionSchema,
@@ -312,7 +313,7 @@ async function answerEmojiChange(
   context: AppContext,
   groupId: GroupId,
   emojiId: GroupEmojiId,
-  { outcome, dropped }: EmojiChanged<EmojiOutcome>,
+  { outcome, dropped, written }: EmojiChanged<EmojiOutcome>,
 ): Promise<Response> {
   // Refused changes too: bytes stored for an import refused by its name, or an image sent to an emoji deleted meanwhile.
   if (dropped.length > 0) {
@@ -320,6 +321,11 @@ async function answerEmojiChange(
   }
   if (isEmojiError(outcome)) {
     return apiError(context, outcome, emojiErrorStatus[outcome]);
+  }
+  // The version this request wrote, which the group read after it may no longer show (another phone replaced the image in between): the phone keeps
+  // the image it sent under that version only.
+  if (written !== undefined) {
+    context.header(EMOJI_IMAGE_VERSION_HEADER, written);
   }
   return context.json(await readGroup(context.env, groupId), outcome === 'created' ? 201 : 200);
 }

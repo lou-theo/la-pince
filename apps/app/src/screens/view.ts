@@ -1,4 +1,17 @@
-import type { Emoji, GroupEmoji, Member, MemberId, NewGroupEmoji, NewMember, Operation, PhotoUndo, Share, SuggestedTransfer } from '@la-pince/core';
+import type {
+  Emoji,
+  GroupEmoji,
+  GroupEmojiId,
+  GroupEmojiUpdate,
+  Member,
+  MemberId,
+  NewGroupEmoji,
+  NewMember,
+  Operation,
+  PhotoUndo,
+  Share,
+  SuggestedTransfer,
+} from '@la-pince/core';
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
@@ -32,6 +45,12 @@ export interface GroupEdit {
   readonly undoPhoto: (id: MemberId, undo: PhotoUndo) => Promise<PhotoResult>;
   /** Imports an emoji of the group whose id was drawn when the screen to import opened, sent again with each try, its image a PNG reduced on the phone. */
   readonly createEmoji: (emoji: NewGroupEmoji, image: Blob) => Promise<EmojiResult>;
+  /** Replaces the image of an emoji of the group by a PNG reduced on the phone; the expenses keep the emoji. */
+  readonly replaceEmojiImage: (id: GroupEmojiId, image: Blob) => Promise<EmojiResult>;
+  /** Renames an emoji of the group or changes its keywords. */
+  readonly updateEmoji: (id: GroupEmojiId, update: GroupEmojiUpdate) => Promise<EmojiResult>;
+  /** Deletes an emoji of the group, `replacement` shown where it was used, `null` for the default emoji (and the mascot for the icon). */
+  readonly deleteEmoji: (id: GroupEmojiId, replacement: Emoji | null) => Promise<EmojiResult>;
 }
 
 /** What the group's screens read: its live operations and balances, the server's copy overlaid with the outbox, seen as “who I am”. */

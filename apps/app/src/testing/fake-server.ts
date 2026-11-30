@@ -5,6 +5,7 @@ import {
   changesQuerySchema,
   changesResponseSchema,
   type Emoji,
+  EMOJI_IMAGE_VERSION_HEADER,
   type EmojiImageVersion,
   emojiImageVersionSchema,
   type GroupEmoji,
@@ -97,7 +98,14 @@ export function fakeServer({
   const error = (code: ApiError['error'], status: number) => Promise.resolve(json({ error: code } satisfies ApiError, status));
   const nameTaken = (name: string, self: string) =>
     served.members.some((member) => member.id !== self && memberNameKey(member.name) === memberNameKey(name));
-  const answerGroup = (status = 200) => Promise.resolve(json(groupResponseSchema.parse(served), status));
+  // `written`: the version of the image the request wrote, named by its header as the server does.
+  const answerGroup = (status = 200, written?: EmojiImageVersion) => {
+    const response = json(groupResponseSchema.parse(served), status);
+    if (written !== undefined) {
+      response.headers.set(EMOJI_IMAGE_VERSION_HEADER, written);
+    }
+    return Promise.resolve(response);
+  };
   // Versions each member points to, the photo and the one before it, and the bytes of each version kept, by member and version.
   const previous = new Map<string, PhotoVersion | null>();
   const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -162,8 +170,9 @@ export function fakeServer({
     if (emojiNameTaken(fields.data.name, fields.data.id)) {
       return emojiError('emoji_name_taken', 409);
     }
-    setEmoji([...(served.emoji ?? []), { ...fields.data, image: keepImage(fields.data.id, png) }]);
-    return answerGroup(201);
+    const written = keepImage(fields.data.id, png);
+    setEmoji([...(served.emoji ?? []), { ...fields.data, image: written }]);
+    return answerGroup(201, written);
   };
   // The emoji deleted, `next` replacing it, and the lines that named it as their replacement naming `next` too, as the server rewrites them.
   const deleteEmoji = (id: string, next: Emoji | null) => {
@@ -199,8 +208,9 @@ export function fakeServer({
       if (current === undefined) {
         return emojiError('emoji_not_found', 404);
       }
-      replace({ ...current, image: keepImage(id, png) });
-      return answerGroup();
+      const written = keepImage(id, png);
+      replace({ ...current, image: written });
+      return answerGroup(200, written);
     }
     if (rest === '' && init?.method === 'PATCH') {
       const update = groupEmojiUpdateSchema.safeParse(bodyOf(init));

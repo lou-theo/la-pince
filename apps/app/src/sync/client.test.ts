@@ -365,7 +365,7 @@ describe('emoji of the group', () => {
   const e1 = groupEmojiIdSchema.parse('e1');
   const chef = newGroupEmojiSchema.parse({ id: 'e1', name: 'Tête de chef', keywords: ['cuisine'] });
 
-  it('imports an emoji in one multipart form, its fields beside its PNG, and gives the group with it; the same id again is a replay', async () => {
+  it('imports an emoji in one multipart form, its fields beside its PNG, and gives the group with it and the version written; a replay, no version', async () => {
     const server = fakeServer({ token, group: withPhotos });
     const sent: RequestInit[] = [];
     const client = createApiClient((url, init) => {
@@ -374,15 +374,19 @@ describe('emoji of the group', () => {
     });
     const image = pngOf(1);
     const created = await client.createEmoji(token, chef, image);
-    const version = created.ok ? created.value.emoji?.[0]?.image : undefined;
-    expect(created).toStrictEqual({ ok: true, value: { ...withPhotos, emoji: [{ ...chef, image: version }] } });
+    const version = created.ok ? created.value.group.emoji?.[0]?.image : undefined;
+    expect(created).toStrictEqual({ ok: true, value: { group: { ...withPhotos, emoji: [{ ...chef, image: version }] }, written: version } });
     const [first] = sent;
     expect(first?.method).toBe('POST');
     expect(first?.headers).toBeUndefined();
     const form = first?.body instanceof FormData ? first.body : undefined;
     expect([form?.get('id'), form?.get('name'), form?.get('keywords')]).toStrictEqual(['e1', 'Tête de chef', '["cuisine"]']);
     expect(form?.get('image')).toBeInstanceOf(Blob);
-    expect(await client.createEmoji(token, chef, pngOf(2))).toStrictEqual(created);
+    // A replay wrote no image: nothing proves which version the bytes sent became.
+    expect(await client.createEmoji(token, chef, pngOf(2))).toStrictEqual({
+      ok: true,
+      value: { group: created.ok ? created.value.group : undefined },
+    });
     expect(server.calls).toStrictEqual([`/api/groups/${token}/emoji`, `/api/groups/${token}/emoji`]);
   });
 
@@ -391,10 +395,11 @@ describe('emoji of the group', () => {
     const client = createApiClient(server.fetch);
     const created = await client.createEmoji(token, chef, pngOf(1));
     const replaced = await client.replaceEmojiImage(token, e1, pngOf(2));
-    const before = created.ok ? created.value.emoji?.[0]?.image : undefined;
-    const after = replaced.ok ? replaced.value.emoji?.[0]?.image : undefined;
+    const before = created.ok ? created.value.group.emoji?.[0]?.image : undefined;
+    const after = replaced.ok ? replaced.value.group.emoji?.[0]?.image : undefined;
     expect(after).toBeDefined();
     expect(after).not.toBe(before);
+    expect(replaced.ok ? replaced.value.written : undefined).toBe(after);
     expect(await client.updateEmoji(token, e1, { name: 'Chef', keywords: [] })).toStrictEqual({
       ok: true,
       value: { ...withPhotos, emoji: [{ id: 'e1', name: 'Chef', keywords: [], image: after }] },
@@ -466,6 +471,19 @@ describe('emoji of the group', () => {
       error: 'unexpected',
     });
     expect(await answering(new TypeError('Failed to fetch')).deleteEmoji(token, e1, null)).toStrictEqual({ ok: false, error: 'network' });
+  });
+
+  it('takes no written version from an answer without its header or with one that is not a version', async () => {
+    const odd = json(withPhotos);
+    odd.headers.set('Emoji-Image-Version', 'not a version');
+    expect(await createApiClient(() => Promise.resolve(odd)).replaceEmojiImage(token, e1, pngOf(1))).toStrictEqual({
+      ok: true,
+      value: { group: withPhotos },
+    });
+    expect(await createApiClient(() => Promise.resolve(json(withPhotos))).createEmoji(token, chef, pngOf(1))).toStrictEqual({
+      ok: true,
+      value: { group: withPhotos },
+    });
   });
 
   it('refuses an import beyond the most emoji a group holds, as the server does', async () => {

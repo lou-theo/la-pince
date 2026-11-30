@@ -98,15 +98,19 @@ describe('POST /api/groups/:token/emoji', () => {
     const response = await post(token, { id: 'raclette', name: ' Raclette ', keywords: JSON.stringify([' fromage ']) }, pngBlob(png(1)));
     expect(response.status).toBe(201);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const written = response.headers.get('Emoji-Image-Version');
     expect(await response.json()).toStrictEqual({
       title: 'Trip',
       members: [{ id: 'alice', name: 'ALICE' }],
       photos: true,
       emoji: [{ id: 'raclette', name: 'Raclette', keywords: ['fromage'], image: version }],
     });
+    expect(await imageOf(token, 'raclette')).toBe(written);
     expect(await keys(id)).toStrictEqual([keyOf(id, 'raclette', await imageOf(token, 'raclette'))]);
     const again = await create(token, 'raclette', 'Raclette', 1);
     expect(again.status).toBe(200);
+    // A replay wrote no image: nothing proves the bytes sent are those of the version the group shows.
+    expect(again.headers.get('Emoji-Image-Version')).toBeNull();
     expect(await emojiOf(again)).toHaveLength(1);
   });
 
@@ -153,6 +157,7 @@ describe('PUT /api/groups/:token/emoji/:id/image', () => {
     expect(await emojiOf(response)).toStrictEqual([{ id: 'a', name: 'A', keywords: ['k'], image: version }]);
     const after = await imageOf(token, 'a');
     expect(after).not.toBe(before);
+    expect(response.headers.get('Emoji-Image-Version')).toBe(after);
     expect(new Uint8Array(await (await getImage(token, 'a', after)).arrayBuffer())).toStrictEqual(png(2));
     await vi.waitFor(async () => {
       expect(await keys(id)).toStrictEqual([keyOf(id, 'a', after)]);

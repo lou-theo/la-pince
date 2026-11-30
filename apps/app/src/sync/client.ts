@@ -4,9 +4,11 @@ import {
   changesResponseSchema,
   type Cursor,
   type Emoji,
+  EMOJI_IMAGE_VERSION_HEADER,
   type EmojiCatalog,
   emojiCatalogSchema,
   type EmojiImageVersion,
+  emojiImageVersionSchema,
   type GroupEmojiId,
   type GroupEmojiUpdate,
   type GroupId,
@@ -89,6 +91,15 @@ export function groupEmojiImageUrl(token: string, emoji: GroupEmojiId, version: 
   return `/api/groups/${encodeURIComponent(token)}/emoji/${encodeURIComponent(emoji)}/images/${version}`;
 }
 
+/**
+ * The group answered to an import or a replacement of an image, and the version of the image that request wrote, absent when it wrote none (a replay):
+ * the group, read after the write, may show the image another phone sent in between.
+ */
+export interface EmojiImageChange {
+  readonly group: GroupResponse;
+  readonly written?: EmojiImageVersion;
+}
+
 export interface ApiClient {
   /** The catalog of Unicode's emoji, in French and in English, served with the app. */
   readonly fetchEmojiCatalog: () => Promise<ApiResult<EmojiCatalog, 'network' | 'unexpected'>>;
@@ -125,9 +136,9 @@ export interface ApiClient {
    * Imports an emoji of the group, its fields and its PNG in one form; gives the whole group. The id is drawn once, when the screen to import opens,
    * and sent again with each try: a request whose answer was lost then finds the emoji it created instead of adding a second one.
    */
-  readonly createEmoji: (token: string, emoji: NewGroupEmoji, image: Blob) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  readonly createEmoji: (token: string, emoji: NewGroupEmoji, image: Blob) => Promise<ApiResult<EmojiImageChange, EmojiError>>;
   /** Replaces the image of an emoji of the group by a PNG the phone reduced; gives the whole group. */
-  readonly replaceEmojiImage: (token: string, id: GroupEmojiId, image: Blob) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  readonly replaceEmojiImage: (token: string, id: GroupEmojiId, image: Blob) => Promise<ApiResult<EmojiImageChange, EmojiError>>;
   /** Renames an emoji of the group or changes its keywords; gives the whole group. */
   readonly updateEmoji: (token: string, id: GroupEmojiId, update: GroupEmojiUpdate) => Promise<ApiResult<GroupResponse, EmojiError>>;
   /** Deletes an emoji of the group, `replacement` shown where it was used, `null` for none; gives the whole group. */
@@ -169,13 +180,13 @@ const NOTIFICATION_ERRORS = [
 
 /** Client of the API of `apps/server`; every answer goes through the schemas of the core before the app reads it. */
 export function createApiClient(fetchFn: Fetch): ApiClient {
-  // `known`: the error codes the route may answer; any other is outside the contract.
-  async function read<T, E extends string>(
+  // `known`: the error codes the route may answer; any other is outside the contract. `headers`: those of an answer read.
+  async function send<T, E extends string>(
     url: string,
     schema: Schema<T>,
     known: readonly E[],
     init?: RequestInit,
-  ): Promise<ApiResult<T, E | 'network' | 'unexpected'>> {
+  ): Promise<ApiResult<{ readonly body: T; readonly headers: Headers }, E | 'network' | 'unexpected'>> {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       controller.abort();
@@ -195,11 +206,31 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     }
     if (response.ok) {
       const parsed = schema.safeParse(body);
-      return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: 'unexpected' };
+      return parsed.success ? { ok: true, value: { body: parsed.data, headers: response.headers } } : { ok: false, error: 'unexpected' };
     }
     const error = apiErrorSchema.safeParse(body);
     const code = known.find((candidate) => error.success && candidate === error.data.error);
     return { ok: false, error: code ?? 'unexpected' };
+  }
+
+  async function read<T, E extends string>(
+    url: string,
+    schema: Schema<T>,
+    known: readonly E[],
+    init?: RequestInit,
+  ): Promise<ApiResult<T, E | 'network' | 'unexpected'>> {
+    const result = await send(url, schema, known, init);
+    return result.ok ? { ok: true, value: result.value.body } : result;
+  }
+
+  // The version the request wrote, from its header: only it proves which image the bytes sent became.
+  async function readImageChange(url: string, init: RequestInit): Promise<ApiResult<EmojiImageChange, EmojiError>> {
+    const result = await send(url, groupResponseSchema, EMOJI_ERRORS, init);
+    if (!result.ok) {
+      return result;
+    }
+    const written = emojiImageVersionSchema.safeParse(result.value.headers.get(EMOJI_IMAGE_VERSION_HEADER));
+    return { ok: true, value: { group: result.value.body, ...(written.success ? { written: written.data } : {}) } };
   }
 
   const groupUrl = (token: string) => `/api/groups/${encodeURIComponent(token)}`;
@@ -281,10 +312,10 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
       form.append('keywords', JSON.stringify(emoji.keywords));
       form.append('image', image, 'emoji.png');
       // Without a Content-Type of its own: the browser writes the multipart boundary in it.
-      return read(`${groupUrl(token)}/emoji`, groupResponseSchema, EMOJI_ERRORS, { method: 'POST', body: form });
+      return readImageChange(`${groupUrl(token)}/emoji`, { method: 'POST', body: form });
     },
     async replaceEmojiImage(token, id, image) {
-      return read(`${emojiUrl(token, id)}/image`, groupResponseSchema, EMOJI_ERRORS, {
+      return readImageChange(`${emojiUrl(token, id)}/image`, {
         method: 'PUT',
         headers: { 'Content-Type': 'image/png' },
         body: image,

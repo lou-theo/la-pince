@@ -55,6 +55,7 @@ export {
   photoChangeResponseSchema,
 } from './group.ts';
 export {
+  EMOJI_IMAGE_VERSION_HEADER,
   type EmojiImageVersion,
   emojiImageVersionSchema,
   type GroupEmoji,
