@@ -6,15 +6,42 @@ import { m } from '../i18n/paraglide/messages.js';
 import { localDay, shortDay } from '../model/dates.ts';
 import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
-import { eachShare, type FormAction, type FormErrors, type FormState, isCustomized, onlySplitErrors, typedSum } from '../model/operationForm.ts';
-import { amountError, Box, Case, DateInput, FormBar, type FormSteps, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
+import {
+  type CoPayerError,
+  eachShare,
+  type FormAction,
+  type FormErrors,
+  type FormState,
+  isCustomized,
+  onlySplitErrors,
+  payerRest,
+  payersOf,
+  payersTotal,
+  typedSum,
+} from '../model/operationForm.ts';
+import { Avatar } from './Avatar.tsx';
+import {
+  amountError,
+  Box,
+  Case,
+  CloseIcon,
+  DateInput,
+  FormBar,
+  type FormSteps,
+  invalid,
+  labelled,
+  QueueErrorLine,
+  splitError,
+  useOperationForm,
+} from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
+import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
-import type { GroupView } from './view.ts';
+import { type GroupView, memberOf, payerNames } from './view.ts';
 
 interface OperationFormProps {
   readonly view: GroupView;
@@ -165,6 +192,10 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
   const customized = isCustomized(state);
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
+  // Several payers are chosen in the sheet's second mode, which it opens on while there are co-payers.
+  const [multiple, setMultiple] = useState(false);
+  const payers = payersOf(state);
+  const payerMessage = payerError(errors, state, view);
 
   return (
     <>
@@ -206,14 +237,21 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
           </Box>
         </div>
         <div className={styles.cases}>
-          <Case id={ids.payer} label={m.form_payer()} value={state.payer === undefined ? m.form_choose() : shortName(state.payer)}>
+          <Case
+            id={ids.payer}
+            label={m.form_payer()}
+            value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)}
+            error={payerMessage}
+          >
             <button
               ref={payerOpener}
               className={styles.overlay}
               type="button"
               aria-haspopup="dialog"
               aria-labelledby={`${ids.payer}-label ${ids.payer}-value`}
+              {...invalid(ids.payer, payerMessage)}
               onClick={() => {
+                setMultiple(state.coPayers.length > 0);
                 payerSheet.current?.showModal();
               }}
             />
@@ -241,10 +279,13 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, heading,
         opener={payerOpener}
         view={view}
         members={members}
-        payer={state.payer}
+        state={state}
+        errors={errors}
         shortName={shortName}
-        onPick={(member) => {
-          dispatch({ type: 'payer', member });
+        dispatch={dispatch}
+        multiple={multiple}
+        onMultiple={() => {
+          setMultiple(true);
         }}
       />
     </>
@@ -329,15 +370,25 @@ interface PayerSheetProps {
   readonly opener: RefObject<HTMLButtonElement | null>;
   readonly view: GroupView;
   readonly members: readonly Member[];
-  readonly payer: MemberId | undefined;
+  readonly state: FormState;
+  readonly errors: FormErrors;
   readonly shortName: (id: MemberId) => string;
-  readonly onPick: (member: MemberId) => void;
+  readonly dispatch: (action: FormAction) => void;
+  /** Whether several payers are chosen: avatars toggle, and each payer has a line of amount. */
+  readonly multiple: boolean;
+  readonly onMultiple: () => void;
 }
 
-/** Who paid, a sheet from the bottom over the form, a native modal dialog: a touch on an avatar picks them and closes it; « OK », Escape or a touch on the backdrop leave the payer as it was. */
-function PayerSheet({ dialog, opener, view, members, payer, shortName, onPick }: PayerSheetProps) {
+/**
+ * Who paid, a sheet from the bottom over the form, a native modal dialog: a touch on an avatar picks them and closes it; « OK », Escape or a touch
+ * on the backdrop leave the payer as it was. « Plusieurs payeurs » turns it to several: each touch adds or takes away a payer, the first paying what
+ * the amounts typed for the others leave of the total.
+ */
+function PayerSheet({ dialog, opener, view, members, state, errors, shortName, dispatch, multiple, onMultiple }: PayerSheetProps) {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
+  const done = useRef<HTMLButtonElement>(null);
+  const payers = payersOf(state);
   const close = () => {
     dialog.current?.close();
   };
@@ -358,23 +409,189 @@ function PayerSheet({ dialog, opener, view, members, payer, shortName, onPick }:
           <h2 id={titleId} className={sheet.sheetTitle}>
             {m.form_payer()}
           </h2>
-          <button className={styles.sheetDone} type="button" onClick={close}>
+          <button ref={done} className={styles.sheetDone} type="button" onClick={close}>
             {m.form_payer_done()}
           </button>
         </div>
         <MemberGrid
           view={view}
           members={members}
-          checked={payer === undefined ? [] : [payer]}
+          checked={payers}
           shortName={shortName}
           onToggle={(member) => {
-            onPick(member);
-            close();
+            if (multiple) {
+              dispatch({ type: 'togglePayer', member });
+            } else {
+              dispatch({ type: 'payer', member });
+              close();
+            }
           }}
         />
+        {multiple ? (
+          <PayerLines view={view} state={state} errors={errors} shortName={shortName} dispatch={dispatch} />
+        ) : (
+          <button
+            className={styles.morePayers}
+            type="button"
+            onClick={() => {
+              onMultiple();
+              // The link goes away: the focus stays in the sheet.
+              done.current?.focus();
+            }}
+          >
+            {m.form_several_payers()}
+          </button>
+        )}
       </div>
     </dialog>
   );
+}
+
+/** Who paid what: the first payer pays the rest of the total, shown grey and never typed; each other payer types their amount. */
+function PayerLines({
+  view,
+  state,
+  errors,
+  shortName,
+  dispatch,
+}: {
+  readonly view: GroupView;
+  readonly state: FormState;
+  readonly errors: FormErrors;
+  readonly shortName: (id: MemberId) => string;
+  readonly dispatch: (action: FormAction) => void;
+}) {
+  const ids = { rest: useId() };
+  const total = payersTotal(state);
+  const rest = payerRest(state);
+  // The others pay the whole total or more: the first would pay nothing, which an entry refuses; said at once, as an amount above the total is.
+  const over = state.coPayers.length > 0 && rest !== undefined && rest <= 0;
+  const restMessage = over ? othersMessage(rest) : undefined;
+  return (
+    <>
+      <div className={styles.payersHead}>
+        <h3 className={styles.payersTitle}>{m.form_who_paid_what()}</h3>
+        {total === undefined ? null : <span>{m.form_payers_total({ amount: formatCents(total) })}</span>}
+      </div>
+      <ul className={`${split.lines ?? ''} ${styles.payerLines ?? ''}`}>
+        {state.payer === undefined ? null : (
+          <li className={split.line}>
+            <Avatar member={memberOf(view, state.payer)} view={view} />
+            <span className={split.name}>{shortName(state.payer)}</span>
+            <output
+              className={`${split.amount ?? ''} ${styles.rest ?? ''}`}
+              aria-label={m.form_payer_rest({ name: view.nameOf(state.payer) })}
+              data-over={over}
+              {...(restMessage === undefined ? {} : { 'aria-describedby': `${ids.rest}-error` })}
+            >
+              {rest === undefined ? '' : centsToInput(Math.max(0, rest))}
+            </output>
+            {restMessage === undefined ? null : (
+              <p id={`${ids.rest}-error`} className={`${layout.error ?? ''} ${split.lineError ?? ''}`}>
+                {restMessage}
+              </p>
+            )}
+          </li>
+        )}
+        {state.coPayers.map((coPayer) => (
+          <CoPayerLine
+            key={coPayer.member}
+            view={view}
+            member={coPayer.member}
+            amount={coPayer.amount}
+            error={errors.coPayers?.[coPayer.member]}
+            shortName={shortName}
+            dispatch={dispatch}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function CoPayerLine({
+  view,
+  member,
+  amount,
+  error,
+  shortName,
+  dispatch,
+}: {
+  readonly view: GroupView;
+  readonly member: MemberId;
+  readonly amount: string;
+  readonly error: CoPayerError | undefined;
+  readonly shortName: (id: MemberId) => string;
+  readonly dispatch: (action: FormAction) => void;
+}) {
+  const inputId = useId();
+  const name = view.nameOf(member);
+  const message = error === undefined ? undefined : coPayerLineMessages[error]();
+  return (
+    <li className={split.line}>
+      <Avatar member={memberOf(view, member)} view={view} />
+      <span className={split.name}>{shortName(member)}</span>
+      <button
+        className={layout.iconButton}
+        type="button"
+        aria-label={m.form_payer_remove({ name })}
+        onClick={() => {
+          dispatch({ type: 'togglePayer', member });
+        }}
+      >
+        <CloseIcon />
+      </button>
+      <input
+        id={inputId}
+        className={split.amount}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="0,00"
+        aria-label={m.form_paid_by_amount({ name })}
+        value={amount}
+        data-fixed={amount.trim() !== ''}
+        {...invalid(inputId, message)}
+        onChange={(event) => {
+          dispatch({ type: 'coPayerAmount', member, value: event.target.value });
+        }}
+      />
+      {message === undefined ? null : (
+        <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${split.lineError ?? ''}`}>
+          {message}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** What the others' amounts do to the first payer's: they make the total, or go over it by `-rest`. */
+function othersMessage(rest: number): string {
+  return rest < 0 ? m.form_error_copayers_over({ amount: formatCents(-rest) }) : m.form_error_copayers_total();
+}
+
+const coPayerLineMessages: Record<CoPayerError, () => string> = {
+  missing: m.form_error_member_missing,
+  invalid: m.form_error_member_amount,
+  zero: m.form_error_copayer_line_zero,
+};
+
+/** What the case « Payé par » says of its errors: nobody chosen, the amount of a co-payer, or co-payers who pay the whole total. */
+function payerError(errors: FormErrors, state: FormState, view: GroupView): string | undefined {
+  if (errors.payer === 'required') {
+    return m.form_error_payer_required();
+  }
+  const wrong = state.coPayers.find((coPayer) => errors.coPayers?.[coPayer.member] !== undefined);
+  const code = wrong === undefined ? undefined : errors.coPayers?.[wrong.member];
+  if (wrong !== undefined && code !== undefined) {
+    const messages: Record<CoPayerError, (inputs: { name: string }) => string> = {
+      missing: m.form_error_copayer_missing,
+      invalid: m.form_error_copayer_invalid,
+      zero: m.form_error_copayer_zero,
+    };
+    return messages[code]({ name: view.nameOf(wrong.member) });
+  }
+  return errors.payer === 'nothing_left' ? othersMessage(payerRest(state) ?? 0) : undefined;
 }
 
 // Records keyed by every error code: a new code cannot go without its message.

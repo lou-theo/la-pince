@@ -122,6 +122,13 @@ export function meLast(view: GroupView, members: readonly MemberId[]): MemberId[
   return [...members.filter((id) => id !== view.me), ...members.filter((id) => id === view.me)];
 }
 
+/** Who paid, as a form says it: one alone as `shortName` does, several by their names and « moi » last (« Joséphine et moi »). */
+export function payerNames(view: GroupView, members: readonly MemberId[], place: 'subject' | 'object' = 'subject'): string {
+  const ordered = meLast(view, members);
+  const [alone] = ordered;
+  return ordered.length === 1 && alone !== undefined ? shortName(view, alone, place) : joinNames(ordered.map((id) => shortName(view, id, 'object')));
+}
+
 /** What the balances count beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
 export function syncLine(view: GroupView): string {
   const when = formatMoment(view.readAt);

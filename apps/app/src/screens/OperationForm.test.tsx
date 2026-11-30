@@ -718,6 +718,158 @@ describe('separate amounts and shares with decimals', () => {
   });
 });
 
+describe('several payers', () => {
+  const sheet = () => screen.getByRole('dialog', { name: 'Payé par' });
+  const inSheet = () => within(sheet());
+  const rest = (name: string) => inSheet().getByLabelText(`Reste payé par ${name}`).textContent;
+
+  it('turns the payer’s sheet to several payers: avatars toggle, the first pays the rest, the others type their amount', async () => {
+    const { user, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Chez Lulu');
+    await user.type(field('Montant'), '124');
+    await user.click(member('Alice'));
+    await user.click(screen.getByRole('button', { name: 'Payé par Moi' }));
+    expect(inSheet().queryByText('Qui a payé combien')).toBeNull();
+    await user.click(inSheet().getByRole('button', { name: 'Plusieurs payeurs' }));
+    // The link goes away, the focus staying in the sheet.
+    expect(inSheet().queryByRole('button', { name: 'Plusieurs payeurs' })).toBeNull();
+    expect(document.activeElement).toBe(inSheet().getByRole('button', { name: 'OK' }));
+    expect(inSheet().getByText('Qui a payé combien')).toBeDefined();
+    expect(inSheet().getByText(shown(`total ${euros('124,00')}`))).toBeDefined();
+    expect(rest('Bruno (moi)')).toBe('124,00');
+
+    // A touch adds a payer without closing the sheet.
+    await user.click(inSheet().getByRole('button', { name: 'Alice' }));
+    expect(inSheet().getByRole('button', { name: 'Alice', pressed: true })).toBeDefined();
+    expect(inSheet().getByRole('button', { name: 'Bruno (moi)', pressed: true })).toBeDefined();
+    await user.type(inSheet().getByLabelText('Montant payé par Alice'), '30');
+    expect(rest('Bruno (moi)')).toBe('94,00');
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    expect(screen.getByRole('button', { name: 'Payé par Alice et moi' })).toBeDefined();
+    // The shares do not change.
+    expect(screen.getByText(shown(euros('62,00') + ' chacun'))).toBeDefined();
+
+    // Opened again, the sheet is still in several payers.
+    await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
+    expect(inSheet().queryByRole('button', { name: 'Plusieurs payeurs' })).toBeNull();
+    expect((inSheet().getByLabelText('Montant payé par Alice') as HTMLInputElement).value).toBe('30');
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+
+    // The split's step recalls who paid.
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    expect(screen.getByText('Payé par Alice et moi · aujourd’hui')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    expect(await screen.findByRole('heading', { name: 'Chez Lulu' })).toBeDefined();
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]?.entry).toStrictEqual({
+      version: 2,
+      kind: 'expense',
+      payer: 'm2',
+      coPayers: [{ member: 'm1', amount: 3_000 }],
+      total: 12_400,
+      lines: [
+        { member: 'm2', weightHundredths: 100 },
+        { member: 'm1', weightHundredths: 100 },
+      ],
+    });
+  });
+
+  it('keeps a co-payer without an amount, or co-payers who pay the whole total, from being saved, told on the case and in the sheet', async () => {
+    const { user, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Chez Lulu');
+    await user.type(field('Montant'), '124');
+    await user.click(screen.getByRole('button', { name: 'Payé par Moi' }));
+    await user.click(inSheet().getByRole('button', { name: 'Plusieurs payeurs' }));
+    await user.click(inSheet().getByRole('button', { name: 'Chloé' }));
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    const payerCase = screen.getByRole('button', { name: 'Payé par Chloé et moi' });
+    expect(screen.getByText('Montant manquant pour Chloé.')).toBeDefined();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(payerCase);
+    });
+    expect(payerCase.getAttribute('aria-invalid')).toBe('true');
+
+    await user.click(payerCase);
+    const amount = inSheet().getByLabelText('Montant payé par Chloé');
+    expect(amount.getAttribute('aria-invalid')).toBe('true');
+    expect(inSheet().getByText('Montant manquant.')).toBeDefined();
+    await user.type(amount, '124');
+    // Said at once in the sheet: the first payer would pay nothing.
+    expect(rest('Bruno (moi)')).toBe('0,00');
+    expect(inSheet().getByText('Les autres payeurs font le total.')).toBeDefined();
+    await user.type(amount, ',5');
+    expect(inSheet().getByText(shown(`Les autres payeurs dépassent le total de ${euros('0,50')}.`))).toBeDefined();
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    const message = document.getElementById(payerCase.getAttribute('aria-describedby') ?? '');
+    expect(message?.textContent).toBe(`Les autres payeurs dépassent le total de ${euros('0,50')}.`);
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('hands the rest to the next payer when the first is taken away, and leaves « Choisir » when nobody is left', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Chez Lulu');
+    await user.type(field('Montant'), '124');
+    await user.click(screen.getByRole('button', { name: 'Payé par Moi' }));
+    await user.click(inSheet().getByRole('button', { name: 'Plusieurs payeurs' }));
+    await user.click(inSheet().getByRole('button', { name: 'Alice' }));
+    await user.type(inSheet().getByLabelText('Montant payé par Alice'), '30');
+    await user.click(inSheet().getByRole('button', { name: 'Chloé' }));
+    await user.type(inSheet().getByLabelText('Montant payé par Chloé'), '20');
+    expect(rest('Bruno (moi)')).toBe('74,00');
+
+    // Bruno taken away: Alice pays the rest, her 30,00 dropped.
+    await user.click(inSheet().getByRole('button', { name: 'Bruno (moi)' }));
+    expect(rest('Alice')).toBe('104,00');
+    expect(inSheet().queryByLabelText('Montant payé par Alice')).toBeNull();
+    // The cross of a co-payer takes them away too.
+    await user.click(inSheet().getByRole('button', { name: 'Retirer Chloé des payeurs' }));
+    expect(inSheet().queryByLabelText('Montant payé par Chloé')).toBeNull();
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    // A single payer left: the sheet opens again on a single choice.
+    await user.click(screen.getByRole('button', { name: 'Payé par Alice' }));
+    expect(inSheet().getByRole('button', { name: 'Plusieurs payeurs' })).toBeDefined();
+    await user.click(inSheet().getByRole('button', { name: 'Plusieurs payeurs' }));
+    await user.click(inSheet().getByRole('button', { name: 'Alice' }));
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    expect(screen.getByRole('button', { name: 'Payé par Choisir' }).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Choisis qui a payé.')).toBeDefined();
+  });
+
+  it('opens an expense paid by several with its payers, saved unchanged as the same entry', async () => {
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      coPayers: [{ member: 'm2', amount: 4_000 }],
+      total: 10_000,
+      lines: [
+        { member: 'm1', weightHundredths: 100 },
+        { member: 'm2', weightHundredths: 100 },
+        { member: 'm3', weightHundredths: 100 },
+      ],
+    };
+    const { user, posted } = await openAsBruno('/operations/e4/modifier', {
+      more: [change({ id: 'e4', date: '2026-11-07', title: 'Courses', entry })],
+    });
+    expect(screen.queryByText(/version plus récente/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
+    expect(rest('Alice')).toBe('60,00');
+    expect((inSheet().getByLabelText('Montant payé par Bruno (moi)') as HTMLInputElement).value).toBe('40,00');
+    await user.click(inSheet().getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted).toMatchObject([{ id: 'e4', entry }]);
+  });
+});
+
 describe('a send under way', () => {
   /** Holds every POST until `release` is called. */
   const held = () => {

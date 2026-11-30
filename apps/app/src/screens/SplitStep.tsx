@@ -11,7 +11,8 @@ import {
   type ItemDraft,
   type ItemError,
   type LineError,
-  previewEffect,
+  payersOf,
+  previewShares,
   provisionalEffect,
   shareOf,
   typedCents,
@@ -27,7 +28,7 @@ import { CloseIcon, invalid } from './FormFrame.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
 import styles from './SplitStep.module.css';
-import type { GroupView } from './view.ts';
+import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
   readonly view: GroupView;
@@ -76,7 +77,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const describedBy = [...(errors.split === 'over' || errors.split === 'unassigned' ? [ids.heading] : []), ...itemErrorIds];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
-  const payer = state.payer === undefined ? undefined : state.payer === view.me ? m.you() : view.nameOf(state.payer);
+  const payers = payersOf(state);
+  const payer = payers.length === 0 ? undefined : payerNames(view, payers, 'object');
   const over = heading?.kind === 'over';
 
   return (
@@ -567,7 +569,7 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
   if (summary === undefined) {
     return null;
   }
-  const shares = previewEffect(state)?.shares;
+  const shares = previewShares(state);
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
