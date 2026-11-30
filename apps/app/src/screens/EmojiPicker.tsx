@@ -99,8 +99,9 @@ interface EmojiSheetProps {
   readonly open: boolean;
   readonly onClosed: () => void;
   readonly view: EmojiView;
-  /** What the first section suggests for, « Pour « title » »: the expense's title, the group's name. */
-  readonly title: string;
+  /** What the first section suggests for, « Pour « title » »: the expense's title; none for the icon of the group, whose name the engine, made for
+   * expense titles, reads badly (« Groupe » finds the blood types). */
+  readonly title?: string;
   readonly sources: SuggestionSources;
   readonly loadFailed: boolean;
   readonly onRetry: () => void;
@@ -127,7 +128,7 @@ export function EmojiSheet({ dialog, open, onClosed, ...content }: EmojiSheetPro
 
 function SheetContent({
   view,
-  title,
+  title = '',
   sources,
   loadFailed,
   onRetry,

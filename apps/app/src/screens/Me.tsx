@@ -183,7 +183,6 @@ function IconChoice({ view }: { readonly view: GroupView }) {
           opener.current?.focus();
         }}
         view={view}
-        title={view.title}
         sources={sources}
         loadFailed={catalogLoad.failed}
         onRetry={catalogLoad.retry}

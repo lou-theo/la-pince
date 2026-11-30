@@ -113,7 +113,8 @@ test('the icon of the group, chosen from its tab in the picker, stands alone bef
   await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
   await page.getByRole('button', { name: 'Icône du groupe' }).click();
   const sheet = page.getByRole('dialog', { name: 'Choisir un emoji' });
-  await expect(sheet.getByRole('region', { name: 'Pour « ' }).first()).toBeAttached();
+  await expect(sheet.getByRole('region', { name: 'Emoji du groupe' })).toBeAttached();
+  await expect(sheet.getByRole('region', { name: /^Pour/ })).toHaveCount(0);
   await searchEmoji(sheet, 'carreaux');
   await sheet.getByRole('region', { name: 'Emoji du groupe' }).getByRole('button', { name: 'Carreaux', exact: true }).click();
   await expect(sheet).toBeHidden();

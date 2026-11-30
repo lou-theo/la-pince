@@ -374,7 +374,7 @@ describe('icon of the group', () => {
       element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
     );
 
-  it('opens the picker from its line, the catalog read then only, what the name suggests first, and sends the emoji touched', async () => {
+  it('opens the picker from its line, the catalog read then only, nothing suggested for its name, and sends the emoji touched', async () => {
     const { user, edits, requested } = await open('/moi/groupe');
     expect(preview()).toStrictEqual(['/logo.svg']);
     expect(screen.getByRole('button', { name: 'Icône du groupe' }).getAttribute('aria-describedby')).not.toBeNull();
@@ -386,7 +386,8 @@ describe('icon of the group', () => {
       expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
     });
     expect(requested.some((url) => url.includes('emoji-catalog'))).toBe(true);
-    expect(within(sheet()).getAllByRole('region')[0]?.querySelector('h3')?.textContent).toBe('Pour « Week-end »');
+    // Nothing suggested for the group's name: the engine reads expense titles.
+    expect(within(sheet()).queryByRole('region', { name: /^Pour/ })).toBeNull();
     // No icon yet: nothing to take away.
     expect(within(sheet()).queryByRole('button', { name: 'Aucune icône' })).toBeNull();
     await user.type(within(sheet()).getByRole('searchbox', { name: 'Rechercher un emoji' }), 'maison');
