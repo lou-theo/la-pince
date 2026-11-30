@@ -48,7 +48,14 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
   if (shopping === undefined || !('entry' in shopping)) {
     throw new Error('the expense reached the server as an expense');
   }
-  expect(shopping.entry).toMatchObject({ version: 2, payer: idOf('Agathe'), coPayers: [{ member: idOf('Basile'), amount: 3_000 }], total: 10_001 });
+  expect(shopping.entry).toStrictEqual({
+    version: 2,
+    kind: 'expense',
+    payer: idOf('Agathe'),
+    coPayers: [{ member: idOf('Basile'), amount: 3_000 }],
+    total: 10_001,
+    lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
+  });
 
   // Computed again by another browser from what the server holds: the core's balances, to the cent.
   const expected = balancesByName(demoGroup(token));
@@ -57,6 +64,9 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
     ['Agathe', 7_001],
     ['Basile', 3_000],
   ]);
+  // The three equal shares, the cent left over going to two of them as the operation's id draws it.
+  expect(effect.shares.map((share) => nameOf.get(share.member)).toSorted()).toStrictEqual(['Agathe', 'Basile', 'Capucine']);
+  expect(effect.shares.map((share) => share.amount).toSorted()).toStrictEqual([3_333, 3_334, 3_334]);
   for (const payment of effect.payments) {
     const name = nameOf.get(payment.member) ?? payment.member;
     expected.set(name, (expected.get(name) ?? 0) + payment.amount);
