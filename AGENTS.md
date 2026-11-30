@@ -1,6 +1,6 @@
 # La Pince
 
-PWA open source de partage de dépenses pour un groupe d'amis, que chaque groupe héberge sur son propre compte Cloudflare (Workers et D1), pas à pas dans `docs/auto-hebergement.md`. État et plan : `docs/cadrage/README.md`, seule source de statut du projet. Décisions : `docs/decisions/`, une par fichier. Architecture et raisons : `docs/architecture.md`. Vocabulaire du domaine : `CONTEXT.md`, avec le nom anglais de chaque terme dans le code.
+PWA open source de partage de dépenses pour un groupe d'amis, que chaque groupe héberge sur son propre compte Cloudflare (Workers et D1), pas à pas dans `docs/auto-hebergement.md`. État et plan : `docs/cadrage/README.md`, seule source de statut du projet. Décisions : `docs/decisions/`, une par fichier. Architecture et raisons : `docs/architecture.md` (vue d'ensemble et index) et `docs/architecture/`, un fichier par fonction ou par socle. Vocabulaire du domaine : `CONTEXT.md`, avec le nom anglais de chaque terme dans le code.
 
 ## Règles
 
@@ -13,7 +13,10 @@ PWA open source de partage de dépenses pour un groupe d'amis, que chaque groupe
 - **Plusieurs groupes par téléphone** (décision [Plusieurs groupes par téléphone](docs/decisions/plusieurs-groupes.md)) : toute fonction nouvelle suppose qu'un téléphone tient plusieurs groupes ; ce qui est propre au téléphone (installation, navigateur, autorisation des notifications, préférences de l'appareil) se sépare de ce qui est propre au groupe (« qui je suis », abonnement du groupe aux notifications, données du membre), et aucun écran d'arrivée ou d'installation ne suppose qu'un groupe existe déjà.
 - **Où écrire** : chaque information à un seul endroit, selon sa durée de vie, pour que des chantiers parallèles touchent le moins possible de fichiers communs.
   - Pendant un chantier : son plan, ses choix en cours et son avancement dans `temp/<sujet>/`, local et ignoré par git.
-  - Dans la PR : ses choix d'implémentation dans sa description ; ce qui reste vrai du système, au présent, dans `docs/architecture.md`.
+  - Dans la PR : ses choix d'implémentation dans sa description ; ce qui reste vrai du système, au présent, sous `docs/architecture/` (décision [Doc d'architecture](docs/decisions/doc-d-architecture.md)).
+  - Dans `docs/architecture/`, un fichier par fonction, qui réunit son contrat, son serveur, son écran et ses tests, et un fichier de socle par mécanisme qui a son propre code et que plusieurs fonctions appellent. Un fait s'écrit une seule fois, dans le fichier de la fonction dont le code le porte ; un autre fichier n'y renvoie, d'une ligne, que si son lecteur se tromperait sans elle. `docs/architecture.md` garde la vue d'ensemble et l'index, une ligne par fichier dans l'ordre alphabétique, touché seulement par la PR qui crée un fichier.
+  - Un fait par paragraphe : une PR qui ajoute un fait au doc d'architecture ajoute un paragraphe, elle n'allonge pas une phrase existante ; un test refuse toute ligne de plus de 800 caractères (`tools/docs`).
+  - Le doc d'architecture s'écrit par le dernier commit de la PR, comme la ligne du cadrage : une fois le code fini et la branche mise à niveau sur `main`, avant la revue du diff final. Si `main` avance ensuite, la branche se remet à niveau sans refaire ce commit, et seuls les fichiers d'architecture que les commits arrivés ont touchés se relisent ; une correction de revue qui change un fait corrige le doc dans son commit.
   - Le cadrage se met à jour dans la PR même, par son dernier commit, après un rebase sur `main` : la ligne de l'étape du plan, et rien d'autre du README sauf changement de besoin ou de périmètre, réponse à une question ouverte ou fait nouveau de « Ce qu'on sait ».
   - Une décision n'entre dans `docs/decisions/` que si elle contraint les PR à venir ou si c'est un choix produit du mainteneur : un fichier nommé par son sujet, sans numéro, qui s'ouvre sur sa date et son origine, puis la décision, ses raisons et citations du mainteneur, les alternatives écartées et le coût si elle est fausse ; une décision qui change se réécrit dans son fichier, l'ancienne version restant dans l'historique git.
 - **Retours du groupe** : des hypothèses, pas des commandes ; chacun se confronte à l'usage mesuré (`docs/cadrage/referentiel-fonctionnel.md`) avant d'entrer au périmètre.
@@ -28,6 +31,8 @@ PWA open source de partage de dépenses pour un groupe d'amis, que chaque groupe
 - `tools/captures` : captures des écrans sur le groupe de démo (planches avant/après, GIF des parcours), mode d'emploi dans le skill `.claude/skills/captures`.
 - `tools/sauvegarde` : modèle de la tâche planifiée GitHub qui copie la base chaque nuit dans un repo privé à soi (`docs/auto-hebergement.md`, section Sauvegarde).
 - `tools/e2e` : tests de bout en bout (Playwright, Chromium et WebKit) et budgets de performance, sur l'app construite et le Worker local, groupes de démo tirés du corpus.
+- `tools/docs` : test qui plafonne la longueur des lignes du doc d'architecture.
+- `docs/architecture/` : un fichier par fonction ou par socle, index dans `docs/architecture.md`.
 - `docs/decisions/` : une décision par fichier, nommé par son sujet ; la liste du dossier en est l'index.
 - `docs/cadrage/` : cadrage du projet (besoin, périmètre, plan, état) ; `docs/cadrage/essais/` garde des essais jetables, hors lint et format.
 
