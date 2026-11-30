@@ -40,8 +40,10 @@ export async function fillTitle(page: Page, title: string): Promise<void> {
  * arrives. Read back at once.
  */
 export async function searchEmoji(sheet: Locator, text: string): Promise<void> {
-  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
+  // The search field first: the sheet's content is only built once it is open, and an absent list is not busy either.
   const search = sheet.getByRole('searchbox', { name: 'Rechercher un emoji' });
+  await expect(search).toBeVisible();
+  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
   await search.fill(text);
   await expect(search).toHaveValue(text);
 }
