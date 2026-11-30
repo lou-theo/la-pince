@@ -32,7 +32,9 @@ export function chromeOf(location: string): Chrome {
   if (path === '/soldes' || path.startsWith('/soldes/')) {
     return { section: 'balances', nav: true, screenBar: path === '/soldes/virements', filters: undefined };
   }
-  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji') {
+  // An emoji of the group opened under the list, the import aside.
+  const emojiOpened = /^\/moi\/groupe\/emoji\/[^/]+$/.test(path) && path !== '/moi/groupe/emoji/nouveau';
+  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji' || emojiOpened) {
     return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/membres\/[^/]+$/.test(path)) {

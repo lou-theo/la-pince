@@ -13,13 +13,15 @@ interface KeywordTagsProps {
   readonly draft: string;
   readonly onDraft: (draft: string) => void;
   readonly disabled?: boolean;
+  /** Whether a change is being saved, whose answer renders the tags again (`aria-busy`, which tests wait for before typing). */
+  readonly busy?: boolean;
 }
 
 /**
  * The keywords of an emoji of the group as tags (decision `docs/decisions/emoji.md`, point 11): each with a cross that takes it away, then a field
  * where Enter or a comma adds the keyword typed, never a text split at its commas.
  */
-export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = false }: KeywordTagsProps): ReactNode {
+export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = false, busy = false }: KeywordTagsProps): ReactNode {
   const labelId = useId();
   const hintId = useId();
   const add = () => {
@@ -31,7 +33,7 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
       <span id={labelId} className={styles.label}>
         {m.emoji_keywords()}
       </span>
-      <div className={styles.box} role="group" aria-labelledby={labelId} aria-describedby={hintId}>
+      <div className={styles.box} role="group" aria-labelledby={labelId} aria-describedby={hintId} aria-busy={busy}>
         {keywords.map((keyword) => (
           <span key={keyword} className={styles.tag}>
             {keyword}

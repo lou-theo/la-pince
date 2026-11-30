@@ -36,7 +36,8 @@ export interface EmojiRow {
   readonly faded: boolean;
 }
 
-function unique(emoji: readonly Emoji[]): Emoji[] {
+/** The emoji in their order, each once. */
+export function unique(emoji: readonly Emoji[]): Emoji[] {
   const seen = new Set<string>();
   return emoji.filter((candidate) => {
     const key = emojiKey(candidate);

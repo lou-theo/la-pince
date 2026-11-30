@@ -15,6 +15,7 @@ import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
+import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
@@ -224,6 +225,7 @@ export function GroupHome({
             <GroupEmojiImport view={view} />
           </Route>
         ) : null}
+        {view.edit.photos ? <Route path="/moi/groupe/emoji/:id">{({ id }) => <GroupEmojiDetail view={view} id={id} />}</Route> : null}
         <Route>
           <p className={layout.muted}>{m.not_found()}</p>
         </Route>

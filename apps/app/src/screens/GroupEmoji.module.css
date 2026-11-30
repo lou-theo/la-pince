@@ -29,17 +29,19 @@
   background: var(--color-surface);
 }
 
-/* An emoji of the group: its image at the size of the list, its whole name, how it is used. */
+/* An emoji of the group: its image at the size of the list, its whole name, how it is used; a touch opens it. */
 .line {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: 3.5rem;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border-top: 1px solid var(--color-border);
+  color: inherit;
+  text-decoration: none;
 }
 
-.line:first-child {
+li:first-child > .line {
   border-top: none;
 }
 
@@ -272,4 +274,266 @@
   margin: 0;
   color: var(--color-muted);
   font-size: 0.875rem;
+}
+
+/* The emoji opened: its image at 72 px, the size its image is made for (decision `docs/decisions/emoji.md`, point 12), its name and use beside. */
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.big {
+  --emoji-size: 4.5rem;
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.headText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.openName {
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* « Remplacer l'image » and « Supprimer l'emoji », one card. */
+.actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.25rem;
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-top: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action:first-child {
+  border-top: none;
+}
+
+.action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.action svg {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.actionText {
+  display: flex;
+  flex-direction: column;
+}
+
+.actionTitle {
+  font-weight: 600;
+}
+
+.actionHint {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+.replacing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.deleted {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.deleted p {
+  margin: 0;
+}
+
+.deletedTitle {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.replacedBy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.replacedGlyph {
+  --emoji-size: 2rem;
+
+  display: inline-flex;
+}
+
+/* The question before a deletion, a card in the middle of the darkened screen. */
+.confirm {
+  width: calc(100% - 2 * var(--space-4));
+  max-width: calc(var(--column-width) - 2 * var(--space-4));
+  max-height: calc(100dvh - 2 * var(--space-6));
+  padding: 0;
+  border: none;
+  border-radius: 1.125rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.confirm::backdrop {
+  background: var(--color-scrim);
+}
+
+.confirmContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-4);
+}
+
+.confirmHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.confirmImage {
+  --emoji-size: 2.5rem;
+
+  display: flex;
+  flex: none;
+}
+
+.confirmTitle {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.confirmText {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* The replacements offered, then « Aucun emoji »: none chosen beforehand (decision `docs/decisions/emoji.md`, point 20). */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.choice {
+  --emoji-size: 1.75rem;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.75rem;
+  background: var(--color-background);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.choice[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+
+.noChoice {
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--color-muted);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.searchLink {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.searchLink svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.confirmActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.deleteButton {
+  min-height: 3.125rem;
+  background: var(--color-danger);
+}
+
+.deleteButton[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.cancelButton {
+  min-height: 3.125rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

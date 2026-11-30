@@ -1,8 +1,19 @@
-import { emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema, MAX_EMOJI_KEYWORDS } from '@la-pince/core';
+import { type Emoji, emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema, MAX_EMOJI_KEYWORDS } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import type { OperationView } from './group.ts';
-import { addKeyword, aliveByName, emojiUseOf, emojiUses, fitInSquare, hasOpaqueEdges, nameTakenBy, searchGroupEmoji } from './groupEmoji.ts';
+import {
+  addKeyword,
+  aliveByName,
+  emojiUseOf,
+  emojiUses,
+  fitInSquare,
+  hasOpaqueEdges,
+  nameTakenBy,
+  REPLACEMENT_CHOICES,
+  replacementChoices,
+  searchGroupEmoji,
+} from './groupEmoji.ts';
 
 const image = 'AAAAAAAAAAAAAAAAAAAAAA';
 const id = (value: string) => groupEmojiIdSchema.parse(value);
@@ -183,5 +194,36 @@ describe('the keywords', () => {
     expect(addKeyword(keywords, 'apero')).toBe(keywords);
     const full = Array.from({ length: MAX_EMOJI_KEYWORDS }, (_, index) => `mot ${String(index)}`);
     expect(addKeyword(full, 'encore')).toBe(full);
+  });
+});
+
+describe('the replacements offered to an emoji deleted', () => {
+  const bar = alive('e9', 'Bières', ['apéro']);
+  const emoji = [...groupEmoji, bar, alive('e10', 'Bières du port')];
+  const used = (times: number, value: Emoji) => Array.from({ length: times }, () => ({ title: 'Soirée', emoji: value }));
+  const standard = (value: string) => emojiSchema.parse(value);
+  const history = [...used(3, standard('🍕')), ...used(2, { group: id('e9') }), ...used(1, standard('🎳'))];
+
+  it('offers what its name, then each keyword, suggests, then what the group uses most, each once and never itself', () => {
+    expect(replacementChoices(bar, { history, groupEmoji: emoji })).toStrictEqual([
+      { group: 'e10' },
+      standard('🍺'),
+      standard('🍻'),
+      standard('🍕'),
+      standard('🎳'),
+    ]);
+  });
+
+  it(`offers ${String(REPLACEMENT_CHOICES)} at most, an emoji picked elsewhere first when they leave it out`, () => {
+    const many = [...history, ...used(1, standard('🎉')), ...used(1, standard('🍷'))];
+    expect(replacementChoices(bar, { history: many, groupEmoji: emoji })).toHaveLength(REPLACEMENT_CHOICES);
+    expect(replacementChoices(bar, { history: many, groupEmoji: emoji }, standard('🦀'))).toStrictEqual([
+      standard('🦀'),
+      { group: 'e10' },
+      standard('🍺'),
+      standard('🍻'),
+      standard('🍕'),
+    ]);
+    expect(replacementChoices(bar, { history, groupEmoji: emoji }, standard('🍻'))[2]).toBe(standard('🍻'));
   });
 });
