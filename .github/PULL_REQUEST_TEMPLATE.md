@@ -19,4 +19,4 @@
 
 ## Vérification
 
-<!-- Tests ajoutés, parcours rejoué à la main ; captures avant / après en format téléphone et ordinateur pour un changement visible. -->
+<!-- Tests ajoutés, parcours rejoué à la main ; captures avant / après des seuls écrans changés, en format téléphone et ordinateur, pour un changement visible. -->

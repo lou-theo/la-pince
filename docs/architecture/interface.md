@@ -1,0 +1,49 @@
+# App : routes, écrans communs et mise en page
+
+`apps/app` est une PWA React servie par Vite, en français seul, sans dépendance à `apps/server` : elle lit le contrat de synchronisation de `packages/core`.
+
+## Routes
+
+Routeur wouter. `/g/:token` ouvre un groupe par le jeton de son lien, contrôlé par `groupTokenSchema` avant tout appel, avec ses routes imbriquées : ici `/` (dépenses) et `/operations/:id` (détail), les autres dans le fichier de leur fonction.
+
+`/lien` ouvre un groupe dont on colle le lien, repli d'une app installée qui démarre sans son lien.
+
+`/` revient au dernier groupe ouvert sur le téléphone, ou mène à `/lien`.
+
+## Feuilles et grille des membres
+
+Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la personne des statistiques, de l'ajout d'un membre et du menu de la photo sont des `dialog` modaux natifs, fermés par Échap et par un toucher de l'arrière-plan (`src/screens/useBackdropClose.ts`, un appui commencé dans la feuille ne comptant pas), le focus rendu au bouton qui les a ouvertes.
+
+`MemberGrid.tsx` est la grille d'avatars à toucher de la saisie d'une dépense, dans l'ordre de la décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md), cochés en clair : « Pour qui » (plusieurs cochés), la feuille « Payé par » et celle « Les statistiques de qui ? » (un seul, un appui choisit et referme).
+
+## Bandeau d'annulation
+
+Repères : `src/screens/Band.tsx`.
+
+Après « C'est payé » ou un changement de photo, un bandeau en bas de l'écran propose d'annuler ; il part au bout de 15 s, en quittant l'écran ou remplacé par un nouveau, celui d'un paiement comme celui d'une photo sur la même fiche (décision [Édition du groupe](../decisions/edition-du-groupe.md)).
+
+## Modèle
+
+Fonctions pures de `src/model/`, couvertes à 100 % ; celles d'une fonction sont décrites dans son fichier.
+
+Opérations vivantes et leur ordre, ma part (pour un payeur ou un co-payeur, ce qu'il a payé moins sa part), soldes triés et remboursements suggérés, tous calculés par le cœur à partir de la saisie.
+
+Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des centimes entiers, jours formatés en UTC pour ne jamais glisser selon le fuseau du téléphone.
+
+## Mise en page
+
+CSS modules et variables CSS, sans bibliothèque ; une colonne à la largeur d'un téléphone, centrée sur ordinateur.
+
+Thème du téléphone, ou clair ou sombre au choix dans le bloc « Sur ce téléphone » de l'onglet Moi, retenu par navigateur pour tous ses groupes (`localStorage`) : `src/screens/theme.ts` pose `data-theme` sur la racine, que lisent les styles, et suit le système tant que « Auto » est choisi ; un script de `index.html` le pose avant le premier affichage, sans quoi le thème sombre passerait par un écran clair.
+
+## Textes
+
+Paraglide compile `messages/fr.json` en fonctions typées (`pnpm generate`, lancé par `pnpm install` et `pnpm verifier` ; son greffon Vite sert les mêmes fonctions au serveur de développement, au build et aux tests) ; le greffon de format des messages est lu dans `node_modules`, pas sur un CDN, pour que la compilation ne dépende pas du réseau.
+
+Chaque code d'erreur passe par une table exhaustive (`src/i18n/errors.ts`).
+
+## Tests
+
+Vitest, happy-dom, Testing Library.
+
+Écrans rendus par leurs routes avec un faux transport dont les réponses passent par les schémas du cœur, fonctions pures de `src/model/` couvertes à 100 %.
