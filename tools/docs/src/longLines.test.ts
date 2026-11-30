@@ -21,7 +21,12 @@ describe('longLines', () => {
 describe('architecture docs', () => {
   it('keep every line under the limit: one fact per paragraph, a new fact in a new paragraph', () => {
     const docs = new URL('../../../docs/', import.meta.url);
-    const files = ['architecture.md', ...readdirSync(new URL('architecture/', docs)).map((name) => `architecture/${name}`)];
+    const files = [
+      'architecture.md',
+      ...readdirSync(new URL('architecture/', docs), { recursive: true, encoding: 'utf8' })
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => `architecture/${name}`),
+    ];
 
     const found = files.flatMap((file) =>
       longLines(readFileSync(new URL(file, docs), 'utf8')).map(
