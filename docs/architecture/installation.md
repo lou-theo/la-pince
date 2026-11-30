@@ -1,0 +1,79 @@
+# Installation, PWA et icônes
+
+## Installation sur téléphone
+
+Repères : décision [Installation sur téléphone](../decisions/installation.md).
+
+`src/model/install.ts` déduit le contexte de l'agent utilisateur, du nombre de points tactiles (un iPad qui demande le site d'ordinateur se dit Mac) et du mode d'affichage (`display-mode: standalone`, `navigator.standalone` sur iOS) : app installée, ordinateur, navigateur intégré (marques de Facebook, Instagram et autres, WebView Android `; wv`, vue web iOS sans `Safari/`), iPhone (Safari avant 26, Safari 26 ou plus, Chrome, autre) ou Android (Chrome, autre Chromium, Firefox, autre), puis le guide qui lui va.
+
+La génération de Safari se lit sur `Version/NN`, jamais sur `OS NN_`, que Safari laisse à `18_6` sous iOS 26 ; la disposition de sa barre (Compacte, En bas, En haut), réglage de Safari, ne se lit nulle part, d'où l'écran de choix en tête du guide de Safari 26.
+
+`src/install/platform.ts` retient `beforeinstallprompt` dès le démarrage, avant React (`main.tsx`), et l'empêche d'afficher la barre de Chrome ; sans lui au bout de 3 s, Chrome passe par son menu et un autre Chromium est tenu pour un navigateur qui ne sait pas installer.
+
+La proposition (`src/screens/InstallOffer.tsx`) se monte sur l'écran sans groupe et dans l'écran du groupe une fois « qui je suis » choisi, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+
+Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.
+
+Guides faits :
+
+- Android par le bouton de l'app et par le menu de Chrome.
+- Firefox sur Android par ⋮, « Plus » et « Ajouter l'application à l'écran d'accueil » (libellés lus dans le code de Firefox 161, l'entrée ne prenant ce nom que sur une page à manifeste), puis la fenêtre d'Android qui pose l'icône.
+- Navigateur qui ne sait pas installer (`CannotInstall.tsx`) : Chrome recommandé, ouvert sur la page par un lien `intent:` au paquet `com.android.chrome` dont le repli `S.browser_fallback_url`, sans Chrome, est sa fiche du Play Store (la page elle-même rechargerait l'app sans la proposition, déjà notée), le lien à copier en plus, « Déjà installée ? » pour un autre Chromium, qui a pu installer l'app par son menu, puis le raccourci par le menu du navigateur, libellés génériques.
+- IPhone par Partager, dans la barre du bas de Safari avant 26, dans le menu « … » ou la barre de Safari 26 selon la barre choisie, au bout de l'adresse de Chrome et des autres navigateurs de l'iPhone.
+- Dans un navigateur intégré, rien n'est proposé et la proposition reste à faire.
+
+`InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de l'écran sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
+
+Son guide se ferme à tout changement d'adresse (retour arrière) : l'écran du lien peut rester monté, caché (bloc « Sur ce téléphone »), et un `dialog` modal laissé ouvert sous lui rendrait toute la page inerte.
+
+Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai navigateur) ni guide : un bandeau (`InAppBanner.tsx`) au-dessus des écrans du menu du bas (liste, détail, soldes) dit d'ouvrir le lien dans le navigateur et copie le lien du groupe, montré à copier à la main si le presse-papiers est refusé ; masqué, il le reste pour la session de la page (`sessionStorage`) et revient à la prochaine ouverture d'un lien.
+
+## PWA
+
+Manifeste par vite-plugin-pwa, service worker écrit à la main (`src/sw/sw.ts`, stratégie `injectManifest`, sa propre config TypeScript aux types d'un worker) pour recevoir les notifications en TypeScript, avec les schémas du cœur et les textes de Paraglide.
+
+Il ne met en cache que la coquille de l'app et les photos des membres, jamais une autre réponse de l'API.
+
+Le nouveau service worker prend la main dès qu'il est installé, et la page se recharge alors pour exécuter le nouveau code (section Mise à jour de l'app).
+
+`Referrer-Policy: no-referrer` par une balise de la page, le jeton du lien étant dans l'adresse.
+
+## Mise à jour de l'app
+
+Repères : `src/update/appUpdate.ts`.
+
+Le navigateur cherche une nouvelle version au lancement de l'app, et la page la redemande à chaque retour au premier plan, une app installée pouvant rester ouverte en arrière-plan des jours.
+
+Une fois le nouveau service worker activé, la page se recharge ; avant, les requêtes de la page attendent la fin de son activation, une page blanche d'environ une seconde sous Chromium (mesuré à la main ; les tests de bout en bout imposent un premier affichage sous 500 ms une fois le service worker activé).
+
+Ce qui serait perdu retient le rechargement (`useHoldUpdate`, `holdUpdate`) jusqu'à sa fin : un formulaire d'opération modifié et pas encore enregistré, une feuille d'ajout de membre ou un champ renommé ouverts, un lien collé, une écriture ou un envoi de photo en cours, une file d'envoi gardée en mémoire faute de stockage tant que l'écran du groupe est ouvert ; la file d'envoi et la copie locale dans IndexedDB traversent le rechargement.
+
+Le rechargement perd en revanche les bandeaux « Annuler » et les filtres de la liste, gardés en mémoire.
+
+### Test de bout en bout
+
+Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms.
+
+## Icônes
+
+Repères : décision [Logo et couleurs](../decisions/logo-et-couleurs.md).
+
+`public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond sable plein par `-w 180 -b '#f3d9a4'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
+
+L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte.
+
+Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré sable plein, sans coins arrondis, réduit (échelle 0,65 au lieu de 0,86) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
+
+La barre du navigateur prend la couleur du bandeau : une balise `theme-color` par thème dans `index.html`, toutes deux remises à la couleur du thème affiché par `src/screens/theme.ts`, puisqu'un thème choisi peut différer de celui du téléphone.
+
+Le `theme_color` du manifeste, lui, n'a qu'une valeur, le gris sombre du menu du bas en thème sombre, que Chrome donne à la barre de navigation d'Android quel que soit le thème, l'app installée le gardant jusqu'à sa mise à jour par Chrome (décision [Logo et couleurs](../decisions/logo-et-couleurs.md), point e).
+
+## Icône d'une app déjà installée
+
+Chrome sur Android.
+
+Chrome vérifie le manifeste au plus une fois par 24 h, à l'ouverture de l'app.
+
+Le passage à une icône maskable affiche une fenêtre « Review icon update » (ancienne et nouvelle icône, « OK » ou « Uninstall app ») (constaté sur un émulateur Android 15 avec Chrome 158, vérification forcée par `chrome://webapks`), mais un dessin qui change de 11 % ou plus est écarté de la mise à jour avant même cette fenêtre, et « OK » garde l'ancien dessin (code de `WebApkUpdateManager` ; sur l'émulateur, aucune nouvelle version en dix minutes) ; sans passage à maskable, un tel changement est ignoré sans rien dire (nouvelle icône du 23/11/2026 restée l'ancienne sur un téléphone).
+
+Désinstaller l'app puis la réinstaller depuis Chrome donne toujours l'icône du moment et garde les données du groupe, qui appartiennent au site et non à l'app (constaté sur un téléphone le 24/11/2026) : c'est la consigne à donner au groupe à chaque changement d'icône.

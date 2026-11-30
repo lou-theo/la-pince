@@ -1,0 +1,110 @@
+# Synchronisation hors ligne
+
+Chronologie d'une dépense saisie dans le métro, sans réseau :
+
+1. Le téléphone crée l'opération avec un identifiant tiré sur place, calcule son effet, l'affiche et la range dans la file d'envoi (IndexedDB).
+
+2. Au retour du réseau, la file envoie l'opération ; un envoi rejoué avec le même identifiant ne crée pas de doublon.
+
+3. Le serveur valide chaque version avec les schémas du cœur, refuse l'incohérent version par version, puis enregistre chaque nouvelle version avec la valeur suivante d'un compteur croissant (`seq`) et répond pour chacune.
+
+4. Les autres téléphones demandent ce qui a changé depuis le dernier compteur reçu et mettent leur copie locale à jour.
+
+## Principes
+
+Chaque téléphone garde tout le groupe en local (de l'ordre de 75 Ko par an, au jugé) et calcule tout lui-même.
+
+Le serveur garde toutes les versions de chaque opération ; la dernière arrivée au serveur gagne, jamais l'horloge du téléphone ; l'historique permet de rattraper une modification écrasée.
+
+Une suppression est un marquage, synchronisé comme une modification.
+
+Les modifications concurrentes d'une même opération sont rares (usage fait d'ajouts indépendants) : pas de fusion automatique (CRDT), écartée pour sa complexité.
+
+## Contrat
+
+Le contrat vit dans `packages/core`, lu par le téléphone comme par le serveur. Ce que le serveur accepte est strict (`z.strictObject` : un champ inconnu fait refuser la requête), sauf la requête de lecture des changements et l'abonnement transmis par le navigateur (`pushSubscriptionSchema`), qui l'ignorent.
+
+Ce que l'app lit est strict aussi, sauf le groupe et ses membres et chaque version d'une opération lue dans les changements (`changeSchema`, à sa racine seulement : la saisie `entry` reste stricte, et une saisie d'une `version` inconnue fait toujours refuser toute la page de changements, le téléphone gardant sa copie) (`z.object` : un champ inconnu est retiré ; une version qui porte à la fois une saisie et la marque de suppression reste refusée) : un serveur déployé à chaque fusion (décision [Déploiement à chaque fusion](../decisions/deploiement-continu.md)) sert encore un téléphone resté sur la version précédente de l'app, qui refuse comme hors contrat toute autre réponse portant un champ qu'elle ne connaît pas.
+
+Toute évolution du format se pense donc pour l'app de la version d'avant (déduit du code, non observé).
+
+Tout champ ajouté plus tard à une lecture est facultatif : la copie du groupe gardée sur le téléphone repasse par le schéma de lecture, et une copie enregistrée avant le champ, qui ne s'y lirait plus, serait effacée.
+
+### Opération envoyée
+
+Repères : `operationSchema`, une version de l'opération.
+
+Identifiant de l'opération, identifiant de la version (tiré sur le téléphone à chaque modification), titre, jour (`YYYY-MM-DD`, jamais une heure), auteur facultatif, puis soit la saisie avec un emoji facultatif (`emoji`), soit le marquage `deleted: true`, sans emoji.
+
+Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
+
+### Envoi
+
+Repères : `operationBatchSchema`, réponse `operationBatchResponseSchema`.
+
+Versions écrites dans l'ordre reçu, plafonnées par requête (`MAX_BATCH_REVISIONS`), chacune jugée seule et répondue dans le même ordre : écrite avec son `seq`, renvoi (`duplicate`) d'une version déjà reçue avec le même contenu, ou refusée avec son motif (`rejectionReasonSchema` : saisie hors schéma, membre hors du groupe selon `unknownMembers`, opération d'un autre groupe, identifiant de version déjà reçu avec un autre contenu).
+
+La file d'envoi retire la version dans les trois cas : aucune ne bloque les suivantes. Seuls un corps illisible ou une version sans identifiant lisible font refuser le lot entier (`invalid_request`).
+
+Une ancienne version qui arrive pour la première fois après une plus récente l'emporte : la file d'envoi l'évite en envoyant ses versions dans l'ordre, une requête à la fois, sans fusionner une version non acquittée.
+
+Le téléphone fait le contrôle des membres avant de mettre une opération en file. Il affiche la copie du serveur recouverte des versions encore en file : une version refusée sort de la file et son opération revient à la copie du serveur.
+
+Le curseur n'avance que par la lecture des changements, jamais par le `seq` d'une réponse `written`, qui peut suivre des changements pas encore lus.
+
+### Lecture
+
+Repères : `changesQuerySchema`, `changesResponseSchema`.
+
+La version courante de chaque opération changée depuis le curseur, avec son `seq` et le `createdSeq` de sa première version (ordre de saisie, stable quand l'opération change), par `seq` croissant, plafonnée par page (`MAX_CHANGES`), le curseur suivant et `hasMore` ; `pageFollowsQuery` contrôle qu'une page répond à sa requête (rien au curseur demandé ou avant, même curseur rendu quand rien n'a changé).
+
+Des soldes calculés avant d'avoir lu une page à `hasMore: false` oublient des opérations : le téléphone lit jusque-là.
+
+Au-delà de 0, le téléphone donne avec son curseur la version reçue sous ce `seq` (`revision`) ; le serveur répond `409 unknown_cursor` quand le groupe n'a plus cette version sous ce `seq`, ce qui arrive après une restauration de la base à un instant antérieur : le compteur, gardé dans la base par SQLite, revient en arrière avec elle, et les `seq` d'après l'instant restauré sont redonnés à d'autres versions.
+
+Le téléphone abandonne alors sa copie, les opérations perdues par le serveur disparaissant aussi chez lui, et relit depuis 0 ; sa file d'envoi est gardée (décision [Détection d'une base restaurée](../decisions/base-restauree.md)). Un curseur au-delà du dernier changement du groupe reçoit le même `409 unknown_cursor`.
+
+La vérification coûte au serveur une lecture par clé primaire à chaque lecture des changements ; un curseur au-delà de 0 sans sa révision est refusé en `invalid_request`, toutes les versions de l'app mises en ligne l'envoyant, de même qu'une révision avec le curseur 0.
+
+L'outil d'import envoie de même la révision de son curseur en lisant ses pages.
+
+### Limites de la détection d'une base restaurée
+
+**Limites connues de la détection d'une base restaurée** (déduites du code, non mesurées, jugées négligeables dans la décision) :
+
+- Une version perdue que la file d'un autre téléphone renverrait, et qui retomberait exactement sur le `seq` du curseur d'un téléphone, passerait la vérification.
+- Une version acceptée par le serveur puis effacée par une restauration faite avant la relecture qui suit l'envoi sort quand même de la file d'envoi, et se perd.
+- Un réimport après restauration recrée encore le curseur d'un téléphone si des téléphones ont écrit pendant l'import, en même nombre dans l'historique perdu et dans le nouveau (compteur commun à tous les groupes), la chaîne des identifiants de l'import partant de l'état lu à son début ; le contrôle de relecture de l'import échouerait alors sur l'historique perdu.
+
+### Erreurs
+
+Erreurs d'une requête entière (`apiErrorSchema`) communes à toute l'API : `invalid_request`, `group_not_found`, `unknown_cursor`, `unauthorized`, `token_in_use` ; chaque fonction décrit les siennes dans son fichier.
+
+## Serveur
+
+Le serveur garde dans D1 (`apps/server/src/schema.ts`, migrations dans `apps/server/drizzle/`) :
+
+- `revisions` : chaque version reçue, en JSON aux clés triées, sous un `seq` `AUTOINCREMENT` commun à tous les groupes, redonné seulement après une restauration de la base à un instant antérieur, et un identifiant de version unique.
+- `operations` : état courant de chaque opération (sa dernière version, son `seq` et son `createdSeq`) ; un identifiant d'opération appartient à un seul groupe.
+
+Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `subscriptions` dans [notifications.md](notifications.md).
+
+Une version et l'état courant de son opération s'écrivent dans un seul lot D1, qui est une transaction (`apps/server/src/store.ts`). Les gardes vivent dans les instructions, pas dans la lecture qui les précède : la version n'est insérée que si son identifiant est nouveau et son opération n'appartient pas à un autre groupe, et l'état courant ne bouge que si la version vient d'être insérée (`changes()`).
+
+Deux requêtes qui envoient la même version en même temps n'en écrivent qu'une, et un renvoi ne ramène jamais une opération à une version plus ancienne.
+
+Une version qu'une requête concurrente a prise entre la lecture et l'écriture est rejugée sur une lecture fraîche : elle reçoit la réponse qu'elle aurait eue en arrivant après.
+
+## Tests
+
+### Serveur et base
+
+Le Worker tourne dans workerd, le runtime de Cloudflare, sur une D1 locale migrée par les migrations commitées (`createTestHarness` de Wrangler, appelé depuis Vitest).
+
+Chaque `pnpm test` du serveur contrôle par `drizzle-kit generate` qu'aucune migration ne manque au schéma ; en cas d'écart, ce contrôle laisse la migration générée (`schema-drift`), à supprimer avant de générer la vraie.
+
+La couverture mesurée porte sur le code qui tourne sous Node (tri des versions reçues, et écritures en base appelées directement contre la D1 locale, 100 %), les routes étant couvertes par les tests d'API.
+
+### Bout en bout
+
+Base restaurée derrière deux navigateurs (instantané puis remise des tables et du compteur sur la D1 locale, `tools/e2e/src/restore.ts`), puis une nouvelle dépense qui reprend le `seq` de la dépense perdue : chacun perd la dépense et reçoit la nouvelle, ce qui échoue sans la vérification du serveur (la nouvelle dépense n'arrive jamais au premier navigateur).
