@@ -374,6 +374,7 @@ describe('icon of the group', () => {
       element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
     );
 
+  // One opening of the sheet per test: built with the whole catalog, about two thousand buttons, each opening costs jsdom most of a test's time.
   it('opens the picker from its line, the catalog read then only, nothing suggested for its name, and sends the emoji touched', async () => {
     const { user, edits, requested } = await open('/moi/groupe');
     expect(preview()).toStrictEqual(['/logo.svg']);
@@ -387,29 +388,33 @@ describe('icon of the group', () => {
     });
     expect(requested.some((url) => url.includes('emoji-catalog'))).toBe(true);
     // Nothing suggested for the group's name: the engine reads expense titles.
-    expect(within(sheet()).queryByRole('region', { name: /^Pour/ })).toBeNull();
+    expect([...sheet().querySelectorAll('h3')].map((title) => title.textContent).filter((title) => title.startsWith('Pour'))).toStrictEqual([]);
     // No icon yet: nothing to take away.
-    expect(within(sheet()).queryByRole('button', { name: 'Aucune icône' })).toBeNull();
-    await user.type(within(sheet()).getByRole('searchbox', { name: 'Rechercher un emoji' }), 'maison');
+    expect(within(sheet()).queryByText('Aucune icône')).toBeNull();
+    // Pasted rather than typed: each letter would draw the sheet again, typing being the business of the picker's own tests.
+    await user.click(within(sheet()).getByLabelText('Rechercher un emoji'));
+    await user.paste('maison');
     await user.click(within(sheet()).getAllByRole('button', { name: /^maison$/ })[0] ?? document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => {
       expect(preview()).toStrictEqual(['🏠']);
     });
     expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { icon: '🏠' } }]);
+  });
 
-    // Opened again, on the icon chosen, which can be taken away.
+  it('opens the picker on the icon chosen, which can be taken away', async () => {
+    const { user, edits } = await open('/moi/groupe', { group: groupResponseSchema.parse({ ...testGroup, icon: '🏠' }) });
+    expect(preview()).toStrictEqual(['🏠']);
     await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
-    expect(
-      within(sheet())
-        .getAllByRole('button', { pressed: true })
-        .map((button) => button.getAttribute('aria-label')),
-    ).toContain('maison');
-    await user.click(within(sheet()).getByRole('button', { name: 'Aucune icône' }));
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    expect([...sheet().querySelectorAll('[aria-pressed="true"]')].map((button) => button.getAttribute('aria-label'))).toContain('maison');
+    await user.click(within(sheet()).getByText('Aucune icône'));
     await waitFor(() => {
       expect(preview()).toStrictEqual(['/logo.svg']);
     });
-    expect(edits.at(-1)).toStrictEqual({ method: 'PATCH', url: '', body: { icon: null } });
+    expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { icon: null } }]);
   });
 
   it('keeps its line enabled while the icon is sent, a touch on it then doing nothing', async () => {
