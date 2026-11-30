@@ -9,7 +9,7 @@ import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
 import { appUrl, openAs } from './app.ts';
 
-/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture.md, Tests; the CI measures they rest on: PR #14. */
+/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14. */
 const budgets = {
   // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
   balancesMs: 100,

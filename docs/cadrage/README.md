@@ -45,7 +45,7 @@ Critère de fin du chantier : le groupe importé depuis Tricount tourne en ligne
 
 ## Décisions
 
-Les 52 décisions numérotées d'avant cette organisation, citées par les PR #1 à #41, se lisent à `git show b5092b6:docs/cadrage/README.md`. Une décision par fichier dans [`docs/decisions/`](../decisions/), nommé par son sujet : ce qui contraint toute PR à venir ou un choix produit du mainteneur, avec ses raisons, ses alternatives écartées et son coût si elle est fausse. Les choix d'implémentation d'une PR vivent dans sa description, et ce qui en reste vrai dans `docs/architecture.md` (règle « Où écrire » d'`AGENTS.md`).
+Les 52 décisions numérotées d'avant cette organisation, citées par les PR #1 à #41, se lisent à `git show b5092b6:docs/cadrage/README.md`. Une décision par fichier dans [`docs/decisions/`](../decisions/), nommé par son sujet : ce qui contraint toute PR à venir ou un choix produit du mainteneur, avec ses raisons, ses alternatives écartées et son coût si elle est fausse. Les choix d'implémentation d'une PR vivent dans sa description, et ce qui en reste vrai sous `docs/architecture/` (règle « Où écrire » d'`AGENTS.md`).
 
 ### Questions ouvertes
 
