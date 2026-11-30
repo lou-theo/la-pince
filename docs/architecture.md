@@ -13,7 +13,7 @@ La Pince est une PWA installable (iPhone, Android, ordinateur), sans compte, uti
 | `apps/app`              | PWA React et Vite : groupe par son lien et « qui je suis », liste, soldes, saisie, copie locale IndexedDB et file d'envoi                                 | core         |
 | `apps/server`           | Worker Hono, accès D1 par Drizzle, API de synchronisation et route d'administration ; Web Push à venir                                                    | core         |
 | `tools/import-tricount` | script local : convertit un export Tricount, écrase le groupe par la route d'administration et l'API de synchronisation, puis relit ses soldes au centime | core         |
-| `tools/captures`        | script local : captures des écrans sur le groupe de démo, planches avant/après et GIF d'un parcours, pour les PR                                          | core, import |
+| `tools/captures`        | script local : captures des écrans sur le groupe de démo, planche avant/après des écrans qu'une PR change ; GIF des parcours en passe complète, hors PR   | core, import |
 | `tools/e2e`             | tests de bout en bout et budgets de performance (Playwright) sur l'app construite et le Worker local                                                      | core, import |
 
 Le même cœur de calcul tourne sur le téléphone et sur le serveur : le téléphone calcule tout pour afficher hors ligne, le serveur valide chaque saisie par les mêmes schémas pour refuser une saisie incohérente. Les frontières tiennent par les dépendances déclarées : ESLint refuse l'import d'un paquet absent du `package.json` le plus proche (pnpm ne suffit pas, Node trouvant les outils installés à la racine). Un paquet n'est créé qu'avec son premier code.
