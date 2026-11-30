@@ -9,7 +9,7 @@ import { centeredSquare, JPEG_QUALITIES, reductionSides } from '../model/photo.t
 export type ReduceError = 'unreadable' | 'not_encoded';
 export type ReduceResult = { readonly ok: true; readonly photo: Blob } | { readonly ok: false; readonly error: ReduceError };
 
-export interface Decoded {
+interface Decoded {
   readonly source: CanvasImageSource;
   readonly width: number;
   readonly height: number;

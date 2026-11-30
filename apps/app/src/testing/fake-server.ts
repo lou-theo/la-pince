@@ -296,7 +296,7 @@ export function fakeServer({
       if (url.startsWith(base) && /^\/members\/[^/]+\/photos?(\/|$)/.test(url.slice(base.length))) {
         return photoRoute(url, init);
       }
-      if (/^\/emoji(\/|$)/.test(url.slice(base.length)) && url.startsWith(base)) {
+      if (url.startsWith(base) && /^\/emoji(\/|$)/.test(url.slice(base.length))) {
         return emojiRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
