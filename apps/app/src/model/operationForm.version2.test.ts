@@ -201,14 +201,15 @@ describe('a separate amount', () => {
     );
     // The same by shares.
     expect(readEntry(apply(state, { type: 'tab', mode: 'weights' }))).toStrictEqual({ ok: false, errors: { lines: { [dave]: 'zero' } } });
-    // A separate amount under a cent each leaves a member at 0, concerned all the same: written as the API accepts it.
+    // A separate amount under a cent each leaves a member checked with nothing at all: a share at 0, never left out silently.
     const tiny = apply(
       expense(),
       { type: 'checkAll', members: [alice, bob, carol] },
       { type: 'amount', value: '0,02' },
       { type: 'tab', mode: 'amounts' },
     );
-    expect(readEntry(apply(tiny, item('0,02', [alice, bob, carol])))).toMatchObject({ ok: true, value: { lines: [], total: 2 } });
+    const tinyRead = readEntry(apply(tiny, item('0,02', [alice, bob, carol])));
+    expect(tinyRead.ok ? undefined : Object.values(tinyRead.errors.lines ?? {})).toStrictEqual(['zero']);
   });
 
   it('says the share of 0 of a member outside it, whose line rounds down to nothing', () => {
@@ -340,6 +341,17 @@ describe('shares with decimals', () => {
     expect(hasChanged(shopping(), apply(shopping(), ...weighed([carol, '1,50'])))).toBe(false);
     expect(hasChanged(shopping(), apply(shopping(), ...weighed([carol, '1,25'])))).toBe(true);
     expect(isCustomized(apply(shopping(), ...weighed([alice, '2'], [carol, '2,0'])))).toBe(false);
+  });
+
+  it('tells a member whose separate amount gives them no cent, with nothing else, from a share at 0', () => {
+    const state = apply(
+      forFour('0,01', 'amounts', 'tiny'),
+      { type: 'toggle', member: carol },
+      { type: 'toggle', member: dave },
+      item('0,01', [alice, bob]),
+    );
+    const read = readEntry(state);
+    expect(read.ok ? undefined : Object.values(read.errors.lines ?? {})).toStrictEqual(['zero']);
   });
 
   it('never saves as equal shares a number of shares that cannot be saved, typed the same for everyone', () => {
@@ -536,7 +548,7 @@ describe('the form opened on any version 2 with a single payer', () => {
         expect(saved(form)?.shares).toStrictEqual(operation.effect.shares);
         expect(hasChanged(form, form)).toBe(false);
         // A tab says the lines when they are fixed amounts, weights alone, or fixed amounts beside equal weights; a member of a separate amount needs a
-        // line when something is left for the weights; and a member outside every separate amount must pay something.
+        // line when something is left for the weights; and every member must pay something.
         const parsed = entrySchema.parse(entry);
         if (parsed.version !== 2 || parsed.items === undefined) {
           return;
@@ -548,7 +560,7 @@ describe('the form opened on any version 2 with a single payer', () => {
         const sayable =
           (weights.length === 0 || !fixed || new Set(weights).size === 1) &&
           (weights.length === 0 || [...itemMembers].every((member) => lineMembers.has(member))) &&
-          [...lineMembers].every((member) => itemMembers.has(member) || operation.effect.shares.some((share) => share.member === member));
+          [...lineMembers, ...itemMembers].every((member) => operation.effect.shares.some((share) => share.member === member));
         expect(!sayable || form.items.length === parsed.items.length).toBe(true);
       }),
       { numRuns: 2_000 },

@@ -643,10 +643,10 @@ export function readEntry(state: FormState): Read<Entry> {
   if (entry === undefined) {
     return written(entry);
   }
-  // A member outside every separate amount whose share comes out at 0 would be silently left out of a customized split; an equal split says it
-  // beside « Pour qui » (`eachShare`).
+  // A member checked whose whole share (line and separate amounts) comes out at 0 would be silently left out of a customized split; an equal split
+  // says it beside « Pour qui » (`eachShare`).
   const effect = computeEffect(state.id, entry);
-  const zero = mode === 'equal' ? [] : open.filter((member) => !inItems(items, member) && shareOf(effect, member) === 0);
+  const zero = mode === 'equal' ? [] : open.filter((member) => shareOf(effect, member) === 0);
   if (zero.length > 0) {
     return { ok: false, errors: { lines: Object.fromEntries(zero.map((member) => [member, 'zero' as const])) } };
   }
