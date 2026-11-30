@@ -67,10 +67,14 @@ async function readOne(db: D1Database, groupId: GroupId, emojiId: GroupEmojiId):
     .first<Row>();
 }
 
-/** Outcome of a change, with the image versions no longer pointed to, whose bytes `dropImages` deletes once the answer is sent. */
+/**
+ * Outcome of a change, with the image versions no longer pointed to, whose bytes `dropImages` deletes once the answer is sent, and the version
+ * of the image this change wrote, absent when it wrote none.
+ */
 export interface EmojiChanged<Outcome> {
   readonly outcome: Outcome;
   readonly dropped: readonly EmojiImageVersion[];
+  readonly written?: EmojiImageVersion;
 }
 
 /** Writes the bytes under a new version, or `undefined` when KV refuses to write (daily quota of the free plan, or an outage). */
@@ -114,7 +118,7 @@ export async function createEmoji(
     .bind(groupId, emoji.id, emoji.name, memberNameKey(emoji.name), JSON.stringify(emoji.keywords), version, MAX_GROUP_EMOJI)
     .run();
   if (inserted.meta.changes === 1) {
-    return { outcome: 'created', dropped: [] };
+    return { outcome: 'created', dropped: [], written: version };
   }
   // Refused, or the same import created this id meanwhile, with its own version: these bytes are pointed to by no line.
   if ((await readOne(db, groupId, emoji.id)) !== null) {
@@ -162,7 +166,7 @@ export async function replaceImage(
       .first();
     if (written !== null) {
       // An emoji alive always has an image.
-      return { outcome: 'replaced', dropped: [emojiImageVersionSchema.parse(current.image)] };
+      return { outcome: 'replaced', dropped: [emojiImageVersionSchema.parse(current.image)], written: version };
     }
   }
 }

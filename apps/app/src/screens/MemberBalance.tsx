@@ -2,6 +2,7 @@ import { MAX_MEMBER_NAME_LENGTH, type MemberId, memberIdSchema, memberNameKey } 
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 
+import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, sheetHref } from '../model/back.ts';
 import { memberSheet, type Standing } from '../model/balances.ts';
@@ -129,9 +130,14 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
             maxLength={MAX_MEMBER_NAME_LENGTH}
             label={mine ? m.rename_me() : m.rename_member({ name: member.name })}
             field={m.rename_name()}
-            taken={(text) => view.members.some((other) => other.id !== id && memberNameKey(other.name) === memberNameKey(text))}
+            taken={(text) =>
+              view.members.some((other) => other.id !== id && memberNameKey(other.name) === memberNameKey(text))
+                ? m.error_member_name_taken()
+                : undefined
+            }
             online={view.edit.online}
             onSave={(text) => view.edit.renameMember(id, text)}
+            errorMessage={editErrorMessage}
             centered
           >
             {name}

@@ -103,14 +103,12 @@ const versionsIn = (store: MemoryStore, groupId: GroupId, emojiId: string) =>
   );
 
 describe('createEmoji', () => {
-  it('writes the bytes, then the line, and answers a replay of the same id without writing them again', async () => {
+  it('writes the bytes, then the line, gives the version it wrote, and answers a replay of the same id without writing them again', async () => {
     const groupId = await newGroup();
     const store = new MemoryStore();
-    expect(await createEmoji(db, store, groupId, { id: id('raclette'), name: 'Raclette', keywords: ['fromage'] }, image(1))).toStrictEqual({
-      outcome: 'created',
-      dropped: [],
-    });
+    const created = await createEmoji(db, store, groupId, { id: id('raclette'), name: 'Raclette', keywords: ['fromage'] }, image(1));
     const version = await imageOf(groupId, 'raclette');
+    expect(created).toStrictEqual({ outcome: 'created', dropped: [], written: version });
     expect(store.bytes.get(keyOf(groupId, 'raclette', version))).toStrictEqual(image(1));
     expect(await lineOf(groupId, 'raclette')).toStrictEqual({
       name: 'Raclette',
@@ -176,11 +174,13 @@ describe('replaceImage', () => {
     const store = new MemoryStore();
     await create(groupId, store, 'a', 'A', 1);
     const first = await imageOf(groupId, 'a');
-    expect(await replaceImage(db, store, groupId, id('a'), image(2))).toStrictEqual({ outcome: 'replaced', dropped: [first] });
+    const replaced = await replaceImage(db, store, groupId, id('a'), image(2));
     const second = await imageOf(groupId, 'a');
+    expect(replaced).toStrictEqual({ outcome: 'replaced', dropped: [first], written: second });
     expect(store.bytes.get(keyOf(groupId, 'a', second))).toStrictEqual(image(2));
-    expect(await replaceImage(db, store, groupId, id('a'), image(2))).toStrictEqual({ outcome: 'replaced', dropped: [second] });
-    expect(await imageOf(groupId, 'a')).not.toBe(second);
+    const again = await replaceImage(db, store, groupId, id('a'), image(2));
+    expect(again).toStrictEqual({ outcome: 'replaced', dropped: [second], written: await imageOf(groupId, 'a') });
+    expect(again.written).not.toBe(second);
   });
 
   it('answers emoji_not_found for an emoji unknown or deleted, and photos_unavailable when KV refuses the write', async () => {
@@ -205,7 +205,9 @@ describe('replaceImage', () => {
       await replaceImage(db, new MemoryStore(), groupId, id('a'), image(2));
       between = await imageOf(groupId, 'a');
     };
-    expect(await replaceImage(db, store, groupId, id('a'), image(3))).toStrictEqual({ outcome: 'replaced', dropped: [between] });
+    const replaced = await replaceImage(db, store, groupId, id('a'), image(3));
+    expect(replaced).toStrictEqual({ outcome: 'replaced', dropped: [between], written: versionsIn(store, groupId, 'a')[0] });
+    expect(await imageOf(groupId, 'a')).toBe(replaced.written);
     expect(store.bytes.get(keyOf(groupId, 'a', await imageOf(groupId, 'a')))).toStrictEqual(image(3));
   });
 

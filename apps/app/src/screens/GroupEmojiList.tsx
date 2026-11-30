@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { aliveByName, type EmojiUse, emojiUseOf, emojiUses, searchGroupEmoji } from '../model/groupEmoji.ts';
+import { Chevron } from './Chevron.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import picker from './EmojiPicker.module.css';
@@ -25,7 +26,7 @@ export function describeUse({ expenses, icon }: EmojiUse): string {
 
 /**
  * The screen of the emoji of the group (decision `docs/decisions/emoji.md`, point 10), open from the tab Le groupe: a search by name or keyword,
- * then each emoji alive in the order of their names, its image, its whole name and how it is used; the + of the band opens the import, greyed
+ * then each emoji alive in the order of their names, its image, its whole name and how it is used, a touch opening it; the + of the band opens the import, greyed
  * without network and once the group holds `MAX_GROUP_EMOJI`.
  */
 export function GroupEmojiList({ view }: { readonly view: GroupView }): ReactNode {
@@ -86,14 +87,17 @@ export function GroupEmojiList({ view }: { readonly view: GroupView }): ReactNod
             ) : (
               <ul className={me.card}>
                 {shown.map((emoji) => (
-                  <li key={emoji.id} className={styles.line}>
-                    <span className={styles.image}>
-                      <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
-                    </span>
-                    <span className={styles.text}>
-                      <span className={styles.name}>{emoji.name}</span>
-                      <span className={styles.use}>{describeUse(emojiUseOf(uses, emoji.id))}</span>
-                    </span>
+                  <li key={emoji.id}>
+                    <Link className={styles.line} href={`/moi/groupe/emoji/${encodeURIComponent(emoji.id)}`}>
+                      <span className={styles.image}>
+                        <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
+                      </span>
+                      <span className={styles.text}>
+                        <span className={styles.name}>{emoji.name}</span>
+                        <span className={styles.use}>{describeUse(emojiUseOf(uses, emoji.id))}</span>
+                      </span>
+                      <Chevron />
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -1,14 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './RenameField.module.css';
 import { useMounted } from './useMounted.ts';
-import type { EditResult } from './view.ts';
 
-interface RenameFieldProps {
+interface RenameFieldProps<E extends string> {
   /** The text as stored, never the name marked « (moi) ». */
   readonly value: string;
   readonly maxLength: number;
@@ -16,10 +14,12 @@ interface RenameFieldProps {
   readonly label: string;
   /** Name of the field: « Prénom ». */
   readonly field: string;
-  /** Whether another member already has the text, which the server would refuse. */
-  readonly taken?: (text: string) => boolean;
+  /** The message saying that another member or emoji already has the text, which the server would refuse; `undefined` for a free text. */
+  readonly taken?: (text: string) => string | undefined;
   readonly online: boolean;
-  readonly onSave: (text: string) => Promise<EditResult>;
+  readonly onSave: (text: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly error: E }>;
+  /** The message of a failure of `onSave`. */
+  readonly errorMessage: (error: E) => string;
   /** The text as shown, beside the pencil. */
   readonly children: ReactNode;
   /** The text and its pencil at the middle of their line. */
@@ -30,7 +30,18 @@ interface RenameFieldProps {
  * A text renamed in place: the pencil opens a field holding it; Enter or the check sends it, Escape or the cross gives up, leaving the field does
  * nothing, so that a touch beside it loses nothing. An unchanged text closes without a request; a failure keeps what was typed, said below.
  */
-export function RenameField({ value, maxLength, label, field, taken, online, onSave, children, centered = false }: RenameFieldProps): ReactNode {
+export function RenameField<E extends string>({
+  value,
+  maxLength,
+  label,
+  field,
+  taken,
+  online,
+  onSave,
+  errorMessage,
+  children,
+  centered = false,
+}: RenameFieldProps<E>): ReactNode {
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -80,9 +91,10 @@ export function RenameField({ value, maxLength, label, field, taken, online, onS
     }
   };
   const text = draft.trim();
-  const isTaken = text !== value.trim() && taken?.(text) === true;
-  const blocked = busy || !online || text === '' || isTaken;
-  const message = isTaken ? m.error_member_name_taken() : error;
+  const takenMessage = text === value.trim() ? undefined : taken?.(text);
+  const blocked = busy || !online || text === '' || takenMessage !== undefined;
+  // A name refused by the server is said by who has it once the group read again shows them.
+  const message = takenMessage ?? error;
 
   const save = async () => {
     if (text === value.trim()) {
@@ -101,7 +113,7 @@ export function RenameField({ value, maxLength, label, field, taken, online, onS
     if (result.ok) {
       close();
     } else {
-      setError(editErrorMessage(result.error));
+      setError(errorMessage(result.error));
     }
   };
 

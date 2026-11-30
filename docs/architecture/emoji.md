@@ -52,7 +52,7 @@ Le bandeau d'un groupe montre son icône seule devant son nom (prop `icon` de `L
 
 Repères : `IconChoice` dans `apps/app/src/screens/Me.tsx`, `EmojiSheet` dans `apps/app/src/screens/EmojiPicker.tsx`, `setIcon` dans `apps/app/src/sync/client.ts`.
 
-La ligne « Icône du groupe » de l'onglet Le groupe ouvre directement la feuille du sélecteur, sans section « Pour » (le moteur, fait pour des titres de dépense, propose les groupes sanguins pour un nom qui contient « groupe »), une case « Aucune icône » en tête quand une icône est posée ; une touche envoie l'icône aussitôt (`PATCH` du groupe, `null` la retirant), comme un renommage, réseau requis.
+La ligne « Icône du groupe » de l'onglet Le groupe ouvre directement la feuille du sélecteur, sans section « Pour » (le moteur, fait pour des titres de dépense, propose les groupes sanguins pour un nom qui contient « groupe »), une case « Aucune icône » en tête quand une icône s'affiche, l'icône marquée étant celle affichée (`iconOf`), le remplaçant d'un emoji du groupe supprimé ; une touche envoie l'icône aussitôt (`PATCH` du groupe, `null` la retirant), comme un renommage, réseau requis.
 
 Le catalogue n'est lu qu'à la première ouverture de la feuille (`useEmojiCatalog`, argument `active`), jamais au montage de l'onglet, où l'on renomme le groupe : un rendu pendant une saisie peut vider le champ sous WebKit. La liste de la feuille est dite occupée (`aria-busy`) tant que le catalogue se charge, et les tests de bout en bout attendent la fin avant de taper une recherche (`searchEmoji`, `tools/e2e/tests/app.ts`).
 
@@ -75,6 +75,8 @@ Routes sous le jeton du lien, réponses en écriture = le groupe entier, sous le
 - Nom et mots-clés (`PATCH …/emoji/:id`, `groupEmojiUpdateSchema`).
 - Suppression (`DELETE …/emoji/:id`, `groupEmojiDeletionSchema`, remplaçant ou `null`).
 - Lecture de l'image (`GET …/emoji/:id/images/:version`, en cache un an comme une photo).
+
+Un import ou un remplacement qui écrit une image la nomme dans l'en-tête `Emoji-Image-Version` de sa réponse (`EMOJI_IMAGE_VERSION_HEADER`), absent d'un rejeu : le groupe répondu, lu après l'écriture, peut déjà montrer l'image qu'un autre téléphone a envoyée entre-temps, et seul cet en-tête dit sous quelle version sont les octets envoyés.
 
 Une image est refusée au-delà de 300 Ko ou de 256 px de côté, ou sans signature, en-tête et fin PNG lisibles (`pngSize`).
 
@@ -100,7 +102,7 @@ Chaque préchargement retire d'abord du cache les images de son groupe que la li
 
 Le plafond de 1 000 images, les plus anciennes retirées (`MAX_GROUP_EMOJI_IMAGES`), n'est qu'une sécurité : laissé seul à l'éviction, les images quittées s'y accumuleraient jusqu'à ce que les groupes se chassent l'un l'autre, leurs images retéléchargées à chaque lecture.
 
-`keepSentEmoji` range sous son adresse l'image que la page vient d'envoyer, pour que celui qui importe la voie sans attendre KV ; l'élagage l'épargne tant qu'aucune liste du groupe ne l'a nommée, une liste lue avant l'import pouvant arriver après.
+`keepSentEmoji` range l'image que la page vient d'envoyer sous l'adresse de la version que nomme l'en-tête de la réponse, et seulement quand il est là, pour que celui qui importe ou remplace la voie sans attendre KV ; l'élagage l'épargne tant qu'aucune liste du groupe ne l'a nommée, une liste lue avant l'import pouvant arriver après.
 
 Les tests de bout en bout créent un emoji du groupe par l'API (`createGroupEmoji`, `tools/e2e/src/groupEmoji.ts`, PNG d'aplats dessiné par le test, jamais une image réelle) et vérifient que son image, jamais affichée avant, se montre hors ligne dans le sélecteur après un rechargement, le cache HTTP de Chromium vidé avant pour que seule la copie du service worker puisse la montrer.
 
@@ -110,11 +112,11 @@ Table D1 (`apps/server/src/schema.ts`) :
 
 ## Écran Emoji du groupe
 
-Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/screens/GroupEmojiList.tsx`, `apps/app/src/screens/GroupEmojiImport.tsx`, `apps/app/src/screens/KeywordTags.tsx`, `apps/app/src/model/groupEmoji.ts`, `apps/app/src/screens/reduceEmoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 10 à 12 et 20.
+Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/screens/GroupEmojiList.tsx`, `apps/app/src/screens/GroupEmojiImport.tsx`, `apps/app/src/screens/GroupEmojiDetail.tsx`, `apps/app/src/screens/GroupEmojiDelete.tsx`, `apps/app/src/screens/KeywordTags.tsx`, `apps/app/src/model/groupEmoji.ts`, `apps/app/src/screens/reduceEmoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 10 à 12 et 20.
 
 La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji vivants, montre les quatre premières images dans l'ordre des noms et ouvre l'écran `/moi/groupe/emoji` ; ligne et routes n'existent que sur une instance qui garde des images (`photos` de la réponse du groupe).
 
-L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
+L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun sur une ligne qui ouvre l'emoji, avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
 
 L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi comptent, les remboursements jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
 
@@ -141,3 +143,35 @@ Après un import réussi, l'image envoyée est rangée dans le cache avant que l
 Une nouvelle version de l'app attend tant qu'une image est choisie, même en cours de réduction, ou qu'un texte est tapé (`useHoldUpdate`), et pendant l'envoi ; quitter l'écran dans cet état demande confirmation.
 
 Les tests de bout en bout (`tools/e2e/tests/emoji-du-groupe.spec.ts`) importent des images dessinées par le test (`drawnPng`, `twoImageGif`) : un disque transparent de 600 × 300 relu en 256 × 256 aux marges transparentes et vu d'un second navigateur, dans la liste, par sa recherche et dans le sélecteur ; une image opaque avertie sans blocage ; la première image d'un GIF animé ; un nom déjà pris sans accents refusé avant l'envoi, puis le + grisé hors ligne.
+
+### Emoji ouvert
+
+Une ligne de la liste ouvre `/moi/groupe/emoji/:id` (`GroupEmojiDetail`), sous la même barre d'écran que la liste, sans barre d'onglets, son retour menant à la liste : l'image à 72 px, le nom renommé par le crayon (`RenameField`, le message « Déjà pris par « X » » donné par l'écran), l'usage (« Pas encore utilisé », « Utilisé par N dépenses », « et comme icône du groupe », `describeOpenUse`), les mots-clés, l'image à ses tailles réelles, puis « Remplacer l'image » et « Supprimer l'emoji ».
+
+Chaque mot-clé ajouté ou retiré part aussitôt, la liste entière (`PATCH`), une requête à la fois : un changement fait pendant un envoi attend sa fin, seul le dernier partant ; la liste est dite occupée (`aria-busy`) jusqu'à la réponse, et un échec remet les mots-clés du groupe et dit pourquoi.
+
+Un changement qui attend encore son tour quand on quitte l'écran est abandonné : parti plus tard, il déferait les mots-clés enregistrés entre-temps par l'écran rouvert.
+
+« Remplacer l'image » ouvre le choix du téléphone, réduit l'image comme l'import (`reduceEmoji`), avertit d'un fond non transparent sans bloquer, montre les deux aperçus, puis « Remplacer » l'envoie (`PUT`), sans effet, comme « Annuler », pendant la réduction d'une autre image ; les dépenses gardent l'emoji, qui montre sa nouvelle image partout, et une nouvelle version de l'app attend tant qu'une image est choisie.
+
+Un emoji inconnu ou supprimé, par un autre téléphone pendant qu'il est ouvert ou d'ici avec un autre remplaçant que celui demandé, montre « Cet emoji a été supprimé », le remplaçant que ses dépenses affichent (ou l'emoji par défaut) et un lien vers la liste ; supprimé d'ici comme demandé, l'écran revient à la liste.
+
+### Suppression d'un emoji du groupe
+
+« Supprimer l'emoji » ouvre une fenêtre modale (`GroupEmojiDelete`) : une simple confirmation pour un emoji qu'aucune dépense ni l'icône n'utilise, la suppression partant sans remplaçant ; sinon, ce que ses dépenses et l'icône afficheront à sa place.
+
+Les remplaçants proposés (`replacementChoices`, cinq au plus) sont les emoji que suggèrent son nom puis chacun de ses mots-clés, puis les emoji les plus utilisés du groupe, l'emoji supprimé toujours écarté ; « Aucun emoji » suit, et « Chercher un autre emoji » ouvre le sélecteur entier sans l'emoji supprimé (`excluded`), le choix fait par le sélecteur prenant la première case de la rangée.
+
+Rien n'est choisi d'avance : le bouton reste grisé (`aria-disabled`) et l'écran dit de choisir ; il devient « Supprimer et remplacer par 🍻 », « Supprimer et remplacer par « Nom » » ou « Supprimer » pour « Aucun emoji ».
+
+Une icône qui était l'emoji supprimé suit son remplaçant, et « Aucun emoji » la ramène à la mascotte, par la seule lecture du remplaçant, comme les dépenses.
+
+Un emoji du groupe choisi puis supprimé par un autre téléphone n'est plus un choix ; un `replacement_unavailable` du serveur, le groupe relu, est dit et le choix est à refaire.
+
+Une suppression déjà faite par un autre téléphone est un rejeu qui garde le premier remplaçant : quand il diffère de celui demandé, l'écran le dit (« Cet emoji a été supprimé » et ce remplaçant) au lieu de revenir à la liste.
+
+Une suppression dont la réponse s'est perdue (`network`, `unexpected`) a pu aboutir : le groupe relu qui la montre faite avec le remplaçant demandé ramène à la liste, comme une réponse reçue.
+
+La fenêtre reste ouverte pendant l'envoi, Échap et le fond sans effet, pour qu'un refus s'y dise ; un emoji qui n'est plus utilisé, par un changement d'un autre téléphone, part sans remplaçant et le bouton dit « Supprimer ».
+
+Les tests de bout en bout (`tools/e2e/tests/emoji-ouvert.spec.ts`, deux navigateurs) renomment un emoji, lui ajoutent un mot-clé et remplacent son image, vue d'un second navigateur par sa recherche ; suppriment un emoji d'une dépense pour 🍻, vu sur la ligne de la dépense dans le second navigateur ; puis suppriment A pour B par la recherche du sélecteur, et B sans remplaçant, la dépense de A montrant l'emoji par défaut.

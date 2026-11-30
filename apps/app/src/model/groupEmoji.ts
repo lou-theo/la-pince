@@ -7,9 +7,12 @@ import {
   MAX_EMOJI_KEYWORDS,
   memberNameKey,
   searchWords,
+  suggestEmoji,
+  type SuggestionSources,
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
+import { emojiKey, unique } from './emojiPicker.ts';
 import type { OperationView } from './group.ts';
 
 /** Where a picture is drawn in the square image of an emoji of the group: whole, centered, the rest of the square left transparent. */
@@ -166,4 +169,24 @@ export function addKeyword(keywords: readonly string[], typed: string): readonly
     return keywords;
   }
   return [...keywords, keyword];
+}
+
+/** Emoji offered at most to replace an emoji of the group being deleted, beside « Aucun emoji ». */
+export const REPLACEMENT_CHOICES = 5;
+
+/**
+ * The emoji offered to replace `deleted` (decision `docs/decisions/emoji.md`, point 20): those the suggestion finds for its name, then for each of
+ * its keywords, then those the group uses most, each once and never `deleted` itself; `chosen`, picked from the whole picker, comes first when they
+ * leave it out, so that the choice made shows. Nothing is chosen for the person: a deletion rewrites what expenses show.
+ */
+export function replacementChoices(deleted: GroupEmoji, sources: SuggestionSources, chosen?: Emoji): Emoji[] {
+  const self = emojiKey({ group: deleted.id });
+  const suggested = [deleted.name, ...deleted.keywords].flatMap((text) => suggestEmoji(text, sources, true));
+  const offered = unique([...suggested, ...suggestEmoji('', sources)])
+    .filter((emoji) => emojiKey(emoji) !== self)
+    .slice(0, REPLACEMENT_CHOICES);
+  if (chosen === undefined || offered.some((emoji) => emojiKey(emoji) === emojiKey(chosen))) {
+    return offered;
+  }
+  return [chosen, ...offered.slice(0, REPLACEMENT_CHOICES - 1)];
 }

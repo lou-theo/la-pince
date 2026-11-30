@@ -226,35 +226,15 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
           />
         </div>
         {chosen?.opaque === true && !kept ? (
-          <div className={styles.warning} role="alert">
-            <p>
-              <strong>{m.emoji_import_opaque_title()}</strong> {m.emoji_import_opaque_text()}
-            </p>
-            <div className={styles.warningActions}>
-              <button className={styles.warningButton} type="button" disabled={busy || reducing} onClick={pick}>
-                {m.emoji_import_other()}
-              </button>
-              <button
-                className={`${styles.textButton ?? ''} ${styles.warningLink ?? ''}`}
-                type="button"
-                onClick={() => {
-                  setKept(true);
-                }}
-              >
-                {m.emoji_import_keep()}
-              </button>
-            </div>
-          </div>
+          <OpaqueWarning
+            disabled={busy || reducing}
+            onOther={pick}
+            onKeep={() => {
+              setKept(true);
+            }}
+          />
         ) : null}
-        {chosen === undefined ? null : (
-          <div className={styles.field}>
-            <span className={styles.label}>{m.emoji_import_preview()}</span>
-            <div className={styles.previews} aria-hidden="true">
-              <Preview src={chosen.preview} name={name} theme={m.emoji_import_light()} />
-              <Preview src={chosen.preview} name={name} theme={m.emoji_import_dark()} dark />
-            </div>
-          </div>
-        )}
+        {chosen === undefined ? null : <Previews src={chosen.preview} name={name} />}
         <div className={styles.field}>
           <label className={styles.label} htmlFor={nameId}>
             {m.emoji_import_name()}
@@ -288,6 +268,46 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
         )}
       </form>
     </>
+  );
+}
+
+/** The warning of a picture with a background (decision `docs/decisions/emoji.md`, point 20), which never blocks; « Garder quand même » folds it. */
+export function OpaqueWarning({
+  disabled,
+  onOther,
+  onKeep,
+}: {
+  readonly disabled: boolean;
+  readonly onOther: () => void;
+  readonly onKeep: () => void;
+}): ReactNode {
+  return (
+    <div className={styles.warning} role="alert">
+      <p>
+        <strong>{m.emoji_import_opaque_title()}</strong> {m.emoji_import_opaque_text()}
+      </p>
+      <div className={styles.warningActions}>
+        <button className={styles.warningButton} type="button" disabled={disabled} onClick={onOther}>
+          {m.emoji_import_other()}
+        </button>
+        <button className={`${styles.textButton ?? ''} ${styles.warningLink ?? ''}`} type="button" onClick={onKeep}>
+          {m.emoji_import_keep()}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The image at its real sizes, in the light and the dark theme. */
+export function Previews({ src, name }: { readonly src: string; readonly name: string }): ReactNode {
+  return (
+    <div className={styles.field}>
+      <span className={styles.label}>{m.emoji_import_preview()}</span>
+      <div className={styles.previews} aria-hidden="true">
+        <Preview src={src} name={name} theme={m.emoji_import_light()} />
+        <Preview src={src} name={name} theme={m.emoji_import_dark()} dark />
+      </div>
+    </div>
   );
 }
 

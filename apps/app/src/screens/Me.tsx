@@ -74,6 +74,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
             field={m.members_title()}
             online={view.edit.online}
             onSave={view.edit.renameGroup}
+            errorMessage={editErrorMessage}
           >
             <span className={styles.groupTitle}>{view.title}</span>
           </RenameField>
@@ -188,9 +189,9 @@ function IconChoice({ view }: { readonly view: GroupView }) {
         sources={sources}
         loadFailed={catalogLoad.failed}
         onRetry={catalogLoad.retry}
-        selected={view.icon}
+        selected={icon}
         onPick={(emoji) => void choose(emoji)}
-        {...(view.icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
+        {...(icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
       />
     </div>
   );

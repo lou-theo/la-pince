@@ -169,6 +169,30 @@ describe('preloadGroupEmoji', () => {
     expect(keptPaths(cache)).toStrictEqual([]);
   });
 
+  it('keeps an image sent while a preload of a list read before it is under way, and through that list again', async () => {
+    const cache = stubCache();
+    const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+    const asked: string[] = [];
+    const fetchFn = async (request: Request) => {
+      asked.push(new URL(request.url).pathname);
+      await held;
+      return png();
+    };
+    const before = path('b1', 'sender', 'e1');
+    const sent = path('s1', 'sender', 'e2');
+    const preloading = preloadGroupEmoji('sender', [before], fetchFn);
+    await vi.waitFor(() => {
+      expect(asked).toStrictEqual([before]);
+    });
+    await keepSentEmoji(sent, new Blob(['sent']));
+    release(undefined);
+    await preloading;
+    expect(keptPaths(cache).toSorted()).toStrictEqual([before, sent]);
+    await preloadGroupEmoji('sender', [before], fetchFn);
+    expect(keptPaths(cache).toSorted()).toStrictEqual([before, sent]);
+    expect(await (await cache.match(sent))?.text()).toBe('sent');
+  });
+
   it('asks for nothing where the browser has no cache', async () => {
     vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
     let asked = 0;

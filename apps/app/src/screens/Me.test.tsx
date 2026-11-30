@@ -417,6 +417,23 @@ describe('icon of the group', () => {
     expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { icon: null } }]);
   });
 
+  it('opens the picker on the icon shown, the replacement of an emoji of the group deleted', async () => {
+    const group = groupResponseSchema.parse({
+      ...testGroup,
+      photos: true,
+      icon: { group: 'e-old' },
+      emoji: [{ id: 'e-old', name: 'Ancien', keywords: [], deleted: true, replacement: '🍻' }],
+    });
+    const { user } = await open('/moi/groupe', { group });
+    expect(preview()).toStrictEqual(['🍻']);
+    await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    expect([...sheet().querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent)).toContain('🍻');
+    expect(within(sheet()).getByText('Aucune icône')).toBeDefined();
+  });
+
   it('keeps its line enabled while the icon is sent, a touch on it then doing nothing', async () => {
     const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
     const { user, edits } = await open('/moi/groupe', { hold });

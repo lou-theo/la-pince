@@ -1,4 +1,4 @@
-import { type GroupResponse, groupTokenSchema, type MemberId, type NewGroupEmoji, type PhotoChangeResponse } from '@la-pince/core';
+import { type GroupEmojiId, type GroupResponse, groupTokenSchema, type MemberId, type PhotoChangeResponse } from '@la-pince/core';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'wouter';
 
@@ -7,14 +7,14 @@ import { m } from '../i18n/paraglide/messages.js';
 import { saveLastGroup } from '../storage/device.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
-import { type ApiResult, type EmojiError, type GroupEditError, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
+import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { GroupHome } from './GroupHome.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
-import type { EditResult, EmojiResult, GroupEdit, PhotoResult } from './view.ts';
+import type { GroupEdit, PhotoResult } from './view.ts';
 
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
 export function GroupScreen({ token }: { readonly token: string }): ReactNode {
@@ -35,7 +35,7 @@ function GroupLoader({ token }: { readonly token: string }) {
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
   // phone made the same one, and the next try would be judged on a stale list.
   const [edits] = useState((): Omit<GroupEdit, 'online' | 'photos'> => {
-    const shown = (result: ApiResult<GroupResponse, GroupEditError>): EditResult => {
+    const shown = <E extends string>(result: ApiResult<GroupResponse, E>): { readonly ok: true } | { readonly ok: false; readonly error: E } => {
       if (!result.ok) {
         void store.reread();
         return result;
@@ -58,19 +58,13 @@ function GroupLoader({ token }: { readonly token: string }) {
       store.applyGroup(group);
       return undo === undefined ? { ok: true } : { ok: true, undo };
     };
-    // The image just imported, kept under its address before the group shows it, so that the one who imports sees it without waiting for the
-    // server's store; its version is the one the answer gives the emoji, the same as a first import's for a replay.
-    const emojiShown = async (result: ApiResult<GroupResponse, EmojiError>, emoji: NewGroupEmoji, sent: Blob): Promise<EmojiResult> => {
-      if (!result.ok) {
-        void store.reread();
-        return result;
+    // The image just sent, kept under its address before the group shows it, so that the one who sends it sees it without waiting for the
+    // server's store; only under the version the answer says this request wrote, the group answered possibly showing another phone's image.
+    const imageShown = async (result: ApiResult<EmojiImageChange, EmojiError>, id: GroupEmojiId, sent: Blob) => {
+      if (result.ok && result.value.written !== undefined) {
+        await keepSentEmoji(groupEmojiImageUrl(token, id, result.value.written), sent).catch(() => undefined);
       }
-      const version = result.value.emoji?.find((candidate) => candidate.id === emoji.id)?.image;
-      if (version !== undefined) {
-        await keepSentEmoji(groupEmojiImageUrl(token, emoji.id, version), sent).catch(() => undefined);
-      }
-      store.applyGroup(result.value);
-      return { ok: true };
+      return shown(result.ok ? { ok: true, value: result.value.group } : result);
     };
     return {
       renameGroup: async (title) => shown(await client.renameGroup(token, title)),
@@ -80,7 +74,10 @@ function GroupLoader({ token }: { readonly token: string }) {
       setPhoto: async (id, photo) => photoShown(await client.setPhoto(token, id, photo), id, photo),
       removePhoto: async (id) => photoShown(await client.removePhoto(token, id), id),
       undoPhoto: async (id, undo) => photoShown(await client.undoPhoto(token, id, undo), id),
-      createEmoji: async (emoji, image) => emojiShown(await client.createEmoji(token, emoji, image), emoji, image),
+      createEmoji: async (emoji, image) => imageShown(await client.createEmoji(token, emoji, image), emoji.id, image),
+      replaceEmojiImage: async (id, image) => imageShown(await client.replaceEmojiImage(token, id, image), id, image),
+      updateEmoji: async (id, update) => shown(await client.updateEmoji(token, id, update)),
+      deleteEmoji: async (id, replacement) => shown(await client.deleteEmoji(token, id, replacement)),
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
