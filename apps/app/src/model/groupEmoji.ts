@@ -45,7 +45,7 @@ export function fitInSquare(width: number, height: number): Fitted {
 }
 
 // An edge counts as a background when this share of its pixels is opaque or nearly (alpha 250 of 255 at least): a cut-out picture leaves most of
-// its edge transparent, a photo none of it (decision P2 of the step, set by the orchestrator).
+// its edge transparent, a photo none of it (decision `docs/decisions/emoji.md`, point 20).
 const OPAQUE_ALPHA = 250;
 const OPAQUE_SHARE = 0.9;
 
@@ -94,7 +94,7 @@ const usesOf = new WeakMap<
 >();
 
 /**
- * The uses of each emoji of the group (decisions P4 and P5 of the step, set by the orchestrator): the expenses that show it, those whose emoji was
+ * The uses of each emoji of the group (decision `docs/decisions/emoji.md`, point 20): the expenses that show it, those whose emoji was
  * deleted for it and those waiting to be sent included, reimbursements left out (they show 🤝); and the icon of the group, deleted for it included.
  * An emoji absent from the map is not used. Computed once per list of operations, of emoji and icon: some 2,700 expenses go through it.
  */

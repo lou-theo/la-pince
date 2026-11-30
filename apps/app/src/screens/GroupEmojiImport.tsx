@@ -31,10 +31,10 @@ interface Chosen extends ReducedEmoji {
 
 /**
  * The screen to import an emoji of the group (decision `docs/decisions/emoji.md`, points 10 to 12): an image, reduced on the phone, a name and
- * keywords, then « Ajouter ». A picture with a background is said, without blocking (decision P3 of the step); a name another emoji alive has is
+ * keywords, then « Ajouter ». A picture with a background is said, without blocking (point 20); a name another emoji alive has is
  * refused before sending. The id is drawn when the screen opens and sent again with each try, so that a request whose answer was lost finds the
  * emoji it created; another image chosen draws a new one, the replay of a first import answering its own image. Leaving with something chosen or
- * typed asks first (decision P7), and a new version of the app waits meanwhile.
+ * typed asks first (point 20), and a new version of the app waits meanwhile.
  */
 export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactNode {
   const [, navigate] = useLocation();
