@@ -5,7 +5,7 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, openAs, synced } from './app.ts';
 
-test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent', async ({
+test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
 }, info) => {
   const token = tokenFor(info.project.name, 'version2');
@@ -64,8 +64,22 @@ test('an expense in version 2 written through the API shows its separate amounts
   await expect(items.nth(1)).toContainText('Sans nom');
   await expect(page.getByText('Payé par Basile et Capucine')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/^Basile\s*70,01\s€$/, /^Capucine\s*30,00\s€$/]);
+  // Opened in the form and saved with only its title changed: the same payments and shares to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
-  await expect(page.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
+  await page.getByLabel('Quoi', { exact: true }).fill('Dîner à trois du vendredi');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
+  await synced(page);
+  const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  if (saved === undefined || !('entry' in saved)) {
+    throw new Error('the expense saved again is on the server');
+  }
+  expect(saved.title).toBe('Dîner à trois du vendredi');
+  const again = computeEffect(saved.id, saved.entry);
+  expect(again.shares).toStrictEqual(effect.shares);
+  expect(again.payments).toStrictEqual(effect.payments);
 });
 
 test('an expense in version 2 with a single payer opens in the form, and saved with only its title changed keeps the same shares to the cent', async ({
