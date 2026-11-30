@@ -29,7 +29,7 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
   return (
     <div className={styles.field}>
       <span id={labelId} className={styles.label}>
-        {m.emoji_import_keywords()}
+        {m.emoji_keywords()}
       </span>
       <div className={styles.box} role="group" aria-labelledby={labelId} aria-describedby={hintId}>
         {keywords.map((keyword) => (
@@ -38,7 +38,7 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
             <button
               className={styles.remove}
               type="button"
-              aria-label={m.emoji_import_keyword_remove({ keyword })}
+              aria-label={m.emoji_keyword_remove({ keyword })}
               disabled={disabled}
               onClick={() => {
                 onChange(keywords.filter((kept) => kept !== keyword));
@@ -52,8 +52,8 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
           <input
             className={styles.input}
             type="text"
-            aria-label={m.emoji_import_keyword_add()}
-            placeholder={m.emoji_import_keyword_add()}
+            aria-label={m.emoji_keyword_add()}
+            placeholder={m.emoji_keyword_add()}
             value={draft}
             maxLength={MAX_EMOJI_KEYWORD_LENGTH}
             autoComplete="off"
@@ -79,7 +79,7 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
         ) : null}
       </div>
       <p id={hintId} className={styles.hint}>
-        {m.emoji_import_keywords_hint()}
+        {m.emoji_keywords_hint()}
       </p>
     </div>
   );
