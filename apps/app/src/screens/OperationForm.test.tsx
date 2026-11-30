@@ -948,6 +948,16 @@ describe('modifying or deleting what is gone', () => {
     expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
   });
 
+  it('does not open in the form a reimbursement back to who gives it, which only another receiver would lift', async () => {
+    await openAsBruno('/operations/op-self/modifier', {
+      more: [change({ id: 'op-self', date: '2026-11-07', payer: 'm2', lines: [['m2', 300]], kind: 'reimbursement' })],
+    });
+    expect(
+      screen.getByText('Ce remboursement va à celui qui le donne : il ne se modifie pas dans cette version, seulement se supprime.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
+  });
+
   it('says so for the form of an unknown operation', async () => {
     await openAsBruno('/operations/op-nowhere/modifier');
     expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
