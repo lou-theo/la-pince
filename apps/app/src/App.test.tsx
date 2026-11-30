@@ -567,20 +567,27 @@ describe('an expense entered in version 2', () => {
     ).toStrictEqual(['Alice20,95\u00a0€', 'Bruno (moi)19,53\u00a0€', 'Chloé19,52\u00a0€']);
   });
 
-  it('does not open its form, which would lose what it holds, and lets it be deleted', async () => {
-    await openAsBruno('/operations/op-dinner/modifier');
-    expect(screen.getByText("Saisie avec une version plus récente de l'app : rouvre l'app pour la modifier.")).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Ajouter|Enregistrer/ })).toBeNull();
-    cleanup();
-
+  it('opens its form with its separate amounts and shares, saved unchanged as the same entry, and lets it be deleted', async () => {
     const posted: unknown[] = [];
     const dinnerServer = fakeServer({ token, group, changes: [dinner] });
-    const user = await openAsBruno('/operations/op-dinner', (url, init) => {
+    const record: Fetch = (url, init) => {
       if (init?.method === 'POST' && typeof init.body === 'string') {
         posted.push(...(JSON.parse(init.body) as { operations: unknown[] }).operations);
       }
       return dinnerServer.fetch(url, init);
+    };
+    let user = await openAsBruno('/operations/op-dinner/modifier', record);
+    const card = within(screen.getByRole('region', { name: 'Répartition précisée' }));
+    expect(card.getByText('2 montants à part, le reste en 3,5 parts')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
     });
+    expect(posted).toStrictEqual([expect.objectContaining({ id: 'op-dinner', entry: 'entry' in dinner ? dinner.entry : undefined })]);
+    cleanup();
+    posted.length = 0;
+
+    user = await openAsBruno('/operations/op-dinner', record);
     await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     await waitFor(() => {
@@ -625,7 +632,7 @@ describe('an expense paid by several', () => {
   async function openAs(member: string, path: string) {
     await rememberMember(token, member);
     renderApp(`/g/${token}${path}`, fakeServer({ token, group, changes: [together, taxi] }).fetch);
-    await screen.findAllByText(/^Je suis /);
+    await screen.findAllByText(/^(Je suis |Modifier la dépense)/);
     return userEvent.setup();
   }
 
@@ -661,6 +668,12 @@ describe('an expense paid by several', () => {
       'Bruno (moi), en positif, 9,67 €',
       'Chloé, doit, 39,34 €',
     ]);
+  });
+
+  it('opens its form with its payers, me last', async () => {
+    await openAs('m2', '/operations/e4/modifier');
+    expect(screen.getByRole('button', { name: 'Payé par Alice et moi' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDefined();
   });
 
   it('keeps it under « Payé par moi » for a co-payer', async () => {

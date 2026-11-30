@@ -23,7 +23,6 @@ import {
   type FormState,
   hasChanged,
   isCustomized,
-  isEditable,
   newExpense,
   newReimbursement,
   onlySplitErrors,
@@ -53,8 +52,8 @@ const saved = (state: FormState) => {
 };
 const view = (value: Change) => {
   const [operation] = liveOperations([value]);
-  if (operation === undefined || !isEditable(operation)) {
-    throw new Error('a deleted operation, or one of a newer version, has no form');
+  if (operation === undefined) {
+    throw new Error('a deleted operation has no form');
   }
   return operation;
 };
@@ -68,10 +67,12 @@ describe('a new expense', () => {
       date: '2026-11-05',
       amount: '',
       payer: bruno,
+      coPayers: [],
       mode: 'equal',
       checked: [bruno],
       amounts: {},
       weights: {},
+      items: [],
     });
   });
 
@@ -263,10 +264,10 @@ describe('an expense split by amounts', () => {
   it('keeps the values of each tab, saving only those of the active one', () => {
     const amounts = apply(byAmounts(), { type: 'memberAmount', member: alice, value: '4' });
     const shares = apply(amounts, { type: 'tab', mode: 'weights' }, { type: 'weight', member: chloe, step: 1 });
-    expect(shares).toMatchObject({ mode: 'weights', amounts: { [alice]: '4' }, weights: { [chloe]: 2 } });
+    expect(shares).toMatchObject({ mode: 'weights', amounts: { [alice]: '4' }, weights: { [chloe]: '2' } });
     expect(readEntry(shares)).toMatchObject({ ok: true, value: { lines: [{ weight: 1 }, { weight: 1 }, { weight: 2 }] } });
     expect(readEntry(apply(shares, { type: 'tab', mode: 'amounts' }))).toStrictEqual(readEntry(amounts));
-    expect(apply(shares, { type: 'equalize' })).toMatchObject({ mode: 'equal', amounts: {}, weights: {} });
+    expect(apply(shares, { type: 'equalize' })).toMatchObject({ mode: 'equal', amounts: {}, weights: {}, items: [] });
   });
 });
 
@@ -276,7 +277,7 @@ describe('an expense split by shares', () => {
 
   it('saves each weight, the total shared by them', () => {
     const state = apply(byShares(), { type: 'weight', member: bruno, step: 1 }, { type: 'weight', member: bruno, step: 1 });
-    expect(weightOf(state, bruno)).toBe(3);
+    expect(weightOf(state, bruno)).toBe('3');
     expect(readEntry(state)).toStrictEqual({
       ok: true,
       value: {
@@ -296,9 +297,15 @@ describe('an expense split by shares', () => {
   });
 
   it('stops the minus at one share and the plus at the cap of the entry', () => {
-    expect(weightOf(apply(byShares(), { type: 'weight', member: alice, step: -1 }), alice)).toBe(1);
-    const capped = { ...byShares(), weights: { [alice]: MAX_WEIGHT } };
-    expect(weightOf(apply(capped, { type: 'weight', member: alice, step: 1 }), alice)).toBe(MAX_WEIGHT);
+    expect(weightOf(apply(byShares(), { type: 'weight', member: alice, step: -1 }), alice)).toBe('1');
+    const capped = { ...byShares(), weights: { [alice]: String(MAX_WEIGHT) } };
+    expect(weightOf(apply(capped, { type: 'weight', member: alice, step: 1 }), alice)).toBe('1000');
+    // A number of shares with decimals goes down to one share, and up by one.
+    const half = { ...byShares(), weights: { [alice]: '1,5' } };
+    expect(weightOf(apply(half, { type: 'weight', member: alice, step: -1 }), alice)).toBe('1');
+    expect(weightOf(apply(half, { type: 'weight', member: alice, step: 1 }), alice)).toBe('2,5');
+    // One that cannot be read starts again from one share.
+    expect(weightOf(apply({ ...byShares(), weights: { [alice]: '1,' } }, { type: 'weight', member: alice, step: 1 }), alice)).toBe('2');
   });
 
   it('saves as an equal split when every weight is the same', () => {
@@ -367,16 +374,6 @@ describe('a reimbursement', () => {
     const fromReceiver = newReimbursement({ id, title: 'R', today: '2026-11-05', from: undefined, to: alice, amount: undefined });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }))).toStrictEqual({ ok: false, errors: { payer: 'required' } });
     expect(readEntry(apply(fromReceiver, { type: 'amount', value: '5' }, { type: 'payer', member: bruno }))).toMatchObject({ ok: true });
-  });
-});
-
-describe('isEditable', () => {
-  it('opens a version 1 only, the version the form writes', () => {
-    const fields = { id: 'op-9', revisionId: 'r', title: 'Courses', date: '2026-11-01', seq: 3, createdSeq: 1 };
-    const v1 = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 500 }] };
-    const v2 = { version: 2, kind: 'expense', payer: 'm1', total: 500, lines: [{ member: 'm2', weightHundredths: 150 }] };
-    expect(liveOperations([changeSchema.parse({ ...fields, entry: v1 })]).map(isEditable)).toStrictEqual([true]);
-    expect(liveOperations([changeSchema.parse({ ...fields, entry: v2 })]).map(isEditable)).toStrictEqual([false]);
   });
 });
 
@@ -481,7 +478,7 @@ describe('editForm', () => {
         ],
       }),
     );
-    expect(editForm(current)).toMatchObject({ mode: 'weights', checked: ['m1', 'm2', 'm3'], weights: { m1: 1, m2: 1, m3: 3 } });
+    expect(editForm(current)).toMatchObject({ mode: 'weights', checked: ['m1', 'm2', 'm3'], weights: { m1: '1', m2: '1', m3: '3' } });
     keepsShares(current);
   });
 

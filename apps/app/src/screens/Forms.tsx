@@ -5,7 +5,7 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
-import { editForm, isEditable, newExpense, newReimbursement } from '../model/operationForm.ts';
+import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
@@ -69,21 +69,15 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
       </>
     );
   }
-  if (!isEditable(operation)) {
-    return (
-      <>
-        <CloseBar href={`/operations/${operation.id}`} heading={m.form_edit_expense()} />
-        <p className={layout.muted}>{m.form_newer_version()}</p>
-      </>
-    );
-  }
   if (operation.kind === 'reimbursement') {
     // The page gives a reimbursement a single receiver: saving one to several would move the money of the others.
-    if (operation.effect.shares.length > 1) {
+    // One back to who gives it, written by an import or the API, would open on an error that only another receiver lifts, which changes it.
+    const self = operation.effect.shares.some((share) => share.member === operation.entry.payer);
+    if (operation.effect.shares.length > 1 || self) {
       return (
         <>
           <CloseBar href={`/operations/${operation.id}`} heading={m.operation_reimbursement()} />
-          <p className={layout.muted}>{m.form_reimbursement_several()}</p>
+          <p className={layout.muted}>{self ? m.form_reimbursement_self() : m.form_reimbursement_several()}</p>
         </>
       );
     }

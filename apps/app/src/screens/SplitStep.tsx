@@ -1,5 +1,5 @@
 import type { Member, MemberId } from '@la-pince/core';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { shortDay } from '../model/dates.ts';
@@ -8,21 +8,27 @@ import {
   type FormAction,
   type FormErrors,
   type FormState,
+  type ItemDraft,
+  type ItemError,
   type LineError,
-  previewEffect,
+  payersOf,
+  previewShares,
   provisionalEffect,
   shareOf,
+  typedCents,
   typedOf,
   typedSum,
   typedTotal,
+  weightHundredthsOf,
   weightOf,
 } from '../model/operationForm.ts';
-import { type SplitHeading, splitHeading, splitSummary } from '../model/split.ts';
+import { itemEach, type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
 import { Avatar } from './Avatar.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
+import { ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
 import styles from './SplitStep.module.css';
-import type { GroupView } from './view.ts';
+import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
   readonly view: GroupView;
@@ -41,22 +47,39 @@ interface SplitStepProps {
 // Avatars shown in the reminder before « +n ».
 const REMINDER_AVATARS = 4;
 
+/** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
+interface OpenItem {
+  readonly index: number | undefined;
+  readonly draft: ItemDraft;
+  /** What takes the focus back once the sheet closes. */
+  readonly opener: HTMLElement | null;
+}
+
 /**
  * The split's step: a reminder of the expense that leads back to it, then a tab of amounts (typed amounts fixed, the others' share computed as a
- * placeholder) and a tab of shares (a number of shares for each member, their amount beside), only the active one being saved.
+ * placeholder) and a tab of shares (a number of shares for each member, their amount beside), only the active one being saved. Separate amounts,
+ * common to both tabs, come first; beside them each line shows the member's whole share, the cents saved, a line's own part of it not being a
+ * whole number of cents.
  */
 export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack }: SplitStepProps): ReactNode {
   const ids = { panel: useId(), heading: useId() };
+  const [openItem, setOpenItem] = useState<OpenItem>();
+  const addButton = useRef<HTMLButtonElement>(null);
   const chosen = members.filter((member) => state.checked.includes(member.id));
   const weights = state.mode === 'weights';
+  const withItems = state.items.length > 0;
   const effect = provisionalEffect(state);
   const heading = splitHeading(state);
   const lineErrors = errors.lines ?? {};
-  // A whole-split error, or a share at 0 without a field to mark, is told above the lines, which the focus reaches.
-  const describe = errors.split === 'over' || errors.split === 'unassigned' || (weights && Object.keys(lineErrors).length > 0);
+  const itemErrors = errors.items ?? {};
+  // A whole-split error, or a separate amount in error, is told above the lines or on its own line, which the focus reaches through the panel.
+  const itemErrorIds = state.items.flatMap((_, index) => (itemErrors[index] === undefined ? [] : [`${ids.panel}-item-${String(index)}-error`]));
+  const describedBy = [...(errors.split === 'over' || errors.split === 'unassigned' ? [ids.heading] : []), ...itemErrorIds];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
-  const payer = state.payer === undefined ? undefined : state.payer === view.me ? m.you() : view.nameOf(state.payer);
+  const payers = payersOf(state);
+  const payer = payers.length === 0 ? undefined : payerNames(view, payers, 'object');
+  const over = heading?.kind === 'over';
 
   return (
     <div className={styles.step}>
@@ -94,49 +117,71 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           </button>
         ))}
       </div>
-      <fieldset id={ids.panel} className={styles.panel} role="tabpanel" {...(describe ? { 'aria-describedby': ids.heading, tabIndex: -1 } : {})}>
+      <fieldset
+        id={ids.panel}
+        className={styles.panel}
+        role="tabpanel"
+        {...(describedBy.length > 0 ? { 'aria-describedby': describedBy.join(' '), tabIndex: -1 } : {})}
+      >
         <legend className={layout.visuallyHidden}>{m.form_split_title()}</legend>
-        <Heading id={ids.heading} heading={heading} />
-        {weights && Object.keys(lineErrors).length > 0 ? (
-          <p className={`${layout.error ?? ''} ${styles.panelError ?? ''}`}>{m.form_error_line_zero()}</p>
+        <button
+          ref={addButton}
+          className={styles.addItem}
+          type="button"
+          onClick={() => {
+            setOpenItem({ index: undefined, draft: { label: '', amount: '', members: [] }, opener: addButton.current });
+          }}
+        >
+          <span aria-hidden="true">+ </span>
+          {m.form_add_item()}
+        </button>
+        {withItems ? (
+          <ul className={styles.items} aria-label={m.operation_items()}>
+            {state.items.map((item, index) => (
+              <ItemLine
+                // eslint-disable-next-line react-x/no-array-index-key -- the rank is a separate amount's identity: saved as the order, and nothing else tells two apart.
+                key={index}
+                view={view}
+                members={members}
+                item={item}
+                over={over}
+                errorId={`${ids.panel}-item-${String(index)}-error`}
+                error={itemErrors[index]}
+                onOpen={(opener) => {
+                  setOpenItem({ index, draft: item, opener });
+                }}
+                onRemove={() => {
+                  dispatch({ type: 'removeItem', index });
+                  addButton.current?.focus();
+                }}
+              />
+            ))}
+          </ul>
         ) : null}
+        <div className={styles.headingRow}>
+          <Heading id={ids.heading} heading={heading} state={state} dispatch={dispatch} />
+          {withItems && heading?.kind !== 'unassigned' ? (
+            <span className={styles.totalColumn} aria-hidden="true">
+              {m.form_total_column()}
+            </span>
+          ) : null}
+        </div>
         <ul className={styles.lines}>
           {chosen.map((member) => {
             const share = shareOf(effect, member.id);
             const name = view.nameOf(member.id);
-            const lineError = lineMessage(lineErrors[member.id]);
+            const error = lineMessage(lineErrors[member.id], weights);
             return weights ? (
-              <li key={member.id} className={styles.line}>
-                <Avatar member={member} view={view} />
-                <span className={styles.name}>{shortName(member.id)}</span>
-                <button
-                  className={styles.stepper}
-                  type="button"
-                  aria-label={m.form_weight_less({ name })}
-                  disabled={weightOf(state, member.id) <= 1}
-                  onClick={() => {
-                    dispatch({ type: 'weight', member: member.id, step: -1 });
-                  }}
-                >
-                  −
-                </button>
-                <output className={styles.weight} aria-label={m.form_weight_of({ name })} data-invalid={lineError !== undefined}>
-                  {weightOf(state, member.id)}
-                </output>
-                <button
-                  className={styles.stepper}
-                  type="button"
-                  aria-label={m.form_weight_more({ name })}
-                  onClick={() => {
-                    dispatch({ type: 'weight', member: member.id, step: 1 });
-                  }}
-                >
-                  +
-                </button>
-                <span className={styles.share} aria-label={m.form_share_of({ name })}>
-                  {share === undefined ? '' : centsToInput(share)}
-                </span>
-              </li>
+              <WeightLine
+                key={member.id}
+                view={view}
+                member={member}
+                state={state}
+                shortName={shortName}
+                share={share}
+                error={error}
+                dispatch={dispatch}
+              />
             ) : (
               <AmountLine
                 key={member.id}
@@ -145,15 +190,92 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 state={state}
                 shortName={shortName}
                 share={share}
-                over={heading?.kind === 'over'}
-                error={lineError}
+                over={over}
+                error={error}
                 dispatch={dispatch}
+                name={name}
               />
             );
           })}
         </ul>
       </fieldset>
+      {openItem === undefined ? null : (
+        <ItemSheet
+          view={view}
+          members={chosen}
+          shortName={shortName}
+          initial={openItem.draft}
+          onDone={(item) => {
+            dispatch({ type: 'item', index: openItem.index, item });
+          }}
+          onClosed={() => {
+            // Browsers give the focus back by themselves; a test environment may not, and the opener of a new separate amount stays in place.
+            openItem.opener?.focus();
+            setOpenItem(undefined);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** A separate amount: who shares it, what it is, each one's part and its amount; a touch opens it again, the cross takes it away. */
+function ItemLine({
+  view,
+  members,
+  item,
+  over,
+  errorId,
+  error,
+  onOpen,
+  onRemove,
+}: {
+  readonly view: GroupView;
+  readonly members: readonly Member[];
+  readonly item: ItemDraft;
+  readonly over: boolean;
+  readonly errorId: string;
+  readonly error: ItemError | undefined;
+  readonly onOpen: (opener: HTMLElement) => void;
+  readonly onRemove: () => void;
+}) {
+  const name = item.label.trim() === '' ? m.operation_item_unnamed() : item.label.trim();
+  const cents = typedCents(item.amount);
+  const each = itemEach(item.amount, item.members.length);
+  const sharing = members.filter((member) => item.members.includes(member.id));
+  return (
+    <li className={styles.item}>
+      <button
+        className={styles.itemOpen}
+        type="button"
+        {...(error === undefined ? {} : { 'aria-describedby': errorId })}
+        onClick={(event) => {
+          onOpen(event.currentTarget);
+        }}
+      >
+        <span className={styles.stack} aria-hidden="true">
+          {sharing.slice(0, REMINDER_AVATARS).map((member) => (
+            <Avatar key={member.id} member={member} view={view} />
+          ))}
+          {sharing.length > REMINDER_AVATARS ? <span className={styles.more}>+{sharing.length - REMINDER_AVATARS}</span> : null}
+        </span>
+        <span className={styles.itemText}>
+          <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+          {each === undefined ? null : <span className={styles.itemEach}>{m.form_each({ amount: formatCents(each) })}</span>}
+        </span>
+        <span className={styles.itemAmount} data-over={over} data-invalid={error !== undefined}>
+          {cents === undefined ? item.amount : centsToInput(cents)}
+        </span>
+      </button>
+      <button className={layout.iconButton} type="button" aria-label={m.form_item_remove({ name })} onClick={onRemove}>
+        <CloseIcon />
+      </button>
+      {error === undefined ? null : (
+        <p id={errorId} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
+          {itemMessage(error)}
+        </p>
+      )}
+    </li>
   );
 }
 
@@ -166,21 +288,26 @@ function AmountLine({
   over,
   error,
   dispatch,
+  name,
 }: {
   readonly view: GroupView;
   readonly member: Member;
   readonly state: FormState;
   readonly shortName: (id: MemberId) => string;
-  /** The member's share in the split as it stands, shown as a placeholder until an amount is typed. */
+  /** The member's share in the split as it stands: a placeholder until an amount is typed, or beside the line once there are separate amounts. */
   readonly share: number | undefined;
   /** Whether the typed amounts go over the total, which marks them. */
   readonly over: boolean;
   readonly error: string | undefined;
   readonly dispatch: (action: FormAction) => void;
+  readonly name: string;
 }) {
   const inputId = useId();
-  const name = view.nameOf(member.id);
   const typed = typedOf(state, member.id) !== '';
+  const withItems = state.items.length > 0;
+  // The share of a line left empty, grey: what is saved unless an amount is typed; 0 when the typed amounts leave nothing. Beside separate amounts
+  // a line's part is a fraction of a cent, never saved: the whole share is beside the line, and the empty field shows nothing.
+  const placeholder = withItems ? '' : share === undefined ? (typedTotal(state) === undefined ? '' : centsToInput(0)) : centsToInput(share);
   return (
     <li className={styles.line}>
       <Avatar member={member} view={view} />
@@ -203,8 +330,7 @@ function AmountLine({
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        // The share computed for a line left empty, grey: what is saved unless an amount is typed; 0 when the typed amounts leave nothing.
-        placeholder={share === undefined ? (typedTotal(state) === undefined ? '' : centsToInput(0)) : centsToInput(share)}
+        placeholder={placeholder}
         aria-label={m.form_amount_of({ name })}
         value={state.amounts[member.id] ?? ''}
         data-fixed={typed}
@@ -214,6 +340,11 @@ function AmountLine({
           dispatch({ type: 'memberAmount', member: member.id, value: event.target.value });
         }}
       />
+      {withItems ? (
+        <span className={styles.share} aria-label={m.form_share_of({ name })}>
+          {share === undefined ? '' : centsToInput(share)}
+        </span>
+      ) : null}
       {error === undefined ? null : (
         <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
           {error}
@@ -223,11 +354,94 @@ function AmountLine({
   );
 }
 
-/** Above the lines: what the split says, in bold its main part. */
-function Heading({ id, heading }: { readonly id: string; readonly heading: SplitHeading | undefined }) {
+/** A line of the tab of shares: the number of shares between a minus and a plus, typed when it has decimals, and the member's share beside. */
+function WeightLine({
+  view,
+  member,
+  state,
+  shortName,
+  share,
+  error,
+  dispatch,
+}: {
+  readonly view: GroupView;
+  readonly member: Member;
+  readonly state: FormState;
+  readonly shortName: (id: MemberId) => string;
+  readonly share: number | undefined;
+  readonly error: string | undefined;
+  readonly dispatch: (action: FormAction) => void;
+}) {
+  const inputId = useId();
+  const name = view.nameOf(member.id);
+  const hundredths = weightHundredthsOf(state, member.id);
+  return (
+    <li className={styles.line}>
+      <Avatar member={member} view={view} />
+      <span className={styles.name}>{shortName(member.id)}</span>
+      <button
+        className={styles.stepper}
+        type="button"
+        aria-label={m.form_weight_less({ name })}
+        disabled={(hundredths ?? 100) <= 100}
+        onClick={() => {
+          dispatch({ type: 'weight', member: member.id, step: -1 });
+        }}
+      >
+        −
+      </button>
+      <input
+        id={inputId}
+        className={styles.weight}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={m.form_weight_of({ name })}
+        value={weightOf(state, member.id)}
+        data-fixed={hundredths !== undefined && hundredths % 100 !== 0}
+        {...invalid(inputId, error)}
+        onChange={(event) => {
+          dispatch({ type: 'memberWeight', member: member.id, value: event.target.value });
+        }}
+      />
+      <button
+        className={styles.stepper}
+        type="button"
+        aria-label={m.form_weight_more({ name })}
+        onClick={() => {
+          dispatch({ type: 'weight', member: member.id, step: 1 });
+        }}
+      >
+        +
+      </button>
+      <span className={styles.share} aria-label={m.form_share_of({ name })}>
+        {share === undefined ? '' : centsToInput(share)}
+      </span>
+      {error === undefined ? null : (
+        <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Above the lines: what the split says, in bold its main part; what is left to nobody comes with the button that shares it between everyone. */
+function Heading({
+  id,
+  heading,
+  state,
+  dispatch,
+}: {
+  readonly id: string;
+  readonly heading: SplitHeading | undefined;
+  readonly state: FormState;
+  readonly dispatch: (action: FormAction) => void;
+}) {
   let strong = '';
   let rest = '';
   let tone: string | undefined;
+  let spread = false;
   switch (heading?.kind) {
     case 'typeEach':
       strong = m.form_type_each();
@@ -238,6 +452,7 @@ function Heading({ id, heading }: { readonly id: string; readonly heading: Split
       break;
     case 'left':
       strong = m.form_rest({ amount: formatCents(heading.amount), count: String(heading.count) });
+      rest = heading.each === undefined ? '' : m.form_rest_each({ amount: formatCents(heading.each) });
       break;
     case 'over':
       strong = m.form_over_total({ amount: formatCents(heading.amount) });
@@ -246,38 +461,67 @@ function Heading({ id, heading }: { readonly id: string; readonly heading: Split
     case 'matches':
       strong = m.form_amounts_make_total();
       break;
+    case 'eachOwn':
+      strong = m.form_each_own();
+      break;
     case 'weights':
-      strong = m.form_weights_count({ count: String(heading.weights) });
-      rest = heading.perShare === undefined ? '' : m.form_per_share({ amount: formatCents(heading.perShare) });
+      if (heading.rest === undefined) {
+        spread = true;
+        strong = m.form_weights_count({ count: heading.weights });
+        rest = heading.perShare === undefined ? '' : m.form_per_share({ amount: formatCents(heading.perShare) });
+      } else {
+        strong = m.form_rest_weights({ amount: formatCents(heading.rest), count: heading.weights });
+        rest = heading.perShare === undefined ? '' : m.form_rest_per_share({ amount: formatCents(heading.perShare) });
+      }
       break;
     case 'unassigned': {
       const amount = formatCents(heading.amount);
       const [before = '', after = ''] = m.form_unassigned({ amount }).split(amount);
       return (
-        <p id={id} className={styles.unassigned} aria-live="polite">
-          {before}
-          <strong>{amount}</strong>
-          {after}
-        </p>
+        <div className={styles.unassigned}>
+          <p id={id} className={styles.unassignedText} aria-live="polite">
+            {before}
+            <strong>{amount}</strong>
+            {after}
+          </p>
+          <button
+            className={styles.shareRest}
+            type="button"
+            onClick={() => {
+              dispatch({ type: 'shareRest' });
+            }}
+          >
+            {m.form_share_rest({ count: String(state.checked.length) })}
+          </button>
+        </div>
       );
     }
     case undefined:
       break;
   }
   return (
-    <p id={id} className={`${styles.heading ?? ''} ${heading?.kind === 'weights' ? (styles.spread ?? '') : ''} ${tone ?? ''}`} aria-live="polite">
+    <p id={id} className={`${styles.heading ?? ''} ${spread ? (styles.spread ?? '') : ''} ${tone ?? ''}`} aria-live="polite">
       <strong>{strong}</strong> {rest === '' ? null : <span className={styles.headingRest}>{rest}</span>}
     </p>
   );
 }
 
-function lineMessage(error: LineError | undefined): string | undefined {
+function lineMessage(error: LineError | undefined, weights: boolean): string | undefined {
   const messages: Record<LineError, () => string> = {
     missing: m.form_error_member_missing,
-    invalid: m.form_error_member_amount,
+    invalid: weights ? m.form_error_weight_invalid : m.form_error_member_amount,
     zero: m.form_error_line_zero,
+    too_large: m.form_error_weight_too_large,
   };
   return error === undefined ? undefined : messages[error]();
+}
+
+function itemMessage(error: ItemError): string {
+  const messages: Record<ItemError, () => string> = {
+    empty: m.form_error_item_empty,
+    invalid: m.form_error_member_amount,
+  };
+  return messages[error]();
 }
 
 interface SplitCardProps {
@@ -287,6 +531,37 @@ interface SplitCardProps {
   readonly shortName: (id: MemberId) => string;
 }
 
+/** What the card says of a customized split: its separate amounts, then how its lines share what they leave. */
+function summaryText(summary: SplitSummary): string {
+  const { items, lines } = summary;
+  if (items === undefined) {
+    return lines.kind === 'weights'
+      ? m.form_summary_weights({ count: lines.weights })
+      : !lines.rest
+        ? m.form_summary_amounts()
+        : lines.typed === 1
+          ? m.form_summary_one_amount()
+          : m.form_summary_some_amounts({ count: String(lines.typed) });
+  }
+  const said =
+    items.kind === 'several'
+      ? m.form_summary_items({ count: String(items.count) })
+      : items.label === undefined
+        ? m.form_summary_item_unnamed({ amount: items.amount, count: String(items.count) })
+        : m.form_summary_item({ label: items.label, amount: items.amount, count: String(items.count) });
+  const rest =
+    lines.kind === 'weights'
+      ? m.form_summary_rest_weights({ count: lines.weights })
+      : !lines.rest
+        ? m.form_summary_rest_amounts()
+        : lines.typed === 0
+          ? m.form_summary_rest_equal()
+          : lines.typed === 1
+            ? m.form_summary_one_amount()
+            : m.form_summary_some_amounts({ count: String(lines.typed) });
+  return m.form_summary_with_items({ items: said, rest });
+}
+
 /** On the expense's step, a customized split: what it says and each share, with the way back to equal shares. */
 export function SplitCard({ members, state, dispatch, shortName }: SplitCardProps): ReactNode {
   const titleId = useId();
@@ -294,15 +569,7 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
   if (summary === undefined) {
     return null;
   }
-  const shares = previewEffect(state)?.shares;
-  const text =
-    summary.kind === 'weights'
-      ? m.form_summary_weights({ count: String(summary.weights) })
-      : !summary.rest
-        ? m.form_summary_amounts()
-        : summary.typed === 1
-          ? m.form_summary_one_amount()
-          : m.form_summary_some_amounts({ count: String(summary.typed) });
+  const shares = previewShares(state);
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
@@ -319,7 +586,7 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
           {m.form_equalize()}
         </button>
       </div>
-      <p className={styles.cardText}>{text}</p>
+      <p className={styles.cardText}>{summaryText(summary)}</p>
       {shares === undefined ? null : (
         <ul className={styles.cardShares}>
           {members.flatMap((member) => {
