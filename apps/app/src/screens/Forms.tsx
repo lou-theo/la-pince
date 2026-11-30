@@ -5,7 +5,7 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
-import { editForm, isEditable, newExpense, newReimbursement } from '../model/operationForm.ts';
+import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
@@ -66,14 +66,6 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
         <Link className={layout.link} href="/">
           {m.operation_back()}
         </Link>
-      </>
-    );
-  }
-  if (!isEditable(operation)) {
-    return (
-      <>
-        <CloseBar href={`/operations/${operation.id}`} heading={m.form_edit_expense()} />
-        <p className={layout.muted}>{m.form_newer_version()}</p>
       </>
     );
   }
