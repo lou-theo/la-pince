@@ -13,8 +13,9 @@ export function isEmojiCatalogRequest(request: Request, origin: string): boolean
 }
 
 /**
- * The catalog from the cache, else from the network, kept when answered 200 in place of the one of an older version, which nothing asks for any
- * more. Without network and without a copy, a network error, which the picker tells.
+ * The catalog from the cache, else from the network, kept when answered 200 in JSON in place of the one of an older version, which nothing asks
+ * for any more: a host that answers an unknown address by the app's page must not replace it. Without network and without a copy, a network
+ * error, which the picker tells.
  */
 export async function serveEmojiCatalog(request: Request, cache: PhotoCache, fetchFn: (request: Request) => Promise<Response>): Promise<Response> {
   const kept = await cache.match(request);
@@ -27,7 +28,7 @@ export async function serveEmojiCatalog(request: Request, cache: PhotoCache, fet
   } catch {
     return Response.error();
   }
-  if (response.status === 200) {
+  if (response.status === 200 && response.headers.get('Content-Type')?.startsWith('application/json') === true) {
     const copy = response.clone();
     await (async () => {
       for (const old of await cache.keys()) {

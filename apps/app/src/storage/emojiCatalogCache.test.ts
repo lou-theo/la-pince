@@ -29,13 +29,15 @@ describe('serveEmojiCatalog', () => {
     expect(asked).toBe(1);
   });
 
-  it('keeps only the catalog of the version that asked last, and nothing that failed', async () => {
+  it('keeps only the catalog of the version that asked last, and nothing that failed or is not JSON', async () => {
     const cache = memoryCache();
     await serveEmojiCatalog(new Request(address('a')), cache, () => Promise.resolve(json('v1')));
     await serveEmojiCatalog(new Request(address('b')), cache, () => Promise.resolve(json('v2')));
     expect(cache.urls()).toStrictEqual([address('b')]);
     const missing = await serveEmojiCatalog(new Request(address('c')), cache, () => Promise.resolve(new Response('', { status: 404 })));
     expect(missing.status).toBe(404);
+    const page = new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+    await serveEmojiCatalog(new Request(address('d')), cache, () => Promise.resolve(page));
     expect(cache.urls()).toStrictEqual([address('b')]);
   });
 

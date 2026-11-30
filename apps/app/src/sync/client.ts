@@ -26,8 +26,8 @@ import {
   type SubscribeRequest,
   subscribeResponseSchema,
 } from '@la-pince/core';
-// The catalog of Unicode's emoji, written by `pnpm generate`: a file of its own, fetched when a screen needs it and precached by the service worker,
-// out of the JS of the shell.
+// The catalog of Unicode's emoji, written by `pnpm generate`: a file of its own, out of the JS of the shell, fetched when a form opens and kept by the
+// service worker at the first read.
 import emojiCatalogUrl from '@la-pince/core/emoji-catalog.json?url';
 
 /** The part of `fetch` the client uses, so that tests hand it a fake transport. */
