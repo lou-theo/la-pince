@@ -3,7 +3,7 @@ import { type ReactNode, useId, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { aliveByName, type EmojiUse, emojiUseOf,emojiUses, searchGroupEmoji } from '../model/groupEmoji.ts';
+import { aliveByName, type EmojiUse, emojiUseOf, emojiUses, searchGroupEmoji } from '../model/groupEmoji.ts';
 import { EditOffline } from './EditOffline.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import picker from './EmojiPicker.module.css';

@@ -2,7 +2,7 @@ import { emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema, MAX
 import { describe, expect, it } from 'vitest';
 
 import type { OperationView } from './group.ts';
-import { addKeyword, aliveByName, emojiUseOf,emojiUses, fitInSquare, hasOpaqueEdges, nameTakenBy, searchGroupEmoji } from './groupEmoji.ts';
+import { addKeyword, aliveByName, emojiUseOf, emojiUses, fitInSquare, hasOpaqueEdges, nameTakenBy, searchGroupEmoji } from './groupEmoji.ts';
 
 const image = 'AAAAAAAAAAAAAAAAAAAAAA';
 const id = (value: string) => groupEmojiIdSchema.parse(value);
