@@ -41,7 +41,7 @@ describe('boardHtml', () => {
   });
 
   it('has no table of changed screens when every screen is new, and none of new screens without a version before', () => {
-    const onlyNew = boardHtml({ ...board, screens: [board.screens[0]!] });
+    const onlyNew = boardHtml({ ...board, screens: board.screens.slice(0, 1) });
     expect(onlyNew.match(/<table>/g)).toHaveLength(1);
     expect(onlyNew).toContain('<h2>Nouveaux écrans</h2>');
     const single = boardHtml({ ...board, versions: ['Après'], screens: [{ label: 'Accueil', images: ['apres/accueil.png'] }] });
