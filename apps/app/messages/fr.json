@@ -580,7 +580,7 @@
   "emoji_deleted_replaced": "Là où il était, les dépenses affichent maintenant :",
   "emoji_deleted_none": "Là où il était, les dépenses affichent l'emoji par défaut.",
   "emoji_deleted_back": "Revenir à la liste",
-  "emoji_delete_title": "Supprimer « {name} » ?",
+  "emoji_delete_title": "Supprimer « {name} » ?",
   "emoji_delete_unused": "Aucune dépense ne l'utilise.",
   "emoji_delete_expenses_one": "1 dépense",
   "emoji_delete_expenses": "{count} dépenses",

@@ -71,7 +71,7 @@ async function open(
   return { user: userEvent.setup(), location, sent, server };
 }
 
-const deleteDialog = () => screen.getByRole('dialog', { name: /^Supprimer « .* » \?$/ });
+const deleteDialog = () => screen.getByRole('dialog', { name: /^Supprimer « .* »\s\?$/ });
 const choices = () => within(deleteDialog()).getByRole('group', { name: 'Remplaçant' });
 const choice = (emoji: string) => {
   const found = within(choices())

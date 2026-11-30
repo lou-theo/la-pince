@@ -54,7 +54,7 @@ async function expectLineEmoji(page: Page, token: string, title: string, expecte
 /** Asks to delete the emoji opened, and waits for the catalog the suggestions of its replacement read. */
 async function askDeletion(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: "Supprimer l'emoji" }).click();
-  const dialog = page.getByRole('dialog', { name: /^Supprimer « .* » \?$/ });
+  const dialog = page.getByRole('dialog', { name: /^Supprimer « .* »\s\?$/ });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
   return dialog;
