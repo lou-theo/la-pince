@@ -24,7 +24,7 @@ Le téléphone écarte du catalogue les emoji plus récents que sa police (`draw
 
 Une version faite seulement de séquences (12.1, 13.1, 15.1), sans emoji d'un seul caractère à dessiner, suit la précédente : sur un téléphone dont la police s'arrête à cette version précédente, ses séquences s'affichent en morceaux plutôt que d'être retirées à tort d'un téléphone qui les dessine.
 
-Sous le titre de la saisie, une rangée courte d'emoji (`emojiRow`, `ROW_SIZE`) : ceux que le titre suggère, puis ceux que le groupe utilise le plus, pour qu'elle garde sa taille ; celui choisi garde sa place s'il y est, sinon passe en tête ; titre vide et rien de choisi, la rangée est estompée. Le premier suggéré est sélectionné et enregistré avec la dépense tant qu'aucun n'est choisi (`useOperationForm`, option `savedEmoji`), une dépense rouverte sans emoji comprise ; un titre qui n'en suggère aucun enregistre la dépense sans emoji, l'emoji par défaut se calculant à l'affichage.
+Sous le titre de la saisie, une rangée courte d'emoji (`emojiRows`, `ROW_SIZE`) : ceux que le titre suggère, puis ceux que le groupe utilise le plus, pour qu'elle garde sa taille ; celui choisi garde sa place s'il y est, sinon passe en tête ; titre vide et rien de choisi, la rangée est estompée. Le premier suggéré est sélectionné et enregistré avec la dépense tant qu'aucun n'est choisi (`useOperationForm`, option `savedEmoji`), une dépense rouverte sans emoji comprise ; un titre qui n'en suggère aucun enregistre la dépense sans emoji, l'emoji par défaut se calculant à l'affichage.
 
 Un emoji choisi d'une touche, dans la rangée ou le sélecteur, reste choisi quoi qu'on tape ensuite ; une dépense rouverte s'ouvre sur le sien, gardé de même, faute de savoir s'il avait été choisi ou proposé.
 
