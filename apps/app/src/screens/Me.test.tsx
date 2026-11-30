@@ -411,6 +411,28 @@ describe('icon of the group', () => {
     expect(edits.at(-1)).toStrictEqual({ method: 'PATCH', url: '', body: { icon: null } });
   });
 
+  it('keeps its line enabled while the icon is sent, a touch on it then doing nothing', async () => {
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, edits } = await open('/moi/groupe', { hold });
+    const line = () => screen.getByRole('button', { name: 'Icône du groupe' });
+    await user.click(line());
+    await waitFor(() => {
+      expect(sheet().querySelector('[aria-busy="true"]')).toBeNull();
+    });
+    await user.click(within(within(sheet()).getAllByRole('region').at(-1) ?? sheet()).getAllByRole('button')[0] ?? document.body);
+    expect(await screen.findByText('Envoi…')).toBeDefined();
+    // Enabled, so that browsers can give it the focus back when the sheet closes (jsdom never takes it from a disabled button).
+    expect(line().hasAttribute('disabled')).toBe(false);
+    expect(line().getAttribute('aria-disabled')).toBe('true');
+    await user.click(line());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release(undefined);
+    await waitFor(() => {
+      expect(line().getAttribute('aria-disabled')).toBe('false');
+    });
+    expect(edits).toHaveLength(1);
+  });
+
   it('says why the icon could not be changed, and keeps the one before', async () => {
     const { user } = await open('/moi/groupe', { fail: (sent) => sent.method === 'PATCH' });
     await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));

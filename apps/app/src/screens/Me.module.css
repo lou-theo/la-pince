@@ -428,7 +428,8 @@ li:first-child > .member {
   gap: 0.0625rem;
 }
 
-.iconRow:disabled {
+.iconRow:disabled,
+.iconRow[aria-disabled='true'] {
   cursor: default;
 }
 

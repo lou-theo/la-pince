@@ -145,8 +145,13 @@ function IconChoice({ view }: { readonly view: GroupView }) {
         aria-label={m.group_icon()}
         aria-describedby={hint}
         aria-haspopup="dialog"
-        disabled={!view.edit.online || busy}
+        disabled={!view.edit.online}
+        // Not disabled while the icon is sent: the focus, given back to the line when the sheet closes, would fall to the page.
+        aria-disabled={busy}
         onClick={() => {
+          if (busy) {
+            return;
+          }
           setOpen(true);
           setError(undefined);
           dialog.current?.showModal();
