@@ -99,6 +99,13 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
   await expect(page.getByRole('region', { name: 'Soldes' }).getByRole('link').first()).toBeVisible();
   report('ouverture hors ligne jusqu’aux soldes', performance.now() - start, 'ms', budgets.offlineOpenMs);
 
+  // The list, each line with its emoji: measured without a budget until the CI gives a base (docs/architecture/tests.md).
+  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  start = performance.now();
+  await page.reload();
+  await expect(page.locator('main a[href*="/operations/"]').first()).toBeVisible();
+  measure('ouverture hors ligne jusqu’à la liste', performance.now() - start, 'ms');
+
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Mesure');
