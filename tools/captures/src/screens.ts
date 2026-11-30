@@ -281,6 +281,22 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 /**
+ * The picker of emoji of a new expense titled « Bières », opened by the last button of the row under the title, which the form before had not:
+ * absent there; `search` is typed in its field.
+ */
+const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise<void> => {
+  await openNewExpense(page, demo);
+  await page.locator('form input[type="text"]').first().fill('Bières');
+  await page.locator('form [role="group"] button[aria-haspopup="dialog"]').click({ timeout: 2_000 });
+  const sheet = page.locator('dialog[open]');
+  // The sections of Unicode, which wait for the catalog: the bar under the list has its last button.
+  await sheet.locator('nav button').nth(5).waitFor();
+  if (search !== undefined) {
+    await sheet.locator('input[type="search"]').fill(search);
+  }
+};
+
+/**
  * A new expense of 124,00 € for four, its payer's sheet turned to several payers by the button under the grid, which the sheet before had not:
  * absent there. The second member of the grid pays 30,00 beside who I am; `amount` replaces it.
  */
@@ -975,6 +991,16 @@ export const screens: readonly Screen[] = [
       await openNewExpense(page, demo);
     },
   },
+  { name: 'emoji-feuille', label: "Choix de l'emoji : la feuille, pour « Bières »", reach: (page, demo) => openEmojiPicker(page, demo) },
+  {
+    name: 'emoji-feuille-sombre',
+    label: "Choix de l'emoji : la feuille, thème sombre",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openEmojiPicker(page, demo);
+    },
+  },
+  { name: 'emoji-recherche', label: "Choix de l'emoji : recherche « pi »", reach: (page, demo) => openEmojiPicker(page, demo, 'pi') },
   {
     name: 'payeur-feuille',
     label: '« Payé par », feuille des membres',
