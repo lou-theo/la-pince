@@ -20,6 +20,11 @@ test('the image of an emoji of the group, loaded after the group is read, shows 
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await catalog;
   await page.goBack();
+  // The image also sits in the HTTP cache of the browser (`immutable`), which Chromium serves offline: emptied, so that only the service worker's
+  // copy can show it. WebKit does not serve it offline from there.
+  if (info.project.name === 'chromium') {
+    await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
+  }
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
