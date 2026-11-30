@@ -4,18 +4,24 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 
 import { notificationOf, pathOf } from '../model/notification.ts';
 import { EMOJI_CATALOG_CACHE, isEmojiCatalogRequest, serveEmojiCatalog } from '../storage/emojiCatalogCache.ts';
+import { GROUP_EMOJI_CACHE, isGroupEmojiRequest, serveGroupEmoji } from '../storage/groupEmojiCache.ts';
 import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import { isPhotoRequest, PHOTO_CACHE, servePhoto } from '../storage/photoCache.ts';
 
 declare const self: ServiceWorkerGlobalScope & { readonly __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0] };
 
-// The shell, the members' photos and the catalog of emoji, whose addresses name versions that never change: no other API answer is cached.
+// The shell, the members' photos, the images of the groups' emoji and the catalog of emoji, whose addresses name versions that never change: no
+// other API answer is cached.
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }));
 registerRoute(
   ({ request }) => isPhotoRequest(request, self.location.origin),
   async ({ request }) => servePhoto(request, await caches.open(PHOTO_CACHE), (asked) => fetch(asked)),
+);
+registerRoute(
+  ({ request }) => isGroupEmojiRequest(request, self.location.origin),
+  async ({ request }) => serveGroupEmoji(request, await caches.open(GROUP_EMOJI_CACHE), (asked) => fetch(asked)),
 );
 registerRoute(
   ({ request }) => isEmojiCatalogRequest(request, self.location.origin),

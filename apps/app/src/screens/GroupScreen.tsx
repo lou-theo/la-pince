@@ -5,8 +5,9 @@ import { Link } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { saveLastGroup } from '../storage/device.ts';
+import { groupEmojiPreloader } from '../storage/groupEmojiCache.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
-import { type ApiResult, type GroupEditError, type PhotoError, photoUrl } from '../sync/client.ts';
+import { type ApiResult, type GroupEditError, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { GroupHome } from './GroupHome.tsx';
@@ -77,6 +78,15 @@ function GroupLoader({ token }: { readonly token: string }) {
       void preloadPhotos(urls, (request) => fetch(request)).catch(() => undefined);
     }
   }, [group, readAt, token]);
+  // The images of the group's emoji likewise; the preloader skips a list it already holds, and touches no state of React, so that no render falls
+  // during typing.
+  const [preloadEmoji] = useState(() => groupEmojiPreloader((request) => fetch(request)));
+  useEffect(() => {
+    if (group !== undefined) {
+      const urls = (group.emoji ?? []).flatMap((emoji) => (emoji.image === undefined ? [] : [groupEmojiImageUrl(token, emoji.id, emoji.image)]));
+      void preloadEmoji(token, urls);
+    }
+  }, [group, readAt, token, preloadEmoji]);
 
   useEffect(() => store.start(), [store]);
   useEffect(() => {
