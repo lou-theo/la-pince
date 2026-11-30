@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import catalogData from '../generated/emoji-catalog.json' with { type: 'json' };
 import { emojiSchema } from './emoji.ts';
-import { type EmojiCatalog, emojiCatalogSchema, houseEmoji, type PastOperation, searchWords, suggestEmoji } from './emojiSuggestion.ts';
+import { type EmojiCatalog, emojiCatalogSchema, HOUSE_WORDS, type PastOperation, searchWords, suggestEmoji } from './emojiSuggestion.ts';
 import { type GroupEmoji, groupEmojiSchema } from './groupEmoji.ts';
 
 const catalog = emojiCatalogSchema.parse(catalogData);
@@ -35,8 +35,8 @@ describe('the generated catalog', () => {
   });
 
   it('holds every emoji of the house words, so that the picker can show them', () => {
-    const known = new Set(catalog.emoji.map((entry) => entry.emoji));
-    expect(houseEmoji.filter((entry) => !known.has(entry))).toStrictEqual([]);
+    const known = new Set<string>(catalog.emoji.map((entry) => entry.emoji));
+    expect(HOUSE_WORDS.filter(([house]) => !known.has(house))).toStrictEqual([]);
   });
 });
 
@@ -44,6 +44,14 @@ describe('searchWords', () => {
   it('compares words without case, accents, invisible characters nor plural', () => {
     expect(searchWords('Pâtes​ FRAÎCHES')).toStrictEqual(['pate', 'fraiche']);
     expect(searchWords('petit-déjeuner, 2 croissants')).toStrictEqual(['petit', 'dejeuner', '2', 'croissant']);
+  });
+
+  it('gives each house word as one search word, so that no part of it alone brings its emoji', () => {
+    expect(HOUSE_WORDS.flatMap(([, words]) => words).filter((word) => searchWords(word).length !== 1)).toStrictEqual([]);
+  });
+
+  it('writes ligatures apart and takes “-aux” for the plural of “-al”', () => {
+    expect(searchWords('Bœuf, journaux, bateaux')).toStrictEqual(['boeuf', 'journal', 'bateau']);
   });
 
   it('keeps the last letter of short words, which a plural would not explain', () => {
@@ -61,6 +69,8 @@ describe('suggestEmoji', () => {
     expect(first('Raclette chez Paul').at(0)).toBe('🧀');
     expect(first('Courses de la semaine').at(0)).toBe('🛒');
     expect(first('Péage A6').at(0)).toBe('🛣️');
+    expect(first('Jeu vidéo').at(0)).toBe('🎮');
+    expect(first('Petit cadeau').at(0)).toBe('🎁');
   });
 
   it('falls back on the names and keywords of Unicode, in French and in English', () => {
@@ -72,6 +82,8 @@ describe('suggestEmoji', () => {
     expect(first('piz').at(0)).toBe('🍕');
     expect(suggestEmoji('piz', { history: [], groupEmoji: [], catalog }, true)).toStrictEqual([]);
     expect(first('piz ')).toStrictEqual([]);
+    expect(first('piz\u200B')).toStrictEqual(first('piz'));
+    expect(first('pe\u0301a')).toStrictEqual(first('péa'));
   });
 
   it('puts the candidates that meet more words in full first', () => {

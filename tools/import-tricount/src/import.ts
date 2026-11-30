@@ -89,6 +89,8 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
     body: JSON.stringify({ title: group.title, token: options.token, members: group.members }),
   });
   // The icon is a setting of the group: given once, never overwritten by a new import.
+  // shortcut: an icon chosen in the app between the read and the write is overwritten; the import being run by hand, a guarded write on the server is
+  // left for when the import runs on its own.
   let iconSet = false;
   if (group.icon !== undefined && groupResponseSchema.parse(await call(`/api/groups/${options.token}`)).icon === undefined) {
     await call(`/api/groups/${options.token}`, { method: 'PATCH', body: JSON.stringify({ icon: group.icon }) });

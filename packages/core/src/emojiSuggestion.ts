@@ -27,10 +27,10 @@ export type EmojiCatalog = z.infer<typeof emojiCatalogSchema>;
  * Words of expenses that the keywords of Unicode miss or get wrong (nothing for “resto”, “loyer” or “raclette”, clothes for “courses”), checked
  * before them. One word each, compared as `searchWords` gives it.
  */
-const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
+export const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🛒', ['courses', 'supermarché', 'épicerie', 'supérette', 'hypermarché', 'drive', 'groceries']],
   ['🍽️', ['restaurant', 'resto', 'dîner', 'déjeuner', 'repas', 'cantine', 'traiteur']],
-  ['🍳', ['brunch', 'petit-déjeuner', 'breakfast']],
+  ['🍳', ['brunch', 'breakfast']],
   ['🍻', ['apéro', 'apéritif', 'bar', 'pinte', 'tournée']],
   ['🍺', ['bière', 'binouze', 'beer']],
   ['🍷', ['vin', 'pinard', 'wine', 'cave']],
@@ -39,7 +39,7 @@ const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🥙', ['kebab', 'tacos', 'grec']],
   ['🥞', ['crêpe', 'galette', 'pancake']],
   ['🥘', ['tapas', 'paella']],
-  ['🍔', ['burger', 'fast-food', 'mcdo']],
+  ['🍔', ['burger', 'mcdo']],
   ['🍣', ['sushi', 'japonais', 'maki']],
   ['🍜', ['ramen', 'pho', 'nouilles']],
   ['🥗', ['salade']],
@@ -57,8 +57,9 @@ const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🎤', ['karaoké']],
   ['🎳', ['bowling']],
   ['🔐', ['escape']],
-  ['🎲', ['jeu']],
+  // Before 🎲: “jeu vidéo” meets both.
   ['🎮', ['vidéo']],
+  ['🎲', ['jeu']],
   ['🎵', ['concert', 'festival']],
   ['🎉', ['soirée', 'fête', 'teuf']],
   ['🎁', ['cadeau']],
@@ -90,19 +91,30 @@ const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🧹', ['ménage']],
 ];
 
-// Plural of French and English nouns: a final s or x, kept on words of three letters or less (“bus”, “gaz”), which a phone types whole anyway.
-const singular = (word: string) => (word.length > 3 && /[sx]$/.test(word) ? word.slice(0, -1) : word);
+// Plural of French and English nouns: “-aux” for “-al” (“journaux”, but “bateaux”), else a final s or x, kept on words of three letters or less (“bus”, “gaz”),
+// which a phone types whole anyway.
+function singular(word: string): string {
+  if (word.length > 4 && word.endsWith('aux') && !word.endsWith('eaux')) {
+    return `${word.slice(0, -3)}al`;
+  }
+  return word.length > 3 && /[sx]$/.test(word) ? word.slice(0, -1) : word;
+}
 
 /**
  * Words of a text as the suggestion compares them: lower case, without accents nor invisible characters, split at anything but a letter or a digit
  * (“petit-déjeuner” gives two words), the plural taken off.
  */
 export function searchWords(text: string): string[] {
-  return withoutAccents(withoutInvisible(text))
-    .toLocaleLowerCase('fr-FR')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word !== '')
-    .map(singular);
+  return (
+    withoutAccents(withoutInvisible(text))
+      .toLocaleLowerCase('fr-FR')
+      // Ligatures are not accents, but typed apart on a keyboard (“boeuf”).
+      .replaceAll('œ', 'oe')
+      .replaceAll('æ', 'ae')
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word !== '')
+      .map(singular)
+  );
 }
 
 /** How a candidate meets the title: the more title words it meets in full, then the more it meets at all, the higher. */
@@ -127,8 +139,10 @@ const LINKING_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 function titleWords(title: string, complete: boolean): TitleWords {
-  const words = searchWords(title);
-  const typing = !complete && /[\p{L}\p{N}]$/u.test(title);
+  // Read on the text as compared, so that an invisible character or a decomposed accent at the end does not end the word being typed.
+  const text = withoutAccents(withoutInvisible(title));
+  const words = searchWords(text);
+  const typing = !complete && /[\p{L}\p{N}]$/u.test(text);
   const whole = (typing ? words.slice(0, -1) : words).filter((word) => !LINKING_WORDS.has(word));
   return { whole, typed: typing ? words.at(-1) : undefined };
 }
@@ -232,6 +246,3 @@ export function suggestEmoji(title: string, sources: SuggestionSources, complete
     return first;
   });
 }
-
-/** The standard emoji written in `HOUSE_WORDS`, for the test that checks each one against the catalog. */
-export const houseEmoji: readonly StandardEmoji[] = houseWords.map((entry) => entry.emoji);
