@@ -1,6 +1,9 @@
 import {
   type ApiError,
   type Change,
+  changeSchema,
+  changesQuerySchema,
+  changesResponseSchema,
   type Emoji,
   type EmojiImageVersion,
   emojiImageVersionSchema,
@@ -8,13 +11,10 @@ import {
   groupEmojiDeletionSchema,
   groupEmojiIdSchema,
   groupEmojiUpdateSchema,
-  isAcceptedEmojiImage,
-  changeSchema,
-  changesQuerySchema,
-  changesResponseSchema,
   type GroupResponse,
   groupResponseSchema,
   groupUpdateSchema,
+  isAcceptedEmojiImage,
   isAcceptedPhoto,
   MAX_GROUP_EMOJI,
   MAX_GROUP_MEMBERS,
@@ -123,19 +123,20 @@ export function fakeServer({
   const emojiNameTaken = (name: string, self: string) =>
     liveEmoji().some((emoji) => emoji.id !== self && memberNameKey(emoji.name) === memberNameKey(name));
   const setEmoji = (emoji: readonly GroupEmoji[]) => {
-    const { emoji: _left, ...rest } = served;
+    const rest = { ...served };
+    delete rest.emoji;
     served = emoji.length === 0 ? rest : { ...rest, emoji: [...emoji] };
   };
   const pngOf = async (body: unknown): Promise<Uint8Array<ArrayBuffer> | undefined> => {
     if (!(body instanceof Blob) || body.type !== 'image/png') {
       return undefined;
     }
-    const bytes = new Uint8Array(await body.arrayBuffer());
-    return isAcceptedEmojiImage(bytes) ? bytes : undefined;
+    const read = new Uint8Array(await body.arrayBuffer());
+    return isAcceptedEmojiImage(read) ? read : undefined;
   };
-  const keepImage = (id: string, bytes: Uint8Array<ArrayBuffer>) => {
+  const keepImage = (id: string, png: Uint8Array<ArrayBuffer>) => {
     const version = drawEmojiImageVersion();
-    emojiImages.set(`${id}/${version}`, bytes);
+    emojiImages.set(`${id}/${version}`, png);
     return version;
   };
   const emojiError = (code: ApiError['error'], status: number) => json({ error: code } satisfies ApiError, status);
@@ -146,8 +147,8 @@ export function fakeServer({
       name: form?.get('name'),
       keywords: typeof keywords === 'string' ? (JSON.parse(keywords) as unknown) : undefined,
     });
-    const bytes = await pngOf(form?.get('image'));
-    if (!fields.success || bytes === undefined) {
+    const png = await pngOf(form?.get('image'));
+    if (!fields.success || png === undefined) {
       return emojiError('invalid_request', 400);
     }
     if ((served.emoji ?? []).some((emoji) => emoji.id === fields.data.id)) {
@@ -159,14 +160,13 @@ export function fakeServer({
     if (emojiNameTaken(fields.data.name, fields.data.id)) {
       return emojiError('emoji_name_taken', 409);
     }
-    setEmoji([...(served.emoji ?? []), { ...fields.data, image: keepImage(fields.data.id, bytes) }]);
+    setEmoji([...(served.emoji ?? []), { ...fields.data, image: keepImage(fields.data.id, png) }]);
     return answerGroup(201);
   };
   // The emoji deleted, `next` replacing it, and the lines that named it as their replacement naming `next` too, as the server rewrites them.
   const deleteEmoji = (id: string, next: Emoji | null) => {
     const deleted = (emoji: GroupEmoji): GroupEmoji => {
-      const { image: _image, replacement: _replacement, ...rest } = emoji;
-      return { ...rest, deleted: true, ...(next === null ? {} : { replacement: next }) };
+      return { id: emoji.id, name: emoji.name, keywords: emoji.keywords, deleted: true, ...(next === null ? {} : { replacement: next }) };
     };
     const pointsHere = (emoji: GroupEmoji) => typeof emoji.replacement === 'object' && emoji.replacement.group === id;
     setEmoji((served.emoji ?? []).map((emoji) => (emoji.id === id || pointsHere(emoji) ? deleted(emoji) : emoji)));
@@ -190,14 +190,14 @@ export function fakeServer({
       setEmoji((served.emoji ?? []).map((emoji) => (emoji.id === id ? changed : emoji)));
     };
     if (rest === 'image' && init?.method === 'PUT') {
-      const bytes = await pngOf(init.body);
-      if (!valid || bytes === undefined) {
+      const png = await pngOf(init.body);
+      if (!valid || png === undefined) {
         return emojiError('invalid_request', 400);
       }
       if (current === undefined) {
         return emojiError('emoji_not_found', 404);
       }
-      replace({ ...current, image: keepImage(id, bytes) });
+      replace({ ...current, image: keepImage(id, png) });
       return answerGroup();
     }
     if (rest === '' && init?.method === 'PATCH') {

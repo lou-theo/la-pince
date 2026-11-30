@@ -124,7 +124,7 @@ export function emojiUses(
 }
 
 /** The use of an emoji in the map of `emojiUses`, none when absent. */
-export const useOf = (uses: ReadonlyMap<GroupEmojiId, EmojiUse>, id: GroupEmojiId): EmojiUse => uses.get(id) ?? UNUSED;
+export const emojiUseOf = (uses: ReadonlyMap<GroupEmojiId, EmojiUse>, id: GroupEmojiId): EmojiUse => uses.get(id) ?? UNUSED;
 
 const collator = new Intl.Collator('fr-FR', { sensitivity: 'base', numeric: true });
 
@@ -160,7 +160,7 @@ export function nameTakenBy(name: string, groupEmoji: readonly GroupEmoji[], sel
  */
 export function addKeyword(keywords: readonly string[], typed: string): readonly string[] {
   // Cut by characters, as the server counts them, never inside one.
-  const keyword = [...typed.trim()].slice(0, MAX_EMOJI_KEYWORD_LENGTH).join('').trim();
+  const keyword = Array.from(typed.trim()).slice(0, MAX_EMOJI_KEYWORD_LENGTH).join('').trim();
   const key = memberNameKey(keyword);
   if (key === '' || keywords.length >= MAX_EMOJI_KEYWORDS || keywords.some((kept) => memberNameKey(kept) === key)) {
     return keywords;

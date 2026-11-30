@@ -7,6 +7,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { sheetHref } from '../model/back.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { historyOf } from '../model/emojiPicker.ts';
+import { aliveByName } from '../model/groupEmoji.ts';
 import type { ThemeChoice } from '../storage/device.ts';
 import { AddMember } from './AddMember.tsx';
 import { Avatar } from './Avatar.tsx';
@@ -79,6 +80,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
         </div>
       </div>
       <IconChoice view={view} />
+      {view.edit.photos ? <GroupEmojiLine view={view} /> : null}
       <section className={styles.section} aria-labelledby={count}>
         <h2 id={count} className={styles.sectionTitle}>
           {view.members.length === 1 ? m.members_count_one() : m.members_count({ count: String(view.members.length) })}
@@ -191,6 +193,43 @@ function IconChoice({ view }: { readonly view: GroupView }) {
         {...(view.icon === undefined ? {} : { none: { label: m.group_icon_none(), onPick: () => void choose(null) } })}
       />
     </div>
+  );
+}
+
+// Images shown on the line of the emoji of the group, overlapping.
+const PREVIEWED = 4;
+
+/**
+ * The line of the emoji of the group (decision `docs/decisions/emoji.md`, point 10), on an instance that keeps images only: how many are alive, the
+ * first few, and the way to their screen, open offline too, where only importing needs the network.
+ */
+function GroupEmojiLine({ view }: { readonly view: GroupView }) {
+  const hint = useId();
+  const alive = useMemo(() => aliveByName(view.groupEmoji), [view.groupEmoji]);
+  return (
+    <Link
+      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
+      href="/moi/groupe/emoji"
+      aria-label={m.emoji_group()}
+      aria-describedby={hint}
+    >
+      <span className={styles.rowText}>
+        <span className={styles.emojiLineTitle}>{m.group_emoji_line({ count: String(alive.length) })}</span>
+        <span id={hint} className={styles.iconHint}>
+          {m.group_emoji_hint()}
+        </span>
+      </span>
+      {alive.length === 0 ? null : (
+        <span className={styles.emojiStack}>
+          {alive.slice(0, PREVIEWED).map((emoji) => (
+            <span key={emoji.id} className={styles.emojiStacked}>
+              <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
+            </span>
+          ))}
+        </span>
+      )}
+      <Chevron />
+    </Link>
   );
 }
 

@@ -2,7 +2,7 @@ import { emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema, MAX
 import { describe, expect, it } from 'vitest';
 
 import type { OperationView } from './group.ts';
-import { addKeyword, aliveByName, emojiUses, fitInSquare, hasOpaqueEdges, nameTakenBy, searchGroupEmoji, useOf } from './groupEmoji.ts';
+import { addKeyword, aliveByName, emojiUseOf,emojiUses, fitInSquare, hasOpaqueEdges, nameTakenBy, searchGroupEmoji } from './groupEmoji.ts';
 
 const image = 'AAAAAAAAAAAAAAAAAAAAAA';
 const id = (value: string) => groupEmojiIdSchema.parse(value);
@@ -117,15 +117,15 @@ describe('the uses of each emoji', () => {
 
   it('counts the expenses that show it, those waiting and those of an emoji deleted for it included, reimbursements aside', () => {
     const uses = emojiUses(operations, groupEmoji, undefined);
-    expect(useOf(uses, id('e1'))).toStrictEqual({ expenses: 3, icon: false });
-    expect(useOf(uses, id('e2'))).toStrictEqual({ expenses: 1, icon: false });
-    expect(useOf(uses, id('e5'))).toStrictEqual({ expenses: 0, icon: false });
+    expect(emojiUseOf(uses, id('e1'))).toStrictEqual({ expenses: 3, icon: false });
+    expect(emojiUseOf(uses, id('e2'))).toStrictEqual({ expenses: 1, icon: false });
+    expect(emojiUseOf(uses, id('e5'))).toStrictEqual({ expenses: 0, icon: false });
     expect([...uses.keys()]).toStrictEqual(['e1', 'e2']);
   });
 
   it('counts the icon of the group, deleted for an emoji included, and no emoji for an icon of Unicode', () => {
-    expect(useOf(emojiUses(operations, groupEmoji, emojiSchema.parse({ group: 'e5' })), id('e5'))).toStrictEqual({ expenses: 0, icon: true });
-    expect(useOf(emojiUses(operations, groupEmoji, emojiSchema.parse({ group: 'e3' })), id('e1'))).toStrictEqual({ expenses: 3, icon: true });
+    expect(emojiUseOf(emojiUses(operations, groupEmoji, emojiSchema.parse({ group: 'e5' })), id('e5'))).toStrictEqual({ expenses: 0, icon: true });
+    expect(emojiUseOf(emojiUses(operations, groupEmoji, emojiSchema.parse({ group: 'e3' })), id('e1'))).toStrictEqual({ expenses: 3, icon: true });
     expect([...emojiUses(operations, groupEmoji, emojiSchema.parse('🏠')).values()].some((use) => use.icon)).toBe(false);
   });
 

@@ -456,3 +456,29 @@ li:first-child > .member {
   margin: 0 var(--space-1);
   color: var(--color-danger);
 }
+
+/* The line of the emoji of the group: its count, its hint, the first few images overlapping, the arrow. */
+.emojiLineTitle {
+  font-weight: 600;
+}
+
+.emojiStack {
+  display: flex;
+  flex: none;
+  padding-left: var(--space-2);
+}
+
+.emojiStacked {
+  --emoji-size: 1.5rem;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: calc(var(--space-2) * -1);
+  overflow: hidden;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-brand) 30%, var(--color-surface));
+}
