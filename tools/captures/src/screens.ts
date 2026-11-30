@@ -248,6 +248,31 @@ const openStatsPerson = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] ul button').first().waitFor();
 };
 
+/** Scrolls the block of the statistics at `index` (0 for the key figures) just under the band of the screen; throws in a version without it. */
+const scrollToBlock = async (page: Page, index: number): Promise<void> => {
+  const block = page.locator('main section').nth(index);
+  await block.waitFor({ timeout: 2000 });
+  await block.evaluate((element) => {
+    element.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -((document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 8));
+  });
+};
+
+/** The statistics of Gaspard, a member of the demo group, the member of the mock-up. */
+const openStatsOfOther = async (page: Page, demo: Demo): Promise<void> => {
+  await openStatsPerson(page, demo);
+  await page.locator('dialog[open] ul button[aria-label="Gaspard"]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+};
+
+/** Sets « Me concerne », the first pill of the list, before the statistics open. */
+const openStatsFiltered = async (page: Page, demo: Demo): Promise<void> => {
+  await openStats(page, demo, async () => {
+    await page.locator(filterPills).first().click();
+    await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+  });
+};
+
 /** Opens the form of a new expense, ready once its fields are there. */
 const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
@@ -716,25 +741,57 @@ export const screens: readonly Screen[] = [
       await openStats(page, demo);
     },
   },
-  { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
   {
-    name: 'stats-autre',
-    label: "Statistiques d'un autre membre",
+    name: 'stats-blocs',
+    label: 'Statistiques : qui a payé, pour quelle part, et avec qui je partage le plus',
     reach: async (page: Page, demo: Demo): Promise<void> => {
-      await openStatsPerson(page, demo);
-      // A name of the demo group, the member of the mock-up.
-      await page.locator('dialog[open] ul button[aria-label="Gaspard"]').click();
-      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await openStats(page, demo);
+      await scrollToBlock(page, 2);
     },
   },
   {
-    name: 'stats-filtre',
-    label: 'Statistiques sous « Me concerne » posé dans la liste : étiquettes',
+    name: 'stats-tailles',
+    label: 'Statistiques : avec qui je partage le plus et la taille des dépenses',
     reach: async (page: Page, demo: Demo): Promise<void> => {
-      await openStats(page, demo, async () => {
-        await page.locator(filterPills).first().click();
-        await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
-      });
+      await openStats(page, demo);
+      await scrollToBlock(page, 3);
+    },
+  },
+  {
+    name: 'stats-voir-tout',
+    label: 'Statistiques : « Voir les N membres » déplié',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await page.locator('main section').nth(2).locator('button[aria-expanded]').click({ timeout: 2000 });
+      await scrollToBlock(page, 2);
+    },
+  },
+  {
+    name: 'stats-sombre-blocs',
+    label: 'Statistiques, thème sombre : blocs du bas',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openStats(page, demo);
+      await scrollToBlock(page, 3);
+    },
+  },
+  { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
+  { name: 'stats-autre', label: "Statistiques d'un autre membre", reach: openStatsOfOther },
+  {
+    name: 'stats-autre-blocs',
+    label: "Statistiques d'un autre membre : ses blocs, à la troisième personne",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStatsOfOther(page, demo);
+      await scrollToBlock(page, 2);
+    },
+  },
+  { name: 'stats-filtre', label: 'Statistiques sous « Me concerne » posé dans la liste : étiquettes', reach: openStatsFiltered },
+  {
+    name: 'stats-filtre-blocs',
+    label: 'Statistiques sous « Me concerne » : blocs du bas',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStatsFiltered(page, demo);
+      await scrollToBlock(page, 3);
     },
   },
   { name: 'soldes', label: 'Soldes', reach: openBalances },

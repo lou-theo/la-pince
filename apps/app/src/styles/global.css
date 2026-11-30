@@ -53,6 +53,12 @@
   --chart-paid: #1d4ed8;
   --chart-share: #c2410c;
   --chart-rest: #c4bcb0;
+  /* Sizes of the expenses, from the smallest: the brand's green, darker as they grow. */
+  --chart-size-0: #8cbfa2;
+  --chart-size-1: #5f9d7d;
+  --chart-size-2: #3f805f;
+  --chart-size-3: #2a6447;
+  --chart-size-4: #17432f;
   --radius: 0.75rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -100,6 +106,12 @@
   --chart-paid: #3b82f6;
   --chart-share: #ea580c;
   --chart-rest: #78716c;
+  /* Brighter as they grow, on the dark surface. */
+  --chart-size-0: #2a6447;
+  --chart-size-1: #3f805f;
+  --chart-size-2: #5f9d7d;
+  --chart-size-3: #8cbfa2;
+  --chart-size-4: #c3e3cf;
 
   color-scheme: dark;
 }
