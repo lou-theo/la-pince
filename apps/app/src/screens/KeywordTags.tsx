@@ -1,4 +1,4 @@
-import { MAX_EMOJI_KEYWORD_LENGTH, MAX_EMOJI_KEYWORDS } from '@la-pince/core';
+import { MAX_EMOJI_KEYWORDS } from '@la-pince/core';
 import { type ReactNode, useId } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -55,7 +55,6 @@ export function KeywordTags({ keywords, onChange, draft, onDraft, disabled = fal
             aria-label={m.emoji_keyword_add()}
             placeholder={m.emoji_keyword_add()}
             value={draft}
-            maxLength={MAX_EMOJI_KEYWORD_LENGTH}
             autoComplete="off"
             enterKeyHint="done"
             disabled={disabled}
