@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs, synced } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
 
 /** The current revision of the operation of that title, read from the server's API as a phone does. */
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {
@@ -25,7 +25,7 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
   // 100,01 € for three, Basile paying 30,00 beside me: I pay the rest, 70,01, and a cent is left over in the shares.
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Courses à deux payeurs');
+  await fillTitle(page, 'Courses à deux payeurs');
   await page.getByLabel('Montant', { exact: true }).fill('100,01');
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {

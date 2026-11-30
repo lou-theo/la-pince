@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, openAs, synced } from './app.ts';
+import { balances, fillTitle, openAs, synced } from './app.ts';
 
 /** The balances once an expense paid by `payer` charges each member their share, in cents. */
 function after(before: ReadonlyMap<string, number>, payer: string, shares: Readonly<Record<string, number>>): Map<string, number> {
@@ -32,7 +32,7 @@ test('a split customized in amounts then in shares is saved to the cent, reaches
 
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Apéro de la répartition');
+  await fillTitle(page, 'Apéro de la répartition');
   await page.getByLabel('Montant', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {

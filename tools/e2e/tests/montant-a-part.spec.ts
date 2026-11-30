@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs, synced } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
 
 /** The current revision of the operation of that title, read from the server's API as a phone does. */
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {
@@ -25,7 +25,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   // 90,00 € for three, a bottle of 25,00 € for Agathe and Basile only, the rest shared by the three: a share of the rest in fractions of a cent.
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Resto du montant à part');
+  await fillTitle(page, 'Resto du montant à part');
   await page.getByLabel('Montant', { exact: true }).fill('90');
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
@@ -79,7 +79,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   // Whole shares need nothing the first version lacks: they are written in it, as before.
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Courses à parts entières');
+  await fillTitle(page, 'Courses à parts entières');
   await page.getByLabel('Montant', { exact: true }).fill('30');
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of ['Agathe (moi)', 'Basile']) {

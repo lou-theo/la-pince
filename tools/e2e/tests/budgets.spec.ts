@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, fillTitle, openAs } from './app.ts';
 
 /** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14. */
 const budgets = {
@@ -101,7 +101,7 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
 
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Mesure');
+  await fillTitle(page, 'Mesure');
   await page.getByLabel('Montant', { exact: true }).fill('12,00');
   // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
   const shown = await page.evaluate(

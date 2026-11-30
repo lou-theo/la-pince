@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { openAs, synced, wake } from './app.ts';
+import { fillTitle, openAs, synced, wake } from './app.ts';
 
 test('an emoji chosen offline in the picker, from the catalog the app keeps, reaches another browser with the expense', async ({
   page,
@@ -19,7 +19,7 @@ test('an emoji chosen offline in the picker, from the catalog the app keeps, rea
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByLabel('Quoi', { exact: true }).fill('Bière');
+  await fillTitle(page, 'Bière');
   const row = page.getByRole('group', { name: 'Emoji de la dépense' });
   await expect(row.getByRole('button', { pressed: true })).toHaveCount(1);
   await page.getByLabel('Montant', { exact: true }).fill('4,00');
