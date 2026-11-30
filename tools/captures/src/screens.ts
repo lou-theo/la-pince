@@ -745,20 +745,25 @@ const drawnPng = async (page: Page, svg: string, background = 'transparent'): Pr
   }
 };
 
+// Keywords of the first emoji drawn, which the screen of an emoji opened shows.
+const FIRST_KEYWORDS = ['bain', 'jouet'];
+
 /**
  * A screen of the demo group given drawn emoji of the group through the API, the first one its icon, deleted after the shot with the icon taken
- * away; the lines of the emoji deleted stay in the local base of the run, as the server keeps them, and no screen shows them.
+ * away; the lines of the emoji deleted stay in the local base of the run, as the server keeps them, and no screen shows them. `used` also sends
+ * three expenses showing the first one, the latest of the list, deleted after the shot.
  */
-const withGroupEmoji = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+const withGroupEmoji = (then: (page: Page, demo: Demo) => Promise<void>, used = false): Pick<Screen, 'reach' | 'leave'> => {
   const created: string[] = [];
+  const written: { id: string; title: string; date: string }[] = [];
   return {
     reach: async (page, demo) => {
-      for (const [name, svg] of DRAWN_EMOJI) {
+      for (const [index, [name, svg]] of DRAWN_EMOJI.entries()) {
         const id = `captures-${crypto.randomUUID()}`;
         const form = new FormData();
         form.append('id', id);
         form.append('name', name);
-        form.append('keywords', JSON.stringify([]));
+        form.append('keywords', JSON.stringify(index === 0 ? FIRST_KEYWORDS : []));
         form.append('image', new Blob([new Uint8Array(await drawnPng(page, svg))], { type: 'image/png' }), 'emoji.png');
         const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}/emoji`, { method: 'POST', body: form });
         if (!response.ok) {
@@ -770,10 +775,27 @@ const withGroupEmoji = (then: (page: Page, demo: Demo) => Promise<void>): Pick<S
       if (icon !== undefined) {
         await setIcon(demo, { group: icon });
       }
+      if (used && icon !== undefined) {
+        const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+        const [first, second] = group.members.map((member) => member.id);
+        for (const title of ['Bain moussant', 'Canard en plastique', 'Bouée']) {
+          const operation = { id: `captures-used-${crypto.randomUUID()}`, title, date: '2026-11-26' };
+          await sendOperation(demo, {
+            ...operation,
+            revisionId: crypto.randomUUID(),
+            emoji: { group: icon },
+            entry: { version: 1, kind: 'expense', payer: second, lines: [{ member: first, amount: 800 }] },
+          });
+          written.push(operation);
+        }
+      }
       await then(page, demo);
     },
     leave: async (demo) => {
       await setIcon(demo, null);
+      for (const operation of written.splice(0)) {
+        await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), deleted: true });
+      }
       for (const id of created.splice(0)) {
         await fetch(`${demo.appUrl}/api/groups/${demo.token}/emoji/${id}`, {
           method: 'DELETE',
@@ -809,6 +831,25 @@ const openEmojiImport = async (page: Page, demo: Demo): Promise<void> => {
   await name.fill('canard de BAIN');
   await page.locator('main form input[type="text"]').nth(1).fill('apéro,bain,');
   await page.locator('main [role="alert"]').last().waitFor();
+};
+
+/**
+ * The first emoji of the group opened from its line, ready once its image is there; nothing sent from it, its deletion held if it were.
+ */
+const openEmoji = async (page: Page, demo: Demo): Promise<void> => {
+  await openGroupEmoji(page, demo);
+  await page.route('**/api/groups/*/emoji/*', (route) => (route.request().method() === 'GET' ? route.fallback() : new Promise(() => undefined)));
+  await page.locator('main li a').first().click();
+  await page.locator('main img').first().waitFor();
+  await settle(page);
+};
+
+/** The question of the deletion of the first emoji of the group, used by three expenses and as the icon, its suggestions loaded. */
+const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
+  await openEmoji(page, demo);
+  await page.locator('main button[aria-haspopup="dialog"]').click();
+  await page.locator('dialog[open] [role="group"][aria-busy="false"]').waitFor();
+  await settle(page);
 };
 
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
@@ -939,6 +980,25 @@ export const screens: readonly Screen[] = [
     }),
   },
   { name: 'emoji-import', label: "Import d'un emoji : fond non transparent, nom déjà pris, mots-clés", ...withGroupEmoji(openEmojiImport) },
+  { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, aperçu', ...withGroupEmoji(openEmoji, true) },
+  {
+    name: 'emoji-ouvert-sombre',
+    label: 'Un emoji du groupe ouvert, thème sombre',
+    ...withGroupEmoji(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openEmoji(page, demo);
+    }, true),
+  },
+  { name: 'emoji-supprimer', label: "Suppression d'un emoji utilisé : rien de choisi d'avance", ...withGroupEmoji(askEmojiDeletion, true) },
+  {
+    name: 'emoji-supprimer-choisi',
+    label: "Suppression d'un emoji utilisé : un remplaçant choisi",
+    ...withGroupEmoji(async (page, demo) => {
+      await askEmojiDeletion(page, demo);
+      await page.locator('dialog[open] [role="group"] button').first().click();
+      await page.locator('dialog[open] [role="group"] button[aria-pressed="true"]').waitFor();
+    }, true),
+  },
   {
     name: 'emoji-import-sombre',
     label: "Import d'un emoji, thème sombre",
