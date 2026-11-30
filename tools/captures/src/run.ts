@@ -40,10 +40,13 @@ const phone: Viewport = {
   boardWidth: 300,
   screensGo: 'across',
 };
-const viewports: readonly Viewport[] = [
-  phone,
-  { name: 'ordinateur', label: 'Ordinateur (1280 × 800)', options: { viewport: { width: 1280, height: 800 } }, boardWidth: 640, screensGo: 'down' },
-];
+const computer: Viewport = {
+  name: 'ordinateur',
+  label: 'Ordinateur (1280 × 800)',
+  options: { viewport: { width: 1280, height: 800 } },
+  boardWidth: 640,
+  screensGo: 'down',
+};
 
 // Marks an output folder as written by this tool, the only kind it empties.
 const outputMarker = '.pnpm-captures';
@@ -53,6 +56,7 @@ const git = async (cwd: string, ...args: string[]) => (await exec('git', args, {
 /** Shoots the screens in every viewport into `<out>/<version>/<viewport>/<screen>.png`; returns the screens found, by viewport. */
 async function shoot(
   browser: Browser,
+  viewports: readonly Viewport[],
   screens: readonly Screen[],
   demo: Demo,
   out: string,
@@ -115,12 +119,15 @@ export interface Options {
   readonly out?: string | undefined;
   /** Names of the screens to shoot, without the GIFs; every screen and GIF by default. */
   readonly only?: readonly string[] | undefined;
+  /** Also shoots the computer format, beside the phone. */
+  readonly withComputer?: boolean | undefined;
   readonly print: (line: string) => void;
 }
 
 /** Shoots the boards and, unless `only` narrows the screens, the GIFs; returns false when a shot screen is missing from the branch, which the board alone would hide. */
-export async function captures({ before, out: outOption, only, print }: Options): Promise<boolean> {
+export async function captures({ before, out: outOption, only, withComputer = false, print }: Options): Promise<boolean> {
   const screens = selectScreens(allScreens, only);
+  const viewports = withComputer ? [phone, computer] : [phone];
   const root = await git(process.cwd(), 'rev-parse', '--show-toplevel');
   const branch = await git(root, 'rev-parse', '--abbrev-ref', 'HEAD');
   const mainCheckout = dirname(await git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
@@ -152,7 +159,7 @@ export async function captures({ before, out: outOption, only, print }: Options)
           versions.push({ label: `Avant (${before})`, dir, found: new Map() });
         } else {
           try {
-            versions.push({ label: `Avant (${before})`, dir, found: await shoot(browser, screens, stack.demo, dir, print) });
+            versions.push({ label: `Avant (${before})`, dir, found: await shoot(browser, viewports, screens, stack.demo, dir, print) });
           } finally {
             await stack.close();
           }
@@ -171,7 +178,7 @@ export async function captures({ before, out: outOption, only, print }: Options)
     }
     try {
       const dir = join(out, 'apres');
-      versions.push({ label: `Après (${branch})`, dir, found: await shoot(browser, screens, stack.demo, dir, print) });
+      versions.push({ label: `Après (${branch})`, dir, found: await shoot(browser, viewports, screens, stack.demo, dir, print) });
       if (only === undefined) {
         print(`GIF: ${await film(browser, stack.demo, out, 'parcours', journey)}`);
         print(`GIF: ${await film(browser, stack.demo, out, 'saisie-montant-a-part', splitJourney)}`);
