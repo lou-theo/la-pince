@@ -139,10 +139,10 @@ describe('drawnCatalog', () => {
     expect(drawnCatalog(catalog, () => false)).toBe(catalog);
   });
 
-  it('leaves out the emoji of the versions after the newest drawn, a version without a sample among them', () => {
+  it('leaves out the emoji of the versions after the newest drawn, a version without a sample following the one before it', () => {
     const drawn = drawnCatalog(catalog, (sample) => sample !== '🫠');
     expect(versions(drawn)).toStrictEqual([1, 13, 12.1]);
-    expect(drawnCatalog(catalog, (sample) => sample === '😀').emoji.map((entry) => entry.emoji)).toStrictEqual(['😀', '🍕', '🍺', '🍻']);
+    expect(drawnCatalog(catalog, (sample) => sample === '😀').emoji.map((entry) => entry.emoji)).toStrictEqual(['😀', '🍕', '🍺', '🍻', '🧑‍🍳']);
   });
 });
 

@@ -10,8 +10,12 @@ test('an emoji chosen offline in the picker, from the catalog the app keeps, rea
 }, info) => {
   const token = tokenFor(info.project.name, 'emoji');
   await openAs(page, token, 'Agathe');
+  // The catalog of emoji is read when a form opens, then kept by the service worker.
+  const catalog = page.waitForResponse((response) => response.url().includes('/assets/emoji-catalog-') && response.ok());
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await catalog;
+  await page.goBack();
   await context.setOffline(true);
-  // The catalog of emoji comes from the service worker's cache, with the shell.
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();

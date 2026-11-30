@@ -17,8 +17,7 @@ export default defineConfig({
       srcDir: 'src/sw',
       filename: 'sw.ts',
       // The service worker is built apart, with its own instance of each plugin it needs.
-      // The catalog of emoji too, which the suggestion reads offline, and no other file of data.
-      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}', 'assets/emoji-catalog-*.json'], buildPlugins: { vite: [paraglide()] } },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}'], buildPlugins: { vite: [paraglide()] } },
       manifest: {
         name: 'La Pince',
         short_name: 'La Pince',

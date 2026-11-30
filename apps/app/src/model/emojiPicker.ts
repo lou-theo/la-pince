@@ -143,7 +143,8 @@ const ONE_CHARACTER = /^.\uFE0F?$/u;
 /**
  * The emoji of the catalog that this phone draws: an emoji newer than its font shows as an empty box, a sequence as its pieces. For each version of
  * Unicode, the first emoji of one character (a variation selector aside) is drawn by `draws`, from the newest; the catalog keeps the emoji of the
- * newest version drawn and before, a version without such an emoji (12.1, 15.1: sequences only) being left out after it. `draws` answering yes to
+ * newest version drawn and before, a version without such an emoji (12.1, 13.1, 15.1: sequences only) following the one before it, whose sequences an
+ * older font shows as their pieces. `draws` answering yes to
  * all keeps the whole catalog.
  */
 export function drawnCatalog(catalog: EmojiCatalog, draws: (emoji: string) => boolean): EmojiCatalog {
@@ -155,10 +156,7 @@ export function drawnCatalog(catalog: EmojiCatalog, draws: (emoji: string) => bo
   }
   const newest = [...samples].toSorted(([a], [b]) => b - a).find(([, sample]) => draws(sample))?.[0];
   // None drawn at all (no font of emoji): nothing to compare with, the catalog stays whole.
-  const missing =
-    newest === undefined
-      ? undefined
-      : [...new Set(catalog.emoji.map((entry) => entry.version))].filter((version) => version > newest).toSorted((a, b) => a - b)[0];
+  const missing = [...samples.keys()].filter((version) => newest !== undefined && version > newest).toSorted((a, b) => a - b)[0];
   return missing === undefined ? catalog : { ...catalog, emoji: catalog.emoji.filter((entry) => entry.version < missing) };
 }
 
