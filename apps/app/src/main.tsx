@@ -7,8 +7,8 @@ import { App } from './App.tsx';
 import { captureInstallPrompt } from './install/platform.ts';
 import { startTheme } from './screens/theme.ts';
 import { migratePhoneGroups } from './storage/migratePhoneGroups.ts';
-import { followRemovals } from './storage/removeGroup.ts';
 import { createApiClient } from './sync/client.ts';
+import { followRemovals } from './sync/removeGroup.ts';
 import { followAppUpdates } from './update/appUpdate.ts';
 
 captureInstallPrompt();

@@ -1,25 +1,13 @@
-import { groupTokenSchema } from '@la-pince/core';
-import { z } from 'zod';
-
-import type { ApiClient } from '../sync/client.ts';
-import { leaveNotifications, sendLeft } from '../sync/groupNotifications.ts';
-import { browserPushPlatform, type PushPlatform } from '../sync/push.ts';
-import { forgetLegacyLastGroup, readLegacyLastGroup } from './device.ts';
-import { deleteGroupDb, type GroupDb, openGroupDb, withOutboxLock } from './groupDb.ts';
-import { GROUP_EMOJI_CACHE } from './groupEmojiCache.ts';
-import { forget, listPhoneGroups, nextGroup } from './phoneGroups.ts';
-import { PHOTO_CACHE } from './photoCache.ts';
-import { dropUnder, openCache, type ResponseCache } from './responseCache.ts';
-
-/** Where the removals begun and not finished are kept, so that a removal stopped halfway (app killed) ends at the next start. */
-export const removalsKey = 'la-pince:removals';
-
-// What is left to do, in this order, once the group is out of the list: its notifications, its database, the answers kept for it.
-const steps = ['notifications', 'database', 'caches'] as const;
-type Step = (typeof steps)[number];
-
-const removalSchema = z.object({ token: groupTokenSchema, step: z.enum(steps) });
-type Removal = z.infer<typeof removalSchema>;
+import { forgetLegacyLastGroup, readLegacyLastGroup } from '../storage/device.ts';
+import { deleteGroupDb, type GroupDb, openGroupDb, withOutboxLock } from '../storage/groupDb.ts';
+import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
+import { forget, listPhoneGroups, nextGroup } from '../storage/phoneGroups.ts';
+import { PHOTO_CACHE } from '../storage/photoCache.ts';
+import { readJournal, type Removal, type RemovalStep, removalSteps, updateJournal } from '../storage/removalJournal.ts';
+import { dropUnder, openCache, type ResponseCache } from '../storage/responseCache.ts';
+import type { ApiClient } from './client.ts';
+import { leaveNotifications, sendLeft } from './groupNotifications.ts';
+import { browserPushPlatform, type PushPlatform } from './push.ts';
 
 /** What a removal needs of the phone, so that a test hands its own. */
 export interface RemovalSources {
@@ -32,38 +20,6 @@ export interface RemovalSources {
 
 const defaultSources: RemovalSources = { openGroupDb, deleteGroupDb, leaveNotifications, openCache, platform: browserPushPlatform };
 
-// Where the browser refuses storage, the journal lives for the page, as the list of groups does.
-let memory: string | undefined;
-
-function readJournal(): Removal[] {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(removalsKey);
-  } catch {
-    raw = memory ?? null;
-  }
-  let stored: unknown;
-  try {
-    stored = JSON.parse(raw ?? '[]');
-  } catch {
-    return [];
-  }
-  return (Array.isArray(stored) ? stored : []).flatMap((entry) => {
-    const parsed = removalSchema.safeParse(entry);
-    return parsed.success ? [parsed.data] : [];
-  });
-}
-
-/** Writes the journal `change` gives from the one stored now, read again just before. */
-function updateJournal(change: (removals: Removal[]) => Removal[]): void {
-  const raw = JSON.stringify(change(readJournal()));
-  try {
-    localStorage.setItem(removalsKey, raw);
-  } catch {
-    memory = raw;
-  }
-}
-
 /** What stands in the way of removing a group: the entries waiting in its outbox, and whether its link no longer works, which lets them go. */
 export interface RemovalCheck {
   readonly pending: number;
@@ -71,6 +27,8 @@ export interface RemovalCheck {
 }
 
 const linkDead = (token: string) => listPhoneGroups().some((entry) => entry.token === token && entry.notFound === true);
+
+const pendingOf = async (db: GroupDb | undefined, shown: number) => Math.max(shown, (await db?.countOutbox()) ?? 0);
 
 export type RemovalResult = { readonly removed: true; readonly next: string | undefined } | ({ readonly removed: false } & RemovalCheck);
 
@@ -87,7 +45,7 @@ export async function removeGroup(
 ): Promise<RemovalResult> {
   const db = await sources.openGroupDb(token).catch(() => undefined);
   const decide = async (): Promise<RemovalResult> => {
-    const pending = Math.max(shown, (await db?.countOutbox()) ?? 0);
+    const pending = await pendingOf(db, shown);
     const notFound = linkDead(token);
     if (pending > 0 && !(notFound && pending <= lose)) {
       return { removed: false, pending, notFound };
@@ -103,7 +61,7 @@ export async function removeGroup(
   return db === undefined ? decide() : withOutboxLock(db.name, decide);
 }
 
-async function runStep(token: string, step: Step, sources: RemovalSources): Promise<void> {
+async function runStep(token: string, step: RemovalStep, sources: RemovalSources): Promise<void> {
   switch (step) {
     case 'notifications':
       await sources.leaveNotifications(token, sources.platform());
@@ -131,9 +89,9 @@ async function finish(removal: Removal, sources: RemovalSources): Promise<void> 
     updateJournal((removals) => removals.filter((other) => other.token !== removal.token));
     return;
   }
-  for (const step of steps.slice(steps.indexOf(removal.step))) {
+  for (const step of removalSteps.slice(removalSteps.indexOf(removal.step))) {
     await runStep(removal.token, step, sources);
-    const following = steps[steps.indexOf(step) + 1];
+    const following = removalSteps[removalSteps.indexOf(step) + 1];
     // Only the entry still there: another window may have ended it meanwhile.
     updateJournal((removals) =>
       following === undefined
@@ -179,8 +137,7 @@ export function settleRemoval(token: string, sources: RemovalSources = defaultSo
 /** How many entries wait in the outbox of a group, as `removeGroup` counts them, without waiting for its sender: what the screen asks first. */
 export async function checkRemoval(token: string, shown = 0, sources: RemovalSources = defaultSources): Promise<RemovalCheck> {
   const db = await sources.openGroupDb(token).catch(() => undefined);
-  const pending = Math.max(shown, (await db?.countOutbox()) ?? 0);
-  return { pending, notFound: linkDead(token) };
+  return { pending: await pendingOf(db, shown), notFound: linkDead(token) };
 }
 
 /** Ends the removals of the journal, then sends the stops of notifications the server did not get. */
@@ -209,6 +166,3 @@ export function followRemovals(client: ApiClient, sources: RemovalSources = defa
     document.removeEventListener('visibilitychange', runIfVisible);
   };
 }
-
-/** The tokens of the removals not ended yet, which the take-over of an older app's groups leaves out. */
-export const pendingRemovals = (): readonly string[] => readJournal().map((removal) => removal.token);

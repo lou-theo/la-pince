@@ -3,9 +3,9 @@ import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { openNotificationDb } from '../storage/notificationDb.ts';
-import { checkRemoval, removeGroup, runRemovals } from '../storage/removeGroup.ts';
 import { useApiClient } from '../sync/context.ts';
 import { entryOf } from '../sync/groupNotifications.ts';
+import { checkRemoval, removeGroup, runRemovals } from '../sync/removeGroup.ts';
 import { ListFilterMemoryContext } from './listFilterMemory.ts';
 import meStyles from './Me.module.css';
 import styles from './RemoveGroup.module.css';

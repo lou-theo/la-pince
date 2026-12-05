@@ -2,27 +2,18 @@ import { groupIdSchema, memberIdSchema, operationSchema } from '@la-pince/core';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
-import { createApiClient } from '../sync/client.ts';
-import { leaveNotifications } from '../sync/groupNotifications.ts';
-import type { PushPlatform } from '../sync/push.ts';
+import { deleteGroupDb, openGroupDb } from '../storage/groupDb.ts';
+import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
+import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
+import { listPhoneGroups, recordOpening, setArchived, updateSummary } from '../storage/phoneGroups.ts';
+import { PHOTO_CACHE } from '../storage/photoCache.ts';
+import { pendingRemovals, removalsKey } from '../storage/removalJournal.ts';
 import { json } from '../testing/fake-server.ts';
 import { memoryCache } from '../testing/photo.ts';
-import { deleteGroupDb, openGroupDb } from './groupDb.ts';
-import { GROUP_EMOJI_CACHE } from './groupEmojiCache.ts';
-import { type NotifiedGroup, openNotificationDb } from './notificationDb.ts';
-import { listPhoneGroups, recordOpening, setArchived, updateSummary } from './phoneGroups.ts';
-import { PHOTO_CACHE } from './photoCache.ts';
-import {
-  checkRemoval,
-  followRemovals,
-  pendingRemovals,
-  removalsKey,
-  type RemovalSources,
-  removeGroup,
-  resumeRemovals,
-  runRemovals,
-  settleRemoval,
-} from './removeGroup.ts';
+import { createApiClient } from './client.ts';
+import { leaveNotifications } from './groupNotifications.ts';
+import type { PushPlatform } from './push.ts';
+import { checkRemoval, followRemovals, type RemovalSources, removeGroup, resumeRemovals, runRemovals, settleRemoval } from './removeGroup.ts';
 
 const token = (name: string) => `${name}-token-${'x'.repeat(32)}`;
 const corse = token('corse');

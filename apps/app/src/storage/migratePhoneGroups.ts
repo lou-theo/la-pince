@@ -5,7 +5,7 @@ import { forgetLegacyLastGroup, readLegacyLastGroup } from './device.ts';
 import { type GroupDb, openGroupDb } from './groupDb.ts';
 import { type NotificationDb, openNotificationDb } from './notificationDb.ts';
 import { addTakenOver, hasPhoneGroups, listPhoneGroups, type PhoneGroup, refreshSummary } from './phoneGroups.ts';
-import { pendingRemovals } from './removeGroup.ts';
+import { pendingRemovals } from './removalJournal.ts';
 
 interface Sources {
   readonly openGroupDb: (token: string) => Promise<GroupDb>;
