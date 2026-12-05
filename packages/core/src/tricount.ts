@@ -47,16 +47,32 @@ const allocationSchema = z.object({ membership: membershipRefSchema, amount: tri
 
 const DATE = /^(\d{4}-\d{2}-\d{2}) /;
 
+// “2026-11-16 15:56:50.945000”, UTC, cut to the milliseconds of a phone's `toISOString`: JavaScript only defines how to read three digits.
+const CREATED = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}\.\d{3})\d{3}$/;
+const createdSchema = z.string().transform((created, context): string => {
+  const instant = CREATED.test(created) ? z.iso.datetime().safeParse(created.replace(CREATED, '$1T$2Z')) : undefined;
+  if (instant?.success !== true) {
+    context.addIssue({ code: 'custom', message: 'invalid_created' });
+    return z.NEVER;
+  }
+  return instant.data;
+});
+
 export interface ImportedOperation {
   readonly id: OperationId;
   readonly title: string;
   /** Calendar day, `YYYY-MM-DD`. */
   readonly date: string;
+  /**
+   * When the operation was entered in Tricount, UTC, set on every revision the import writes: the export does not say who changed it afterwards,
+   * and the time of its last change is not read. Absent when the export does not give it.
+   */
+  readonly recordedAt?: string;
   /** Always a version 1: an import never writes another version. */
   readonly entry: EntryV1;
 }
 
-// Only the fields La Pince imports; Tricount sends many more (ids, timestamps, categories), ignored.
+// Only the fields La Pince imports; Tricount sends many more (ids, the time of the last change, categories), ignored.
 const registryEntrySchema = z
   .object({
     uuid: operationIdSchema,
@@ -69,6 +85,7 @@ const registryEntrySchema = z
     allocations: z.array(allocationSchema),
     // “2026-11-16 15:56:50.945000”: the day is what Tricount shows; the time zone of the rest is not documented.
     date: z.string().refine((date) => z.iso.date().safeParse(DATE.exec(date)?.[1]).success, 'invalid_date'),
+    created: createdSchema.optional(),
   })
   // The members the operation names, zero shares included, are kept for the group's checks.
   .transform((operation, context): { operation: ImportedOperation; members: readonly MemberId[] } => {
@@ -99,7 +116,13 @@ const registryEntrySchema = z
       return z.NEVER;
     }
     return {
-      operation: { id: operation.uuid, title: operation.description, date: operation.date.slice(0, 10), entry: entry.data },
+      operation: {
+        id: operation.uuid,
+        title: operation.description,
+        date: operation.date.slice(0, 10),
+        ...(operation.created === undefined ? {} : { recordedAt: operation.created }),
+        entry: entry.data,
+      },
       members: [operation.membership_owned, ...members],
     };
   });

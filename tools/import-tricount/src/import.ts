@@ -57,11 +57,13 @@ type Content = Imported | { readonly id: OperationId; readonly title: string; re
 
 const catalog = emojiCatalogSchema.parse(catalogData);
 
-const REVISION_FIELDS = new Set(['revisionId', 'seq', 'createdSeq']);
+// `recordedAt` is left out of the comparison: an operation imported before the import gave the time it was entered in Tricount is not written again
+// for that time alone, which would add a version that changes nothing to the history of each one.
+const COMPARED_OUT = new Set(['revisionId', 'seq', 'createdSeq', 'recordedAt']);
 
 // What a revision says, whatever its revision id and seq: two revisions with the same content are the same state of the operation.
 const contentOf = (operation: Content | Change): string =>
-  canonicalJson(Object.fromEntries(Object.entries(operation).filter(([field]) => !REVISION_FIELDS.has(field))));
+  canonicalJson(Object.fromEntries(Object.entries(operation).filter(([field]) => !COMPARED_OUT.has(field))));
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -134,11 +136,11 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
   let previous = [...before.values()].toSorted((a, b) => b.seq - a.seq)[0]?.revisionId ?? '';
   for (const content of wanted) {
     const current = before.get(content.id);
-    const text = contentOf(content);
-    if (current === undefined || contentOf(current) !== text) {
-      // From the group, the content and the revision it replaces: going back to an earlier state is a new revision, not taken for a resend, and a
-      // revision id stays the group's own. Two imports of the same export from the same state still send the same ids, counted once.
-      const revisionId = await sha256(`${group.id}\n${text}\n${current === undefined ? '' : String(current.seq)}\n${previous}`);
+    if (current === undefined || contentOf(current) !== contentOf(content)) {
+      // From the group, the content as sent and the revision it replaces: going back to an earlier state is a new revision, not taken for a resend,
+      // and a revision id stays the group's own. Two imports of the same export from the same state still send the same ids, counted once.
+      const sent = canonicalJson(content);
+      const revisionId = await sha256(`${group.id}\n${sent}\n${current === undefined ? '' : String(current.seq)}\n${previous}`);
       revisions.push(operationSchema.parse({ ...content, revisionId }));
       previous = revisionId;
     }
