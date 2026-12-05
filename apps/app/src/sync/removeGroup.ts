@@ -1,6 +1,7 @@
 import { forgetLegacyLastGroup, readLegacyLastGroup } from '../storage/device.ts';
 import { deleteGroupDb, type GroupDb, openGroupDb, withEntryLock, withOutboxLock } from '../storage/groupDb.ts';
 import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
+import { withLock } from '../storage/locks.ts';
 import { forget, listPhoneGroups, nextGroup } from '../storage/phoneGroups.ts';
 import { PHOTO_CACHE } from '../storage/photoCache.ts';
 import { readJournal, type Removal, type RemovalStep, removalSteps, updateJournal } from '../storage/removalJournal.ts';
@@ -85,12 +86,12 @@ async function runStep(token: string, step: RemovalStep, sources: RemovalSources
 
 /** Runs what is left of the removal of one group, step by step, each written to the journal once done; stops at the first that fails. */
 async function finish(removal: Removal, sources: RemovalSources): Promise<void> {
-  // Back in the list: opened again since, by a window that did not wait for the removal. Its copy is no longer the removed one's.
-  if (listPhoneGroups().some((entry) => entry.token === removal.token)) {
-    updateJournal((removals) => removals.filter((other) => other.token !== removal.token));
-    return;
-  }
   for (const step of removalSteps.slice(removalSteps.indexOf(removal.step))) {
+    // Back in the list: opened again since, by a window of an app that does not wait for the removal. Its copy is no longer the removed one's.
+    if (listPhoneGroups().some((entry) => entry.token === removal.token)) {
+      updateJournal((removals) => removals.filter((other) => other.token !== removal.token));
+      return;
+    }
     await runStep(removal.token, step, sources);
     const following = removalSteps[removalSteps.indexOf(step) + 1];
     // Only the entry still there: another window may have ended it meanwhile.
@@ -102,10 +103,11 @@ async function finish(removal: Removal, sources: RemovalSources): Promise<void> 
   }
 }
 
-// One run at a time in the page: a removal resumed and the opening of its link do not delete the database the other just opened.
+// One run at a time on the phone, every window included, each reading the journal once its turn comes: a removal resumed and the opening of its
+// link do not delete the database the other just opened.
 let running: Promise<void> = Promise.resolve();
 function inTurn(run: () => Promise<void>): Promise<void> {
-  const next = running.then(run);
+  const next = running.then(() => withLock('la-pince-removals', run));
   running = next.catch(() => undefined);
   return next;
 }

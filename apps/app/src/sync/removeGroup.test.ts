@@ -1,6 +1,6 @@
 import { groupIdSchema, memberIdSchema, operationSchema } from '@la-pince/core';
 import { openDB } from 'idb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { deleteGroupDb, openGroupDb } from '../storage/groupDb.ts';
 import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
@@ -274,6 +274,53 @@ describe('removing a group from the phone', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'locks');
     }
+  });
+
+  it('runs one removal at a time, every window included, so that a removal resumed twice deletes the database once', async () => {
+    await twoGroups();
+    const lock = fakeLocks();
+    Object.defineProperty(navigator, 'locks', { value: lock, configurable: true });
+    try {
+      const { sources, done } = phone();
+      await removeGroup(corse, {}, sources);
+      await Promise.all([resumeRemovals(sources), settleRemoval(corse, sources), resumeRemovals(sources)]);
+      expect(done).toStrictEqual(['notifications', 'database', 'caches']);
+      expect(lock.names.filter((name) => name === 'la-pince-removals')).toHaveLength(3);
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  it('keeps the journal for the page where the browser refuses to write it, and ends the removal all the same', async () => {
+    await twoGroups();
+    const stored = localStorage;
+    // Storage full: reads still work, the write of the journal does not.
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.getItem(key),
+      removeItem: (key: string) => {
+        stored.removeItem(key);
+      },
+      setItem: (key: string, value: string) => {
+        if (key === removalsKey) {
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        stored.setItem(key, value);
+      },
+    });
+    const { sources, done } = phone();
+    try {
+      await removeGroup(corse, {}, sources);
+      expect(localStorage.getItem(removalsKey)).toBeNull();
+      expect(pendingRemovals()).toStrictEqual([corse]);
+      await resumeRemovals(sources);
+      expect(done).toStrictEqual(['notifications', 'database', 'caches']);
+      expect(pendingRemovals()).toStrictEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    // Back to storage once it accepts the journal.
+    await removeGroup(ski, {}, sources);
+    expect(journal()).toStrictEqual([{ token: ski, step: 'notifications' }]);
   });
 
   it('skips an entry of the journal it cannot read, and reads a broken journal as empty', () => {
