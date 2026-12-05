@@ -23,11 +23,15 @@ async function summaryFromCopy(token: string, sources: Sources): Promise<GroupSu
   if (copy === undefined) {
     return undefined;
   }
-  const { balances } = groupTotals(
-    copy.group.members,
-    copy.changes,
-    outbox.map((queued) => queued.operation),
-  );
+  // Without who I am, the summary has no balance: no pass over the operations.
+  const balances =
+    member === undefined
+      ? []
+      : groupTotals(
+          copy.group.members,
+          copy.changes,
+          outbox.map((queued) => queued.operation),
+        ).balances;
   return summaryOf(copy.group, balances, member);
 }
 

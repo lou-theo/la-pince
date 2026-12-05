@@ -124,8 +124,8 @@ function GroupLoader({ token }: { readonly token: string }) {
     () => (members === undefined || changes === undefined || outbox === undefined ? undefined : groupTotals(members, changes, outbox)),
     [members, changes, outbox],
   );
-  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
   const currentMember = ready ? state.currentMember : undefined;
+  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
   const summary = useMemo(
     () => (group === undefined || totals === undefined ? undefined : summaryOf(group, totals.balances, currentMember)),
     [group, totals, currentMember],
