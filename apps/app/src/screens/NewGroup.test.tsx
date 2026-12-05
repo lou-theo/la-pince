@@ -294,7 +294,7 @@ describe('a group already on the phone', () => {
     const token = 'demo-token-of-the-new-group-tests-0123456';
     const group = groupResponseSchema.parse({ title: 'Week-end', members: [{ id: 'm1', name: 'Alice' }] });
     renderApp(`/g/${token}`, fakeInstance({ groups: { [token]: group } }).fetch);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
     expect(screen.queryByRole('dialog', { name: 'Invite les autres' })).toBeNull();
   });
 });

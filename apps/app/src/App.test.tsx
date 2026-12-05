@@ -31,8 +31,14 @@ describe('opening a group', () => {
     const user = userEvent.setup();
     renderApp(`/g/${token}`);
     expect(screen.getByRole('status').textContent).toBe('Chargement du groupe…');
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    // The band of the group, without its actions, then one avatar per member in the order they were added; nobody in the accent of who I am.
+    expect(screen.getByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Week-end/ })).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
+    expect(document.querySelector(`.${avatarStyles.me ?? ''}`)).toBeNull();
+    // A single step this phone sees: no points of progress.
+    expect(screen.queryByText(/^Étape/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Bruno' }));
     expect(screen.getByRole('heading', { name: 'Week-end' })).toBeDefined();
@@ -62,7 +68,7 @@ describe('opening a group', () => {
 
     const withoutAlice = groupResponseSchema.parse({ ...group, members: group.members.slice(1) });
     renderApp(`/g/${token}`, fakeServer({ token, group: withoutAlice }).fetch);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
   });
 
   it('opens without network on the copy kept from the last visit, saying when it was last synced', async () => {
@@ -98,7 +104,7 @@ describe('opening a group', () => {
     });
     expect((await screen.findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
   });
 
   it('tells an answer outside the contract, and offers to retry', async () => {
@@ -137,7 +143,7 @@ describe('opening a group', () => {
       ],
     }).fetch;
     renderApp(`/g/${token}`, withExpense);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
     await waitFor(() => {
       expect(listPhoneGroups()).toMatchObject([{ token, title: 'Week-end', archived: false }]);
     });
@@ -188,7 +194,7 @@ describe('without a link', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
     expect(location.history.at(-1)).toBe(`/g/${token}`);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
   });
 
   it('shows the base page under the band of the app, the same at `/lien`, while this phone holds no group', () => {
@@ -222,7 +228,7 @@ describe('without a link', () => {
     expect(screen.queryByText('La Pince')).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Retour au groupe' }));
     expect(back.history.at(-1)).toBe(`/g/${token}`);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
     cleanup();
 
     const location = renderApp('/lien');
@@ -252,11 +258,11 @@ describe('without a link', () => {
 
   it('goes back to the last group opened on this phone', async () => {
     renderApp(`/g/${token}`);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
     cleanup();
 
     const location = renderApp('/');
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
   });
 
@@ -264,7 +270,7 @@ describe('without a link', () => {
     localStorage.setItem('la-pince:last-group', token);
     const location = renderApp('/');
     expect(location.history.at(-1)).toBe(`/g/${token}`);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
     cleanup();
 
     const other = 'other-token-of-the-app-tests-0123456789';
