@@ -8,9 +8,9 @@ export const phoneGroupsKey = 'la-pince:groups';
 
 const FORMAT = 1;
 
-// Each entry is read on its own: one that no longer matches is skipped, the others kept. `exactOptional`: a field left out stays absent, as
+// Each entry is read on its own: one that no longer matches is skipped, the others kept; loose, so that a field a newer app added is written back. `exactOptional`: a field left out stays absent, as
 // `PhoneGroup` wants under `exactOptionalPropertyTypes`, rather than read as `undefined`.
-const entrySchema = z.object({
+const entrySchema = z.looseObject({
   token: groupTokenSchema,
   // Absent for a group taken over from an older app without its copy, until it is opened.
   title: groupTitleSchema.exactOptional(),
@@ -24,7 +24,7 @@ const entrySchema = z.object({
   /** `SUMMARY_VERSION` of the title, icon and balance kept, absent while the group was never summed up. */
   summary: z.int().exactOptional(),
 });
-const listSchema = z.object({ version: z.number(), groups: z.array(z.unknown()) });
+const listSchema = z.object({ version: z.literal(FORMAT), groups: z.array(z.unknown()) });
 
 /** A group this phone knows, as the list of groups shows it without opening its copy. */
 export interface PhoneGroup {
@@ -60,23 +60,25 @@ function parse(raw: string | null): { readonly groups: PhoneGroup[]; readonly un
   if (raw === null) {
     return empty;
   }
-  let list: z.infer<typeof listSchema>;
+  let stored: unknown;
   try {
-    list = listSchema.parse(JSON.parse(raw));
+    stored = JSON.parse(raw);
   } catch {
-    // Not even a list: nothing to keep.
+    // Not even JSON: nothing to keep.
     return empty;
   }
-  if (list.version !== FORMAT) {
-    return { ...empty, writable: false };
+  const list = listSchema.safeParse(stored);
+  if (!list.success) {
+    // Of another format, whatever its shape: kept for the app that wrote it.
+    return { ...empty, writable: typeof stored !== 'object' || stored === null || !('version' in stored) };
   }
   const groups: PhoneGroup[] = [];
   const unread: unknown[] = [];
-  for (const stored of list.groups) {
-    const parsed = entrySchema.safeParse(stored);
+  for (const entry of list.data.groups) {
+    const parsed = entrySchema.safeParse(entry);
     if (!parsed.success) {
-      unread.push(stored);
-    } else if (!groups.some((entry) => entry.token === parsed.data.token)) {
+      unread.push(entry);
+    } else if (!groups.some((known) => known.token === parsed.data.token)) {
       groups.push(parsed.data);
     }
   }
@@ -163,8 +165,13 @@ const updateEntry = (token: string, change: (entry: PhoneGroup) => PhoneGroup) =
   update((groups) => groups.map((entry) => (entry.token === token ? change(entry) : entry)));
 };
 
-function withSummary({ token, archived, openedAt, notFound }: PhoneGroup, summary: GroupSummary): PhoneGroup {
-  return { token, archived, openedAt, ...(notFound === undefined ? {} : { notFound }), ...summary, summary: SUMMARY_VERSION };
+function withSummary(entry: PhoneGroup, summary: GroupSummary): PhoneGroup {
+  // A copy without the fields the summary sets, a field it leaves out (no icon, no balance) going with it; the others, unknown ones included, stay.
+  const next: { -readonly [K in keyof PhoneGroup]: PhoneGroup[K] } = { ...entry };
+  delete next.title;
+  delete next.icon;
+  delete next.balance;
+  return { ...next, ...summary, summary: SUMMARY_VERSION };
 }
 
 /**

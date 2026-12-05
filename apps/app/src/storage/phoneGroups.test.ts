@@ -219,12 +219,26 @@ describe('the list of the groups of this phone', () => {
     });
     expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([ski, corse]);
 
-    const later = JSON.stringify({ version: 2, groups: [{ token: coloc }] });
-    localStorage.setItem(phoneGroupsKey, later);
-    expect(listPhoneGroups()).toStrictEqual([]);
-    recordOpening(ski, summary('Ski'), 3_000);
-    expect(addTakenOver([])).toBe(false);
-    expect(localStorage.getItem(phoneGroupsKey)).toBe(later);
+    // A field a newer app added stays, through an opening of its group and a change of another.
+    localStorage.setItem(phoneGroupsKey, JSON.stringify({ version: 1, groups: [{ token: corse, archived: false, openedAt: 1, color: 'sand' }] }));
+    recordOpening(corse, { ...summary('Corse'), icon: standardEmojiSchema.parse('🏝️') }, 2_000);
+    setArchived(ski, true);
+    updateSummary(corse, { summary: summary('Corse') });
+    expect(stored()).toStrictEqual({
+      version: 1,
+      groups: [{ token: corse, archived: false, openedAt: 2_000, color: 'sand', title: 'Corse', summary: 1 }],
+    });
+
+    for (const later of [
+      { version: 2, groups: [{ token: coloc }] },
+      { version: 2, groups: { coloc: {} } },
+    ]) {
+      localStorage.setItem(phoneGroupsKey, JSON.stringify(later));
+      expect(listPhoneGroups()).toStrictEqual([]);
+      recordOpening(ski, summary('Ski'), 3_000);
+      expect(addTakenOver([])).toBe(false);
+      expect(stored()).toStrictEqual(later);
+    }
   });
 });
 
