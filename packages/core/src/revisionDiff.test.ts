@@ -218,7 +218,16 @@ describe('compareRevisions', () => {
     it('tells the title, the amount and the removed separate amount when the dinner goes back to its first version (mockup r4)', () => {
       const diff = compareRevisions(dinnerV3, dinnerV1, agathe);
       expect(diff.changes.map((change) => change.field)).toStrictEqual(['title', 'amount', 'split']);
-      expect(changeOf(dinnerV3, dinnerV1, 'split')).toMatchObject({ addedItems: [], removedItems: [unnamed] });
+      expect(changeOf(dinnerV3, dinnerV1, 'split')).toStrictEqual({
+        field: 'split',
+        members: [
+          { member: agathe, before: 3972, after: 3772 },
+          { member: basile, before: 1915, after: 1715 },
+          { member: capucine, before: 3114, after: 2914 },
+        ],
+        addedItems: [],
+        removedItems: [unnamed],
+      });
       expect(diff.myShare).toStrictEqual({ before: 3972, after: 3772 });
     });
 
@@ -264,7 +273,17 @@ describe('compareRevisions', () => {
       });
       expect(fields(before, after)).toStrictEqual([]);
       const once = version({ entry: dinner(9001, [wine, unnamed]) });
-      expect(changeOf(before, once, 'split')).toMatchObject({ addedItems: [], removedItems: [unnamed] });
+      // One « Sans nom » less: 6,00 € more for the 3,5 shares of the rest.
+      expect(changeOf(before, once, 'split')).toStrictEqual({
+        field: 'split',
+        members: [
+          { member: agathe, before: 3915, after: 3972 },
+          { member: basile, before: 1943, after: 1915 },
+          { member: capucine, before: 3143, after: 3114 },
+        ],
+        addedItems: [],
+        removedItems: [unnamed],
+      });
     });
 
     it('tells a member left out of the split, and one added to it', () => {
@@ -275,7 +294,22 @@ describe('compareRevisions', () => {
         { member: basile, before: 1000, after: 1500 },
         { member: capucine, before: 1000, after: 0 },
       ]);
-      expect(changeOf(two, three, 'split')?.members).toContainEqual({ member: capucine, before: 0, after: 1000 });
+      expect(changeOf(two, three, 'split')?.members).toStrictEqual([
+        { member: agathe, before: 1500, after: 1000 },
+        { member: basile, before: 1500, after: 1000 },
+        { member: capucine, before: 0, after: 1000 },
+      ]);
+    });
+
+    it('keeps amounts that an equal split gives back an equal split at the new amount, as the entry form reopens them', () => {
+      // Imported 10,00 € in three, the leftover cent where the rotation puts it for this id: the form reopens it in equal shares.
+      const imported = version({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) });
+      expect(fields(imported, version({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual(['amount']);
+      // The cent elsewhere than the rotation, or uneven amounts: not an equal split, the form reopens them in amounts.
+      const elsewhere = version({ id: 'courses', entry: inAmounts({ agathe: 333, basile: 334, capucine: 333 }) });
+      expect(fields(elsewhere, version({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual(['amount', 'split']);
+      const uneven = version({ entry: inAmounts({ agathe: 600, basile: 400 }) });
+      expect(fields(uneven, version({ entry: evenly(1200, ['agathe', 'basile']) }))).toStrictEqual(['amount', 'split']);
     });
 
     it('lets the single line of an expense follow its amount, unless a separate amount sits beside it', () => {
@@ -524,12 +558,14 @@ describe('demo corpus', () => {
     }
   });
 
-  it('finds nothing when an operation rewritten in equal shares gives back its shares, the split otherwise', () => {
+  it('finds nothing when an operation rewritten in equal shares gives back its shares, the split otherwise; the amount alone at another total', () => {
     const outcomes = imported.map(({ id, title, date, entry }) => {
       const effect = computeEffect(id, entry);
-      const equal = { ...entry, total: effect.total, lines: entry.lines.map(({ member }) => ({ member, weight: 1 })) };
-      const same = canonicalJson(computeEffect(id, entryV1Schema.parse(equal)).shares) === canonicalJson(effect.shares);
-      expect(fields(version({ id, title, date, entry }), version({ id, title, date, entry: equal }))).toStrictEqual(same ? [] : ['split']);
+      const equalAt = (total: number) => ({ ...entry, total, lines: entry.lines.map(({ member }) => ({ member, weight: 1 })) });
+      const same = canonicalJson(computeEffect(id, entryV1Schema.parse(equalAt(effect.total))).shares) === canonicalJson(effect.shares);
+      const before = version({ id, title, date, entry });
+      expect(fields(before, version({ id, title, date, entry: equalAt(effect.total) }))).toStrictEqual(same ? [] : ['split']);
+      expect(fields(before, version({ id, title, date, entry: equalAt(effect.total + 100) }))).toStrictEqual(same ? ['amount'] : ['amount', 'split']);
       return same;
     });
     // Both outcomes occur in the corpus, so that the test reads each.

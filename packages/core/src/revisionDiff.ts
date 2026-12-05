@@ -1,7 +1,7 @@
 import type { Cents } from './amount.ts';
 import { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 import type { Emoji } from './emoji.ts';
-import { type Entry, type EntryItem, entrySchema } from './entry.ts';
+import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.ts';
 import { compareIds, type MemberId } from './ids.ts';
 import { canonicalJson } from './json.ts';
 import { type Operation, operationEffect } from './operation.ts';
@@ -80,17 +80,32 @@ function paymentsAt(entry: Entry, effect: Effect, total: Cents): readonly Paymen
 }
 
 /**
- * The shares `entry` would give at `total`, the way of splitting unchanged: a single line in an amount, as in every reimbursement, takes the whole
- * total; any other entry only gets the new total, the weights sharing what is left. Its own shares when the entry would not be valid (amounts that
- * no longer add up to the total), which then makes the split a change.
+ * The shares `entry` would give at `total`, the way of splitting unchanged. Amounts alone that an equal split of their total gives back (a single
+ * line, as in a reimbursement, or an imported expense) stay an equal split, the form in which the entry form reopens them (`editForm` in the app);
+ * any other entry only gets the new total, the weights sharing what is left. Its own shares when the entry would not be valid (amounts that no
+ * longer add up to the total), which then makes the split a change.
  */
 function sharesAt(revision: LiveRevision, effect: Effect, total: Cents): readonly Share[] {
   const { entry } = revision;
-  const [line, ...others] = entry.lines;
-  const single = line !== undefined && others.length === 0 && 'amount' in line && (entry.version === 1 || entry.items === undefined);
+  if (itemsOf(entry).length === 0 && entry.lines.every((line) => 'amount' in line)) {
+    const equalAt = (at: Cents) =>
+      computeEffect(
+        revision.id,
+        entryV1Schema.parse({
+          version: 1,
+          kind: entry.kind,
+          payer: entry.payer,
+          total: at,
+          lines: entry.lines.map(({ member }) => ({ member, weight: 1 })),
+        }),
+      ).shares;
+    if (memberShifts(equalAt(effect.total), effect.shares).length === 0) {
+      return equalAt(total);
+    }
+  }
   // The shares do not depend on the payers: dropped, the co-payers cannot make the entry at a smaller total invalid.
   const splitOnly = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'coPayers'));
-  const parsed = entrySchema.safeParse({ ...splitOnly, total, ...(single ? { lines: [{ member: line.member, amount: total }] } : {}) });
+  const parsed = entrySchema.safeParse({ ...splitOnly, total });
   return parsed.success ? computeEffect(revision.id, parsed.data).shares : effect.shares;
 }
 
@@ -140,7 +155,8 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   if (memberShifts(sharesAt(before, was, is.total), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
     changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
   }
-  return changes.toSorted((a, b) => SUMMARY_ORDER.indexOf(a.field) - SUMMARY_ORDER.indexOf(b.field));
+  // Pushed in SUMMARY_ORDER, which a test pins.
+  return changes;
 }
 
 function kindOf(before: Operation | undefined, after: Operation): RevisionDiff['kind'] {
@@ -154,7 +170,7 @@ function kindOf(before: Operation | undefined, after: Operation): RevisionDiff['
 }
 
 /**
- * What `after` changed to `before` (absent for the first version), for `member`. A live version after a deletion compares to nothing here; the
+ * What `after` changed from `before` (absent for the first version), for `member`. A live version after a deletion compares to nothing here; the
  * history compares it to the last live version (`revisionHistory`).
  */
 export function compareRevisions(before: Operation | undefined, after: Operation, member: MemberId): RevisionDiff {
@@ -189,7 +205,7 @@ const contentOf = (revision: Operation): string =>
   });
 
 /**
- * Whether two versions hold the same content (title, day, emoji and entry, or both a deletion), whoever entered them and whenever; restoring a
+ * Whether two versions hold the same content (title, day, emoji and entry, or two deletions of the same title and day), whoever entered them and whenever; restoring a
  * version with the same content as the current one would change nothing.
  */
 export function sameContent(a: Operation, b: Operation): boolean {
