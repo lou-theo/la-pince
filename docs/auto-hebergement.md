@@ -9,7 +9,7 @@ Une instance, c'est un Worker Cloudflare (le serveur, qui sert aussi l'app) et u
 - Git, Node à la version de `.node-version` (installable avec un gestionnaire de versions comme fnm ou nvm) et pnpm (https://pnpm.io/installation), sur macOS ou Linux.
 - Un compte Cloudflare, créé sur https://dash.cloudflare.com/sign-up, offre gratuite. Activer la double authentification (Profile, Authentication) : le compte gardera les dépenses du groupe.
 - Un sous-domaine `workers.dev`, choisi dans le tableau de bord : Compute, Workers & Pages, encadré Account details, ligne Subdomain. L'app sera servie à `https://la-pince.<sous-domaine>.workers.dev`.
-- Un export du groupe Tricount à reprendre (étape 6) : tant que l'app n'a pas d'écran de création, l'import est le seul moyen simple d'avoir un groupe.
+- Facultatif : un export du groupe Tricount à reprendre (étape 6) ; sans lui, le groupe se crée depuis l'app.
 
 ## 1. Récupérer le code
 
@@ -121,7 +121,11 @@ Les photos ne sont pas dans la sauvegarde (section Sauvegarde), qui ne copie que
 
 ## 6. Créer le groupe
 
-Un groupe se crée en important un export Tricount avec `tools/import-tricount` ; `docs/cadrage/export/lire_tricount.py` lit un groupe Tricount par le lien de partage, au moyen de l'API non officielle de l'app. Pour essayer l'instance avant, le corpus de démonstration du repo, anonymisé, fait un groupe complet :
+Ouvrir l'adresse de l'instance (`https://la-pince.<sous-domaine>.workers.dev`), toucher « Créer un groupe », donner le nom du groupe, son prénom et, si on veut, ceux des autres, puis « Créer le groupe » : le groupe s'ouvre à son nom, et « Partager le lien » envoie le lien aux autres. C'est ce lien qu'on partage : quiconque l'a peut lire et écrire dans le groupe, et chacun peut s'y ajouter en l'ouvrant. La création demande une connexion.
+
+### Reprendre un groupe Tricount (facultatif)
+
+Un groupe Tricount se reprend en important son export avec `tools/import-tricount` ; `docs/cadrage/export/lire_tricount.py` lit un groupe Tricount par le lien de partage, au moyen de l'API non officielle de l'app. Pour essayer l'instance avant, le corpus de démonstration du repo, anonymisé, fait un groupe complet :
 
 ```sh
 read -rs ADMIN_TOKEN && export ADMIN_TOKEN

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   adminGroupSchema,
+  drawGroupToken,
   groupResponseSchema,
+  groupTokenSchema,
   groupUpdateSchema,
   memberNameKey,
   memberUpdateSchema,
@@ -18,6 +20,22 @@ const group = {
     { id: 'bob', name: 'Bob' },
   ],
 };
+
+describe('drawGroupToken', () => {
+  it('writes 32 bytes in base64url without padding, a token the server accepts', () => {
+    expect(drawGroupToken((bytes) => bytes.fill(0))).toBe('A'.repeat(43));
+    // Each 6 bits of the bytes in turn, `-` and `_` standing for `+` and `/`, the last character holding the 4 bits left.
+    expect(drawGroupToken((bytes) => bytes.fill(0xfb))).toBe(`${'-_v7'.repeat(10)}-_s`);
+    expect(drawGroupToken((bytes) => bytes.fill(0xff))).toBe(`${'_'.repeat(42)}8`);
+    const token = drawGroupToken();
+    expect(groupTokenSchema.safeParse(token).success).toBe(true);
+    expect(token).toHaveLength(43);
+  });
+
+  it('draws a new token each time from Web Crypto', () => {
+    expect(new Set(Array.from({ length: 20 }, () => drawGroupToken())).size).toBe(20);
+  });
+});
 
 describe('groupResponseSchema', () => {
   it('accepts a group with its title and its members', () => {

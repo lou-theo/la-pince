@@ -1,5 +1,5 @@
 import { type ReactNode, type SubmitEvent, useId, useState, useSyncExternalStore } from 'react';
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { tokenFromLink } from '../model/link.ts';
@@ -11,8 +11,8 @@ import layout from './Layout.module.css';
 import { BackBar, Layout, Logo } from './Layout.tsx';
 
 /**
- * The page of the app outside any group: the way in, by the link of a group, for a phone without one, and the way to add another from the sheet of
- * my groups. Which of the two it is comes from the groups of this phone, not from the address.
+ * The page of the app outside any group: the way in, by the link of a group or by creating one, for a phone without one, and the way to add another
+ * from the sheet of my groups. Which of the two it is comes from the groups of this phone, not from the address.
  */
 export function BasePage(): ReactNode {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
@@ -26,6 +26,15 @@ export function BasePage(): ReactNode {
         {/* With a group, the band holds the screen's h1. */}
         <Hero heading={last === undefined ? 'h1' : 'h2'} />
         <PasteForm />
+        <div className={styles.create}>
+          <p className={layout.muted}>{m.home_no_group()}</p>
+          <Link className={styles.createLink} href="/nouveau-groupe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            {m.home_create()}
+          </Link>
+        </div>
         {last === undefined && (
           <div className={styles.install}>
             <InstallGuideLink title={m.app_name()}>{m.install_entry()}</InstallGuideLink>

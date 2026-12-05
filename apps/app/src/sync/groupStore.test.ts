@@ -764,6 +764,26 @@ describe('the copy kept on the phone', () => {
     expect(ids(offline.store.getSnapshot())).toStrictEqual(['a', 'b']);
   });
 
+  it('keeps who I am when chosen before the copy is read, with storage or without', async () => {
+    const first = watch([]);
+    await first.store.load();
+    first.store.chooseMember(memberIdSchema.parse('m1'));
+
+    // The one who just created the group is chosen as the group's screen opens.
+    const next = watch([]);
+    next.store.chooseMember(memberIdSchema.parse('m2'));
+    await next.store.load();
+    expect(next.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm2' });
+    const again = watch([]);
+    await again.store.load();
+    expect(again.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm2' });
+
+    const refused = watch([], { openDb: () => Promise.reject(new Error('storage refused')) });
+    refused.store.chooseMember(memberIdSchema.parse('m1'));
+    await refused.store.load();
+    expect(refused.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm1' });
+  });
+
   it('shows the copy first, then the group as read from the server, asking only what changed since the copy', async () => {
     const changes = [change({ id: 'a', date: '2026-11-01' })];
     await watch(changes).store.load();
