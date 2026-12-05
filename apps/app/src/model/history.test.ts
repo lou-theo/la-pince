@@ -1,4 +1,5 @@
 import {
+  centsSchema,
   type Change,
   changeSchema,
   type GroupEmoji,
@@ -185,13 +186,13 @@ describe('pairs of two lists', () => {
 });
 
 describe('what a version did to who I am', () => {
-  const diff = (kind: RevisionDiff['kind'], myShare: [number, number], myPayment: [number, number] = [0, 0]): RevisionDiff =>
-    ({
-      kind,
-      changes: [],
-      myShare: { before: myShare[0], after: myShare[1] },
-      myPayment: { before: myPayment[0], after: myPayment[1] },
-    }) as RevisionDiff;
+  const shift = ([before, after]: readonly [number, number]) => ({ before: centsSchema.parse(before), after: centsSchema.parse(after) });
+  const diff = (kind: RevisionDiff['kind'], myShare: [number, number], myPayment: [number, number] = [0, 0]): RevisionDiff => ({
+    kind,
+    changes: [],
+    myShare: shift(myShare),
+    myPayment: shift(myPayment),
+  });
 
   it('says my share on an expense when it moved, without a before on the first version', () => {
     expect(shareBadges(diff('added', [0, 3_772]), 'expense')).toStrictEqual([{ kind: 'share', before: undefined, after: 3_772 }]);
