@@ -152,6 +152,12 @@ export function formatRecorded(at: string, today: string): string {
   return m.recorded_at({ day: days.format(moment), time: times.format(moment) });
 }
 
+/** `formatRecorded` where room is short, under the number of a version: `22 nov. 18:30`, with the year when it is not that of `today`. */
+export function formatRecordedShort(at: string, today: string): string {
+  const moment = new Date(at);
+  return m.recorded_at_short({ day: compactDay(localDay(moment), today), time: times.format(moment) });
+}
+
 /** When something happened, on this phone's clock: the time, `14:05`, and the day, `18 nov.`, only when it is not the day of `now`. */
 export function momentOf(at: number, now: Date): { readonly time: string; readonly day: string | undefined } {
   const moment = new Date(at);

@@ -30,6 +30,7 @@ export const scenarios = [
   'removal-pending',
   'detail',
   'history',
+  'version',
   'sheet',
   'sheet-other',
   'archive',

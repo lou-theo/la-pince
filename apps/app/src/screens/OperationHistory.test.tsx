@@ -92,8 +92,6 @@ describe('history of an operation', () => {
     const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
     const second = await screen.findByRole('button', { name: /^Chloé · le montant, la répartition/ });
     expect(second.getAttribute('aria-expanded')).toBe('false');
-    // The version that added the operation has nothing to unfold.
-    expect(screen.queryByRole('button', { name: /^Alice a ajouté/ })).toBeNull();
     await user.click(second);
     expect(second.getAttribute('aria-expanded')).toBe('true');
     const card = second.parentElement ?? document.body;
@@ -110,8 +108,20 @@ describe('history of an operation', () => {
     const dots = [...document.querySelectorAll(`.${styles.dot ?? ''}`)];
     expect(dots.map((dot) => dot.classList.contains(styles.dotUnfolded ?? ''))).toStrictEqual([false, true, false]);
     expect(dots.map((dot) => dot.classList.contains(styles.dotAdded ?? ''))).toStrictEqual([false, false, true]);
+    expect(within(card).getByRole('link', { name: 'Voir la version 2' }).textContent).toBe('Voir');
     await user.click(second);
     expect(within(card).queryByText('Le montant')).toBeNull();
+    expect(within(card).queryByRole('link', { name: 'Voir la version 2' })).toBeNull();
+  });
+
+  it('unfolds the version that added the operation on the way to its screen', async () => {
+    const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    const first = await screen.findByRole('button', { name: /^Alice a ajouté la dépense/ });
+    await user.click(first);
+    expect(first.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('link', { name: 'Voir la version 1' }));
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner\/versions\/1$/);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Version 1 / 3' })).toBeDefined();
   });
 
   it('says a deletion, my share going to 0, and a version saved without change', async () => {
@@ -129,13 +139,39 @@ describe('history of an operation', () => {
     const { createdSeq } = added;
     const same = { ...added, revisionId: 'rev-same', seq: added.seq + 100, author: 'm2' } as Change;
     const deleted = change({ id: 'op-pizza', date: '2026-11-21', title: 'Pizzas', author: 'm3', deleted: true, createdSeq });
-    await openAsBruno(nextToken(), '/operations/op-pizza/historique', { more: [added, same, { ...deleted, seq: deleted.seq + 200 }] });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizza/historique', {
+      more: [added, same, { ...deleted, seq: deleted.seq + 200 }],
+    });
     expect(await versions()).toStrictEqual([
       ['Chloé a supprimé la dépenseVersion 3', 'Ma part 12,00 € devient 0,00 €'],
       ['Moi · aucun changementVersion 2'],
       ['Alice a ajouté la dépenseVersion 1 · 32,00 €', 'Ma part 12,00 €'],
     ]);
-    expect(screen.queryAllByRole('button', { name: /^(Chloé|Moi|Alice)/ })).toStrictEqual([]);
+    // A deletion unfolds on the way to its screen alone, having no field to show.
+    await user.click(screen.getByRole('button', { name: /^Chloé a supprimé la dépense/ }));
+    expect(screen.getByRole('link', { name: 'Voir la version 3' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /^Moi · aucun changement/ }));
+    expect(screen.getByRole('link', { name: 'Voir la version 2' })).toBeDefined();
+  });
+
+  it('unfolds no deletion written before any entry, which has nothing to show', async () => {
+    const deleted = change({ id: 'op-late', date: '2026-11-21', title: 'Tard', author: 'm3', deleted: true });
+    const added = change({
+      id: 'op-late',
+      date: '2026-11-21',
+      title: 'Tard',
+      payer: 'm1',
+      lines: [['m2', 500]],
+      author: 'm1',
+      createdSeq: deleted.createdSeq,
+    });
+    await openAsBruno(nextToken(), '/operations/op-late/historique', { more: [deleted, added] });
+    expect(await versions()).toStrictEqual([
+      ['Alice a restauré la dépenseVersion 2', 'Ma part 0,00 € devient 5,00 €'],
+      ['Chloé a supprimé la dépenseVersion 1'],
+    ]);
+    expect(screen.queryByRole('button', { name: /^Chloé a supprimé/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Alice a restauré/ })).toBeDefined();
   });
 
   it('says in the first person what I added, deleted and restored, like the rest of the app', async () => {
