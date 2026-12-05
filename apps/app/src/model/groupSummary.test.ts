@@ -1,7 +1,17 @@
-import { type Change, groupResponseSchema, memberIdSchema, type OperationId, operationSchema } from '@la-pince/core';
+import {
+  type Change,
+  type GroupResponse,
+  groupResponseSchema,
+  type MemberId,
+  memberIdSchema,
+  type Operation,
+  type OperationId,
+  operationSchema,
+} from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
+import { groupTotals } from './group.ts';
 import { summaryOf } from './groupSummary.ts';
 
 const image = 'AAAAAAAAAAAAAAAAAAAAAA';
@@ -32,15 +42,18 @@ const shopping = change({
   ],
 });
 const bruno = memberIdSchema.parse('m2');
+// The summary as the group's screen gives it, from the balances its home shows.
+const summed = (shown: GroupResponse, changes: Change[], outbox: Operation[], member: MemberId | undefined) =>
+  summaryOf(shown, groupTotals(shown.members, copy(changes), outbox).balances, member);
 
 describe('summaryOf', () => {
   it('gives the title and my balance, computed over the copy', () => {
-    expect(summaryOf(group, copy([shopping]), [], bruno)).toStrictEqual({ title: 'Week-end', balance: { member: 'm2', cents: -2_000 } });
-    expect(summaryOf(group, copy([shopping]), [], memberIdSchema.parse('m1'))).toStrictEqual({
+    expect(summed(group, [shopping], [], bruno)).toStrictEqual({ title: 'Week-end', balance: { member: 'm2', cents: -2_000 } });
+    expect(summed(group, [shopping], [], memberIdSchema.parse('m1'))).toStrictEqual({
       title: 'Week-end',
       balance: { member: 'm1', cents: 3_500 },
     });
-    expect(summaryOf(group, copy([]), [], bruno).balance).toStrictEqual({ member: 'm2', cents: 0 });
+    expect(summed(group, [], [], bruno).balance).toStrictEqual({ member: 'm2', cents: 0 });
   });
 
   it('counts what waits to be sent', () => {
@@ -52,16 +65,16 @@ describe('summaryOf', () => {
       date: '2026-11-06',
       entry: { version: 1, kind: 'reimbursement', payer: 'm2', lines: [{ member: 'm1', amount: 2_000 }] },
     });
-    expect(summaryOf(group, copy([shopping]), [reimbursement], bruno).balance).toStrictEqual({ member: 'm2', cents: 0 });
+    expect(summed(group, [shopping], [reimbursement], bruno).balance).toStrictEqual({ member: 'm2', cents: 0 });
   });
 
   it('gives no balance while this phone does not know who I am, or remembers a member gone from the group', () => {
-    expect(summaryOf(group, copy([shopping]), [], undefined)).toStrictEqual({ title: 'Week-end' });
-    expect(summaryOf(group, copy([shopping]), [], memberIdSchema.parse('m9'))).toStrictEqual({ title: 'Week-end' });
+    expect(summed(group, [shopping], [], undefined)).toStrictEqual({ title: 'Week-end' });
+    expect(summed(group, [shopping], [], memberIdSchema.parse('m9'))).toStrictEqual({ title: 'Week-end' });
   });
 
   it('keeps the icon as shown: an emoji of Unicode, the image of an emoji of the group, a deleted one by its replacement, none for the mascot', () => {
-    const iconOf = (icon: unknown) => summaryOf(groupResponseSchema.parse({ ...group, icon }), copy([]), [], undefined).icon;
+    const iconOf = (icon: unknown) => summed(groupResponseSchema.parse({ ...group, icon }), [], [], undefined).icon;
     expect(iconOf('🏔️')).toBe('🏔️');
     expect(iconOf({ group: 'e1' })).toStrictEqual({ emoji: 'e1', image });
     expect(iconOf({ group: 'e2' })).toBe('🍺');

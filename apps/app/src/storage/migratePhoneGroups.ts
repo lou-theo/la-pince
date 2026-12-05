@@ -1,10 +1,12 @@
 import { groupTokenSchema } from '@la-pince/core';
 
+import { groupTotals } from '../model/group.ts';
 import { type GroupSummary, SUMMARY_VERSION, summaryOf } from '../model/groupSummary.ts';
 import { forgetLegacyLastGroup, readLegacyLastGroup } from './device.ts';
 import { type GroupDb, openGroupDb } from './groupDb.ts';
 import { type NotificationDb, openNotificationDb } from './notificationDb.ts';
 import { addTakenOver, hasPhoneGroups, listPhoneGroups, type PhoneGroup, refreshSummary } from './phoneGroups.ts';
+import { pendingRemovals } from './removalJournal.ts';
 
 interface Sources {
   readonly openGroupDb: (token: string) => Promise<GroupDb>;
@@ -18,14 +20,19 @@ const defaultSources: Sources = { openGroupDb, openNotificationDb, now: Date.now
 async function summaryFromCopy(token: string, sources: Sources): Promise<GroupSummary | undefined> {
   const db = await sources.openGroupDb(token);
   const [copy, member, outbox] = await Promise.all([db.loadCopy(), db.loadCurrentMember(), db.loadOutbox()]);
-  return copy === undefined
-    ? undefined
-    : summaryOf(
-        copy.group,
-        copy.changes,
-        outbox.map((queued) => queued.operation),
-        member,
-      );
+  if (copy === undefined) {
+    return undefined;
+  }
+  // Without who I am, the summary has no balance: no pass over the operations.
+  const balances =
+    member === undefined
+      ? []
+      : groupTotals(
+          copy.group.members,
+          copy.changes,
+          outbox.map((queued) => queued.operation),
+        ).balances;
+  return summaryOf(copy.group, balances, member);
 }
 
 /**
@@ -54,8 +61,10 @@ async function takeOver(legacy: string | undefined, sources: Sources): Promise<v
   const now = sources.now();
   // A failure stops the take-over before it writes: the old key stays, and the next start tries again.
   const notified = await sources.openNotificationDb().then((db) => db.all());
+  // A group whose removal is not ended yet stays removed: its notifications may still be on the phone.
+  const removed = pendingRemovals();
   const tokens = [...new Set([...(legacy === undefined ? [] : [legacy]), ...notified.map((group) => group.token)])].filter(
-    (token) => groupTokenSchema.safeParse(token).success,
+    (token) => groupTokenSchema.safeParse(token).success && !removed.includes(token),
   );
   const taken = await Promise.all(
     tokens.map(async (token): Promise<PhoneGroup> => {

@@ -119,3 +119,20 @@ export function sortedBalances(members: readonly Member[], operations: readonly 
 export function transfers(balances: readonly BalanceLine[]): SuggestedTransfer[] {
   return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])));
 }
+
+/** What the group's screens and its summary read of its operations: the server's copy overlaid with the outbox. */
+export interface GroupTotals {
+  readonly operations: readonly OperationView[];
+  readonly balances: readonly BalanceLine[];
+  readonly transfers: readonly SuggestedTransfer[];
+  /** Operations whose revision waits in the outbox, counted in the balances. */
+  readonly pendingCount: number;
+}
+
+/** The live operations, balances and transfers of a group, counting what this phone entered and has not sent yet, computed by the same core. */
+export function groupTotals(members: readonly Member[], changes: ReadonlyMap<OperationId, Change>, outbox: readonly Operation[]): GroupTotals {
+  const { revisions, pending } = overlay(changes, outbox);
+  const operations = liveOperations(revisions, pending);
+  const balances = sortedBalances(members, operations);
+  return { operations, balances, transfers: transfers(balances), pendingCount: pending.size };
+}

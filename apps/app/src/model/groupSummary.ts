@@ -1,8 +1,8 @@
-import type { Change, EmojiImageVersion, GroupEmojiId, GroupResponse, MemberId, Operation, OperationId, StandardEmoji } from '@la-pince/core';
+import type { EmojiImageVersion, GroupEmojiId, GroupResponse, MemberId, StandardEmoji } from '@la-pince/core';
 
 import { balanceOf } from './balances.ts';
 import { groupEmojiById, iconOf } from './emojiDisplay.ts';
-import { liveOperations, overlay, sortedBalances } from './group.ts';
+import type { BalanceLine } from './group.ts';
 
 /**
  * Raised when a change of the core or of this computation makes a summary kept on the phone differ from what its copy now gives: a summary of another
@@ -29,15 +29,10 @@ export interface GroupSummary {
 }
 
 /**
- * The summary of a group as its home would show it: its icon resolved, and my balance computed by the same core over the copy and what waits to be
- * sent.
+ * The summary of a group as its home shows it: its icon resolved, and my balance read from the balances of its home (`groupTotals`), the copy and
+ * what waits to be sent; read rather than computed again, so that an entry shows without a second pass over the operations.
  */
-export function summaryOf(
-  group: GroupResponse,
-  changes: ReadonlyMap<OperationId, Change>,
-  outbox: readonly Operation[],
-  currentMember: MemberId | undefined,
-): GroupSummary {
+export function summaryOf(group: GroupResponse, balances: readonly BalanceLine[], currentMember: MemberId | undefined): GroupSummary {
   const groupEmoji = group.emoji ?? [];
   const shown = iconOf(group.icon, groupEmoji);
   // An emoji of the group is shown only alive, and alive it has an image.
@@ -47,8 +42,7 @@ export function summaryOf(
   const member = group.members.find((candidate) => candidate.id === currentMember);
   let balance: SummaryBalance | undefined;
   if (member !== undefined) {
-    const { revisions, pending } = overlay(changes, outbox);
-    balance = { member: member.id, cents: balanceOf(sortedBalances(group.members, liveOperations(revisions, pending)), member.id) };
+    balance = { member: member.id, cents: balanceOf(balances, member.id) };
   }
   return { title: group.title, ...(icon === undefined ? {} : { icon }), ...(balance === undefined ? {} : { balance }) };
 }

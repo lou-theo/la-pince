@@ -12,7 +12,7 @@ import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { type CompleteRead, type FullCopy, type GroupCopy, openGroupDb } from './groupDb.ts';
+import { type CompleteRead, deleteGroupDb, type FullCopy, type GroupCopy, openGroupDb } from './groupDb.ts';
 
 const token = 'demo-token-of-the-database-tests-0123456';
 const group = groupResponseSchema.parse({ title: 'Week-end', members: [{ id: 'm1', name: 'Alice' }] });
@@ -341,16 +341,16 @@ describe('openGroupDb', () => {
   });
 });
 
-describe('the outbox of a group', () => {
-  const expense = (id: string, revisionId: string) =>
-    operationSchema.parse({
-      id,
-      revisionId,
-      title: 'Courses',
-      date: '2026-11-05',
-      entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] },
-    });
+const expense = (id: string, revisionId: string) =>
+  operationSchema.parse({
+    id,
+    revisionId,
+    title: 'Courses',
+    date: '2026-11-05',
+    entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] },
+  });
 
+describe('the outbox of a group', () => {
   it('keeps the revisions in the order entered across openings, removes the ones answered, and leaves the copy alone', async () => {
     const db = await openGroupDb(token);
     const keys = [await db.addToOutbox(expense('a', 'a-1')), await db.addToOutbox(expense('b', 'b-1')), await db.addToOutbox(expense('a', 'a-2'))];
@@ -377,5 +377,43 @@ describe('the outbox of a group', () => {
     await db.addToOutbox(expense('c', 'c-1'));
     expect((await db.loadOutbox()).map((entry) => entry.operation.revisionId)).toStrictEqual(['a-1', 'c-1']);
     expect(await raw.count('outbox')).toBe(3);
+    // Counted all the same: a group is never removed over it.
+    expect(await db.countOutbox()).toBe(3);
+  });
+
+  it('counts an operation once whatever its revisions waiting, as the screens do', async () => {
+    const db = await openGroupDb(token);
+    await db.addToOutbox(expense('a', 'a-1'));
+    await db.addToOutbox(expense('a', 'a-2'));
+    await db.addToOutbox(expense('b', 'b-1'));
+    expect(await db.countOutbox()).toBe(2);
+  });
+});
+
+describe('deleteGroupDb', () => {
+  it('deletes the database of one group, closing the connection another window holds, and leaves the others', async () => {
+    const other = 'another-token-of-the-database-tests-012';
+    const elsewhere = await openGroupDb(token);
+    await elsewhere.addToOutbox(expense('a', 'a-1'));
+    await (await openGroupDb(other)).saveCurrentMember(memberIdSchema.parse('m1'));
+    await deleteGroupDb(token);
+    expect(await indexedDB.databases()).toHaveLength(1);
+    // The window that held it can no longer write to it.
+    await expect(elsewhere.addToOutbox(expense('b', 'b-1'))).rejects.toThrow();
+    expect(await (await openGroupDb(other)).loadCurrentMember()).toBe('m1');
+    expect(await (await openGroupDb(token)).countOutbox()).toBe(0);
+  });
+
+  it('fails while a connection that does not close keeps it open, then the browser deletes it once it closes', async () => {
+    await (await openGroupDb(token)).saveCurrentMember(memberIdSchema.parse('m1'));
+    const stubborn = await openDB(await databaseName());
+    await expect(deleteGroupDb(token, 20)).rejects.toThrow('database still open');
+    stubborn.close();
+    await expect.poll(async () => (await indexedDB.databases()).length).toBe(0);
+  });
+
+  it('succeeds without a database', async () => {
+    await deleteGroupDb(token);
+    expect(await indexedDB.databases()).toHaveLength(0);
   });
 });
