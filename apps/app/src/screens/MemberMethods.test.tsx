@@ -307,7 +307,7 @@ describe('my payment methods', () => {
     expect(sent[2]?.paymentMethods?.map((method) => method.type)).toStrictEqual(['wero', 'other', 'lydia']);
   });
 
-  it('ignores a move asked while a method is being removed, which would bring it back, and says nothing of it', async () => {
+  it('ignores a move asked while a method is being removed, which would bring it back, by the keyboard and by the finger', async () => {
     const mine = groupResponseSchema.parse({
       ...testGroup,
       members: testGroup.members.map((member) =>
@@ -326,10 +326,17 @@ describe('my payment methods', () => {
     const { user, sent } = await open('/moi', { group: mine, hold });
     await user.click(screen.getByRole('button', { name: 'Modifier Wero' }));
     await user.click(within(sheet()).getByRole('button', { name: 'Retirer ce moyen' }));
-    screen.getByRole('button', { name: 'Déplacer Chèque, position 2 sur 2' }).focus();
+    const handle = screen.getByRole('button', { name: 'Déplacer Chèque, position 2 sur 2' });
+    handle.focus();
     await user.keyboard('{ArrowUp}');
     expect(screen.queryByText('Chèque : position 1 sur 2')).toBeNull();
+    // A drag begun now, let go once the removal answered, would send the lines shown before it.
+    handle.setPointerCapture = () => undefined;
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 90 });
     release(undefined);
+    expect(await screen.findByText('Wero retiré')).toBeDefined();
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 0 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 0 });
     expect(await screen.findByText('Wero retiré')).toBeDefined();
     expect(sent.map((update) => update.paymentMethods?.map((method) => method.type))).toStrictEqual([['other']]);
   });

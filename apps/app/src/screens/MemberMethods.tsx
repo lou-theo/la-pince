@@ -152,7 +152,8 @@ function OwnerMethods({ methods, mine, online, edit, onOpen }: OwnerMethodsProps
   const count = String(methods.length);
 
   const start = (event: PointerEvent<HTMLButtonElement>, index: number) => {
-    if (!online || event.button !== 0) {
+    // While a change is on its way the lines shown are about to change: a drag then would send them back.
+    if (!online || edit.busy || event.button !== 0) {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);

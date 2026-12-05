@@ -94,7 +94,7 @@ La liste à modifier montre chaque moyen avec son logo, « Préféré » sur le 
 
 Chaque changement envoie toute la liste par `updateMember`, que le serveur remplace : en ligne seulement, comme le nom, sans passer par la file d'envoi ; les ordres demandés pendant un envoi n'envoient ensuite que le dernier.
 
-Pendant un envoi, l'ajout et l'ouverture d'un moyen sont grisés, et un déplacement demandé pendant un autre changement est ignoré, son aperçu retiré et sa position tue : la liste envoyée ensuite, bâtie sur l'ancienne, déferait celui en cours.
+Pendant un envoi, l'ajout et l'ouverture d'un moyen sont grisés, un glisser ne commence pas, et un déplacement au clavier demandé pendant un autre changement est ignoré, son aperçu retiré et sa position tue : la liste envoyée ensuite, bâtie sur l'ancienne, déferait celui en cours.
 
 Le formulaire retrouve le moyen modifié ou retiré par sa valeur (`findMethod`), un autre téléphone ayant pu le déplacer depuis l'ouverture ; disparu, « Enregistrer » ou « Retirer » ne change rien et dit le message du refus du serveur.
 
