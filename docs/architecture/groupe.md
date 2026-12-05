@@ -6,7 +6,13 @@ Repères : `groupResponseSchema`.
 
 Titre, icône (`icon`, absente tant que personne n'en choisit une) et membres dans leur ordre d'ajout ; les opérations arrivent par la lecture des changements.
 
-La route d'administration (`PUT /api/admin/groups/:id`, `adminGroupSchema`, sous le secret `ADMIN_TOKEN`) crée ou met à jour le titre, le jeton du lien et les membres, que la synchronisation ne crée pas, sans jamais toucher à l'icône ; un membre absent du corps est gardé, et un jeton déjà pris par un autre groupe est refusé.
+Le serveur crée un groupe par `PUT /api/groups/:token`, sans secret, ouverte à quiconque atteint l'instance (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point e) : corps `newGroupSchema` strict (titre, icône facultative limitée à un emoji de Unicode, de 1 à `MAX_GROUP_MEMBERS` membres aux identifiants et aux noms distincts par `memberNameKey`, le premier étant le créateur), jeton de l'adresse contrôlé par `groupTokenSchema`, corps plafonné à 64 Kio ; réponse 201 et le groupe entier.
+
+Le jeton du lien et les identifiants des membres sont ceux que le téléphone tire, l'identifiant du groupe est tiré par le serveur (`crypto.randomUUID()`) : une requête renvoyée après une réponse perdue trouve sous le haché du jeton un groupe qui contient son premier membre, et reçoit 200 avec ce groupe tel qu'il est, sans rien réécrire ; un groupe sous ce haché sans ce membre répond `token_in_use`.
+
+La création (`apps/server/src/groups.ts`) écrit le groupe et ses membres en un seul batch D1, donc en une transaction : le groupe par `INSERT … ON CONFLICT DO NOTHING`, les membres par une seule instruction qui lit leur liste en JSON (`json_each`, D1 prenant au plus 100 paramètres par instruction), gardée par l'existence du groupe sous l'identifiant tiré et le haché du jeton ; deux requêtes identiques simultanées laissent un seul groupe.
+
+La route d'administration (`PUT /api/admin/groups/:id`, `adminGroupSchema`, sous le secret `ADMIN_TOKEN`) reste pour l'import : elle crée ou met à jour le titre, le jeton du lien et les membres, sans jamais toucher à l'icône ; un membre absent du corps est gardé, et un jeton déjà pris par un autre groupe est refusé.
 
 L'app édite le groupe sous le jeton du lien, chaque route répondant le groupe entier : titre ou icône (`PATCH /api/groups/:token`, `groupUpdateSchema`, au moins un champ, `icon: null` retirant l'icône), ajout d'un membre en fin de liste (`POST /api/groups/:token/members`, `newMemberSchema`, 201, plafonné à `MAX_GROUP_MEMBERS`), dont l'identifiant tiré par le téléphone rend la requête rejouable (200, membre inchangé), et champs d'un membre (`PATCH /api/groups/:token/members/:id`, `memberUpdateSchema`).
 
@@ -16,7 +22,7 @@ Une édition de membre (`apps/server/src/members.ts`) juge sur une lecture des m
 
 Une instance qui garde des photos l'annonce par `photos: true` dans la réponse du groupe, et chaque membre qui en a une y porte la version de sa photo (`photo`), et le groupe ses emoji (`emoji`, absent s'il n'en a aucun) ; la route d'administration refuse ces champs.
 
-Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` et `token_in_use` pour la route d'administration, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members` et `member_name_taken` pour l'édition du groupe.
+Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` pour la route d'administration, `token_in_use` pour elle et pour la création, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members` et `member_name_taken` pour l'édition du groupe.
 
 Tables D1 (`apps/server/src/schema.ts`) :
 
