@@ -43,8 +43,9 @@ export function chromeOf(location: string): Chrome {
   if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier|moi\/groupe\/emoji\/nouveau)$/.test(path)) {
     return { section: 'form', nav: false, screenBar: true, filters: undefined };
   }
-  // An operation opened, its bar leading back to the list and holding the way to edit it, or its history, its bar leading back to the operation.
-  if (/^\/operations\/[^/]+(\/historique)?$/.test(path)) {
+  // An operation opened, its bar leading back to the list and holding the way to edit it; its history, its bar leading back to the operation; or
+  // one of its versions, its bar going from one version to the next.
+  if (/^\/operations\/[^/]+(\/historique|\/versions\/[^/]+)?$/.test(path)) {
     return { section: 'operations', nav: false, screenBar: true, filters: undefined };
   }
   if (path === '/statistiques') {

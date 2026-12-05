@@ -92,6 +92,16 @@
   white-space: nowrap;
 }
 
+/* A deleted operation: its emoji faded, its title and amount struck and grey. */
+.deletedHeader .tile {
+  opacity: 0.5;
+}
+
+.deletedHeader .title,
+.deletedHeader .bigAmount {
+  color: var(--color-muted);
+}
+
 .sectionTitle {
   margin: 0;
   font-size: 1.125rem;

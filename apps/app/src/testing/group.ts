@@ -69,9 +69,10 @@ export async function openAsBruno(
   };
   await rememberMember(token, 'm2');
   const location = renderApp(`/g/${token}${path}`, fetchFn);
-  // The band says who I am, or the title of the screen below a tab, of an operation opened, of its history or of a form, or the group's on a sheet.
+  // The band says who I am, or the title of the screen below a tab, of an operation opened, of its history, of one of its versions or of a form, or
+  // the group's on a sheet.
   await screen.findAllByText(
-    /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Dépense|Remboursement|Historique|Remboursements suggérés|Soldes|Week-end)$/,
+    /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Dépense|Remboursement|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
   );
   return { user: userEvent.setup(), location, batches, posted };
 }

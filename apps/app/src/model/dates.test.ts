@@ -9,6 +9,7 @@ import {
   formatDay,
   formatDayShort,
   formatRecorded,
+  formatRecordedShort,
   fullDay,
   localDay,
   momentOf,
@@ -71,6 +72,13 @@ describe('formatRecorded', () => {
     expect(formatRecorded('2025-11-23T04:30:00Z', '2026-12-05')).toBe('sam. 22 nov. 2025 à 18:30');
     // The 1st of January in UTC is still the 31st of December on this phone's clock.
     expect(formatRecorded('2027-01-01T04:30:00Z', '2026-12-31')).toBe('jeu. 31 déc. à 18:30');
+  });
+});
+
+describe('formatRecordedShort', () => {
+  it('writes the same moment without the day of the week, with the year only for another year than now', () => {
+    expect(formatRecordedShort('2026-11-23T04:30:00Z', '2026-12-05')).toBe('22 nov. 18:30');
+    expect(formatRecordedShort('2025-11-23T04:30:00Z', '2026-12-05')).toBe('22 nov. 2025 18:30');
   });
 });
 

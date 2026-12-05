@@ -12,7 +12,7 @@ import {
 } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { operationHistory, shareBadges, zip } from './history.ts';
+import { operationHistory, operationVersion, shareBadges, zip } from './history.ts';
 
 // Members of the mock-ups; Agathe is who I am.
 const agathe = memberIdSchema.parse('agathe');
@@ -191,6 +191,48 @@ describe('history of an operation', () => {
     );
     expect(history?.entries.map(({ kind }) => kind)).toStrictEqual(['reimbursement', 'expense', 'expense', 'reimbursement']);
     expect(history?.kind).toBe('reimbursement');
+  });
+});
+
+describe('one version of an operation', () => {
+  it('gives each version of the mock-up as it was, numbered as the history numbers it, with its author and time', () => {
+    const versions = [added(), moreItems(), retitled()];
+    const first = operationVersion(dinner, versions, [], 1);
+    expect(first).toMatchObject({ number: 1, count: 3, author: basile, recordedAt: '2026-11-21T22:12:00Z', deleted: false });
+    expect(first?.operation).toMatchObject({ id: dinner, title: 'Dîner', date: '2026-11-21', kind: 'expense', edited: false, pending: false });
+    expect(first?.operation.effect.total).toBe(8_401);
+    // Its effect is the one the core computes, share by share.
+    expect(first?.operation.effect.shares.find((share) => share.member === agathe)?.amount).toBe(3_772);
+    const last = operationVersion(dinner, versions, [], 3);
+    expect(last).toMatchObject({ number: 3, count: 3, author: agathe, deleted: false });
+    expect(last?.operation).toMatchObject({ title: 'Dîner du samedi', edited: true, createdSeq: 1 });
+    expect(last?.operation.effect.total).toBe(9_001);
+  });
+
+  it('shows a deletion as what it deleted, with the author and time of the deletion', () => {
+    const versions = [added(), change({ author: 'capucine', recordedAt: '2026-11-29T17:40:00Z', deleted: true }), retitled()];
+    const deletion = operationVersion(dinner, versions, [], 2);
+    expect(deletion).toMatchObject({ number: 2, count: 3, author: capucine, recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+    expect(deletion?.operation).toMatchObject({ title: 'Dîner', author: capucine, recordedAt: '2026-11-29T17:40:00Z' });
+    expect(deletion?.operation.effect.total).toBe(8_401);
+  });
+
+  it('numbers the versions of the outbox after the server’s, pending, and an operation of the outbox alone', () => {
+    const waiting = queued({ author: 'agathe', title: 'Dîner du dimanche', entry: dinnerEntry(8_401, [wine]) });
+    const version = operationVersion(dinner, [added()], [waiting], 2);
+    expect(version).toMatchObject({ number: 2, count: 2, author: agathe });
+    expect(version?.operation).toMatchObject({ title: 'Dîner du dimanche', pending: true });
+    const alone = operationVersion(dinner, undefined, [waiting], 1);
+    expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER });
+  });
+
+  it('knows no version out of range, nor one of an unknown operation or before any entry', () => {
+    const versions = [added(), moreItems()];
+    expect(operationVersion(dinner, versions, [], 0)).toBeUndefined();
+    expect(operationVersion(dinner, versions, [], 3)).toBeUndefined();
+    expect(operationVersion(dinner, versions, [], 1.5)).toBeUndefined();
+    expect(operationVersion(dinner, undefined, [], 1)).toBeUndefined();
+    expect(operationVersion(dinner, [change({ deleted: true }), added()], [], 1)).toBeUndefined();
   });
 });
 

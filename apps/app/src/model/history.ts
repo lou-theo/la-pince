@@ -15,6 +15,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
+import type { OperationView } from './group.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -75,11 +76,7 @@ export function operationHistory(
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
 ): OperationHistory | undefined {
-  const sent = revisions ?? [];
-  const known = new Set(sent.map((revision) => revision.revisionId));
-  // A version still in the outbox once on the server (its read saved before the outbox emptied) is the server's.
-  const queued = outbox.filter((revision) => revision.id === id && !known.has(revision.revisionId));
-  const versions: readonly Operation[] = [...sent, ...queued];
+  const { versions, sent } = versionsOf(id, revisions, outbox);
   const last = versions.at(-1);
   const lastLive = versions.findLast(isLive);
   // An operation always has a version with an entry before its deletion; one without any is unknown to the phone.
@@ -105,6 +102,78 @@ export function operationHistory(
     kind: lastLive.entry.kind,
     total: computeEffect(lastLive.id, lastLive.entry).total,
     entries: entries.toReversed(),
+  };
+}
+
+/** The versions of an operation in order: those the server sent (by increasing seq), then those of the outbox not on the server yet. */
+function versionsOf(
+  id: OperationId,
+  revisions: readonly Change[] | undefined,
+  outbox: readonly Operation[],
+): { readonly versions: readonly Operation[]; readonly sent: readonly Change[] } {
+  const sent = revisions ?? [];
+  const known = new Set(sent.map((revision) => revision.revisionId));
+  // A version still in the outbox once on the server (its read saved before the outbox emptied) is the server's.
+  const queued = outbox.filter((revision) => revision.id === id && !known.has(revision.revisionId));
+  return { versions: [...sent, ...queued], sent };
+}
+
+/** One version of an operation as the screen of a version shows it (decision `docs/decisions/detail-et-historique.md`, point 6). */
+export interface OperationVersion {
+  /** Its number, as the history gives it, a deletion counting as one. */
+  readonly number: number;
+  /** How many versions the operation has, deletions included. */
+  readonly count: number;
+  /** Who wrote it; none for a version of the Tricount import. */
+  readonly author: MemberId | undefined;
+  /** When the phone that wrote it recorded it (ISO, UTC), if known. */
+  readonly recordedAt: string | undefined;
+  /** It deletes the operation: `operation` is then the operation as the version before left it. */
+  readonly deleted: boolean;
+  /** The operation as this version left it, with this version's author, time and wait in the outbox. */
+  readonly operation: OperationView;
+}
+
+/**
+ * Version `number` (from 1) of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know or a number
+ * it has no version for.
+ */
+export function operationVersion(
+  id: OperationId,
+  revisions: readonly Change[] | undefined,
+  outbox: readonly Operation[],
+  number: number,
+): OperationVersion | undefined {
+  const { versions, sent } = versionsOf(id, revisions, outbox);
+  const revision = versions[number - 1];
+  // A deletion shows what it deleted: the last version with an entry before it.
+  const content = versions.slice(0, number).findLast(isLive);
+  if (revision === undefined || content === undefined) {
+    return undefined;
+  }
+  const { author, recordedAt } = revision;
+  const { title, date, emoji, entry } = content;
+  return {
+    number,
+    count: versions.length,
+    author,
+    recordedAt,
+    deleted: !isLive(revision),
+    operation: {
+      id,
+      title,
+      date,
+      kind: entry.kind,
+      author,
+      recordedAt,
+      edited: number > 1,
+      emoji,
+      // Unused on the screen of a version; an operation not on the server yet comes last, as `overlay` orders it.
+      createdSeq: sent[0]?.createdSeq ?? Number.MAX_SAFE_INTEGER,
+      entry,
+      effect: computeEffect(id, entry),
+      pending: number > sent.length,
+    },
   };
 }
 

@@ -33,6 +33,7 @@ import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationHistory } from './OperationHistory.tsx';
 import { OperationList } from './OperationList.tsx';
+import { OperationVersion } from './OperationVersion.tsx';
 import { RemoveGroup } from './RemoveGroup.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
@@ -228,6 +229,7 @@ export function GroupHome({
         </Route>
         <Route path="/operations/:id/modifier">{({ id }) => <EditOperation view={view} id={id} />}</Route>
         <Route path="/operations/:id/historique">{({ id }) => <OperationHistory view={view} id={id} />}</Route>
+        <Route path="/operations/:id/versions/:number">{({ id, number }) => <OperationVersion view={view} id={id} number={number} />}</Route>
         <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
         <Route path="/soldes">
           <Balances view={view} />
