@@ -136,7 +136,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 : undefined
             }
             online={view.edit.online}
-            onSave={(text) => view.edit.renameMember(id, text)}
+            onSave={(text) => view.edit.updateMember(id, { name: text })}
             errorMessage={editErrorMessage}
             centered
           >

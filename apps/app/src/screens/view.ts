@@ -5,6 +5,7 @@ import type {
   GroupEmojiUpdate,
   Member,
   MemberId,
+  MemberUpdate,
   NewGroupEmoji,
   NewMember,
   Operation,
@@ -35,7 +36,8 @@ export interface GroupEdit {
   readonly setIcon: (icon: Emoji | null) => Promise<EditResult>;
   /** Adds a member whose id was drawn when the sheet to add one opened, sent again with each try. */
   readonly addMember: (member: NewMember) => Promise<EditResult>;
-  readonly renameMember: (id: MemberId, name: string) => Promise<EditResult>;
+  /** Changes fields of a member: their name, their payment methods (the whole list), who they settle with. */
+  readonly updateMember: (id: MemberId, update: MemberUpdate) => Promise<EditResult>;
   /** Whether the instance keeps photos: without it, nothing offers to change one (docs/decisions/edition-du-groupe.md, point i). */
   readonly photos: boolean;
   /** Sets a member's photo, a JPEG reduced on the phone. */

@@ -75,9 +75,16 @@ export function drawEmojiImageVersion(): EmojiImageVersion {
   );
 }
 
+type ServedMember = GroupResponse['members'][number];
+
+/** The member with fields changed, a field set to `undefined` left out as the server leaves it out. */
+function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedMember]?: ServedMember[K] | undefined }): ServedMember {
+  return Object.fromEntries(Object.entries({ ...member, ...fields }).filter(([, value]) => value !== undefined)) as ServedMember;
+}
+
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
- * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds and renames its members, sets, removes and undoes their photos as the
+ * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name and payment methods, sets, removes and undoes their photos as the
  * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
@@ -120,8 +127,7 @@ export function fakeServer({
         if (member.id !== id) {
           return member;
         }
-        const rest = { id: member.id, name: member.name };
-        return photo === null ? rest : { ...rest, photo };
+        return memberWith(member, { photo: photo ?? undefined });
       }),
     };
   };
@@ -357,11 +363,21 @@ export function fakeServer({
         if (!served.members.some((member) => member.id === id)) {
           return error('member_not_found', 404);
         }
-        const { name } = update.data;
+        const { name, paymentMethods } = update.data;
         if (name !== undefined && nameTaken(name, id)) {
           return error('member_name_taken', 409);
         }
-        served = { ...served, members: served.members.map((member) => (member.id === id ? { ...member, name: name ?? member.name } : member)) };
+        served = {
+          ...served,
+          members: served.members.map((member) => {
+            if (member.id !== id) {
+              return member;
+            }
+            const methods = paymentMethods ?? member.paymentMethods ?? [];
+            // As the server: no list for no method.
+            return memberWith(member, { name: name ?? member.name, paymentMethods: methods.length === 0 ? undefined : methods });
+          }),
+        };
         return answerGroup();
       }
       if (url === `${base}/operations` && init?.method === 'POST') {

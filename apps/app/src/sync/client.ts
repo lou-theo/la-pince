@@ -16,6 +16,7 @@ import {
   groupResponseSchema,
   MAX_CHANGES,
   type MemberId,
+  type MemberUpdate,
   type NewGroup,
   type NewGroupEmoji,
   type NewMember,
@@ -136,8 +137,8 @@ export interface ApiClient {
    * new try: a request whose answer was lost then finds the member it created instead of adding a second one.
    */
   readonly addMember: (token: string, member: NewMember) => Promise<ApiResult<GroupResponse, GroupEditError>>;
-  /** Renames a member; gives the whole group. */
-  readonly renameMember: (token: string, id: MemberId, name: string) => Promise<ApiResult<GroupResponse, GroupEditError>>;
+  /** Changes fields of a member (name, payment methods); gives the whole group. */
+  readonly updateMember: (token: string, id: MemberId, update: MemberUpdate) => Promise<ApiResult<GroupResponse, GroupEditError>>;
   /** Sets a member's photo, a JPEG the phone reduced; gives the whole group and the undo of the change, absent when there is nothing to put back. */
   readonly setPhoto: (token: string, id: MemberId, photo: Blob) => Promise<ApiResult<PhotoChangeResponse, PhotoError>>;
   /** Takes a member's photo away, their initial showing again; gives the whole group and the undo of the removal. */
@@ -307,8 +308,8 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     async addMember(token, member) {
       return read(`${groupUrl(token)}/members`, groupResponseSchema, EDIT_ERRORS, sendJson('POST', member));
     },
-    async renameMember(token, id, name) {
-      return read(`${groupUrl(token)}/members/${encodeURIComponent(id)}`, groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { name }));
+    async updateMember(token, id, update) {
+      return read(`${groupUrl(token)}/members/${encodeURIComponent(id)}`, groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', update));
     },
     async setPhoto(token, id, photo) {
       return read(`${groupUrl(token)}/members/${encodeURIComponent(id)}/photo`, photoChangeResponseSchema, PHOTO_ERRORS, {
