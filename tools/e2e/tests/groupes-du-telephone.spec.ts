@@ -161,3 +161,44 @@ test('« Mes groupes » goes from one group to another, the balance of each equa
   await sheet.getByRole('button', { name: 'Archivés · 1' }).click();
   await expect(archivedList).toBeVisible();
 });
+
+test('a group archived from « Moi » goes under « Archivés », opens offline with its band, and comes back from it', async ({
+  page,
+  context,
+}, info) => {
+  const token = tokenFor(info.project.name, 'archive');
+  const other = tokenFor(info.project.name, 'archive-other');
+  await openAs(page, other, 'Basile');
+  await openAs(page, token, 'Agathe');
+
+  await page.getByRole('link', { name: 'Je suis Agathe', exact: true }).click();
+  await page.getByRole('button', { name: 'Archiver ce groupe' }).click();
+  await expect(page.getByRole('button', { name: 'Désarchiver ce groupe' })).toBeVisible();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}/moi`);
+  await page.getByRole('link', { name: 'Retour aux dépenses' }).click();
+  await expect(page.getByText('Ce groupe est archivé')).toBeVisible();
+
+  // The group shown archived, « Archivés » unfolded at once: the other group first, alone above it.
+  let rows = await groupRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+  await rows.first().click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByText('Ce groupe est archivé')).toBeHidden();
+  await context.setOffline(true);
+  rows = await groupRows(page);
+  const sheet = page.getByRole('dialog', { name: 'Mes groupes' });
+  await expect(rows).toHaveCount(1);
+  await sheet.getByRole('button', { name: 'Archivés · 1' }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}`);
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  await expect(page.getByText('Ce groupe est archivé')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Désarchiver', exact: true }).click();
+  await expect(page.getByText('Ce groupe est archivé')).toBeHidden();
+  rows = await groupRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(sheet.getByRole('button', { name: /^Archivés/ })).toHaveCount(0);
+});

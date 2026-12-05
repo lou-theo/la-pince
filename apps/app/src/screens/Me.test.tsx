@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openGroupDb } from '../storage/groupDb.ts';
 import { openNotificationDb } from '../storage/notificationDb.ts';
-import { listPhoneGroups, recordOpening } from '../storage/phoneGroups.ts';
+import { listPhoneGroups, recordOpening, setArchived } from '../storage/phoneGroups.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
@@ -506,6 +506,44 @@ describe('without network', () => {
     renderApp(`/g/${token}/moi/groupe`, () => Promise.reject(new TypeError('Failed to fetch')));
     expect(await screen.findByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(true);
+  });
+});
+
+describe('archiving the group', () => {
+  it('archives the group shown from “Moi” without leaving it nor asking the server, its band on the screens of the menu, and brings it back from there', async () => {
+    const { user, location, requested } = await open('/moi');
+    await waitFor(() => {
+      expect(listPhoneGroups().map((group) => group.token)).toStrictEqual([token]);
+    });
+    const entries = within(screen.getByRole('region', { name: 'Sur ce téléphone' })).getAllByRole('button');
+    // Above the removal, as on the mock-up.
+    expect(entries.slice(-2).map((entry) => entry.textContent)).toStrictEqual(['Archiver ce groupe', 'Retirer ce groupe du téléphone']);
+    const asked = requested.length;
+    await user.click(screen.getByRole('button', { name: 'Archiver ce groupe' }));
+    expect(listPhoneGroups()[0]?.archived).toBe(true);
+    expect(screen.getByRole('button', { name: 'Désarchiver ce groupe' })).toBeDefined();
+    expect(at(location)).toBe('/moi');
+    expect(requested.length).toBe(asked);
+    // My page keeps the whole screen.
+    expect(screen.queryByText('Ce groupe est archivé')).toBeNull();
+
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
+    expect(await screen.findByText('Ce groupe est archivé')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Désarchiver' }));
+    expect(screen.queryByText('Ce groupe est archivé')).toBeNull();
+    expect(listPhoneGroups()[0]?.archived).toBe(false);
+  });
+
+  it('brings a group archived back among the others from “Moi”, offline too', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { user } = await open('/moi');
+    await waitFor(() => {
+      expect(listPhoneGroups()).toHaveLength(1);
+    });
+    setArchived(token, true);
+    await user.click(await screen.findByRole('button', { name: 'Désarchiver ce groupe' }));
+    expect(listPhoneGroups()[0]?.archived).toBe(false);
+    expect(screen.getByRole('button', { name: 'Archiver ce groupe' })).toBeDefined();
   });
 });
 
