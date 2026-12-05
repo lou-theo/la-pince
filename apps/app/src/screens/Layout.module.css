@@ -38,6 +38,43 @@
   white-space: nowrap;
 }
 
+/* The title is cut in its button: hidden here, the overflow would cut the button's touch target and its focus ring. */
+.nameButton {
+  overflow: visible;
+}
+
+/* The title that opens the sheet of my groups: cut like the title, its chevron kept after it. */
+.titleButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  /* A touch target of 44 px, over the band's padding as the icon, so that the band keeps its height. */
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--space-2)) 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titleButton svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--color-muted);
+}
+
 /* A round button of the band, icon or avatar, a touch target of 44 px. */
 .iconButton {
   display: inline-flex;

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, enterExpense, openAs, synced, wake } from './app.ts';
+import { appUrl, balances, cents, enterExpense, openAs, synced, wake } from './app.ts';
 
 const stored = (page: Page, key: string) => page.evaluate((name) => localStorage.getItem(name), key);
 
@@ -99,4 +99,65 @@ test('a group is not removed while an entry waits to be sent, and is once it lef
   await confirm.getByRole('button', { name: 'Retirer', exact: true }).click();
   await expect(page).toHaveURL(`${appUrl()}/`);
   await expect.poll(() => groupDatabases(page)).toBe(0);
+});
+
+/** Opens « Mes groupes » from the title of the band, and gives its rows, the group shown first. */
+async function groupRows(page: Page) {
+  await page.getByRole('button', { name: /, changer de groupe$/ }).click();
+  return page.getByRole('dialog', { name: 'Mes groupes' }).getByRole('link', { name: /^(?!Rejoindre)/ });
+}
+
+/** My balance in cents as a row of « Mes groupes » says it. */
+function sheetBalance(text: string): number {
+  // The amount alone: the title before it may hold digits, commas or dashes.
+  const match = /(Je dois|En positif de) ([^€]+€)$/.exec(text);
+  if (match === null) {
+    if (text.endsWith('À jour')) {
+      return 0;
+    }
+    throw new Error(`no balance in the row: ${text}`);
+  }
+  const [, standing, amount = ''] = match;
+  return (standing === 'Je dois' ? -1 : 1) * cents(amount);
+}
+
+test('« Mes groupes » goes from one group to another, the balance of each equal to the cent to its tab, offline too', async ({
+  page,
+  context,
+}, info) => {
+  const token = tokenFor(info.project.name, 'sheet');
+  const other = tokenFor(info.project.name, 'sheet-other');
+  await openAs(page, token, 'Agathe');
+  await openAs(page, other, 'Basile');
+
+  let rows = await groupRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+  const shown = sheetBalance((await rows.nth(1).textContent()) ?? '');
+  // Agathe's balance in the demo group is not 0: a row read as « À jour » by mistake would not pass.
+  expect(shown).not.toBe(0);
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}`);
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  expect((await balances(page)).get('Agathe')).toBe(shown);
+
+  await context.setOffline(true);
+  rows = await groupRows(page);
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByText('Je suis Basile')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dépenses', exact: true })).toBeVisible();
+
+  // The other group archived, as the list keeps it: folded under its count, shown once unfolded.
+  await page.evaluate((archived) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+    const groups = list.groups.map((entry) => (entry.token === archived ? { ...entry, archived: true } : entry));
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups }));
+  }, token);
+  await page.getByRole('button', { name: /, changer de groupe$/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mes groupes' });
+  const archivedList = sheet.locator('ul').nth(1);
+  await expect(archivedList).toBeHidden();
+  await sheet.getByRole('button', { name: 'Archivés · 1' }).click();
+  await expect(archivedList).toBeVisible();
 });

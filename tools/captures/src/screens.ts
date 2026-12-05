@@ -902,6 +902,62 @@ const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// Other groups of the phone, beside the demo group: created by the open route, as an app creates one, with first names of the corpus and titles
+// made up; an expense gives the first member a balance. Created again at each reach, the same body finding the same group.
+const otherGroups = [
+  { name: 'corse', title: 'Corse, juillet', icon: '☀️', archived: true },
+  { name: 'coloc', title: 'Coloc des Lilas', icon: '🏠' },
+  { name: 'ski', title: 'Ski à Morzine', icon: '🎿', owed: 4250 },
+] as const;
+
+/**
+ * The sheet of my groups, opened from the title of the demo group, which the phone opened last; the other groups opened before it, as their first
+ * member, one archived as the list keeps it; `unfold` shows the archived ones.
+ */
+const openGroupsSheet =
+  (unfold = false) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    for (const group of otherGroups) {
+      const token = `captures-other-group-${group.name}`.padEnd(40, '0');
+      const members = [
+        { id: 'm1', name: 'Agathe' },
+        { id: 'm2', name: 'Basile' },
+      ];
+      const created = await page.request.put(`${demo.appUrl}/api/groups/${token}`, { data: { title: group.title, icon: group.icon, members } });
+      if (!created.ok()) {
+        throw new Error(`the group ${group.name} was not created: ${String(created.status())}`);
+      }
+      if ('owed' in group) {
+        const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: group.owed }] };
+        const posted = await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
+          data: { operations: [{ id: 'op1', revisionId: 'op1-r1', title: 'Forfaits', date: '2026-11-20', entry }] },
+        });
+        // Written the first time, a duplicate at the next reaches; refused, the row would say « À jour » without a word.
+        const [result] = posted.ok() ? ((await posted.json()) as { results: { status: string }[] }).results : [];
+        if (result?.status !== 'written' && result?.status !== 'duplicate') {
+          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())} ${String(result?.status)}`);
+        }
+      }
+      await chooseFirstMember(page, { ...demo, token });
+      if ('archived' in group) {
+        // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+        await page.evaluate((archived) => {
+          const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+          localStorage.setItem(
+            'la-pince:groups',
+            JSON.stringify({ ...list, groups: list.groups.map((entry) => ({ ...entry, archived: entry.token === archived || entry.archived })) }),
+          );
+        }, token);
+      }
+    }
+    await chooseFirstMember(page, demo);
+    await page.locator('header h1 button').click();
+    await page.locator('dialog[open] ul').first().waitFor();
+    if (unfold) {
+      await page.locator('dialog[open] button[aria-expanded="false"]').click();
+    }
+  };
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -921,6 +977,16 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'groupe', label: 'Groupe, ses dépenses', reach: chooseFirstMember },
+  { name: 'mes-groupes', label: 'Mes groupes, ouverte du titre : solde de chacun, archivés repliés', reach: openGroupsSheet() },
+  { name: 'mes-groupes-archives', label: 'Mes groupes, archivés dépliés', reach: openGroupsSheet(true) },
+  {
+    name: 'mes-groupes-sombre',
+    label: 'Mes groupes, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openGroupsSheet()(page, demo);
+    },
+  },
   {
     name: 'groupe-sombre',
     label: 'Ses dépenses, thème sombre',

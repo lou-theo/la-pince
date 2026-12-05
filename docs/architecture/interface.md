@@ -16,6 +16,8 @@ Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la per
 
 `MemberGrid.tsx` est la grille d'avatars à toucher de la saisie d'une dépense, dans l'ordre de la décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md), cochés en clair : « Pour qui » (plusieurs cochés), la feuille « Payé par » et celle « Les statistiques de qui ? » (un seul, un appui choisit et referme ; « Plusieurs payeurs » passe la feuille « Payé par » en plusieurs cochés).
 
+La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `Me.module.css` ([mes-groupes.md](mes-groupes.md)).
+
 ## Bandeau d'annulation
 
 Repères : `src/screens/Band.tsx`.

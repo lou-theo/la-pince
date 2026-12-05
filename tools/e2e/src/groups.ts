@@ -28,6 +28,8 @@ export const scenarios = [
   'removal',
   'removal-other',
   'removal-pending',
+  'sheet',
+  'sheet-other',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
