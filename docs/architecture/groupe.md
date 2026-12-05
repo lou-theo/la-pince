@@ -84,6 +84,20 @@ Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par 
 
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
+### Arrivée
+
+Repères : `src/screens/Arrival.tsx`, `src/screens/Steps.tsx`.
+
+Tant que le téléphone ne sait pas « qui je suis » dans le groupe (première ouverture, membre retenu parti du groupe, « Ce n'est pas moi » de Moi), l'écran du groupe montre « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k) : le bandeau au titre et à l'icône du groupe, sans ses actions ni la feuille « Mes groupes », « Ton choix reste sur ce téléphone. », puis une grille d'avatars dans l'ordre d'ajout des membres, le prénom sous chacun, coupé s'il est long et entier dans le nom du bouton.
+
+Avant le choix, aucun avatar n'a la couleur de « qui je suis » (`avatarOf` sans membre) ; redemandé depuis Moi, le membre retenu jusque-là porte un anneau.
+
+Les points de progression (`Steps`) comptent les étapes de l'arrivée que ce téléphone verra et se masquent s'il n'y en a qu'une : la grille étant aujourd'hui la seule, aucun point ne s'affiche.
+
+Un groupe dont le téléphone connaît déjà « qui je suis » s'ouvre directement, sans la grille, par son lien comme depuis « Mes groupes ».
+
+Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », pas de points, choix retenu, choix redemandé depuis Moi, membre parti redemandé), `Steps.test.tsx`, `avatar.test.ts` ; captures `qui-je-suis`, `qui-je-suis-sombre`.
+
 ### Création
 
 Repères : `src/screens/NewGroup.tsx`, `src/model/newGroup.ts`, `src/screens/arrivals.ts`, `src/screens/InviteSheet.tsx` ; `drawGroupToken` du cœur.

@@ -42,7 +42,7 @@ test('a group created from the base page opens as its creator with « Invite les
   const other = await browser.newContext();
   const second = await other.newPage();
   await second.goto(`${appUrl()}/g/${token}`);
-  await expect(second.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
+  await expect(second.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
   for (const name of ['Agathe', 'Basile', 'Capucine', 'Gaspard']) {
     await expect(second.getByRole('button', { name, exact: true })).toBeVisible();
   }

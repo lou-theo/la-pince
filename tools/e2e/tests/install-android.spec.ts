@@ -55,10 +55,9 @@ async function walk(page: Page, instructions: readonly string[]): Promise<void> 
 test.describe('Firefox', () => {
   test.use({ userAgent: firefox });
 
-  test("is walked through its ⋮ menu and « Plus » to the window of Android's home screen, once it says who it is", async ({ page }) => {
+  test("is walked through its ⋮ menu and « Plus » to the window of Android's home screen, at its arrival in a group", async ({ page }) => {
     await asOtherAndroid(page);
     await page.goto(`${appUrl()}/g/${token}`);
-    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
     await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: "C'est parti" }).click();
     await expect(page.getByText('Étape 1 sur 5')).toBeVisible();
     await walk(page, [
@@ -68,6 +67,7 @@ test.describe('Firefox', () => {
       "Touche « Ajouter » dans la fenêtre qui s'ouvre",
       "Touche l'icône La Pince sur ton écran d'accueil",
     ]);
+    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
     await expect(page.getByText('Je suis Agathe')).toBeVisible();
   });
 });

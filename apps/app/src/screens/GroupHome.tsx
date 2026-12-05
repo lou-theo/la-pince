@@ -1,4 +1,4 @@
-import type { GroupEmoji, GroupResponse, Member, MemberId, Operation } from '@la-pince/core';
+import type { Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation } from '@la-pince/core';
 import { type ReactNode, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -11,10 +11,11 @@ import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
+import { WhoAmI } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
-import { EmojiGlyph } from './EmojiGlyph.tsx';
+import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
 import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
@@ -88,11 +89,16 @@ export function GroupHome({
   const [filter, setFilter] = useListFilter(token);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
+  const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
+  const groupEmoji = group.emoji ?? NO_EMOJI;
+  const emojiImageOf = (emoji: GroupEmoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image));
+  const icon = <GroupIcon icon={group.icon} view={{ groupEmoji, emojiImageOf, readAt }} />;
   if (currentMember === undefined || choosing) {
     return (
       <WhoAmI
         title={group.title}
-        members={group.members}
+        icon={icon}
+        view={{ members: group.members, me: undefined, photoOf, readAt }}
         currentMember={currentMember}
         onChoose={(member) => {
           // « Payé par moi » names whoever I am now, not the member I was when I pressed it.
@@ -114,9 +120,9 @@ export function GroupHome({
       return id === currentMember.id ? `${name} (${m.you()})` : name;
     },
     members: group.members,
-    photoOf: (member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined),
-    groupEmoji: group.emoji ?? NO_EMOJI,
-    emojiImageOf: (emoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image)),
+    photoOf,
+    groupEmoji,
+    emojiImageOf,
     enqueue,
     readAt,
     title: group.title,
@@ -129,7 +135,7 @@ export function GroupHome({
   return (
     <Layout
       title={group.title}
-      icon={<GroupIcon view={view} />}
+      icon={icon}
       onTitle={() => {
         setGroupsAt(location);
       }}
@@ -265,41 +271,7 @@ export function GroupHome({
  * The icon of the group in the band, alone before its name (decision `docs/decisions/emoji.md`, point 8): the mascot for a group without one, and
  * while the image of its emoji of the group is missing.
  */
-function GroupIcon({ view }: { readonly view: GroupView }) {
-  const icon = iconOf(view.icon, view.groupEmoji);
-  return icon === undefined ? <Logo /> : <EmojiGlyph emoji={icon} view={view} fallback={<Logo />} />;
-}
-
-interface WhoAmIProps {
-  readonly title: string;
-  readonly members: readonly Member[];
-  readonly currentMember: Member | undefined;
-  readonly onChoose: (member: Member) => void;
-}
-
-/** “Who I am”: one button per member, in the order they were added to the group. */
-function WhoAmI({ title, members, currentMember, onChoose }: WhoAmIProps) {
-  return (
-    <Layout>
-      <p className={layout.muted}>{title}</p>
-      <h1 className={layout.title}>{m.who_am_i_title()}</h1>
-      <p className={layout.muted}>{m.who_am_i_explanation()}</p>
-      <ul className={styles.members}>
-        {members.map((member) => (
-          <li key={member.id}>
-            <button
-              className={styles.member}
-              type="button"
-              aria-pressed={member.id === currentMember?.id}
-              onClick={() => {
-                onChoose(member);
-              }}
-            >
-              {member.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Layout>
-  );
+function GroupIcon({ icon, view }: { readonly icon: Emoji | undefined; readonly view: EmojiView }) {
+  const shown = iconOf(icon, view.groupEmoji);
+  return shown === undefined ? <Logo /> : <EmojiGlyph emoji={shown} view={view} fallback={<Logo />} />;
 }

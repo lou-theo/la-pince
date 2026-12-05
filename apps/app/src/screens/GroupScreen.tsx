@@ -228,10 +228,11 @@ function GroupLoader({ token }: { readonly token: string }) {
                 arrival?.release();
               }}
             />
-          ) : // Offered once who I am is told, the group behind: a member remembered but gone from the group is asked again first.
-          state.group.members.some((member) => member.id === state.currentMember) ? (
+          ) : (
+            // First at an arrival, over « Qui es-tu ? » (decision `docs/decisions/plusieurs-groupes.md`, point k); after « Invite les autres » for
+            // the group just created, never two sheets one over the other.
             <InstallOffer title={state.group.title} />
-          ) : null}
+          )}
         </>
       );
   }

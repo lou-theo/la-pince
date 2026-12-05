@@ -251,5 +251,5 @@ test('the base page, from « Mes groupes », adds a group by its link and leads 
   await page.getByLabel('Colle le lien du groupe').fill(`${appUrl()}/g/${other}`);
   await page.getByRole('button', { name: 'Ouvrir' }).click();
   await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
-  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
 });
