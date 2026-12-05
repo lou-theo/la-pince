@@ -935,6 +935,7 @@ const openGroupsSheet =
       }
       await chooseFirstMember(page, { ...demo, token });
       if ('archived' in group) {
+        // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
         await page.evaluate((archived) => {
           const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
           localStorage.setItem(
