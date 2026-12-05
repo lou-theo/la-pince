@@ -62,10 +62,17 @@ export function overlay(changes: ReadonlyMap<OperationId, Change>, outbox: reado
   outbox.forEach((operation, index) => {
     const before = revisions.get(operation.id);
     const createdSeq = before?.createdSeq ?? Number.MAX_SAFE_INTEGER - outbox.length + index;
-    revisions.set(operation.id, { ...operation, createdSeq, edited: before !== undefined });
+    // A revision already on the server and not yet out of the outbox (its read saved before the outbox emptied) is not a change of itself.
+    const edited = before !== undefined && (before.revisionId !== operation.revisionId || isEdited(before));
+    revisions.set(operation.id, { ...operation, createdSeq, edited });
     pending.add(operation.id);
   });
   return { revisions: [...revisions.values()], pending };
+}
+
+/** Whether a revision follows an earlier one of its operation: the server's by its seq, which is not the first of the operation. */
+function isEdited(revision: Revision): boolean {
+  return 'seq' in revision ? revision.seq !== revision.createdSeq : revision.edited;
 }
 
 /** Operations of the group that are not deleted, the latest day first and, within a day, the latest entered first. */
@@ -82,7 +89,7 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
         kind: revision.entry.kind,
         author,
         recordedAt,
-        edited: 'seq' in revision ? revision.seq !== createdSeq : revision.edited,
+        edited: isEdited(revision),
         emoji,
         createdSeq,
         entry: revision.entry,

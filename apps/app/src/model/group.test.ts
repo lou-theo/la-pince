@@ -44,6 +44,8 @@ describe('liveOperations', () => {
       ['n', true],
       ['s', true],
     ]);
+    // Its own revision read back from the server while still in the outbox is not a change.
+    expect(edited([entered('s', stored.revisionId)])).toStrictEqual([['s', false]]);
   });
 
   it('keeps title, day, kind, author and the effect computed from the entry', () => {
