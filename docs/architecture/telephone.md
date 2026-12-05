@@ -114,6 +114,8 @@ Repères : `src/sync/removeGroup.ts`, `src/storage/removalJournal.ts`, `src/scre
 
 « Retirer ce groupe du téléphone », en rouge, ferme le bloc « Sur ce téléphone » de l'onglet Moi ; son appui compte la file d'envoi et ouvre une feuille : la confirmation, ou le retrait refusé avec le nombre de saisies en attente.
 
+La même entrée vient sur l'écran « groupe introuvable » d'un groupe de la liste sans copie ([mes-groupes.md](mes-groupes.md)).
+
 Le compte (`countOutbox`) suit celui des écrans, une saisie par opération quelles que soient ses versions en attente, chaque version illisible d'une app plus récente comptant pour une ; les saisies que l'écran affiche comptent aussi, pour une file gardée en mémoire seule (stockage refusé).
 
 Le compte et la décision se font sous le verrou d'envoi de la base, pour qu'aucun envoi ne soit en cours, et sous celui des saisies, que prend aussi l'ajout d'une saisie : une saisie d'une autre fenêtre est comptée ou, arrivée après la décision, refusée (`not_stored`) parce que le jeton est au journal ; le verrou des saisies, court, n'attend jamais le réseau.

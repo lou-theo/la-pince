@@ -75,7 +75,7 @@ test.describe('Safari 26', () => {
       'Laisse « Ouvrir comme app web » activé, puis touche « Ajouter »',
       open,
     ]);
-    await expect(page.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
   });
 });
 

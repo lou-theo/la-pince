@@ -1,0 +1,128 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A group, a line of 60 px: its icon, its name over my balance, and the check of the group shown. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.row[aria-current='true'] {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* `display` above would otherwise show the archived groups folded. */
+.list[hidden] {
+  display: none;
+}
+
+/* The archived groups, drawn without their card's background. */
+.archived .row {
+  background: transparent;
+}
+
+.icon {
+  --emoji-size: 1.75rem;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.owes {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.ahead {
+  color: var(--color-positive);
+  font-weight: 600;
+}
+
+.check {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--color-accent);
+}
+
+/* « Archivés · N », which folds or unfolds them. */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fold svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3.25rem;
+  margin-top: var(--space-2);
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--radius);
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.add svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { captureInstallPrompt, type InstallOutcome, type InstallPlatform } from '../install/platform.ts';
 import type { PromptState } from '../model/install.ts';
 import { rememberInstallOffered, wasInstallOffered } from '../storage/device.ts';
+import { forget } from '../storage/phoneGroups.ts';
 import { fakeServer } from '../testing/fake-server.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { renderApp } from '../testing/render.tsx';
@@ -523,7 +524,7 @@ describe('moment of the offer', () => {
     onAndroidChrome();
     renderApp('/', fakeServer({ token, group }).fetch);
     expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeDefined();
     vi.restoreAllMocks();
   });
 
@@ -542,9 +543,23 @@ describe('moment of the offer', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
     cleanup();
 
+    // Its last group gone from the phone, the base page has the link again.
+    forget(token);
     renderApp('/lien', fakeServer({ token, group }).fetch);
     await user.click(screen.getByRole('button', { name: "Installer l'app" }));
     expect(screen.getByRole('dialog', { name: "Installer l'app" })).toBeDefined();
+    vi.restoreAllMocks();
+  });
+
+  it('offers nothing on the base page of a phone that holds a group, which has its profile for that', async () => {
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [{ token, archived: false, openedAt: 1 }] }));
+    onAndroidChrome();
+    renderApp('/lien', fakeServer({ token, group }).fetch);
+    expect(screen.getByRole('heading', { name: 'Ajouter un groupe' })).toBeDefined();
+    // The window of Chrome is already there: the offer would have come at once.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: "Installer l'app" })).toBeNull();
     vi.restoreAllMocks();
   });
 
