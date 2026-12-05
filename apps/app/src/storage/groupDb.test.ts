@@ -1,4 +1,13 @@
-import { type Change, changeSchema, cursorSchema, groupResponseSchema, memberIdSchema, type OperationId, operationSchema } from '@la-pince/core';
+import {
+  type Change,
+  changeSchema,
+  cursorSchema,
+  groupResponseSchema,
+  memberIdSchema,
+  type OperationId,
+  operationSchema,
+  revisionIdSchema,
+} from '@la-pince/core';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
@@ -114,20 +123,27 @@ describe('openGroupDb', () => {
     expect(copy.cursor).toBe(c.seq);
   });
 
-  it('gives back from a whole write the copy as stored, every revision of each operation with it', async () => {
+  it('gives back from a whole write the copy a read back gives, in the same order, every revision of each operation with it', async () => {
     const db = await openGroupDb(token);
-    const first = change({ id: 'b', date: '2026-11-01' });
-    const other = change({ id: 'a', date: '2026-11-02' });
-    const renamed = change({ id: 'b', date: '2026-11-01', title: 'Renamed' });
+    // Keys in an order other than the read's, for operations and revisions alike; `B` before `a` by code unit, unlike a comparison by locale.
+    const first = { ...change({ id: 'a', date: '2026-11-01' }), revisionId: revisionIdSchema.parse('r2') };
+    const other = { ...change({ id: 'B', date: '2026-11-02' }), revisionId: revisionIdSchema.parse('r1') };
+    const renamed = { ...change({ id: 'a', date: '2026-11-01', title: 'Renamed' }), revisionId: revisionIdSchema.parse('r3') };
     const copy = await db.saveRead(readOf(0, [first, other, renamed]));
     expect(revisionIds(copy)).toStrictEqual([
       true,
       [
-        ['b', [first.revisionId, renamed.revisionId]],
-        ['a', [other.revisionId]],
+        ['B', ['r1']],
+        ['a', ['r2', 'r3']],
       ],
     ]);
-    expect(copy).toStrictEqual(await db.loadFullCopy());
+    const reread = await db.loadFullCopy();
+    expect(copy).toStrictEqual(reread);
+    // Maps compare without their order: the order of their keys, as a read gives it, checked apart.
+    expect([[...copy.changes.keys()], [...copy.history.keys()]]).toStrictEqual([
+      [...(reread?.changes.keys() ?? [])],
+      [...(reread?.history.keys() ?? [])],
+    ]);
   });
 
   it('replaces the whole copy after the server rebuilt its history, an operation it no longer has leaving the phone', async () => {
