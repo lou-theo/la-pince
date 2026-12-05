@@ -1028,6 +1028,33 @@ describe('editing the group', () => {
     expect(members()).toStrictEqual(['Alice', 'Zoé']);
   });
 
+  it('keeps the group an edit answered while the history of the copy is read, at opening', async () => {
+    const server = fakeServer({ token, group, changes: [change({ id: 'a', date: '2026-11-01' })] });
+    const client = createApiClient(server.fetch);
+    await createGroupStore(client, token).load();
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const real = await openGroupDb(token);
+    const slow: GroupDb = { ...real, loadFullCopy: () => gate.then(() => real.loadFullCopy()) };
+    const store = createGroupStore(client, token, () => Promise.resolve(slow));
+    const opening = store.load();
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().status).toBe('ready');
+    });
+    const added = await client.addMember(token, { id: memberIdSchema.parse('m9'), name: 'Zoé' });
+    if (!added.ok) {
+      throw new Error(added.error);
+    }
+    store.applyGroup(added.value);
+    open();
+    await opening;
+    const state = store.getSnapshot();
+    expect(state.status === 'ready' && [state.historyComplete, state.group.members.map((member) => member.name)]).toStrictEqual([
+      true,
+      ['Alice', 'Zoé'],
+    ]);
+  });
+
   it('saves the group an edit answered over the one a read started before fetched, for a restart without network', async () => {
     const server = fakeServer({ token, group, changes: [] });
     let gate: Promise<void> | undefined;

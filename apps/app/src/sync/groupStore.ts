@@ -326,9 +326,11 @@ export function createGroupStore(
    * leaves the screen, even when this window cannot read the server.
    */
   async function showStoredCopy(): Promise<void> {
+    const appliedBefore = applied;
     const copy = await (await db)?.loadFullCopy().catch(() => undefined);
     if (copy !== undefined && state.status === 'ready' && copy.cursor >= state.cursor) {
-      publish({ ...state, ...copy });
+      // An edit answered while the copy was read has the later group.
+      publish({ ...state, ...copy, group: applied === appliedBefore ? copy.group : state.group });
     }
   }
 
