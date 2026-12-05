@@ -1,8 +1,19 @@
-import { type ApiError, groupResponseSchema, MAX_GROUP_MEMBERS, newMemberSchema } from '@la-pince/core';
+import {
+  type ApiError,
+  groupIdSchema,
+  groupResponseSchema,
+  MAX_GROUP_MEMBERS,
+  memberIdSchema,
+  newMemberSchema,
+  operationSchema,
+} from '@la-pince/core';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { openGroupDb } from '../storage/groupDb.ts';
+import { openNotificationDb } from '../storage/notificationDb.ts';
+import { listPhoneGroups, recordOpening } from '../storage/phoneGroups.ts';
 import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
@@ -494,5 +505,130 @@ describe('without network', () => {
     renderApp(`/g/${token}/moi/groupe`, () => Promise.reject(new TypeError('Failed to fetch')));
     expect(await screen.findByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(true);
+  });
+});
+
+describe('removing the group from the phone', () => {
+  const other = 'other-token-of-the-my-page-tests-0123456';
+  const groupDatabases = async () => (await indexedDB.databases()).filter((database) => database.name?.startsWith('la-pince-group-') === true).length;
+  const sheetOf = (name: string | RegExp) => screen.findByRole('dialog', { name });
+  const queue = async (count: number) => {
+    const db = await openGroupDb(token);
+    for (let index = 0; index < count; index += 1) {
+      await db.addToOutbox(
+        operationSchema.parse({
+          id: `queued-${String(index)}`,
+          revisionId: `queued-${String(index)}-1`,
+          title: 'Courses',
+          date: '2026-11-05',
+          entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 500 }] },
+        }),
+      );
+    }
+  };
+
+  it('asks first, then forgets the group, its copy with it, and opens the base page when no other group is left', async () => {
+    const { user, location } = await open('/moi');
+    const entry = screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' });
+    expect(
+      within(screen.getByRole('region', { name: 'Sur ce téléphone' }))
+        .getAllByRole('button')
+        .at(-1),
+    ).toBe(entry);
+    await user.click(entry);
+    const confirm = await sheetOf('Retirer ce groupe du téléphone ?');
+    expect(within(confirm).getByText('Les dépenses restent en ligne pour les autres. Pour revenir, il te faudra le lien du groupe.')).toBeDefined();
+    expect(within(confirm).queryByText(/au retour du réseau/)).toBeNull();
+    await user.click(within(confirm).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(listPhoneGroups().map((group) => group.token)).toStrictEqual([token]);
+
+    await user.click(entry);
+    await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => {
+      expect(location.history.at(-1)).toBe('/');
+    });
+    expect(await screen.findByRole('button', { name: 'Ouvrir' })).toBeDefined();
+    expect(listPhoneGroups()).toStrictEqual([]);
+    await waitFor(async () => {
+      expect(await groupDatabases()).toBe(0);
+    });
+  });
+
+  it('opens the next group of the phone once the one shown is removed', async () => {
+    recordOpening(other, { title: 'Ski' }, 1);
+    const { user, location } = await open('/moi');
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => {
+      expect(location.history.at(-1)).toBe(`/g/${other}`);
+    });
+    expect(listPhoneGroups().map((group) => group.token)).toStrictEqual([other]);
+  });
+
+  it('refuses while entries wait to be sent, and says how many', async () => {
+    await queue(2);
+    await rememberMember(token, 'm2');
+    const server = fakeServer({ token, group: testGroup });
+    // The outbox stays: its sends fail for want of network.
+    renderApp(`/g/${token}/moi`, (url, init) =>
+      url.endsWith('/operations') ? Promise.reject(new TypeError('Failed to fetch')) : server.fetch(url, init),
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Week-end' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    const blocked = await sheetOf('2 saisies pas encore envoyées');
+    expect(within(blocked).getByText('Elles partiront dès que le téléphone aura du réseau. Tu pourras retirer le groupe ensuite.')).toBeDefined();
+    expect(within(blocked).queryByRole('button', { name: 'Retirer' })).toBeNull();
+    await user.click(within(blocked).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(listPhoneGroups().map((group) => group.token)).toStrictEqual([token]);
+  });
+
+  it('removes a group whose link no longer works over its entries waiting, their loss said', async () => {
+    await open('/moi');
+    cleanup();
+    await queue(1);
+    // The link replaced since: every request answers that the group is gone.
+    const location = renderApp(`/g/${token}/moi`, () => Promise.resolve(json({ error: 'group_not_found' } satisfies ApiError, 404)));
+    await screen.findByRole('heading', { level: 1, name: 'Week-end' });
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.notFound).toBe(true);
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    const confirm = await sheetOf('Retirer ce groupe du téléphone ?');
+    expect(within(confirm).getByText('Ce lien ne marche plus : cette saisie ne pourra pas partir et sera perdue.')).toBeDefined();
+    await user.click(within(confirm).getByRole('button', { name: 'Retirer quand même' }));
+    await waitFor(() => {
+      expect(location.history.at(-1)).toBe('/');
+    });
+    await waitFor(async () => {
+      expect(await groupDatabases()).toBe(0);
+    });
+  });
+
+  it('says the notifications stop once the network is back, for a group subscribed removed offline', async () => {
+    await (
+      await openNotificationDb()
+    ).put({
+      groupId: groupIdSchema.parse('week-end'),
+      token,
+      title: 'Week-end',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/phone',
+      member: memberIdSchema.parse('m2'),
+    });
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { user, requested } = await open('/moi');
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    expect(
+      within(await sheetOf('Retirer ce groupe du téléphone ?')).getByText("Les notifications de ce groupe s'arrêteront au retour du réseau."),
+    ).toBeDefined();
+    await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
+    // The stop goes as soon as a request gets through, whatever the browser says.
+    await waitFor(() => {
+      expect(requested).toContain(`/api/groups/${token}/subscription`);
+    });
+    expect(await (await openNotificationDb()).all()).toStrictEqual([]);
   });
 });

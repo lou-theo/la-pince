@@ -1,0 +1,41 @@
+/* « Retirer ce groupe du téléphone », in red: it cannot be undone without the group's link. */
+.entry {
+  color: var(--color-danger);
+}
+
+.text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* What a dead link will lose, said before anything else. */
+.lost {
+  color: var(--color-danger);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
+button.danger {
+  background: var(--color-danger);
+}
+
+.cancel {
+  min-height: 3.125rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

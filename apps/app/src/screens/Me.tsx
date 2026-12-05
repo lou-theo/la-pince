@@ -245,16 +245,21 @@ export function InstallEntry({ title }: { readonly title: string }): ReactNode {
   );
 }
 
-/** What my page sets on this phone, below my sheet: the install of the app, the notifications of the group, the theme, and who I am. */
+/**
+ * What my page sets on this phone, below my sheet: the install of the app, the notifications of the group, the theme, who I am, and the removal of
+ * the group from the phone.
+ */
 export function OnThisPhone({
   install,
   notifications,
   onChangeMember,
+  remove,
 }: {
   /** The way to the guide, shown on a phone outside of the installed app only. */
   readonly install: ReactNode;
   readonly notifications: ReactNode;
   readonly onChangeMember: () => void;
+  readonly remove: ReactNode;
 }): ReactNode {
   const title = useId();
   const hint = useId();
@@ -278,6 +283,7 @@ export function OnThisPhone({
           {m.me_change_hint()}
         </span>
       </button>
+      {remove}
     </section>
   );
 }
