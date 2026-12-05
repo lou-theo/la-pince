@@ -70,7 +70,35 @@ Une erreur au milieu d'un enregistrement annule sa transaction.
 
 L'app demande au navigateur un stockage persistant (`navigator.storage.persist()`) après le premier enregistrement, sans rien afficher : Safari efface sinon le stockage d'un site non visité depuis 7 jours d'usage, hors app de l'écran d'accueil.
 
-Le dernier groupe ouvert, commun à tous les groupes, reste dans `localStorage`.
+La liste des groupes du téléphone (`phoneGroups.ts`), commune à tous les groupes, vit dans `localStorage` sous `la-pince:groups` : `/` et la liste la lisent sans attendre, et une autre fenêtre est prévenue par l'événement `storage` ; chaque entrée passe par son schéma zod, et une entrée illisible est ignorée à la lecture mais gardée en place à l'écriture, comme un champ inconnu d'une entrée lue, de même que la file d'envoi garde une version qu'elle ne sait pas lire : une app plus récente les a peut-être écrits.
+
+Une liste d'un autre format (`FORMAT`) se lit vide et n'est jamais réécrite.
+
+Une entrée porte le jeton, le titre, l'icône déjà résolue (emoji Unicode, ou emoji du groupe avec la version de son image, dessinée depuis le cache des images ; absente, la mascotte), l'archivage, l'heure de la dernière ouverture (`openedAt`), mon solde en centimes avec le membre qu'il concerne (absent tant que « qui je suis » n'est pas connu), `notFound` quand la dernière lecture a répondu `group_not_found`, et le numéro de version du résumé (`SUMMARY_VERSION`).
+
+Seule l'ouverture d'un groupe crée une entrée (`recordOpening`), une fois la lecture du groupe affichée (copie ou serveur) : un lien mauvais dès le départ n'entre jamais dans la liste. Elle compte une fois par ouverture de l'écran du groupe, notification comprise, jamais à chaque synchro, et garde l'archivage.
+
+Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, même cœur que les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
+
+`notFound` se pose sur une lecture répondue `group_not_found` et ne s'efface que sur une lecture du serveur réussie depuis l'ouverture de l'écran, pas sur la copie affichée avant elle ; il s'écrit à part du résumé, à chaque lecture, pour qu'un résumé changé dans une fenêtre ne remette pas une réponse plus ancienne que celle d'une autre fenêtre.
+
+Un résumé d'une version plus ancienne que `SUMMARY_VERSION` se recalcule depuis la copie du groupe au démarrage suivant de l'app ; sans copie, il reste tel quel jusqu'à la prochaine ouverture du groupe.
+
+`/` ouvre le groupe ouvert en dernier, archivé compris (`lastOpened`) ; après un retrait, le groupe suivant est le non archivé ouvert le plus récemment, sinon l'archivé ouvert le plus récemment, sinon la page de base (`nextGroup`).
+
+Au démarrage, `migratePhoneGroups.ts` reprend les groupes qu'une app d'avant connaissait : le dernier groupe ouvert (`la-pince:last-group`) et ceux de la base des notifications, résumés depuis leur copie (sans copie, le titre gardé par les notifications, sinon aucun jusqu'à la prochaine ouverture).
+
+Le dernier groupe ouvert repris est daté du début de la reprise, avant toute attente, pour qu'un groupe ouvert pendant elle (par une notification) reste le dernier ouvert ; les autres groupes repris viennent après, par titre.
+
+La reprise tourne tant que la liste n'existe pas ou que l'ancienne clé reste, et n'ajoute que les jetons absents de la liste relue juste avant d'écrire : la relancer ne change rien.
+
+L'ancienne clé n'est retirée qu'une fois la liste enregistrée dans `localStorage` ; une base des notifications illisible arrête la reprise avant toute écriture, refaite au démarrage suivant ; jusque-là `/` se rabat sur l'ancienne clé.
+
+Limite connue, déduite du code : un groupe ouvert jadis qui n'était ni le dernier ni abonné aux notifications n'est pas repris, sa base étant nommée d'après un haché du jeton ; elle reste sur le téléphone, et recoller le lien le fait revenir avec sa copie et sa file d'envoi.
+
+Limite connue, déduite du code : la liste se relit et se réécrit en entier, sans verrou entre fenêtres ; deux fenêtres qui écrivent dans le même instant peuvent perdre l'écriture de l'une : un groupe ouvert, ou tous ceux de la reprise, absents de la liste jusqu'à leur prochaine ouverture (leur copie reste sur le téléphone), un archivage ou un `notFound` perdus.
+
+Limite connue, supposée (doc de web.dev, non vérifié sur un iPhone) : sur iPhone, l'app de l'écran d'accueil et Safari ont chacun leur stockage, donc leur propre liste de groupes ; un groupe retiré ou archivé dans l'une reste tel quel dans l'autre.
 
 Un stockage refusé (navigation privée) laisse le groupe et la file en mémoire, perdus au rechargement, et fait redemander « qui je suis » ; un membre retenu qui n'est plus dans le groupe est redemandé.
 
@@ -82,6 +110,8 @@ Copie locale sur une IndexedDB simulée (`fake-indexeddb`, base neuve par test) 
 
 Heure d'enregistrement sur une horloge simulée : posée une fois, la même au renvoi, omise au-delà de l'an 9999.
 
+Liste des groupes du téléphone : schéma, tri, écriture seulement sur changement, entrée et liste d'une app plus récente gardées, autre fenêtre par un `StorageEvent` simulé, stockage refusé ; reprise sur des bases simulées et un `localStorage` prérempli (dernier groupe, abonnés, copie d'un ancien format, sans copie, relance, ouverture pendant la reprise, notifications illisibles, stockage plein).
+
 File d'envoi : lots dans l'ordre, une requête à la fois, refus retirés, version écrite mais non relue renvoyée, deux fenêtres sous un verrou simulé, réveils et attente croissante sur une horloge simulée.
 
 ### Bout en bout
@@ -90,3 +120,4 @@ File d'envoi : lots dans l'ordre, une requête à la fois, refus retirés, versi
 - Saisie après un redémarrage sans réseau, puis soldes d'un second navigateur égaux au centime au calcul attendu.
 - Version refusée par le serveur (laissée dans la file comme par une ancienne version de l'app) retirée sans avis, les autres passant.
 - Modification hors ligne qui écrase sans avis celle d'un autre navigateur.
+- Groupes d'une app d'avant repris au démarrage, puis `/` qui rouvre le dernier ouvert.
