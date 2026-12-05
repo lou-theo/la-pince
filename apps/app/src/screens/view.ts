@@ -141,6 +141,18 @@ export function shortName(view: GroupView, id: MemberId, place: 'subject' | 'obj
   return memberOf(view, id).name;
 }
 
+/** Items of members with who I am first, then the order members were added: the split's lines and members, as in the form. */
+export function meFirst<T>(view: GroupView, items: readonly T[], memberIdOf: (item: T) => MemberId): T[] {
+  return [
+    ...items.filter((item) => memberIdOf(item) === view.me),
+    ...inGroupOrder(
+      view,
+      items.filter((item) => memberIdOf(item) !== view.me),
+      memberIdOf,
+    ),
+  ];
+}
+
 /** The same members with who I am last: a list of people names me after the others (« Joséphine et moi »). */
 export function meLast(view: GroupView, members: readonly MemberId[]): MemberId[] {
   return [...members.filter((id) => id !== view.me), ...members.filter((id) => id === view.me)];

@@ -1,4 +1,3 @@
-import type { MemberId } from '@la-pince/core';
 import { type ReactNode, useId } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -7,11 +6,12 @@ import type { OperationView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { weightToInput } from '../model/operationForm.ts';
 import { Avatar } from './Avatar.tsx';
+import layout from './Layout.module.css';
 import operations from './Operations.module.css';
 import split from './SplitStep.module.css';
 import { REMINDER_AVATARS } from './SplitStep.tsx';
 import styles from './SplitView.module.css';
-import { type GroupView, inGroupOrder, memberOf, shortName } from './view.ts';
+import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
 /**
  * The split of an operation, read only, as the split's step of the form shows it (decision `docs/decisions/detail-et-historique.md`, point 4): its
@@ -24,15 +24,6 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
   if (operation.kind === 'reimbursement' && lines.length < 2) {
     return null;
   }
-  // Who I am first, as in the form, then the order members were added.
-  const ordered = <T,>(values: readonly T[], memberOfValue: (value: T) => MemberId) => [
-    ...values.filter((value) => memberOfValue(value) === view.me),
-    ...inGroupOrder(
-      view,
-      values.filter((value) => memberOfValue(value) !== view.me),
-      memberOfValue,
-    ),
-  ];
   return (
     <section className={operations.detailSection} aria-labelledby={titleId}>
       <h3 id={titleId} className={operations.sectionTitle}>
@@ -45,7 +36,7 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
           </p>
           <ul className={operations.card} aria-label={m.operation_items()}>
             {items.map((item, index) => {
-              const members = ordered(item.members, (member) => member);
+              const members = meFirst(view, item.members, (member) => member);
               const [alone] = members;
               return (
                 // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
@@ -59,9 +50,17 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
                   <span className={operations.rowName}>
                     <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
                     <span className={styles.sub}>
-                      {members.length === 1 && alone !== undefined
-                        ? m.operation_item_for({ name: shortName(view, alone, 'object') })
-                        : m.form_each({ amount: formatCents(item.each) })}
+                      {members.length === 1 && alone !== undefined ? (
+                        m.operation_item_for({ name: shortName(view, alone, 'object') })
+                      ) : (
+                        <>
+                          {/* The avatars are not read: their names are, before each one's part. */}
+                          <span className={layout.visuallyHidden}>
+                            {m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })}{' '}
+                          </span>
+                          {m.form_each({ amount: formatCents(item.each) })}
+                        </>
+                      )}
                     </span>
                   </span>
                   <span className={operations.rowAmount}>{formatCents(item.amount)}</span>
@@ -80,7 +79,7 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
         </div>
       )}
       <ul className={operations.card} aria-label={m.operation_split_lines()}>
-        {ordered(lines, (line) => line.member).map((line) => (
+        {meFirst(view, lines, (line) => line.member).map((line) => (
           <Line key={line.member} view={view} line={line} />
         ))}
       </ul>

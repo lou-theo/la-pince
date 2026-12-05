@@ -24,7 +24,7 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and
- * amount; who paid it; the share of each member involved, in the order members were added; who added it or last modified it, and when; its deletion.
+ * amount; who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const paymentsTitle = useId();
