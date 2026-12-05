@@ -22,6 +22,8 @@ const settle = (page: Page) => page.waitForLoadState('networkidle');
 
 const operationLink = 'main a[href*="/operations/"]';
 const balancesTab = 'nav a[href$="/soldes"]';
+// The arrow of an operation opened, back to the list.
+const detailBack = 'header a[href$="/"]';
 const newExpenseLink = 'main a[href$="/nouvelle-depense"]';
 // Lines of the ranking, each opening a member's sheet, the largest balance first: under the balances' address before, at their own since.
 const memberLine = 'main a[href*="membres/"]';
@@ -1899,13 +1901,15 @@ export async function journey(page: Page, demo: Demo): Promise<void> {
   await page.waitForTimeout(1500);
   await page.locator(operationLink).first().click();
   await page.waitForTimeout(1200);
-  await page.locator('nav a').first().click();
+  // The detail has no menu: its arrow leads back to the list.
+  await page.locator(detailBack).click();
   await page.waitForTimeout(1500);
   // The cross beside the summary clears every filter.
   await page.locator('header > div > div > button[aria-haspopup="dialog"] + button').click();
   await page.waitForTimeout(1000);
   await page.locator(operationLink).first().click();
   await page.waitForTimeout(1500);
+  await page.locator(detailBack).click();
   await page.locator(balancesTab).click();
   await page.waitForTimeout(2000);
   await page.locator(transfersLink).click();
