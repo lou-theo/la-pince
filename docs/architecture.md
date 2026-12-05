@@ -49,6 +49,7 @@ Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonct
 - [filtres.md](architecture/filtres.md) : filtres de la liste et chiffre au-dessus d'elle.
 - [groupe.md](architecture/groupe.md) : groupe et membres, édition, partage du lien.
 - [installation.md](architecture/installation.md) : installation sur téléphone, PWA, mise à jour de l'app, icônes.
+- [mes-groupes.md](architecture/mes-groupes.md) : feuille « Mes groupes », ouverte du titre du bandeau.
 - [notifications.md](architecture/notifications.md) : envoi par le serveur, abonnement et réception sur le téléphone.
 - [photos.md](architecture/photos.md) : photos des membres.
 - [saisie.md](architecture/saisie.md) : écran de saisie d'une dépense en deux étapes, modèle du formulaire.
