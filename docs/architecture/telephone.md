@@ -40,6 +40,8 @@ Une version écrite n'en sort qu'après une lecture réussie, commencée après 
 
 Un seul envoyeur pour toutes les fenêtres du groupe : le verrou `navigator.locks` nommé d'après sa base, la file relue sous le verrou ; une fenêtre qui la trouve allégée par une autre affiche la copie que celle-ci a enregistrée. Une requête sans réponse complète au bout de 30 s est abandonnée comme une erreur réseau (`src/sync/client.ts`), pour ne pas tenir le verrou.
 
+Les soldes du groupe ouvert se calculent au plus une fois par publication, pour ses écrans et son résumé dans la liste (`groupTotals`, tenu par `GroupScreen`), et la file relue sous le verrou ne se republie que si ses entrées ont changé : une saisie ne coûte qu'un calcul sur toutes les opérations avant de s'afficher (budget « saisie visible », `tools/e2e/tests/budgets.spec.ts`).
+
 Réveils : ouverture, retour du réseau (`online`), retour au premier plan, chaque saisie, toutes les 30 s app visible, et après un échec une attente de 1 s doublée jusqu'à 30 s ; `navigator.onLine` n'est jamais cru seul.
 
 Hors ligne, une ligne discrète donne l'heure de la dernière synchro, le groupe gardé restant affiché.
@@ -82,7 +84,7 @@ Une entrée porte le jeton, le titre, l'icône déjà résolue (emoji Unicode, o
 
 Seule l'ouverture d'un groupe crée une entrée (`recordOpening`), une fois la lecture du groupe affichée (copie ou serveur) : un lien mauvais dès le départ n'entre jamais dans la liste. Elle compte une fois par ouverture de l'écran du groupe, notification comprise, jamais à chaque synchro, et garde l'archivage.
 
-Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, même cœur que les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
+Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, solde lu dans les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
 
 `notFound` se pose sur une lecture répondue `group_not_found` et ne s'efface que sur une lecture du serveur réussie depuis l'ouverture de l'écran, pas sur la copie affichée avant elle ; il s'écrit à part du résumé, à chaque lecture, pour qu'un résumé changé dans une fenêtre ne remette pas une réponse plus ancienne que celle d'une autre fenêtre.
 
@@ -106,6 +108,36 @@ Limite connue, supposée (doc de web.dev, non vérifié sur un iPhone) : sur iPh
 
 Un stockage refusé (navigation privée) laisse le groupe et la file en mémoire, perdus au rechargement, et fait redemander « qui je suis » ; un membre retenu qui n'est plus dans le groupe est redemandé.
 
+## Retrait d'un groupe du téléphone
+
+Repères : `src/sync/removeGroup.ts`, `src/storage/removalJournal.ts`, `src/screens/RemoveGroup.tsx` (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point h).
+
+« Retirer ce groupe du téléphone », en rouge, ferme le bloc « Sur ce téléphone » de l'onglet Moi ; son appui compte la file d'envoi et ouvre une feuille : la confirmation, ou le retrait refusé avec le nombre de saisies en attente.
+
+Le compte (`countOutbox`) suit celui des écrans, une saisie par opération quelles que soient ses versions en attente, chaque version illisible d'une app plus récente comptant pour une ; les saisies que l'écran affiche comptent aussi, pour une file gardée en mémoire seule (stockage refusé).
+
+Le compte et la décision se font sous le verrou d'envoi de la base, pour qu'aucun envoi ne soit en cours, et sous celui des saisies, que prend aussi l'ajout d'une saisie : une saisie d'une autre fenêtre est comptée ou, arrivée après la décision, refusée (`not_stored`) parce que le jeton est au journal ; le verrou des saisies, court, n'attend jamais le réseau.
+
+Un groupe dont la dernière lecture a répondu `group_not_found` (`notFound` de la liste) se retire malgré sa file, la confirmation disant combien de saisies seront perdues ; le retrait n'accepte pas plus de saisies que la confirmation n'en a annoncé, sinon elle les redit.
+
+Une fois accepté, le jeton entre au journal `la-pince:removals` (`localStorage`, gardé en mémoire pour la page quand le navigateur refuse de l'écrire), puis le groupe sort de la liste (`forget`, entrée illisible du même jeton comprise) et de l'ancienne clé `la-pince:last-group` s'il y était.
+
+L'écran quitte alors la route du groupe, sans retour possible vers elle (`replace`), pour le groupe suivant (`nextGroup`) ou la page de base, et oublie les filtres de sa liste.
+
+Le reste se fait ensuite, sans réseau, étape par étape, chacune notée au journal une fois faite : notifications (entrée de la base des notifications mise en attente d'arrêt, abonnement du navigateur retiré s'il ne reste aucun groupe abonné), base du groupe supprimée (copie, « qui je suis », file d'envoi), puis réponses gardées pour le groupe dans `la-pince-photos` et `la-pince-group-emoji`, par le préfixe de leur adresse ; le cache du catalogue des emoji n'est pas touché.
+
+Une app arrêtée en plein retrait le finit au démarrage suivant, au retour du réseau ou au retour au premier plan (`followRemovals`, lancé par `main.tsx`), chaque étape pouvant se rejouer sans dommage ; une étape qui échoue reste au journal pour l'essai suivant.
+
+Un retrait se finit à la fois sur le téléphone, toutes fenêtres comprises (verrou `la-pince-removals`), chacun relisant le journal à son tour : deux fenêtres ne rejouent pas le même retrait en même temps.
+
+La suppression de la base ferme les connexions des autres fenêtres (`blocking`), dont les écritures suivantes échouent ; une connexion qui ne se ferme pas en 5 s fait échouer l'étape, le navigateur supprimant la base dès qu'elle se ferme.
+
+Un lien rouvert pendant qu'un retrait reste au journal finit d'abord ce retrait, avant d'ouvrir la base (`settleRemoval`, que l'écran du groupe donne à son magasin avant l'ouverture de la base) : le groupe repart d'une copie vide, « qui je suis » redemandé ; un retrait dont le jeton est revenu dans la liste entre-temps, vérifié avant chaque étape, est abandonné sans rien supprimer de plus.
+
+La reprise des groupes d'une app d'avant laisse de côté les jetons dont le retrait n'est pas fini.
+
+Limites connues, déduites du code : dans un navigateur sans `navigator.locks` (Safari avant 15.4), aucun de ces verrous n'exclut une autre fenêtre, et une saisie faite dans une autre fenêtre du même groupe pendant le retrait peut se perdre avec la base ; une photo ou une image d'emoji dont le chargement est parti avant le retrait peut revenir dans son cache après la purge, jusqu'à en sortir par le plafond du cache ; un retour arrière du navigateur vers une page du groupe retiré, gardée plus tôt dans l'historique, le rouvre comme un lien collé.
+
 ## Tests
 
 ### App
@@ -116,6 +148,8 @@ Heure d'enregistrement sur une horloge simulée : posée une fois, la même au r
 
 Liste des groupes du téléphone : schéma, tri, écriture seulement sur changement, entrée et liste d'une app plus récente gardées, autre fenêtre par un `StorageEvent` simulé, stockage refusé ; reprise sur des bases simulées et un `localStorage` prérempli (dernier groupe, abonnés, copie d'un ancien format, sans copie, relance, ouverture pendant la reprise, notifications illisibles, stockage plein).
 
+Retrait : refus avec des saisies en attente, illisible comprise, ou en mémoire seule, lien mort et saisies perdues annoncées, ordre des étapes, reprise après un arrêt à chaque étape, caches d'un seul groupe, abonnement du navigateur gardé ou retiré, lien rouvert pendant un retrait en attente, groupe revenu dans la liste, autre fenêtre ouverte et connexion qui ne se ferme pas, verrous (saisie d'une autre fenêtre comptée ou refusée, un retrait à la fois), journal gardé en mémoire, abonnement en cours pendant le retrait ; écran (`Me.test.tsx`) : confirmation, annulation, groupe suivant ou page de base, retrait refusé, lien mort, ligne des notifications hors ligne.
+
 File d'envoi : lots dans l'ordre, une requête à la fois, refus retirés, version écrite mais non relue renvoyée, deux fenêtres sous un verrou simulé, réveils et attente croissante sur une horloge simulée.
 
 ### Bout en bout
@@ -125,3 +159,5 @@ File d'envoi : lots dans l'ordre, une requête à la fois, refus retirés, versi
 - Version refusée par le serveur (laissée dans la file comme par une ancienne version de l'app) retirée sans avis, les autres passant.
 - Modification hors ligne qui écrase sans avis celle d'un autre navigateur.
 - Groupes d'une app d'avant repris au démarrage, puis `/` qui rouvre le dernier ouvert.
+- Retrait d'un groupe sur deux, puis ouverture de l'autre ; retrait du dernier, puis page de base ; bases IndexedDB et photos gardées du groupe retiré absentes.
+- Retrait refusé avec une saisie en attente, accepté une fois la saisie envoyée.

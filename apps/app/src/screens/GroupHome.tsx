@@ -1,12 +1,12 @@
-import type { Change, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
-import { type ReactNode, useMemo, useState } from 'react';
+import type { GroupEmoji, GroupResponse, Member, MemberId, Operation } from '@la-pince/core';
+import { type ReactNode, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { liveOperations, overlay, sortedBalances, transfers } from '../model/group.ts';
+import type { GroupTotals } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
@@ -29,6 +29,7 @@ import { MemberBalance } from './MemberBalance.tsx';
 import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationList } from './OperationList.tsx';
+import { RemoveGroup } from './RemoveGroup.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
@@ -42,9 +43,8 @@ interface GroupHomeProps {
   /** Token of the group's link, which the members pass on to each other. */
   readonly token: string;
   readonly group: GroupResponse;
-  readonly changes: ReadonlyMap<OperationId, Change>;
-  /** Revisions waiting to be sent, in the order they were entered. */
-  readonly outbox: readonly Operation[];
+  /** Its operations and balances, outbox counted, computed once by its screen for the group's screens and its summary in the list. */
+  readonly totals: GroupTotals;
   readonly readAt: number;
   /** Who I am, as remembered on this phone, possibly a member who left the group. */
   readonly currentMember: MemberId | undefined;
@@ -61,8 +61,7 @@ interface GroupHomeProps {
 export function GroupHome({
   token,
   group,
-  changes,
-  outbox,
+  totals,
   readAt,
   currentMember: remembered,
   onChooseMember,
@@ -81,14 +80,6 @@ export function GroupHome({
   const [filter, setFilter] = useListFilter(token);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
-  const computed = useMemo(() => {
-    // Balances count what this phone entered and has not sent yet, computed by the same core.
-    const { revisions, pending } = overlay(changes, outbox);
-    const operations = liveOperations(revisions, pending);
-    const balances = sortedBalances(group.members, operations);
-    return { operations, balances, transfers: transfers(balances), pendingCount: pending.size };
-  }, [changes, outbox, group.members]);
-
   if (currentMember === undefined || choosing) {
     return (
       <WhoAmI
@@ -107,7 +98,7 @@ export function GroupHome({
     );
   }
   const view: GroupView = {
-    ...computed,
+    ...totals,
     me: currentMember.id,
     // Who I am is named “(moi)” wherever a member is named.
     nameOf: (id: MemberId) => {
@@ -169,7 +160,7 @@ export function GroupHome({
       {readError === 'network' ? (
         // Without network the app keeps working: the outbox leaves on its own once the server answers.
         <div className={styles.offline} role="status">
-          <p>{(computed.pendingCount > 0 ? m.group_offline_pending : m.group_offline)({ when: formatMoment(readAt) })}</p>
+          <p>{(totals.pendingCount > 0 ? m.group_offline_pending : m.group_offline)({ when: formatMoment(readAt) })}</p>
           <button className={layout.link} type="button" onClick={onRetry}>
             {m.group_retry()}
           </button>
@@ -238,6 +229,7 @@ export function GroupHome({
           onChangeMember={() => {
             setChoosing(true);
           }}
+          remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}
         />
       </div>
     </Layout>
