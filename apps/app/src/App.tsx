@@ -2,18 +2,17 @@ import { type ReactNode, useState, useSyncExternalStore } from 'react';
 import { Redirect, Route, Switch } from 'wouter';
 
 import { m } from './i18n/paraglide/messages.js';
+import { BasePage } from './screens/BasePage.tsx';
 import { GroupScreen } from './screens/GroupScreen.tsx';
-import { InstallOffer } from './screens/InstallOffer.tsx';
 import layout from './screens/Layout.module.css';
 import { Layout } from './screens/Layout.tsx';
 import { type ListFilterMemory, ListFilterMemoryContext } from './screens/listFilterMemory.ts';
-import { PasteLink } from './screens/PasteLink.tsx';
 import { readLegacyLastGroup } from './storage/device.ts';
 import { hasPhoneGroups, lastOpened, listPhoneGroups, subscribePhoneGroups } from './storage/phoneGroups.ts';
 import type { ApiClient } from './sync/client.ts';
 import { ApiClientContext } from './sync/context.ts';
 
-/** Routes of the app; `/` goes back to the last group opened on this phone, or asks for a link. */
+/** Routes of the app; `/` goes back to the last group opened on this phone, or shows the base page, as `/lien` does. */
 export function App({ client }: { readonly client: ApiClient }): ReactNode {
   const [filters] = useState((): ListFilterMemory => new Map());
   return (
@@ -24,8 +23,7 @@ export function App({ client }: { readonly client: ApiClient }): ReactNode {
             <Home />
           </Route>
           <Route path="/lien">
-            <PasteLink />
-            <InstallOffer />
+            <BasePage />
           </Route>
           <Route path="/g/:token" nest>
             {({ token }) => <GroupScreen token={token} />}
@@ -45,13 +43,5 @@ function Home() {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
   // Until the groups of an older app are taken over (`migratePhoneGroups.ts`), the last one it opened.
   const lastGroup = hasPhoneGroups() ? lastOpened(groups) : readLegacyLastGroup();
-  // Without a group, the phone is offered to install the app all the same.
-  return lastGroup === undefined ? (
-    <>
-      <PasteLink />
-      <InstallOffer />
-    </>
-  ) : (
-    <Redirect to={`/g/${lastGroup}`} replace />
-  );
+  return lastGroup === undefined ? <BasePage /> : <Redirect to={`/g/${lastGroup}`} replace />;
 }

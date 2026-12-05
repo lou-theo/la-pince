@@ -79,14 +79,20 @@ test('« Plus tard » is remembered, on the screen without a group too', async (
   await expect(offer).toBeVisible();
   await offer.getByRole('button', { name: 'Plus tard' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
+  // Without a group, no profile: the guide starts again from here.
+  await page.getByRole('button', { name: "Installer l'app" }).click();
+  const guide = page.getByRole('dialog', { name: "Installer l'app" });
+  await expect(guide.getByRole('heading', { name: 'Touche « Installer » ci-dessous' })).toBeVisible();
+  await guide.getByRole('button', { name: 'Fermer le guide' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await page.waitForTimeout(3500);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the guide starts again from my page after « Plus tard », and from the screen without a group', async ({ page }) => {
+test('the guide starts again from my page after « Plus tard », and not from the base page once the phone holds a group', async ({ page }) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('button', { name: 'Agathe', exact: true }).click();
@@ -109,8 +115,8 @@ test('the guide starts again from my page after « Plus tard », and from the sc
   await expect(page).toHaveURL(/\/soldes$/);
 
   await page.goto(`${appUrl()}/lien`);
-  await page.getByRole('button', { name: "Installer l'app" }).click();
-  await expect(page.getByRole('dialog', { name: "Installer l'app" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ajouter un groupe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Installer l'app" })).toHaveCount(0);
 });
 
 test.describe('in the browser built into an app', () => {

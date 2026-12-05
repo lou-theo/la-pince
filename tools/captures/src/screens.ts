@@ -958,6 +958,33 @@ const openGroupsSheet =
     }
   };
 
+/** The demo group archived, opened again: its band on the screens of the menu. */
+const openArchived = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+    const groups = list.groups.map((entry) => (entry.token === token ? { ...entry, archived: true } : entry));
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups }));
+  }, demo.token);
+  await page.reload();
+  await page.locator(operationLink).first().waitFor();
+  await settle(page);
+};
+
+/** A group of the phone whose link no longer works, without its copy (taken over from an older app), opened by `/`; the demo group known beside it. */
+const openNotFound = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  const gone = 'captures-group-whose-link-is-gone'.padEnd(40, '0');
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: unknown[] };
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups: [{ token, archived: false, openedAt: Date.now() }, ...list.groups] }));
+  }, gone);
+  await page.goto(`${demo.appUrl}/`);
+  await page.locator('main [role="alert"]').waitFor();
+  await settle(page);
+};
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -966,6 +993,28 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/lien`);
       await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-sombre',
+    label: 'Page de base sans groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/lien`);
+      await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-depuis-feuille',
+    label: 'Page de base depuis « Mes groupes » : « Ajouter un groupe », retour au groupe',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator('header h1 button').click();
+      await page.locator('dialog[open] a[href="/lien"]').click();
+      await page.locator('form').waitFor();
+      await settle(page);
     },
   },
   {
@@ -1069,6 +1118,8 @@ export const screens: readonly Screen[] = [
   },
   { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
   { name: 'moi-fin', label: 'Moi, en bas : Sur ce téléphone', reach: openMeEnd },
+  { name: 'groupe-archive', label: 'Groupe archivé ouvert : son bandeau', reach: openArchived },
+  { name: 'groupe-introuvable-connu', label: 'Groupe du téléphone introuvable : Mes groupes et retrait', reach: openNotFound },
   { name: 'retrait-confirmation', label: 'Retirer ce groupe du téléphone : confirmation', reach: openRemoval() },
   { name: 'retrait-bloque', label: 'Retrait refusé : 2 saisies pas encore envoyées', reach: openRemoval(2) },
   {

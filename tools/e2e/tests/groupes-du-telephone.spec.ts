@@ -161,3 +161,93 @@ test('« Mes groupes » goes from one group to another, the balance of each equa
   await sheet.getByRole('button', { name: 'Archivés · 1' }).click();
   await expect(archivedList).toBeVisible();
 });
+
+test('a group archived from « Moi » goes under « Archivés », opens offline with its band, and comes back from it', async ({
+  page,
+  context,
+}, info) => {
+  const token = tokenFor(info.project.name, 'archive');
+  const other = tokenFor(info.project.name, 'archive-other');
+  await openAs(page, other, 'Basile');
+  await openAs(page, token, 'Agathe');
+
+  await page.getByRole('link', { name: 'Je suis Agathe', exact: true }).click();
+  await page.getByRole('button', { name: 'Archiver ce groupe' }).click();
+  await expect(page.getByRole('button', { name: 'Désarchiver ce groupe' })).toBeVisible();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}/moi`);
+  await page.getByRole('link', { name: 'Retour aux dépenses' }).click();
+  await expect(page.getByText('Ce groupe est archivé')).toBeVisible();
+
+  // The group shown archived, « Archivés » unfolded at once: the other group first, alone above it.
+  let rows = await groupRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+  await rows.first().click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByText('Ce groupe est archivé')).toBeHidden();
+  await context.setOffline(true);
+  rows = await groupRows(page);
+  const sheet = page.getByRole('dialog', { name: 'Mes groupes' });
+  await expect(rows).toHaveCount(1);
+  await sheet.getByRole('button', { name: 'Archivés · 1' }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}`);
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  await expect(page.getByText('Ce groupe est archivé')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Désarchiver', exact: true }).click();
+  await expect(page.getByText('Ce groupe est archivé')).toBeHidden();
+  rows = await groupRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(sheet.getByRole('button', { name: /^Archivés/ })).toHaveCount(0);
+});
+
+test('a group whose link no longer works gives the way to « Mes groupes » and to its removal', async ({ page }, info) => {
+  const other = tokenFor(info.project.name, 'archive-other');
+  // A link this instance never had, as one replaced by a new import: kept in the list as a group taken over from an older app, without its copy.
+  const gone = `e2e-${info.project.name}-gone`.padEnd(40, '0');
+  await openAs(page, other, 'Basile');
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: unknown[] };
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups: [{ token, archived: false, openedAt: Date.now() }, ...list.groups] }));
+  }, gone);
+
+  await page.goto(`${appUrl()}/`);
+  await expect(page).toHaveURL(`${appUrl()}/g/${gone}`);
+  await expect(page.getByRole('alert')).toContainText("Ce groupe n'existe pas");
+  await page.getByRole('button', { name: 'Mes groupes' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mes groupes' });
+  await expect(sheet.getByText('Ce lien ne marche plus')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole('button', { name: 'Retirer ce groupe du téléphone' }).click();
+  await page.getByRole('dialog', { name: 'Retirer ce groupe du téléphone ?' }).getByRole('button', { name: 'Retirer', exact: true }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByText('Je suis Basile')).toBeVisible();
+  expect(JSON.parse((await stored(page, 'la-pince:groups')) ?? '{}')).toMatchObject({ groups: [{ token: other }] });
+});
+
+test('the base page, from « Mes groupes », adds a group by its link and leads back to the last one opened', async ({ page }, info) => {
+  const token = tokenFor(info.project.name, 'base-page');
+  const other = tokenFor(info.project.name, 'base-page-other');
+  await openAs(page, token, 'Agathe');
+
+  await page.getByRole('button', { name: /, changer de groupe$/ }).click();
+  await page.getByRole('dialog', { name: 'Mes groupes' }).getByRole('link', { name: 'Rejoindre ou créer un groupe' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/lien`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Ajouter un groupe' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
+  // The phone holds a group: its profile offers the install, not this page.
+  await expect(page.getByRole('button', { name: "Installer l'app" })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Retour au groupe' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}`);
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+
+  await page.goto(`${appUrl()}/lien`);
+  await page.getByLabel('Colle le lien du groupe').fill(`${appUrl()}/g/${other}`);
+  await page.getByRole('button', { name: 'Ouvrir' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
+});

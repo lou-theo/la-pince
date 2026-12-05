@@ -10,6 +10,7 @@ import type { GroupTotals } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
+import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
@@ -174,7 +175,12 @@ export function GroupHome({
         />
       )}
       {/* On the screens of the menu only: the forms and my page keep the whole screen. */}
-      {chrome.nav ? <InAppBanner token={token} /> : null}
+      {chrome.nav ? (
+        <>
+          <InAppBanner token={token} />
+          <ArchivedBanner token={token} />
+        </>
+      ) : null}
       {readError === 'network' ? (
         // Without network the app keeps working: the outbox leaves on its own once the server answers.
         <div className={styles.offline} role="status">
@@ -247,6 +253,7 @@ export function GroupHome({
           onChangeMember={() => {
             setChoosing(true);
           }}
+          archive={<ArchiveGroup token={token} />}
           remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}
         />
       </div>

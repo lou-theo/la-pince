@@ -1,0 +1,27 @@
+/* Above the screens of a group archived, in the color of the header. */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.625rem var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-brand);
+  font-size: 0.9375rem;
+}
+
+.text {
+  flex: 1;
+  margin: 0;
+}
+
+.unarchive {
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}

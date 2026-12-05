@@ -6,9 +6,9 @@
 
 Routeur wouter. `/g/:token` ouvre un groupe par le jeton de son lien, contrôlé par `groupTokenSchema` avant tout appel, avec ses routes imbriquées : ici `/` (dépenses) et `/operations/:id` (détail), les autres dans le fichier de leur fonction.
 
-`/lien` ouvre un groupe dont on colle le lien, repli d'une app installée qui démarre sans son lien.
+`/lien` est la page de base, qui ouvre un groupe dont on colle le lien : repli d'une app installée qui démarre sans son lien, et ajout d'un groupe depuis la feuille « Mes groupes » ([mes-groupes.md](mes-groupes.md)).
 
-`/` revient au dernier groupe ouvert sur le téléphone, ou mène à `/lien`.
+`/` revient au dernier groupe ouvert sur le téléphone, ou montre la page de base sans changer d'adresse.
 
 ## Feuilles et grille des membres
 
