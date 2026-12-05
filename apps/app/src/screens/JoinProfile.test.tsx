@@ -141,6 +141,24 @@ describe('« Ajoute-toi au groupe »', () => {
     expect(server.group().members.map((member) => member.name)).toStrictEqual(['Alice', 'Bruno', 'Chloé', 'Zoé']);
   });
 
+  it('keeps the arrow from leaving while a try is on its way', async () => {
+    let answer = () => undefined as unknown;
+    const held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const { user } = await arrive({
+      group: testGroup,
+      answer: (url, init, served) => (init?.method === 'POST' && url.endsWith('/members') ? held.then(served) : undefined),
+    });
+    await user.click(screen.getByRole('button', { name: 'Je ne suis pas dans la liste' }));
+    await user.type(screen.getByRole('textbox', { name: 'Prénom' }), 'Zoé');
+    await user.click(submit());
+    await user.click(screen.getByRole('button', { name: 'Revenir à la liste des membres' }));
+    expect(screen.getByRole('heading', { name: 'Ajoute-toi au groupe' })).toBeDefined();
+    answer();
+    expect(await screen.findByText('Je suis Zoé')).toBeDefined();
+  });
+
   it('keeps me added when the photo fails, says so, and opens the group on « Continuer »', async () => {
     stubPicture();
     const { user, server } = await arrive({
@@ -219,6 +237,45 @@ describe('« Salut <prénom> ! »', () => {
     await user.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(await screen.findByText('Je suis Chloé M.')).toBeDefined();
     expect(server.group().members.map((member) => member.name)).toStrictEqual(['Alice', 'Bruno', 'Chloé M.']);
+  });
+
+  it('says a rename that failed, and sends it again on « Continuer »', async () => {
+    let lost = true;
+    const { user, server } = await arrive({
+      answer: (url, init) => {
+        if (lost && init?.method === 'PATCH') {
+          lost = false;
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return undefined;
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Chloé' }));
+    await user.type(screen.getByRole('textbox', { name: 'Prénom' }), ' M.');
+    await user.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect((await screen.findByRole('alert')).textContent).not.toBe('');
+    expect(screen.getByRole('heading', { name: 'Salut Chloé !' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect(await screen.findByText('Je suis Chloé M.')).toBeDefined();
+    expect(server.group().members.find((member) => member.id === 'm3')?.name).toBe('Chloé M.');
+  });
+
+  it('keeps a rename made by another phone meanwhile when I go on without touching the name', async () => {
+    stubPicture();
+    const { user, server } = await arrive();
+    await user.click(screen.getByRole('button', { name: 'Chloé' }));
+    await server.fetch(`/api/groups/${token}/members/m3`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Chloé M.' }),
+    });
+    // The answer to the photo brings the group as the server holds it now.
+    await user.click(screen.getByRole('button', { name: 'Changer ma photo' }));
+    await user.upload(photoInput(), picture());
+    expect(await screen.findByRole('heading', { name: 'Salut Chloé M. !' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect(screen.getByText('Je suis Chloé M.')).toBeDefined();
+    expect(server.group().members.find((member) => member.id === 'm3')?.name).toBe('Chloé M.');
   });
 
   it('sends a photo at once from the badge, and stays until I go on', async () => {

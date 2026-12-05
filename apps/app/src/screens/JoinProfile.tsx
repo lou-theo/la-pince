@@ -124,7 +124,16 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
 
   return (
     <Layout screenBar>
-      <BackBar onBack={onBack} label={m.arrival_back()} title={title} />
+      {/* Not while a try is on its way: leaving then would drop the photo, the member made without it nor taken as who I am. */}
+      <BackBar
+        onBack={() => {
+          if (!busy) {
+            onBack();
+          }
+        }}
+        label={m.arrival_back()}
+        title={title}
+      />
       <form
         className={styles.form}
         noValidate
@@ -163,7 +172,7 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
                 }
               }}
             />
-            {/* The button says it already. */}
+            {/* Shown only: the button's label already says it to a screen reader. */}
             <span className={styles.photoHint} aria-hidden="true">
               {m.join_photo()}
             </span>
@@ -227,12 +236,14 @@ export function BlankProfile({ view, onDone, onBack }: BlankProfileProps): React
   const member = memberOf(view, view.me);
   const photo = usePhotoEdit(view, view.me);
   const nameId = useId();
-  const [draft, setDraft] = useState(member.name);
+  // Compared to the name as prefilled, not as read since: a rename by another phone meanwhile is not undone by « Continuer ».
+  const [prefilled] = useState(member.name);
+  const [draft, setDraft] = useState(prefilled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const mounted = useMounted();
   const name = draft.trim();
-  const changed = name !== member.name;
+  const changed = name !== prefilled;
   useHoldUpdate(changed);
   const taken = changed && view.members.some((other) => other.id !== member.id && memberNameKey(other.name) === memberNameKey(name));
   // Nothing to send when the name stays: « Continuer » opens the group offline too.
