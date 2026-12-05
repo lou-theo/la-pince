@@ -83,7 +83,7 @@ export const operations = sqliteTable(
     createdSeq: integer('created_seq').notNull(),
     content: text('content').notNull(),
   },
-  // No longer read by the changes, kept so that sending only the current revisions again stays a change of the query alone.
+  // Read by no query, kept so that sending only the current revisions again stays a change of the query alone.
   (table) => [index('operations_changes').on(table.groupId, table.seq)],
 );
 

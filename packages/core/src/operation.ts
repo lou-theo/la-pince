@@ -62,10 +62,11 @@ const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(unde
 
 /**
  * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
- * the changes sends every revision, an operation's last one being its current revision. Tolerant of unknown fields, which it leaves out, unlike
- * `operationSchema`: a field added later to a revision does not make a phone still on an older app refuse the whole page of changes, nor wipe its
- * local copy, read back through this schema; so are the emoji (`readEmojiSchema`), the time it was recorded and the revision it restores, a malformed one being left out. A
- * revision with both an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
+ * the changes sends every revision, an operation's last one being its current revision.
+ * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision does not make a phone still on an
+ * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema.
+ * So are the emoji (`readEmojiSchema`), the time it was recorded and the revision it restores: a malformed one is left out.
+ * A revision with both an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
  */
 export const changeSchema = z
   .unknown()
