@@ -1,4 +1,4 @@
-/* The tile of a kind of payment method: its mark on the brand's own background, 40 px, or 20 px under a line to pay. */
+/* The tile of a kind of payment method: its mark on the brand's own background, 40 px. */
 .logo {
   display: inline-grid;
   flex: none;
@@ -44,22 +44,6 @@
   background: #f5f5f4;
   box-shadow: none;
   color: #44403c;
-}
-
-.small {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 0.3125rem;
-}
-
-.small svg {
-  width: 65%;
-  height: 65%;
-}
-
-.small.wero svg {
-  width: 90%;
-  height: auto;
 }
 
 .list {

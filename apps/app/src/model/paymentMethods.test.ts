@@ -2,7 +2,6 @@ import { type PaymentMethod, paymentMethodSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import {
-  badgesOf,
   canAdd,
   copiedIdentifier,
   draftOf,
@@ -115,11 +114,6 @@ describe('the list of methods', () => {
     expect(moveMethod(['a', 'b', 'c'], 1, 9)).toStrictEqual(['a', 'c', 'b']);
     expect(moveMethod(['a', 'b', 'c'], 1, -1)).toStrictEqual(['b', 'a', 'c']);
     expect(moveMethod(['a', 'b'], 5, 0)).toStrictEqual(['a', 'b']);
-  });
-
-  it('shows three badges at most, then how many more', () => {
-    expect(badgesOf([wero, paypalMe])).toStrictEqual({ shown: [wero, paypalMe], more: 0 });
-    expect(badgesOf([wero, paypalMe, lydiaLink, transfer, other])).toStrictEqual({ shown: [wero, paypalMe, lydiaLink], more: 2 });
   });
 });
 

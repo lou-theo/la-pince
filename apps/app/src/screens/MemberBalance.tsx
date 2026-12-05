@@ -213,7 +213,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
 
 /** My suggested transfer to the member, whose amount « Payer avec PayPal » fills in; none when I owe them nothing. */
 function myTransferTo(view: GroupView, id: MemberId): SuggestedTransfer | undefined {
-  return id === view.me ? undefined : view.transfers.find((transfer) => transfer.from === view.me && transfer.to === id);
+  return view.transfers.find((transfer) => transfer.from === view.me && transfer.to === id);
 }
 
 function StandingLine({ standing, balance, mine }: { readonly standing: Standing; readonly balance: number; readonly mine: boolean }) {
