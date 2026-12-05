@@ -36,7 +36,7 @@ Repères : `operationSchema`, une version de l'opération.
 
 Identifiant de l'opération, identifiant de la version (tiré sur le téléphone à chaque modification), titre, jour (`YYYY-MM-DD`, jamais une heure), auteur facultatif, puis soit la saisie avec un emoji facultatif (`emoji`), soit le marquage `deleted: true`, sans emoji.
 
-Heure d'enregistrement facultative (`recordedAt`), sur une saisie comme sur une suppression : l'instant UTC où le téléphone a enregistré la version, au format de `new Date().toISOString()`, posé par le téléphone parce qu'une modification faite hors ligne arrive plus tard au serveur. Les versions écrites avant ce champ et celles de l'import n'en ont pas. Elle est seulement affichée, jamais calculée : une horloge fausse donne une heure fausse, jamais un montant faux.
+Heure d'enregistrement facultative (`recordedAt`), sur une saisie comme sur une suppression : l'instant UTC où le téléphone a enregistré la version, au format de `new Date().toISOString()`, posé par le téléphone parce qu'une modification faite hors ligne arrive plus tard au serveur. Les versions écrites avant ce champ n'en ont pas ; l'import pose l'heure de saisie dans Tricount quand l'export la donne, jamais sur une suppression ([import-tricount.md](import-tricount.md)). Elle est seulement affichée, jamais calculée : une horloge fausse donne une heure fausse, jamais un montant faux.
 
 Version restaurée facultative (`restoredFrom`), sur une saisie seulement : l'identifiant de la version qu'une restauration recopie, pour que l'historique distingue une restauration d'une modification faite à la main qui revient à un état ancien. Le serveur ne vérifie pas qu'il désigne une version de la même opération : une version mal citée ne change aucun montant.
 
