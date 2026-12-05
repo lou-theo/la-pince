@@ -1,10 +1,10 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
-import { listPhoneGroups, updateSummary } from './storage/phoneGroups.ts';
+import { forget, listPhoneGroups, recordOpening, updateSummary } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
 import { rememberMember } from './testing/groupDb.ts';
@@ -201,7 +201,7 @@ describe('without a link', () => {
     expect(screen.getByLabelText('Colle le lien du groupe')).toBeDefined();
   });
 
-  it('adds a group from a phone that holds some, with the way back to the last one opened', async () => {
+  it('adds a group from a phone that holds some, archived ones too, with the way back to the last one opened', async () => {
     const user = userEvent.setup();
     const other = 'other-token-of-the-app-tests-0123456789';
     localStorage.setItem(
@@ -209,8 +209,8 @@ describe('without a link', () => {
       JSON.stringify({
         version: 1,
         groups: [
-          { token: other, title: 'Coloc', archived: false, openedAt: 1 },
-          { token, title: 'Week-end', archived: false, openedAt: 2 },
+          { token: other, title: 'Coloc', archived: true, openedAt: 1 },
+          { token, title: 'Week-end', archived: true, openedAt: 2 },
         ],
       }),
     );
@@ -229,6 +229,23 @@ describe('without a link', () => {
     await user.type(screen.getByLabelText('Colle le lien du groupe'), `https://la-pince.example/g/${other}`);
     await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
     expect(location.history.at(-1)).toBe(`/g/${other}`);
+  });
+
+  it('keeps a link being typed when a group is opened or removed in another window', async () => {
+    const user = userEvent.setup();
+    renderApp('/lien');
+    const typed = `https://la-pince.example/g/${token}`;
+    await user.type(screen.getByLabelText('Colle le lien du groupe'), typed);
+    act(() => {
+      recordOpening(token, { title: 'Week-end' }, 1);
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajouter un groupe' })).toBeDefined();
+    expect(screen.getByLabelText('Colle le lien du groupe')).toHaveProperty('value', typed);
+    act(() => {
+      forget(token);
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Partage les frais, garde tes amis' })).toBeDefined();
+    expect(screen.getByLabelText('Colle le lien du groupe')).toHaveProperty('value', typed);
   });
 
   it('goes back to the last group opened on this phone', async () => {

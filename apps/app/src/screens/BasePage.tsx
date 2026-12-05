@@ -17,28 +17,23 @@ import { BackBar, Layout, Logo } from './Layout.tsx';
 export function BasePage(): ReactNode {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
   const last = lastOpened(groups);
-  if (last === undefined) {
-    // Without a group, no profile: the offer to install and its guide come from here.
-    return (
-      <>
-        <Layout>
-          <Hero heading="h1" />
-          <PasteForm />
+  // One tree for both, the form always at the same place: a group opened or removed in another window changes the variant without losing a link
+  // being typed. Without a group, no profile: the offer to install and its guide come from here.
+  return (
+    <>
+      <Layout screenBar={last !== undefined}>
+        {last !== undefined && <BackBar href={`/g/${last}`} label={m.home_back()} title={m.home_add_title()} />}
+        {/* With a group, the band holds the screen's h1. */}
+        <Hero heading={last === undefined ? 'h1' : 'h2'} />
+        <PasteForm />
+        {last === undefined && (
           <div className={styles.install}>
             <InstallGuideLink title={m.app_name()}>{m.install_entry()}</InstallGuideLink>
           </div>
-        </Layout>
-        <InstallOffer />
-      </>
-    );
-  }
-  return (
-    <Layout screenBar>
-      <BackBar href={`/g/${last}`} label={m.home_back()} title={m.home_add_title()} />
-      {/* The band holds the screen's title. */}
-      <Hero heading="h2" />
-      <PasteForm />
-    </Layout>
+        )}
+      </Layout>
+      {last === undefined && <InstallOffer />}
+    </>
   );
 }
 
