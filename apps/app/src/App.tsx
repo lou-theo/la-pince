@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useState, useSyncExternalStore } from 'react';
 import { Redirect, Route, Switch } from 'wouter';
 
 import { m } from './i18n/paraglide/messages.js';
@@ -8,7 +8,8 @@ import layout from './screens/Layout.module.css';
 import { Layout } from './screens/Layout.tsx';
 import { type ListFilterMemory, ListFilterMemoryContext } from './screens/listFilterMemory.ts';
 import { PasteLink } from './screens/PasteLink.tsx';
-import { readLastGroup } from './storage/device.ts';
+import { readLegacyLastGroup } from './storage/device.ts';
+import { hasPhoneGroups, lastOpened, listPhoneGroups, subscribePhoneGroups } from './storage/phoneGroups.ts';
 import type { ApiClient } from './sync/client.ts';
 import { ApiClientContext } from './sync/context.ts';
 
@@ -41,7 +42,9 @@ export function App({ client }: { readonly client: ApiClient }): ReactNode {
 }
 
 function Home() {
-  const lastGroup = readLastGroup();
+  const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
+  // Until the groups of an older app are taken over (`migratePhoneGroups.ts`), the last one it opened.
+  const lastGroup = hasPhoneGroups() ? lastOpened(groups) : readLegacyLastGroup();
   // Without a group, the phone is offered to install the app all the same.
   return lastGroup === undefined ? (
     <>
