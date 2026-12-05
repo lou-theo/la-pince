@@ -37,9 +37,14 @@
   justify-content: center;
   gap: var(--space-1);
   margin: 0;
-  overflow: hidden;
   color: var(--color-muted);
   font-size: 0.8125rem;
+}
+
+/* A long name is cut with an ellipsis, which a flex container does not draw on its own text. */
+.bylineText {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

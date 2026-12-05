@@ -69,24 +69,24 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
 
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
- * (`deleted`, a line that says who deleted it under them); whether it waits in the outbox; who paid it; how it is split.
+ * (`deletion`, a line that says who deleted it under them); whether it waits in the outbox; who paid it; how it is split.
  */
 export function OperationBody({
   view,
   operation,
-  deleted,
+  deletion,
 }: {
   readonly view: GroupView;
   readonly operation: OperationView;
-  readonly deleted?: ReactNode;
+  readonly deletion?: ReactNode;
 }): ReactNode {
   const paymentsTitle = useId();
   const expense = operation.kind === 'expense';
   const payers = payersInOrder(view, operation);
-  const struck = (text: ReactNode) => (deleted === undefined ? text : <s>{text}</s>);
+  const struck = (text: ReactNode) => (deletion === undefined ? text : <s>{text}</s>);
   return (
     <>
-      <header className={deleted === undefined ? styles.detailHeader : `${styles.detailHeader ?? ''} ${styles.deletedHeader ?? ''}`}>
+      <header className={deletion === undefined ? styles.detailHeader : `${styles.detailHeader ?? ''} ${styles.deletedHeader ?? ''}`}>
         <span className={styles.tile}>
           <OperationEmoji operation={operation} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
         </span>
@@ -102,7 +102,7 @@ export function OperationBody({
           <p className={styles.day}>{formatDayShort(operation.date)}</p>
         </div>
       </header>
-      {deleted}
+      {deletion}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
       {/* A reimbursement keeps its own sentence, who gave to whom. */}
       {!expense ? (

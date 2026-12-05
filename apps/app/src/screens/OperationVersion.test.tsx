@@ -98,7 +98,10 @@ describe('one version of an operation', () => {
     expect(bar()).toBe('Version 3 / 3Moi · 22 nov. 18:30');
     expect(screen.getByRole('heading', { level: 2, name: 'Dîner du samedi' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Version suivante' }).hasAttribute('disabled')).toBe(true);
+    // Each arrow replaces the step before: back leads to the history in one step, whatever the number of steps.
+    const steps = location.history.length;
     await user.click(screen.getByRole('link', { name: 'Version précédente' }));
+    expect(location.history).toHaveLength(steps);
     expect(location.history.at(-1)).toMatch(/\/versions\/2$/);
     expect(bar()).toBe('Version 2 / 3Chloé · 22 nov. 10:05');
     expect(screen.getByText(spoken('Montant 90,01 €'))).toBeDefined();

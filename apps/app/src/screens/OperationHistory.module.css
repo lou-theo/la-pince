@@ -266,7 +266,7 @@ button.summary {
   overflow-wrap: anywhere;
 }
 
-/* Under a card unfolded, the way to the screen of the version; the buttons share the width. */
+/* Under a card unfolded, the way to the screen of the version, across the card. */
 .actions {
   display: flex;
   gap: var(--space-2);

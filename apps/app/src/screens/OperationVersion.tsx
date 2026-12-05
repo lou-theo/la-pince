@@ -59,7 +59,7 @@ export function OperationVersion({ view, id, number }: { readonly view: GroupVie
         <OperationBody
           view={view}
           operation={operation}
-          deleted={deleted ? <DeletionLine view={view} version={version} today={today} /> : undefined}
+          deletion={deleted ? <DeletionLine view={view} version={version} today={today} /> : undefined}
         />
       </article>
     </>
@@ -98,8 +98,10 @@ function VersionNav({
         <h1 className={styles.number}>{m.version_title({ number: String(number), count: String(count) })}</h1>
         <p className={styles.byline}>
           {author === undefined ? <img className={operations.mascot} src="/icon.svg" alt="" /> : null}
-          {author === undefined ? m.version_in_tricount() : shortName(view, author)}
-          {when === undefined ? null : ` · ${when}`}
+          <span className={styles.bylineText}>
+            {author === undefined ? m.version_in_tricount() : shortName(view, author)}
+            {when === undefined ? null : ` · ${when}`}
+          </span>
         </p>
       </div>
       {arrow(number + 1, m.version_next(), 'M9 6l6 6-6 6')}

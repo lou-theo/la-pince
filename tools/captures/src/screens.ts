@@ -820,6 +820,7 @@ const dinnerHistory = ({ dark = false, deleted = false, version }: { dark?: bool
       });
       if (deleted) {
         await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+        // Already deleted: nothing left for `leave` to delete.
         written = undefined;
       }
       if (dark) {
