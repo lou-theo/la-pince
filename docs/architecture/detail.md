@@ -8,15 +8,23 @@ Route `/operations/:id` sous `/g/:token`. L'écran prend tout l'écran, sans men
 
 De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition et les montants à part ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement ») au pied.
 
-Qui a payé : une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée ; une dépense à un seul payeur dit « Payé par Basile » et le montant sur une seule ligne, sans titre de section. Un remboursement garde sa phrase « qui rembourse qui » (`who`).
+Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.
+
+Une dépense à un seul payeur dit « Payé par Basile » et le montant sur une seule ligne, sans titre de section.
+
+Un remboursement garde sa phrase « qui rembourse qui » (`whoReimbursed`), sans ligne de payeur.
 
 La répartition liste la part de chaque membre concerné, tirée de l'effet, dans l'ordre des membres ; les montants à part d'une saisie en version 2 suivent avec leurs participants. Un remboursement à un seul membre n'a pas de répartition, sa phrase disant tout.
 
 ## Ligne « Ajoutée par » ou « Modifiée par »
 
-Elle lit la version courante seule, pas l'historique, et tient donc aussi quand le téléphone n'a pas encore relu toutes les versions : « Ajoutée par » quand la version courante est la première de l'opération, « Modifiée par » sinon, avec son auteur (« moi » pour qui je suis) ; au masculin pour un remboursement.
+« Ajoutée par » quand la version courante est la première de l'opération, « Modifiée par » sinon, avec l'auteur de la version courante (« moi » pour qui je suis) ; au masculin pour un remboursement.
 
-`OperationView.edited` le dit : une version du serveur dont le `seq` diffère du `createdSeq` de l'opération, ou une version de la file qui suit une version du serveur ou une autre version de la file pour la même opération (`overlay`). Une opération supprimée puis restaurée est donc « Modifiée ».
+Elle lit la version courante seule, pas l'historique, et tient donc aussi quand le téléphone n'a pas encore relu toutes les versions.
+
+`OperationView.edited` le dit : une version du serveur dont le `seq` diffère du `createdSeq` de l'opération, ou une version de la file qui suit une autre version de la même opération, sur le serveur ou dans la file (`overlay`). Une opération supprimée puis restaurée est donc « Modifiée ».
+
+Une version de la file que le serveur a déjà, relue avant qu'elle quitte la file, garde ce que dit la version du serveur : la dépense qu'on vient d'ajouter ne passe pas à « Modifiée » pendant son envoi.
 
 Une version sans auteur vient de l'import Tricount : « Ajoutée dans Tricount » ou « Modifiée dans Tricount », la mascotte de l'app (`public/icon.svg`) à la place de l'horloge.
 
