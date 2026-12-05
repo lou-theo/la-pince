@@ -1,5 +1,5 @@
 import { groupResponseSchema, memberIdSchema } from '@la-pince/core';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -501,8 +501,10 @@ describe('moment of the offer', () => {
     const user = userEvent.setup();
     onAndroidChrome();
     renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
-    expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
+    const offer = await screen.findByRole('dialog', { name: offerTitle });
     expect(screen.getByRole('heading', { name: 'Qui es-tu ?', hidden: true })).toBeDefined();
+    // Its title takes the focus, not its first button, which the browser would ring when no gesture came before.
+    expect(document.activeElement).toBe(within(offer).getByRole('heading', { level: 2 }));
     await user.click(screen.getByRole('button', { name: 'Plus tard' }));
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     expect(screen.getByText('Je suis Alice')).toBeDefined();
