@@ -14,6 +14,7 @@ import { type InputHTMLAttributes, type ReactNode, useEffect, useId, useRef, use
 import { m } from '../i18n/paraglide/messages.js';
 import {
   draftOf,
+  findMethod,
   isFilled,
   METHOD_TYPES,
   METHOD_VIAS,
@@ -32,8 +33,7 @@ import { methodName, methodTitle } from './PayerMethods.tsx';
 import { PaymentLogo } from './PaymentLogo.tsx';
 import styles from './PaymentMethods.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
-import type { MethodsEdit } from './useMethodsEdit.ts';
-import { methodsErrorMessage } from './useMethodsEdit.ts';
+import { type MethodsEdit, methodsErrorMessage } from './useMethodsEdit.ts';
 import { useMounted } from './useMounted.ts';
 
 /** What the sheet opens on: the tiles to add a method, or the form of the method at `index` to change it. */
@@ -118,7 +118,13 @@ export function MethodSheet({ target, methods, mine, name, online, edit, onClose
     if (!read.ok) {
       return;
     }
-    const list = target.kind === 'edit' ? methods.map((method, index) => (index === target.index ? read.value : method)) : [...methods, read.value];
+    // The method changed is found again by its value: another phone may have moved or removed it since the sheet opened.
+    const at = target.kind === 'edit' ? findMethod(methods, target.method, target.index) : methods.length;
+    if (at === -1) {
+      setError(m.method_error_refused());
+      return;
+    }
+    const list = target.kind === 'edit' ? methods.map((method, index) => (index === at ? read.value : method)) : [...methods, read.value];
     setBusy(true);
     setError(undefined);
     const result = await edit.save(list);
@@ -205,7 +211,7 @@ export function MethodSheet({ target, methods, mine, name, online, edit, onClose
             disabled={busy || !online}
             onClick={() => {
               close();
-              edit.remove(target.index, methodTitle(target.method));
+              edit.remove(target.method, target.index, methodTitle(target.method));
             }}
           >
             {m.method_remove()}

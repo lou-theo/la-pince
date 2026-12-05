@@ -5,6 +5,7 @@ import {
   canAdd,
   copiedIdentifier,
   draftOf,
+  findMethod,
   formatIban,
   isFilled,
   METHOD_TYPES,
@@ -114,6 +115,14 @@ describe('the list of methods', () => {
     expect(moveMethod(['a', 'b', 'c'], 1, 9)).toStrictEqual(['a', 'c', 'b']);
     expect(moveMethod(['a', 'b', 'c'], 1, -1)).toStrictEqual(['b', 'a', 'c']);
     expect(moveMethod(['a', 'b'], 5, 0)).toStrictEqual(['a', 'b']);
+  });
+
+  it('finds a method opened earlier by its value, at its place among two alike, or says it is gone', () => {
+    expect(findMethod([wero, other, paypalMe, other], other, 3)).toBe(3);
+    // Moved by another phone: found where it now is.
+    expect(findMethod([paypalMe, wero], wero, 0)).toBe(1);
+    expect(findMethod([wero], other, 0)).toBe(-1);
+    expect(findMethod([wero], wero, 4)).toBe(0);
   });
 });
 

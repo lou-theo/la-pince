@@ -33,9 +33,9 @@ const withMethods = groupResponseSchema.parse({
 
 /**
  * Opens the group as Bruno at a path, on a fake server holding Alice's expense (Bruno owes her 20,00 €); records the changes of members sent, and
- * may hold their answer.
+ * may hold their answer or refuse them.
  */
-async function open(path: string, options: { group?: GroupResponse; hold?: Promise<void> } = {}) {
+async function open(path: string, options: { group?: GroupResponse; hold?: Promise<void>; refuse?: boolean } = {}) {
   const server = fakeServer({
     token,
     group: options.group ?? withMethods,
@@ -58,6 +58,9 @@ async function open(path: string, options: { group?: GroupResponse; hold?: Promi
     if (init?.method === 'PATCH' && url.includes('/members/') && typeof init.body === 'string') {
       sent.push(memberUpdateSchema.parse(JSON.parse(init.body)));
       await options.hold;
+      if (options.refuse === true) {
+        return new Response(JSON.stringify({ error: 'invalid_request' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
     }
     return server.fetch(url, init);
   };
@@ -234,6 +237,76 @@ describe('my payment methods', () => {
     expect(sent[0]?.paymentMethods?.map((method) => method.type)).toStrictEqual(['lydia', 'other', 'wero']);
   });
 
+  it('sends the first and the last of the orders asked during a request, greying the other changes meanwhile, and says a refusal', async () => {
+    const mine = groupResponseSchema.parse({
+      ...testGroup,
+      members: testGroup.members.map((member) =>
+        member.id === 'm2'
+          ? {
+              ...member,
+              paymentMethods: [
+                { type: 'wero', phone: '0612345678' },
+                { type: 'lydia', via: 'phone', phone: '0612345678' },
+                { type: 'other', name: 'Chèque', detail: 'À mon nom' },
+              ],
+            }
+          : member,
+      ),
+    });
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, sent } = await open('/moi', { group: mine, hold, refuse: true });
+    screen.getByRole('button', { name: 'Déplacer Chèque, position 3 sur 3' }).focus();
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un moyen' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Modifier Wero' }).disabled).toBe(true);
+    release(undefined);
+    await waitFor(() => {
+      expect(sent).toHaveLength(2);
+    });
+    expect(sent.map((update) => update.paymentMethods?.map((method) => method.type))).toStrictEqual([
+      ['wero', 'other', 'lydia'],
+      ['wero', 'other', 'lydia'],
+    ]);
+    expect(await screen.findByText('Le serveur refuse ces moyens : la liste a peut-être changé sur un autre téléphone, réessaie.')).toBeDefined();
+    // Refused: the order of the group comes back.
+    expect(within(section('Pour me rembourser')).getAllByRole('listitem')[2]?.textContent).toContain('Chèque');
+  });
+
+  it('puts a method removed back into the list as it is when « Annuler » is touched, a method added since kept', async () => {
+    const mine = groupResponseSchema.parse({
+      ...testGroup,
+      members: testGroup.members.map((member) =>
+        member.id === 'm2'
+          ? {
+              ...member,
+              paymentMethods: [
+                { type: 'wero', phone: '0612345678' },
+                { type: 'other', name: 'Chèque', detail: 'À mon nom' },
+              ],
+            }
+          : member,
+      ),
+    });
+    const { user, sent } = await open('/moi', { group: mine });
+    await user.click(screen.getByRole('button', { name: 'Modifier Wero' }));
+    await user.click(within(sheet()).getByRole('button', { name: 'Retirer ce moyen' }));
+    expect(await screen.findByText('Wero retiré')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Ajouter un moyen' }));
+    await user.click(within(sheet()).getByRole('button', { name: 'Lydia' }));
+    await user.type(within(sheet()).getByLabelText('Mon numéro Lydia'), '06 11 22 33 44');
+    await user.click(within(sheet()).getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: 'Annuler le retrait de ce moyen' }));
+    await waitFor(() => {
+      expect(sent).toHaveLength(3);
+    });
+    expect(sent[2]?.paymentMethods?.map((method) => method.type)).toStrictEqual(['wero', 'other', 'lydia']);
+  });
+
   it('greys every change offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/moi');
@@ -253,8 +326,12 @@ describe("another member's payment methods", () => {
     expect(pay.getAttribute('target')).toBe('_blank');
     expect(pay.getAttribute('rel')).toBe('noopener noreferrer');
     expect(within(methods).getByText('Préféré')).toBeDefined();
-    // The IBAN is copied, never shown to the payer.
+    // The IBAN is copied, never shown to the payer, nor in the list to change.
     expect(within(methods).queryByText(/FR76/)).toBeNull();
+    await user.click(within(methods).getByRole('button', { name: 'Modifier les moyens de Alice' }));
+    expect(within(methods).getByText('Alice Démo')).toBeDefined();
+    expect(within(methods).queryByText(/FR76/)).toBeNull();
+    await user.click(within(methods).getByRole('button', { name: 'Terminé' }));
 
     await user.click(within(methods).getByRole('button', { name: 'Copier le numéro Wero' }));
     expect(writeText).toHaveBeenCalledWith('0698765432');
@@ -267,12 +344,14 @@ describe("another member's payment methods", () => {
     expect(writeText).toHaveBeenLastCalledWith('Alice Démo');
   });
 
-  it('shows the text to copy by hand, selected, when the clipboard refuses', async () => {
+  it('shows the text to copy by hand, focused and selected whole, when the clipboard refuses', async () => {
     const { user } = await open('/membres/m1');
     clipboard(() => Promise.reject(new Error('denied')));
     await user.click(screen.getByRole('button', { name: 'Copier le numéro Wero' }));
     const fallback = await screen.findByLabelText<HTMLInputElement>('Copie impossible : sélectionne le texte.');
     expect(fallback.value).toBe('0698765432');
+    expect(document.activeElement).toBe(fallback);
+    expect([fallback.selectionStart, fallback.selectionEnd]).toStrictEqual([0, 10]);
   });
 
   it('copies the PayPal.Me link of a member I owe nothing, and offers « Modifier », which turns the section into the list to change', async () => {

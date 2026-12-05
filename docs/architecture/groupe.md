@@ -90,15 +90,19 @@ Repères : `src/screens/MemberMethods.tsx`, `MethodSheet.tsx`, `PayerMethods.tsx
 
 La fiche de tout membre du groupe porte, sous ses remboursements, « Pour me rembourser » sur la mienne et « Pour rembourser Gaspard » sur celle d'un autre : la mienne toujours en liste à modifier, celle d'un autre dans la vue du payeur, que « Modifier » passe en liste à modifier et « Terminé » ramène (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 8 et 16).
 
-La liste à modifier montre chaque moyen avec son logo, « Préféré » sur le premier, et l'IBAN en groupes de quatre sur la fiche de son titulaire ; toucher un moyen ouvre son formulaire, sa poignée le déplace au doigt (une seule requête au lâcher) ou par les flèches du clavier (une requête par déplacement, la position dite à un lecteur d'écran).
+La liste à modifier montre chaque moyen avec son logo, « Préféré » sur le premier, et l'IBAN en groupes de quatre sur la fiche de son titulaire seulement, un autre membre ne le lisant que dans le formulaire qui le modifie ; toucher un moyen ouvre son formulaire, sa poignée le déplace au doigt (une seule requête au lâcher) ou par les flèches du clavier (une requête par déplacement, la position dite à un lecteur d'écran).
 
 Chaque changement envoie toute la liste par `updateMember`, que le serveur remplace : en ligne seulement, comme le nom, sans passer par la file d'envoi ; les ordres demandés pendant un envoi n'envoient ensuite que le dernier.
+
+Pendant un envoi, l'ajout et l'ouverture d'un moyen sont grisés et un déplacement demandé pendant un autre changement est ignoré : la liste envoyée ensuite, bâtie sur l'ancienne, déferait celui en cours.
+
+Le formulaire retrouve le moyen modifié ou retiré par sa valeur (`findMethod`), un autre téléphone ayant pu le déplacer depuis l'ouverture ; disparu, l'envoi est refusé avec le message du refus du serveur.
 
 Le formulaire relit la saisie par `paymentMethodSchema` du cœur (`readDraft`) et montre l'erreur de chaque champ après le premier « Ajouter », puis à la frappe ; le serveur ne disant que `invalid_request`, ce contrôle dans l'app est le seul à nommer le champ fautif.
 
 Un type déjà donné est grisé à l'ajout, sauf « Autre » ; l'ajout s'arrête à 10 moyens, `MAX_PAYMENT_METHODS` du cœur.
 
-Retirer un moyen ouvre le bandeau « PayPal retiré » avec « Annuler », qui renvoie la liste d'avant ; sur la fiche, il prend la place du bandeau d'un paiement ou d'une photo, le dernier posé restant devant.
+Retirer un moyen ouvre le bandeau « PayPal retiré » avec « Annuler », qui remet le moyen à sa place dans la liste du moment, sans défaire ce qui a changé depuis ; sur la fiche, il prend la place du bandeau d'un paiement ou d'une photo, le dernier posé restant devant.
 
 Le payeur ne lit jamais l'IBAN : un virement donne trois boutons de copie, Nom, IBAN et BIC ; les autres moyens donnent leur identifiant et « Copier », un numéro copié sans ses espaces, et un presse-papiers refusé laisse le texte sélectionné dans un champ.
 

@@ -171,6 +171,16 @@ export function moveMethod<T>(methods: readonly T[], from: number, to: number): 
   return moved;
 }
 
+/**
+ * Where a method opened at `at` now is in the list, which a change on another phone may have moved or emptied since: the same method, at `at` when
+ * it is still there (two alike), else the first one; -1 when it is gone.
+ */
+export function findMethod(methods: readonly PaymentMethod[], method: PaymentMethod, at: number): number {
+  const text = JSON.stringify(method);
+  const same = (one: PaymentMethod | undefined) => one !== undefined && JSON.stringify(one) === text;
+  return same(methods[at]) ? at : methods.findIndex(same);
+}
+
 /** The PayPal.Me link that opens a payment of that amount: `https://paypal.me/<nom>/91.31EUR`, a decimal point, two decimals. */
 export function paypalMeLink(name: string, cents: number): string {
   if (!Number.isSafeInteger(cents) || cents <= 0) {

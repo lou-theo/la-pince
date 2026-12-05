@@ -3,15 +3,16 @@ import { useRef, useState } from 'react';
 
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { findMethod } from '../model/paymentMethods.ts';
 import type { GroupEditError } from '../sync/client.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { useBand } from './Band.tsx';
 import { useMounted } from './useMounted.ts';
 import { type EditResult, type GroupView, memberOf } from './view.ts';
 
-/** What the band of the methods says: a method removed, with the list before to put back (and why the last try to undo failed), or why a change failed. */
+/** What the band of the methods says: a method removed, with where it was to put it back (and why the last try to undo failed), or why a change failed. */
 export type MethodsBandState =
-  | { readonly kind: 'removed'; readonly title: string; readonly before: readonly PaymentMethod[]; readonly error?: string }
+  | { readonly kind: 'removed'; readonly title: string; readonly method: PaymentMethod; readonly at: number; readonly error?: string }
   | { readonly kind: 'failed'; readonly message: string };
 
 /** The changes of a member's payment methods from their sheet: each sends the whole list, as the server replaces it. */
@@ -22,12 +23,15 @@ export interface MethodsEdit {
   readonly busy: boolean;
   /** Sends a list, as a new or changed method makes it, the sheet that sent it saying a failure. */
   readonly save: (methods: readonly PaymentMethod[]) => Promise<EditResult>;
-  /** Removes the method at `index` at once, with « Annuler » in the band. */
-  readonly remove: (index: number, title: string) => void;
+  /** Removes a method opened at `at`, found again by its value, at once, with « Annuler » in the band. */
+  readonly remove: (method: PaymentMethod, at: number, title: string) => void;
   readonly undo: () => void;
   /** Shows an order while it is dragged, without sending it. */
   readonly preview: (methods: readonly PaymentMethod[] | undefined) => void;
-  /** Sends an order; one sent while another is on its way waits for it, only the last one going. */
+  /**
+   * Sends an order; one sent while another is on its way waits for it, only the last one going. Ignored while another change is on its way, the
+   * order shown not having it yet.
+   */
   readonly reorder: (methods: readonly PaymentMethod[]) => void;
 }
 
@@ -45,32 +49,54 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
   // The order waiting for the one on its way, the last one asked.
   const waiting = useRef<readonly PaymentMethod[]>(undefined);
   const sending = useRef(false);
+  // A change other than an order on its way, whose list the order asked would undo.
+  const changing = useRef(false);
   const current = memberOf(view, id).paymentMethods ?? [];
 
   const send = async (methods: readonly PaymentMethod[]): Promise<EditResult> => {
     // Held until the server answers, which goes on once the sheet is left.
     const release = holdUpdate();
-    setBusy(true);
     try {
       return await view.edit.updateMember(id, { paymentMethods: [...methods] });
     } finally {
       release();
+    }
+  };
+
+  // Busy from the first request of a change to its last, the orders waiting included: the list of another change sent meanwhile would undo it.
+  const during = async <T>(run: () => Promise<T>): Promise<T> => {
+    setBusy(true);
+    try {
+      return await run();
+    } finally {
       if (mounted.current) {
         setBusy(false);
       }
     }
   };
 
+  const save = async (methods: readonly PaymentMethod[]): Promise<EditResult> => {
+    changing.current = true;
+    try {
+      return await during(() => send(methods));
+    } finally {
+      changing.current = false;
+    }
+  };
+
   const sendOrders = async (methods: readonly PaymentMethod[]) => {
     sending.current = true;
-    let next: readonly PaymentMethod[] | undefined = methods;
-    let failed: GroupEditError | undefined;
-    while (next !== undefined) {
-      waiting.current = undefined;
-      const result = await send(next);
-      failed = result.ok ? undefined : result.error;
-      next = waiting.current;
-    }
+    const failed = await during(async () => {
+      let next: readonly PaymentMethod[] | undefined = methods;
+      let last: GroupEditError | undefined;
+      while (next !== undefined) {
+        waiting.current = undefined;
+        const result = await send(next);
+        last = result.ok ? undefined : result.error;
+        next = waiting.current;
+      }
+      return last;
+    });
     sending.current = false;
     if (mounted.current) {
       setOrder(undefined);
@@ -84,12 +110,15 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
     band,
     order,
     busy,
-    save: send,
-    remove: (index, title) => {
-      const before = current;
-      void send(before.filter((_, position) => position !== index)).then((result) => {
+    save,
+    remove: (method, at, title) => {
+      const found = findMethod(current, method, at);
+      if (found === -1) {
+        return;
+      }
+      void save(current.filter((_, position) => position !== found)).then((result) => {
         if (mounted.current) {
-          setBand(result.ok ? { kind: 'removed', title, before } : { kind: 'failed', message: methodsErrorMessage(result.error) });
+          setBand(result.ok ? { kind: 'removed', title, method, at: found } : { kind: 'failed', message: methodsErrorMessage(result.error) });
         }
       });
     },
@@ -98,7 +127,10 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
         return;
       }
       const removed = band;
-      void send(removed.before).then((result) => {
+      // Put back into the list as it is now, which may have changed since, here or on another phone.
+      const list = [...current];
+      list.splice(Math.min(removed.at, list.length), 0, removed.method);
+      void save(list).then((result) => {
         if (mounted.current) {
           setBand(result.ok ? undefined : { ...removed, error: methodsErrorMessage(result.error) });
         }
@@ -106,6 +138,9 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
     },
     preview: setOrder,
     reorder: (methods) => {
+      if (changing.current) {
+        return;
+      }
       setOrder(methods);
       if (sending.current) {
         waiting.current = methods;

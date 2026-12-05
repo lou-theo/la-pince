@@ -47,6 +47,7 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
       ) : changing ? (
         <OwnerMethods
           methods={edit.order ?? methods}
+          mine={mine}
           online={view.edit.online}
           edit={edit}
           onOpen={(index, method) => {
@@ -62,7 +63,7 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
           <button
             className={styles.add}
             type="button"
-            disabled={!view.edit.online || full}
+            disabled={!view.edit.online || full || edit.busy}
             onClick={() => {
               setTarget({ kind: 'add' });
             }}
@@ -104,6 +105,8 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
 
 interface OwnerMethodsProps {
   readonly methods: readonly PaymentMethod[];
+  /** My own methods: a bank transfer shows its IBAN, which another member does not read. */
+  readonly mine: boolean;
   readonly online: boolean;
   readonly edit: MethodsEdit;
   readonly onOpen: (index: number, method: PaymentMethod) => void;
@@ -133,7 +136,7 @@ function keysOf(methods: readonly PaymentMethod[]): string[] {
  * Methods to change: touching one opens its form, its handle moves it, by the finger (one change sent when it is let go) or by the arrows of the
  * keyboard (each move sent, the position said), the first being « Préféré ».
  */
-function OwnerMethods({ methods, online, edit, onOpen }: OwnerMethodsProps): ReactNode {
+function OwnerMethods({ methods, mine, online, edit, onOpen }: OwnerMethodsProps): ReactNode {
   const items = useRef<(HTMLLIElement | null)[]>([]);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const [drag, setDrag] = useState<Drag>();
@@ -213,6 +216,8 @@ function OwnerMethods({ methods, online, edit, onOpen }: OwnerMethodsProps): Rea
                 <button
                   className={styles.open}
                   type="button"
+                  // A list sent meanwhile would undo the change on its way.
+                  disabled={edit.busy}
                   aria-label={m.methods_open_label({ method: title })}
                   onClick={() => {
                     onOpen(index, method);
@@ -222,7 +227,7 @@ function OwnerMethods({ methods, online, edit, onOpen }: OwnerMethodsProps): Rea
                   <span className={styles.text}>
                     {index === 0 ? <span className={styles.rank}>{m.methods_preferred()}</span> : null}
                     <span className={styles.name}>{title}</span>
-                    <OwnerIdentifier method={method} />
+                    <OwnerIdentifier method={method} mine={mine} />
                   </span>
                 </button>
                 <button
@@ -261,9 +266,12 @@ function OwnerMethods({ methods, online, edit, onOpen }: OwnerMethodsProps): Rea
   );
 }
 
-/** On the sheet of its owner, a method shows what was given: a bank transfer its holder and its IBAN in groups of four, to read them again. */
-function OwnerIdentifier({ method }: { readonly method: PaymentMethod }): ReactNode {
-  if (method.type === 'bankTransfer') {
+/**
+ * A method to change shows what was given: a bank transfer its holder, and on its owner's sheet its IBAN in groups of four, to read it again; never
+ * to another member (docs/decisions/moyens-de-remboursement.md, point 15), whose form shows it only to change it.
+ */
+function OwnerIdentifier({ method, mine }: { readonly method: PaymentMethod; readonly mine: boolean }): ReactNode {
+  if (method.type === 'bankTransfer' && mine) {
     return (
       <>
         <span className={styles.identifier}>{method.holder}</span>
