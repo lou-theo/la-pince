@@ -260,7 +260,7 @@ export function BlankProfile({ view, onDone, onBack }: BlankProfileProps): React
     }
     setBusy(true);
     setError(undefined);
-    const result = await view.edit.renameMember(member.id, name);
+    const result = await view.edit.updateMember(member.id, { name });
     if (!mounted.current) {
       return;
     }
