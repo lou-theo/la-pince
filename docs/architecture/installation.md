@@ -14,6 +14,8 @@ La proposition (`src/screens/InstallOffer.tsx`) se monte sur la page de base d'u
 
 À l'arrivée dans un groupe, elle vient en premier, par-dessus « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k), ou par-dessus le groupe quand le choix précède la décision du navigateur, qu'un Chromium d'Android peut prendre jusqu'à 3 s après l'ouverture de la page, la grille ne l'attendant pas ; pour un groupe que le téléphone vient de créer, elle attend la fermeture de « Invite les autres », jamais deux feuilles l'une sur l'autre.
 
+Elle passe aussi par-dessus « Salut <prénom> ! » et « Ajoute-toi au groupe », les écrans qui suivent la grille, quand elle arrive après le choix.
+
 À l'ouverture, le focus va au titre de la proposition, sans contour, et non à son premier bouton : ouverte sans geste préalable, le navigateur entourerait ce bouton (`:focus-visible`).
 
 Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.

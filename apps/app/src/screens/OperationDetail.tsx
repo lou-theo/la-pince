@@ -28,7 +28,6 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
  * amount; who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
-  const paymentsTitle = useId();
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
   const mounted = useMounted();
@@ -41,62 +40,16 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
       </>
     );
   }
-  const expense = operation.kind === 'expense';
-  const payers = payersInOrder(view, operation);
   return (
     <>
-      <BackBar href="/" label={m.operation_back()} title={expense ? m.operation_expense() : m.operation_reimbursement()}>
+      <BackBar href="/" label={m.operation_back()} title={operation.kind === 'expense' ? m.operation_expense() : m.operation_reimbursement()}>
         <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
           <PencilIcon />
           {m.operation_edit()}
         </Link>
       </BackBar>
       <article className={styles.detail}>
-        <header className={styles.detailHeader}>
-          <span className={styles.tile}>
-            <OperationEmoji operation={operation} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
-          </span>
-          <div className={styles.heading}>
-            {/* The amount beside the title's first line, however many lines the title takes. */}
-            <div className={styles.titleRow}>
-              <h2 className={styles.title}>{operation.title}</h2>
-              <p className={styles.bigAmount}>
-                <span className={layout.visuallyHidden}>{m.operation_total()} </span>
-                {formatCents(operation.effect.total)}
-              </p>
-            </div>
-            <p className={styles.day}>{formatDayShort(operation.date)}</p>
-          </div>
-        </header>
-        {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
-        {/* A reimbursement keeps its own sentence, who gave to whom. */}
-        {!expense ? (
-          <p>{whoReimbursed(view, operation)}</p>
-        ) : payers.length > 1 ? (
-          <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
-            <h3 id={paymentsTitle} className={styles.sectionTitle}>
-              {m.operation_payments()}
-            </h3>
-            <ul className={styles.card}>
-              {payers.map((member) => (
-                <li key={member} className={member === view.me ? `${styles.row ?? ''} ${styles.mineRow ?? ''}` : styles.row}>
-                  <Avatar member={memberOf(view, member)} view={view} />
-                  <span className={styles.rowName}>{shortName(view, member)}</span>
-                  <span className={styles.rowAmount}>{formatCents(myPayment(operation.effect, member))}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <p className={`${styles.card ?? ''} ${styles.row ?? ''}`}>
-            <Avatar member={memberOf(view, operation.entry.payer)} view={view} />
-            <span className={styles.rowName}>
-              {m.operation_paid_by_prefix()} <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
-            </span>
-            <span className={styles.rowAmount}>{formatCents(operation.effect.total)}</span>
-          </p>
-        )}
-        <SplitView view={view} operation={operation} />
+        <OperationBody view={view} operation={operation} />
         <RevisionLine view={view} operation={operation} />
         <div className={styles.foot}>
           <Delete
@@ -110,6 +63,75 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           />
         </div>
       </article>
+    </>
+  );
+}
+
+/**
+ * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
+ * (`deletion`, a line that says who deleted it under them); whether it waits in the outbox; who paid it; how it is split.
+ */
+export function OperationBody({
+  view,
+  operation,
+  deletion,
+}: {
+  readonly view: GroupView;
+  readonly operation: OperationView;
+  readonly deletion?: ReactNode;
+}): ReactNode {
+  const paymentsTitle = useId();
+  const expense = operation.kind === 'expense';
+  const payers = payersInOrder(view, operation);
+  const struck = (text: ReactNode) => (deletion === undefined ? text : <s>{text}</s>);
+  return (
+    <>
+      <header className={deletion === undefined ? styles.detailHeader : `${styles.detailHeader ?? ''} ${styles.deletedHeader ?? ''}`}>
+        <span className={styles.tile}>
+          <OperationEmoji operation={operation} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
+        </span>
+        <div className={styles.heading}>
+          {/* The amount beside the title's first line, however many lines the title takes. */}
+          <div className={styles.titleRow}>
+            <h2 className={styles.title}>{struck(operation.title)}</h2>
+            <p className={styles.bigAmount}>
+              <span className={layout.visuallyHidden}>{m.operation_total()} </span>
+              {struck(formatCents(operation.effect.total))}
+            </p>
+          </div>
+          <p className={styles.day}>{formatDayShort(operation.date)}</p>
+        </div>
+      </header>
+      {deletion}
+      {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
+      {/* A reimbursement keeps its own sentence, who gave to whom. */}
+      {!expense ? (
+        <p>{whoReimbursed(view, operation)}</p>
+      ) : payers.length > 1 ? (
+        <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
+          <h3 id={paymentsTitle} className={styles.sectionTitle}>
+            {m.operation_payments()}
+          </h3>
+          <ul className={styles.card}>
+            {payers.map((member) => (
+              <li key={member} className={member === view.me ? `${styles.row ?? ''} ${styles.mineRow ?? ''}` : styles.row}>
+                <Avatar member={memberOf(view, member)} view={view} />
+                <span className={styles.rowName}>{shortName(view, member)}</span>
+                <span className={styles.rowAmount}>{formatCents(myPayment(operation.effect, member))}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className={`${styles.card ?? ''} ${styles.row ?? ''}`}>
+          <Avatar member={memberOf(view, operation.entry.payer)} view={view} />
+          <span className={styles.rowName}>
+            {m.operation_paid_by_prefix()} <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
+          </span>
+          <span className={styles.rowAmount}>{formatCents(operation.effect.total)}</span>
+        </p>
+      )}
+      <SplitView view={view} operation={operation} />
     </>
   );
 }

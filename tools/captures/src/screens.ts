@@ -38,6 +38,17 @@ const chooseFirstMember = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// The form of « Ajoute-toi au groupe » and of « Salut <prénom> ! », with their field of the first name.
+const arrivalForm = 'main form input[type="text"]';
+
+/** « Ajoute-toi au groupe » by the link under the grid of « Qui es-tu ? », a first name typed. */
+const openJoin = async (page: Page, demo: Demo): Promise<void> => {
+  await page.goto(`${demo.appUrl}/g/${demo.token}`);
+  await page.locator('main ul + button').click({ timeout: 5000 });
+  await page.locator(arrivalForm).fill('Zoé');
+  await settle(page);
+};
+
 /** Opens the balances, ready once a line is there: a line of the ranking, or of the balances before it. */
 const openBalances = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
@@ -862,9 +873,13 @@ const amountsExpense = (): Pick<Screen, 'reach' | 'leave'> =>
  * The dinner of the history's mock-up, sent through the API under a new id at each shot, its history reached with its second version unfolded,
  * and deleted after the shot: added by the second member (84,01 €, wine for the first and third), then a separate amount of 6,00 € for the first
  * three added by the third (90,01 €), then a new title by the first, who I am; each revision with the time its phone recorded it. `dark` shows it
- * in the dark theme. The version before has no history: its screen is absent.
+ * in the dark theme; `deleted` adds a deletion by the second as a fourth version; `version` shows the screen of that version instead of the
+ * history. The version before has no history: its screen is absent.
  */
-const dinnerHistory = ({ dark = false }: { dark?: boolean } = {}): Pick<Screen, 'reach' | 'leave'> => {
+const dinnerHistory = ({ dark = false, deleted = false, version }: { dark?: boolean; deleted?: boolean; version?: number } = {}): Pick<
+  Screen,
+  'reach' | 'leave'
+> => {
   let written: { id: string; title: string; date: string } | undefined;
   return {
     reach: async (page, demo) => {
@@ -908,10 +923,20 @@ const dinnerHistory = ({ dark = false }: { dark?: boolean } = {}): Pick<Screen, 
         recordedAt: '2026-11-22T17:30:00Z',
         entry: entry(9_001, items),
       });
+      if (deleted) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+        // Already deleted: nothing left for `leave` to delete.
+        written = undefined;
+      }
       if (dark) {
         await page.emulateMedia({ colorScheme: 'dark' });
       }
       await chooseFirstMember(page, demo);
+      if (version !== undefined) {
+        await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/versions/${String(version)}`);
+        await page.getByRole('heading', { level: 1, name: /^Version \d+ \/ \d+$/ }).waitFor();
+        return;
+      }
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
       // The second version of the thread, the latest first, unfolded.
       await page.locator('main ol > li:nth-child(2) button').click();
@@ -1341,6 +1366,26 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.goto(`${demo.appUrl}/g/${demo.token}`);
       await page.getByRole('list').waitFor();
+      await settle(page);
+    },
+  },
+  { name: 'ajoute-toi', label: 'Ajoute-toi au groupe, depuis « Je ne suis pas dans la liste »', reach: (page, demo) => openJoin(page, demo) },
+  {
+    name: 'ajoute-toi-sombre',
+    label: 'Ajoute-toi au groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openJoin(page, demo);
+    },
+  },
+  {
+    name: 'profil-vierge',
+    label: "Salut <prénom> !, après le choix d'un membre sans photo",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.goto(`${demo.appUrl}/g/${demo.token}`);
+      // The third place of the grid, a member without a photo (`withPhoto` of `stack.ts`).
+      await page.getByRole('list').getByRole('button').nth(2).click();
+      await page.locator(arrivalForm).waitFor({ timeout: 5000 });
       await settle(page);
     },
   },
@@ -1965,6 +2010,9 @@ export const screens: readonly Screen[] = [
   { name: 'historique', label: "Historique d'une dépense : trois versions, la deuxième dépliée", ...dinnerHistory() },
   { name: 'historique-sombre', label: "Historique d'une dépense, thème sombre", ...dinnerHistory({ dark: true }) },
   { name: 'historique-import', label: "Historique d'une dépense importée de Tricount", reach: openImportedHistory },
+  { name: 'version', label: "Version 1 / 3 d'une dépense", ...dinnerHistory({ version: 1 }) },
+  { name: 'version-sombre', label: "Version 1 / 3 d'une dépense, thème sombre", ...dinnerHistory({ dark: true, version: 1 }) },
+  { name: 'version-supprimee', label: "Version 4 / 4 d'une dépense : sa suppression", ...dinnerHistory({ deleted: true, version: 4 }) },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },

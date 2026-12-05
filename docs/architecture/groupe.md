@@ -116,17 +116,25 @@ Tests : `paymentMethods.test.ts` (couverture 100 %), `MemberMethods.test.tsx` (a
 
 ### Arrivée
 
-Repères : `src/screens/Arrival.tsx`, `src/screens/Steps.tsx`.
+Repères : `src/screens/Arrival.tsx`, `src/screens/JoinProfile.tsx`, `src/screens/Steps.tsx`.
 
 Tant que le téléphone ne sait pas « qui je suis » dans le groupe (première ouverture, membre retenu parti du groupe, « Ce n'est pas moi » de Moi), l'écran du groupe montre « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k) : le bandeau au titre et à l'icône du groupe, sans ses actions ni la feuille « Mes groupes », « Ton choix reste sur ce téléphone. », puis une grille d'avatars dans l'ordre d'ajout des membres, le prénom sous chacun, coupé s'il est long et entier dans le nom du bouton.
 
 Avant le choix, aucun avatar n'a la couleur de « qui je suis » (`avatarOf` sans membre) ; redemandé depuis Moi, le membre retenu jusque-là porte un anneau.
 
-Les points de progression (`Steps`) comptent les étapes de l'arrivée que ce téléphone verra et se masquent s'il n'y en a qu'une : la grille étant aujourd'hui la seule, aucun point ne s'affiche.
+Sous la grille, « Je ne suis pas dans la liste », proposé hors ligne aussi, ouvre « Ajoute-toi au groupe » (`JoinGroup`) : la flèche du bandeau revient à la grille ; un rond photo pointillé, « Photo facultative », sur une instance qui garde des photos seulement ; « Prénom » ; « Rejoindre le groupe », qui ajoute le membre par la route d'ajout d'un membre puis le prend comme « qui je suis ». Comme la feuille d'ajout d'un membre, l'identifiant est tiré à l'ouverture de l'écran et renvoyé à chaque essai, et la photo part une fois le membre créé ; si elle échoue, le membre reste ajouté, l'écran le dit et « Continuer » ouvre le groupe.
+
+Hors ligne, « Ajoute-toi au groupe » dit le message d'édition hors ligne, grise « Rejoindre le groupe » et garde le prénom tapé jusqu'au retour du réseau ; un prénom déjà dans la liste (au sens de `memberNameKey`) grise le bouton et dit « <prénom> est déjà dans la liste : choisis ce prénom. ».
+
+À l'arrivée seulement, le choix dans la grille d'un membre au profil vierge (`isBlankProfile` : ni photo, ni moyen de remboursement), sur une instance qui garde des photos, ouvre « Salut <prénom> ! » (`BlankProfile`) : l'avatar et sa pastille, qui envoie la photo aussitôt (`usePhotoEdit`, bande du changement), et le prénom prérempli ; « Continuer » renomme le membre si le prénom a changé (grisé hors ligne dans ce seul cas), « Plus tard » ouvre le groupe tel quel, et la flèche revient à la grille, le membre choisi marqué.
+
+« Salut <prénom> ! » ne s'ouvre ni après « Ce n'est pas moi », ni aux ouvertures suivantes : l'étape ne vit que dans l'état de l'écran, et un rechargement ouvre le groupe.
+
+Les points de progression (`Steps`) comptent les écrans de l'arrivée : la grille, puis « Salut <prénom> ! » ou « Ajoute-toi au groupe » (`ARRIVAL_STEPS`, 2). Le second n'étant pas connu quand la grille s'affiche, le compte reste le même du premier écran au dernier : une arrivée qui s'arrête à la grille laisse son second point non atteint, plutôt qu'un point qui apparaîtrait en route. La proposition d'installer l'app, feuille par-dessus ces écrans, n'en est pas un. Redemandée depuis Moi, la grille n'a pas de points.
 
 Un groupe dont le téléphone connaît déjà « qui je suis » s'ouvre directement, sans la grille, par son lien comme depuis « Mes groupes ».
 
-Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », pas de points, choix retenu, choix redemandé depuis Moi, membre parti redemandé), `Steps.test.tsx`, `avatar.test.ts` ; captures `qui-je-suis`, `qui-je-suis-sombre`.
+Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », points de l'arrivée, choix retenu, choix redemandé depuis Moi sans points, membre parti redemandé), `JoinProfile.test.tsx` (ajout avec et sans photo, hors ligne, prénom pris, réponse perdue, photo refusée ; profil vierge une fois, sauté pour un membre avec photo, sans photos sur l'instance et après « Ce n'est pas moi », renommage, photo, hors ligne, retour), `Steps.test.tsx`, `avatar.test.ts`, `members.test.ts` ; bout en bout `arrivee.spec.ts` (ajout avec photo vu d'un autre navigateur, profil vierge), les autres passant le profil vierge par `chooseMember` ; captures `qui-je-suis`, `qui-je-suis-sombre`, `ajoute-toi`, `ajoute-toi-sombre`, `profil-vierge`.
 
 ### Création
 

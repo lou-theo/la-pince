@@ -67,3 +67,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Centered under the grid, over the link's own alignment. */
+.stack .missing {
+  align-self: center;
+}

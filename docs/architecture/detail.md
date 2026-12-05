@@ -6,6 +6,8 @@ Repères : `src/screens/OperationDetail.tsx`, `SplitView.tsx`, `src/model/detail
 
 Route `/operations/:id` sous `/g/:token`. L'écran prend tout l'écran, sans menu du bas (`chromeOf`) : sa barre porte la flèche de retour à la liste (« Retour aux dépenses »), le titre « Dépense » ou « Remboursement » et le bouton « Modifier », un lien vers `/operations/:id/modifier`.
 
+Le haut, les paiements et la répartition forment `OperationBody`, que l'écran d'une version reprend ([historique.md](historique.md)).
+
 De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement ») au pied.
 
 Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.

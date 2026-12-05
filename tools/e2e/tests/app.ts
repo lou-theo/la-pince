@@ -16,11 +16,25 @@ export const restoreUrl = (): string => {
   return url;
 };
 
+/**
+ * Chooses a member in « Qui es-tu ? » and waits for the group. The groups of these tests have members without photos on an instance that keeps
+ * them: « Salut <prénom> ! » follows the choice of such a member, passed by « Plus tard ».
+ */
+export async function chooseMember(page: Page, member: string): Promise<void> {
+  await page.getByRole('button', { name: member, exact: true }).click();
+  const profile = page.getByRole('heading', { name: `Salut ${member} !` });
+  const chosen = page.getByText(`Je suis ${member}`);
+  await expect(profile.or(chosen)).toBeVisible();
+  if (await profile.isVisible()) {
+    await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
+  }
+  await expect(chosen).toBeVisible();
+}
+
 /** Opens the group of a link as one of its members, and waits for the service worker to control the page, so that it can reload offline. */
 export async function openAs(page: Page, token: string, member: string): Promise<void> {
   await page.goto(`${appUrl()}/g/${token}`);
-  await page.getByRole('button', { name: member, exact: true }).click();
-  await expect(page.getByText(`Je suis ${member}`)).toBeVisible();
+  await chooseMember(page, member);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 

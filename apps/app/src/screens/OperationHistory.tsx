@@ -9,6 +9,7 @@ import {
   type RevisionId,
 } from '@la-pince/core';
 import { type ReactNode, useMemo, useState } from 'react';
+import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
@@ -28,8 +29,8 @@ import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from 
 
 /**
  * The history of an operation (decision `docs/decisions/detail-et-historique.md`, point 5): its versions, the latest first, each with its number,
- * its author or Tricount, when it was recorded, the fields it changed and what it did to my share; a version that changed fields unfolds on them,
- * the former value struck.
+ * its author or Tricount, when it was recorded, the fields it changed and what it did to my share; each version unfolds on the fields it changed,
+ * the former value struck, and leads to the screen of the version.
  */
 export function OperationHistory({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const today = useToday();
@@ -67,6 +68,7 @@ export function OperationHistory({ view, id }: { readonly view: GroupView; reado
                 key={entry.revisionId}
                 view={view}
                 entry={entry}
+                href={`/operations/${id}/versions/${String(entry.number)}`}
                 today={today}
                 unfolded={unfolded.has(entry.revisionId)}
                 onToggle={() => {
@@ -136,12 +138,15 @@ function whatItDid(entry: HistoryEntry, kind: Kind): string {
 function Version({
   view,
   entry,
+  href,
   today,
   unfolded,
   onToggle,
 }: {
   readonly view: GroupView;
   readonly entry: HistoryEntry;
+  /** The screen of this version. */
+  readonly href: string;
   readonly today: string;
   readonly unfolded: boolean;
   readonly onToggle: () => void;
@@ -169,14 +174,13 @@ function Version({
       </span>
     </>
   );
-  // Only a version that changed fields has something to unfold.
-  const foldable = diff.changes.length > 0;
-  const dot = foldable && unfolded ? styles.dotUnfolded : diff.kind === 'added' ? styles.dotAdded : undefined;
+  const dot = unfolded ? styles.dotUnfolded : diff.kind === 'added' ? styles.dotAdded : undefined;
   return (
     <li className={styles.version}>
       <span className={`${styles.dot ?? ''} ${dot ?? ''}`} aria-hidden="true" />
       <div className={styles.card}>
-        {foldable ? (
+        {/* A deletion before any entry, which the server accepts, has no field nor screen to unfold on. */}
+        {entry.viewable ? (
           <button className={styles.summary} type="button" aria-expanded={unfolded} onClick={onToggle}>
             {summary}
             <span className={unfolded ? styles.fold : styles.unfold}>
@@ -193,9 +197,30 @@ function Version({
             {formatCents(badge.after)}
           </p>
         ))}
-        {foldable && unfolded ? diff.changes.map((change) => <FieldDiff key={change.field} view={view} change={change} kind={kind} />) : null}
+        {unfolded ? (
+          <>
+            {diff.changes.map((change) => (
+              <FieldDiff key={change.field} view={view} change={change} kind={kind} />
+            ))}
+            <div className={styles.actions}>
+              <Link className={styles.action} href={href} aria-label={m.history_see_label({ number: String(entry.number) })}>
+                <EyeIcon />
+                {m.history_see()}
+              </Link>
+            </div>
+          </>
+        ) : null}
       </div>
     </li>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
   );
 }
 
