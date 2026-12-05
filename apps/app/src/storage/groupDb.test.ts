@@ -114,6 +114,22 @@ describe('openGroupDb', () => {
     expect(copy.cursor).toBe(c.seq);
   });
 
+  it('gives back from a whole write the copy as stored, every revision of each operation with it', async () => {
+    const db = await openGroupDb(token);
+    const first = change({ id: 'b', date: '2026-11-01' });
+    const other = change({ id: 'a', date: '2026-11-02' });
+    const renamed = change({ id: 'b', date: '2026-11-01', title: 'Renamed' });
+    const copy = await db.saveRead(readOf(0, [first, other, renamed]));
+    expect(revisionIds(copy)).toStrictEqual([
+      true,
+      [
+        ['b', [first.revisionId, renamed.revisionId]],
+        ['a', [other.revisionId]],
+      ],
+    ]);
+    expect(copy).toStrictEqual(await db.loadFullCopy());
+  });
+
   it('replaces the whole copy after the server rebuilt its history, an operation it no longer has leaving the phone', async () => {
     const db = await openGroupDb(token);
     const before = [change({ id: 'a', date: '2026-11-01' }), change({ id: 'gone', date: '2026-11-01' })];

@@ -192,18 +192,13 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
           // An empty read has nothing to compare, and `bound` throws on equal ends with an open lower one.
           cursor > since &&
           (await revisions.index('seq').getAll(IDBKeyRange.bound(since, cursor, true))).some((stored) => read.get(stored.seq) !== stored.revisionId);
-        if (!mergeable || diverged) {
+        const replaced = !mergeable || diverged;
+        if (replaced) {
           // No copy, one of an older format, one that misses changes before the read started (an earlier save failed), or one from a lost history: the window's whole copy
           // replaces it.
           await Promise.all([operations.clear(), revisions.clear()]);
-          for (const change of known.values()) {
-            await operations.put(change);
-          }
-          for (const revisionsOfOne of history.values()) {
-            for (const revision of revisionsOfOne) {
-              await revisions.put(revision);
-            }
-          }
+          await putAll(operations, known.values());
+          await putAll(revisions, [...history.values()].flat());
         } else {
           // The stored copy holds every change up to its cursor, at or past where the read started, and another window may have saved it further:
           // keep the most recent revision of each operation and the furthest cursor, so that the copy still holds every change up to its cursor.
@@ -223,7 +218,11 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
         }
         const readAt = Date.now();
         await meta.put({ format: FORMAT, group: savedGroup, cursor: saved, readAt } satisfies z.input<typeof storedReadSchema>, 'read');
-        const [all, allRevisions] = await Promise.all([operations.getAll(), revisions.getAll()]);
+        // A replace stored the window's copy as is, no other window writing within this transaction: read back only after a merge, which another
+        // window may have moved further.
+        const [all, allRevisions] = replaced
+          ? [[...known.values()], [...history.values()].flat()]
+          : await Promise.all([operations.getAll(), revisions.getAll()]);
         await transaction.done;
         const copy = { group: savedGroup, changes: new Map(all.map((change) => [change.id, change])), cursor: saved, readAt };
         // Written by this app, or by another window of it, the base keeping out older ones: not checked again by the schemas.
@@ -300,6 +299,26 @@ function historyOf(revisions: readonly Change[], changes: ReadonlyMap<OperationI
     }
   }
   return history;
+}
+
+/**
+ * Puts every value without waiting for each answer in turn, the transaction running them in order: one at a time, a catch-up of 2,700 operations
+ * with two revisions each spent three times as long writing.
+ */
+function putAll<V>(store: { put: (value: V) => Promise<unknown> }, values: Iterable<V>): Promise<unknown> {
+  const puts: Promise<unknown>[] = [];
+  try {
+    for (const value of values) {
+      puts.push(store.put(value));
+    }
+  } catch (error) {
+    // A value the browser cannot store throws at once; the caller aborts the transaction, which fails the puts already issued with another error.
+    for (const put of puts) {
+      void put.catch(() => undefined);
+    }
+    throw error;
+  }
+  return Promise.all(puts);
 }
 
 /** The current revision of each operation as its whole history, which stands for a history not read yet. */
