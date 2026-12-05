@@ -209,7 +209,8 @@
   justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
-  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  /* The 44 px target spreads over the gap beside it, so that a French IBAN holds on one line as on the mockup. */
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
   padding: 0;
   border: none;
   border-radius: 0.5rem;
