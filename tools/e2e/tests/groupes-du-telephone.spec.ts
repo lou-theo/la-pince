@@ -75,7 +75,8 @@ test('a group removed leaves the phone, its copy and its photos with it, and the
   await expect(page).toHaveURL(`${appUrl()}/`);
   await expect(page.getByRole('button', { name: 'Ouvrir' })).toBeVisible();
   await expect.poll(() => groupDatabases(page)).toBe(0);
-  expect(await stored(page, 'la-pince:removals')).toBe('[]');
+  // The caches go after the database: the journal empties once they are dropped.
+  await expect.poll(() => stored(page, 'la-pince:removals')).toBe('[]');
 });
 
 test('a group is not removed while an entry waits to be sent, and is once it left', async ({ page, context }, info) => {
