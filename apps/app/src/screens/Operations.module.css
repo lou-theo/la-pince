@@ -69,7 +69,16 @@
   min-width: 0;
 }
 
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
 .title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font-size: 1.25rem;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -82,6 +91,7 @@
 
 .bigAmount {
   flex: none;
+  margin: 0;
   font-size: 1.5rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;

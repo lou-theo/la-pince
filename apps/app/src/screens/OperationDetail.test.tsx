@@ -11,7 +11,8 @@ const token = 'demo-token-of-the-operation-detail-tests';
 
 /** What stands before the title of the detail: an emoji's characters or an image's address, and whether greyed as the default. */
 const emojiBeforeTitle = (title: string) => {
-  const cell = screen.getByRole('heading', { level: 2, name: title }).parentElement?.previousElementSibling;
+  // The title sits in a row with the amount, under the block of the heading, after the tile.
+  const cell = screen.getByRole('heading', { level: 2, name: title }).parentElement?.parentElement?.previousElementSibling;
   const shown = [...(cell?.querySelectorAll(`.${glyph.glyph ?? ''}, img`) ?? [])].map((element) =>
     element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
   );

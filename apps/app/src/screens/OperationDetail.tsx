@@ -65,13 +65,16 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
             <OperationEmoji operation={operation} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
           </span>
           <div className={styles.heading}>
-            <h2 className={styles.title}>{operation.title}</h2>
+            {/* The amount beside the title's first line, however many lines the title takes. */}
+            <div className={styles.titleRow}>
+              <h2 className={styles.title}>{operation.title}</h2>
+              <p className={styles.bigAmount}>
+                <span className={layout.visuallyHidden}>{m.operation_total()} </span>
+                {formatCents(operation.effect.total)}
+              </p>
+            </div>
             <p className={styles.day}>{formatDayShort(operation.date)}</p>
           </div>
-          <p className={styles.bigAmount}>
-            <span className={layout.visuallyHidden}>{m.operation_total()} </span>
-            {formatCents(operation.effect.total)}
-          </p>
         </header>
         {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
         {/* A reimbursement keeps its own sentence, who gave to whom. */}
