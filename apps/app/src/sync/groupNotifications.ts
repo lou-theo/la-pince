@@ -1,14 +1,16 @@
 import { type MemberId, pushSubscriptionSchema } from '@la-pince/core';
 
+import { withLock } from '../storage/locks.ts';
 import { type NotificationDb, type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import type { ApiClient, ApiResult, NotificationError } from './client.ts';
 import type { PushPlatform } from './push.ts';
 
-// Subscription writes, one at a time for the whole page: a member chosen then chosen back reaches the server last, whatever the network does, and
-// the stop of a group left reaches it before a new subscription of the same group.
+// Subscription writes, one at a time on the phone, every window included: a member chosen then chosen back reaches the server last, whatever the
+// network does, the stop of a group left reaches it before a new subscription of the same group, and a group removed during a subscription leaves
+// with it.
 let writes: Promise<unknown> = Promise.resolve();
 function serialized<T>(write: () => Promise<T>): Promise<T> {
-  const next = writes.then(write);
+  const next = writes.then(() => withLock('la-pince-notification-writes', write));
   writes = next.catch(() => undefined);
   return next;
 }
@@ -95,13 +97,15 @@ export async function dropBrowserSubscriptionIfLast(db: NotificationDb, platform
  * The notifications of a group removed from this phone: its entry moves to the stops to send, which `sendLeft` sends, at once or once the network is
  * back, and the browser's subscription goes with the last group. Needs no network.
  */
-export async function leaveNotifications(token: string, platform: PushPlatform): Promise<void> {
-  const db = await openNotificationDb();
-  const entry = await entryOf(db, token);
-  // A group never subscribed leaves the browser alone, one without the Push API included.
-  if (entry !== undefined) {
-    await db.leave(entry);
-    // A browser whose push service cannot be reached keeps it: the server, told to stop, sends it nothing more for this group.
-    await dropBrowserSubscriptionIfLast(db, platform).catch(() => undefined);
-  }
+export function leaveNotifications(token: string, platform: PushPlatform): Promise<void> {
+  return serialized(async () => {
+    const db = await openNotificationDb();
+    const entry = await entryOf(db, token);
+    // A group never subscribed leaves the browser alone, one without the Push API included.
+    if (entry !== undefined) {
+      await db.leave(entry);
+      // A browser whose push service cannot be reached keeps it: the server, told to stop, sends it nothing more for this group.
+      await dropBrowserSubscriptionIfLast(db, platform).catch(() => undefined);
+    }
+  });
 }

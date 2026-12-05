@@ -11,7 +11,7 @@ import { pendingRemovals, removalsKey } from '../storage/removalJournal.ts';
 import { json } from '../testing/fake-server.ts';
 import { memoryCache } from '../testing/photo.ts';
 import { createApiClient } from './client.ts';
-import { leaveNotifications } from './groupNotifications.ts';
+import { leaveNotifications, saveSubscription } from './groupNotifications.ts';
 import type { PushPlatform } from './push.ts';
 import { checkRemoval, followRemovals, type RemovalSources, removeGroup, resumeRemovals, runRemovals, settleRemoval } from './removeGroup.ts';
 
@@ -399,6 +399,34 @@ describe('the stop of the notifications of a group removed', () => {
     await runRemovals(gone.client, sources);
     expect(gone.stops).toHaveLength(1);
     expect(await (await openNotificationDb()).leaving()).toStrictEqual([]);
+  });
+
+  it('follows a subscription in flight when the group is removed, so that the server is told to stop it', async () => {
+    await twoGroups();
+    let answer: (response: Response) => void = () => undefined;
+    const methods: string[] = [];
+    const client = createApiClient((_url, init) => {
+      methods.push(init?.method ?? 'GET');
+      return init?.method === 'PUT'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(new Response(null, { status: 204 }));
+    });
+    const keys = { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) };
+    const subscription = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/corse', keys }) } as unknown as PushSubscription;
+    const saving = saveSubscription(client, { token: corse, title: 'Corse', member: memberIdSchema.parse('m1') }, subscription);
+    await expect.poll(() => methods).toStrictEqual(['PUT']);
+    const { sources } = phone();
+    await removeGroup(corse, {}, sources);
+    const removing = runRemovals(client, sources);
+    answer(json({ groupId: 'corse' }));
+    expect(await saving).toStrictEqual({ ok: true, value: undefined });
+    await removing;
+    expect(methods).toStrictEqual(['PUT', 'DELETE']);
+    const db = await openNotificationDb();
+    expect(await db.all()).toStrictEqual([]);
+    expect(await db.leaving()).toStrictEqual([]);
   });
 
   it('is tried again when the network comes back and when the app comes back to the foreground, until stopped', async () => {

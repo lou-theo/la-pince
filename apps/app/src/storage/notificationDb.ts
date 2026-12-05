@@ -24,7 +24,7 @@ export interface NotifiedGroup {
 }
 
 /** A group removed from this phone whose subscription the server has not yet been told to stop. */
-export type LeavingGroup = Pick<NotifiedGroup, 'groupId' | 'token' | 'endpoint'>;
+type LeavingGroup = Pick<NotifiedGroup, 'groupId' | 'token' | 'endpoint'>;
 
 interface Schema extends DBSchema {
   groups: { key: string; value: unknown };
