@@ -48,7 +48,7 @@ describe('the list of the groups of this phone', () => {
       { token: token('apero'), title: 'Apéros', archived: false, openedAt: 0 },
       { token: coloc, title: 'Coloc des Lilas', archived: false, openedAt: 0 },
     ]);
-    expect(stored()).toMatchObject({ version: 1 });
+    expect(stored()).toMatchObject({ version: 1, groups: [{ token: ski }, { token: corse }, { token: coloc }, { token: token('apero') }] });
   });
 
   it('gives the same array while nothing changed, as useSyncExternalStore needs', () => {
@@ -160,17 +160,20 @@ describe('the list of the groups of this phone', () => {
       JSON.stringify({
         version: 1,
         groups: [
-          { token: corse, archived: false, openedAt: 2, title: 'Corse', balance: { member: 'm2', cents: 1 }, summary: 0 },
+          { token: corse, archived: false, openedAt: 3, title: 'Corse', balance: { member: 'm2', cents: 1 }, summary: SUMMARY_VERSION - 1 },
+          // Written by a newer app: kept.
+          { token: token('apero'), archived: false, openedAt: 2, title: 'Apéros', summary: SUMMARY_VERSION + 1 },
           { token: ski, archived: false, openedAt: 1, title: 'Ski', summary: SUMMARY_VERSION },
           { token: coloc, archived: false, openedAt: 0, title: 'Coloc' },
         ],
       }),
     );
-    for (const entry of [corse, ski, coloc]) {
+    for (const entry of [corse, token('apero'), ski, coloc]) {
       refreshSummary(entry, summary('Recomputed'));
     }
     expect(listPhoneGroups().map((entry) => [entry.title, entry.balance, entry.summary])).toStrictEqual([
       ['Recomputed', undefined, SUMMARY_VERSION],
+      ['Apéros', undefined, SUMMARY_VERSION + 1],
       ['Ski', undefined, SUMMARY_VERSION],
       ['Coloc', undefined, undefined],
     ]);
@@ -200,6 +203,28 @@ describe('the list of the groups of this phone', () => {
     expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([corse]);
     expect(addTakenOver([{ token: ski, archived: false, openedAt: 0 }])).toBe(false);
     expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([corse, ski]);
+  });
+
+  it('keeps in place what a newer app wrote: an entry it cannot read, a list of another format', () => {
+    const newer = { token: coloc, archived: false, openedAt: 5, icon: { sticker: 'chalet' } };
+    localStorage.setItem(phoneGroupsKey, JSON.stringify({ version: 1, groups: [newer, { token: corse, archived: false, openedAt: 1 }] }));
+    recordOpening(ski, summary('Ski'), 2_000);
+    expect(stored()).toStrictEqual({
+      version: 1,
+      groups: [
+        { token: ski, title: 'Ski', archived: false, openedAt: 2_000, summary: SUMMARY_VERSION },
+        { token: corse, archived: false, openedAt: 1 },
+        newer,
+      ],
+    });
+    expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([ski, corse]);
+
+    const later = JSON.stringify({ version: 2, groups: [{ token: coloc }] });
+    localStorage.setItem(phoneGroupsKey, later);
+    expect(listPhoneGroups()).toStrictEqual([]);
+    recordOpening(ski, summary('Ski'), 3_000);
+    expect(addTakenOver([])).toBe(false);
+    expect(localStorage.getItem(phoneGroupsKey)).toBe(later);
   });
 });
 

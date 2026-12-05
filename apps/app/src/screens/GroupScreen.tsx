@@ -123,8 +123,12 @@ function GroupLoader({ token }: { readonly token: string }) {
     }
   }, [summary, token]);
   useEffect(() => {
-    updateSummary(token, { ...(summary === undefined ? {} : { summary }), ...(notFound ? { notFound } : linkWorks ? { notFound: false } : {}) });
-  }, [summary, notFound, linkWorks, token]);
+    updateSummary(token, { summary });
+  }, [summary, token]);
+  // Apart, and again at each read: a summary changed here (who I am, an entry) must not set back an answer that another window got since.
+  useEffect(() => {
+    updateSummary(token, { notFound: notFound ? true : linkWorks ? false : undefined });
+  }, [notFound, linkWorks, readAt, token]);
 
   switch (state.status) {
     case 'loading':

@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
-import { listPhoneGroups } from './storage/phoneGroups.ts';
+import { listPhoneGroups, updateSummary } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
 import { rememberMember } from './testing/groupDb.ts';
@@ -140,10 +140,13 @@ describe('opening a group', () => {
       expect(listPhoneGroups()).toMatchObject([{ token, title: 'Week-end', archived: false }]);
     });
     expect(listPhoneGroups()[0]?.balance).toBeUndefined();
+    // Another window was just answered that the link no longer works: choosing who I am here does not set that back.
+    updateSummary(token, { notFound: true });
     await user.click(screen.getByRole('button', { name: 'Bruno' }));
     await waitFor(() => {
       expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
     });
+    expect(listPhoneGroups()[0]?.notFound).toBe(true);
     cleanup();
 
     // The link was replaced by a new import: the server no longer knows it.

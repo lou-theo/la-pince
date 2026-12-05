@@ -39,7 +39,8 @@ export async function migratePhoneGroups(sources: Sources = defaultSources): Pro
     await takeOver(legacy, sources);
   }
   for (const entry of listPhoneGroups()) {
-    if (entry.summary !== undefined && entry.summary !== SUMMARY_VERSION) {
+    // Only an older one: a newer app open in another window wrote a newer one.
+    if (entry.summary !== undefined && entry.summary < SUMMARY_VERSION) {
       const summary = await summaryFromCopy(entry.token, sources).catch(() => undefined);
       if (summary !== undefined) {
         refreshSummary(entry.token, summary);
@@ -49,26 +50,24 @@ export async function migratePhoneGroups(sources: Sources = defaultSources): Pro
 }
 
 async function takeOver(legacy: string | undefined, sources: Sources): Promise<void> {
-  const notified = await sources
-    .openNotificationDb()
-    .then((db) => db.all())
-    .catch(() => []);
+  // Taken before any wait: a group opened meanwhile, by a notification, stays the last opened.
+  const now = sources.now();
+  // A failure stops the take-over before it writes: the old key stays, and the next start tries again.
+  const notified = await sources.openNotificationDb().then((db) => db.all());
   const tokens = [...new Set([...(legacy === undefined ? [] : [legacy]), ...notified.map((group) => group.token)])].filter(
     (token) => groupTokenSchema.safeParse(token).success,
   );
-  const now = sources.now();
   const taken = await Promise.all(
     tokens.map(async (token): Promise<PhoneGroup> => {
       const summary = await summaryFromCopy(token, sources).catch(() => undefined);
+      // The last group opened first, the others by title.
+      const entry = { token, archived: false, openedAt: token === legacy ? now : 0 };
+      if (summary !== undefined) {
+        return { ...entry, ...summary, summary: SUMMARY_VERSION };
+      }
       // Without a copy, the title the notifications kept, else none until the group is opened.
-      const title = summary?.title ?? notified.find((group) => group.token === token)?.title;
-      return {
-        token,
-        archived: false,
-        // The last group opened first, the others by title.
-        openedAt: token === legacy ? now : 0,
-        ...(summary === undefined ? (title === undefined ? {} : { title }) : { ...summary, summary: SUMMARY_VERSION }),
-      };
+      const title = notified.find((group) => group.token === token)?.title;
+      return title === undefined ? entry : { ...entry, title };
     }),
   );
   // Only once the list holds it: an app stopped in between, or a storage full, takes it over again at the next start.

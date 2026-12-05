@@ -8,7 +8,8 @@ export const phoneGroupsKey = 'la-pince:groups';
 
 const FORMAT = 1;
 
-// Each entry is read on its own: one that no longer matches is skipped, the others kept.
+// Each entry is read on its own: one that no longer matches is skipped, the others kept. `exactOptional`: a field left out stays absent, as
+// `PhoneGroup` wants under `exactOptionalPropertyTypes`, rather than read as `undefined`.
 const entrySchema = z.object({
   token: groupTokenSchema,
   // Absent for a group taken over from an older app without its copy, until it is opened.
@@ -37,7 +38,7 @@ export interface PhoneGroup {
   readonly summary?: number;
 }
 
-// Where the browser refuses storage, the list lives for the page, as the theme does.
+// Where the browser refuses storage (private browsing, blocked site data), the list lives for the page, as the theme does.
 let memory: string | undefined;
 const listeners = new Set<() => void>();
 let cached: { readonly raw: string | null; readonly groups: readonly PhoneGroup[] } | undefined;
@@ -50,25 +51,36 @@ function readRaw(): string | null {
   }
 }
 
-function parse(raw: string | null): PhoneGroup[] {
+/**
+ * The list as stored: the entries this app reads, and those it does not (`unread`), which a newer app may have written and which every write keeps
+ * in place, as the outbox keeps a revision it cannot read; a list of another format is read as empty and never written over (`writable`).
+ */
+function parse(raw: string | null): { readonly groups: PhoneGroup[]; readonly unread: unknown[]; readonly writable: boolean } {
+  const empty = { groups: [], unread: [], writable: true };
   if (raw === null) {
-    return [];
+    return empty;
   }
   let list: z.infer<typeof listSchema>;
   try {
     list = listSchema.parse(JSON.parse(raw));
   } catch {
-    return [];
+    // Not even a list: nothing to keep.
+    return empty;
   }
-  const seen = new Set<string>();
-  return list.groups.flatMap((stored): PhoneGroup[] => {
+  if (list.version !== FORMAT) {
+    return { ...empty, writable: false };
+  }
+  const groups: PhoneGroup[] = [];
+  const unread: unknown[] = [];
+  for (const stored of list.groups) {
     const parsed = entrySchema.safeParse(stored);
-    if (!parsed.success || seen.has(parsed.data.token)) {
-      return [];
+    if (!parsed.success) {
+      unread.push(stored);
+    } else if (!groups.some((entry) => entry.token === parsed.data.token)) {
+      groups.push(parsed.data);
     }
-    seen.add(parsed.data.token);
-    return [parsed.data];
-  });
+  }
+  return { groups, unread, writable: true };
 }
 
 const byRecency = (a: PhoneGroup, b: PhoneGroup) =>
@@ -81,7 +93,7 @@ const byRecency = (a: PhoneGroup, b: PhoneGroup) =>
 export function listPhoneGroups(): readonly PhoneGroup[] {
   const raw = readRaw();
   if (cached?.raw !== raw) {
-    cached = { raw, groups: parse(raw).sort(byRecency) };
+    cached = { raw, groups: parse(raw).groups.sort(byRecency) };
   }
   return cached.groups;
 }
@@ -122,15 +134,18 @@ export function subscribePhoneGroups(listener: () => void): () => void {
  */
 function update(change: (groups: readonly PhoneGroup[]) => readonly PhoneGroup[], { create = false } = {}): boolean {
   const before = readRaw();
-  const current = parse(before);
+  const { groups: current, unread, writable } = parse(before);
+  if (!writable) {
+    return false;
+  }
   // Through the schema, so that fields come in the same order as those read, whatever order they were set in; an entry it refuses is not written.
   const next = change(current).flatMap((entry) => {
     const parsed = entrySchema.safeParse(entry);
     return parsed.success ? [parsed.data] : [];
   });
-  const raw = JSON.stringify({ version: FORMAT, groups: next });
+  const raw = JSON.stringify({ version: FORMAT, groups: [...next, ...unread] });
   // An empty list is written only to say the groups of an older app were taken over (`hasPhoneGroups`).
-  if (raw === JSON.stringify({ version: FORMAT, groups: current }) && (before !== null || !create)) {
+  if (raw === JSON.stringify({ version: FORMAT, groups: [...current, ...unread] }) && !(create && before === null)) {
     return true;
   }
   let stored = true;
@@ -168,7 +183,10 @@ export function recordOpening(token: string, summary: GroupSummary, at: number):
  * What the group shows now, after a read, an edit or the choice of who I am, and whether its link still works (`notFound`, left as it is when
  * omitted); never brings back a group no longer in the list, which another window may have removed.
  */
-export function updateSummary(token: string, { summary, notFound }: { readonly summary?: GroupSummary; readonly notFound?: boolean }): void {
+export function updateSummary(
+  token: string,
+  { summary, notFound }: { readonly summary?: GroupSummary | undefined; readonly notFound?: boolean | undefined },
+): void {
   updateEntry(token, (entry) => {
     const summed = summary === undefined ? entry : withSummary(entry, summary);
     if (notFound === undefined) {
@@ -181,11 +199,11 @@ export function updateSummary(token: string, { summary, notFound }: { readonly s
 }
 
 /**
- * The summary of a group computed again from its copy, kept only if the group still holds a summary of another version: an opening meanwhile wrote
- * a newer one.
+ * The summary of a group computed again from its copy, kept only if the group still holds a summary of an older version: an opening meanwhile wrote
+ * a current one.
  */
 export function refreshSummary(token: string, summary: GroupSummary): void {
-  updateEntry(token, (entry) => (entry.summary === undefined || entry.summary === SUMMARY_VERSION ? entry : withSummary(entry, summary)));
+  updateEntry(token, (entry) => (entry.summary === undefined || entry.summary >= SUMMARY_VERSION ? entry : withSummary(entry, summary)));
 }
 
 /** Archives a group, or brings it back among the others. */

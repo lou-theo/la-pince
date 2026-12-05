@@ -157,6 +157,35 @@ describe('taking over the groups of an older app', () => {
     ]);
   });
 
+  it('dates the last group taken over before any wait, so that a group opened meanwhile by a notification stays the last opened', async () => {
+    await keepCopy(corse, 'Corse, juillet', 'm2');
+    localStorage.setItem(legacyKey, corse);
+    let clock = now;
+    await migratePhoneGroups({
+      ...sources,
+      now: () => clock,
+      openNotificationDb: async () => {
+        recordOpening(ski, { title: 'Ski à Morzine' }, now + 5);
+        clock = now + 10;
+        return openNotificationDb();
+      },
+    });
+    expect(listed().map(([entry]) => entry)).toStrictEqual([ski, corse]);
+  });
+
+  it('writes nothing, keeping the old key, when the notifications cannot be read, and takes over at the next start', async () => {
+    await keepCopy(corse, 'Corse, juillet', 'm2');
+    localStorage.setItem(legacyKey, corse);
+    await subscribe(ski, 'g-ski', 'Ski à Morzine');
+    await expect(
+      migratePhoneGroups({ ...sources, openNotificationDb: () => Promise.reject(new DOMException('aborted', 'AbortError')) }),
+    ).rejects.toThrow();
+    expect(localStorage.getItem(phoneGroupsKey)).toBeNull();
+    expect(localStorage.getItem(legacyKey)).toBe(corse);
+    await migratePhoneGroups(sources);
+    expect(listed().map(([entry]) => entry)).toStrictEqual([corse, ski]);
+  });
+
   it('keeps the old key while the list cannot be stored, so that the next start takes it over again', async () => {
     localStorage.setItem(legacyKey, corse);
     const real = localStorage;
@@ -175,6 +204,10 @@ describe('taking over the groups of an older app', () => {
       vi.unstubAllGlobals();
     }
     expect(localStorage.getItem(legacyKey)).toBe(corse);
+    // The storage takes writes again: the next start takes the group over.
+    await migratePhoneGroups(sources);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    expect(listed()).toStrictEqual([[corse, undefined, now, undefined]]);
   });
 
   it('computes again from its copy a summary of another version, and leaves the others', async () => {
@@ -184,8 +217,8 @@ describe('taking over the groups of an older app', () => {
       JSON.stringify({
         version: 1,
         groups: [
-          { token: corse, archived: true, openedAt: 3, title: 'Corse', balance: { member: 'm2', cents: 7 }, summary: SUMMARY_VERSION + 1 },
-          { token: ski, archived: false, openedAt: 2, title: 'Ski', summary: SUMMARY_VERSION + 1 },
+          { token: corse, archived: true, openedAt: 3, title: 'Corse', balance: { member: 'm2', cents: 7 }, summary: SUMMARY_VERSION - 1 },
+          { token: ski, archived: false, openedAt: 2, title: 'Ski', summary: SUMMARY_VERSION - 1 },
           { token: coloc, archived: false, openedAt: 1, title: 'Coloc', summary: SUMMARY_VERSION },
         ],
       }),
@@ -194,7 +227,7 @@ describe('taking over the groups of an older app', () => {
     expect(listPhoneGroups()).toStrictEqual([
       { token: corse, archived: true, openedAt: 3, title: 'Corse, juillet', balance: { member: 'm2', cents: -2_000 }, summary: SUMMARY_VERSION },
       // No copy left: kept as it was, until the group is opened.
-      { token: ski, archived: false, openedAt: 2, title: 'Ski', summary: SUMMARY_VERSION + 1 },
+      { token: ski, archived: false, openedAt: 2, title: 'Ski', summary: SUMMARY_VERSION - 1 },
       { token: coloc, archived: false, openedAt: 1, title: 'Coloc', summary: SUMMARY_VERSION },
     ]);
   });
