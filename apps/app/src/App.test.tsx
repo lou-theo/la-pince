@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
+import detailStyles from './screens/Operations.module.css';
 import { listPhoneGroups, updateSummary } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
@@ -715,7 +716,7 @@ describe('an expense paid by several', () => {
     const payments = () =>
       within(screen.getByRole('region', { name: 'Paiements' }))
         .getAllByRole('listitem')
-        .map((line) => [spokenText(line), line.className.includes('mine')]);
+        .map((line) => [spokenText(line), line.classList.contains(detailStyles.mineRow ?? '')]);
     await openAs('m3', '/operations/e4');
     expect(payments()).toStrictEqual([
       ['Alice60,00 €', false],

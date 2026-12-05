@@ -16,11 +16,12 @@ import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import styles from './Operations.module.css';
+import { PencilIcon } from './RenameField.tsx';
 import { useMounted } from './useMounted.ts';
-import { type GroupView, inGroupOrder, meLast, memberOf, payersInOrder, sharesInOrder, shortName, who } from './view.ts';
+import { type GroupView, inGroupOrder, meLast, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
 
 /**
- * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`, point 3): its emoji, title, day and
+ * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and
  * amount; who paid it; the share of each member involved, in the order members were added; who added it or last modified it, and when; its deletion.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
@@ -72,9 +73,9 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           </p>
         </header>
         {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
-        {/* A reimbursement keeps its own sentence, who gave to whom (point 12). */}
+        {/* A reimbursement keeps its own sentence, who gave to whom. */}
         {!expense ? (
-          <p>{who(view, operation)}</p>
+          <p>{whoReimbursed(view, operation)}</p>
         ) : payers.length > 1 ? (
           <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
             <h3 id={paymentsTitle} className={styles.sectionTitle}>
@@ -182,15 +183,6 @@ function RevisionLine({ view, operation }: { readonly view: GroupView; readonly 
         {when === undefined ? null : ` · ${when}`}
       </span>
     </p>
-  );
-}
-
-function PencilIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 20h4L19 9l-4-4L4 16z" />
-      <path d="M14 6l4 4" />
-    </svg>
   );
 }
 

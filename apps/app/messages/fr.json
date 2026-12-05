@@ -25,7 +25,6 @@
   "tab_balances": "Soldes",
   "tab_stats": "Stats",
   "operations_empty": "Aucune dépense pour l'instant.",
-  "operation_paid_by": "Payé par {name}",
   "operation_reimbursed": "{from} a remboursé {to}",
   "operation_paid": "{name} a payé {amount}",
   "operation_you_paid": "J'ai payé {amount}",

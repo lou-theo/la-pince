@@ -109,25 +109,18 @@ export function payersInOrder(view: GroupView, operation: OperationView): Member
   );
 }
 
-/** Who paid an expense, « moi » among several payers, or who reimbursed whom. */
-export function who(view: GroupView, operation: OperationView): string {
-  const payers = payersInOrder(view, operation);
-  const [payer = view.me] = payers;
-  if (operation.kind === 'reimbursement') {
-    // A reimbursement's lines are the members who received it, a single one from Tricount.
-    const to = meLast(
-      view,
-      sharesInOrder(view, operation).map((share) => share.member),
-    ).map((member) => view.nameOf(member));
-    if (payer === view.me) {
-      return m.operation_you_reimbursed({ to: to.join(', ') });
-    }
-    return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
+/** Who reimbursed whom, as the detail of a reimbursement says it. */
+export function whoReimbursed(view: GroupView, operation: OperationView): string {
+  const [payer = view.me] = payersInOrder(view, operation);
+  // A reimbursement's lines are the members who received it, a single one from Tricount.
+  const to = meLast(
+    view,
+    sharesInOrder(view, operation).map((share) => share.member),
+  ).map((member) => view.nameOf(member));
+  if (payer === view.me) {
+    return m.operation_you_reimbursed({ to: to.join(', ') });
   }
-  if (payers.length === 1) {
-    return m.operation_paid_by({ name: view.nameOf(payer) });
-  }
-  return m.operation_paid_by({ name: joinNames(payers.map((member) => (member === view.me ? m.you() : view.nameOf(member)))) });
+  return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
 }
 
 /** A member of the group, or one an operation names who is missing from its list, under their identifier as the balances keep them. */
