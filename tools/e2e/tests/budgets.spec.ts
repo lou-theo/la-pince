@@ -3,19 +3,20 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { computeBalances, computeEffect, convertTricount, suggestTransfers } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
 import { appUrl, fillTitle, openAs } from './app.ts';
 
-/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14. */
+/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14, and PR #112 for catching up from 0. */
 const budgets = {
   // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
   balancesMs: 100,
   offlineOpenMs: 550,
   entryVisibleMs: 45,
-  catchUpMs: 1_900,
+  // The first opening of a large group, rare: 1.5 times the highest CI measure (2,002 ms), docs/decisions/budgets-de-performance.md.
+  catchUpMs: 3_000,
   // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
   shellGrowthKb: 10,
   // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
@@ -36,6 +37,9 @@ function report(name: string, value: number, unit: string, budget: number) {
   measure(name, value, unit, budget);
   expect(value, name).toBeLessThan(budget);
 }
+
+// One entry alone varied from simple to double on the CI: the budget holds the median of 5 entries, after a first one left out, slower in local runs.
+const entryRuns = 5;
 
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
 
@@ -84,48 +88,104 @@ test('catalog of emoji, compressed', async () => {
   report('catalogue des emoji (gzip)', bytes / 1024, 'Ko', budgets.emojiCatalogKb);
 });
 
+type Painted = WeakMap<Node, Promise<number>>;
+
+/**
+ * Run in the page before its own scripts: stamps each node added to the document with the `performance.now()` of the first frame drawn with it,
+ * counted from the start of the page's navigation. A message posted from `requestAnimationFrame` is handled once that frame is drawn.
+ */
+function stampPaints() {
+  const painted: Painted = new WeakMap();
+  Object.assign(window, { painted });
+  new MutationObserver((records) => {
+    const at = new Promise<number>((resolve) => {
+      requestAnimationFrame(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          resolve(performance.now());
+        };
+        channel.port2.postMessage(null);
+      });
+    });
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        painted.set(node, at);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+}
+
+/**
+ * Time from the start of the page's navigation to the first frame drawn with what `locator` finds, read in the page once Playwright sees it:
+ * a measure taken around `toBeVisible` falls on the steps of its backoff between two checks (docs/architecture/tests.md, Performance).
+ */
+async function shownAt(locator: Locator, timeout?: number): Promise<number> {
+  await expect(locator).toBeVisible(timeout === undefined ? {} : { timeout });
+  return locator.evaluate((element) => {
+    const { painted } = window as unknown as { painted: Painted };
+    // A node added with its parent is stamped through the root of the subtree added.
+    for (let node: Node | null = element; node !== null; node = node.parentNode) {
+      const at = painted.get(node);
+      if (at !== undefined) {
+        return at;
+      }
+    }
+    throw new Error('Node added before the stamps');
+  });
+}
+
 test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {
+  await page.addInitScript(stampPaints);
   // From the link to « who am I », shown once the whole group is read.
-  let start = performance.now();
   await page.goto(`${appUrl()}/g/${budgetGroup.token}`);
-  await expect(page.getByRole('button', { name: 'Agathe', exact: true })).toBeVisible({ timeout: 20_000 });
-  report('rattrapage depuis 0', performance.now() - start, 'ms', budgets.catchUpMs);
+  report('rattrapage depuis 0', await shownAt(page.getByRole('button', { name: 'Agathe', exact: true }), 20_000), 'ms', budgets.catchUpMs);
 
   await openAs(page, budgetGroup.token, 'Agathe');
   await page.getByRole('link', { name: 'Soldes', exact: true }).click();
   await context.setOffline(true);
-  start = performance.now();
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Soldes' }).getByRole('link').first()).toBeVisible();
-  report('ouverture hors ligne jusqu’aux soldes', performance.now() - start, 'ms', budgets.offlineOpenMs);
+  const balances = page.getByRole('region', { name: 'Soldes' }).getByRole('link').first();
+  report('ouverture hors ligne jusqu’aux soldes', await shownAt(balances), 'ms', budgets.offlineOpenMs);
 
   // The list, each line with its emoji: measured without a budget until the CI gives a base (docs/architecture/tests.md).
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
-  start = performance.now();
   await page.reload();
-  await expect(page.locator('main a[href*="/operations/"]').first()).toBeVisible();
-  measure('ouverture hors ligne jusqu’à la liste', performance.now() - start, 'ms');
+  measure('ouverture hors ligne jusqu’à la liste', await shownAt(page.locator('main a[href*="/operations/"]').first()), 'ms');
 
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
-  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await fillTitle(page, 'Mesure');
-  await page.getByLabel('Montant', { exact: true }).fill('12,00');
-  // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
-  const shown = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
-        const clicked = performance.now();
-        const look = () => {
-          if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === 'Mesure')) {
-            resolve(performance.now() - clicked);
-          } else {
-            requestAnimationFrame(look);
-          }
-        };
-        button?.click();
-        look();
-      }),
+  const shown: number[] = [];
+  for (let entry = 0; entry <= entryRuns; entry++) {
+    const title = `Mesure ${String(entry)}`;
+    await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+    await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+    await fillTitle(page, title);
+    await page.getByLabel('Montant', { exact: true }).fill('12,00');
+    // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
+    shown.push(
+      await page.evaluate(
+        (expected) =>
+          new Promise<number>((resolve) => {
+            const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
+            const clicked = performance.now();
+            const look = () => {
+              if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {
+                resolve(performance.now() - clicked);
+              } else {
+                requestAnimationFrame(look);
+              }
+            };
+            button?.click();
+            look();
+          }),
+        title,
+      ),
+    );
+  }
+  const [warmUp = Number.NaN, ...measured] = shown;
+  const values = measured.map((value) => value.toFixed(1)).join(', ');
+  report(
+    `saisie visible, médiane de ${String(entryRuns)} (${values} ; chauffe ${warmUp.toFixed(1)})`,
+    median(measured),
+    'ms',
+    budgets.entryVisibleMs,
   );
-  report('saisie visible', shown, 'ms', budgets.entryVisibleMs);
 });
