@@ -4,7 +4,7 @@ Repères : feuille ouverte du titre du bandeau d'un groupe, `src/screens/GroupsS
 
 ## Écran
 
-Le titre du bandeau des écrans d'un groupe qui le montrent (liste, soldes, statistiques, adresse inconnue sous le groupe) est un bouton suivi d'un chevron (`onTitle` de `Layout`), qui ouvre la feuille « Mes groupes » ; le détail d'une opération, les formulaires, Moi, Le groupe et ses emoji, la fiche d'un membre et les remboursements suggérés, qui mettent leur propre barre dans le bandeau, ne l'ont pas, ni « Qui suis-je ? », sans titre de groupe.
+Le titre du bandeau des écrans d'un groupe qui le montrent (liste, soldes, statistiques, adresse inconnue sous le groupe) est un bouton suivi d'un chevron (`onTitle` de `Layout`), qui ouvre la feuille « Mes groupes » ; le détail d'une opération, les formulaires, Moi, Le groupe et ses emoji, la fiche d'un membre et les remboursements suggérés, qui mettent leur propre barre dans le bandeau, ne l'ont pas, ni « Qui es-tu ? », qui montre le titre du groupe sans chevron.
 
 La feuille lit la liste des groupes du téléphone (`listPhoneGroups`, décrite dans [telephone.md](telephone.md)) et n'ouvre aucune copie : titre, icône et solde de chaque ligne sont ceux que l'entrée garde, le groupe affiché compris, son entrée se mettant à jour à chaque publication de son magasin.
 
@@ -12,7 +12,7 @@ Ordre de la liste : le dernier ouvert en tête, le groupe affiché coché (`aria
 
 Une ligne : l'icône (emoji Unicode, image d'un emoji du groupe par son adresse, que le cache des images sert hors ligne, mascotte sans icône ou quand l'image échoue, réessayée à la prochaine ouverture de la feuille), le titre (« Nom pas encore connu » pour un groupe repris sans copie), puis « Ce lien ne marche plus » en gris pour une entrée `notFound`, sinon mon solde par `standing` : « Je dois » en rouge, « En positif de » en bleu, « À jour » en gris, rien tant que « qui je suis » est inconnu.
 
-Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie, hors ligne compris ; toucher le groupe affiché referme la feuille sans changer d'écran ; quitter l'écran par le retour arrière, ou « Qui suis-je ? » redemandé, la referme aussi, sans qu'elle se rouvre au retour sur l'écran. « Rejoindre ou créer un groupe » mène à la page de base, `/lien`.
+Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie, hors ligne compris ; toucher le groupe affiché referme la feuille sans changer d'écran ; quitter l'écran par le retour arrière, ou « Qui es-tu ? » redemandé, la referme aussi, sans qu'elle se rouvre au retour sur l'écran. « Rejoindre ou créer un groupe » mène à la page de base, `/lien`.
 
 « Archiver ce groupe », dans « Sur ce téléphone » de l'onglet Moi juste au-dessus de « Retirer ce groupe du téléphone », archive le groupe affiché (`setArchived`) sans confirmation ni requête, hors ligne compris, et laisse l'écran où il est ; pour un groupe archivé, la ligne dit « Désarchiver ce groupe ».
 
@@ -40,7 +40,7 @@ Sous le formulaire, sur les deux variantes : « Pas encore de groupe ? » et « 
 
 Sans groupe : le bandeau de l'app (logo et « La Pince »), le lien « Installer l'app » sous le formulaire et la proposition d'installation ([installation.md](installation.md)).
 
-Avec au moins un groupe, archivé compris : le bandeau « Ajouter un groupe » avec une flèche vers le dernier groupe ouvert (`lastOpened`), sans lien ni proposition d'installation, que portent l'écran du groupe (proposition, une fois « qui je suis » choisi) et son onglet Moi (lien).
+Avec au moins un groupe, archivé compris : le bandeau « Ajouter un groupe » avec une flèche vers le dernier groupe ouvert (`lastOpened`), sans lien ni proposition d'installation, que portent l'écran du groupe (proposition, à l'arrivée) et son onglet Moi (lien).
 
 Un texte en cours de saisie retient la mise à jour de l'app (`useHoldUpdate`).
 
