@@ -1,0 +1,339 @@
+import { type Change, memberIdSchema, type Operation, operationIdSchema, revisionIdSchema } from '@la-pince/core';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { change } from '../testing/fake-server.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
+import { spoken, spokenText } from '../testing/text.ts';
+import styles from './OperationHistory.module.css';
+import { OperationHistory } from './OperationHistory.tsx';
+import type { Restored } from './RestoreSheet.tsx';
+import type { GroupView } from './view.ts';
+
+// Each test its own link: the copy an earlier test kept would show first.
+let tests = 0;
+const nextToken = () => `demo-token-of-the-restore-tests-${String((tests += 1))}`.padEnd(40, '0');
+
+// Tests run at UTC-10, on the 5th of December 2026, 10:00 on the phone's clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T20:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// The dinner of the mock-ups, Bruno (who I am) in Agathe's place: added by Alice (84,01 €, wine for him and Chloé), a separate amount of 6,00 €
+// for the three of them added by Chloé (90,01 €), then a new title by him.
+const wine = { label: 'Vin', amount: 2_400, members: ['m2', 'm3'] };
+const items = [wine, { amount: 600, members: ['m1', 'm2', 'm3'] }];
+const dinnerEntry = (total: number, separate: readonly object[]) => ({
+  version: 2,
+  kind: 'expense',
+  payer: 'm1',
+  total,
+  lines: [
+    { member: 'm2', weightHundredths: 150 },
+    { member: 'm1', weightHundredths: 100 },
+    { member: 'm3', weightHundredths: 100 },
+  ],
+  items: separate,
+});
+const dinner = (): [Change, Change, Change] => {
+  const added = change({
+    id: 'op-dinner',
+    date: '2026-11-21',
+    title: 'Dîner',
+    author: 'm1',
+    recordedAt: '2026-11-22T09:12:00Z',
+    emoji: '🍽️',
+    entry: dinnerEntry(8_401, [wine]),
+  });
+  const { createdSeq } = added;
+  const base = { id: 'op-dinner', date: '2026-11-21', emoji: '🍽️', createdSeq };
+  return [
+    added,
+    change({ ...base, title: 'Dîner', author: 'm3', recordedAt: '2026-11-22T20:05:00Z', entry: dinnerEntry(9_001, items) }),
+    change({ ...base, title: 'Dîner du samedi', author: 'm2', recordedAt: '2026-11-23T04:30:00Z', entry: dinnerEntry(9_001, items) }),
+  ];
+};
+
+/** The versions of the thread, as spoken: who and what, then the number and when, then what it did to my share. */
+const thread = () =>
+  [...(screen.getAllByRole('list')[0]?.children ?? [])].map((version) =>
+    [...version.querySelectorAll(`.${styles.text ?? ''}, .${styles.badge ?? ''}`)].map(spokenText),
+  );
+
+/** The band at the bottom of the history. */
+const band = () => screen.getByRole('status');
+/** What the band says, without its button. */
+const bandTitle = () => band().querySelector('strong')?.textContent;
+
+/** Makes the outbox of this phone refuse what it is handed, as a storage full or refused does. */
+const refuseStorage = () => {
+  const store = IDBObjectStore.prototype;
+  const add = Reflect.get<IDBObjectStore, 'add'>(store, 'add');
+  vi.spyOn(store, 'add').mockImplementation(function (this: IDBObjectStore, ...args) {
+    if (this.name === 'outbox') {
+      throw new DOMException('full', 'QuotaExceededError');
+    }
+    return Reflect.apply<IDBObjectStore, typeof args, IDBRequest<IDBValidKey>>(add, this, args);
+  });
+};
+
+/** What a restoration of `source` sends: a copy of its title, day, emoji and entry, by who I am, at the time of the phone, naming it. */
+const restorationSent = (source: Change) => {
+  if (!('entry' in source)) {
+    throw new Error('a version with an entry');
+  }
+  return {
+    id: source.id,
+    revisionId: expect.any(String) as unknown,
+    title: source.title,
+    date: source.date,
+    author: 'm2',
+    recordedAt: '2026-12-05T20:00:00.000Z',
+    emoji: source.emoji,
+    restoredFrom: source.revisionId,
+    entry: source.entry,
+  };
+};
+
+describe('restoring a version', () => {
+  it('asks from the card of the version, saying what changes and my share, as the mock-up of the confirmation', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
+    const restore = screen.getByRole('button', { name: 'Restaurer la version 1' });
+    expect(restore.textContent).toBe('Restaurer');
+    await user.click(restore);
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    expect(within(sheet).getByText(/^La dépense redevient/).textContent).toBe(
+      'La dépense redevient celle saisie par Alice le sam. 21 nov. à 23:12. Ce qui change :',
+    );
+    expect(spokenText(within(sheet).getByText('Le titre').parentElement ?? document.body)).toBe('Le titreDîner du samedi devient Dîner');
+    expect(spokenText(within(sheet).getByText('Le montant').parentElement ?? document.body)).toBe('Le montant90,01 € devient 84,01 €');
+    const [shares, removed] = within(sheet).getAllByRole('list');
+    expect([...(shares?.children ?? [])].map(spokenText)).toStrictEqual([
+      'Moi39,72 € devient 37,72 €',
+      'Alice19,15 € devient 17,15 €',
+      'Chloé31,14 € devient 29,14 €',
+    ]);
+    expect(spokenText(removed ?? document.body)).toBe('Montant à part retiré : « Sans nom », 6,00 € pour Alice, Chloé et moi');
+    expect(within(sheet).getByText(spoken('Ma part 39,72 € devient 37,72 €'))).toBeDefined();
+    expect(within(sheet).getByText("Tout le groupe verra la modification ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+    // Annuler closes it, nothing sent.
+    await user.click(within(sheet).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('sends a copy of the version, stays on the history with « Version 1 restaurée », and « Annuler » restores the version before', async () => {
+    const versions = dinner();
+    const [first, , third] = versions;
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: versions });
+    await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toStrictEqual(restorationSent(first));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    expect(within(band()).getByRole('button', { name: 'Annuler cette restauration' }).textContent).toBe('Annuler');
+    // The card of the mock-up: who restored which version, the fields it changed, my share; its dot green.
+    await waitFor(() => {
+      expect(thread()[0]).toStrictEqual([
+        "J'ai restauré la version 1Version 4 · sam. 5 déc. à 10:00 · le titre, le montant, la répartition",
+        'Ma part 39,72 € devient 37,72 €',
+      ]);
+    });
+    expect(screen.getByText(spoken('Dîner · 84,01 € · version 4'))).toBeDefined();
+    expect(document.querySelector(`.${styles.dot ?? ''}`)?.classList.contains(styles.dotAdded ?? '')).toBe(true);
+    // Version 1 is now the current one's equal: restoring it again would change nothing.
+    expect(screen.queryByRole('button', { name: 'Restaurer la version 1' })).toBeNull();
+
+    await user.click(within(band()).getByRole('button', { name: 'Annuler cette restauration' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(2);
+    });
+    expect(posted[1]).toStrictEqual(restorationSent(third));
+    expect(screen.queryByRole('status')).toBeNull();
+    await waitFor(() => {
+      expect(thread()[0]?.[0]).toBe("J'ai restauré la version 3Version 5 · sam. 5 déc. à 10:00 · le titre, le montant, la répartition");
+    });
+  });
+
+  it('restores offline, the version waiting in the outbox', async () => {
+    const versions = dinner();
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', {
+      more: versions,
+      down: (_, init) => init?.method === 'POST',
+    });
+    await user.click(screen.getByRole('button', { name: /^Chloé · le montant, la répartition/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 2' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    await screen.findByRole('status');
+    expect(bandTitle()).toBe('Version 2 restaurée');
+    expect(thread()[0]?.[0]).toBe("J'ai restauré la version 2Version 4 · sam. 5 déc. à 10:00 · le titre · en attente d'envoi");
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('says in the sheet that the phone could not keep the restoration, « Restaurer » offered again', async () => {
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    refuseStorage();
+    const sheet = screen.getByRole('dialog');
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    expect((await within(sheet).findByRole('alert')).textContent).toBe(
+      "Ce téléphone n'a pas pu garder la saisie (stockage plein ou refusé) : libère de la place, puis réessaie.",
+    );
+    expect(within(sheet).getByRole('button', { name: 'Restaurer' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('keeps « Annuler » in the band, with why, when the phone could not keep the undoing', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    await screen.findByRole('status');
+    refuseStorage();
+    await user.click(screen.getByRole('button', { name: 'Annuler cette restauration' }));
+    expect((await within(band()).findByRole('alert')).textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
+    expect(within(band()).getByRole('button', { name: 'Annuler cette restauration' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('restores the version shown on its screen, then leads back to the history in its place, with the band', async () => {
+    const versions = dinner();
+    const [first] = versions;
+    const { user, location, posted } = await openAsBruno(nextToken(), `/operations/op-dinner/versions/${first.revisionId}`, { more: versions });
+    const steps = location.history.length;
+    await user.click(screen.getByRole('button', { name: 'Restaurer cette version' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Historique' })).toBeDefined();
+    expect(location.history).toHaveLength(steps);
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner\/historique$/);
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toStrictEqual(restorationSent(first));
+  });
+
+  it('offers no restoration of the current version, of a deletion, nor of a version equal to the current one', async () => {
+    const versions = dinner();
+    const [first, , third] = versions;
+    // A fourth version back to the first: the first is now the current one's equal.
+    const back = change({
+      id: 'op-dinner',
+      date: '2026-11-21',
+      title: 'Dîner',
+      author: 'm1',
+      emoji: '🍽️',
+      entry: dinnerEntry(8_401, [wine]),
+      createdSeq: first.createdSeq,
+    });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: [...versions, back] });
+    for (const name of [/^Alice · le titre, le montant/, /^Alice a ajouté la dépense/, /^Moi · le titre/]) {
+      await user.click(screen.getByRole('button', { name }));
+    }
+    expect(screen.getAllByRole('button', { name: /^Restaurer la version/ }).map((button) => button.getAttribute('aria-label'))).toStrictEqual([
+      'Restaurer la version 3',
+    ]);
+    // Nor « Restaurer cette version » on the screen of the first.
+    await user.click(screen.getByRole('link', { name: 'Voir la version 1' }));
+    await screen.findByRole('heading', { level: 1, name: 'Version 1 / 4' });
+    expect(screen.queryByRole('button', { name: 'Restaurer cette version' })).toBeNull();
+    await user.click(screen.getByRole('link', { name: 'Version suivante' }));
+    await screen.findByRole('heading', { level: 1, name: 'Version 2 / 4' });
+    expect(screen.getByRole('button', { name: 'Restaurer cette version' })).toBeDefined();
+    expect(third.title).toBe('Dîner du samedi');
+  });
+
+  it('restores a reimbursement of the import: « celui saisi dans Tricount », what I received', async () => {
+    const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
+    const raised = change({
+      id: 'op-back',
+      date: '2026-11-07',
+      title: 'Rendu',
+      payer: 'm3',
+      lines: [['m2', 800]],
+      kind: 'reimbursement',
+      author: 'm1',
+      createdSeq: imported.createdSeq,
+    });
+    const { user } = await openAsBruno(nextToken(), `/operations/op-back/versions/${imported.revisionId}`, { more: [imported, raised] });
+    await user.click(screen.getByRole('button', { name: 'Restaurer cette version' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    expect(within(sheet).getByText(/^Le remboursement redevient/).textContent).toBe(
+      'Le remboursement redevient celui saisi dans Tricount. Ce qui change :',
+    );
+    expect(within(sheet).getByText(spoken('Reçu 8,00 € devient 5,00 €'))).toBeDefined();
+  });
+});
+
+describe('the band after a restoration', () => {
+  const id = operationIdSchema.parse('op-dinner');
+  /** The history of the dinner as a phone holds it, a band handed by the screen of a version. */
+  const show = (versions: Change[], outbox: Operation[], restored: Restored) => {
+    const view = {
+      me: 'm2',
+      members: testGroup.members,
+      history: new Map([[id, versions]]),
+      historyComplete: true,
+      outbox,
+      groupEmoji: [],
+      photoOf: () => undefined,
+    } as unknown as GroupView;
+    render(<OperationHistory view={view} id="op-dinner" handoffRef={{ current: restored }} />);
+  };
+  const restoring = (versions: Change[]): Operation => {
+    const [first] = versions;
+    if (first === undefined || !('entry' in first)) {
+      throw new Error('a version with an entry');
+    }
+    return { ...first, revisionId: revisionIdSchema.parse('rev-restoring'), author: memberIdSchema.parse('m2'), restoredFrom: first.revisionId };
+  };
+
+  it('offers « Annuler » while the restoration is the current version', () => {
+    const versions = dinner();
+    show(versions, [restoring(versions)], {
+      operation: id,
+      number: 1,
+      revisionId: revisionIdSchema.parse('rev-restoring'),
+      previous: versions[2].revisionId,
+    });
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    expect(screen.getByRole('button', { name: 'Annuler cette restauration' })).toBeDefined();
+  });
+
+  it('hides « Annuler » once another version follows the restoration, which undoing would undo too', () => {
+    const versions = dinner();
+    // The restoration reached the server, then another phone's version came after it.
+    const sent: Change = { ...change({ id: 'op-dinner', date: '2026-11-21' }), ...restoring(versions) };
+    const later = change({ id: 'op-dinner', date: '2026-11-21', title: 'Dîner tardif', author: 'm3', entry: dinnerEntry(8_401, [wine]) });
+    show([...versions, sent, later], [], {
+      operation: id,
+      number: 1,
+      revisionId: revisionIdSchema.parse('rev-restoring'),
+      previous: versions[2].revisionId,
+    });
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
+  });
+
+  it('shows no band handed for another operation', () => {
+    const versions = dinner();
+    show(versions, [], {
+      operation: operationIdSchema.parse('op-other'),
+      number: 1,
+      revisionId: revisionIdSchema.parse('rev-restoring'),
+      previous: versions[2].revisionId,
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

@@ -69,12 +69,16 @@ const dinner = (): Change[] => {
   ];
 };
 
+/** The address of a version, by its id. */
+const at = (revision: Change | undefined) => `/operations/${revision?.id ?? ''}/versions/${revision?.revisionId ?? ''}`;
+
 /** What the bar says: the number of the version, then who wrote it and when. */
 const bar = () => spokenText(screen.getByRole('heading', { level: 1 }).parentElement ?? document.body);
 
 describe('one version of an operation', () => {
   it('shows the first version as it was: its title, amount and split, under a bar whose previous arrow is greyed', async () => {
-    await openAsBruno(nextToken(), '/operations/op-dinner/versions/1', { more: dinner() });
+    const versions = dinner();
+    await openAsBruno(nextToken(), at(versions[0]), { more: versions });
     expect(bar()).toBe('Version 1 / 3Alice · 21 nov. 23:12');
     expect(screen.getByRole('heading', { level: 2, name: 'Dîner' })).toBeDefined();
     expect(screen.getByText(spoken('Montant 84,01 €'))).toBeDefined();
@@ -86,7 +90,7 @@ describe('one version of an operation', () => {
       'Chloédont 12,00 € à part1 part29,14 €',
     ]);
     expect(screen.getByRole('button', { name: 'Version précédente' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('link', { name: 'Version suivante' }).getAttribute('href')).toMatch(/\/operations\/op-dinner\/versions\/2$/);
+    expect(screen.getByRole('link', { name: 'Version suivante' }).getAttribute('href')).toMatch(new RegExp(`${at(versions[1])}$`));
     // Neither the line of the history nor the deletion: a version is read, not changed.
     expect(screen.queryByRole('link', { name: /Historique$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Supprimer la dépense' })).toBeNull();
@@ -94,7 +98,8 @@ describe('one version of an operation', () => {
   });
 
   it('shows the current version, its next arrow greyed, and goes from one version to the other, the cross back to the history', async () => {
-    const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/versions/3', { more: dinner() });
+    const versions = dinner();
+    const { user, location } = await openAsBruno(nextToken(), at(versions[2]), { more: versions });
     expect(bar()).toBe('Version 3 / 3Moi · 22 nov. 18:30');
     expect(screen.getByRole('heading', { level: 2, name: 'Dîner du samedi' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Version suivante' }).hasAttribute('disabled')).toBe(true);
@@ -102,7 +107,7 @@ describe('one version of an operation', () => {
     const steps = location.history.length;
     await user.click(screen.getByRole('link', { name: 'Version précédente' }));
     expect(location.history).toHaveLength(steps);
-    expect(location.history.at(-1)).toMatch(/\/versions\/2$/);
+    expect(location.history.at(-1)).toMatch(new RegExp(`${at(versions[1])}$`));
     expect(bar()).toBe('Version 2 / 3Chloé · 22 nov. 10:05');
     expect(screen.getByText(spoken('Montant 90,01 €'))).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: 'Dîner' })).toBeDefined();
@@ -132,7 +137,7 @@ describe('one version of an operation', () => {
       deleted: true,
       createdSeq,
     });
-    await openAsBruno(nextToken(), '/operations/op-pizza/versions/2', { more: [added, { ...deleted, seq: deleted.seq + 100 }] });
+    await openAsBruno(nextToken(), at(deleted), { more: [added, { ...deleted, seq: deleted.seq + 100 }] });
     expect(bar()).toBe('Version 2 / 2Alice · 29 nov. 18:40');
     const title = screen.getByRole('heading', { level: 2, name: 'Pizzas' });
     expect(title.firstElementChild?.tagName).toBe('S');
@@ -154,7 +159,7 @@ describe('one version of an operation', () => {
       author: 'm1',
       createdSeq: deleted.createdSeq,
     });
-    await openAsBruno(nextToken(), '/operations/op-late/versions/2', { more: [deleted, added] });
+    await openAsBruno(nextToken(), at(added), { more: [deleted, added] });
     expect(bar()).toBe('Version 2 / 2Alice');
     expect(screen.getByRole('button', { name: 'Version précédente' }).hasAttribute('disabled')).toBe(true);
   });
@@ -162,7 +167,7 @@ describe('one version of an operation', () => {
   it('says Tricount, its mascot, for a version of the import, and who deleted a reimbursement in the masculine', async () => {
     const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
     const deleted = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', deleted: true, createdSeq: imported.createdSeq });
-    const { user } = await openAsBruno(nextToken(), '/operations/op-back/versions/1', { more: [imported, deleted] });
+    const { user } = await openAsBruno(nextToken(), at(imported), { more: [imported, deleted] });
     expect(bar()).toBe('Version 1 / 2Dans Tricount');
     expect(document.querySelector(`img.${operations.mascot ?? ''}`)?.getAttribute('src')).toBe('/icon.svg');
     await user.click(screen.getByRole('link', { name: 'Version suivante' }));
@@ -175,12 +180,13 @@ describe('one version of an operation', () => {
       emoji: [{ id: 'e-old', name: 'Ancien bar', keywords: [], deleted: true, replacement: '🍺' }],
     });
     const drinks = change({ id: 'op-drinks', date: '2026-11-21', title: 'Verres', payer: 'm1', lines: [['m2', 900]], emoji: { group: 'e-old' } });
-    await openAsBruno(nextToken(), '/operations/op-drinks/versions/1', { group, more: [drinks] });
+    await openAsBruno(nextToken(), at(drinks), { group, more: [drinks] });
     expect(screen.getByText('🍺')).toBeDefined();
   });
 
   it('says so for a version the operation does not have', async () => {
-    await openAsBruno(nextToken(), '/operations/op-dinner/versions/4', { more: dinner() });
+    // An address by number, as the screen had before it named versions by their id, names none.
+    await openAsBruno(nextToken(), '/operations/op-dinner/versions/1', { more: dinner() });
     expect(screen.getByText("Cette version n'existe pas.")).toBeDefined();
     expect(screen.getByRole('link', { name: "Retour à l'historique" })).toBeDefined();
   });
@@ -199,7 +205,7 @@ describe('one version of an operation', () => {
       outbox: [],
       groupEmoji: [],
     } as unknown as GroupView;
-    render(<OperationVersion view={view} id="op-dinner" number="1" />);
+    render(<OperationVersion view={view} id="op-dinner" revision={current.revisionId} handoffRef={{ current: undefined }} />);
     expect(screen.getByText("L'historique n'est pas encore lu : il arrive à la prochaine synchronisation.")).toBeDefined();
     expect(screen.queryByText(/Version 1/)).toBeNull();
   });

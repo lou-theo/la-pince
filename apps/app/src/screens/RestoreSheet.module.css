@@ -1,0 +1,63 @@
+/* On the color of the screens, so that the card of the changes stands out as in the history. */
+.sheet {
+  background: var(--color-background);
+}
+
+.text {
+  margin: 0;
+}
+
+/* The fields that change, unfolded as in the history, in one card. */
+.changes {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.changes > :first-child {
+  border-top: 0;
+}
+
+.badges:empty {
+  display: none;
+}
+
+.badges > * {
+  margin: 0;
+}
+
+.badges > * + * {
+  margin-top: var(--space-2);
+}
+
+.notice {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.button {
+  flex: 1;
+}
+
+.cancel {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
