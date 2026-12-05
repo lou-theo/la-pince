@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl } from './app.ts';
+import { appUrl, chooseMember } from './app.ts';
 
 // User agents of Android browsers other than Chrome, played by Chromium: Firefox installs from its own menu, Samsung Internet hands no install
 // window to the app and is taken for a browser that cannot install.
@@ -67,8 +67,7 @@ test.describe('Firefox', () => {
       "Touche « Ajouter » dans la fenêtre qui s'ouvre",
       "Touche l'icône La Pince sur ton écran d'accueil",
     ]);
-    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
-    await expect(page.getByText('Je suis Agathe')).toBeVisible();
+    await chooseMember(page, 'Agathe');
   });
 });
 
