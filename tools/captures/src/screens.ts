@@ -296,6 +296,9 @@ const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise
   }
 };
 
+// The « Payé par » case, named by its label and value: the emoji picker's button, which also opens a sheet, has its own aria-label.
+const payerCase = 'form button[aria-haspopup="dialog"][aria-labelledby]';
+
 /**
  * A new expense of 124,00 € for four, its payer's sheet turned to several payers by the button under the grid, which the sheet before had not:
  * absent there. The second member of the grid pays 30,00 beside who I am; `amount` replaces it.
@@ -308,7 +311,7 @@ const severalPayers = async (page: Page, demo: Demo, amount = '30'): Promise<voi
   for (const index of [1, 2, 3]) {
     await grid.nth(index).click();
   }
-  await page.locator('form button[aria-haspopup="dialog"]').click();
+  await page.locator(payerCase).click();
   const sheet = page.locator('dialog[open]');
   await sheet.locator(':scope > div > button').last().click({ timeout: 2000 });
   await sheet.locator('ul button').nth(3).click();
@@ -1254,7 +1257,7 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openNewExpense(page, demo);
       // The case that opens the sheet, which the form with the phone's own list before did not have: absent there.
-      await page.locator('form button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator(payerCase).click({ timeout: 2000 });
       await page.locator('dialog[open] ul button').first().waitFor();
     },
   },
