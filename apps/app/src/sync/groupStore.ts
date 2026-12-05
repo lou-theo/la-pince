@@ -328,7 +328,13 @@ export function createGroupStore(
   async function showStoredCopy(): Promise<void> {
     const appliedBefore = applied;
     const copy = await (await db)?.loadFullCopy().catch(() => undefined);
-    if (copy !== undefined && state.status === 'ready' && copy.cursor >= state.cursor) {
+    if (copy === undefined || state.status !== 'ready' || copy.cursor < state.cursor) {
+      return;
+    }
+    if (copy.readAt === state.readAt && copy.cursor === state.cursor) {
+      // The save on screen, read again for its history: its operations kept, so that the screens do not compute the balances again.
+      publish({ ...state, history: copy.history, historyComplete: copy.historyComplete });
+    } else {
       // An edit answered while the copy was read has the later group.
       publish({ ...state, ...copy, group: applied === appliedBefore ? copy.group : state.group });
     }

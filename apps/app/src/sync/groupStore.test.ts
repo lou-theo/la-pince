@@ -746,6 +746,11 @@ describe('the copy kept on the phone', () => {
     const next = watch(changes);
     await next.store.load();
     expect(next.states.map(ids)).toStrictEqual([['a'], ['a'], ['a', 'b']]);
+    // The same operations and group as first shown, so that the screens do not compute the balances again.
+    const [shown, withHistory] = next.states;
+    expect(
+      shown?.status === 'ready' && withHistory?.status === 'ready' && [shown.changes === withHistory.changes, shown.group === withHistory.group],
+    ).toStrictEqual([true, true]);
     // The history read once the copy is on screen.
     expect(next.states.map(histories)).toStrictEqual([
       [false, [['a', [changes[0]?.revisionId]]]],
