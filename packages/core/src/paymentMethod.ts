@@ -27,9 +27,10 @@ export const MAX_IBAN_INPUT_LENGTH = 50;
 // The countries whose accounts have an IBAN of France but a BIC of their own territory: overseas departments and collectivities.
 const FRENCH_IBAN_TERRITORIES = new Set(['GF', 'GP', 'MQ', 'RE', 'YT', 'NC', 'PF', 'PM', 'MF', 'WF', 'TF', 'BL']);
 
-// Lydia's site is on lydia.me; the form of a member's page link is not documented publicly, lydia-app.com taken as well.
+// Lydia's site is on lydia.me, the form of a member's page link under it not being documented publicly; lydia-app.com leads to the home page of
+// Sumeria, its bank, not to a member's page.
 export const REVOLUT_LINK_HOSTS = ['revolut.me', 'www.revolut.me'] as const;
-export const LYDIA_LINK_HOSTS = ['lydia.me', 'www.lydia.me', 'lydia-app.com', 'www.lydia-app.com'] as const;
+export const LYDIA_LINK_HOSTS = ['lydia.me', 'www.lydia.me'] as const;
 const PAYPAL_ME_HOSTS = ['paypal.me', 'www.paypal.me'] as const;
 
 // Read back as stored: the forms only, without the checksums, which need ibantools. The app parses its saved copy of the group with these, and a
