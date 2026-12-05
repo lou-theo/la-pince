@@ -11,7 +11,8 @@ const token = 'demo-token-of-the-operation-detail-tests';
 
 /** What stands before the title of the detail: an emoji's characters or an image's address, and whether greyed as the default. */
 const emojiBeforeTitle = (title: string) => {
-  const cell = screen.getByRole('heading', { level: 2, name: title }).parentElement?.previousElementSibling;
+  // The title sits in a row with the amount, under the block of the heading, after the tile.
+  const cell = screen.getByRole('heading', { level: 2, name: title }).parentElement?.parentElement?.previousElementSibling;
   const shown = [...(cell?.querySelectorAll(`.${glyph.glyph ?? ''}, img`) ?? [])].map((element) =>
     element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
   );
@@ -124,5 +125,94 @@ describe('top of an operation opened', () => {
     expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
     expect(screen.getByRole('link', { name: 'Retour aux dépenses' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+  });
+});
+
+describe('split of an operation opened', () => {
+  /** What the split says above its lines, then each line as spoken: name, part apart, shares or amount typed, total. */
+  const splitOf = async (entry: object, id = 'op-split') => {
+    await openAsBruno(token, `/operations/${id}`, { more: [change({ id, date: '2026-11-06', title: 'Repas', entry })] });
+    const lines = await screen.findByRole('list', { name: 'Part de chacun' });
+    const heading = lines.previousElementSibling?.firstElementChild;
+    return { heading: heading?.textContent, lines: [...lines.children].map(spokenText) };
+  };
+
+  it('says equal shares and the amount of each, the leftover cent as two amounts, who I am first', async () => {
+    const equal = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 4_500,
+      lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weight: 1 })),
+    });
+    expect(equal.heading).toBe('À parts égales · 15,00 € chacun');
+    expect(equal.lines).toStrictEqual(['Moi15,00 €', 'Alice15,00 €', 'Chloé15,00 €']);
+    cleanup();
+    const odd = await splitOf(
+      {
+        version: 1,
+        kind: 'expense',
+        payer: 'm1',
+        total: 4_501,
+        lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weight: 1 })),
+      },
+      'op-odd',
+    );
+    expect(odd.heading).toBe('À parts égales · 15,00 € ou 15,01 € chacun');
+  });
+
+  it('says what amounts typed for some leave to the others, the amount typed grey before the total', async () => {
+    const split = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 4_500,
+      lines: [
+        { member: 'm2', amount: 2_000 },
+        { member: 'm1', weight: 1 },
+        { member: 'm3', weight: 1 },
+      ],
+    });
+    expect(split.heading).toBe('Reste 25,00 € à 2');
+    expect(split.lines).toStrictEqual(['Moi20,00 €20,00 €', 'Alice12,50 €', 'Chloé12,50 €']);
+  });
+
+  it('says amounts typed beside a separate amount by their sum, and names the one member of a separate amount', async () => {
+    const split = await splitOf({
+      version: 2,
+      kind: 'expense',
+      payer: 'm2',
+      total: 3_850,
+      lines: [
+        { member: 'm2', amount: 1_200 },
+        { member: 'm1', amount: 1_150 },
+        { member: 'm3', amount: 900 },
+      ],
+      items: [{ label: 'Boissons', amount: 600, members: ['m3'] }],
+    });
+    expect(split.heading).toBe('En montants · 32,50 €');
+    expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe('Boissonspour Chloé6,00 €');
+    expect(split.lines).toStrictEqual(['Moi12,00 €12,00 €', 'Alice11,50 €11,50 €', 'Chloédont 6,00 € à part9,00 €15,00 €']);
+  });
+
+  it('names the one member an expense is for', async () => {
+    const split = await splitOf({ version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 2_000 }] });
+    expect(split.heading).toBe('Pour moi');
+    expect(split.lines).toStrictEqual(['Moi20,00 €']);
+  });
+
+  it('counts shares as one part under two, as parts from two', async () => {
+    const split = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 3_000,
+      lines: [
+        { member: 'm1', weight: 2 },
+        { member: 'm2', weight: 1 },
+      ],
+    });
+    expect(split.heading).toBe('3 parts · 10,00 € la part');
+    expect(split.lines).toStrictEqual(['Moi1 part10,00 €', 'Alice2 parts20,00 €']);
   });
 });

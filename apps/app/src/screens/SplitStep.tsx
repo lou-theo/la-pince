@@ -44,8 +44,8 @@ interface SplitStepProps {
   readonly onBack: () => void;
 }
 
-// Avatars shown in the reminder before « +n ».
-const REMINDER_AVATARS = 4;
+// Avatars shown in the reminder, and beside a separate amount, before « +n ».
+export const REMINDER_AVATARS = 4;
 
 /** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
 interface OpenItem {

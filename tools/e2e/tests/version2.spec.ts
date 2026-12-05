@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
+import { appUrl, balances, cents, fillTitle, openAs, synced } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -58,10 +58,18 @@ test('an expense in version 2 written through the API shows its separate amounts
   expect(await balances(page)).toStrictEqual(expected);
 
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}`);
-  const items = page.getByRole('region', { name: 'Montants à part' }).getByRole('listitem');
+  const split = page.getByRole('region', { name: 'Répartition' });
+  const items = split.getByRole('list', { name: 'Montants à part' }).getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText('Vin');
   await expect(items.nth(1)).toContainText('Sans nom');
+  await expect(split.getByText(/^Reste 65,01\s€ en 3,5 parts · 18,57\s€ la part$/)).toBeVisible();
+  // Each member's total, who I am first, is their share in the core's effect to the cent.
+  const lines = split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem');
+  const totals = (await lines.allTextContents()).map((line) => cents(/(\d[\d\s]*,\d\d)\s€$/u.exec(line)?.[1] ?? ''));
+  const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
+  expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  await expect(lines.nth(0)).toContainText('Moi');
   // Each payer's line starts with the initial of their avatar, which is not read.
   await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/Basile\s*70,01\s€$/, /Capucine\s*30,00\s€$/]);
   // Opened in the form and saved with only its title changed: the same payments and shares to the cent.

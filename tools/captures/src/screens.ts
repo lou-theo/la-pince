@@ -679,21 +679,21 @@ const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => P
   };
 };
 
-/** A reimbursement of the third member to the first, who I am, added by the third, sent through the API, its detail reached, deleted after the shot. */
-const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> => {
+/**
+ * An operation sent through the API by one of the first three members of the demo group (`build` gets their ids, who I am first), its detail
+ * reached, and deleted after the shot.
+ */
+const sentDetail = (
+  prefix: string,
+  build: (members: readonly string[]) => { title: string; date: string; author: string | undefined; recordedAt: string; entry: object },
+): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string } | undefined;
   return {
     reach: async (page, demo) => {
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
-      const [first, , third] = group.members.map((member) => member.id);
-      const operation = { id: `captures-r-${crypto.randomUUID()}`, title: 'Remboursement du dîner', date: '2026-11-23' };
-      await sendOperation(demo, {
-        ...operation,
-        revisionId: crypto.randomUUID(),
-        author: third,
-        recordedAt: '2026-11-23T08:05:00Z',
-        entry: { version: 1, kind: 'reimbursement', payer: third, lines: [{ member: first, amount: 3_114 }] },
-      });
+      const { title, date, author, recordedAt, entry } = build(group.members.map((member) => member.id));
+      const operation = { id: `captures-${prefix}-${crypto.randomUUID()}`, title, date };
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author, recordedAt, entry });
       written = operation;
       await chooseFirstMember(page, demo);
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
@@ -707,6 +707,47 @@ const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> => {
     },
   };
 };
+
+/** A reimbursement of the third member to the first, who I am, added by the third. */
+const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('r', ([first, , third]) => ({
+    title: 'Remboursement du dîner',
+    date: '2026-11-23',
+    author: third,
+    recordedAt: '2026-11-23T08:05:00Z',
+    entry: { version: 1, kind: 'reimbursement', payer: third, lines: [{ member: first, amount: 3_114 }] },
+  }));
+
+/** Groceries of 45,00 € shared equally by the first three members, paid and added by the third. */
+const equalExpense = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('egale', ([first, second, third]) => ({
+    title: 'Courses du marché',
+    date: '2026-11-27',
+    author: third,
+    recordedAt: '2026-11-27T17:40:00Z',
+    entry: { version: 1, kind: 'expense', payer: third, total: 4_500, lines: [first, second, third].map((member) => ({ member, weight: 1 })) },
+  }));
+
+/** Pizzas of 38,50 € paid by the first member, who I am, by amounts, drinks of 6,00 € apart for the other two, added by the second. */
+const amountsExpense = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('montants', ([first, second, third]) => ({
+    title: 'Pizzas',
+    date: '2026-11-28',
+    author: second,
+    recordedAt: '2026-11-28T20:15:00Z',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: first,
+      total: 3_850,
+      lines: [
+        { member: first, amount: 1_200 },
+        { member: second, amount: 1_150 },
+        { member: third, amount: 900 },
+      ],
+      items: [{ label: 'Boissons', amount: 600, members: [second, third] }],
+    },
+  }));
 
 /**
  * The restaurant of the mock-ups entered on the split's step: a bottle of 28,00 for three of four, the total of each beside the lines, then the
@@ -1710,6 +1751,8 @@ export const screens: readonly Screen[] = [
     }),
   },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
+  { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
+  { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
   {
     name: 'liste-deux-payeurs',
     label: 'Dépense à deux payeurs : liste',

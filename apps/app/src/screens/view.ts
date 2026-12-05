@@ -113,14 +113,17 @@ export function payersInOrder(view: GroupView, operation: OperationView): Member
 export function whoReimbursed(view: GroupView, operation: OperationView): string {
   const [payer = view.me] = payersInOrder(view, operation);
   // A reimbursement's lines are the members who received it, a single one from Tricount.
-  const to = meLast(
+  const members = meLast(
     view,
     sharesInOrder(view, operation).map((share) => share.member),
-  ).map((member) => view.nameOf(member));
+  );
+  const to = joinNames(members.map((member) => shortName(view, member, 'object')));
   if (payer === view.me) {
-    return m.operation_you_reimbursed({ to: to.join(', ') });
+    return m.operation_you_reimbursed({ to });
   }
-  return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
+  return members.length === 1 && members[0] === view.me
+    ? m.operation_reimbursed_you({ from: view.nameOf(payer) })
+    : m.operation_reimbursed({ from: view.nameOf(payer), to });
 }
 
 /** A member of the group, or one an operation names who is missing from its list, under their identifier as the balances keep them. */
@@ -139,6 +142,18 @@ export function shortName(view: GroupView, id: MemberId, place: 'subject' | 'obj
     return place === 'subject' ? m.form_you() : m.you();
   }
   return memberOf(view, id).name;
+}
+
+/** Items of members with who I am first, then the order members were added: the split's lines and members, as in the form. */
+export function meFirst<T>(view: GroupView, items: readonly T[], memberIdOf: (item: T) => MemberId): T[] {
+  return [
+    ...items.filter((item) => memberIdOf(item) === view.me),
+    ...inGroupOrder(
+      view,
+      items.filter((item) => memberIdOf(item) !== view.me),
+      memberIdOf,
+    ),
+  ];
 }
 
 /** The same members with who I am last: a list of people names me after the others (« Joséphine et moi »). */
