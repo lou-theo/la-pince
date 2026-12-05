@@ -1,7 +1,7 @@
-import { type Effect, enteredAmountSchema, type MemberId } from '@la-pince/core';
+import type { Effect, MemberId } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
-import { editForm, itemsSum, typedCents, typedOf, weightHundredthsOf } from './operationForm.ts';
+import { editForm, typedCents, typedOf, weightHundredthsOf } from './operationForm.ts';
 import { perShare, splitHeading } from './split.ts';
 
 /** A separate amount as the detail shows it: its label (none says « Sans nom »), amount, members and each one's part of it, a rounded hint. */
@@ -38,7 +38,7 @@ export interface DetailLine {
 
 export interface DetailSplit {
   readonly items: readonly DetailItem[];
-  /** None for a reimbursement, whose sentence says who gave to whom. */
+  /** None for a reimbursement, whose sentence says who gave to whom, or when separate amounts make the whole total. */
   readonly heading: DetailHeading | undefined;
   readonly lines: readonly DetailLine[];
 }
@@ -54,25 +54,31 @@ export function detailSplit(operation: OperationView): DetailSplit {
     return { items: [], heading: undefined, lines };
   }
   const form = editForm(operation);
-  const items = form.items.map((item): DetailItem => {
-    // Opened from a saved entry: the amount reads, and a separate amount has at least one member.
-    const amount = enteredAmountSchema.parse(item.amount);
-    return { label: item.label === '' ? undefined : item.label, amount, members: item.members, each: perShare(amount, item.members.length) };
-  });
-  const heading = headingOf(operation, form);
-  // Amounts typed say something only beside separate amounts or open lines; alone they are each member's total again.
-  const showTyped = heading?.kind === 'left' || items.length > 0;
+  // The entry's own separate amounts: a form that can only say the entry by typing every share folds them into those shares.
+  const items = (operation.entry.version === 2 ? (operation.entry.items ?? []) : []).map((item): DetailItem => ({
+    label: item.label,
+    amount: item.amount,
+    members: item.members,
+    each: perShare(item.amount, item.members.length),
+  }));
+  const heading = headingOf(operation, form, items);
+  // Amounts typed say something only beside separate amounts or open lines; alone (or folded) they are each member's total again.
+  const showTyped = heading?.kind === 'left' || form.items.length > 0;
   const lines = form.checked.map((member): DetailLine => ({
     member,
     hundredths: form.mode === 'weights' ? weightHundredthsOf(form, member) : undefined,
     typed: form.mode === 'amounts' && showTyped ? typedCents(typedOf(form, member)) : undefined,
     total: shareOf(effect, member),
-    separate: items.reduce((sum, item) => sum + (item.members.includes(member) ? item.each : 0), 0),
+    // Rounded parts added up may go past the share the core gave, which spreads the leftover cents of separate amounts and lines together.
+    separate: Math.min(
+      shareOf(effect, member),
+      items.reduce((sum, item) => sum + (item.members.includes(member) ? item.each : 0), 0),
+    ),
   }));
   return { items, heading, lines };
 }
 
-function headingOf(operation: OperationView, form: ReturnType<typeof editForm>): DetailHeading | undefined {
+function headingOf(operation: OperationView, form: ReturnType<typeof editForm>, items: readonly DetailItem[]): DetailHeading | undefined {
   const [alone, ...others] = form.checked;
   if (alone !== undefined && others.length === 0) {
     return { kind: 'for', member: alone };
@@ -82,11 +88,13 @@ function headingOf(operation: OperationView, form: ReturnType<typeof editForm>):
     return { kind: 'equal', low: Math.min(...amounts), high: Math.max(...amounts) };
   }
   const heading = splitHeading(form);
-  if (heading?.kind === 'weights' || heading?.kind === 'left') {
+  // Separate amounts may take all that typed amounts leave: the open lines then share nothing, which « Reste 0,00 € » would say wrongly.
+  if (heading?.kind === 'weights' || (heading?.kind === 'left' && heading.amount > 0)) {
     return heading;
   }
-  // Every line typed: what they make, the total less the separate amounts.
-  return { kind: 'amounts', amount: operation.effect.total - itemsSum(form) };
+  // What the typed lines make, the total less the separate amounts; nothing to say when separate amounts make it all.
+  const typed = operation.effect.total - items.reduce((sum, item) => sum + item.amount, 0);
+  return typed > 0 ? { kind: 'amounts', amount: typed } : undefined;
 }
 
 /** A member's share in the effect, 0 for one it leaves out (equal shares of a total under a cent each). */

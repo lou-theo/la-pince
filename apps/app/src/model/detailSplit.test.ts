@@ -191,7 +191,75 @@ describe('the split of the detail', () => {
     ]);
   });
 
+  it('says what typed amounts make when separate amounts take the rest, never « Reste 0,00 € », and nothing when they make it all', () => {
+    // Saved by the form: drinks for two who only drank, whose empty lines the form leaves out.
+    const drinks = detailSplit(
+      v2({
+        total: 3_850,
+        lines: [
+          { member: 'agathe', amount: 1_200 },
+          { member: 'dorian', amount: 2_050 },
+        ],
+        items: [{ label: 'Boissons', amount: 600, members: ['basile', 'capucine'] }],
+      }),
+    );
+    expect(drinks.heading).toStrictEqual({ kind: 'amounts', amount: 3_250 });
+    expect(drinks.lines.map((line) => [line.member, line.typed, line.total, line.separate])).toStrictEqual([
+      ['agathe', 1_200, 1_200, 0],
+      ['dorian', 2_050, 2_050, 0],
+      ['basile', undefined, 300, 300],
+      ['capucine', undefined, 300, 300],
+    ]);
+    const apart = detailSplit(v2({ total: 900, lines: [], items: [{ amount: 900, members: ['agathe', 'basile', 'capucine'] }] }));
+    expect(apart.heading).toBeUndefined();
+    expect(apart.lines.map((line) => [line.total, line.separate])).toStrictEqual([
+      [300, 300],
+      [300, 300],
+      [300, 300],
+    ]);
+  });
+
+  it('never says more apart than the share: the core spreads the leftover cents of separate amounts and lines together', () => {
+    // Each part of the wine rounds to 6,67 €; the core gives Basile 6,66 €.
+    const split = detailSplit(
+      v2({
+        total: 3_000,
+        lines: [{ member: 'dorian', amount: 1_000 }],
+        items: [{ label: 'Vin', amount: 2_000, members: ['agathe', 'basile', 'capucine'] }],
+      }),
+    );
+    for (const line of split.lines) {
+      expect(line.separate).toBeLessThanOrEqual(line.total);
+    }
+    expect(split.lines.find((line) => line.member === 'basile')).toMatchObject({ total: 666, separate: 666 });
+  });
+
+  it('keeps the separate amounts of an entry the form can only say by typing every share, beside those shares', () => {
+    // Capucine shares the wine without a line while something is left: only every share typed gives the same cents back.
+    const split = detailSplit(
+      v2({
+        total: 6_000,
+        lines: [
+          { member: 'agathe', weightHundredths: 100 },
+          { member: 'basile', weightHundredths: 100 },
+        ],
+        items: [{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'] }],
+      }),
+    );
+    expect(split.items).toStrictEqual([{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'], each: 500 }]);
+    expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 5_000 });
+    expect(split.lines.map((line) => [line.member, line.typed, line.total, line.separate])).toStrictEqual([
+      ['agathe', undefined, 3_000, 500],
+      ['basile', undefined, 2_500, 0],
+      ['capucine', undefined, 500, 500],
+    ]);
+  });
+
   it('names the one member a split is for', () => {
+    expect(detailSplit(v2({ total: 2_000, lines: [{ member: 'capucine', amount: 2_000 }] })).heading).toStrictEqual({
+      kind: 'for',
+      member: 'capucine',
+    });
     expect(detailSplit(v1([{ member: 'capucine', amount: 2_000 }])).heading).toStrictEqual({ kind: 'for', member: 'capucine' });
   });
 
@@ -288,6 +356,12 @@ describe('the totals of the detail', () => {
           expect(line.total).toBe(operation.effect.shares.find((share) => share.member === line.member)?.amount ?? 0);
         }
         expect(split.lines.reduce((sum, line) => sum + line.total, 0)).toBe(operation.effect.total);
+        // What the header and the hints say never goes past what the lines show.
+        for (const line of split.lines) {
+          expect(line.separate).toBeLessThanOrEqual(line.total);
+        }
+        const said = split.heading?.kind === 'left' || split.heading?.kind === 'amounts' ? split.heading.amount : 1;
+        expect(said).toBeGreaterThan(0);
       }),
       { numRuns: 2_000 },
     );
