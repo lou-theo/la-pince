@@ -12,7 +12,7 @@ import { isBlankProfile } from '../model/members.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
-import { WhoAmI } from './Arrival.tsx';
+import { ARRIVAL_STEPS, WhoAmI } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
@@ -32,6 +32,7 @@ import { ListFilterBar } from './ListFilters.tsx';
 import { GroupMembers, InstallEntry, OnThisPhone, You } from './Me.tsx';
 import { MemberBalance } from './MemberBalance.tsx';
 import { Notifications } from './Notifications.tsx';
+import { type ArrivalNotifications, NotificationsStep } from './NotificationsStep.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationHistory } from './OperationHistory.tsx';
 import { OperationList } from './OperationList.tsx';
@@ -66,11 +67,17 @@ interface GroupHomeProps {
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Edits of the group, the network and the photos aside, which this screen tells. */
   readonly edits: Omit<GroupEdit, 'online' | 'photos'>;
+  /** « Recevoir les notifications ? », the last step of an arrival where it asks. */
+  readonly notifications: ArrivalNotifications;
+  /** The group was just created by this phone: who I am is known, and the arrival is « Recevoir les notifications ? » alone, when it asks. */
+  readonly created: boolean;
+  /** « Recevoir les notifications ? » left: « Invite les autres » follows for a group just created. */
+  readonly onNotificationsDone: () => void;
 }
 
 /**
  * Home of a group: asks “who I am” until this phone knows it, with the screens that follow at an arrival (« Ajoute-toi au groupe », « Salut
- * <prénom> ! »), then shows the group as that member, its operations and its balances.
+ * <prénom> ! », « Recevoir les notifications ? »), then shows the group as that member, its operations and its balances.
  */
 export function GroupHome({
   token,
@@ -86,13 +93,28 @@ export function GroupHome({
   onRetry,
   enqueue,
   edits,
+  notifications,
+  created,
+  onNotificationsDone,
 }: GroupHomeProps): ReactNode {
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
-  // The screen of « who I am » shown over the group: the grid, « Ajoute-toi au groupe » or « Salut <prénom> ! ». The grid shows anyway while the
-  // phone does not know who I am. None of these screens has an address: a reload opens the group, or the grid.
-  const [screen, setScreen] = useState<'grid' | 'join' | 'profile'>();
-  // Asked again from my page (« Ce n'est pas moi »), which is not an arrival: no points, no blank profile.
+  const asks = notifications.asks;
+  // The screen of an arrival shown over the group: the grid, « Ajoute-toi au groupe », « Salut <prénom> ! » or « Recevoir les notifications ? ».
+  // The grid shows anyway while the phone does not know who I am. None of these screens has an address: a reload opens the group, or the grid.
+  const [screen, setScreen] = useState<'grid' | 'join' | 'profile' | 'notifications' | undefined>(() =>
+    created && asks === true ? 'notifications' : undefined,
+  );
+  // The points of an arrival, counted once at its first screen so that none appears or goes on the way: the step of the notifications counts
+  // while the phone still checks whether it shows, left unreached if it does not. A group just created counts it alone, which shows no points.
+  const [steps] = useState(() => (created ? 1 : ARRIVAL_STEPS + (asks === false ? 0 : 1)));
+  // The screens of the arrival done while the phone still checks the notifications: the last of them stays until it knows.
+  const [waiting, setWaiting] = useState(false);
+  if (waiting && asks !== undefined) {
+    setWaiting(false);
+    setScreen(asks ? 'notifications' : undefined);
+  }
+  // Asked again from my page (« Ce n'est pas moi »), which is not an arrival: no points, no blank profile, no notifications.
   const [again, setAgain] = useState(false);
   // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
   // asked again, the sheet is forgotten, so that it does not open again on coming back.
@@ -122,15 +144,32 @@ export function GroupHome({
     onChooseMember(member);
   };
   const toGroup = () => {
-    setScreen(undefined);
     setAgain(false);
+    if (!arriving || asks === false) {
+      setScreen(undefined);
+    } else if (asks) {
+      setScreen('notifications');
+    } else {
+      setWaiting(true);
+      // The grid has no screen of its own until who I am is known: kept by its name meanwhile.
+      setScreen((shown) => shown ?? 'grid');
+    }
   };
   const toGrid = () => {
+    setWaiting(false);
     setScreen('grid');
   };
   if (screen === 'join') {
     return (
-      <JoinGroup title={group.title} arriving={arriving} members={group.members} edit={edit} onJoined={choose} onDone={toGroup} onBack={toGrid} />
+      <JoinGroup
+        title={group.title}
+        steps={arriving ? steps : undefined}
+        members={group.members}
+        edit={edit}
+        onJoined={choose}
+        onDone={toGroup}
+        onBack={toGrid}
+      />
     );
   }
   if (currentMember === undefined || screen === 'grid') {
@@ -140,12 +179,16 @@ export function GroupHome({
         icon={icon}
         view={{ members: group.members, me: undefined, photoOf, readAt }}
         currentMember={currentMember}
-        arriving={arriving}
+        steps={arriving ? steps : undefined}
         onChoose={(member) => {
           choose(member.id);
           // Once, at the arrival, for a member with nothing to recognise them by; never on an instance that keeps no photos.
-          setScreen(arriving && edit.photos && isBlankProfile(member) ? 'profile' : undefined);
-          setAgain(false);
+          if (arriving && edit.photos && isBlankProfile(member)) {
+            setWaiting(false);
+            setScreen('profile');
+          } else {
+            toGroup();
+          }
         }}
         onMissing={() => {
           setScreen('join');
@@ -175,7 +218,22 @@ export function GroupHome({
     edit,
   };
   if (screen === 'profile') {
-    return <BlankProfile view={view} onDone={toGroup} onBack={toGrid} />;
+    return <BlankProfile view={view} steps={steps} onDone={toGroup} onBack={toGrid} />;
+  }
+  if (screen === 'notifications') {
+    return (
+      <NotificationsStep
+        title={group.title}
+        icon={icon}
+        step={steps}
+        member={currentMember.id}
+        notifications={notifications.notifications}
+        onDone={() => {
+          setScreen(undefined);
+          onNotificationsDone();
+        }}
+      />
+    );
   }
   // A member who left the group gives me back.
   const person = statsPerson !== undefined && isMember(view, statsPerson) ? statsPerson : view.me;

@@ -1,0 +1,43 @@
+/* The bell in a disc of the band's color, above the title. */
+.bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin-top: var(--space-6);
+  border-radius: 50%;
+  background: var(--color-brand);
+}
+
+.bell svg {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.error {
+  composes: error from './JoinProfile.module.css';
+
+  text-align: center;
+}
+
+.actions {
+  composes: actions from './JoinProfile.module.css';
+
+  margin-top: var(--space-6);
+}
+
+.submit {
+  composes: submit from './Me.module.css';
+}
+
+.later {
+  composes: later from './InviteSheet.module.css';
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}

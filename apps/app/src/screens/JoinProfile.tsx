@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { editErrorMessage, photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
-import { ARRIVAL_STEPS } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import styles from './JoinProfile.module.css';
@@ -23,8 +22,8 @@ interface Chosen {
 
 interface JoinGroupProps {
   readonly title: string;
-  /** Whether this is the arrival in the group, which shows its points: not when « who I am » is asked again from my page. */
-  readonly arriving: boolean;
+  /** The points of the arrival in the group, this screen the second: none when « who I am » is asked again from my page. */
+  readonly steps: number | undefined;
   readonly members: readonly Member[];
   readonly edit: Pick<GroupEdit, 'online' | 'photos' | 'addMember' | 'setPhoto'>;
   /** The member added: who I am from now on. */
@@ -42,7 +41,7 @@ interface JoinGroupProps {
  * the photo goes once the member exists, and if it fails, the member stays added and the screen says so. Offline, the button is greyed and what was
  * typed stays.
  */
-export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, onBack }: JoinGroupProps): ReactNode {
+export function JoinGroup({ title, steps, members, edit, onJoined, onDone, onBack }: JoinGroupProps): ReactNode {
   const [id] = useState(() => memberIdSchema.parse(crypto.randomUUID()));
   const picker = useRef<HTMLInputElement>(null);
   const nameId = useId();
@@ -142,7 +141,7 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
           void join();
         }}
       >
-        {arriving ? <Steps step={2} count={ARRIVAL_STEPS} /> : null}
+        {steps === undefined ? null : <Steps step={2} count={steps} />}
         <h2 className={styles.title}>{m.join_title()}</h2>
         {edit.online ? null : <EditOffline />}
         {edit.photos ? (
@@ -222,6 +221,8 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
 interface BlankProfileProps {
   /** The group as who I am, the member just chosen. */
   readonly view: GroupView;
+  /** The points of the arrival, this screen the second. */
+  readonly steps: number;
   readonly onDone: () => void;
   /** Back to « Qui es-tu ? ». */
   readonly onBack: () => void;
@@ -232,7 +233,7 @@ interface BlankProfileProps {
  * (decision `docs/decisions/plusieurs-groupes.md`, point l): the avatar with its camera badge, which sends a photo at once, and the first name to
  * correct. « Continuer » renames the member if the name changed, « Plus tard » leaves as it is; both open the group.
  */
-export function BlankProfile({ view, onDone, onBack }: BlankProfileProps): ReactNode {
+export function BlankProfile({ view, steps, onDone, onBack }: BlankProfileProps): ReactNode {
   const member = memberOf(view, view.me);
   const photo = usePhotoEdit(view, view.me);
   const nameId = useId();
@@ -283,7 +284,7 @@ export function BlankProfile({ view, onDone, onBack }: BlankProfileProps): React
           void proceed();
         }}
       >
-        <Steps step={2} count={ARRIVAL_STEPS} />
+        <Steps step={2} count={steps} />
         <div className={styles.hero}>
           <h2 className={styles.title}>{m.profile_hello({ name: member.name })}</h2>
           <p className={styles.explanation}>{m.profile_explanation()}</p>
