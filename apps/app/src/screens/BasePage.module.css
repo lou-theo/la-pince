@@ -7,7 +7,7 @@
   text-align: center;
 }
 
-/* The logo of the band, in large. */
+/* `Logo` fills its parent: the size of the large logo is set here. */
 .mascot {
   display: inline-flex;
   width: 7.5rem;
@@ -47,7 +47,13 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
+  /* 16 px at least: iOS zooms into a smaller field. */
+  font-size: 1rem;
   font-weight: 400;
+}
+
+.input[aria-invalid='true'] {
+  border: 2px solid var(--color-danger);
 }
 
 .submit {
