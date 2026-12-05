@@ -142,8 +142,8 @@ describe('« Ajoute-toi au groupe »', () => {
   });
 
   it('keeps the arrow from leaving while a try is on its way', async () => {
-    let answer = () => undefined as unknown;
-    const held = new Promise((resolve) => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
       answer = resolve;
     });
     const { user } = await arrive({
