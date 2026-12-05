@@ -932,8 +932,10 @@ const openGroupsSheet =
         const posted = await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
           data: { operations: [{ id: 'op1', revisionId: 'op1-r1', title: 'Forfaits', date: '2026-11-20', entry }] },
         });
-        if (!posted.ok()) {
-          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())}`);
+        // Written the first time, a duplicate at the next reaches; refused, the row would say « À jour » without a word.
+        const [result] = posted.ok() ? ((await posted.json()) as { results: { status: string }[] }).results : [];
+        if (result?.status !== 'written' && result?.status !== 'duplicate') {
+          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())} ${String(result?.status)}`);
         }
       }
       await chooseFirstMember(page, { ...demo, token });
