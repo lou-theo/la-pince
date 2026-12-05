@@ -5,6 +5,7 @@ import {
   changesResponseSchema,
   operationBatchResponseSchema,
   pageFollowsQuery,
+  type RevisionResult,
 } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
@@ -60,7 +61,20 @@ const send = async (token: string, operations: unknown[]) => {
 };
 
 // Fields a change may carry: `changesResponseSchema` leaves out an unknown one, which would hide a column leaking into the response.
-const CHANGE_FIELDS = new Set(['id', 'revisionId', 'title', 'date', 'author', 'emoji', 'entry', 'deleted', 'seq', 'createdSeq']);
+const CHANGE_FIELDS = new Set([
+  'id',
+  'revisionId',
+  'title',
+  'date',
+  'author',
+  'recordedAt',
+  'emoji',
+  'restoredFrom',
+  'entry',
+  'deleted',
+  'seq',
+  'createdSeq',
+]);
 
 const read = async (token: string, query: Record<string, string> = {}) => {
   const response = await server.fetch(`/api/groups/${token}/changes?${new URLSearchParams(query).toString()}`);
@@ -172,25 +186,41 @@ describe('POST /api/groups/:token/operations', () => {
     expect(page.changes[0]).toMatchObject(expense('a1', 'a1-r1'));
   });
 
-  it('serves the last revision of a modified operation, keeping the seq of its creation', async () => {
+  it('serves every revision of a modified operation by increasing seq, each with the seq of its creation', async () => {
     const { token } = await newGroup();
-    const [created] = await send(token, [expense('b1', 'b1-r1'), expense('b2', 'b2-r1')]);
+    const [created, other] = await send(token, [expense('b1', 'b1-r1'), expense('b2', 'b2-r1')]);
     const [modified] = await send(token, [expense('b1', 'b1-r2', { total: 2500 })]);
-    const page = await read(token);
-    expect(page.changes.map((change) => change.id)).toStrictEqual(['b2', 'b1']);
-    expect(page.changes[1]).toMatchObject({
-      revisionId: 'b1-r2',
-      seq: modified?.status === 'written' ? modified.seq : 0,
-      createdSeq: created?.status === 'written' ? created.seq : 0,
-    });
+    const seqOf = (result: RevisionResult | undefined) => (result?.status === 'written' ? result.seq : 0);
+    expect((await read(token)).changes.map((change) => [change.revisionId, change.seq, change.createdSeq])).toStrictEqual([
+      ['b1-r1', seqOf(created), seqOf(created)],
+      ['b2-r1', seqOf(other), seqOf(other)],
+      ['b1-r2', seqOf(modified), seqOf(created)],
+    ]);
   });
 
-  it('serves the mark of a deleted operation, which a replay of an older revision does not bring back', async () => {
+  it('serves the entry then the mark of a deleted operation, which a replay of an older revision does not bring back', async () => {
     const { token } = await newGroup();
     await send(token, [expense('c1', 'c1-r1'), { id: 'c1', revisionId: 'c1-r2', title: 'Groceries', date: '2026-11-16', deleted: true }]);
-    expect((await read(token)).changes).toMatchObject([{ id: 'c1', deleted: true }]);
+    const served = (await read(token)).changes;
+    expect(served).toMatchObject([expense('c1', 'c1-r1'), { id: 'c1', revisionId: 'c1-r2', deleted: true }]);
     expect(await send(token, [expense('c1', 'c1-r1')])).toStrictEqual([{ revisionId: 'c1-r1', status: 'duplicate' }]);
-    expect((await read(token)).changes).toMatchObject([{ id: 'c1', deleted: true }]);
+    expect((await read(token)).changes).toStrictEqual(served);
+  });
+
+  it('writes the instant a revision was recorded and the revision it restores, and serves them back as sent', async () => {
+    const { token } = await newGroup();
+    const recordedAt = '2026-12-05T18:42:07.123Z';
+    const sent = [
+      { ...expense('t1', 't1-r1'), recordedAt },
+      { ...expense('t1', 't1-r2', { total: 2000 }), recordedAt },
+      { ...expense('t1', 't1-r3'), recordedAt, restoredFrom: 't1-r1' },
+      { id: 't1', revisionId: 't1-r4', title: 'Groceries', date: '2026-11-16', deleted: true, recordedAt },
+    ];
+    expect((await send(token, sent)).map((result) => result.status)).toStrictEqual(['written', 'written', 'written', 'written']);
+    expect((await read(token)).changes).toMatchObject(sent);
+    expect(
+      await send(token, [{ id: 't1', revisionId: 't1-r5', title: 'Groceries', date: '2026-11-16', deleted: true, restoredFrom: 't1-r1' }]),
+    ).toStrictEqual([{ revisionId: 't1-r5', status: 'rejected', reason: 'invalid_operation' }]);
   });
 
   it('answers a resend as a duplicate, without a new revision, even after a newer one arrived', async () => {
@@ -355,6 +385,38 @@ describe('GET /api/groups/:token/changes', () => {
     expect([first.hasMore, second.hasMore, third.hasMore]).toStrictEqual([true, true, false]);
     expect([...first.changes, ...second.changes, ...third.changes].map((change) => change.id)).toStrictEqual(['j0', 'j1', 'j2', 'j3', 'j4']);
     expect(await read(token, after(third))).toStrictEqual({ changes: [], cursor: third.cursor, hasMore: false });
+  });
+
+  it('pages through the revisions of one operation, the cursor and its revision following each one', async () => {
+    const { token } = await newGroup();
+    await send(token, [expense('p1', 'p1-r1')]);
+    await send(token, [expense('p1', 'p1-r2', { total: 2000 })]);
+    await send(token, [expense('p1', 'p1-r3', { total: 3000 })]);
+    const pages = [await read(token, { limit: '1' })];
+    for (let page = pages[0]; page?.hasMore === true; page = pages.at(-1)) {
+      pages.push(await read(token, after(page, '1')));
+    }
+    expect(pages.map((page) => page.changes.map((change) => change.revisionId))).toStrictEqual([['p1-r1'], ['p1-r2'], ['p1-r3']]);
+    expect(pages.map((page) => page.cursor)).toStrictEqual(pages.map((page) => page.changes[0]?.seq));
+  });
+
+  it('accepts a cursor on a revision that is no longer the current one of its operation', async () => {
+    const { token } = await newGroup();
+    await send(token, [expense('q1', 'q1-r1')]);
+    const before = await read(token);
+    await send(token, [expense('q1', 'q1-r2', { total: 2000 })]);
+    expect((await read(token, after(before))).changes.map((change) => change.revisionId)).toStrictEqual(['q1-r2']);
+  });
+
+  it('serves only the revisions of the group read, whose seqs mingle with another group’s', async () => {
+    const first = await newGroup();
+    const second = await newGroup();
+    await send(first.token, [expense('s1', 's1-r1')]);
+    await send(second.token, [expense('s2', 's2-r1')]);
+    await send(first.token, [expense('s1', 's1-r2', { total: 2000 })]);
+    await send(second.token, [expense('s2', 's2-r2', { total: 2000 })]);
+    expect((await read(first.token)).changes.map((change) => change.revisionId)).toStrictEqual(['s1-r1', 's1-r2']);
+    expect((await read(second.token)).changes.map((change) => change.revisionId)).toStrictEqual(['s2-r1', 's2-r2']);
   });
 
   const changesAt = (token: string, since: number, revision: string) =>

@@ -55,17 +55,21 @@ export const groupEmoji = sqliteTable(
 );
 
 // Every revision received, kept to recover an overwritten change; `seq` is the counter of the sync, shared by all groups, given again only after
-// the database is restored to an earlier point, which the read of the changes detects (`unknown_cursor`).
-export const revisions = sqliteTable('revisions', {
-  seq: integer('seq').primaryKey({ autoIncrement: true }),
-  revisionId: text('revision_id').notNull().unique(),
-  groupId: text('group_id')
-    .notNull()
-    .references(() => groups.id),
-  operationId: text('operation_id').notNull(),
-  // The revision as parsed by `operationSchema`, in JSON.
-  content: text('content').notNull(),
-});
+// the database is restored to an earlier point, which the read of the changes detects (`unknown_cursor`). The read of the changes sends them all.
+export const revisions = sqliteTable(
+  'revisions',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    revisionId: text('revision_id').notNull().unique(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    operationId: text('operation_id').notNull(),
+    // The revision as parsed by `operationSchema`, in JSON.
+    content: text('content').notNull(),
+  },
+  (table) => [index('revisions_changes').on(table.groupId, table.seq)],
+);
 
 // Current state of each operation: its last revision written. An operation id belongs to a single group.
 export const operations = sqliteTable(
@@ -79,6 +83,7 @@ export const operations = sqliteTable(
     createdSeq: integer('created_seq').notNull(),
     content: text('content').notNull(),
   },
+  // No longer read by the changes, kept so that sending only the current revisions again stays a change of the query alone.
   (table) => [index('operations_changes').on(table.groupId, table.seq)],
 );
 
