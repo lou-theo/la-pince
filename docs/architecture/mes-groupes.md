@@ -10,9 +10,9 @@ La feuille lit la liste des groupes du téléphone (`listPhoneGroups`, décrite 
 
 Ordre de la liste : le dernier ouvert en tête, le groupe affiché coché (`aria-current`) ; les groupes archivés sous « Archivés · N », repliés, dépliés d'office quand le groupe affiché en est un.
 
-Une ligne : l'icône (emoji Unicode, image d'un emoji du groupe par son adresse, que le cache des images sert hors ligne, mascotte sans icône ou quand l'image échoue), le titre (« Nom pas encore connu » pour un groupe repris sans copie), puis « Ce lien ne marche plus » en gris pour une entrée `notFound`, sinon mon solde par `standing` : « Je dois » en rouge, « En positif de » en bleu, « À jour » en gris, rien tant que « qui je suis » est inconnu.
+Une ligne : l'icône (emoji Unicode, image d'un emoji du groupe par son adresse, que le cache des images sert hors ligne, mascotte sans icône ou quand l'image échoue, réessayée à la prochaine ouverture de la feuille), le titre (« Nom pas encore connu » pour un groupe repris sans copie), puis « Ce lien ne marche plus » en gris pour une entrée `notFound`, sinon mon solde par `standing` : « Je dois » en rouge, « En positif de » en bleu, « À jour » en gris, rien tant que « qui je suis » est inconnu.
 
-Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie, hors ligne compris ; toucher le groupe affiché referme la feuille sans changer d'écran. « Rejoindre ou créer un groupe » mène à `/lien`.
+Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie, hors ligne compris ; toucher le groupe affiché referme la feuille sans changer d'écran ; quitter l'écran par le retour arrière la referme aussi. « Rejoindre ou créer un groupe » mène à `/lien`.
 
 ## Tests
 

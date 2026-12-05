@@ -1,5 +1,5 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -115,5 +115,16 @@ describe('sheet of my groups', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Week-end, changer de groupe' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Mes groupes' })).getByRole('link', { name: /Ski/ }));
     expect(location.history.at(-1)).toBe(`/g/${other('Ski')}`);
+  });
+
+  it('closes when the screen is left by the back gesture, the group staying the same', async () => {
+    const { location } = await openSheet([entry('Ski', 30)]);
+    act(() => {
+      location.navigate(`/g/${token}`);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(document.querySelector('dialog[open]')).toBeNull();
   });
 });

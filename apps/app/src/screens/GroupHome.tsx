@@ -76,7 +76,8 @@ export function GroupHome({
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
   const [choosing, setChoosing] = useState(false);
-  const [groupsOpen, setGroupsOpen] = useState(false);
+  // Where the sheet of my groups was opened: left by the back gesture, the screen reached shows without it.
+  const [groupsAt, setGroupsAt] = useState<string>();
   const [location] = useLocation();
   const chrome = chromeOf(location);
   const online = useOnline();
@@ -135,7 +136,7 @@ export function GroupHome({
       title={group.title}
       icon={<GroupIcon view={view} />}
       onTitle={() => {
-        setGroupsOpen(true);
+        setGroupsAt(location);
       }}
       actions={
         <>
@@ -170,11 +171,11 @@ export function GroupHome({
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
-      {groupsOpen ? (
+      {groupsAt === location ? (
         <GroupsSheet
           current={token}
           onClosed={() => {
-            setGroupsOpen(false);
+            setGroupsAt(undefined);
           }}
         />
       ) : null}
