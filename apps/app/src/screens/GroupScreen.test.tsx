@@ -83,6 +83,26 @@ describe('a group whose link no longer works', () => {
     });
   });
 
+  it('keeps the name of the group and the sheet open while the link is read again', async () => {
+    recordOpening(token, { title: 'Week-end' }, 1);
+    let reads = 0;
+    // The first read answers that the group is gone; the next one never ends.
+    renderApp(`/g/${token}`, () => {
+      reads += 1;
+      return reads === 1 ? gone() : new Promise(() => undefined);
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Mes groupes' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Mes groupes' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(reads).toBeGreaterThan(1);
+    });
+    expect(screen.getByRole('dialog', { name: 'Mes groupes' })).toBe(sheet);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('offers neither « Mes groupes » nor the removal for a link this phone never knew, only another link', async () => {
     renderApp(`/g/${token}`, gone);
     expect(await screen.findByRole('alert')).toBeDefined();

@@ -154,9 +154,18 @@ function GroupLoader({ token }: { readonly token: string }) {
     updateSummary(token, { notFound: notFound ? true : linkWorks ? false : undefined });
   }, [notFound, linkWorks, readAt, token]);
 
+  // A link found dead stays shown while the store reads it again (each 30 seconds, back to the foreground): a sheet open on it is not closed.
+  const [gone, setGone] = useState(false);
+  const nowGone = state.status === 'error' ? state.error === 'group_not_found' : state.status === 'loading' && gone;
+  if (nowGone !== gone) {
+    setGone(nowGone);
+  }
+
   switch (state.status) {
     case 'loading':
-      return (
+      return nowGone ? (
+        <GroupNotFound token={token} />
+      ) : (
         <Layout>
           <p className={layout.muted} role="status">
             {m.group_loading()}
@@ -206,20 +215,20 @@ function GroupLoader({ token }: { readonly token: string }) {
 }
 
 /**
- * A group this phone knows whose link no longer works, without a copy to show (decision `docs/decisions/plusieurs-groupes.md`, point h): `/` opening
- * the last group, the way to « Mes groupes » and to its removal, the entries waiting lost said there, keep the phone from being stuck on it.
+ * A link that no longer works, without a copy to show. For a group of the phone, its name, and the ways to « Mes groupes » and to its removal: without
+ * them, `/` would keep opening it (decision `docs/decisions/plusieurs-groupes.md`, point h).
  */
 function GroupNotFound({ token }: { readonly token: string }) {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
   const online = useOnline();
   const [sheet, setSheet] = useState(false);
-  const known = groups.some((group) => group.token === token);
+  const entry = groups.find((group) => group.token === token);
   return (
-    <Layout>
+    <Layout {...(entry?.title === undefined ? {} : { title: entry.title })}>
       <p className={layout.error} role="alert">
         {loadErrorMessage('group_not_found')}
       </p>
-      {known ? (
+      {entry === undefined ? null : (
         <div className={meStyles.section}>
           <button
             className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
@@ -231,9 +240,10 @@ function GroupNotFound({ token }: { readonly token: string }) {
           >
             <span className={meStyles.rowText}>{m.groups_title()}</span>
           </button>
+          {/* No entries on this screen: the removal counts those of the outbox itself. */}
           <RemoveGroup token={token} pending={0} online={online} />
         </div>
-      ) : null}
+      )}
       <OtherLink />
       {sheet ? (
         <GroupsSheet
