@@ -69,3 +69,35 @@
 .install:empty {
   display: none;
 }
+
+/* « Pas encore de groupe ? » and the way to « Nouveau groupe », below the form. */
+.create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  text-align: center;
+}
+
+.create p {
+  margin: 0;
+}
+
+.createLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3.25rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  color: var(--color-accent);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.createLink svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
