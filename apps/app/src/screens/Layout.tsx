@@ -43,7 +43,7 @@ export function Layout({ children, title, icon, actions, below, nav, onTitle, sc
             {title === undefined ? (
               <span className={styles.name}>{m.app_name()}</span>
             ) : (
-              <h1 className={styles.name} title={title}>
+              <h1 className={onTitle === undefined ? styles.name : `${styles.name ?? ''} ${styles.nameButton ?? ''}`} title={title}>
                 {onTitle === undefined ? (
                   title
                 ) : (

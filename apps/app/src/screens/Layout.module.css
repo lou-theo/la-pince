@@ -38,6 +38,11 @@
   white-space: nowrap;
 }
 
+/* The title is cut in its button: hidden here, the overflow would cut the button's touch target and its focus ring. */
+.nameButton {
+  overflow: visible;
+}
+
 /* The title that opens the sheet of my groups: cut like the title, its chevron kept after it. */
 .titleButton {
   display: flex;
