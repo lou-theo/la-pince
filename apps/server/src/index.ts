@@ -198,7 +198,7 @@ app.post('/api/groups/:token/members', async (context) => {
   return context.json(await readGroup(context.env, groupId), outcome === 'added' ? 201 : 200);
 });
 
-// Above the heaviest body the schema accepts (10 payment methods at their longest, about 6 KB), with room for a client that escapes every character
+// Above the heaviest body the schema accepts (10 payment methods at their longest, about 7 KB), with room for a client that escapes every character
 // out of ASCII.
 const MAX_MEMBER_UPDATE_BYTES = 32 * 1024;
 

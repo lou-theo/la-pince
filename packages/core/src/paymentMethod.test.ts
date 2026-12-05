@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -40,7 +41,10 @@ describe('paymentMethodSchema', () => {
 
   it('keeps a phone as typed, without the spaces at its ends, and gives the form to copy', () => {
     expect(paymentMethodSchema.parse({ type: 'wero', phone: ' 06.12.34.56.78 ' })).toStrictEqual({ type: 'wero', phone: '06.12.34.56.78' });
-    expect(phoneForCopy('+33 (0)6 12-34.56 78')).toBe('+330612345678');
+    expect(phoneForCopy('+33 6 12-34.56 78')).toBe('+33612345678');
+    // The trunk 0 in brackets is not dialled after a country code.
+    expect(phoneForCopy('+33 (0)6 12 34 56 78')).toBe('+33612345678');
+    expect(phoneForCopy('(06) 12 34 56 78')).toBe('0612345678');
   });
 
   it('stores an IBAN in electronic form and a BIC in capitals, without spaces', () => {
@@ -76,12 +80,7 @@ describe('paymentMethodSchema', () => {
 
   it.each([
     ['an IBAN with a wrong key', 'iban', 'invalid_iban', { type: 'bankTransfer', holder: 'Agathe', iban: WRONG_KEY_IBAN }],
-    [
-      'an IBAN over 50 characters',
-      'iban',
-      'Too big: expected string to have <=50 characters',
-      { type: 'bankTransfer', holder: 'A', iban: 'F'.repeat(51) },
-    ],
+    ['an IBAN over 50 characters', 'iban', 'invalid_iban', { type: 'bankTransfer', holder: 'A', iban: 'F'.repeat(51) }],
     ['a malformed BIC', 'bic', 'invalid_bic', { type: 'bankTransfer', holder: 'Agathe', iban: IBAN, bic: 'AGRI1RPP' }],
     ['a transfer without holder', 'holder', 'nothing_visible', { type: 'bankTransfer', holder: ' ​ ', iban: IBAN }],
     ['a phone with letters', 'phone', 'invalid_phone', { type: 'wero', phone: '06 12 AB 56 78' }],
@@ -95,6 +94,12 @@ describe('paymentMethodSchema', () => {
     ['a link on another host', 'url', 'invalid_link', { type: 'lydia', via: 'link', url: 'https://lydia.me.example.org/agathe' }],
     ['a link to the home page', 'url', 'invalid_link', { type: 'lydia', via: 'link', url: 'https://lydia.me/' }],
     ['a link with credentials', 'url', 'invalid_link', { type: 'revolut', via: 'link', url: 'https://user@revolut.me/agathe' }],
+    ['a link on another port', 'url', 'invalid_link', { type: 'lydia', via: 'link', url: 'https://lydia.me:8443/agathe' }],
+    ['a link over 200 characters once https is added', 'url', 'invalid_link', { type: 'lydia', via: 'link', url: `lydia.me/${'a'.repeat(191)}` }],
+    ['a link over 200 characters once encoded', 'url', 'invalid_link', { type: 'revolut', via: 'link', url: `revolut.me/${'é'.repeat(40)}` }],
+    ['a PayPal.Me name over 20 characters', 'name', 'invalid_paypal_me', { type: 'paypal', via: 'paypalMe', name: 'a'.repeat(21) }],
+    ['a Revtag over 30 characters', 'revtag', 'invalid_revtag', { type: 'revolut', via: 'revtag', revtag: 'a'.repeat(31) }],
+    ['a BIC over 50 characters', 'bic', 'invalid_bic', { type: 'bankTransfer', holder: 'A', iban: IBAN, bic: 'A'.repeat(51) }],
     ['a link that does not parse', 'url', 'invalid_link', { type: 'revolut', via: 'link', url: 'https://revolut.me:99999/agathe' }],
     ['a detail on two lines', 'detail', 'control_character', { type: 'other', name: 'Chèque', detail: 'Agathe\nDemo' }],
   ])('refuses %s, under its field', (_, field, message, method) => {
@@ -106,7 +111,6 @@ describe('paymentMethodSchema', () => {
     ['an unknown type', { type: 'cash' }],
     ['an unknown way', { type: 'paypal', via: 'iban', iban: IBAN }],
     ['an unknown field', { type: 'wero', phone: '0612345678', note: 'x' }],
-    ['a PayPal.Me name over 20 characters', { type: 'paypal', via: 'paypalMe', name: 'a'.repeat(21) }],
     ['a name of another method over 30 characters', { type: 'other', name: 'a'.repeat(31), detail: 'x' }],
   ])('refuses %s', (_, method) => {
     expect(paymentMethodSchema.safeParse(method).success).toBe(false);
@@ -159,6 +163,28 @@ describe('readPaymentMethodsSchema', () => {
       { type: 'wero', phone: '0612345678' },
       { type: 'bankTransfer', holder: 'Agathe', iban: WRONG_KEY_IBAN },
     ]);
+  });
+
+  // What the write stores, the read must give back as it is: otherwise the server answers 200 and every phone leaves the method out.
+  it('reads back every method the write accepts', () => {
+    const typed = fc.oneof(
+      // Characters out of ASCII too, which the standard form of a link encodes.
+      fc.string({ unit: 'binary', maxLength: 210 }).map((path) => ({ type: 'lydia', via: 'link', url: `lydia.me/${path}` })),
+      fc.string({ maxLength: 40 }).map((revtag) => ({ type: 'revolut', via: 'revtag', revtag })),
+      fc.string({ maxLength: 40 }).map((name) => ({ type: 'paypal', via: 'paypalMe', name: `paypal.me/${name}` })),
+      fc.string({ maxLength: 25 }).map((phone) => ({ type: 'wero', phone })),
+      fc.string({ maxLength: 60 }).map((email) => ({ type: 'paypal', via: 'email', email: `${email}@example.org` })),
+      fc
+        .tuple(fc.string({ maxLength: 80 }), fc.string({ maxLength: 210 }))
+        .map(([holder, bic]) => ({ type: 'bankTransfer', holder, iban: IBAN, bic })),
+      fc.tuple(fc.string({ maxLength: 40 }), fc.string({ maxLength: 210 })).map(([name, detail]) => ({ type: 'other', name, detail })),
+    );
+    fc.assert(
+      fc.property(typed, (method) => {
+        const written = paymentMethodsSchema.safeParse([method]).data ?? [];
+        expect(readPaymentMethodsSchema.parse(written)).toStrictEqual(written);
+      }),
+    );
   });
 
   it('reads a value that is not a list as no method', () => {
