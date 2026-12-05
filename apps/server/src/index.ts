@@ -13,6 +13,7 @@ import {
   type GroupId,
   groupIdSchema,
   type GroupResponse,
+  groupTokenSchema,
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
@@ -23,6 +24,7 @@ import {
   memberIdSchema,
   memberUpdateSchema,
   newGroupEmojiSchema,
+  newGroupSchema,
   newMemberSchema,
   type OperationBatchResponse,
   type PhotoChangeResponse,
@@ -30,6 +32,7 @@ import {
   photoVersionSchema,
   type PushKeyResponse,
   readEmojiSchema,
+  readPaymentMethodsSchema,
   revisionIdSchema,
   subscribeRequestSchema,
   type SubscribeResponse,
@@ -41,6 +44,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { createEmoji, deleteEmoji, dropImages, type EmojiChanged, readGroupEmoji, readImage, replaceImage, updateEmoji } from './emoji.ts';
+import { createGroup } from './groups.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
@@ -93,7 +97,7 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const db = drizzle(env.DB);
   const [group] = await db.select({ title: groups.title, icon: groups.icon }).from(groups).where(eq(groups.id, groupId));
   const rows = await db
-    .select({ id: members.id, name: members.name, photo: members.photo })
+    .select({ id: members.id, name: members.name, photo: members.photo, paymentMethods: members.paymentMethods, settlesWith: members.settlesWith })
     .from(members)
     .where(eq(members.groupId, groupId))
     // Two members may share a position when the admin route and the app add one at the same time: the id settles the order the same way each time.
@@ -107,11 +111,19 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   return {
     title: group?.title ?? '',
     ...(icon === undefined ? {} : { icon }),
-    members: rows.map((row) => ({
-      id: memberIdSchema.parse(row.id),
-      name: row.name,
-      ...(photos && row.photo !== null ? { photo: photoVersionSchema.parse(row.photo) } : {}),
-    })),
+    members: rows.map((row) => {
+      // Read by the schemas of the phones: a method or a member to settle with this version cannot read is left out, never the group. Left out
+      // when empty, as a photo.
+      const paymentMethods = row.paymentMethods === null ? undefined : readPaymentMethodsSchema.parse(readJson(row.paymentMethods));
+      const settlesWith = memberIdSchema.safeParse(row.settlesWith).data;
+      return {
+        id: memberIdSchema.parse(row.id),
+        name: row.name,
+        ...(photos && row.photo !== null ? { photo: photoVersionSchema.parse(row.photo) } : {}),
+        ...(paymentMethods === undefined || paymentMethods.length === 0 ? {} : { paymentMethods }),
+        ...(settlesWith === undefined ? {} : { settlesWith }),
+      };
+    }),
     ...(photos ? { photos: true as const } : {}),
     // Left out when there are none, as a member's photo.
     ...(emoji.length > 0 ? { emoji } : {}),
@@ -127,6 +139,28 @@ app.get('/api/groups/:token', async (context) => {
   }
   return context.json(await readGroup(context.env, groupId));
 });
+
+// Above the heaviest group `JSON.stringify` writes (about 24 KB), with room for a client that escapes every character out of ASCII.
+const MAX_NEW_GROUP_BYTES = 64 * 1024;
+
+// Open to whoever reaches the instance, without secret (docs/decisions/plusieurs-groupes.md, e). The token is drawn by the phone, so
+// that a request sent again after a lost answer finds the group it created; the group's id is drawn here. Answers with the whole group, as `GET`.
+app.put(
+  '/api/groups/:token',
+  bodyLimit({ maxSize: MAX_NEW_GROUP_BYTES, onError: (context) => context.json({ error: 'invalid_request' } satisfies ApiError, 400) }),
+  async (context) => {
+    const token = groupTokenSchema.safeParse(context.req.param('token'));
+    const group = newGroupSchema.safeParse(await context.req.json().catch(() => undefined));
+    if (!token.success || !group.success) {
+      return apiError(context, 'invalid_request', 400);
+    }
+    const created = await createGroup(context.env.DB, groupIdSchema.parse(crypto.randomUUID()), await sha256(token.data), group.data);
+    if (created.outcome === 'token_in_use') {
+      return apiError(context, 'token_in_use', 409);
+    }
+    return context.json(await readGroup(context.env, created.groupId), created.outcome === 'created' ? 201 : 200);
+  },
+);
 
 // The routes that edit the group answer with the whole group, as `GET` does, so that the phone shows what the server holds. The last write wins
 // when two phones change the same field; neither an added member nor a change of title, name or icon notifies anyone.
@@ -164,25 +198,37 @@ app.post('/api/groups/:token/members', async (context) => {
   return context.json(await readGroup(context.env, groupId), outcome === 'added' ? 201 : 200);
 });
 
-app.patch('/api/groups/:token/members/:id', async (context) => {
-  const memberId = memberIdSchema.safeParse(context.req.param('id'));
-  const update = memberUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
-  if (!memberId.success || !update.success) {
-    return apiError(context, 'invalid_request', 400);
-  }
-  const groupId = await findGroup(context);
-  if (groupId === undefined) {
-    return apiError(context, 'group_not_found', 404);
-  }
-  const outcome = await updateMember(context.env.DB, groupId, memberId.data, update.data, await readMembers(context.env.DB, groupId));
-  if (outcome === 'member_not_found') {
-    return apiError(context, outcome, 404);
-  }
-  if (outcome === 'member_name_taken') {
-    return apiError(context, outcome, 409);
-  }
-  return context.json(await readGroup(context.env, groupId));
-});
+// Above the heaviest body the schema accepts (10 payment methods at their longest, about 7 KB), with room for a client that escapes every character
+// out of ASCII.
+const MAX_MEMBER_UPDATE_BYTES = 32 * 1024;
+
+app.patch(
+  '/api/groups/:token/members/:id',
+  bodyLimit({ maxSize: MAX_MEMBER_UPDATE_BYTES, onError: (context) => context.json({ error: 'invalid_request' } satisfies ApiError, 400) }),
+  async (context) => {
+    const memberId = memberIdSchema.safeParse(context.req.param('id'));
+    const update = memberUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
+    if (!memberId.success || !update.success) {
+      return apiError(context, 'invalid_request', 400);
+    }
+    const groupId = await findGroup(context);
+    if (groupId === undefined) {
+      return apiError(context, 'group_not_found', 404);
+    }
+    const outcome = await updateMember(context.env.DB, groupId, memberId.data, update.data, await readMembers(context.env.DB, groupId));
+    if (outcome === 'member_not_found') {
+      return apiError(context, outcome, 404);
+    }
+    if (outcome === 'member_name_taken' || outcome === 'settles_with_refused') {
+      return apiError(context, outcome, 409);
+    }
+    // Settling with oneself is a request no app sends.
+    if (outcome === 'settles_with_self') {
+      return apiError(context, 'invalid_request', 400);
+    }
+    return context.json(await readGroup(context.env, groupId));
+  },
+);
 
 // Photos of the members: bytes in KV under keys that never change, versions in D1 (`photos.ts`), which holds no image. KV may show a write elsewhere
 // only up to a minute later, which a key that never changes turns into a missing photo for that while, never a stale one. Every route answers
@@ -454,12 +500,14 @@ app.get('/api/groups/:token/changes', async (context) => {
       return apiError(context, 'unknown_cursor', 409);
     }
   }
+  // Every revision, not only the current one: the phone keeps the history of each operation.
   // One row more than asked tells whether another page is waiting.
   const rows = await db
-    .select({ seq: operations.seq, createdSeq: operations.createdSeq, content: operations.content })
-    .from(operations)
-    .where(and(eq(operations.groupId, groupId), gt(operations.seq, since)))
-    .orderBy(asc(operations.seq))
+    .select({ seq: revisions.seq, createdSeq: operations.createdSeq, content: revisions.content })
+    .from(revisions)
+    .innerJoin(operations, and(eq(operations.id, revisions.operationId), eq(operations.groupId, revisions.groupId)))
+    .where(and(eq(revisions.groupId, groupId), gt(revisions.seq, since)))
+    .orderBy(asc(revisions.seq))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
   const response = {

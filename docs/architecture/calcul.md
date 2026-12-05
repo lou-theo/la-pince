@@ -54,6 +54,14 @@ Repères : `operationEffect`.
 
 **Remboursements suggérés** (`suggestTransfers`) : algorithme glouton de Spliit, créanciers puis débiteurs dans un ordre fixe ; un virement suggéré une fois fait laisse les suivants inchangés.
 
+**Invités** : le second paramètre de `suggestTransfers`, facultatif, dit avec qui chaque invité règle, tel que `honouredReferents` le donne ; chaque invité sort du glouton et son solde s'ajoute à celui de ce membre, un invité ou un membre absent des soldes comptant pour 0 (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md)).
+
+Chaque invité à solde non nul a un seul remboursement suggéré, marqué par son identifiant (`guest`), de tout son solde : de l'invité vers son membre s'il doit, du membre vers l'invité s'il est créancier. Ces virements viennent en tête, par identifiant d'invité, puis ceux du glouton ; sans invité, le résultat est celui du glouton seul, sans champ `guest`.
+
+Par défense, `suggestTransfers` ignore aussi un « Règle avec » vers un membre qui en a lui-même un, soi compris : une map passée brute ne forme jamais de chaîne.
+
+Un remboursement entre un invité et son membre, entier, partiel ou en trop, laisse les virements du glouton inchangés, seul celui de l'invité changeant ; testé au centime sur le corpus en enregistrant chaque virement suggéré un par un dans quatre ordres, et par propriétés.
+
 ### Centime restant et plafonds
 
 La règle du centime restant fait partie du contrat de chaque version de saisie : chaque téléphone recalcule les effets depuis les saisies, donc la changer changerait les parts des opérations passées ; une autre règle viendrait avec une nouvelle version de saisie.

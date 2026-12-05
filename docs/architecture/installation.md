@@ -10,7 +10,11 @@ La génération de Safari se lit sur `Version/NN`, jamais sur `OS NN_`, que Safa
 
 `src/install/platform.ts` retient `beforeinstallprompt` dès le démarrage, avant React (`main.tsx`), et l'empêche d'afficher la barre de Chrome ; sans lui au bout de 3 s, Chrome passe par son menu et un autre Chromium est tenu pour un navigateur qui ne sait pas installer.
 
-La proposition (`src/screens/InstallOffer.tsx`) se monte sur l'écran sans groupe et dans l'écran du groupe une fois « qui je suis » choisi, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+La proposition (`src/screens/InstallOffer.tsx`) se monte sur la page de base d'un téléphone sans groupe et dans l'écran du groupe dès sa lecture, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+
+À l'arrivée dans un groupe, elle vient en premier, par-dessus « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k), ou par-dessus le groupe quand le choix précède la décision du navigateur, qu'un Chromium d'Android peut prendre jusqu'à 3 s après l'ouverture de la page, la grille ne l'attendant pas ; pour un groupe que le téléphone vient de créer, elle attend la fermeture de « Invite les autres », jamais deux feuilles l'une sur l'autre.
+
+À l'ouverture, le focus va au titre de la proposition, sans contour, et non à son premier bouton : ouverte sans geste préalable, le navigateur entourerait ce bouton (`:focus-visible`).
 
 Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.
 
@@ -22,11 +26,11 @@ Guides faits :
 - iPhone par Partager, dans la barre du bas de Safari avant 26, dans le menu « … » ou la barre de Safari 26 selon la barre choisie, au bout de l'adresse de Chrome et des autres navigateurs de l'iPhone.
 - Dans un navigateur intégré, rien n'est proposé et la proposition reste à faire.
 
-`InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de l'écran sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
+`InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de la page de base d'un téléphone sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
 
 Son guide se ferme à tout changement d'adresse (retour arrière) : l'écran du lien peut rester monté, caché (bloc « Sur ce téléphone »), et un `dialog` modal laissé ouvert sous lui rendrait toute la page inerte.
 
-Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai navigateur) ni guide : un bandeau (`InAppBanner.tsx`) au-dessus des écrans du menu du bas (liste, détail, soldes) dit d'ouvrir le lien dans le navigateur et copie le lien du groupe, montré à copier à la main si le presse-papiers est refusé ; masqué, il le reste pour la session de la page (`sessionStorage`) et revient à la prochaine ouverture d'un lien.
+Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai navigateur) ni guide : un bandeau (`InAppBanner.tsx`) au-dessus des écrans du menu du bas (liste, soldes, statistiques) dit d'ouvrir le lien dans le navigateur et copie le lien du groupe, montré à copier à la main si le presse-papiers est refusé ; masqué, il le reste pour la session de la page (`sessionStorage`) et revient à la prochaine ouverture d'un lien.
 
 ## PWA
 
@@ -60,7 +64,7 @@ Repères : décision [Logo et couleurs](../decisions/logo-et-couleurs.md).
 
 `public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond sable plein par `-w 180 -b '#f3d9a4'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
 
-L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe et sur « Qui suis-je ? » ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
+L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
 
 Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré sable plein, sans coins arrondis, réduit (échelle 0,65 au lieu de 0,86) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
 

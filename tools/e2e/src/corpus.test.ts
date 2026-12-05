@@ -35,6 +35,15 @@ describe('demoGroup', () => {
     });
   });
 
+  it('gives an earlier revision of each operation, its title changed and nothing else', () => {
+    const current = convertTricount(demoGroup('a', 2));
+    const earlier = convertTricount(demoGroup('a', 2, true));
+    expect(earlier.operations.map((operation) => operation.id)).toStrictEqual(current.operations.map((operation) => operation.id));
+    expect(earlier.operations.every((operation, index) => operation.title !== current.operations[index]?.title)).toBe(true);
+    const untitled = (group: typeof current) => group.operations.map((operation) => ({ ...operation, title: '' }));
+    expect(untitled(earlier)).toStrictEqual(untitled(current));
+  });
+
   it('repeats each operation under new identifiers, balances multiplied as much', () => {
     const single = convertTricount(demoGroup('a'));
     const tenfold = convertTricount(demoGroup('a', 10));

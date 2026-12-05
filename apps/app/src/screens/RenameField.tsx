@@ -174,7 +174,8 @@ export function RenameField<E extends string>({
   );
 }
 
-function PencilIcon(): ReactNode {
+/** The pencil of a way to edit: renaming here, editing an operation from its detail. */
+export function PencilIcon(): ReactNode {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 20h4L19 9l-4-4L4 16z" />

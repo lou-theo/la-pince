@@ -93,6 +93,9 @@ catalogs:
     hono:
       specifier: 4.13.19
       version: 4.13.19
+    ibantools:
+      specifier: 4.5.4
+      version: 4.5.4
     idb:
       specifier: 8.0.4
       version: 8.0.4
@@ -326,6 +329,9 @@ importers:
 
   packages/core:
     dependencies:
+      ibantools:
+        specifier: 'catalog:'
+        version: 4.5.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -3391,6 +3397,9 @@ packages:
 
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
+
+  ibantools@4.5.4:
+    resolution: {integrity: sha512-6jX1gh4aH6XH+o0ey+wtkMTzkcvsEta7DakIOZSng9voZYpMw3U+gK1+tZChk3aRcPcloEt0NOzksjaRZiqXbw==}
 
   idb@7.1.1:
     resolution: {integrity: sha512-gchesWBzyvGHRO9W8tzUWFDycow5gwjvFKfyV9FF32Y7F50yZMp7mP+T2mJIWFx49zicqyC4uefHM17o6xKIVQ==}
@@ -7221,6 +7230,8 @@ snapshots:
   hookified@1.15.1: {}
 
   hookified@2.2.0: {}
+
+  ibantools@4.5.4: {}
 
   idb@7.1.1: {}
 

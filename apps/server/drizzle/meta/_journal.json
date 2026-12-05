@@ -36,6 +36,20 @@
       "when": 1795974528824,
       "tag": "0004_group_emoji",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796477997962,
+      "tag": "0005_revision_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796499376906,
+      "tag": "0006_payment_methods",
+      "breakpoints": true
     }
   ]
 }

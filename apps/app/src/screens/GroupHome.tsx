@@ -1,24 +1,27 @@
-import type { Change, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
-import { type ReactNode, useMemo, useState } from 'react';
+import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
+import { type ReactNode, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { liveOperations, overlay, sortedBalances, transfers } from '../model/group.ts';
+import type { GroupTotals } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
+import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
+import { WhoAmI } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
-import { EmojiGlyph } from './EmojiGlyph.tsx';
+import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
 import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
+import { GroupsSheet } from './GroupsSheet.tsx';
 import { InAppBanner } from './InAppBanner.tsx';
 import layout from './Layout.module.css';
 import { Layout, Logo } from './Layout.tsx';
@@ -28,7 +31,9 @@ import { GroupMembers, InstallEntry, OnThisPhone, You } from './Me.tsx';
 import { MemberBalance } from './MemberBalance.tsx';
 import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
+import { OperationHistory } from './OperationHistory.tsx';
 import { OperationList } from './OperationList.tsx';
+import { RemoveGroup } from './RemoveGroup.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
@@ -42,8 +47,11 @@ interface GroupHomeProps {
   /** Token of the group's link, which the members pass on to each other. */
   readonly token: string;
   readonly group: GroupResponse;
-  readonly changes: ReadonlyMap<OperationId, Change>;
-  /** Revisions waiting to be sent, in the order they were entered. */
+  /** Its operations and balances, outbox counted, computed once by its screen for the group's screens and its summary in the list. */
+  readonly totals: GroupTotals;
+  /** Every version of each operation (`GroupState.history`), whether it holds them all yet, and the versions not sent yet, for the history. */
+  readonly history: ReadonlyMap<OperationId, readonly Change[]>;
+  readonly historyComplete: boolean;
   readonly outbox: readonly Operation[];
   readonly readAt: number;
   /** Who I am, as remembered on this phone, possibly a member who left the group. */
@@ -61,7 +69,9 @@ interface GroupHomeProps {
 export function GroupHome({
   token,
   group,
-  changes,
+  totals,
+  history,
+  historyComplete,
   outbox,
   readAt,
   currentMember: remembered,
@@ -74,26 +84,29 @@ export function GroupHome({
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
   const [choosing, setChoosing] = useState(false);
+  // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
+  // asked again, the sheet is forgotten, so that it does not open again on coming back.
+  const [groupsAt, setGroupsAt] = useState<string>();
   const [location] = useLocation();
+  if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || choosing)) {
+    setGroupsAt(undefined);
+  }
   const chrome = chromeOf(location);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [filter, setFilter] = useListFilter(token);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
-  const computed = useMemo(() => {
-    // Balances count what this phone entered and has not sent yet, computed by the same core.
-    const { revisions, pending } = overlay(changes, outbox);
-    const operations = liveOperations(revisions, pending);
-    const balances = sortedBalances(group.members, operations);
-    return { operations, balances, transfers: transfers(balances), pendingCount: pending.size };
-  }, [changes, outbox, group.members]);
-
+  const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
+  const groupEmoji = group.emoji ?? NO_EMOJI;
+  const emojiImageOf = (emoji: GroupEmoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image));
+  const icon = <GroupIcon icon={group.icon} view={{ groupEmoji, emojiImageOf, readAt }} />;
   if (currentMember === undefined || choosing) {
     return (
       <WhoAmI
         title={group.title}
-        members={group.members}
+        icon={icon}
+        view={{ members: group.members, me: undefined, photoOf, readAt }}
         currentMember={currentMember}
         onChoose={(member) => {
           // « Payé par moi » names whoever I am now, not the member I was when I pressed it.
@@ -107,7 +120,10 @@ export function GroupHome({
     );
   }
   const view: GroupView = {
-    ...computed,
+    ...totals,
+    history,
+    historyComplete,
+    outbox,
     me: currentMember.id,
     // Who I am is named “(moi)” wherever a member is named.
     nameOf: (id: MemberId) => {
@@ -115,9 +131,9 @@ export function GroupHome({
       return id === currentMember.id ? `${name} (${m.you()})` : name;
     },
     members: group.members,
-    photoOf: (member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined),
-    groupEmoji: group.emoji ?? NO_EMOJI,
-    emojiImageOf: (emoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image)),
+    photoOf,
+    groupEmoji,
+    emojiImageOf,
     enqueue,
     readAt,
     title: group.title,
@@ -130,7 +146,10 @@ export function GroupHome({
   return (
     <Layout
       title={group.title}
-      icon={<GroupIcon view={view} />}
+      icon={icon}
+      onTitle={() => {
+        setGroupsAt(location);
+      }}
       actions={
         <>
           <ShareLink token={token} title={group.title} />
@@ -164,12 +183,25 @@ export function GroupHome({
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
+      {groupsAt === undefined ? null : (
+        <GroupsSheet
+          current={token}
+          onClosed={() => {
+            setGroupsAt(undefined);
+          }}
+        />
+      )}
       {/* On the screens of the menu only: the forms and my page keep the whole screen. */}
-      {chrome.nav ? <InAppBanner token={token} /> : null}
+      {chrome.nav ? (
+        <>
+          <InAppBanner token={token} />
+          <ArchivedBanner token={token} />
+        </>
+      ) : null}
       {readError === 'network' ? (
         // Without network the app keeps working: the outbox leaves on its own once the server answers.
         <div className={styles.offline} role="status">
-          <p>{(computed.pendingCount > 0 ? m.group_offline_pending : m.group_offline)({ when: formatMoment(readAt) })}</p>
+          <p>{(totals.pendingCount > 0 ? m.group_offline_pending : m.group_offline)({ when: formatMoment(readAt) })}</p>
           <button className={layout.link} type="button" onClick={onRetry}>
             {m.group_retry()}
           </button>
@@ -195,6 +227,7 @@ export function GroupHome({
           <NewReimbursement view={view} />
         </Route>
         <Route path="/operations/:id/modifier">{({ id }) => <EditOperation view={view} id={id} />}</Route>
+        <Route path="/operations/:id/historique">{({ id }) => <OperationHistory view={view} id={id} />}</Route>
         <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
         <Route path="/soldes">
           <Balances view={view} />
@@ -238,6 +271,8 @@ export function GroupHome({
           onChangeMember={() => {
             setChoosing(true);
           }}
+          archive={<ArchiveGroup token={token} />}
+          remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}
         />
       </div>
     </Layout>
@@ -248,41 +283,7 @@ export function GroupHome({
  * The icon of the group in the band, alone before its name (decision `docs/decisions/emoji.md`, point 8): the mascot for a group without one, and
  * while the image of its emoji of the group is missing.
  */
-function GroupIcon({ view }: { readonly view: GroupView }) {
-  const icon = iconOf(view.icon, view.groupEmoji);
-  return icon === undefined ? <Logo /> : <EmojiGlyph emoji={icon} view={view} fallback={<Logo />} />;
-}
-
-interface WhoAmIProps {
-  readonly title: string;
-  readonly members: readonly Member[];
-  readonly currentMember: Member | undefined;
-  readonly onChoose: (member: Member) => void;
-}
-
-/** “Who I am”: one button per member, in the order they were added to the group. */
-function WhoAmI({ title, members, currentMember, onChoose }: WhoAmIProps) {
-  return (
-    <Layout>
-      <p className={layout.muted}>{title}</p>
-      <h1 className={layout.title}>{m.who_am_i_title()}</h1>
-      <p className={layout.muted}>{m.who_am_i_explanation()}</p>
-      <ul className={styles.members}>
-        {members.map((member) => (
-          <li key={member.id}>
-            <button
-              className={styles.member}
-              type="button"
-              aria-pressed={member.id === currentMember?.id}
-              onClick={() => {
-                onChoose(member);
-              }}
-            >
-              {member.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Layout>
-  );
+function GroupIcon({ icon, view }: { readonly icon: Emoji | undefined; readonly view: EmojiView }) {
+  const shown = iconOf(icon, view.groupEmoji);
+  return shown === undefined ? <Logo /> : <EmojiGlyph emoji={shown} view={view} fallback={<Logo />} />;
 }

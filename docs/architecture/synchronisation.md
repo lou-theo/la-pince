@@ -36,6 +36,10 @@ Repères : `operationSchema`, une version de l'opération.
 
 Identifiant de l'opération, identifiant de la version (tiré sur le téléphone à chaque modification), titre, jour (`YYYY-MM-DD`, jamais une heure), auteur facultatif, puis soit la saisie avec un emoji facultatif (`emoji`), soit le marquage `deleted: true`, sans emoji.
 
+Heure d'enregistrement facultative (`recordedAt`), sur une saisie comme sur une suppression : l'instant UTC où le téléphone a enregistré la version, au format de `new Date().toISOString()`, posé par le téléphone parce qu'une modification faite hors ligne arrive plus tard au serveur. Les versions écrites avant ce champ n'en ont pas ; l'import pose l'heure de saisie dans Tricount quand l'export la donne, jamais sur une suppression ([import-tricount.md](import-tricount.md)). Elle est seulement affichée, jamais calculée : une horloge fausse donne une heure fausse, jamais un montant faux.
+
+Version restaurée facultative (`restoredFrom`), sur une saisie seulement : l'identifiant de la version qu'une restauration recopie, pour que l'historique distingue une restauration d'une modification faite à la main qui revient à un état ancien. Le serveur ne vérifie pas qu'il désigne une version de la même opération : une version mal citée ne change aucun montant.
+
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
 ### Envoi
@@ -56,9 +60,15 @@ Le curseur n'avance que par la lecture des changements, jamais par le `seq` d'un
 
 Repères : `changesQuerySchema`, `changesResponseSchema`.
 
-La version courante de chaque opération changée depuis le curseur, avec son `seq` et le `createdSeq` de sa première version (ordre de saisie, stable quand l'opération change), par `seq` croissant, plafonnée par page (`MAX_CHANGES`), le curseur suivant et `hasMore` ; `pageFollowsQuery` contrôle qu'une page répond à sa requête (rien au curseur demandé ou avant, même curseur rendu quand rien n'a changé).
+Chaque version écrite depuis le curseur, avec son `seq` et le `createdSeq` de sa première version (ordre de saisie, stable quand l'opération change), par `seq` croissant, plafonnée par page (`MAX_CHANGES`), le curseur suivant et `hasMore` ; `pageFollowsQuery` contrôle qu'une page répond à sa requête (rien au curseur demandé ou avant, même curseur rendu quand rien n'a changé).
 
 Des soldes calculés avant d'avoir lu une page à `hasMore: false` oublient des opérations : le téléphone lit jusque-là.
+
+Une opération changée plusieurs fois arrive en autant de versions, au besoin sur plusieurs pages, dans l'ordre où le serveur les a écrites : la dernière lue est sa version courante. Un téléphone qui ne garde que la dernière version lue de chaque opération reste donc juste, son curseur et sa révision suivant le dernier `seq` lu (test du magasin, `groupStore.test.ts`).
+
+Une heure d'enregistrement ou une version restaurée mal formée est retirée à la lecture sans refuser la page, comme un emoji d'un genre inconnu : aucun calcul ne les lit.
+
+`MAX_CHANGES` ne grandit pas : un téléphone resté sur une version précédente de l'app n'envoie pas `limit`, et refuserait une page plus longue que son propre plafond.
 
 Au-delà de 0, le téléphone donne avec son curseur la version reçue sous ce `seq` (`revision`) ; le serveur répond `409 unknown_cursor` quand le groupe n'a plus cette version sous ce `seq`, ce qui arrive après une restauration de la base à un instant antérieur : le compteur, gardé dans la base par SQLite, revient en arrière avec elle, et les `seq` d'après l'instant restauré sont redonnés à d'autres versions.
 
@@ -86,6 +96,8 @@ Le serveur garde dans D1 (`apps/server/src/schema.ts`, migrations dans `apps/ser
 
 - `revisions` : chaque version reçue, en JSON aux clés triées, sous un `seq` `AUTOINCREMENT` commun à tous les groupes, redonné seulement après une restauration de la base à un instant antérieur, et un identifiant de version unique.
 - `operations` : état courant de chaque opération (sa dernière version, son `seq` et son `createdSeq`) ; un identifiant d'opération appartient à un seul groupe.
+
+La lecture des changements lit `revisions` par son index `revisions_changes` (groupe, `seq`), jointe à `operations` pour le `createdSeq`. L'index `operations_changes` n'est lu par aucune requête ; il est gardé pour que revenir à la seule version courante ne change que la requête.
 
 Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `subscriptions` dans [notifications.md](notifications.md).
 

@@ -9,7 +9,7 @@ Une instance, c'est un Worker Cloudflare (le serveur, qui sert aussi l'app) et u
 - Git, Node à la version de `.node-version` (installable avec un gestionnaire de versions comme fnm ou nvm) et pnpm (https://pnpm.io/installation), sur macOS ou Linux.
 - Un compte Cloudflare, créé sur https://dash.cloudflare.com/sign-up, offre gratuite. Activer la double authentification (Profile, Authentication) : le compte gardera les dépenses du groupe.
 - Un sous-domaine `workers.dev`, choisi dans le tableau de bord : Compute, Workers & Pages, encadré Account details, ligne Subdomain. L'app sera servie à `https://la-pince.<sous-domaine>.workers.dev`.
-- Un export du groupe Tricount à reprendre : la version 1 ne crée un groupe que par import (étape 6).
+- Facultatif : un export du groupe Tricount à reprendre (étape 6) ; sans lui, le groupe se crée depuis l'app.
 
 ## 1. Récupérer le code
 
@@ -77,7 +77,7 @@ Le déploiement suivant part à la prochaine arrivée sur `main`. Son résultat 
 
 ## 5. Poser le secret d'administration
 
-La route d'administration, qui crée et remplace un groupe à l'import, refuse tout tant que son secret n'est pas posé. Le générer, le garder dans un gestionnaire de mots de passe, puis le donner à Cloudflare :
+La route d'administration, qui crée et remplace un groupe à l'import d'un export Tricount, refuse tout tant que son secret n'est pas posé ; il n'est nécessaire que pour importer. Le générer, le garder dans un gestionnaire de mots de passe, puis le donner à Cloudflare :
 
 ```sh
 openssl rand -base64 32
@@ -121,7 +121,11 @@ Les photos ne sont pas dans la sauvegarde (section Sauvegarde), qui ne copie que
 
 ## 6. Créer le groupe
 
-Un groupe se crée en important un export Tricount avec `tools/import-tricount` ; `docs/cadrage/export/lire_tricount.py` lit un groupe Tricount par le lien de partage, au moyen de l'API non officielle de l'app. Pour essayer l'instance avant, le corpus de démonstration du repo, anonymisé, fait un groupe complet :
+Ouvrir l'adresse de l'instance (`https://la-pince.<sous-domaine>.workers.dev`), toucher « Créer un groupe », donner le nom du groupe, son prénom et, si on veut, ceux des autres, puis « Créer le groupe » : le groupe s'ouvre à son nom, et « Partager le lien » envoie le lien aux autres. C'est ce lien qu'on partage : quiconque l'a peut lire et écrire dans le groupe, et chacun peut s'y ajouter en l'ouvrant. La création demande une connexion.
+
+### Reprendre un groupe Tricount (facultatif)
+
+Un groupe Tricount se reprend en important son export avec `tools/import-tricount` ; `docs/cadrage/export/lire_tricount.py` lit un groupe Tricount par le lien de partage, au moyen de l'API non officielle de l'app. Pour essayer l'instance avant, le corpus de démonstration du repo, anonymisé, fait un groupe complet :
 
 ```sh
 read -rs ADMIN_TOKEN && export ADMIN_TOKEN
@@ -131,6 +135,20 @@ LA_PINCE_NEW_LINK=1 pnpm --filter @la-pince/import-tricount start "$PWD/packages
 ```
 
 `read -rs` attend le secret d'administration, collé sans qu'il s'affiche ni reste dans l'historique du shell. L'import affiche le lien du groupe : c'est lui qu'on partage, et quiconque l'a peut lire et écrire dans le groupe. Il s'affiche une seule fois et n'est écrit nulle part ; le garder dans le gestionnaire de mots de passe. Pour réimporter le même groupe en gardant ce lien, donner son jeton (la fin du lien, après `/g/`) de la même façon, `read -rs LA_PINCE_GROUP_TOKEN && export LA_PINCE_GROUP_TOKEN`, puis relancer la dernière commande sans `LA_PINCE_NEW_LINK=1` ; dans un nouveau terminal, redonner d'abord `ADMIN_TOKEN`, `LA_PINCE_URL` et `LA_PINCE_APP_URL` comme ci-dessus. Un lien perdu se redemande à un membre du groupe, qui le partage depuis l'app (bouton de partage en haut de l'écran du groupe) ; si plus personne ne l'a, un import avec `LA_PINCE_NEW_LINK=1` en donne un nouveau, à renvoyer à tous.
+
+## Création ouverte
+
+Le serveur accepte la création d'un groupe sans aucun secret (`PUT /api/groups/<jeton>`) : quiconque connaît l'adresse de l'instance peut y créer des groupes, et cette adresse circule avec chaque lien partagé. Aucun réglage ne ferme la création : la fermer demande un changement du code.
+
+Chaque création écrit dans la base une ligne pour le groupe et une par membre, chacune comptant aussi une ligne par index qu'elle remplit, soit quelques centaines de lignes écrites pour un groupe de 100 membres, le plafond (estimation). L'offre gratuite de D1 permet 100 000 lignes écrites et 5 millions de lignes lues par jour, pour tout le compte ; au-delà, la base refuse toute requête jusqu'à la remise à zéro de 00:00 UTC (01:00 heure de Paris en hiver, 02:00 en été), et tout échoue sur l'instance jusque-là : les dépenses saisies restent dans la file d'envoi du téléphone, les autres changements (membre ajouté, renommage, photo) sont à refaire (https://developers.cloudflare.com/d1/platform/pricing/, lu le 05/12/2026).
+
+La base ne garde que le SHA-256 du jeton de chaque lien, mais le propriétaire de l'instance voit tout ce que les groupes créés par d'autres y écrivent, en clair, et le jeton de leur lien dans les lignes des requêtes que gardent les logs (section Logs du serveur). Il peut les compter :
+
+```sh
+pnpm --filter @la-pince/server exec wrangler d1 execute la-pince --remote --config wrangler.production.jsonc --command "SELECT COUNT(*) FROM groups"
+```
+
+Chaque création écrit aussi dans les logs du serveur (section Logs du serveur) une ligne `{"creation":"group","members":<nombre>}`, sans titre ni nom.
 
 ## Logs du serveur
 

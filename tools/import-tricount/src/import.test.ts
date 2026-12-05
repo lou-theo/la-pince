@@ -44,6 +44,14 @@ const newCorpus = () => {
 };
 const entries = (data: Corpus) => registryOf(data).all_registry_entry.map(({ RegistryEntry: entry }) => entry);
 
+// The corpus keeps no entry time: one set by hand on each operation, as a real export gives it, the minutes telling operations apart.
+const withEntryTimes = (data: Corpus) => {
+  entries(data).forEach((entry, index) => {
+    Object.assign(entry, { created: `2026-11-21 ${String(10 + Math.floor(index / 60))}:${String(index % 60).padStart(2, '0')}:05.123456` });
+  });
+  return data;
+};
+
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
 
 /** The part of the server's D1 binding the tests use to play a restore. */
@@ -151,6 +159,41 @@ describe('importTricount', () => {
     expect(await changes(token)).toStrictEqual(before);
   });
 
+  it('writes on each operation the time it was entered in Tricount, and nothing when the same export is imported again', async () => {
+    const { data, token } = newCorpus();
+    withEntryTimes(data);
+    expect(await run(data, token)).toMatchObject({ written: 266, spent: 1_022_689, reimbursed: 113_119 });
+    const read = await changes(token);
+    const [newest] = entries(data);
+    expect(read.find((change) => change.id === newest?.uuid)).toMatchObject({ recordedAt: '2026-11-21T10:00:05.123Z' });
+    expect(read.filter((change) => change.recordedAt === undefined)).toStrictEqual([]);
+    expect(await run(data, token)).toMatchObject({ written: 0, deleted: 0 });
+    expect(await changes(token)).toStrictEqual(read);
+  });
+
+  it('leaves without a time the operations of a group imported before, unless they changed, and writes a deletion without a time', async () => {
+    const { data, token } = newCorpus();
+    await run(data, token);
+    const before = await changes(token);
+    withEntryTimes(data);
+    expect(await run(data, token)).toMatchObject({ written: 0, deleted: 0, spent: 1_022_689 });
+    expect(await changes(token)).toStrictEqual(before);
+    const [removed, changed] = entries(data);
+    registryOf(data).all_registry_entry.shift();
+    if (changed !== undefined) {
+      changed.description = 'Renamed in Tricount';
+    }
+    expect(await run(data, token)).toMatchObject({ written: 2, deleted: 1 });
+    const read = await changes(token);
+    expect(read.findLast((change) => change.id === changed?.uuid)).toMatchObject({
+      title: 'Renamed in Tricount',
+      recordedAt: '2026-11-21T10:01:05.123Z',
+    });
+    const deletion = read.findLast((change) => change.id === removed?.uuid);
+    expect(deletion).toMatchObject({ deleted: true });
+    expect(deletion?.recordedAt).toBeUndefined();
+  });
+
   it('gives other ids to the revisions after a difference, imported again after the database was restored before the first import', async () => {
     const { data, token } = newCorpus();
     const { DB } = await server.getWorker<{ DB: Database }>().getEnv();
@@ -175,6 +218,26 @@ describe('importTricount', () => {
     expect(again?.revisionId).not.toBe(first?.revisionId);
   });
 
+  it('gives other ids to the revisions of an export imported again with its entry times after the database was restored', async () => {
+    const { data, token } = newCorpus();
+    const { DB } = await server.getWorker<{ DB: Database }>().getEnv();
+    const counter = await DB.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'revisions'").first<{ seq: number }>();
+    await run(data, token);
+    const first = await changes(token);
+    const groupId = convertTricount(data).id;
+    await DB.batch([
+      DB.prepare('DELETE FROM operations WHERE group_id = ?').bind(groupId),
+      DB.prepare('DELETE FROM revisions WHERE group_id = ?').bind(groupId),
+      DB.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'revisions'").bind(counter?.seq ?? 0),
+    ]);
+    await run(withEntryTimes(data), token);
+    // The same contents but for the time: a phone that read the first import must not take these revisions for the ones it holds.
+    const again = await changes(token);
+    expect(again.map((change) => change.seq)).toStrictEqual(first.map((change) => change.seq));
+    const firstIds = new Set(first.map((change) => change.revisionId));
+    expect(again.filter((change) => firstIds.has(change.revisionId))).toStrictEqual([]);
+  });
+
   it('marks deleted an operation the export no longer holds, and writes a revision for one changed in Tricount', async () => {
     const { data, token } = newCorpus();
     await run(data, token);
@@ -185,8 +248,8 @@ describe('importTricount', () => {
     }
     expect(await run(data, token)).toMatchObject({ written: 2, deleted: 1, spent: 1_022_689 - 3200 });
     const read = await changes(token);
-    expect(read.find((change) => change.id === removed?.uuid)).toMatchObject({ deleted: true, title: removed?.description });
-    expect(read.find((change) => change.id === changed?.uuid)).toMatchObject({ title: 'Renamed in Tricount' });
+    expect(read.findLast((change) => change.id === removed?.uuid)).toMatchObject({ deleted: true, title: removed?.description });
+    expect(read.findLast((change) => change.id === changed?.uuid)).toMatchObject({ title: 'Renamed in Tricount' });
   });
 
   it('brings back an operation deleted then put back in Tricount, under a new revision', async () => {
@@ -211,7 +274,7 @@ describe('importTricount', () => {
     });
     expect(sent.status).toBe(200);
     expect(await run(data, token)).toMatchObject({ written: 1, deleted: 1 });
-    expect((await changes(token)).find((change) => change.id === operation.id)).toMatchObject({ deleted: true });
+    expect((await changes(token)).findLast((change) => change.id === operation.id)).toMatchObject({ deleted: true });
   });
 
   it('stops on a revision the server rejects, here operations another group already holds', async () => {
@@ -234,14 +297,16 @@ describe('importTricount', () => {
   it('stops when the group read back differs from the export, balances included', async () => {
     const { data, token } = newCorpus();
     await run(data, token);
-    // A server that sends back one cent more on a share of the first operation, total included.
+    // A server that sends back one cent more on a share of the first operation, total included, on its current revision: the page holds them all.
     const lossy: Fetch = async (url, init) => {
       const response = await fetch(url, init);
       if (!url.pathname.endsWith('/changes')) {
         return response;
       }
-      const page = (await response.json()) as { changes: { entry: { payer: string; total: number; lines: { member: string; amount: number }[] } }[] };
-      const [first] = page.changes;
+      const page = (await response.json()) as {
+        changes: { id: string; entry: { payer: string; total: number; lines: { member: string; amount: number }[] } }[];
+      };
+      const first = page.changes.findLast((change) => change.id === page.changes[0]?.id);
       const line = first?.entry.lines.find((share) => share.member !== first.entry.payer);
       if (first !== undefined && line !== undefined) {
         line.amount += 1;

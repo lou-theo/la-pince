@@ -1,9 +1,3 @@
-.lines {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 /* An operation entered on this phone and not yet sent. */
 .pending {
   color: var(--color-muted);
@@ -12,7 +6,6 @@
 }
 
 .detail,
-.detailHeader,
 .detailSection {
   display: flex;
   flex-direction: column;
@@ -23,10 +16,80 @@
   gap: var(--space-4);
 }
 
-.bigAmount {
-  font-size: 2rem;
+/* The way to edit, a pill at the end of the bar. */
+.edit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
   font-weight: 700;
+  text-decoration: none;
+}
+
+.edit svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Emoji, title and day, then the amount, on one line. */
+.detailHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tile {
+  --emoji-size: 2.25rem;
+  --emoji-default-size: 2rem;
+
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.day {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.bigAmount {
+  flex: none;
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sectionTitle {
@@ -34,24 +97,100 @@
   font-size: 1.125rem;
 }
 
-.lines > li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-  font-variant-numeric: tabular-nums;
+/* A white card: the payers, who added or last modified the operation. */
+.card {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  list-style: none;
 }
 
-.mine {
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+
+  --avatar-size: 1.875rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.mineRow {
+  background: var(--color-mine);
   font-weight: 700;
 }
 
-/* Who shares a separate amount, under its name. */
-.itemMembers {
-  display: block;
-  color: var(--color-muted);
+.rowName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row strong,
+.revision strong {
+  font-weight: 600;
+}
+
+.rowAmount {
+  flex: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.revision {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  color: inherit;
   font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.revisionText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* « Historique », grey before the chevron at the end of the line. */
+.historyLink {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.clock {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-muted);
+}
+
+/* The Tricount import has no author: the app's mascot stands for it. */
+.mascot {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* The deletion at the foot, a red link, its confirmation in its place. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+}
+
+/* Over the alignment and color of the app's links, which come from another sheet. */
+.foot .deleteLink {
+  align-self: center;
+  color: var(--color-danger);
 }
 
 .confirm {
@@ -63,29 +202,4 @@
 
 .danger {
   background: var(--color-danger);
-}
-
-/* The emoji of the operation before its title, as on its line of the list, larger. */
-.titleLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.titleLine > h2 {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.emoji {
-  --emoji-size: 2.5rem;
-  --emoji-default-size: 2.125rem;
-
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
 }

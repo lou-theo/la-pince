@@ -24,6 +24,7 @@ import {
 } from '../model/operationForm.ts';
 import { itemEach, type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
 import { Avatar } from './Avatar.tsx';
+import { AvatarStack } from './AvatarStack.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
@@ -43,9 +44,6 @@ interface SplitStepProps {
   /** Back to the expense's step, as the arrow of the band. */
   readonly onBack: () => void;
 }
-
-// Avatars shown in the reminder before « +n ».
-const REMINDER_AVATARS = 4;
 
 /** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
 interface OpenItem {
@@ -93,12 +91,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             <span className={styles.reminderMeta}>{m.form_reminder_paid({ name: payer, day: shortDay(state.date, today) })}</span>
           )}
         </span>
-        <span className={styles.stack} aria-hidden="true">
-          {chosen.slice(0, REMINDER_AVATARS).map((member) => (
-            <Avatar key={member.id} member={member} view={view} />
-          ))}
-          {chosen.length > REMINDER_AVATARS ? <span className={styles.more}>+{chosen.length - REMINDER_AVATARS}</span> : null}
-        </span>
+        <AvatarStack members={chosen} view={view} />
       </button>
       <div className={styles.tabs} role="tablist">
         {(['amounts', 'weights'] as const).map((mode) => (
@@ -253,12 +246,7 @@ function ItemLine({
           onOpen(event.currentTarget);
         }}
       >
-        <span className={styles.stack} aria-hidden="true">
-          {sharing.slice(0, REMINDER_AVATARS).map((member) => (
-            <Avatar key={member.id} member={member} view={view} />
-          ))}
-          {sharing.length > REMINDER_AVATARS ? <span className={styles.more}>+{sharing.length - REMINDER_AVATARS}</span> : null}
-        </span>
+        <AvatarStack members={sharing} view={view} />
         <span className={styles.itemText}>
           <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
           {each === undefined ? null : <span className={styles.itemEach}>{m.form_each({ amount: formatCents(each) })}</span>}

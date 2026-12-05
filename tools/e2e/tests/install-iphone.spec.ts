@@ -31,9 +31,8 @@ async function walk(page: Page, instructions: readonly string[]): Promise<void> 
 test.describe('Safari before 26', () => {
   test.use({ userAgent: safari18 });
 
-  test('is offered the guide through Share in its bottom bar once it says who it is, and only once', async ({ page }) => {
+  test('is offered the guide through Share in its bottom bar at its arrival in a group, and only once', async ({ page }) => {
     await page.goto(`${appUrl()}/g/${token}`);
-    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
     const offer = page.getByRole('dialog', { name: "Installer l'app ?" });
     await expect(offer).toBeVisible();
     await offer.getByRole('button', { name: "C'est parti" }).click();
@@ -45,6 +44,7 @@ test.describe('Safari before 26', () => {
       'Touche « Ajouter » en haut à droite',
       open,
     ]);
+    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
     await expect(page.getByText('Je suis Agathe')).toBeVisible();
 
     await page.reload();
@@ -75,7 +75,7 @@ test.describe('Safari 26', () => {
       'Laisse « Ouvrir comme app web » activé, puis touche « Ajouter »',
       open,
     ]);
-    await expect(page.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
   });
 });
 

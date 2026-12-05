@@ -1,5 +1,5 @@
 import type { ReduceError } from '../screens/reducePhoto.ts';
-import type { EmojiError, GroupEditError, LoadError, NotificationError, PhotoError } from '../sync/client.ts';
+import type { CreateGroupError, EmojiError, GroupEditError, LoadError, NotificationError, PhotoError } from '../sync/client.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { m } from './paraglide/messages.js';
 
@@ -37,6 +37,20 @@ export function notificationErrorMessage(error: NotificationError): string {
     case 'subscription_not_found':
       return m.error_subscription_not_found();
     case 'group_not_found':
+    case 'network':
+    case 'unexpected':
+      return loadErrorMessage(error);
+  }
+}
+
+/** Message shown when the creation of a group failed, under its button, what was typed staying to try again. */
+export function createGroupErrorMessage(error: CreateGroupError): string {
+  switch (error) {
+    case 'invalid_request':
+      return m.error_edit_invalid();
+    // Only after a second token drawn was in use too: a server that does not answer as it should.
+    case 'token_in_use':
+      return m.error_unexpected();
     case 'network':
     case 'unexpected':
       return loadErrorMessage(error);

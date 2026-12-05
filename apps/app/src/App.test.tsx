@@ -1,13 +1,16 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
+import detailStyles from './screens/Operations.module.css';
+import { forget, listPhoneGroups, recordOpening, updateSummary } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
 import { rememberMember } from './testing/groupDb.ts';
 import { renderApp as renderWith } from './testing/render.tsx';
+import { spoken, spokenText } from './testing/text.ts';
 
 const token = 'demo-token-of-the-app-tests-0123456789';
 const group = groupResponseSchema.parse({
@@ -28,8 +31,14 @@ describe('opening a group', () => {
     const user = userEvent.setup();
     renderApp(`/g/${token}`);
     expect(screen.getByRole('status').textContent).toBe('Chargement du groupe…');
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    // The band of the group, without its actions, then one avatar per member in the order they were added; nobody in the accent of who I am.
+    expect(screen.getByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Week-end/ })).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
+    expect(document.querySelector(`.${avatarStyles.me ?? ''}`)).toBeNull();
+    // A single step this phone sees: no points of progress.
+    expect(screen.queryByText(/^Étape/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Bruno' }));
     expect(screen.getByRole('heading', { name: 'Week-end' })).toBeDefined();
@@ -59,7 +68,7 @@ describe('opening a group', () => {
 
     const withoutAlice = groupResponseSchema.parse({ ...group, members: group.members.slice(1) });
     renderApp(`/g/${token}`, fakeServer({ token, group: withoutAlice }).fetch);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
   });
 
   it('opens without network on the copy kept from the last visit, saying when it was last synced', async () => {
@@ -95,7 +104,7 @@ describe('opening a group', () => {
     });
     expect((await screen.findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
   });
 
   it('tells an answer outside the contract, and offers to retry', async () => {
@@ -113,7 +122,53 @@ describe('opening a group', () => {
     open();
     // A macrotask: both answers and their `then()` run before it.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(localStorage.getItem('la-pince:last-group')).toBeNull();
+    expect(localStorage.getItem('la-pince:groups')).toBeNull();
+  });
+
+  it('keeps the group in the list of this phone with my balance, and marks a link that no longer works until a read succeeds', async () => {
+    const user = userEvent.setup();
+    const withExpense = fakeServer({
+      token,
+      group,
+      changes: [
+        change({
+          id: 'op-shopping',
+          date: '2026-11-05',
+          payer: 'm1',
+          lines: [
+            ['m1', 1_000],
+            ['m2', 2_000],
+          ],
+        }),
+      ],
+    }).fetch;
+    renderApp(`/g/${token}`, withExpense);
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    await waitFor(() => {
+      expect(listPhoneGroups()).toMatchObject([{ token, title: 'Week-end', archived: false }]);
+    });
+    expect(listPhoneGroups()[0]?.balance).toBeUndefined();
+    // Another window was just answered that the link no longer works: choosing who I am here does not set that back.
+    updateSummary(token, { notFound: true });
+    await user.click(screen.getByRole('button', { name: 'Bruno' }));
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
+    });
+    expect(listPhoneGroups()[0]?.notFound).toBe(true);
+    cleanup();
+
+    // The link was replaced by a new import: the server no longer knows it.
+    renderApp(`/g/${token}`, fakeServer({ token: 'another-token-of-the-app-tests-01234567', group }).fetch);
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.notFound).toBe(true);
+    });
+    expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
+    cleanup();
+
+    renderApp(`/g/${token}`, withExpense);
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.notFound).toBeUndefined();
+    });
   });
 
   it('tells a malformed link without calling the server', () => {
@@ -133,23 +188,99 @@ describe('without a link', () => {
     const location = renderApp('/');
     await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
     expect(screen.getByRole('alert').textContent).toBe("Ce lien n'est pas celui d'un groupe La Pince.");
-    expect(screen.getByLabelText('Lien du groupe').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Colle le lien du groupe').getAttribute('aria-invalid')).toBe('true');
 
-    await user.type(screen.getByLabelText('Lien du groupe'), `https://la-pince.example/g/${token}`);
+    await user.type(screen.getByLabelText('Colle le lien du groupe'), `https://la-pince.example/g/${token}`);
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
     expect(location.history.at(-1)).toBe(`/g/${token}`);
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+  });
+
+  it('shows the base page under the band of the app, the same at `/lien`, while this phone holds no group', () => {
+    renderApp('/');
+    expect(screen.getByRole('heading', { level: 1, name: 'Partage les frais, garde tes amis' })).toBeDefined();
+    expect(screen.getByText('La Pince')).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Retour au groupe' })).toBeNull();
+    cleanup();
+
+    renderApp('/lien');
+    expect(screen.getByRole('heading', { level: 1, name: 'Partage les frais, garde tes amis' })).toBeDefined();
+    expect(screen.getByLabelText('Colle le lien du groupe')).toBeDefined();
+  });
+
+  it('adds a group from a phone that holds some, archived ones too, with the way back to the last one opened', async () => {
+    const user = userEvent.setup();
+    const other = 'other-token-of-the-app-tests-0123456789';
+    localStorage.setItem(
+      'la-pince:groups',
+      JSON.stringify({
+        version: 1,
+        groups: [
+          { token: other, title: 'Coloc', archived: true, openedAt: 1 },
+          { token, title: 'Week-end', archived: true, openedAt: 2 },
+        ],
+      }),
+    );
+    const back = renderApp('/lien');
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajouter un groupe' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Partage les frais, garde tes amis' })).toBeDefined();
+    expect(screen.queryByText('La Pince')).toBeNull();
+    await user.click(screen.getByRole('link', { name: 'Retour au groupe' }));
+    expect(back.history.at(-1)).toBe(`/g/${token}`);
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
+    cleanup();
+
+    const location = renderApp('/lien');
+    await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
+    expect(screen.getByRole('alert').textContent).toBe("Ce lien n'est pas celui d'un groupe La Pince.");
+    await user.type(screen.getByLabelText('Colle le lien du groupe'), `https://la-pince.example/g/${other}`);
+    await user.click(screen.getByRole('button', { name: 'Ouvrir' }));
+    expect(location.history.at(-1)).toBe(`/g/${other}`);
+  });
+
+  it('keeps a link being typed when a group is opened or removed in another window', async () => {
+    const user = userEvent.setup();
+    renderApp('/lien');
+    const typed = `https://la-pince.example/g/${token}`;
+    await user.type(screen.getByLabelText('Colle le lien du groupe'), typed);
+    act(() => {
+      recordOpening(token, { title: 'Week-end' }, 1);
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajouter un groupe' })).toBeDefined();
+    expect(screen.getByLabelText('Colle le lien du groupe')).toHaveProperty('value', typed);
+    act(() => {
+      forget(token);
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Partage les frais, garde tes amis' })).toBeDefined();
+    expect(screen.getByLabelText('Colle le lien du groupe')).toHaveProperty('value', typed);
   });
 
   it('goes back to the last group opened on this phone', async () => {
     renderApp(`/g/${token}`);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
     cleanup();
 
     const location = renderApp('/');
-    expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Qui es-tu ?' })).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
+  });
+
+  it('goes back to the last group an older app opened until its groups are taken over, then to the last one of the list', async () => {
+    localStorage.setItem('la-pince:last-group', token);
+    const location = renderApp('/');
+    expect(location.history.at(-1)).toBe(`/g/${token}`);
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    cleanup();
+
+    const other = 'other-token-of-the-app-tests-0123456789';
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [{ token: other, archived: true, openedAt: 1 }] }));
+    expect(renderApp('/', () => new Promise(() => undefined)).history.at(-1)).toBe(`/g/${other}`);
+    cleanup();
+
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [] }));
+    renderApp('/');
+    expect(screen.getByLabelText('Colle le lien du groupe')).toBeDefined();
   });
 
   it('says so for an unknown page', () => {
@@ -183,7 +314,8 @@ describe('a group as one of its members', () => {
     const user = userEvent.setup();
     await rememberMember(token, 'm2');
     const location = renderApp(path, fakeServer({ token, group: { ...group, members }, changes, pageSize: 2 }).fetch);
-    await screen.findByText('Je suis Bruno');
+    // The band says who I am, or the kind of the operation opened.
+    await screen.findAllByText(/^(Je suis Bruno|Dépense|Remboursement)$/);
     return { user, location };
   }
 
@@ -257,7 +389,7 @@ describe('a group as one of its members', () => {
     await screen.findByText('Je suis Bruno');
     expect(rowsOf(screen.getByRole('list'))).toStrictEqual([
       ['Pour moi', "J'ai payé 9,00 €", 'Ma part', '9,00 €'],
-      ['Partagé', 'Alice a remboursé Chloé, Bruno (moi)', 'Reçu', '2,00 €'],
+      ['Partagé', 'Alice a remboursé Chloé et moi', 'Reçu', '2,00 €'],
       ['Reçu de Chloé', "Chloé m'a remboursé", 'Reçu', '3,00 €'],
       ['Rendu', "J'ai remboursé Alice", 'Versé', '5,00 €'],
     ]);
@@ -269,18 +401,16 @@ describe('a group as one of its members', () => {
     await user.click(screen.getByRole('link', { name: /Courses/ }));
     expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-shopping`);
     expect(screen.getByRole('heading', { name: 'Courses' })).toBeDefined();
-    expect(screen.getByText('jeudi 5 novembre 2026')).toBeDefined();
+    expect(screen.getByText('jeu. 5 novembre 2026')).toBeDefined();
     expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === 'Montant 45,00\u00a0€')).toBeDefined();
-    expect(screen.getByText('Payé par Alice')).toBeDefined();
-    expect(screen.getByText('Saisi par Alice')).toBeDefined();
+    expect(screen.getByText(spoken('Payé par Alice'))).toBeDefined();
+    expect(screen.getByText(spoken('Ajoutée par Alice'))).toBeDefined();
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
-    expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      'Chloé15,00\u00a0€',
-      'Bruno (moi)20,00\u00a0€',
-      'Alice10,00\u00a0€',
-    ]);
-    // The detail belongs to the list of operations.
-    expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
+    // Fixed amounts that make the total: their sum above the lines, who I am first, then the order members were added.
+    expect(split.getByText('En montants · 45,00 €')).toBeDefined();
+    expect(split.getAllByRole('listitem').map(spokenText)).toStrictEqual(['Moi20,00\u00a0€', 'Chloé15,00\u00a0€', 'Alice10,00\u00a0€']);
+    // The detail takes the whole screen, its bar leading back to the list.
+    expect(screen.queryByRole('navigation')).toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(location.history.at(-1)).toBe(`/g/${token}/`);
@@ -307,9 +437,9 @@ describe('a group as one of its members', () => {
     // Chloé added before Alice: both the title line and the split follow the group's order.
     const members = group.members.toReversed();
     renderApp(`/g/${token}/operations/op-split`, fakeServer({ token, group: { ...group, members }, changes: [split] }).fetch);
-    expect(await screen.findByText("J'ai remboursé Chloé, Alice")).toBeDefined();
+    expect(await screen.findByText("J'ai remboursé Chloé et Alice")).toBeDefined();
     const lines = within(screen.getByRole('region', { name: 'Répartition' }));
-    expect(lines.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
+    expect(lines.getAllByRole('listitem').map(spokenText)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
   });
 
   it('says so for a deleted or unknown operation', async () => {
@@ -516,7 +646,7 @@ describe('an expense entered in version 2', () => {
   async function openAsBruno(path: string, fetchFn: Fetch = fakeServer({ token, group, changes: [dinner] }).fetch) {
     await rememberMember(token, 'm2');
     renderApp(`/g/${token}${path}`, fetchFn);
-    await screen.findByText(/^(Je suis Bruno|Modifier la dépense)$/);
+    await screen.findByText(/^(Je suis Bruno|Dépense|Modifier la dépense)$/);
     return userEvent.setup();
   }
 
@@ -525,18 +655,22 @@ describe('an expense entered in version 2', () => {
     expect(screen.getByRole('link', { name: /^Dîner Alice a payé 60,00\s€ Je dois 19,53\s€$/ })).toBeDefined();
   });
 
-  it('shows the share of each member, then the separate amounts under their name, “Sans nom” for one without', async () => {
+  it('shows the separate amounts first, “Sans nom” for one without, then what is left in shares and each member’s total and part apart', async () => {
     await openAsBruno('/operations/op-dinner');
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
-    expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      'Alice20,95\u00a0€',
-      'Bruno (moi)19,53\u00a0€',
-      'Chloé19,52\u00a0€',
-    ]);
-    const items = within(screen.getByRole('region', { name: 'Montants à part' }));
-    expect(items.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      'VinChloé, Bruno (moi)10,00\u00a0€',
-      'Sans nomAlice, Chloé, Bruno (moi)5,00\u00a0€',
+    expect(
+      split.getAllByRole('list', { name: 'Montants à part' }).flatMap((list) => within(list).getAllByRole('listitem').map(spokenText)),
+    ).toStrictEqual(['Vinpour Chloé et moi 5,00\u00a0€ chacun10,00\u00a0€', 'Sans nompour Alice, Chloé et moi 1,67\u00a0€ chacun5,00\u00a0€']);
+    expect(split.getByText('Reste 45,00 € en 3,5 parts · 12,86 € la part')).toBeDefined();
+    // Totals are the shares of the effect, to the cent; the part apart is a hint, rounded as each separate amount.
+    expect(
+      within(split.getByRole('list', { name: 'Part de chacun' }))
+        .getAllByRole('listitem')
+        .map(spokenText),
+    ).toStrictEqual([
+      'Moidont 6,67\u00a0€ à part1 part19,53\u00a0€',
+      'Alicedont 1,67\u00a0€ à part1,5 part20,95\u00a0€',
+      'Chloédont 6,67\u00a0€ à part1 part19,52\u00a0€',
     ]);
   });
 
@@ -554,17 +688,21 @@ describe('an expense entered in version 2', () => {
   it('keeps it in the copy of the phone, read again without network', async () => {
     await openAsBruno('/operations/op-dinner');
     // Shown once the read is complete, and saved on the phone before it shows.
-    await screen.findByRole('region', { name: 'Montants à part' });
+    await screen.findByRole('list', { name: 'Montants à part' });
     cleanup();
     renderApp(`/g/${token}/operations/op-dinner`, () => Promise.reject(new TypeError('Failed to fetch')));
-    await screen.findByText('Je suis Bruno');
-    expect(screen.getByText('Payé par Alice')).toBeDefined();
-    expect(within(screen.getByRole('region', { name: 'Montants à part' })).getAllByRole('listitem')).toHaveLength(2);
+    await screen.findByText('Dépense');
+    expect(screen.getByText(spoken('Payé par Alice'))).toBeDefined();
+    expect(within(screen.getByRole('list', { name: 'Montants à part' })).getAllByRole('listitem')).toHaveLength(2);
     expect(
-      within(screen.getByRole('region', { name: 'Répartition' }))
+      within(screen.getByRole('list', { name: 'Part de chacun' }))
         .getAllByRole('listitem')
-        .map((line) => line.textContent),
-    ).toStrictEqual(['Alice20,95\u00a0€', 'Bruno (moi)19,53\u00a0€', 'Chloé19,52\u00a0€']);
+        .map(spokenText),
+    ).toStrictEqual([
+      'Moidont 6,67\u00a0€ à part1 part19,53\u00a0€',
+      'Alicedont 1,67\u00a0€ à part1,5 part20,95\u00a0€',
+      'Chloédont 6,67\u00a0€ à part1 part19,52\u00a0€',
+    ]);
   });
 
   it('opens its form with its separate amounts and shares, saved unchanged as the same entry, and lets it be deleted', async () => {
@@ -588,7 +726,7 @@ describe('an expense entered in version 2', () => {
     posted.length = 0;
 
     user = await openAsBruno('/operations/op-dinner', record);
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     await waitFor(() => {
       expect(posted).toStrictEqual([expect.objectContaining({ id: 'op-dinner', deleted: true })]);
@@ -632,7 +770,7 @@ describe('an expense paid by several', () => {
   async function openAs(member: string, path: string) {
     await rememberMember(token, member);
     renderApp(`/g/${token}${path}`, fakeServer({ token, group, changes: [together, taxi] }).fetch);
-    await screen.findAllByText(/^(Je suis |Modifier la dépense)/);
+    await screen.findAllByText(/^(Je suis |Dépense$|Modifier la dépense)/);
     return userEvent.setup();
   }
 
@@ -645,17 +783,24 @@ describe('an expense paid by several', () => {
     expect(screen.getByRole('link', { name: /^Courses Alice et Bruno ont payé 100,00\s€ Je dois 33,34\s€$/ })).toBeDefined();
   });
 
-  it('says who paid and what each paid in its detail', async () => {
-    await openAs('m3', '/operations/e4');
-    expect(screen.getByText('Payé par Alice et Bruno')).toBeDefined();
-    expect(
+  it('says what each payer paid in its detail, me last and marked', async () => {
+    const payments = () =>
       within(screen.getByRole('region', { name: 'Paiements' }))
         .getAllByRole('listitem')
-        .map((line) => line.textContent),
-    ).toStrictEqual(['Alice60,00 €', 'Bruno40,00 €']);
+        .map((line) => [spokenText(line), line.classList.contains(detailStyles.mineRow ?? '')]);
+    await openAs('m3', '/operations/e4');
+    expect(payments()).toStrictEqual([
+      ['Alice60,00 €', false],
+      ['Bruno40,00 €', false],
+    ]);
+    // Several payers have their section, not the line of a single payer.
+    expect(screen.queryByText(/^Payé par/)).toBeNull();
     cleanup();
     await openAs('m2', '/operations/e4');
-    expect(screen.getByText('Payé par Alice et moi')).toBeDefined();
+    expect(payments()).toStrictEqual([
+      ['Alice60,00 €', false],
+      ['Moi40,00 €', true],
+    ]);
   });
 
   it('counts what each paid in the balances, to the cent', async () => {

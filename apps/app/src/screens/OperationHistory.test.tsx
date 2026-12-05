@@ -1,0 +1,225 @@
+import { type Change, groupResponseSchema } from '@la-pince/core';
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { change } from '../testing/fake-server.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
+import { spoken, spokenText } from '../testing/text.ts';
+import styles from './OperationHistory.module.css';
+import { OperationHistory } from './OperationHistory.tsx';
+import type { GroupView } from './view.ts';
+
+// Each test its own link: the copy an earlier test kept would show first.
+let tests = 0;
+const nextToken = () => `demo-token-of-the-history-tests-${String((tests += 1))}`.padEnd(40, '0');
+
+// Tests run at UTC-10, on the 5th of December 2026.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T20:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// The dinner of the mock-ups, Bruno (who I am) in Agathe's place: 1,5 part for him, one for Alice and Chloé, wine for him and Chloé, then a
+// separate amount for the three of them, added by Chloé, then a new title by him.
+const wine = { label: 'Vin', amount: 2_400, members: ['m2', 'm3'] };
+const dinnerEntry = (total: number, items: readonly object[]) => ({
+  version: 2,
+  kind: 'expense',
+  payer: 'm1',
+  total,
+  lines: [
+    { member: 'm2', weightHundredths: 150 },
+    { member: 'm1', weightHundredths: 100 },
+    { member: 'm3', weightHundredths: 100 },
+  ],
+  items,
+});
+const dinner = (): Change[] => {
+  const added = change({
+    id: 'op-dinner',
+    date: '2026-11-21',
+    title: 'Dîner',
+    author: 'm1',
+    recordedAt: '2026-11-22T09:12:00Z',
+    entry: dinnerEntry(8_401, [wine]),
+  });
+  const items = [wine, { amount: 600, members: ['m1', 'm2', 'm3'] }];
+  const { createdSeq } = added;
+  return [
+    added,
+    change({
+      id: 'op-dinner',
+      date: '2026-11-21',
+      title: 'Dîner',
+      author: 'm3',
+      recordedAt: '2026-11-22T20:05:00Z',
+      entry: dinnerEntry(9_001, items),
+      createdSeq,
+    }),
+    change({
+      id: 'op-dinner',
+      date: '2026-11-21',
+      title: 'Dîner du samedi',
+      author: 'm2',
+      recordedAt: '2026-11-23T04:30:00Z',
+      entry: dinnerEntry(9_001, items),
+      createdSeq,
+    }),
+  ];
+};
+
+/** Each version of the thread, as spoken: who and what, then the number and when, then what it did to my share. */
+const versions = async () => {
+  const thread = await screen.findByRole('list', { name: '' });
+  return [...thread.children].map((version) => [...version.querySelectorAll(`.${styles.text ?? ''}, .${styles.badge ?? ''}`)].map(spokenText));
+};
+
+describe('history of an operation', () => {
+  it('shows the versions of the mock-up, the latest first, with their number, author, fields, time and my share', async () => {
+    await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    expect(screen.getByRole('heading', { level: 1, name: 'Historique' })).toBeDefined();
+    expect(screen.getByText(spoken('Dîner du samedi · 90,01 € · version 3'))).toBeDefined();
+    expect(await versions()).toStrictEqual([
+      ['Moi · le titreVersion 3 · dim. 22 nov. à 18:30'],
+      ['Chloé · le montant, la répartitionVersion 2 · dim. 22 nov. à 10:05', 'Ma part 37,72 € devient 39,72 €'],
+      ['Alice a ajouté la dépenseVersion 1 · sam. 21 nov. à 23:12 · 84,01 €', 'Ma part 37,72 €'],
+    ]);
+  });
+
+  it('unfolds a version on its differences: the former value struck, the share of each member who I am first, the separate amount added', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+    const second = await screen.findByRole('button', { name: /^Chloé · le montant, la répartition/ });
+    expect(second.getAttribute('aria-expanded')).toBe('false');
+    // The version that added the operation has nothing to unfold.
+    expect(screen.queryByRole('button', { name: /^Alice a ajouté/ })).toBeNull();
+    await user.click(second);
+    expect(second.getAttribute('aria-expanded')).toBe('true');
+    const card = second.parentElement ?? document.body;
+    expect(spokenText(within(card).getByText('Le montant').parentElement ?? document.body)).toBe('Le montant84,01 € devient 90,01 €');
+    expect(within(card).getByText(spoken('84,01 €')).tagName).toBe('S');
+    const [shares, items] = within(card).getAllByRole('list');
+    expect([...(shares?.children ?? [])].map(spokenText)).toStrictEqual([
+      'Moi37,72 € devient 39,72 €',
+      'Alice17,15 € devient 19,15 €',
+      'Chloé29,14 € devient 31,14 €',
+    ]);
+    expect(spokenText(items ?? document.body)).toBe('Montant à part ajouté : « Sans nom », 6,00 € pour Alice, Chloé et moi');
+    // The dot of the version unfolded turns brown, the one that added the operation green.
+    const dots = [...document.querySelectorAll(`.${styles.dot ?? ''}`)];
+    expect(dots.map((dot) => dot.classList.contains(styles.dotUnfolded ?? ''))).toStrictEqual([false, true, false]);
+    expect(dots.map((dot) => dot.classList.contains(styles.dotAdded ?? ''))).toStrictEqual([false, false, true]);
+    await user.click(second);
+    expect(within(card).queryByText('Le montant')).toBeNull();
+  });
+
+  it('says a deletion, my share going to 0, and a version saved without change', async () => {
+    const added = change({
+      id: 'op-pizza',
+      date: '2026-11-21',
+      title: 'Pizzas',
+      payer: 'm1',
+      lines: [
+        ['m2', 1_200],
+        ['m1', 2_000],
+      ],
+      author: 'm1',
+    });
+    const { createdSeq } = added;
+    const same = { ...added, revisionId: 'rev-same', seq: added.seq + 100, author: 'm2' } as Change;
+    const deleted = change({ id: 'op-pizza', date: '2026-11-21', title: 'Pizzas', author: 'm3', deleted: true, createdSeq });
+    await openAsBruno(nextToken(), '/operations/op-pizza/historique', { more: [added, same, { ...deleted, seq: deleted.seq + 200 }] });
+    expect(await versions()).toStrictEqual([
+      ['Chloé a supprimé la dépenseVersion 3', 'Ma part 12,00 € devient 0,00 €'],
+      ['Moi · aucun changementVersion 2'],
+      ['Alice a ajouté la dépenseVersion 1 · 32,00 €', 'Ma part 12,00 €'],
+    ]);
+    expect(screen.queryAllByRole('button', { name: /^(Chloé|Moi|Alice)/ })).toStrictEqual([]);
+  });
+
+  it('says in the first person what I added, deleted and restored, like the rest of the app', async () => {
+    const added = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', payer: 'm2', lines: [['m2', 1_500]], author: 'm2' });
+    const { createdSeq } = added;
+    const deleted = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', author: 'm2', deleted: true, createdSeq });
+    const restored = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', payer: 'm2', lines: [['m2', 1_500]], author: 'm2', createdSeq });
+    await openAsBruno(nextToken(), '/operations/op-taxi/historique', {
+      more: [added, { ...deleted, seq: deleted.seq + 100 }, { ...restored, seq: restored.seq + 200 }],
+    });
+    expect(await versions()).toStrictEqual([
+      ["J'ai restauré la dépenseVersion 3", 'Ma part 0,00 € devient 15,00 €'],
+      ["J'ai supprimé la dépenseVersion 2", 'Ma part 15,00 € devient 0,00 €'],
+      ["J'ai ajouté la dépenseVersion 1 · 15,00 €", 'Ma part 15,00 €'],
+    ]);
+  });
+
+  it('says Tricount for the versions of the import, its mascot in place of an avatar, and no day without time', async () => {
+    const imported = change({ id: 'op-import', date: '2026-11-21', title: 'Courses', payer: 'm1', lines: [['m2', 4_500]] });
+    const emoji = change({ id: 'op-import', date: '2026-11-21', title: 'Courses', payer: 'm1', lines: [['m2', 4_500]], emoji: '🛒' });
+    await openAsBruno(nextToken(), '/operations/op-import/historique', { more: [imported, { ...emoji, createdSeq: imported.createdSeq }] });
+    expect(await versions()).toStrictEqual([["Tricount · l'emojiVersion 2"], ['Tricount a ajouté la dépenseVersion 1 · 45,00 €', 'Ma part 45,00 €']]);
+    const mascots = [...document.querySelectorAll(`.${styles.mascot ?? ''}`)].map((image) => image.getAttribute('src'));
+    expect(mascots).toStrictEqual(['/icon.svg', '/icon.svg']);
+  });
+
+  it('names who reimburses and who receives on a reimbursement, and what I received', async () => {
+    const back = change({
+      id: 'op-back',
+      date: '2026-11-07',
+      title: 'Rendu',
+      payer: 'm3',
+      lines: [['m2', 500]],
+      kind: 'reimbursement',
+      author: 'm3',
+    });
+    const more = change({
+      id: 'op-back',
+      date: '2026-11-07',
+      title: 'Rendu',
+      payer: 'm1',
+      lines: [['m2', 700]],
+      kind: 'reimbursement',
+      author: 'm3',
+    });
+    await openAsBruno(nextToken(), '/operations/op-back/historique', { more: [back, { ...more, createdSeq: back.createdSeq }] });
+    expect(await versions()).toStrictEqual([
+      ['Chloé · le montant, qui rembourseVersion 2', 'Reçu 5,00 € devient 7,00 €'],
+      ['Chloé a ajouté le remboursementVersion 1 · 5,00 €', 'Reçu 5,00 €'],
+    ]);
+    expect(screen.getByRole('link', { name: 'Retour au remboursement' })).toBeDefined();
+  });
+
+  it('leads from the line of the detail, and back to it', async () => {
+    const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner', { more: dinner() });
+    await user.click(await screen.findByRole('link', { name: /^Modifiée par moi · .* Historique$/ }));
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner\/historique$/);
+    expect(await screen.findByText(spoken('Dîner du samedi · 90,01 € · version 3'))).toBeDefined();
+    await user.click(screen.getByRole('link', { name: 'Retour à la dépense' }));
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner$/);
+  });
+
+  it('numbers nothing until the phone has read every version, the current one alone standing for them', () => {
+    const [, , current] = dinner();
+    if (current === undefined) {
+      throw new Error('three versions');
+    }
+    // Only what the screen reads of the group: the copy kept on the phone, shown before its versions are read.
+    const view = {
+      me: 'm2',
+      members: testGroup.members,
+      history: new Map([[current.id, [current]]]),
+      historyComplete: false,
+      outbox: [],
+      groupEmoji: [],
+    } as unknown as GroupView;
+    render(<OperationHistory view={view} id="op-dinner" />);
+    expect(screen.getByText("L'historique n'est pas encore lu : il arrive à la prochaine synchronisation.")).toBeDefined();
+    expect(screen.queryByText(/Version 1/)).toBeNull();
+  });
+
+  it('says so for an operation it does not know', async () => {
+    await openAsBruno(nextToken(), '/operations/op-nowhere/historique', { group: groupResponseSchema.parse(testGroup) });
+    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Retour à la dépense' })).toBeDefined();
+  });
+});

@@ -131,6 +131,7 @@ describe('statistics tab', () => {
 
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     await user.click(screen.getByRole('link', { name: /^Courses/ }));
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     expect(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' }));

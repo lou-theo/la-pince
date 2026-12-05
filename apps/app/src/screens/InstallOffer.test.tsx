@@ -1,14 +1,16 @@
-import { groupResponseSchema } from '@la-pince/core';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { groupResponseSchema, memberIdSchema } from '@la-pince/core';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { captureInstallPrompt, type InstallOutcome, type InstallPlatform } from '../install/platform.ts';
 import type { PromptState } from '../model/install.ts';
 import { rememberInstallOffered, wasInstallOffered } from '../storage/device.ts';
+import { forget } from '../storage/phoneGroups.ts';
 import { fakeServer } from '../testing/fake-server.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { renderApp } from '../testing/render.tsx';
+import { arrive } from './arrivals.ts';
 import { InstallGuideLink, InstallOffer } from './InstallOffer.tsx';
 
 const chrome = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -495,27 +497,32 @@ describe('moment of the offer', () => {
     window.dispatchEvent(event);
   };
 
-  it('comes over the group once who I am is told, the group behind', async () => {
+  it('comes first at an arrival, over « Qui es-tu ? », which follows once it is closed', async () => {
     const user = userEvent.setup();
-    renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
     onAndroidChrome();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
+    const offer = await screen.findByRole('dialog', { name: offerTitle });
+    expect(screen.getByRole('heading', { name: 'Qui es-tu ?', hidden: true })).toBeDefined();
+    // Its title takes the focus, not its first button, which the browser would ring when no gesture came before.
+    expect(document.activeElement).toBe(within(offer).getByRole('heading', { level: 2 }));
+    await user.click(screen.getByRole('button', { name: 'Plus tard' }));
     await user.click(screen.getByRole('button', { name: 'Alice' }));
-    expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
     expect(screen.getByText('Je suis Alice')).toBeDefined();
+    // Once per browser: the offer does not come back over the group.
+    expect(screen.queryByRole('dialog')).toBeNull();
     vi.restoreAllMocks();
   });
 
-  it('waits for who I am to be asked again when the member remembered left the group', async () => {
+  it('waits for « Invite les autres » to close over a group just created, never two sheets one over the other', async () => {
     const user = userEvent.setup();
-    await rememberMember(token, 'm9');
     onAndroidChrome();
+    arrive(token, { member: memberIdSchema.parse('m1'), release: () => undefined });
     renderApp(`/g/${token}`, fakeServer({ token, group }).fetch);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    expect(await screen.findByRole('dialog', { name: 'Invite les autres' })).toBeDefined();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Plus tard' }));
     expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
+    expect(screen.getByText('Je suis Alice')).toBeDefined();
     vi.restoreAllMocks();
   });
 
@@ -523,7 +530,7 @@ describe('moment of the offer', () => {
     onAndroidChrome();
     renderApp('/', fakeServer({ token, group }).fetch);
     expect(await screen.findByRole('dialog', { name: offerTitle })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeDefined();
     vi.restoreAllMocks();
   });
 
@@ -542,9 +549,23 @@ describe('moment of the offer', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
     cleanup();
 
+    // Its last group gone from the phone, the base page has the link again.
+    forget(token);
     renderApp('/lien', fakeServer({ token, group }).fetch);
     await user.click(screen.getByRole('button', { name: "Installer l'app" }));
     expect(screen.getByRole('dialog', { name: "Installer l'app" })).toBeDefined();
+    vi.restoreAllMocks();
+  });
+
+  it('offers nothing on the base page of a phone that holds a group, which has its profile for that', async () => {
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [{ token, archived: false, openedAt: 1 }] }));
+    onAndroidChrome();
+    renderApp('/lien', fakeServer({ token, group }).fetch);
+    expect(screen.getByRole('heading', { name: 'Ajouter un groupe' })).toBeDefined();
+    // The window of Chrome is already there: the offer would have come at once.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: "Installer l'app" })).toBeNull();
     vi.restoreAllMocks();
   });
 

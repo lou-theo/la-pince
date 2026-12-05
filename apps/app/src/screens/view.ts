@@ -1,4 +1,5 @@
 import type {
+  Change,
   Emoji,
   GroupEmoji,
   GroupEmojiId,
@@ -8,6 +9,7 @@ import type {
   NewGroupEmoji,
   NewMember,
   Operation,
+  OperationId,
   PhotoUndo,
   Share,
   SuggestedTransfer,
@@ -72,6 +74,12 @@ export interface GroupView {
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Operations whose revision waits in the outbox, counted in the balances. */
   readonly pendingCount: number;
+  /** Every version the server sent of each operation, deleted ones included, by increasing seq. */
+  readonly history: ReadonlyMap<OperationId, readonly Change[]>;
+  /** Whether `history` holds every version yet: until the phone has read them, it holds the current version of each operation alone. */
+  readonly historyComplete: boolean;
+  /** Versions entered on this phone and not yet sent, in the order they were entered; the history shows them after the server's. */
+  readonly outbox: readonly Operation[];
   /** When the last complete read of the group ended, in milliseconds since the epoch. */
   readonly readAt: number;
   /** Title of the group, in the bar of the screens that take the whole screen. */
@@ -109,25 +117,21 @@ export function payersInOrder(view: GroupView, operation: OperationView): Member
   );
 }
 
-/** Who paid an expense, « moi » among several payers, or who reimbursed whom. */
-export function who(view: GroupView, operation: OperationView): string {
-  const payers = payersInOrder(view, operation);
-  const [payer = view.me] = payers;
-  if (operation.kind === 'reimbursement') {
-    // A reimbursement's lines are the members who received it, a single one from Tricount.
-    const to = meLast(
-      view,
-      sharesInOrder(view, operation).map((share) => share.member),
-    ).map((member) => view.nameOf(member));
-    if (payer === view.me) {
-      return m.operation_you_reimbursed({ to: to.join(', ') });
-    }
-    return m.operation_reimbursed({ from: view.nameOf(payer), to: to.join(', ') });
+/** Who reimbursed whom, as the detail of a reimbursement says it. */
+export function whoReimbursed(view: GroupView, operation: OperationView): string {
+  const [payer = view.me] = payersInOrder(view, operation);
+  // A reimbursement's lines are the members who received it, a single one from Tricount.
+  const members = meLast(
+    view,
+    sharesInOrder(view, operation).map((share) => share.member),
+  );
+  const to = joinNames(members.map((member) => shortName(view, member, 'object')));
+  if (payer === view.me) {
+    return m.operation_you_reimbursed({ to });
   }
-  if (payers.length === 1) {
-    return m.operation_paid_by({ name: view.nameOf(payer) });
-  }
-  return m.operation_paid_by({ name: joinNames(payers.map((member) => (member === view.me ? m.you() : view.nameOf(member)))) });
+  return members.length === 1 && members[0] === view.me
+    ? m.operation_reimbursed_you({ from: view.nameOf(payer) })
+    : m.operation_reimbursed({ from: view.nameOf(payer), to });
 }
 
 /** A member of the group, or one an operation names who is missing from its list, under their identifier as the balances keep them. */
@@ -146,6 +150,18 @@ export function shortName(view: GroupView, id: MemberId, place: 'subject' | 'obj
     return place === 'subject' ? m.form_you() : m.you();
   }
   return memberOf(view, id).name;
+}
+
+/** Items of members with who I am first, then the order members were added: the split's lines and members, as in the form. */
+export function meFirst<T>(view: GroupView, items: readonly T[], memberIdOf: (item: T) => MemberId): T[] {
+  return [
+    ...items.filter((item) => memberIdOf(item) === view.me),
+    ...inGroupOrder(
+      view,
+      items.filter((item) => memberIdOf(item) !== view.me),
+      memberIdOf,
+    ),
+  ];
 }
 
 /** The same members with who I am last: a list of people names me after the others (« Joséphine et moi »). */

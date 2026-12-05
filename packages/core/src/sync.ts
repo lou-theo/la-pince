@@ -6,7 +6,10 @@ import { changeSchema, operationSchema, seqSchema } from './operation.ts';
 /** Most revisions a phone sends in one request; a longer outbox is sent in several. */
 export const MAX_BATCH_REVISIONS = 50;
 
-/** Most changes the server sends back in one page, and the page size when the phone asks for none. */
+/**
+ * Most changes the server sends back in one page, and the page size when the phone asks for none. Never raised as is: a phone on an older app
+ * asks for no size and refuses a page longer than its own maximum, so a larger page would have to be asked for by the phone.
+ */
 export const MAX_CHANGES = 500;
 
 /**
@@ -46,9 +49,10 @@ export const changesQuerySchema = z
 export type ChangesQuery = z.infer<typeof changesQuerySchema>;
 
 /**
- * Page of changes since a cursor: the current revision of each operation changed since then, by increasing `seq`, and the cursor to ask from next
- * (the `seq` of the last change, or the cursor asked when nothing changed, which `pageFollowsQuery` checks). `hasMore` says another page is waiting:
- * balances computed before a page with `hasMore: false` has been read leave out operations, and are wrong.
+ * Page of changes since a cursor: every revision written since then, by increasing `seq`, so that the last revision read of an operation is its
+ * current one, and the cursor to ask from next (the `seq` of the last change, or the cursor asked when nothing changed, which `pageFollowsQuery`
+ * checks). `hasMore` says another page is waiting: balances computed before a page with `hasMore: false` has been read leave out operations, and
+ * are wrong.
  */
 export const changesResponseSchema = z
   .strictObject({
@@ -126,7 +130,8 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * whose images live in the same store, answer these three too. `emoji_not_found`: the group has no emoji with that id, or it is deleted (a
  * deletion sent again is a replay), or no image is stored under that version; `emoji_name_taken`: another emoji of the group alive has the same
  * name (`memberNameKey`); `too_many_emoji`: the group already holds `MAX_GROUP_EMOJI` alive; `replacement_unavailable`: the emoji of the group
- * chosen as a replacement is the one deleted, unknown or deleted.
+ * chosen as a replacement is the one deleted, unknown or deleted. `settles_with_refused`: the member named in `settlesWith` is unknown or a guest,
+ * or another member already settles with the one edited (`settlesWithRefusal`).
  */
 export const apiErrorSchema = z.strictObject({
   error: z.enum([
@@ -149,6 +154,7 @@ export const apiErrorSchema = z.strictObject({
     'emoji_name_taken',
     'too_many_emoji',
     'replacement_unavailable',
+    'settles_with_refused',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

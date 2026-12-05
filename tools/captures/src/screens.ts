@@ -22,6 +22,8 @@ const settle = (page: Page) => page.waitForLoadState('networkidle');
 
 const operationLink = 'main a[href*="/operations/"]';
 const balancesTab = 'nav a[href$="/soldes"]';
+// The arrow of an operation opened, back to the list.
+const detailBack = 'header a[href$="/"]';
 const newExpenseLink = 'main a[href$="/nouvelle-depense"]';
 // Lines of the ranking, each opening a member's sheet, the largest balance first: under the balances' address before, at their own since.
 const memberLine = 'main a[href*="membres/"]';
@@ -91,6 +93,53 @@ const openMe = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('header a[href$="/moi"]').click();
   await page.locator('main [aria-live="polite"]').locator('..').waitFor();
 };
+
+/** My page scrolled to its end, where « Sur ce téléphone » closes on the removal of the group from the phone. */
+const openMeEnd = async (page: Page, demo: Demo): Promise<void> => {
+  await openMe(page, demo);
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+};
+
+// The line of « Sur ce téléphone », the section of the theme, which opens the sheet of the removal.
+const removeEntry = 'main section:has([role="radiogroup"]) > button[aria-haspopup="dialog"]';
+
+/** The sheet of the removal opened from my page; `queued` entries waiting in the outbox first, which refuse it. */
+const openRemoval =
+  (queued = 0) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await openMeEnd(page, demo);
+    if (queued > 0) {
+      // Entries an app cannot read: they count, as any entry waiting, without being sent to the demo group.
+      await page.evaluate(
+        async ({ token, count }) => {
+          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+          const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(`la-pince-group-${hex}`);
+            request.onsuccess = () => {
+              resolve(request.result);
+            };
+            request.onerror = () => {
+              reject(request.error ?? new Error('not opened'));
+            };
+          });
+          const store = db.transaction('outbox', 'readwrite').objectStore('outbox');
+          for (let index = 0; index < count; index += 1) {
+            store.add({ queued: index });
+          }
+          await new Promise((resolve) => {
+            store.transaction.oncomplete = resolve;
+          });
+          db.close();
+        },
+        { token: demo.token, count: queued },
+      );
+    }
+    await page.locator(removeEntry).click();
+    await page.locator('dialog[open] h2').waitFor();
+  };
 
 /** Opens the tab of the group on my page, ready once its members are there. */
 const openGroupTab = async (page: Page, demo: Demo): Promise<void> => {
@@ -296,6 +345,9 @@ const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise
   }
 };
 
+// The « Payé par » case, named by its label and value: the emoji picker's button, which also opens a sheet, has its own aria-label.
+const payerCase = 'form button[aria-haspopup="dialog"][aria-labelledby]';
+
 /**
  * A new expense of 124,00 € for four, its payer's sheet turned to several payers by the button under the grid, which the sheet before had not:
  * absent there. The second member of the grid pays 30,00 beside who I am; `amount` replaces it.
@@ -308,7 +360,7 @@ const severalPayers = async (page: Page, demo: Demo, amount = '30'): Promise<voi
   for (const index of [1, 2, 3]) {
     await grid.nth(index).click();
   }
-  await page.locator('form button[aria-haspopup="dialog"]').click();
+  await page.locator(payerCase).click();
   const sheet = page.locator('dialog[open]');
   await sheet.locator(':scope > div > button').last().click({ timeout: 2000 });
   await sheet.locator('ul button').nth(3).click();
@@ -434,13 +486,31 @@ const asAndroidChrome = async (page: Page, window: boolean, acceptAfter?: number
 // The sheet of the offer, then of the guide: a modal dialog, its main button the last one but « Plus tard » on the offer.
 const sheet = 'dialog[open]';
 
+/**
+ * Opens the group on a phone until the offer is over it, waiting `timeout` for a browser given 3 s to hand its window. The offer comes first, over
+ * « Qui es-tu ? »; a version of the app that offers it once who I am is told gets a member chosen first.
+ */
+const arriveToOffer = async (page: Page, demo: Demo, timeout = 6000): Promise<void> => {
+  await page.goto(`${demo.appUrl}/g/${demo.token}`);
+  const offered = await page
+    .locator(sheet)
+    .waitFor({ timeout })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!offered) {
+    await page.getByRole('list').getByRole('button').first().click();
+    await page.locator(sheet).waitFor({ timeout });
+  }
+  await settle(page);
+};
+
 /** Brings the offer over the group, at rest: still pictures show La Pince on the point, the animations stopped. */
 const openOffer = async (page: Page, demo: Demo, window = true, acceptAfter?: number): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asAndroidChrome(page, window, acceptAfter);
-  await chooseFirstMember(page, demo);
-  // Without a window, Chrome is given 3 s before its menu is offered.
-  await page.locator(sheet).waitFor({ timeout: 6000 });
+  await arriveToOffer(page, demo);
 };
 
 /** Opens the guide from the offer, at its step `step` (1 first) by its main button. */
@@ -476,8 +546,7 @@ const asIphone = async (page: Page, browser: Iphone): Promise<void> => {
 const openIphoneGuide = async (page: Page, demo: Demo, browser: Iphone, step: number, bar = false): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asIphone(page, browser);
-  await chooseFirstMember(page, demo);
-  await page.locator(sheet).waitFor();
+  await arriveToOffer(page, demo);
   await page.locator(`${sheet} button`).first().click();
   if (bar) {
     await page.locator(`${sheet} button[aria-pressed]`).last().click();
@@ -518,9 +587,7 @@ const asOtherAndroid = async (page: Page, browser: OtherAndroid): Promise<void> 
 const openOtherAndroidGuide = async (page: Page, demo: Demo, browser: OtherAndroid, step: number, copy = false): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asOtherAndroid(page, browser);
-  await chooseFirstMember(page, demo);
-  // Samsung Internet is given 3 s to hand its install window.
-  await page.locator(sheet).waitFor({ timeout: 6000 });
+  await arriveToOffer(page, demo);
   await page.locator(`${sheet} button`).first().click();
   if (browser === 'samsung') {
     await page.locator(`${sheet} a[href^="intent:"]`).waitFor();
@@ -581,7 +648,8 @@ const sendOperation = async (demo: Demo, operation: object): Promise<void> => {
 /**
  * An expense in version 2, sent through the API so that the shot holds this entry whatever the form writes, under a new id at each shot, its detail
  * (or `then`) reached, and deleted after the shot. Shares with decimals and two separate amounts, one without a label, between the first three members, the
- * second paying, with the first, who I am, as a co-payer of 30,00 € when `coPayer` is set. The version before refuses it: its screen is absent.
+ * second paying, with the first, who I am, as a co-payer of 30,00 € when `coPayer` is set. Added by the second member, then saved again by the first a
+ * day later, each revision with the time its phone recorded it. The version before refuses it: its screen is absent.
  */
 const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => Promise<void>; coPayer?: boolean } = {}): Pick<
   Screen,
@@ -593,27 +661,25 @@ const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => P
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
       const [first, second, third] = group.members.map((member) => member.id);
       const operation = { id: `captures-v2-${crypto.randomUUID()}`, title: 'Dîner du samedi', date: '2026-11-21' };
-      await sendOperation(demo, {
-        ...operation,
-        revisionId: crypto.randomUUID(),
-        entry: {
-          version: 2,
-          kind: 'expense',
-          payer: second,
-          ...(coPayer ? { coPayers: [{ member: first, amount: 3_000 }] } : {}),
-          total: 9_001,
-          lines: [
-            { member: first, weightHundredths: 150 },
-            { member: second, weightHundredths: 100 },
-            { member: third, weightHundredths: 100 },
-          ],
-          items: [
-            { label: 'Vin', amount: 2_400, members: [first, third] },
-            { amount: 600, members: [first, second, third] },
-          ],
-        },
-      });
+      const entry = {
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        ...(coPayer ? { coPayers: [{ member: first, amount: 3_000 }] } : {}),
+        total: 9_001,
+        lines: [
+          { member: first, weightHundredths: 150 },
+          { member: second, weightHundredths: 100 },
+          { member: third, weightHundredths: 100 },
+        ],
+        items: [
+          { label: 'Vin', amount: 2_400, members: [first, third] },
+          { amount: 600, members: [first, second, third] },
+        ],
+      };
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-21T22:12:00Z', entry });
       written = operation;
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: first, recordedAt: '2026-11-22T17:30:00Z', entry });
       await chooseFirstMember(page, demo);
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
       await page.locator('article').waitFor();
@@ -627,6 +693,152 @@ const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => P
     },
   };
 };
+
+/**
+ * An operation sent through the API by one of the first three members of the demo group (`build` gets their ids, who I am first), its detail
+ * reached, and deleted after the shot.
+ */
+const sentDetail = (
+  prefix: string,
+  build: (members: readonly string[]) => { title: string; date: string; author: string | undefined; recordedAt: string; entry: object },
+): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const { title, date, author, recordedAt, entry } = build(group.members.map((member) => member.id));
+      const operation = { id: `captures-${prefix}-${crypto.randomUUID()}`, title, date };
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author, recordedAt, entry });
+      written = operation;
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
+      await page.locator('article').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/** A reimbursement of the third member to the first, who I am, added by the third. */
+const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('r', ([first, , third]) => ({
+    title: 'Remboursement du dîner',
+    date: '2026-11-23',
+    author: third,
+    recordedAt: '2026-11-23T08:05:00Z',
+    entry: { version: 1, kind: 'reimbursement', payer: third, lines: [{ member: first, amount: 3_114 }] },
+  }));
+
+/** Groceries of 45,00 € shared equally by the first three members, paid and added by the third. */
+const equalExpense = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('egale', ([first, second, third]) => ({
+    title: 'Courses du marché',
+    date: '2026-11-27',
+    author: third,
+    recordedAt: '2026-11-27T17:40:00Z',
+    entry: { version: 1, kind: 'expense', payer: third, total: 4_500, lines: [first, second, third].map((member) => ({ member, weight: 1 })) },
+  }));
+
+/** Pizzas of 38,50 € paid by the first member, who I am, by amounts, drinks of 6,00 € apart for the other two, added by the second. */
+const amountsExpense = (): Pick<Screen, 'reach' | 'leave'> =>
+  sentDetail('montants', ([first, second, third]) => ({
+    title: 'Pizzas',
+    date: '2026-11-28',
+    author: second,
+    recordedAt: '2026-11-28T20:15:00Z',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: first,
+      total: 3_850,
+      lines: [
+        { member: first, amount: 1_200 },
+        { member: second, amount: 1_150 },
+        { member: third, amount: 900 },
+      ],
+      items: [{ label: 'Boissons', amount: 600, members: [second, third] }],
+    },
+  }));
+
+/**
+ * The dinner of the history's mock-up, sent through the API under a new id at each shot, its history reached with its second version unfolded,
+ * and deleted after the shot: added by the second member (84,01 €, wine for the first and third), then a separate amount of 6,00 € for the first
+ * three added by the third (90,01 €), then a new title by the first, who I am; each revision with the time its phone recorded it. `dark` shows it
+ * in the dark theme. The version before has no history: its screen is absent.
+ */
+const dinnerHistory = ({ dark = false }: { dark?: boolean } = {}): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-historique-${crypto.randomUUID()}`, title: 'Dîner', date: '2026-11-21' };
+      const wine = { label: 'Vin', amount: 2_400, members: [first, third] };
+      const entry = (total: number, items: readonly object[]) => ({
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        total,
+        lines: [
+          { member: first, weightHundredths: 150 },
+          { member: second, weightHundredths: 100 },
+          { member: third, weightHundredths: 100 },
+        ],
+        items,
+      });
+      const items = [wine, { amount: 600, members: [first, second, third] }];
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-11-21T22:12:00Z',
+        entry: entry(8_401, [wine]),
+      });
+      written = operation;
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: third,
+        recordedAt: '2026-11-22T09:05:00Z',
+        entry: entry(9_001, items),
+      });
+      written = { ...operation, title: 'Dîner du samedi' };
+      await sendOperation(demo, {
+        ...written,
+        revisionId: crypto.randomUUID(),
+        author: first,
+        recordedAt: '2026-11-22T17:30:00Z',
+        entry: entry(9_001, items),
+      });
+      if (dark) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+      // The second version of the thread, the latest first, unfolded.
+      await page.locator('main ol > li:nth-child(2) button').click();
+      await page.locator('main ol > li:nth-child(2) button[aria-expanded="true"]').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/** The history of an operation of the demo group, imported once: a single version, of Tricount, without time. */
+async function openImportedHistory(page: Page, demo: Demo): Promise<void> {
+  await chooseFirstMember(page, demo);
+  await page.locator(operationLink).first().click();
+  await page.locator('main a[href$="/historique"]').click();
+  await page.locator('main ol > li').first().waitFor();
+}
 
 /**
  * The restaurant of the mock-ups entered on the split's step: a bottle of 28,00 for three of four, the total of each beside the lines, then the
@@ -852,6 +1064,113 @@ const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// Other groups of the phone, beside the demo group: created by the open route, as an app creates one, with first names of the corpus and titles
+// made up; an expense gives the first member a balance. Created again at each reach, the same body finding the same group.
+const otherGroups = [
+  { name: 'corse', title: 'Corse, juillet', icon: '☀️', archived: true },
+  { name: 'coloc', title: 'Coloc des Lilas', icon: '🏠' },
+  { name: 'ski', title: 'Ski à Morzine', icon: '🎿', owed: 4250 },
+] as const;
+
+/**
+ * The sheet of my groups, opened from the title of the demo group, which the phone opened last; the other groups opened before it, as their first
+ * member, one archived as the list keeps it; `unfold` shows the archived ones.
+ */
+const openGroupsSheet =
+  (unfold = false) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    for (const group of otherGroups) {
+      const token = `captures-other-group-${group.name}`.padEnd(40, '0');
+      const members = [
+        { id: 'm1', name: 'Agathe' },
+        { id: 'm2', name: 'Basile' },
+      ];
+      const created = await page.request.put(`${demo.appUrl}/api/groups/${token}`, { data: { title: group.title, icon: group.icon, members } });
+      if (!created.ok()) {
+        throw new Error(`the group ${group.name} was not created: ${String(created.status())}`);
+      }
+      if ('owed' in group) {
+        const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: group.owed }] };
+        const posted = await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
+          data: { operations: [{ id: 'op1', revisionId: 'op1-r1', title: 'Forfaits', date: '2026-11-20', entry }] },
+        });
+        // Written the first time, a duplicate at the next reaches; refused, the row would say « À jour » without a word.
+        const [result] = posted.ok() ? ((await posted.json()) as { results: { status: string }[] }).results : [];
+        if (result?.status !== 'written' && result?.status !== 'duplicate') {
+          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())} ${String(result?.status)}`);
+        }
+      }
+      await chooseFirstMember(page, { ...demo, token });
+      if ('archived' in group) {
+        // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+        await page.evaluate((archived) => {
+          const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+          localStorage.setItem(
+            'la-pince:groups',
+            JSON.stringify({ ...list, groups: list.groups.map((entry) => ({ ...entry, archived: entry.token === archived || entry.archived })) }),
+          );
+        }, token);
+      }
+    }
+    await chooseFirstMember(page, demo);
+    await page.locator('header h1 button').click();
+    await page.locator('dialog[open] ul').first().waitFor();
+    if (unfold) {
+      await page.locator('dialog[open] button[aria-expanded="false"]').click();
+    }
+  };
+
+/** The demo group archived, opened again: its band on the screens of the menu. */
+const openArchived = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+    const groups = list.groups.map((entry) => (entry.token === token ? { ...entry, archived: true } : entry));
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups }));
+  }, demo.token);
+  await page.reload();
+  await page.locator(operationLink).first().waitFor();
+  await settle(page);
+};
+
+/** A group of the phone whose link no longer works, without its copy (taken over from an older app), opened by `/`; the demo group known beside it. */
+const openNotFound = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  const gone = 'captures-group-whose-link-is-gone'.padEnd(40, '0');
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: unknown[] };
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups: [{ token, archived: false, openedAt: Date.now() }, ...list.groups] }));
+  }, gone);
+  await page.goto(`${demo.appUrl}/`);
+  await page.locator('main [role="alert"]').waitFor();
+  await settle(page);
+};
+
+/** « Nouveau groupe » filled as on its mock-up: 🎿, the name, my first name, two first names as tags and a third typed without « + ». */
+const fillNewGroup = async (page: Page, demo: Demo): Promise<void> => {
+  await page.goto(`${demo.appUrl}/nouveau-groupe`);
+  const form = page.locator('main form');
+  await form.locator('button[aria-haspopup="dialog"]').click();
+  // Searched once the catalog is loaded, which the sheet says by `aria-busy`.
+  await page.locator('dialog[open] [aria-busy="true"]').waitFor({ state: 'detached' });
+  await page.locator('dialog[open] input[type="search"]').fill('ski');
+  await page.locator('dialog[open] button[aria-label="ski"]').first().click();
+  await page
+    .locator('dialog[open]')
+    .waitFor({ state: 'detached' })
+    .catch(() => undefined);
+  const fields = form.locator('input[type="text"]');
+  await fields.nth(0).fill('Ski à Morzine');
+  await fields.nth(1).fill('Agathe');
+  for (const name of ['Basile', 'Capucine']) {
+    await fields.nth(2).fill(name);
+    await fields.nth(2).press('Enter');
+  }
+  await fields.nth(2).fill('Gaspard');
+  await settle(page);
+};
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -860,17 +1179,88 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/lien`);
       await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-sombre',
+    label: 'Page de base sans groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/lien`);
+      await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-depuis-feuille',
+    label: 'Page de base depuis « Mes groupes » : « Ajouter un groupe », retour au groupe',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator('header h1 button').click();
+      await page.locator('dialog[open] a[href="/lien"]').click();
+      await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'nouveau-groupe',
+    label: 'Nouveau groupe, vide',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.goto(`${demo.appUrl}/nouveau-groupe`);
+      await page.locator('main form').waitFor();
+      await settle(page);
+    },
+  },
+  { name: 'nouveau-groupe-rempli', label: 'Nouveau groupe, rempli : icône, prénoms en étiquettes', reach: fillNewGroup },
+  {
+    name: 'nouveau-groupe-sombre',
+    label: 'Nouveau groupe, rempli, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await fillNewGroup(page, demo);
+    },
+  },
+  {
+    name: 'groupe-cree-invite',
+    label: 'Groupe créé, ouvert en tant que le créateur : « Invite les autres »',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await fillNewGroup(page, demo);
+      await page.locator('main form button[type="submit"]').click();
+      await page.locator('dialog[open]').waitFor();
+      await settle(page);
     },
   },
   {
     name: 'qui-je-suis',
-    label: 'Qui je suis',
+    label: "Qui es-tu ?, grille des membres à l'arrivée",
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/g/${demo.token}`);
       await page.getByRole('list').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'qui-je-suis-sombre',
+    label: 'Qui es-tu ?, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/g/${demo.token}`);
+      await page.getByRole('list').waitFor();
+      await settle(page);
     },
   },
   { name: 'groupe', label: 'Groupe, ses dépenses', reach: chooseFirstMember },
+  { name: 'mes-groupes', label: 'Mes groupes, ouverte du titre : solde de chacun, archivés repliés', reach: openGroupsSheet() },
+  { name: 'mes-groupes-archives', label: 'Mes groupes, archivés dépliés', reach: openGroupsSheet(true) },
+  {
+    name: 'mes-groupes-sombre',
+    label: 'Mes groupes, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openGroupsSheet()(page, demo);
+    },
+  },
   {
     name: 'groupe-sombre',
     label: 'Ses dépenses, thème sombre',
@@ -952,6 +1342,11 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
+  { name: 'moi-fin', label: 'Moi, en bas : Sur ce téléphone', reach: openMeEnd },
+  { name: 'groupe-archive', label: 'Groupe archivé ouvert : son bandeau', reach: openArchived },
+  { name: 'groupe-introuvable-connu', label: 'Groupe du téléphone introuvable : Mes groupes et retrait', reach: openNotFound },
+  { name: 'retrait-confirmation', label: 'Retirer ce groupe du téléphone : confirmation', reach: openRemoval() },
+  { name: 'retrait-bloque', label: 'Retrait refusé : 2 saisies pas encore envoyées', reach: openRemoval(2) },
   {
     name: 'moi-sombre',
     label: 'Moi, thème sombre',
@@ -1254,7 +1649,7 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openNewExpense(page, demo);
       // The case that opens the sheet, which the form with the phone's own list before did not have: absent there.
-      await page.locator('form button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator(payerCase).click({ timeout: 2000 });
       await page.locator('dialog[open] ul button').first().waitFor();
     },
   },
@@ -1447,6 +1842,22 @@ export const screens: readonly Screen[] = [
     }),
   },
   { name: 'depense-deux-payeurs', label: 'Dépense à deux payeurs : détail', ...versionTwoExpense({ coPayer: true }) },
+  {
+    name: 'depense-sombre',
+    label: 'Dépense à deux payeurs : détail, thème sombre',
+    ...versionTwoExpense({
+      coPayer: true,
+      then: async (page) => {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      },
+    }),
+  },
+  { name: 'historique', label: "Historique d'une dépense : trois versions, la deuxième dépliée", ...dinnerHistory() },
+  { name: 'historique-sombre', label: "Historique d'une dépense, thème sombre", ...dinnerHistory({ dark: true }) },
+  { name: 'historique-import', label: "Historique d'une dépense importée de Tricount", reach: openImportedHistory },
+  { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
+  { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
+  { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
   {
     name: 'liste-deux-payeurs',
     label: 'Dépense à deux payeurs : liste',
@@ -1713,8 +2124,6 @@ export async function installJourney(page: Page, demo: Demo): Promise<void> {
   await asAndroidChrome(page, true, 3000);
   await page.goto(`${demo.appUrl}/g/${demo.token}`);
   await page.getByRole('list').waitFor();
-  await page.waitForTimeout(800);
-  await page.getByRole('list').getByRole('button').first().click();
   await page.locator(sheet).waitFor();
   await page.waitForTimeout(3000);
   await page.locator(`${sheet} button`).first().click();
@@ -1736,8 +2145,6 @@ export const iphoneJourney =
     await asIphone(page, browser);
     await page.goto(`${demo.appUrl}/g/${demo.token}`);
     await page.getByRole('list').waitFor();
-    await page.waitForTimeout(800);
-    await page.getByRole('list').getByRole('button').first().click();
     await page.locator(sheet).waitFor();
     await page.waitForTimeout(2500);
     await page.locator(`${sheet} button`).first().click();
@@ -1758,8 +2165,6 @@ export const otherAndroidJourney =
     await asOtherAndroid(page, browser);
     await page.goto(`${demo.appUrl}/g/${demo.token}`);
     await page.getByRole('list').waitFor();
-    await page.waitForTimeout(800);
-    await page.getByRole('list').getByRole('button').first().click();
     await page.locator(sheet).waitFor({ timeout: 6000 });
     await page.waitForTimeout(2500);
     await page.locator(`${sheet} button`).first().click();
@@ -1807,13 +2212,15 @@ export async function journey(page: Page, demo: Demo): Promise<void> {
   await page.waitForTimeout(1500);
   await page.locator(operationLink).first().click();
   await page.waitForTimeout(1200);
-  await page.locator('nav a').first().click();
+  // The detail has no menu: its arrow leads back to the list.
+  await page.locator(detailBack).click();
   await page.waitForTimeout(1500);
   // The cross beside the summary clears every filter.
   await page.locator('header > div > div > button[aria-haspopup="dialog"] + button').click();
   await page.waitForTimeout(1000);
   await page.locator(operationLink).first().click();
   await page.waitForTimeout(1500);
+  await page.locator(detailBack).click();
   await page.locator(balancesTab).click();
   await page.waitForTimeout(2000);
   await page.locator(transfersLink).click();

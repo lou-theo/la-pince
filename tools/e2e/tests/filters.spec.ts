@@ -3,7 +3,7 @@ import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'js
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, openAs } from './app.ts';
+import { appUrl, balances, cents, openAs, openTab } from './app.ts';
 
 const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
@@ -63,10 +63,10 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   // Without a filter, my balance, the one of the balances tab, leading to it.
   const balance = await balanceLine(page);
   expect((await balances(page)).get('Agathe')).toBe(balance);
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: /, voir les soldes$/ }).click();
   await expect(page).toHaveURL(new RegExp(`${appUrl()}/g/${token}/soldes$`));
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
 
   // Each pill chooses the figure first: my share, the total under both, what I paid.
   await page.getByRole('button', { name: 'Me concerne' }).click();
@@ -102,7 +102,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   // Kept while an expense is open, and back on the list.
   await lines(page).first().click();
   await expect(page).toHaveURL(new RegExp(`${appUrl()}/g/${token}/operations/`));
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await expect(lines(page)).toHaveCount(narrowed.lines);
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Me concerne, De Basile, ≥ 20,00 €' })).toBeVisible();
 

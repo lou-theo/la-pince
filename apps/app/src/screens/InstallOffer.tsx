@@ -30,15 +30,16 @@ function useBrowserGuide(given: InstallPlatform | undefined) {
   return { platform, context, guide: guideOf(context, prompt) };
 }
 
-/** Opens the dialog as a modal once `open` turns true, calling `onShow` then. */
-function useModal(dialog: RefObject<HTMLDialogElement | null>, open: boolean, onShow?: () => void): void {
+/** Opens the dialog as a modal once `open` turns true, calling `onShow` then; `focus` takes the focus instead of the dialog's first button. */
+function useModal(dialog: RefObject<HTMLDialogElement | null>, open: boolean, onShow?: () => void, focus?: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const element = dialog.current;
     if (open && element?.open === false) {
       onShow?.();
       element.showModal();
+      focus?.current?.focus();
     }
-  }, [dialog, open, onShow]);
+  }, [dialog, open, onShow, focus]);
 }
 
 interface GuideOfBrowserProps {
@@ -79,6 +80,7 @@ type Phase = { readonly name: 'waiting' | 'offer' | 'done' } | { readonly name: 
 export function InstallOffer({ title, platform: given }: InstallOfferProps): ReactNode {
   const { platform, context, guide } = useBrowserGuide(given);
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [phase, setPhase] = useState<Phase>({ name: 'waiting' });
   // Chrome may hand its window a few seconds after the start: the offer opens then. Once the guide is known, it is decided for this screen, so
   // that a window coming later never covers what the person is doing.
@@ -87,8 +89,9 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
   }
   const open = phase.name === 'offer' || phase.name === 'guide';
 
-  // Remembered as soon as shown: a reload or a guide left halfway does not offer it again.
-  useModal(dialog, open, rememberInstallOffered);
+  // Remembered as soon as shown: a reload or a guide left halfway does not offer it again. The focus goes to its title: opened at the arrival,
+  // before any gesture, the browser would ring the first button (`:focus-visible`).
+  useModal(dialog, open, rememberInstallOffered, heading);
 
   const close = () => {
     dialog.current?.close();
@@ -115,7 +118,7 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
               <img className={styles.bob} src="/logo.svg" alt="" />
             </span>
           </div>
-          <h2 className={styles.offerTitle}>
+          <h2 ref={heading} className={styles.offerTitle} tabIndex={-1}>
             <span>{m.install_offer_title()}</span>
             <span className={styles.follow}>{m.install_offer_follow()}</span>
           </h2>
@@ -181,7 +184,7 @@ interface InstallGuideLinkProps {
 
 /**
  * A link to the guide of this browser, for a screen that needs the app installed (the notifications on an iPhone) and to start it again after the
- * offer (my page, the screen without a group): the guide opens at once, without the offer, as often as asked, whatever came of the offer. Nothing
+ * offer (my page, the base page of a phone without a group): the guide opens at once, without the offer, as often as asked, whatever came of the offer. Nothing
  * where no guide fits: on a computer, in the installed app, in a browser built into an app (its banner says what to do).
  */
 export function InstallGuideLink({ title, className = layout.link, children, platform: given }: InstallGuideLinkProps): ReactNode {

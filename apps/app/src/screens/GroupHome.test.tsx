@@ -57,7 +57,7 @@ describe('frame of a group', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides the menu on the forms, which take the whole screen, and keeps it elsewhere', async () => {
+  it('hides the menu on the forms and an operation opened, which take the whole screen, and keeps it elsewhere', async () => {
     await rememberMember(token, 'm2');
     const server = fakeServer({ token, group, changes: [change({ id: 'op-1', date: '2026-11-05', payer: 'm1', lines: [['m2', 500]] })] });
     for (const path of ['/nouvelle-depense', '/nouveau-remboursement/', '/operations/op-1/modifier']) {
@@ -68,8 +68,12 @@ describe('frame of a group', () => {
       expect(screen.queryByRole('navigation')).toBeNull();
       cleanup();
     }
+    // An operation opened: its own bar leads back to the list, which keeps the menu.
     renderApp(`/g/${token}/operations/op-1`, server.fetch);
-    await screen.findByText('Je suis Bruno');
+    await screen.findByRole('link', { name: 'Retour aux dépenses' });
+    expect(screen.queryByText('Je suis Bruno')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
   });
 });
@@ -121,11 +125,11 @@ describe('icon of the group in the band', () => {
     expect(beforeName()).toStrictEqual(['/logo.svg']);
   });
 
-  it('keeps the logo and the name of the app while asking who I am', async () => {
+  it('shows the icon and the name of the group while asking who I am', async () => {
     const at = 'demo-token-of-the-group-icon-tests-04-ab';
     renderApp(`/g/${at}`, fakeServer({ token: at, group: groupResponseSchema.parse({ ...group, icon: '🏡' }) }).fetch);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
-    expect(screen.getByText('La Pince').previousElementSibling?.querySelector('img')?.getAttribute('src')).toBe('/logo.svg');
-    expect(screen.queryByText('🏡')).toBeNull();
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Week-end');
+    expect(beforeName()).toStrictEqual(['🏡']);
   });
 });

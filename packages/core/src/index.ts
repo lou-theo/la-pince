@@ -34,6 +34,7 @@ export {
 export {
   type AdminGroup,
   adminGroupSchema,
+  drawGroupToken,
   type GroupResponse,
   groupResponseSchema,
   groupTitleSchema,
@@ -49,6 +50,8 @@ export {
   memberSchema,
   type MemberUpdate,
   memberUpdateSchema,
+  type NewGroup,
+  newGroupSchema,
   type NewMember,
   newMemberSchema,
   type PhotoChangeResponse,
@@ -76,6 +79,7 @@ export {
   pngSize,
   resolveEmoji,
 } from './groupEmoji.ts';
+export { honouredReferents, type SettlesWithRefusal, settlesWithRefusal, type SettlingMember } from './guests.ts';
 export {
   compareIds,
   type GroupEmojiId,
@@ -121,6 +125,32 @@ export {
   unknownMembers,
 } from './operation.ts';
 export {
+  bankTransferSchema,
+  LYDIA_LINK_HOSTS,
+  lydiaSchema,
+  MAX_EMAIL_LENGTH,
+  MAX_HOLDER_LENGTH,
+  MAX_IBAN_INPUT_LENGTH,
+  MAX_LINK_LENGTH,
+  MAX_OTHER_DETAIL_LENGTH,
+  MAX_OTHER_NAME_LENGTH,
+  MAX_PAYMENT_METHODS,
+  MAX_PAYPAL_ME_NAME_LENGTH,
+  MAX_PHONE_LENGTH,
+  MAX_REVTAG_LENGTH,
+  otherPaymentMethodSchema,
+  type PaymentMethod,
+  paymentMethodSchema,
+  paymentMethodsSchema,
+  type PaymentMethodType,
+  paypalSchema,
+  phoneForCopy,
+  readPaymentMethodsSchema,
+  REVOLUT_LINK_HOSTS,
+  revolutSchema,
+  weroSchema,
+} from './paymentMethod.ts';
+export {
   isAcceptedPhoto,
   jpegSize,
   MAX_PHOTO_BYTES,
@@ -130,6 +160,17 @@ export {
   type PhotoVersion,
   photoVersionSchema,
 } from './photo.ts';
+export {
+  type ChangedField,
+  compareRevisions,
+  type FieldChange,
+  type MemberAmounts,
+  type RevisionDiff,
+  revisionHistory,
+  sameContent,
+  type Shift,
+  SUMMARY_ORDER,
+} from './revisionDiff.ts';
 export {
   type ApiError,
   apiErrorSchema,

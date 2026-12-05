@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
+import { appUrl, balances, cents, fillTitle, openAs, synced } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -58,25 +58,41 @@ test('an expense in version 2 written through the API shows its separate amounts
   expect(await balances(page)).toStrictEqual(expected);
 
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}`);
-  const items = page.getByRole('region', { name: 'Montants à part' }).getByRole('listitem');
+  const split = page.getByRole('region', { name: 'Répartition' });
+  const items = split.getByRole('list', { name: 'Montants à part' }).getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText('Vin');
   await expect(items.nth(1)).toContainText('Sans nom');
-  await expect(page.getByText('Payé par Basile et Capucine')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/^Basile\s*70,01\s€$/, /^Capucine\s*30,00\s€$/]);
+  await expect(split.getByText(/^Reste 65,01\s€ en 3,5 parts · 18,57\s€ la part$/)).toBeVisible();
+  // Each member's total, who I am first, is their share in the core's effect to the cent.
+  const lines = split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem');
+  const totals = (await lines.allTextContents()).map((line) => cents(/(\d[\d\s]*,\d\d)\s€$/u.exec(line)?.[1] ?? ''));
+  const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
+  expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  await expect(lines.nth(0)).toContainText('Moi');
+  // Each payer's line starts with the initial of their avatar, which is not read.
+  await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/Basile\s*70,01\s€$/, /Capucine\s*30,00\s€$/]);
   // Opened in the form and saved with only its title changed: the same payments and shares to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
   await fillTitle(page, 'Dîner à trois du vendredi');
+  // The browser's clock, the same machine's as the test's.
+  const before = new Date().toISOString();
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
   await synced(page);
+  const after = new Date().toISOString();
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  const revisions = changesResponseSchema.parse(await changes.json()).changes.filter((change) => change.id === operation.id);
+  const saved = revisions.at(-1);
   if (saved === undefined || !('entry' in saved)) {
     throw new Error('the expense saved again is on the server');
   }
   expect(saved.title).toBe('Dîner à trois du vendredi');
+  // Both revisions read back, the one the phone wrote with the instant it recorded it, the one sent through the API without.
+  expect(revisions.map((revision) => revision.revisionId)).toStrictEqual([operation.revisionId, saved.revisionId]);
+  expect(revisions[0]?.recordedAt).toBeUndefined();
+  expect(saved.recordedAt !== undefined && saved.recordedAt >= before && saved.recordedAt <= after).toBe(true);
   const again = computeEffect(saved.id, saved.entry);
   expect(again.shares).toStrictEqual(effect.shares);
   expect(again.payments).toStrictEqual(effect.payments);
@@ -123,7 +139,7 @@ test('an expense in version 2 with a single payer opens in the form, and saved w
   await synced(page);
 
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  const saved = changesResponseSchema.parse(await changes.json()).changes.findLast((change) => change.id === operation.id);
   if (saved === undefined || !('entry' in saved)) {
     throw new Error('the expense saved again is on the server');
   }

@@ -27,4 +27,8 @@ describe('avatarOf', () => {
     const me = memberSchema.parse({ id: 'me', name: 'Moi' }).id;
     expect(members.map((member) => avatarOf(member, members, me).tone)).toStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1]);
   });
+
+  it('gives nobody the accent while who I am is unknown', () => {
+    expect(members.map((member) => avatarOf(member, members, undefined).tone)).toStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1]);
+  });
 });

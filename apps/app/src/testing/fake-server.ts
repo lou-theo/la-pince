@@ -14,6 +14,7 @@ import {
   groupEmojiUpdateSchema,
   type GroupResponse,
   groupResponseSchema,
+  groupTokenSchema,
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
@@ -22,6 +23,7 @@ import {
   memberNameKey,
   memberUpdateSchema,
   newGroupEmojiSchema,
+  newGroupSchema,
   newMemberSchema,
   operationBatchResponseSchema,
   operationBatchSchema,
@@ -400,6 +402,67 @@ export function fakeServer({
   };
 }
 
+export interface FakeInstance {
+  readonly fetch: Fetch;
+  /** URLs asked, in order. */
+  readonly calls: string[];
+  /** The groups served now, by token. */
+  readonly groups: () => ReadonlyMap<string, GroupResponse>;
+}
+
+/**
+ * An instance serving several groups, each as `fakeServer` does, and creating one by `PUT /api/groups/:token` as the server does: 201 and the group,
+ * 200 for a request sent again (a group under that token holding the first member sent), `token_in_use` for another body under a token taken;
+ * `answer` may replace the answer to a URL.
+ */
+export function fakeInstance({
+  groups = {},
+  answer,
+}: {
+  groups?: Readonly<Record<string, GroupResponse>>;
+  answer?: (url: string, init: RequestInit | undefined) => Promise<Response> | undefined;
+} = {}): FakeInstance {
+  const calls: string[] = [];
+  const servers = new Map(Object.entries(groups).map(([token, group]) => [token, fakeServer({ token, group })]));
+  const respond = (body: unknown, status: number) => Promise.resolve(json(body, status));
+  return {
+    calls,
+    groups: () => new Map([...servers].map(([token, server]) => [token, server.group()])),
+    fetch: (url, init) => {
+      calls.push(url);
+      const replaced = answer?.(url, init);
+      if (replaced !== undefined) {
+        return replaced;
+      }
+      const token = /^\/api\/groups\/([^/?]+)/.exec(url)?.[1];
+      const known = token === undefined ? undefined : servers.get(decodeURIComponent(token));
+      if (token !== undefined && init?.method === 'PUT' && url === `/api/groups/${token}`) {
+        const group = newGroupSchema.safeParse(JSON.parse(typeof init.body === 'string' ? init.body : 'null'));
+        if (!group.success || !groupTokenSchema.safeParse(decodeURIComponent(token)).success) {
+          return respond({ error: 'invalid_request' } satisfies ApiError, 400);
+        }
+        if (known !== undefined) {
+          const creator = group.data.members[0]?.id;
+          return known.group().members.some((member) => member.id === creator)
+            ? respond(known.group(), 200)
+            : respond({ error: 'token_in_use' } satisfies ApiError, 409);
+        }
+        const { title, icon, members } = group.data;
+        const created = fakeServer({ token: decodeURIComponent(token), group: { title, ...(icon === undefined ? {} : { icon }), members } });
+        servers.set(decodeURIComponent(token), created);
+        return respond(created.group(), 201);
+      }
+      if (known !== undefined) {
+        return known.fetch(url, init);
+      }
+      if (url === emojiCatalogUrl) {
+        return Promise.resolve(json(catalog));
+      }
+      return respond({ error: 'group_not_found' } satisfies ApiError, 404);
+    },
+  };
+}
+
 let seq = 0;
 
 /**
@@ -415,6 +478,7 @@ export function change(fields: {
   lines?: readonly (readonly [string, number])[];
   kind?: 'expense' | 'reimbursement';
   author?: string;
+  recordedAt?: string;
   deleted?: boolean;
   entry?: object;
   emoji?: unknown;
@@ -428,6 +492,7 @@ export function change(fields: {
     seq,
     createdSeq: fields.createdSeq ?? seq,
     ...(fields.author === undefined ? {} : { author: fields.author }),
+    ...(fields.recordedAt === undefined ? {} : { recordedAt: fields.recordedAt }),
     ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
   };
   if (fields.deleted === true) {

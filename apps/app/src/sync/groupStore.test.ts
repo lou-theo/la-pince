@@ -4,6 +4,7 @@ import {
   cursorSchema,
   groupResponseSchema,
   memberIdSchema,
+  type Operation,
   operationBatchSchema,
   operationIdSchema,
   operationSchema,
@@ -13,6 +14,7 @@ import { openDB } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type GroupDb, openGroupDb } from '../storage/groupDb.ts';
+import { removalsKey } from '../storage/removalJournal.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
 import { createApiClient, type Fetch } from './client.ts';
 import { createGroupStore, type GroupState } from './groupStore.ts';
@@ -37,6 +39,11 @@ function watch(changes: Change[], { token: link = token, openDb, ...options }: W
   return { server, store, states };
 }
 const ids = (state: GroupState) => (state.status === 'ready' ? [...state.changes.keys()] : state.status);
+/** Whether the history is complete, and the revision ids of each operation, in the order of `changes`. */
+const histories = (state: GroupState) =>
+  state.status === 'ready'
+    ? [state.historyComplete, [...state.changes.keys()].map((id) => [id, state.history.get(id)?.map((revision) => revision.revisionId)])]
+    : state.status;
 
 describe('createGroupStore', () => {
   it('reads every page before publishing the group, so that balances never see part of the changes', async () => {
@@ -139,7 +146,15 @@ describe('createGroupStore', () => {
     const first = change({ id: 'a', date: '2026-11-01' });
     const db = await openGroupDb(otherToken);
     const behind = cursorSchema.parse(first.seq + 5);
-    await db.saveRead({ group, since: cursorSchema.parse(0), changes: [first], cursor: behind, known: new Map([[first.id, first]]), reset: true });
+    await db.saveRead({
+      group,
+      since: cursorSchema.parse(0),
+      changes: [first],
+      cursor: behind,
+      known: new Map([[first.id, first]]),
+      history: new Map([[first.id, [first]]]),
+      reset: true,
+    });
     const { server, store } = watch([first], { token: otherToken });
     await store.load();
     expect(server.calls.at(-1)).toBe(`/api/groups/${otherToken}/changes?since=0`);
@@ -159,6 +174,10 @@ describe('createGroupStore', () => {
         [kept.id, kept],
         [gone.id, gone],
       ]),
+      history: new Map([
+        [kept.id, [kept]],
+        [gone.id, [gone]],
+      ]),
       reset: true,
     });
     const raw = await openDB(db.name);
@@ -168,8 +187,9 @@ describe('createGroupStore', () => {
     raw.close();
     const { store, states } = watch([kept], { token: otherToken });
     await store.load();
-    expect(states.map(ids)).toStrictEqual([['a', 'gone'], ['a']]);
+    expect(states.map(ids)).toStrictEqual([['a', 'gone'], ['a', 'gone'], ['a']]);
     expect([...((await db.loadCopy())?.changes.keys() ?? [])]).toStrictEqual(['a']);
+    expect(histories(store.getSnapshot())).toStrictEqual([true, [['a', [kept.revisionId]]]]);
   });
 
   it('tells why a read failed, and reads again on retry', async () => {
@@ -223,6 +243,7 @@ describe('the outbox', () => {
     const link = options.token ?? token;
     const server = fakeServer({ token: link, group, changes });
     const batches: string[][] = [];
+    const sent: Operation[] = [];
     const network: {
       up: boolean;
       inFlight: number;
@@ -249,6 +270,7 @@ describe('the outbox', () => {
         if (init?.method === 'POST' && typeof init.body === 'string') {
           const { operations } = operationBatchSchema.parse(JSON.parse(init.body));
           batches.push(operations.map((operation) => operation.revisionId));
+          sent.push(...operations);
           if (network.postAnswer !== undefined) {
             return network.postAnswer();
           }
@@ -276,7 +298,7 @@ describe('the outbox', () => {
       }
     };
     const store = createGroupStore(createApiClient(fetchFn), link, options.openDb, options.hold);
-    return { store, batches, network, changes };
+    return { store, batches, sent, network, changes };
   }
   const shown = (state: GroupState) =>
     state.status === 'ready' ? { outbox: state.outbox.map((operation) => operation.revisionId), changes: [...state.changes.keys()] } : state.status;
@@ -291,6 +313,23 @@ describe('the outbox', () => {
       expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['new'] });
     });
     expect(batches).toStrictEqual([['new-1']]);
+  });
+
+  it('publishes the outbox read again under the lock only when it changed, so that an entry costs the screens one computation of its balances', async () => {
+    const { store, network } = outboxWatch([]);
+    await store.load();
+    network.up = false;
+    const outboxes: unknown[] = [];
+    store.subscribe(() => {
+      const state = store.getSnapshot();
+      outboxes.push(state.status === 'ready' ? state.outbox : state.status);
+    });
+    expect(await store.enqueue(expense('new', 'new-1'))).toStrictEqual({ ok: true });
+    await store.sync();
+    // Each pass read the same entries again: the list shown after the entry stays the same object.
+    expect(outboxes.length).toBeGreaterThan(1);
+    expect(new Set(outboxes).size).toBe(1);
+    expect(shown(store.getSnapshot())).toStrictEqual({ outbox: ['new-1'], changes: [] });
   });
 
   it('keeps what was entered without network across a restart, then sends it when the server answers again', async () => {
@@ -356,6 +395,36 @@ describe('the outbox', () => {
     expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['new'] });
     expect(batches).toStrictEqual([['new-1'], ['new-1'], ['new-1']]);
     expect(changes).toHaveLength(1);
+  });
+
+  it('records once the instant a revision was entered, sending it the same again, and leaves it out when the clock is out of range', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-05T18:42:07.123Z'));
+      const { store, sent, network } = outboxWatch([]);
+      await store.load();
+      network.failReads = true;
+      await store.enqueue(expense('new', 'new-1'));
+      await store.sync();
+      vi.setSystemTime(new Date('2026-12-05T19:00:00.000Z'));
+      network.failReads = false;
+      await store.sync();
+      expect(sent.map((operation) => [operation.revisionId, operation.recordedAt])).toStrictEqual([
+        ['new-1', '2026-12-05T18:42:07.123Z'],
+        ['new-1', '2026-12-05T18:42:07.123Z'],
+      ]);
+      const state = store.getSnapshot();
+      expect(state.status === 'ready' && state.changes.get(operationIdSchema.parse('new'))?.recordedAt).toBe('2026-12-05T18:42:07.123Z');
+
+      // A year past 9999 gives an instant the server would refuse, and the revision with it.
+      vi.setSystemTime(new Date('+010000-01-01T00:00:00.000Z'));
+      await store.enqueue(expense('late', 'late-1'));
+      await store.sync();
+      expect(sent.at(-1)).toStrictEqual(expense('late', 'late-1'));
+      expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['late', 'new'] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops only the refused revisions of a batch at once, the others waiting for a read', async () => {
@@ -486,7 +555,7 @@ describe('the outbox', () => {
       await Promise.all([a.store.sync(), b.store.sync()]);
       expect([...a.batches, ...b.batches].flat().sort()).toStrictEqual(['rev-1', 'rev-2', 'rev-3']);
       expect(lock.names).toContain(lock.names[0]);
-      expect(lock.names.every((name) => /^la-pince-group-[0-9a-f]{64}-outbox$/.test(name))).toBe(true);
+      expect(lock.names.every((name) => /^la-pince-group-[0-9a-f]{64}-(outbox|entries)$/.test(name))).toBe(true);
       await b.store.load();
       expect(shown(b.store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['op-1', 'op-2', 'op-3'] });
     } finally {
@@ -514,6 +583,14 @@ describe('the outbox', () => {
     );
     await rebuilt.sync();
     expect(shown(rebuilt.getSnapshot())).toStrictEqual({ outbox: ['new-1'], changes: ['a'] });
+  });
+
+  it('refuses to queue a revision for a group another window removed from the phone, whose database is about to go', async () => {
+    const { store } = outboxWatch([]);
+    await store.load();
+    localStorage.setItem(removalsKey, JSON.stringify([{ token, step: 'notifications' }]));
+    expect(await store.enqueue(expense('new', 'new-1'))).toStrictEqual({ ok: false, error: 'not_stored' });
+    expect(await (await openGroupDb(token)).countOutbox()).toBe(0);
   });
 
   it('refuses to queue a revision naming someone outside the group, or one the phone cannot store', async () => {
@@ -681,9 +758,30 @@ describe('the copy kept on the phone', () => {
 
     const offline = watch(changes, { answer: down });
     await offline.store.load();
-    expect(offline.states).toHaveLength(2);
+    // The copy, the same with its history, then the read that failed.
+    expect(offline.states).toHaveLength(3);
     expect(offline.store.getSnapshot()).toMatchObject({ status: 'ready', group, cursor: changes[1]?.seq, currentMember: 'm1', readError: 'network' });
     expect(ids(offline.store.getSnapshot())).toStrictEqual(['a', 'b']);
+  });
+
+  it('keeps who I am when chosen before the copy is read, with storage or without', async () => {
+    const first = watch([]);
+    await first.store.load();
+    first.store.chooseMember(memberIdSchema.parse('m1'));
+
+    // The one who just created the group is chosen as the group's screen opens.
+    const next = watch([]);
+    next.store.chooseMember(memberIdSchema.parse('m2'));
+    await next.store.load();
+    expect(next.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm2' });
+    const again = watch([]);
+    await again.store.load();
+    expect(again.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm2' });
+
+    const refused = watch([], { openDb: () => Promise.reject(new Error('storage refused')) });
+    refused.store.chooseMember(memberIdSchema.parse('m1'));
+    await refused.store.load();
+    expect(refused.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm1' });
   });
 
   it('shows the copy first, then the group as read from the server, asking only what changed since the copy', async () => {
@@ -693,7 +791,24 @@ describe('the copy kept on the phone', () => {
 
     const next = watch(changes);
     await next.store.load();
-    expect(next.states.map(ids)).toStrictEqual([['a'], ['a', 'b']]);
+    expect(next.states.map(ids)).toStrictEqual([['a'], ['a'], ['a', 'b']]);
+    // The same operations and group as first shown, so that the screens do not compute the balances again.
+    const [shown, withHistory] = next.states;
+    expect(
+      shown?.status === 'ready' && withHistory?.status === 'ready' && [shown.changes === withHistory.changes, shown.group === withHistory.group],
+    ).toStrictEqual([true, true]);
+    // The history read once the copy is on screen.
+    expect(next.states.map(histories)).toStrictEqual([
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [true, [['a', [changes[0]?.revisionId]]]],
+      [
+        true,
+        [
+          ['a', [changes[0]?.revisionId]],
+          ['b', [changes[1]?.revisionId]],
+        ],
+      ],
+    ]);
     expect(next.server.calls.at(-1)).toBe(`/api/groups/${token}/changes?since=${String(changes[0]?.seq)}&revision=${String(changes[0]?.revisionId)}`);
   });
 
@@ -712,6 +827,107 @@ describe('the copy kept on the phone', () => {
     expect(ids(offline.store.getSnapshot())).toStrictEqual(['a', 'b']);
   });
 
+  // A server that sends every revision of an operation, its pages cutting between them: this app keeps the last one and the cursor follows.
+  it('keeps the last revision of an operation whose revisions come over several pages, on screen and in the copy', async () => {
+    const first = change({ id: 'a', date: '2026-11-01', title: 'First' });
+    const changes = [
+      first,
+      change({ id: 'b', date: '2026-11-01' }),
+      change({ id: 'a', date: '2026-11-01', title: 'Second', createdSeq: first.seq }),
+      change({ id: 'a', date: '2026-11-02', title: 'Third', createdSeq: first.seq }),
+    ];
+    const paged = watch(changes, { pageSize: 1 });
+    await paged.store.load();
+    expect(paged.server.calls.filter((url) => url.includes('/changes'))).toHaveLength(4);
+    const current = (state: GroupState) =>
+      state.status === 'ready'
+        ? [state.cursor, [...state.changes.values()].map((kept) => [kept.id, kept.title, kept.seq, kept.createdSeq])]
+        : state.status;
+    const expected = [
+      changes[3]?.seq,
+      [
+        ['a', 'Third', changes[3]?.seq, first.seq],
+        ['b', 'Opération b', changes[1]?.seq, changes[1]?.seq],
+      ],
+    ];
+    expect(paged.states.map(current)).toStrictEqual([expected]);
+
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(current(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
+  it('keeps every revision of each operation in its history, over several pages, then from where it stopped, on screen and in the copy', async () => {
+    const first = change({ id: 'a', date: '2026-11-01', title: 'First' });
+    const changes = [
+      first,
+      change({ id: 'b', date: '2026-11-01' }),
+      change({ id: 'a', date: '2026-11-01', title: 'Second', createdSeq: first.seq }),
+      change({ id: 'a', date: '2026-11-01', deleted: true, createdSeq: first.seq }),
+    ];
+    const paged = watch(changes, { pageSize: 1 });
+    await paged.store.load();
+    const rev = (index: number) => changes[index]?.revisionId;
+    expect(paged.states.map(histories)).toStrictEqual([
+      [
+        true,
+        [
+          ['a', [rev(0), rev(2), rev(3)]],
+          ['b', [rev(1)]],
+        ],
+      ],
+    ]);
+    changes.push(change({ id: 'b', date: '2026-11-02', title: 'Renamed', createdSeq: seqSchema.parse(changes[1]?.seq) }));
+    await paged.store.load();
+    const expected = [
+      true,
+      [
+        ['a', [rev(0), rev(2), rev(3)]],
+        ['b', [rev(1), rev(4)]],
+      ],
+    ];
+    expect(histories(paged.store.getSnapshot())).toStrictEqual(expected);
+
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(histories(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
+  it('reads every revision again from 0 when the server no longer knows its cursor, those of the lost history leaving', async () => {
+    const first = change({ id: 'a', date: '2026-11-01' });
+    const changes = [first, change({ id: 'a', date: '2026-11-01', title: 'Lost', createdSeq: first.seq })];
+    const { store } = watch(changes);
+    await store.load();
+    // Restored from before the second revision, then written again by another phone.
+    changes.splice(1, 1);
+    const again = change({ id: 'a', date: '2026-11-01', title: 'Again', createdSeq: first.seq });
+    changes.push(again);
+    await store.load();
+    const expected = [true, [['a', [first.revisionId, again.revisionId]]]];
+    expect(histories(store.getSnapshot())).toStrictEqual(expected);
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(histories(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
+  it('reads everything again from 0 when the history of its copy no longer reads, the copy shown meanwhile', async () => {
+    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    await watch(changes).store.load();
+    const db = await openGroupDb(token);
+    const raw = await openDB(db.name);
+    await raw.clear('revisions');
+    raw.close();
+    const { server, store, states } = watch(changes);
+    await store.load();
+    expect(server.calls.at(-1)).toBe(`/api/groups/${token}/changes?since=0`);
+    expect(states.map(histories)).toStrictEqual([
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [true, [['a', [changes[0]?.revisionId]]]],
+    ]);
+    expect((await db.loadFullCopy())?.historyComplete).toBe(true);
+  });
+
   it('replaces the copy when the server is behind its cursor, an operation gone from the server leaving the phone too', async () => {
     const changes = [change({ id: 'a', date: '2026-11-01' }), change({ id: 'gone', date: '2026-11-01' })];
     await watch(changes).store.load();
@@ -725,12 +941,18 @@ describe('the copy kept on the phone', () => {
   });
 
   it('works in memory when the phone keeps nothing, or when a save fails', async () => {
-    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    const original = change({ id: 'a', date: '2026-11-01' });
+    const changes = [original];
     const refused = watch(changes, { token: otherToken, openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')) });
     await refused.store.load();
     refused.store.chooseMember(memberIdSchema.parse('m1'));
     expect(refused.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm1' });
     expect(ids(refused.store.getSnapshot())).toStrictEqual(['a']);
+    // The history too lives in memory.
+    const renamed = change({ id: 'a', date: '2026-11-01', title: 'Renamed', createdSeq: original.seq });
+    changes.push(renamed);
+    await refused.store.load();
+    expect(histories(refused.store.getSnapshot())).toStrictEqual([true, [['a', [original.revisionId, renamed.revisionId]]]]);
 
     const real = await openGroupDb(token);
     const failing: GroupDb = { ...real, saveRead: () => Promise.reject(new DOMException('full', 'QuotaExceededError')) };
@@ -855,6 +1077,38 @@ describe('editing the group', () => {
       });
     });
     expect(members()).toStrictEqual(['Alice', 'Zoé']);
+  });
+
+  it('keeps the group an edit answered while the history of the copy is read, at opening, another window having saved meanwhile', async () => {
+    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    const server = fakeServer({ token, group, changes });
+    const client = createApiClient(server.fetch);
+    await createGroupStore(client, token).load();
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const real = await openGroupDb(token);
+    const slow: GroupDb = { ...real, loadFullCopy: () => gate.then(() => real.loadFullCopy()) };
+    const store = createGroupStore(client, token, () => Promise.resolve(slow));
+    const opening = store.load();
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().status).toBe('ready');
+    });
+    // Saved by another window before the edit: the copy read for its history is another save, with the group before the edit.
+    changes.push(change({ id: 'b', date: '2026-11-02' }));
+    await createGroupStore(client, token).load();
+    const added = await client.addMember(token, { id: memberIdSchema.parse('m9'), name: 'Zoé' });
+    if (!added.ok) {
+      throw new Error(added.error);
+    }
+    store.applyGroup(added.value);
+    open();
+    await opening;
+    const state = store.getSnapshot();
+    expect(state.status === 'ready' && [state.historyComplete, state.group.members.map((member) => member.name)]).toStrictEqual([
+      true,
+      ['Alice', 'Zoé'],
+    ]);
+    expect(ids(state)).toStrictEqual(['a', 'b']);
   });
 
   it('saves the group an edit answered over the one a read started before fetched, for a restart without network', async () => {

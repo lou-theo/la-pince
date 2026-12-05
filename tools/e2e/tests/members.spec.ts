@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { balances, enterExpense, openAs, synced, wake } from './app.ts';
+import { balances, enterExpense, openAs, openTab, synced, wake } from './app.ts';
 
 test('a member added, another renamed and the group renamed in one browser reach another, an expense on the new member going through at once', async ({
   page,
@@ -47,7 +47,7 @@ test('a member added, another renamed and the group renamed in one browser reach
   await expect(second.getByRole('heading', { level: 1, name: 'Vacances' })).toBeVisible();
   await synced(second);
   expect(await balances(second)).toStrictEqual(shown);
-  await second.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(second, 'Dépenses');
   await expect(second.getByRole('link', { name: /Glaces de Zoé/ })).toBeVisible();
   await other.close();
 

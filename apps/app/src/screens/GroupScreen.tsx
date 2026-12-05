@@ -1,19 +1,30 @@
 import { type GroupEmojiId, type GroupResponse, groupTokenSchema, type MemberId, type PhotoChangeResponse } from '@la-pince/core';
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { saveLastGroup } from '../storage/device.ts';
+import { groupTotals } from '../model/group.ts';
+import { summaryOf } from '../model/groupSummary.ts';
+import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
+import { listPhoneGroups, recordOpening, subscribePhoneGroups, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
+import { settleRemoval } from '../sync/removeGroup.ts';
+import { useArrival } from './arrivals.ts';
 import { GroupHome } from './GroupHome.tsx';
+import { GroupsSheet } from './GroupsSheet.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
+import { InviteSheet } from './InviteSheet.tsx';
 import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
+import meStyles from './Me.module.css';
+import { RemoveGroup } from './RemoveGroup.tsx';
+import { useOnline } from './useOnline.ts';
 import type { GroupEdit, PhotoResult } from './view.ts';
 
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
@@ -31,7 +42,27 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
-  const [store] = useState(() => createGroupStore(client, token));
+  // The group this phone just created: who I am is its creator before anything shows, then « Invite les autres » over the group (the place of the
+  // steps of an arrival, decision `docs/decisions/plusieurs-groupes.md`, points j and k).
+  const arrival = useArrival(token);
+  const [inviting, setInviting] = useState(arrival !== undefined);
+  // The group left with the sheet still open: the hold on a new version of the app ends with it.
+  useEffect(() => () => arrival?.release(), [arrival]);
+  // A removal of this link left halfway ends first: the group opened again starts from an empty copy. Without one, the copy opens as it always did,
+  // with no wait added before the first read.
+  const [store] = useState(() => {
+    const created = createGroupStore(client, token, () =>
+      pendingRemovals().includes(token)
+        ? settleRemoval(token)
+            .catch(() => undefined)
+            .then(() => openGroupDb(token))
+        : openGroupDb(token),
+    );
+    if (arrival !== undefined) {
+      created.chooseMember(arrival.member);
+    }
+    return created;
+  });
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
   // phone made the same one, and the next try would be judged on a stale list.
   const [edits] = useState((): Omit<GroupEdit, 'online' | 'photos'> => {
@@ -101,15 +132,52 @@ function GroupLoader({ token }: { readonly token: string }) {
   }, [group, readAt, token, preloadEmoji]);
 
   useEffect(() => store.start(), [store]);
+  // One pass over the operations for the group's screens and its summary: an entry's publication is shown after it (budget « saisie visible »).
+  const members = group?.members;
+  const changes = ready ? state.changes : undefined;
+  const outbox = ready ? state.outbox : undefined;
+  const totals = useMemo(
+    () => (members === undefined || changes === undefined || outbox === undefined ? undefined : groupTotals(members, changes, outbox)),
+    [members, changes, outbox],
+  );
+  const currentMember = ready ? state.currentMember : undefined;
+  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
+  const summary = useMemo(
+    () => (group === undefined || totals === undefined ? undefined : summaryOf(group, totals.balances, currentMember)),
+    [group, totals, currentMember],
+  );
+  const notFound = state.status === 'error' ? state.error === 'group_not_found' : ready && state.readError === 'group_not_found';
+  // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
+  const [openedAt] = useState(Date.now);
+  const linkWorks = ready && state.readError === undefined && state.readAt >= openedAt;
+  // Once per opening, not at each sync: a group open in the background does not come first in the list.
+  const recorded = useRef(false);
   useEffect(() => {
-    if (ready) {
-      saveLastGroup(token);
+    if (summary !== undefined && !recorded.current) {
+      recorded.current = true;
+      recordOpening(token, summary, Date.now());
     }
-  }, [ready, token]);
+  }, [summary, token]);
+  useEffect(() => {
+    updateSummary(token, { summary });
+  }, [summary, token]);
+  // Apart, and again at each read: a summary changed here (who I am, an entry) must not set back an answer that another window got since.
+  useEffect(() => {
+    updateSummary(token, { notFound: notFound ? true : linkWorks ? false : undefined });
+  }, [notFound, linkWorks, readAt, token]);
+
+  // A link found dead stays shown while the store reads it again (each 30 seconds, back to the foreground): a sheet open on it is not closed.
+  const [gone, setGone] = useState(false);
+  const nowGone = state.status === 'error' ? state.error === 'group_not_found' : state.status === 'loading' && gone;
+  if (nowGone !== gone) {
+    setGone(nowGone);
+  }
 
   switch (state.status) {
     case 'loading':
-      return (
+      return nowGone ? (
+        <GroupNotFound token={token} />
+      ) : (
         <Layout>
           <p className={layout.muted} role="status">
             {m.group_loading()}
@@ -117,33 +185,34 @@ function GroupLoader({ token }: { readonly token: string }) {
         </Layout>
       );
     case 'error':
-      return (
+      return state.error === 'group_not_found' ? (
+        <GroupNotFound token={token} />
+      ) : (
         <Layout>
           <p className={layout.error} role="alert">
             {loadErrorMessage(state.error)}
           </p>
-          {state.error === 'group_not_found' ? (
-            <OtherLink />
-          ) : (
-            <button
-              className={layout.button}
-              type="button"
-              onClick={() => {
-                void store.load();
-              }}
-            >
-              {m.group_retry()}
-            </button>
-          )}
+          <button
+            className={layout.button}
+            type="button"
+            onClick={() => {
+              void store.load();
+            }}
+          >
+            {m.group_retry()}
+          </button>
         </Layout>
       );
     case 'ready':
-      return (
+      // Always computed once ready; the check only tells the type so.
+      return totals === undefined ? null : (
         <>
           <GroupHome
             token={token}
             group={state.group}
-            changes={state.changes}
+            totals={totals}
+            history={state.history}
+            historyComplete={state.historyComplete}
             outbox={state.outbox}
             readAt={state.readAt}
             currentMember={state.currentMember}
@@ -153,11 +222,66 @@ function GroupLoader({ token }: { readonly token: string }) {
             enqueue={store.enqueue}
             edits={edits}
           />
-          {/* Offered once who I am is told, the group behind: a member remembered but gone from the group is asked again first. */}
-          {state.group.members.some((member) => member.id === state.currentMember) ? <InstallOffer title={state.group.title} /> : null}
+          {inviting ? (
+            <InviteSheet
+              token={token}
+              title={state.group.title}
+              onClosed={() => {
+                setInviting(false);
+                arrival?.release();
+              }}
+            />
+          ) : (
+            // First at an arrival, over « Qui es-tu ? » (decision `docs/decisions/plusieurs-groupes.md`, point k); after « Invite les autres » for
+            // the group just created, never two sheets one over the other.
+            <InstallOffer title={state.group.title} />
+          )}
         </>
       );
   }
+}
+
+/**
+ * A link that no longer works, without a copy to show. For a group of the phone, its name, and the ways to « Mes groupes » and to its removal: without
+ * them, `/` would keep opening it (decision `docs/decisions/plusieurs-groupes.md`, point h).
+ */
+function GroupNotFound({ token }: { readonly token: string }) {
+  const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
+  const online = useOnline();
+  const [sheet, setSheet] = useState(false);
+  const entry = groups.find((group) => group.token === token);
+  return (
+    <Layout {...(entry?.title === undefined ? {} : { title: entry.title })}>
+      <p className={layout.error} role="alert">
+        {loadErrorMessage('group_not_found')}
+      </p>
+      {entry === undefined ? null : (
+        <div className={meStyles.section}>
+          <button
+            className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setSheet(true);
+            }}
+          >
+            <span className={meStyles.rowText}>{m.groups_title()}</span>
+          </button>
+          {/* No entries on this screen: the removal counts those of the outbox itself. */}
+          <RemoveGroup token={token} pending={0} online={online} />
+        </div>
+      )}
+      <OtherLink />
+      {sheet ? (
+        <GroupsSheet
+          current={token}
+          onClosed={() => {
+            setSheet(false);
+          }}
+        />
+      ) : null}
+    </Layout>
+  );
 }
 
 function OtherLink() {

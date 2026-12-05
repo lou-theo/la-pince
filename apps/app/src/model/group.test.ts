@@ -2,7 +2,7 @@ import { type Change, memberSchema, type Operation, type OperationId, operationS
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
+import { groupTotals, liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const [, bruno, chloe] = members.map((member) => member.id);
@@ -16,6 +16,36 @@ describe('liveOperations', () => {
       change({ id: 'd', date: '2026-11-02', deleted: true }),
     ]);
     expect(operations.map((operation) => operation.id)).toStrictEqual(['b', 'c', 'a']);
+  });
+
+  it('tells an operation modified on the server from one only added, by the seq of its revision', () => {
+    const first = change({ id: 'e', date: '2026-11-01', author: 'm1', recordedAt: '2026-11-01T10:00:00Z' });
+    const operations = liveOperations([
+      change({ id: 'e', date: '2026-11-01', createdSeq: first.createdSeq, author: 'm3', recordedAt: '2026-11-02T08:30:00Z' }),
+      change({ id: 'f', date: '2026-11-01' }),
+    ]);
+    expect(operations.map(({ id, edited, author, recordedAt }) => ({ id, edited, author, recordedAt }))).toStrictEqual([
+      { id: 'f', edited: false, author: undefined, recordedAt: undefined },
+      { id: 'e', edited: true, author: 'm3', recordedAt: '2026-11-02T08:30:00Z' },
+    ]);
+  });
+
+  it('counts a revision of the outbox as modified when it follows one on the server or earlier in the outbox', () => {
+    const expense = { date: '2026-11-02', entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 100 }] } };
+    const entered = (id: string, revisionId: string) => operationSchema.parse({ id, revisionId, title: 'Pain', ...expense });
+    const stored = change({ id: 's', date: '2026-11-01' });
+    const server = new Map<OperationId, Change>([[stored.id, stored]]);
+    const edited = (outbox: Operation[]) => liveOperations(overlay(server, outbox).revisions).map((operation) => [operation.id, operation.edited]);
+    expect(edited([entered('n', 'r1')])).toStrictEqual([
+      ['n', false],
+      ['s', false],
+    ]);
+    expect(edited([entered('n', 'r1'), entered('n', 'r2'), entered('s', 'r3')])).toStrictEqual([
+      ['n', true],
+      ['s', true],
+    ]);
+    // Its own revision read back from the server while still in the outbox is not a change.
+    expect(edited([entered('s', stored.revisionId)])).toStrictEqual([['s', false]]);
   });
 
   it('keeps title, day, kind, author and the effect computed from the entry', () => {
@@ -94,6 +124,17 @@ describe('overlay', () => {
       ['m4', 0],
       ['m3', -7_404],
     ]);
+
+    // The same, with the operations, the transfers and what waits, in one pass for the group's screens and its summary.
+    const totals = groupTotals(members, server, outbox);
+    expect(totals.operations.map((operation) => [operation.id, operation.pending])).toStrictEqual([
+      ['new', true],
+      ['b', true],
+      ['a', false],
+    ]);
+    expect(totals.balances).toStrictEqual(balances);
+    expect(totals.transfers).toStrictEqual(transfers(balances));
+    expect(totals.pendingCount).toBe(2);
   });
 });
 

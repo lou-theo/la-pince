@@ -1,16 +1,18 @@
 import { groupResponseSchema } from '@la-pince/core';
 import { cleanup, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup } from '../testing/group.ts';
+import { spoken, spokenText } from '../testing/text.ts';
 import glyph from './EmojiGlyph.module.css';
 
 const token = 'demo-token-of-the-operation-detail-tests';
 
 /** What stands before the title of the detail: an emoji's characters or an image's address, and whether greyed as the default. */
 const emojiBeforeTitle = (title: string) => {
-  const cell = screen.getByRole('heading', { level: 2, name: title }).previousElementSibling;
+  // The title sits in a row with the amount, under the block of the heading, after the tile.
+  const cell = screen.getByRole('heading', { level: 2, name: title }).parentElement?.parentElement?.previousElementSibling;
   const shown = [...(cell?.querySelectorAll(`.${glyph.glyph ?? ''}, img`) ?? [])].map((element) =>
     element instanceof HTMLImageElement ? element.getAttribute('src') : element.textContent,
   );
@@ -38,5 +40,179 @@ describe('emoji of an operation opened', () => {
   it('shows the mascot greyed in a group without an icon', async () => {
     await openAsBruno(token, '/operations/op-shopping');
     expect(emojiBeforeTitle('Courses')).toStrictEqual({ shown: ['/logo.svg'], faded: true });
+  });
+});
+
+describe('who added or last modified an operation opened', () => {
+  // Tests run at UTC-10, on the 5th of December 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T20:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const added = change({ id: 'op-pizza', date: '2026-11-21', title: 'Pizzas', payer: 'm1', author: 'm1', recordedAt: '2026-11-22T07:12:00Z' });
+  // Found once the read is over: the copy kept by an earlier test of the same link shows first.
+  const revisionLine = async () => spokenText(await screen.findByText(spoken(/^(Ajouté|Modifié)/)));
+
+  it('names the author of the only revision, with when the phone recorded it', async () => {
+    await openAsBruno(token, '/operations/op-pizza', { more: [added] });
+    expect(await revisionLine()).toBe('Ajoutée par Alice · sam. 21 nov. à 21:12');
+  });
+
+  it('names the author of the last revision once modified, “moi” for who I am, and no day without time', async () => {
+    const mine = change({ id: 'op-pizza', date: '2026-11-21', title: 'Pizzas', payer: 'm1', author: 'm2', createdSeq: added.createdSeq });
+    await openAsBruno(token, '/operations/op-pizza', { more: [added, mine] });
+    expect(await revisionLine()).toBe('Modifiée par moi');
+  });
+
+  it('says Tricount for a revision without author, its mascot in place of the clock', async () => {
+    const imported = change({ id: 'op-import', date: '2026-11-21', title: 'Import', payer: 'm1' });
+    const reimported = change({ id: 'op-reimport', date: '2026-11-21', title: 'Import', payer: 'm1' });
+    const emoji = change({ id: 'op-reimport', date: '2026-11-21', title: 'Import', payer: 'm1', createdSeq: reimported.createdSeq });
+    const timed = change({ id: 'op-timed', date: '2026-11-21', title: 'Daté', payer: 'm1', recordedAt: '2026-11-22T09:12:00Z' });
+    await openAsBruno(token, '/operations/op-import', { more: [imported] });
+    expect(await revisionLine()).toBe('Ajoutée dans Tricount');
+    expect(screen.getByText(spoken('Ajoutée dans Tricount')).parentElement?.querySelector('img')?.getAttribute('src')).toBe('/icon.svg');
+    cleanup();
+    await openAsBruno(token, '/operations/op-reimport', { more: [reimported, emoji] });
+    expect(await revisionLine()).toBe('Modifiée dans Tricount');
+    cleanup();
+    await openAsBruno(token, '/operations/op-timed', { more: [timed] });
+    expect(await revisionLine()).toBe('Ajoutée dans Tricount · sam. 21 nov. à 23:12');
+  });
+
+  it('agrees with a reimbursement, which keeps its sentence and has no line of payers', async () => {
+    const back = change({
+      id: 'op-back',
+      date: '2026-11-07',
+      title: 'Rendu',
+      payer: 'm3',
+      lines: [['m1', 500]],
+      kind: 'reimbursement',
+      author: 'm3',
+    });
+    await openAsBruno(token, '/operations/op-back', { more: [back] });
+    expect(screen.getByRole('heading', { level: 1, name: 'Remboursement' })).toBeDefined();
+    expect(screen.getByText('Chloé a remboursé Alice')).toBeDefined();
+    expect(screen.queryByText(spoken(/^Payé par/))).toBeNull();
+    expect(await revisionLine()).toBe('Ajouté par Chloé');
+    expect(screen.getByRole('button', { name: 'Supprimer le remboursement' })).toBeDefined();
+  });
+});
+
+describe('top of an operation opened', () => {
+  it('has a bar back to the list with the way to edit, then the emoji, title, day and amount, then who paid alone in one line', async () => {
+    const { user, location } = await openAsBruno(token, '/operations/op-shopping');
+    expect(screen.getByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Modifier' }).getAttribute('href')).toBe(`/g/${token}/operations/op-shopping/modifier`);
+    expect(screen.getByText('jeu. 5 novembre 2026')).toBeDefined();
+    expect(spokenText(screen.getByText(spoken(/^Payé par/)).parentElement ?? document.body)).toBe('Payé par Alice45,00 €');
+    expect(screen.queryByRole('region', { name: 'Paiements' })).toBeNull();
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
+    expect(location.history.at(-1)).toBe(`/g/${token}/`);
+  });
+
+  it('says “moi” when I paid alone', async () => {
+    const mine = change({ id: 'op-mine', date: '2026-11-06', title: 'Pain', payer: 'm2' });
+    await openAsBruno(token, '/operations/op-mine', { more: [mine] });
+    expect(screen.getByText(spoken('Payé par moi'))).toBeDefined();
+  });
+
+  it('says so for an operation it does not know, with the way back', async () => {
+    await openAsBruno(token, '/operations/op-nowhere');
+    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Retour aux dépenses' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+  });
+});
+
+describe('split of an operation opened', () => {
+  /** What the split says above its lines, then each line as spoken: name, part apart, shares or amount typed, total. */
+  const splitOf = async (entry: object, id = 'op-split') => {
+    await openAsBruno(token, `/operations/${id}`, { more: [change({ id, date: '2026-11-06', title: 'Repas', entry })] });
+    const lines = await screen.findByRole('list', { name: 'Part de chacun' });
+    const heading = lines.previousElementSibling?.firstElementChild;
+    return { heading: heading?.textContent, lines: [...lines.children].map(spokenText) };
+  };
+
+  it('says equal shares and the amount of each, the leftover cent as two amounts, who I am first', async () => {
+    const equal = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 4_500,
+      lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weight: 1 })),
+    });
+    expect(equal.heading).toBe('À parts égales · 15,00 € chacun');
+    expect(equal.lines).toStrictEqual(['Moi15,00 €', 'Alice15,00 €', 'Chloé15,00 €']);
+    cleanup();
+    const odd = await splitOf(
+      {
+        version: 1,
+        kind: 'expense',
+        payer: 'm1',
+        total: 4_501,
+        lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weight: 1 })),
+      },
+      'op-odd',
+    );
+    expect(odd.heading).toBe('À parts égales · 15,00 € ou 15,01 € chacun');
+  });
+
+  it('says what amounts typed for some leave to the others, the amount typed grey before the total', async () => {
+    const split = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 4_500,
+      lines: [
+        { member: 'm2', amount: 2_000 },
+        { member: 'm1', weight: 1 },
+        { member: 'm3', weight: 1 },
+      ],
+    });
+    expect(split.heading).toBe('Reste 25,00 € à 2');
+    expect(split.lines).toStrictEqual(['Moi20,00 €20,00 €', 'Alice12,50 €', 'Chloé12,50 €']);
+  });
+
+  it('says amounts typed beside a separate amount by their sum, and names the one member of a separate amount', async () => {
+    const split = await splitOf({
+      version: 2,
+      kind: 'expense',
+      payer: 'm2',
+      total: 3_850,
+      lines: [
+        { member: 'm2', amount: 1_200 },
+        { member: 'm1', amount: 1_150 },
+        { member: 'm3', amount: 900 },
+      ],
+      items: [{ label: 'Boissons', amount: 600, members: ['m3'] }],
+    });
+    expect(split.heading).toBe('En montants · 32,50 €');
+    expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe('Boissonspour Chloé6,00 €');
+    expect(split.lines).toStrictEqual(['Moi12,00 €12,00 €', 'Alice11,50 €11,50 €', 'Chloédont 6,00 € à part9,00 €15,00 €']);
+  });
+
+  it('names the one member an expense is for', async () => {
+    const split = await splitOf({ version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 2_000 }] });
+    expect(split.heading).toBe('Pour moi');
+    expect(split.lines).toStrictEqual(['Moi20,00 €']);
+  });
+
+  it('counts shares as one part under two, as parts from two', async () => {
+    const split = await splitOf({
+      version: 1,
+      kind: 'expense',
+      payer: 'm1',
+      total: 3_000,
+      lines: [
+        { member: 'm1', weight: 2 },
+        { member: 'm2', weight: 1 },
+      ],
+    });
+    expect(split.heading).toBe('3 parts · 10,00 € la part');
+    expect(split.lines).toStrictEqual(['Moi1 part10,00 €', 'Alice2 parts20,00 €']);
   });
 });

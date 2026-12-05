@@ -2,7 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { createGroupEmoji } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, enterExpense, fillTitle, openAs, searchEmoji, synced, wake } from './app.ts';
+import { appUrl, enterExpense, fillTitle, openAs, openTab, searchEmoji, synced, wake } from './app.ts';
 
 test('the image of an emoji of the group, loaded after the group is read, shows offline in the picker without having been shown before', async ({
   page,
@@ -125,7 +125,7 @@ test('the icon of the group, chosen from its tab in the picker, stands alone bef
 
   // An expense whose title suggests no emoji is saved without one: its line shows the icon of the group, greyed.
   await enterExpense(page, { title: 'Qxw', amount: '3,00', between: ['Agathe'] });
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   const fallback = page.getByRole('link', { name: /^Qxw / }).locator('img').first();
   await expect(fallback).toHaveAttribute('src', image);
   await expect.poll(() => fallback.evaluate((element) => Number(getComputedStyle(element.parentElement ?? element).opacity))).toBeLessThan(0.5);

@@ -1,0 +1,1 @@
+CREATE INDEX `revisions_changes` ON `revisions` (`group_id`,`seq`);

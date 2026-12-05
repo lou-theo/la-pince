@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup } from '../testing/group.ts';
+import { spoken } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-form-tests-0123456789';
 const nbsp = ' ';
@@ -43,8 +44,9 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
     expect(await screen.findByRole('heading', { name: 'Péage' })).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\/[0-9a-f-]{36}$/);
-    expect(screen.getByText('dimanche 8 novembre 2026')).toBeDefined();
-    expect(screen.getByText('Saisi par Bruno (moi)')).toBeDefined();
+    expect(screen.getByText('dim. 8 novembre 2026')).toBeDefined();
+    // Recorded by this phone a moment ago.
+    expect(screen.getByText(spoken(/^Ajoutée par moi · \S+ \d+ \S+ à \d\d:\d\d$/))).toBeDefined();
     // Sent by the outbox once queued.
     await waitFor(() => {
       expect(posted).toHaveLength(1);
@@ -397,7 +399,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
     expect(await screen.findByRole('heading', { name: 'Péage' })).toBeDefined();
     expect(screen.getByText("En attente d'envoi")).toBeDefined();
-    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(within(screen.getByRole('link', { name: /Péage/ })).getByText("En attente d'envoi")).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     // Alice paid 45,00 € with 20,00 € on Bruno, who paid 10,00 € split with Alice: 10,00 - 20,00 - 5,00.
@@ -412,11 +414,12 @@ describe('adding an expense', () => {
     await user.type(field('Quoi'), ' A7');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     expect(await screen.findByRole('heading', { name: 'Péage A7' })).toBeDefined();
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     expect(screen.getByText(/^Ces soldes comptent 1 saisie non envoyée/)).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     await user.click(screen.getByRole('link', { name: /Courses/ }));
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
     expect(screen.getByText(/^Ces soldes comptent 2 saisies non envoyées\. Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
@@ -514,10 +517,10 @@ describe('modifying and deleting', () => {
 
   it('deletes an operation after asking once more', async () => {
     const { user, location, posted } = await openAsBruno('/operations/op-shopping');
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     expect(screen.getByText('Supprimer « Courses » pour tout le groupe ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Annuler' }));
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
     expect(at(location)).toBe('/');
@@ -914,7 +917,7 @@ describe('a send under way', () => {
   it('deletes once on a double click', async () => {
     const { gate, release } = held();
     const { user, posted } = await openAsBruno('/operations/op-shopping', { hold: gate });
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.dblClick(screen.getByRole('button', { name: 'Oui, supprimer' }));
     expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull();
     release();
@@ -968,7 +971,7 @@ describe('modifying or deleting what is gone', () => {
     let offline = false;
     const { user, posted } = await openAsBruno('/operations/op-shopping', { down: () => offline });
     offline = true;
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
     offline = false;

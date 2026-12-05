@@ -3,13 +3,13 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, openTab, synced } from './app.ts';
 
 /** The current revision of the operation of that title, read from the server's API as a phone does. */
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {
   const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
   const { changes } = changesResponseSchema.parse(await response.json());
-  return changes.find((change) => change.title === title);
+  return changes.findLast((change) => change.title === title);
 };
 
 test('an expense paid by two, typed on the screen, is saved with its co-payer, with balances in another browser equal to the core’s', async ({
@@ -23,7 +23,7 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
   await openAs(page, token, 'Agathe');
 
   // 100,01 € for three, Basile paying 30,00 beside me: I pay the rest, 70,01, and a cent is left over in the shares.
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Courses à deux payeurs');
   await page.getByLabel('Montant', { exact: true }).fill('100,01');

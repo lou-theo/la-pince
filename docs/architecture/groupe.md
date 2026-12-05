@@ -6,7 +6,13 @@ Repères : `groupResponseSchema`.
 
 Titre, icône (`icon`, absente tant que personne n'en choisit une) et membres dans leur ordre d'ajout ; les opérations arrivent par la lecture des changements.
 
-La route d'administration (`PUT /api/admin/groups/:id`, `adminGroupSchema`, sous le secret `ADMIN_TOKEN`) crée ou met à jour le titre, le jeton du lien et les membres, que la synchronisation ne crée pas, sans jamais toucher à l'icône ; un membre absent du corps est gardé, et un jeton déjà pris par un autre groupe est refusé.
+Le serveur crée un groupe par `PUT /api/groups/:token`, sans secret, ouverte à quiconque atteint l'instance (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point e) : corps `newGroupSchema` strict (titre, icône facultative limitée à un emoji de Unicode, de 1 à `MAX_GROUP_MEMBERS` membres aux identifiants et aux noms distincts par `memberNameKey`, le premier étant le créateur), jeton de l'adresse contrôlé par `groupTokenSchema`, corps plafonné à 64 Kio ; réponse 201 et le groupe entier.
+
+Le jeton du lien et les identifiants des membres sont ceux que le téléphone tire, l'identifiant du groupe est tiré par le serveur (`crypto.randomUUID()`) : une requête renvoyée après une réponse perdue trouve sous le haché du jeton un groupe qui contient son premier membre, et reçoit 200 avec ce groupe tel qu'il est, sans rien réécrire ; un groupe sous ce haché sans ce membre répond `token_in_use`.
+
+La création (`apps/server/src/groups.ts`) écrit le groupe et ses membres en un seul batch D1, donc en une transaction : le groupe par `INSERT … ON CONFLICT DO NOTHING`, les membres par une seule instruction qui lit leur liste en JSON (`json_each`, D1 prenant au plus 100 paramètres par instruction), gardée par l'existence du groupe sous l'identifiant tiré et le haché du jeton ; deux requêtes identiques simultanées laissent un seul groupe.
+
+La route d'administration (`PUT /api/admin/groups/:id`, `adminGroupSchema`, sous le secret `ADMIN_TOKEN`) reste pour l'import : elle crée ou met à jour le titre, le jeton du lien et les membres, sans jamais toucher à l'icône ; un membre absent du corps est gardé, et un jeton déjà pris par un autre groupe est refusé.
 
 L'app édite le groupe sous le jeton du lien, chaque route répondant le groupe entier : titre ou icône (`PATCH /api/groups/:token`, `groupUpdateSchema`, au moins un champ, `icon: null` retirant l'icône), ajout d'un membre en fin de liste (`POST /api/groups/:token/members`, `newMemberSchema`, 201, plafonné à `MAX_GROUP_MEMBERS`), dont l'identifiant tiré par le téléphone rend la requête rejouable (200, membre inchangé), et champs d'un membre (`PATCH /api/groups/:token/members/:id`, `memberUpdateSchema`).
 
@@ -16,12 +22,51 @@ Une édition de membre (`apps/server/src/members.ts`) juge sur une lecture des m
 
 Une instance qui garde des photos l'annonce par `photos: true` dans la réponse du groupe, et chaque membre qui en a une y porte la version de sa photo (`photo`), et le groupe ses emoji (`emoji`, absent s'il n'en a aucun) ; la route d'administration refuse ces champs.
 
-Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` et `token_in_use` pour la route d'administration, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members` et `member_name_taken` pour l'édition du groupe.
+Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` pour la route d'administration, `token_in_use` pour elle et pour la création, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members`, `member_name_taken` et `settles_with_refused` pour l'édition du groupe.
 
 Tables D1 (`apps/server/src/schema.ts`) :
 
 - `groups` : identifiant, titre, icône (emoji en JSON, nulle tant que personne n'en choisit une) et SHA-256 du jeton du lien, pour que la base lue ne donne accès à aucun groupe.
 - `members` : membres de chaque groupe, avec leur ordre d'ajout et les versions de leur photo et de la précédente.
+- `members` porte aussi les moyens de remboursement (`payment_methods`, liste en JSON, nulle s'il n'y en a aucun) et le « Règle avec » (`settles_with`, identifiant, nul pour « Le groupe »).
+
+### Moyens de remboursement et « Règle avec »
+
+Repères : `packages/core/src/paymentMethod.ts`, `guests.ts`.
+
+Chaque membre porte aussi ses moyens de remboursement (`paymentMethods`, liste ordonnée par préférence) et le membre avec qui il règle (`settlesWith`, identifiant), chacun absent de la réponse quand il n'y en a pas (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md)).
+
+À la lecture (`readPaymentMethodsSchema`), chaque moyen est jugé seul, sur sa forme et sans les clés de l'IBAN ni du RIB, qu'`ibantools` calcule : un moyen illisible (type ajouté par une version plus récente, champ mal formé) est retiré seul, une valeur qui n'est pas une liste se lit comme aucun moyen, un `settlesWith` qui n'est pas un identifiant comme « Le groupe », pour que la copie du téléphone, qui repasse par ces schémas, ne soit jamais effacée pour eux.
+
+Un lien (Lydia, Revolut) ne se lit qu'en `https:`, quel que soit son hôte, parce que l'app l'ouvre.
+
+Une copie gardée sans ces champs se lit telle quelle, et le groupe se relit en entier à chaque lecture : ces champs ne demandent pas de nouveau `FORMAT` de la copie du téléphone.
+
+À l'écriture (`paymentMethodsSchema`, un schéma par type exporté pour les champs de l'app), le discriminant `type` vaut `wero` (téléphone), `paypal` (`via` `paypalMe` et son nom, `email` ou `phone`), `lydia` (`via` `phone`, `email` ou `link`), `revolut` (`via` `revtag` ou `link`), `bankTransfer` (titulaire, IBAN, BIC facultatif) ou `other` (nom et détail sur une ligne) ; `MAX_PAYMENT_METHODS` (10) au plus, chaque type une fois sauf `other`, bornes des champs exportées (`MAX_…_LENGTH`).
+
+Chaque refus porte sa cause au chemin de son champ, pour que l'app l'affiche dessous : `invalid_phone`, `phone_too_short`, `phone_too_long`, `invalid_email`, `invalid_paypal_me`, `invalid_revtag`, `invalid_link`, `invalid_iban`, `invalid_bic`, `bic_country_mismatch`, `duplicate_payment_method` (au second du même type), `too_many_payment_methods` ; chaque champ, texte saisi, garde aussi les causes d'`enteredTextSchema` et les codes de zod pour une longueur hors bornes (`too_small`, `too_big`).
+
+Le serveur répond `invalid_request` pour tout moyen refusé.
+
+Un numéro de téléphone se garde tel que saisi, espaces de bord retirés : un `+` en tête facultatif, 8 à 15 chiffres, espaces, points, tirets et parenthèses admis ; `phoneForCopy` en donne la forme à copier, chiffres et `+` seuls, sans le `(0)` qui suit un indicatif (`+33 (0)6…`, `0033 (0)6…`).
+
+L'IBAN se garde en forme électronique (`electronicFormatIBAN` d'`ibantools`, sans espaces ni tirets, en capitales) et doit passer `isValidIBAN` (longueur du pays, clé IBAN, clé RIB d'un compte français) ; le BIC, mis en capitales sans espaces, doit passer `isValidBIC` et être du pays de l'IBAN, un IBAN `FR` acceptant aussi le BIC des douze territoires d'outre-mer dont les banques ont des IBAN `FR` (GF, GP, MQ, RE, YT, NC, PF, PM, MF, WF, TF, BL).
+
+Un lien collé dans le champ du nom PayPal.Me ou du Revtag se réduit au nom (`paypal.me/<nom>/25EUR` donne `<nom>`, `@` du Revtag retiré) ; un lien Lydia ou Revolut doit être en `https:` (supposé quand il est saisi sans), sans identifiants, vers une page de l'un des hôtes du moyen (`LYDIA_LINK_HOSTS`, `REVOLUT_LINK_HOSTS`) sur son port par défaut, et se garde sous sa forme normalisée, bornée à `MAX_LINK_LENGTH` une fois les caractères encodés, pour que la lecture la reprenne.
+
+La règle du « Règle avec » a une seule source dans le cœur : `settlesWithRefusal` juge une écriture, `honouredReferents` dit ce que les remboursements suggérés en retiennent, sur la même condition : un membre ne règle qu'avec un membre connu, autre que lui, qui règle lui-même avec le groupe.
+
+À l'écriture s'y ajoute qu'un membre avec qui un autre règle ne peut pas régler avec quelqu'un ; `null` (« Le groupe ») et la valeur déjà enregistrée passent toujours, pour qu'une requête rejouée reçoive la même réponse.
+
+À la lecture, un « Règle avec » vers un membre inconnu, soi-même ou un invité, que deux éditions concurrentes ou une colonne abîmée peuvent laisser, est ignoré : en chaîne A, B, C, A règle avec le groupe et B garde C ; le serveur le renvoie tel qu'il est enregistré quand c'est un identifiant, et l'omet sinon.
+
+`PATCH /api/groups/:token/members/:id` accepte `paymentMethods`, qui remplace toute la liste (`[]` la vide), et `settlesWith` (`null` pour « Le groupe »), à côté du nom, corps plafonné à 32 Kio.
+
+Un « Règle avec » vers soi-même répond `400 invalid_request`, vers un membre inconnu ou invité, ou posé sur un membre avec qui un autre règle, `409 settles_with_refused`, sans rien écrire de la requête.
+
+La garde de concurrence de `members.ts` compare aussi le « Règle avec » de chaque membre : deux éditions simultanées qui formeraient une chaîne d'invités voient la seconde rejugée sur une relecture, et refusée.
+
+La route d'administration refuse ces deux champs, et un ré-import, qui ne réécrit que le nom, garde ceux posés dans l'app.
 
 ## App
 
@@ -39,9 +84,49 @@ Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par 
 
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
+### Arrivée
+
+Repères : `src/screens/Arrival.tsx`, `src/screens/Steps.tsx`.
+
+Tant que le téléphone ne sait pas « qui je suis » dans le groupe (première ouverture, membre retenu parti du groupe, « Ce n'est pas moi » de Moi), l'écran du groupe montre « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k) : le bandeau au titre et à l'icône du groupe, sans ses actions ni la feuille « Mes groupes », « Ton choix reste sur ce téléphone. », puis une grille d'avatars dans l'ordre d'ajout des membres, le prénom sous chacun, coupé s'il est long et entier dans le nom du bouton.
+
+Avant le choix, aucun avatar n'a la couleur de « qui je suis » (`avatarOf` sans membre) ; redemandé depuis Moi, le membre retenu jusque-là porte un anneau.
+
+Les points de progression (`Steps`) comptent les étapes de l'arrivée que ce téléphone verra et se masquent s'il n'y en a qu'une : la grille étant aujourd'hui la seule, aucun point ne s'affiche.
+
+Un groupe dont le téléphone connaît déjà « qui je suis » s'ouvre directement, sans la grille, par son lien comme depuis « Mes groupes ».
+
+Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », pas de points, choix retenu, choix redemandé depuis Moi, membre parti redemandé), `Steps.test.tsx`, `avatar.test.ts` ; captures `qui-je-suis`, `qui-je-suis-sombre`.
+
+### Création
+
+Repères : `src/screens/NewGroup.tsx`, `src/model/newGroup.ts`, `src/screens/arrivals.ts`, `src/screens/InviteSheet.tsx` ; `drawGroupToken` du cœur.
+
+L'app crée un groupe depuis « Nouveau groupe » (`/nouveau-groupe`, ouvert par « Créer un groupe » de la page de base) : bouton d'icône à gauche du nom, à sa hauteur et sans libellé, qui ouvre la feuille d'emoji sur les seuls emoji de Unicode ; « Nom du groupe », « Ton prénom », puis « Avec qui ? », un prénom par étiquette, ajouté par « + » ou Entrée, retiré par sa croix (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point j).
+
+Un prénom tapé dans « Avec qui ? » sans « + » compte à la création. « Créer le groupe » reste grisé tant que le nom ou mon prénom manque ; `newGroupOf` refuse avant l'envoi deux prénoms égaux par `memberNameKey`, le mien compris, plus de `MAX_GROUP_MEMBERS` membres et tout texte que `newGroupSchema` refuse, le message sous le formulaire.
+
+Le jeton du lien (`drawGroupToken` : 32 octets de `crypto.getRandomValues` en base64url, 43 caractères, tirage partagé avec l'import) et l'identifiant de chaque prénom sont tirés à l'ouverture de l'écran ou à la saisie du prénom, et renvoyés à chaque essai : une réponse perdue retrouve le groupe créé (200) au lieu d'en faire un second. Sur `token_in_use`, l'app tire un nouveau jeton et réessaie une fois, sans rien dire.
+
+Une saisie modifiée entre deux essais, après une réponse perdue, n'est pas reprise, sans avertissement : le serveur reconnaît le rejeu au créateur, et le groupe créé au premier essai est celui qui s'ouvre, à corriger depuis le groupe. Un écran quitté pendant l'envoi dont la réponse se perd laisse sur le serveur un groupe dont le téléphone n'a pas le lien.
+
+Hors ligne (`useOnline`), « Créer le groupe » est grisé avec « Pas de réseau : la création demande une connexion. » ; la saisie reste tant qu'on reste sur l'écran, perdue si on le quitte, et retient la mise à jour de l'app ; le bouton revient avec le réseau. Une erreur à l'envoi garde la saisie.
+
+Le client (`createGroup`) refuse comme hors contrat une réponse dont les membres ne contiennent pas le créateur. Créé, le groupe entre dans la liste du téléphone (`recordOpening`), même si l'écran a été quitté pendant l'envoi, puis l'app remplace « Nouveau groupe » par `/g/<jeton>` dans l'historique, pour que le retour arrière ne propose pas de le recréer.
+
+Créé, le groupe garde le créateur comme « qui je suis » dans la copie du téléphone, même si l'écran a été quitté pendant l'envoi. Il passe aussi à l'écran du groupe par une mémoire de la page (`arrive`, `useArrival`), ce qui marche en navigation privée : l'écran le règle comme « qui je suis » avant toute lecture (le magasin garde un choix fait avant la lecture de sa copie), puis ouvre la feuille « Invite les autres » (« Partager le lien », « Plus tard »), qui partage le lien comme le bouton du bandeau ; la proposition d'installation attend qu'elle soit fermée. Un rechargement ouvre le groupe sans la feuille.
+
+La création retient la mise à jour de l'app de l'envoi à la fermeture de la feuille (ou à la sortie du groupe), pour qu'un rechargement ne la fasse pas perdre.
+
+Un groupe sans dépense dit « Aucune dépense pour l'instant. » puis « Ajoute la première avec le bouton +. ».
+
+Tests : `newGroup.test.ts` (validation), `NewGroup.test.tsx` (accès depuis la page de base, étiquettes, prénom tapé sans « + », doublon, erreur réseau puis nouvel essai au même jeton et au même corps, jeton pris puis nouveau jeton, jeton pris deux fois, hors ligne, icône, groupe ouvert en tant que le créateur avec la feuille et la liste du téléphone, réponse arrivée après la sortie de l'écran, feuille absente à la réouverture), `groupStore.test.ts` (choix avant la copie).
+
+Bout en bout `creation.spec.ts` : création depuis la page de base, feuille, un second navigateur qui voit tous les prénoms, le groupe dans « Mes groupes » à côté d'un groupe du corpus, réponse perdue puis un seul groupe, hors ligne ; captures `nouveau-groupe`, `nouveau-groupe-rempli`, `nouveau-groupe-sombre`, `groupe-cree-invite`.
+
 ### Partage du lien
 
-Repères : `src/screens/ShareLink.tsx`.
+Repères : `src/screens/ShareLink.tsx` (`useShareLink`, partagé avec la feuille « Invite les autres »).
 
 Le bouton de l'en-tête du groupe rebâtit le lien sur l'origine du site (`groupLink`), jamais sur l'adresse de la page, qui peut être une sous-page ; feuille de partage du navigateur, sinon presse-papiers, sinon champ à copier à la main (décision [Partage du lien du groupe](../decisions/partage-du-lien.md)).
 

@@ -16,7 +16,7 @@ import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
 import { useToday } from './useToday.ts';
-import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, who } from './view.ts';
+import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, whoReimbursed } from './view.ts';
 
 // Payers' faces shown on a line before « +N », overlapping.
 const MAX_PAYER_FACES = 2;
@@ -39,7 +39,14 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
       {shown.length === 0 ? (
-        <p className={layout.muted}>{active ? m.filters_empty() : m.operations_empty()}</p>
+        active ? (
+          <p className={layout.muted}>{m.filters_empty()}</p>
+        ) : (
+          <div className={styles.empty}>
+            <p>{m.operations_empty()}</p>
+            <p className={layout.muted}>{m.operations_empty_hint()}</p>
+          </div>
+        )
       ) : (
         <div className={styles.days}>
           {byDay(shown).map(({ day, operations }) => (
@@ -120,7 +127,7 @@ function subLine(view: GroupView, operation: OperationView, part: MyPart): strin
   }
   if (part.kind === 'received') {
     // To me alone it reads as “paid me back”; to several members, each is named.
-    return to.length === 1 ? m.operation_reimbursed_you({ from: view.nameOf(payer) }) : who(view, operation);
+    return to.length === 1 ? m.operation_reimbursed_you({ from: view.nameOf(payer) }) : whoReimbursed(view, operation);
   }
   return m.operation_reimbursed_amount({ from: view.nameOf(payer), amount, to: to.join(', ') });
 }

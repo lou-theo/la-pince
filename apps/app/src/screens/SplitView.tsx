@@ -1,0 +1,130 @@
+import { type ReactNode, useId } from 'react';
+
+import { m } from '../i18n/paraglide/messages.js';
+import { type DetailHeading, type DetailLine, detailSplit } from '../model/detailSplit.ts';
+import type { OperationView } from '../model/group.ts';
+import { formatCents } from '../model/money.ts';
+import { weightToInput } from '../model/operationForm.ts';
+import { Avatar } from './Avatar.tsx';
+import { AvatarStack } from './AvatarStack.tsx';
+import layout from './Layout.module.css';
+import operations from './Operations.module.css';
+import styles from './SplitView.module.css';
+import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
+
+/**
+ * The split of an operation, read only, as the split's step of the form shows it (decision `docs/decisions/detail-et-historique.md`, point 4): its
+ * separate amounts first, then what is left and how, then each member with their shares or amount typed, their total and their part apart. A
+ * reimbursement to a single member has none, its sentence saying it all.
+ */
+export function SplitView({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }): ReactNode {
+  const titleId = useId();
+  const { items, heading, lines } = detailSplit(operation);
+  if (operation.kind === 'reimbursement' && lines.length < 2) {
+    return null;
+  }
+  return (
+    <section className={operations.detailSection} aria-labelledby={titleId}>
+      <h3 id={titleId} className={operations.sectionTitle}>
+        {m.operation_split()}
+      </h3>
+      {items.length > 0 ? (
+        <>
+          <p className={styles.subtitle} aria-hidden="true">
+            {m.operation_split_apart()}
+          </p>
+          <ul className={operations.card} aria-label={m.operation_items()}>
+            {items.map((item, index) => {
+              const members = meFirst(view, item.members, (member) => member);
+              const [alone] = members;
+              return (
+                // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
+                <li key={index} className={operations.row}>
+                  <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />
+                  <span className={operations.rowName}>
+                    <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
+                    <span className={styles.sub}>
+                      {members.length === 1 && alone !== undefined ? (
+                        m.operation_item_for({ name: shortName(view, alone, 'object') })
+                      ) : (
+                        <>
+                          {/* The avatars are not read: their names are, before each one's part. */}
+                          <span className={layout.visuallyHidden}>
+                            {m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })}{' '}
+                          </span>
+                          {m.form_each({ amount: formatCents(item.each) })}
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <span className={operations.rowAmount}>{formatCents(item.amount)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+      {heading === undefined ? null : (
+        <div className={styles.headingRow}>
+          <p className={styles.heading}>{headingText(view, heading)}</p>
+          <span className={styles.totalColumn} aria-hidden="true">
+            {m.form_total_column()}
+          </span>
+        </div>
+      )}
+      <ul className={operations.card} aria-label={m.operation_split_lines()}>
+        {meFirst(view, lines, (line) => line.member).map((line) => (
+          <Line key={line.member} view={view} line={line} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Line({ view, line }: { readonly view: GroupView; readonly line: DetailLine }) {
+  const qualifier =
+    line.hundredths === undefined
+      ? line.typed === undefined
+        ? undefined
+        : formatCents(line.typed)
+      : (line.hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(line.hundredths) });
+  return (
+    <li className={line.member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
+      <Avatar member={memberOf(view, line.member)} view={view} />
+      <span className={operations.rowName}>
+        <span>{shortName(view, line.member)}</span>
+        {line.separate > 0 ? <span className={styles.sub}>{m.operation_separate({ amount: formatCents(line.separate) })}</span> : null}
+      </span>
+      {qualifier === undefined ? null : <span className={styles.qualifier}>{qualifier}</span>}
+      <span className={operations.rowAmount}>{formatCents(line.total)}</span>
+    </li>
+  );
+}
+
+/** What the split's step would say above these lines, in one sentence. */
+function headingText(view: GroupView, heading: DetailHeading): string {
+  switch (heading.kind) {
+    case 'equal': {
+      const each =
+        heading.low === heading.high
+          ? formatCents(heading.low)
+          : m.form_each_range({ low: formatCents(heading.low), high: formatCents(heading.high) });
+      return m.operation_split_equal({ each });
+    }
+    case 'for':
+      return m.operation_split_for({ name: shortName(view, heading.member, 'object') });
+    case 'weights': {
+      const count =
+        heading.rest === undefined
+          ? m.form_weights_count({ count: heading.weights })
+          : m.form_rest_weights({ amount: formatCents(heading.rest), count: heading.weights });
+      return heading.perShare === undefined ? count : `${count} ${m.form_rest_per_share({ amount: formatCents(heading.perShare) })}`;
+    }
+    case 'left': {
+      const rest = m.form_rest({ amount: formatCents(heading.amount), count: String(heading.count) });
+      return heading.each === undefined ? rest : `${rest} ${m.form_rest_each({ amount: formatCents(heading.each) })}`;
+    }
+    case 'amounts':
+      return m.operation_split_amounts({ amount: formatCents(heading.amount) });
+  }
+}

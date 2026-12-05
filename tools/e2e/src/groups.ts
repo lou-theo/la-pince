@@ -24,6 +24,19 @@ export const scenarios = [
   'group-icon',
   'emoji-import',
   'emoji-open',
+  'phone-groups',
+  'removal',
+  'removal-other',
+  'removal-pending',
+  'detail',
+  'history',
+  'sheet',
+  'sheet-other',
+  'archive',
+  'archive-other',
+  'base-page',
+  'base-page-other',
+  'creation-other',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
@@ -32,8 +45,8 @@ export const browsers = ['chromium', 'webkit'] as const;
 export const tokenFor = (browser: string, scenario: Scenario | 'budgets' | 'notifications' | 'install'): string =>
   `e2e-${browser}-${scenario}`.padEnd(40, '0');
 
-/** The group the budgets are measured on: the corpus repeated 10 times, about 2,700 operations. */
-export const budgetGroup: GroupSpec = { token: tokenFor('chromium', 'budgets'), copies: 10 };
+/** The group the budgets are measured on: the corpus repeated 10 times, about 2,700 operations, each with two revisions. */
+export const budgetGroup: GroupSpec = { token: tokenFor('chromium', 'budgets'), copies: 10, revised: true };
 
 export const groups: readonly GroupSpec[] = [
   ...browsers.flatMap((browser) => scenarios.map((scenario) => ({ token: tokenFor(browser, scenario) }))),

@@ -1,14 +1,37 @@
-import { type Change, changeSchema, cursorSchema, groupResponseSchema, memberIdSchema, operationSchema } from '@la-pince/core';
+import {
+  type Change,
+  changeSchema,
+  cursorSchema,
+  groupResponseSchema,
+  memberIdSchema,
+  type OperationId,
+  operationSchema,
+  revisionIdSchema,
+} from '@la-pince/core';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { type CompleteRead, type GroupCopy, openGroupDb } from './groupDb.ts';
+import { type CompleteRead, deleteGroupDb, type FullCopy, type GroupCopy, openGroupDb } from './groupDb.ts';
 
 const token = 'demo-token-of-the-database-tests-0123456';
 const group = groupResponseSchema.parse({ title: 'Week-end', members: [{ id: 'm1', name: 'Alice' }] });
 const titles = (copy: GroupCopy | undefined) =>
   copy === undefined ? undefined : [...copy.changes.values()].map((current) => [current.id, current.title]);
+/** Whether the history is complete, and the revision ids of each operation of the copy, in its order. */
+const revisionIds = (copy: FullCopy | undefined) =>
+  copy === undefined
+    ? undefined
+    : [copy.historyComplete, [...copy.changes.keys()].map((id) => [id, copy.history.get(id)?.map((revision) => revision.revisionId)])];
+
+/** Revisions by operation, in the order given. */
+function historyFrom(revisions: readonly Change[]): Map<OperationId, Change[]> {
+  const history = new Map<OperationId, Change[]>();
+  for (const revision of revisions) {
+    history.set(revision.id, [...(history.get(revision.id) ?? []), revision]);
+  }
+  return history;
+}
 
 /** A read from `since` that brought `changes`, the window holding `before` until then; its cursor is the seq of its last change. */
 function readOf(since: number, changes: Change[], before: Change[] = [], reset = false): CompleteRead {
@@ -19,6 +42,7 @@ function readOf(since: number, changes: Change[], before: Change[] = [], reset =
     changes,
     cursor: cursorSchema.parse(last),
     known: new Map([...before, ...changes].map((current) => [current.id, current])),
+    history: historyFrom([...before, ...changes]),
     reset,
   };
 }
@@ -69,6 +93,14 @@ describe('openGroupDb', () => {
       ['b', 'Opération b'],
     ]);
     expect(merged.cursor).toBe(other.seq);
+    // Every revision of each operation, those the other window saved with them.
+    expect(revisionIds(merged)).toStrictEqual([
+      true,
+      [
+        ['a', [first.revisionId, renamed.revisionId]],
+        ['b', [other.revisionId]],
+      ],
+    ]);
     // An older revision never replaces a newer one, even from a first read saved late.
     await late.saveRead(readOf(0, [first]));
     expect(titles(await late.loadCopy())).toStrictEqual(titles(merged));
@@ -91,6 +123,29 @@ describe('openGroupDb', () => {
     expect(copy.cursor).toBe(c.seq);
   });
 
+  it('gives back from a whole write the copy a read back gives, in the same order, every revision of each operation with it', async () => {
+    const db = await openGroupDb(token);
+    // Keys in an order other than the read's, for operations and revisions alike; `B` before `a` by code unit, unlike a comparison by locale.
+    const first = { ...change({ id: 'a', date: '2026-11-01' }), revisionId: revisionIdSchema.parse('r2') };
+    const other = { ...change({ id: 'B', date: '2026-11-02' }), revisionId: revisionIdSchema.parse('r1') };
+    const renamed = { ...change({ id: 'a', date: '2026-11-01', title: 'Renamed' }), revisionId: revisionIdSchema.parse('r3') };
+    const copy = await db.saveRead(readOf(0, [first, other, renamed]));
+    expect(revisionIds(copy)).toStrictEqual([
+      true,
+      [
+        ['B', ['r1']],
+        ['a', ['r2', 'r3']],
+      ],
+    ]);
+    const reread = await db.loadFullCopy();
+    expect(copy).toStrictEqual(reread);
+    // Maps compare without their order: the order of their keys, as a read gives it, checked apart.
+    expect([[...copy.changes.keys()], [...copy.history.keys()]]).toStrictEqual([
+      [...(reread?.changes.keys() ?? [])],
+      [...(reread?.history.keys() ?? [])],
+    ]);
+  });
+
   it('replaces the whole copy after the server rebuilt its history, an operation it no longer has leaving the phone', async () => {
     const db = await openGroupDb(token);
     const before = [change({ id: 'a', date: '2026-11-01' }), change({ id: 'gone', date: '2026-11-01' })];
@@ -99,6 +154,9 @@ describe('openGroupDb', () => {
     const copy = await db.saveRead(readOf(0, [again], [], true));
     expect(titles(copy)).toStrictEqual([['a', 'Opération a']]);
     expect(copy.cursor).toBe(again.seq);
+    // The revisions of the history the server no longer has leave too.
+    expect(revisionIds(copy)).toStrictEqual([true, [['a', [again.revisionId]]]]);
+    expect(revisionIds(await db.loadFullCopy())).toStrictEqual(revisionIds(copy));
   });
 
   it('replaces the copy another window saved from a history the server lost, instead of merging into it', async () => {
@@ -119,6 +177,7 @@ describe('openGroupDb', () => {
     const copy = await db.saveRead(readOf(a.seq, [...written, next], [a]));
     expect([...copy.changes.keys()]).toStrictEqual(['a', 'new0', 'new1', 'new2']);
     expect(copy.cursor).toBe(next.seq);
+    expect(revisionIds(copy)).toStrictEqual([true, [a, ...written, next].map((kept) => [kept.id, [kept.revisionId]])]);
   });
 
   it('replaces the copy too when the lost history wrote the same operation under the same seq, with another revision', async () => {
@@ -136,6 +195,18 @@ describe('openGroupDb', () => {
       ['x', 'Rewritten'],
       ['y', 'Opération y'],
     ]);
+  });
+
+  it('replaces the copy too when the read ends on the seq of a change from the lost history', async () => {
+    const a = change({ id: 'a', date: '2026-11-01' });
+    const lost = change({ id: 'x', date: '2026-11-02' });
+    const rewritten = { ...change({ id: 'y', date: '2026-11-02' }), seq: lost.seq, createdSeq: lost.seq };
+    const db = await openGroupDb(token);
+    await db.saveRead(readOf(0, [a]));
+    await db.saveRead(readOf(a.seq, [lost], [a]));
+    const copy = await db.saveRead(readOf(a.seq, [rewritten], [a]));
+    expect([...copy.changes.keys()]).toStrictEqual(['a', 'y']);
+    expect(revisionIds(copy)).toStrictEqual([true, [a, rewritten].map((kept) => [kept.id, [kept.revisionId]])]);
   });
 
   it('keeps the previous copy whole when a save fails halfway', async () => {
@@ -164,33 +235,84 @@ describe('openGroupDb', () => {
     expect(await db.loadCurrentMember()).toBeUndefined();
   });
 
-  it('shows a copy of an older format with its cursor at 0, then replaces it whole with a read from the start, keeping the outbox and who I am', async () => {
+  it.each([
+    ['without a format, saved before the emoji', undefined],
+    ['of format 2, saved before every revision was kept', 2],
+  ])(
+    'shows a copy %s with its cursor at 0 and its history short, then replaces it whole with a read from the start, keeping the outbox and who I am',
+    async (_, format) => {
+      const db = await openGroupDb(token);
+      const plain = change({ id: 'a', date: '2026-11-01' });
+      await db.saveRead(readOf(0, [plain]));
+      await db.saveCurrentMember(memberIdSchema.parse('m1'));
+      await db.addToOutbox(operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
+      const raw = await openDB(await databaseName());
+      // As saved by an older app, which kept the current revision of each operation alone, without its emoji before format 2.
+      const stored = (await raw.get('meta', 'read')) as { format?: number; cursor: number };
+      await raw.put('meta', { ...stored, format }, 'read');
+      await raw.clear('revisions');
+      raw.close();
+      const older = await db.loadCopy();
+      expect(older?.cursor).toBe(0);
+      expect([...(older?.changes.values() ?? [])]).toStrictEqual([plain]);
+      expect(revisionIds(await db.loadFullCopy())).toStrictEqual([false, [['a', [plain.revisionId]]]]);
+      const withEmoji = changeSchema.parse({ ...plain, emoji: { group: 'raclette' } });
+      const earlier = change({ id: 'a', date: '2026-10-31', title: 'Earlier' });
+      // The same seq as the stored change: only a whole replacement brings the emoji in, and the revisions before it.
+      const createdSeq = plain.seq - 1;
+      const replaced = await db.saveRead(
+        readOf(
+          0,
+          [
+            { ...earlier, seq: createdSeq, createdSeq },
+            { ...withEmoji, createdSeq },
+          ],
+          [],
+          true,
+        ),
+      );
+      expect(replaced.changes.get(withEmoji.id)).toStrictEqual({ ...withEmoji, createdSeq });
+      expect(revisionIds(replaced)).toStrictEqual([true, [['a', [earlier.revisionId, plain.revisionId]]]]);
+      expect(await db.loadFullCopy()).toMatchObject({ cursor: withEmoji.seq, historyComplete: true });
+      expect(await db.loadCurrentMember()).toBe('m1');
+      expect(await db.loadOutbox()).toHaveLength(1);
+    },
+  );
+
+  it('gives a copy whose revisions no longer read or no longer match it with its history short, keeping the copy', async () => {
     const db = await openGroupDb(token);
-    const plain = change({ id: 'a', date: '2026-11-01' });
-    await db.saveRead(readOf(0, [plain]));
-    await db.saveCurrentMember(memberIdSchema.parse('m1'));
-    await db.addToOutbox(operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
+    const a = change({ id: 'a', date: '2026-11-01' });
+    const b = change({ id: 'b', date: '2026-11-02' });
+    await db.saveRead(readOf(0, [a, b]));
     const raw = await openDB(await databaseName());
-    // As saved by an app before the emoji, which left the emoji of each change out.
-    const stored = (await raw.get('meta', 'read')) as { format?: number; cursor: number };
-    delete stored.format;
-    await raw.put('meta', stored, 'read');
-    raw.close();
-    const older = await db.loadCopy();
-    expect(older?.cursor).toBe(0);
-    expect([...(older?.changes.values() ?? [])]).toStrictEqual([plain]);
-    const withEmoji = changeSchema.parse({ ...plain, emoji: { group: 'raclette' } });
-    // The same seq as the stored change: only a whole replacement brings the emoji in.
-    expect((await db.saveRead(readOf(0, [withEmoji], [plain]))).changes.get(withEmoji.id)).toStrictEqual(withEmoji);
-    expect(await db.loadCopy()).toMatchObject({ cursor: withEmoji.seq });
-    expect(await db.loadCurrentMember()).toBe('m1');
-    expect(await db.loadOutbox()).toHaveLength(1);
+    await raw.delete('revisions', b.revisionId);
+    expect(revisionIds(await db.loadFullCopy())).toStrictEqual([
+      false,
+      [
+        ['a', [a.revisionId]],
+        ['b', [b.revisionId]],
+      ],
+    ]);
+    await raw.put('revisions', { ...b, title: '' });
+    expect(revisionIds(await db.loadFullCopy())).toStrictEqual([
+      false,
+      [
+        ['a', [a.revisionId]],
+        ['b', [b.revisionId]],
+      ],
+    ]);
+    expect(titles(await db.loadCopy())).toStrictEqual([
+      ['a', 'Opération a'],
+      ['b', 'Opération b'],
+    ]);
+    // A read from 0 writes it whole again.
+    expect((await db.saveRead(readOf(0, [a, b], [], true))).historyComplete).toBe(true);
   });
 
-  it('closes the connection of an older app open in another window, keeping what it saved', async () => {
+  it.each([1, 2])('closes the connection of an older app on version %i open in another window, keeping its outbox and who I am', async (version) => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
     const name = `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-    const older = await openDB(name, 1, {
+    const older = await openDB(name, version, {
       upgrade(database) {
         database.createObjectStore('operations', { keyPath: 'id' });
         database.createObjectStore('meta');
@@ -201,8 +323,10 @@ describe('openGroupDb', () => {
       },
     });
     await older.put('meta', 'm1', 'currentMember');
+    await older.add('outbox', operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
     const db = await openGroupDb(token);
     expect(await db.loadCurrentMember()).toBe('m1');
+    expect((await db.loadOutbox()).map((entry) => entry.operation.revisionId)).toStrictEqual(['b-1']);
     expect(() => older.transaction('outbox')).toThrow();
   });
 
@@ -217,16 +341,16 @@ describe('openGroupDb', () => {
   });
 });
 
-describe('the outbox of a group', () => {
-  const expense = (id: string, revisionId: string) =>
-    operationSchema.parse({
-      id,
-      revisionId,
-      title: 'Courses',
-      date: '2026-11-05',
-      entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] },
-    });
+const expense = (id: string, revisionId: string) =>
+  operationSchema.parse({
+    id,
+    revisionId,
+    title: 'Courses',
+    date: '2026-11-05',
+    entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] },
+  });
 
+describe('the outbox of a group', () => {
   it('keeps the revisions in the order entered across openings, removes the ones answered, and leaves the copy alone', async () => {
     const db = await openGroupDb(token);
     const keys = [await db.addToOutbox(expense('a', 'a-1')), await db.addToOutbox(expense('b', 'b-1')), await db.addToOutbox(expense('a', 'a-2'))];
@@ -238,6 +362,13 @@ describe('the outbox of a group', () => {
     expect(reopened.name).toBe(await databaseName());
   });
 
+  it('reads back a revision queued with the instant it was recorded', async () => {
+    const db = await openGroupDb(token);
+    const stamped = operationSchema.parse({ ...expense('a', 'a-1'), recordedAt: '2026-12-05T18:42:07.123Z' });
+    await db.addToOutbox(stamped);
+    expect((await (await openGroupDb(token)).loadOutbox()).map((entry) => entry.operation)).toStrictEqual([stamped]);
+  });
+
   it('leaves in place a revision it cannot read, which a newer app open in another window may send', async () => {
     const db = await openGroupDb(token);
     await db.addToOutbox(expense('a', 'a-1'));
@@ -246,5 +377,43 @@ describe('the outbox of a group', () => {
     await db.addToOutbox(expense('c', 'c-1'));
     expect((await db.loadOutbox()).map((entry) => entry.operation.revisionId)).toStrictEqual(['a-1', 'c-1']);
     expect(await raw.count('outbox')).toBe(3);
+    // Counted all the same: a group is never removed over it.
+    expect(await db.countOutbox()).toBe(3);
+  });
+
+  it('counts an operation once whatever its revisions waiting, as the screens do', async () => {
+    const db = await openGroupDb(token);
+    await db.addToOutbox(expense('a', 'a-1'));
+    await db.addToOutbox(expense('a', 'a-2'));
+    await db.addToOutbox(expense('b', 'b-1'));
+    expect(await db.countOutbox()).toBe(2);
+  });
+});
+
+describe('deleteGroupDb', () => {
+  it('deletes the database of one group, closing the connection another window holds, and leaves the others', async () => {
+    const other = 'another-token-of-the-database-tests-012';
+    const elsewhere = await openGroupDb(token);
+    await elsewhere.addToOutbox(expense('a', 'a-1'));
+    await (await openGroupDb(other)).saveCurrentMember(memberIdSchema.parse('m1'));
+    await deleteGroupDb(token);
+    expect(await indexedDB.databases()).toHaveLength(1);
+    // The window that held it can no longer write to it.
+    await expect(elsewhere.addToOutbox(expense('b', 'b-1'))).rejects.toThrow();
+    expect(await (await openGroupDb(other)).loadCurrentMember()).toBe('m1');
+    expect(await (await openGroupDb(token)).countOutbox()).toBe(0);
+  });
+
+  it('fails while a connection that does not close keeps it open, then the browser deletes it once it closes', async () => {
+    await (await openGroupDb(token)).saveCurrentMember(memberIdSchema.parse('m1'));
+    const stubborn = await openDB(await databaseName());
+    await expect(deleteGroupDb(token, 20)).rejects.toThrow('database still open');
+    stubborn.close();
+    await expect.poll(async () => (await indexedDB.databases()).length).toBe(0);
+  });
+
+  it('succeeds without a database', async () => {
+    await deleteGroupDb(token);
+    expect(await indexedDB.databases()).toHaveLength(0);
   });
 });

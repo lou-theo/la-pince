@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   adminGroupSchema,
+  drawGroupToken,
   groupResponseSchema,
+  groupTokenSchema,
   groupUpdateSchema,
   memberNameKey,
   memberUpdateSchema,
+  newGroupSchema,
   newMemberSchema,
   photoChangeResponseSchema,
 } from './group.ts';
@@ -17,6 +20,22 @@ const group = {
     { id: 'bob', name: 'Bob' },
   ],
 };
+
+describe('drawGroupToken', () => {
+  it('writes 32 bytes in base64url without padding, a token the server accepts', () => {
+    expect(drawGroupToken((bytes) => bytes.fill(0))).toBe('A'.repeat(43));
+    // Each 6 bits of the bytes in turn, `-` and `_` standing for `+` and `/`, the last character holding the 4 bits left.
+    expect(drawGroupToken((bytes) => bytes.fill(0xfb))).toBe(`${'-_v7'.repeat(10)}-_s`);
+    expect(drawGroupToken((bytes) => bytes.fill(0xff))).toBe(`${'_'.repeat(42)}8`);
+    const token = drawGroupToken();
+    expect(groupTokenSchema.safeParse(token).success).toBe(true);
+    expect(token).toHaveLength(43);
+  });
+
+  it('draws a new token each time from Web Crypto', () => {
+    expect(new Set(Array.from({ length: 20 }, () => drawGroupToken())).size).toBe(20);
+  });
+});
 
 describe('groupResponseSchema', () => {
   it('accepts a group with its title and its members', () => {
@@ -45,6 +64,21 @@ describe('groupResponseSchema', () => {
   it('drops a field it does not know, on the group or on a member', () => {
     const newer = { ...group, picture: 'x', members: group.members.map((member) => ({ ...member, picture: 'x' })) };
     expect(groupResponseSchema.parse(newer)).toStrictEqual(group);
+  });
+
+  it('keeps the payment methods of a member and who it settles with', () => {
+    const member = { id: 'gus', name: 'Gus', paymentMethods: [{ type: 'wero', phone: '0612345678' }], settlesWith: 'alice' };
+    const withGuest = { ...group, members: [...group.members, member] };
+    expect(groupResponseSchema.parse(withGuest)).toStrictEqual(withGuest);
+  });
+
+  // Each field of a member read on its own, so that a damaged one never makes the group unreadable, nor the copy saved on the phone erased.
+  it('reads payment methods that are not a list, or a member to settle with that is no id, as none', () => {
+    const damaged = { ...group, members: [{ id: 'alice', name: 'Alice', paymentMethods: 'wero', settlesWith: 'al ice' }] };
+    expect(groupResponseSchema.parse(damaged)).toStrictEqual({
+      ...group,
+      members: [{ id: 'alice', name: 'Alice', paymentMethods: undefined, settlesWith: undefined }],
+    });
   });
 
   it('keeps the photo of a member and the photos of the instance', () => {
@@ -172,9 +206,54 @@ describe('newMemberSchema', () => {
   });
 });
 
+describe('newGroupSchema', () => {
+  const created = { title: 'Trip', members: [{ id: 'm1', name: 'Chloé' }] };
+  const many = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `m${String(index)}`, name: `Member ${String(index)}` }));
+
+  it('takes the trimmed title, the members in their order and an emoji as the icon', () => {
+    expect(newGroupSchema.parse({ title: ' Trip\n', icon: '🏔️', members: [{ id: 'm1', name: ' Chloé ' }, ...group.members] })).toStrictEqual({
+      title: 'Trip',
+      icon: '🏔️',
+      members: [{ id: 'm1', name: 'Chloé' }, ...group.members],
+    });
+  });
+
+  it('takes a group without icon, and up to 100 members', () => {
+    expect(newGroupSchema.parse(created)).toStrictEqual(created);
+    expect(newGroupSchema.parse({ title: 'Trip', members: many(100) }).members).toHaveLength(100);
+  });
+
+  it.each([
+    ['no member, the one who creates it missing', { title: 'Trip', members: [] }],
+    ['101 members', { title: 'Trip', members: many(101) }],
+    ['a title of spaces only', { ...created, title: '  ' }],
+    ['a title over 100 characters', { ...created, title: 'a'.repeat(101) }],
+    ['a line break inside the title', { ...created, title: 'Trip\nto the sea' }],
+    ['an empty name', { ...created, members: [{ id: 'm1', name: ' ' }] }],
+    ['a name over 50 characters', { ...created, members: [{ id: 'm1', name: 'a'.repeat(51) }] }],
+    ['an id given twice', { ...created, members: [...created.members, { id: 'm1', name: 'Paul' }] }],
+    ['a name given twice, with other case, accents and spaces', { ...created, members: [...created.members, { id: 'm2', name: ' CHLOE' }] }],
+    ['an emoji of the group as the icon', { ...created, icon: { group: 'chalet' } }],
+    ['an icon that is not an emoji', { ...created, icon: 'Trip' }],
+    ['the token in the body', { ...created, token: 'a'.repeat(32) }],
+    ['photos', { ...created, photos: true }],
+    ['an unknown field on a member', { ...created, members: [{ id: 'm1', name: 'Chloé', photo: 'a'.repeat(22) }] }],
+  ])('rejects %s', (_, request) => {
+    expect(newGroupSchema.safeParse(request).success).toBe(false);
+  });
+});
+
 describe('memberUpdateSchema', () => {
   it('takes a trimmed name', () => {
     expect(memberUpdateSchema.parse({ name: 'Basile ' })).toStrictEqual({ name: 'Basile' });
+  });
+
+  it('takes payment methods, an empty list, a member to settle with or null', () => {
+    const paymentMethods = [{ type: 'wero', phone: '0612345678' }];
+    expect(memberUpdateSchema.parse({ paymentMethods })).toStrictEqual({ paymentMethods });
+    expect(memberUpdateSchema.parse({ paymentMethods: [] })).toStrictEqual({ paymentMethods: [] });
+    expect(memberUpdateSchema.parse({ settlesWith: 'alice' })).toStrictEqual({ settlesWith: 'alice' });
+    expect(memberUpdateSchema.parse({ settlesWith: null })).toStrictEqual({ settlesWith: null });
   });
 
   it.each([
@@ -182,6 +261,9 @@ describe('memberUpdateSchema', () => {
     ['an empty name', { name: '' }],
     ['a control character', { name: 'Ba\u007Fsile' }],
     ['an unknown field', { name: 'Basile', id: 'other' }],
+    ['a payment method refused', { paymentMethods: [{ type: 'wero', phone: '12' }] }],
+    ['a list that is not one', { paymentMethods: null }],
+    ['a member id a link would encode', { settlesWith: 'al ice' }],
   ])('rejects %s', (_, request) => {
     expect(memberUpdateSchema.safeParse(request).success).toBe(false);
   });

@@ -10,9 +10,12 @@ import {
   type Operation,
   type OperationId,
   operationSchema,
+  type RevisionId,
 } from '@la-pince/core';
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb';
 import { z } from 'zod';
+
+import { withLock } from './locks.ts';
 
 /** The last complete read of a group: its title and members, the current revision of each operation, deleted ones included, and the cursor. */
 export interface GroupCopy {
@@ -21,6 +24,19 @@ export interface GroupCopy {
   readonly cursor: Cursor;
   /** When the read ended, in milliseconds since the epoch. */
   readonly readAt: number;
+}
+
+/** Every revision of each operation of `changes`, by increasing seq, the last one being its revision in `changes`. */
+export type History = ReadonlyMap<OperationId, readonly Change[]>;
+
+/** The copy with the history of its operations. */
+export interface FullCopy extends GroupCopy {
+  readonly history: History;
+  /**
+   * Whether `history` holds every revision read: false on a copy saved before the phone kept them (older format) or whose revisions no longer read,
+   * `history` then holding the current revision of each operation alone, until a read from the start replaces the copy.
+   */
+  readonly historyComplete: boolean;
 }
 
 /** A revision waiting in the outbox, under its key, which follows the order of entry. */
@@ -38,6 +54,8 @@ export interface CompleteRead {
   readonly cursor: Cursor;
   /** The whole copy the window holds once the read is applied: every change up to `cursor`. */
   readonly known: ReadonlyMap<OperationId, Change>;
+  /** Every revision the window holds once the read is applied, every operation of `known` with its own. */
+  readonly history: History;
   /** The read started again from 0 (`unknown_cursor`, or a copy without the change at its cursor): what is stored may hold operations the server no longer has. */
   readonly reset: boolean;
 }
@@ -49,8 +67,10 @@ export interface GroupDb {
    * format comes with the cursor at 0, to be read again from the start.
    */
   readonly loadCopy: () => Promise<GroupCopy | undefined>;
+  /** The same, with the history of each operation, which takes longer to read: asked once the copy is on screen. */
+  readonly loadFullCopy: () => Promise<FullCopy | undefined>;
   /** Saves a complete read in one transaction, then gives the copy as stored, which another window of the same group may have moved further. */
-  readonly saveRead: (read: CompleteRead) => Promise<GroupCopy>;
+  readonly saveRead: (read: CompleteRead) => Promise<FullCopy>;
   readonly loadCurrentMember: () => Promise<MemberId | undefined>;
   readonly saveCurrentMember: (member: MemberId) => Promise<void>;
   /** The revisions of the outbox this app can read, in the order they were entered. */
@@ -58,17 +78,23 @@ export interface GroupDb {
   /** Queues a revision after the others, and gives its key. */
   readonly addToOutbox: (operation: Operation) => Promise<number>;
   readonly removeFromOutbox: (keys: readonly number[]) => Promise<void>;
+  /**
+   * How many entries wait in the outbox, counted as the screens count them, one per operation whatever its revisions, each revision this app cannot
+   * read counting for one: a group is never removed over one of them.
+   */
+  readonly countOutbox: () => Promise<number>;
   /** Name of the database, which names the lock that lets one window at a time send the outbox. */
   readonly name: string;
 }
 
 // Format of the copy, raised when a change of the core makes an older copy miss what the server sent (2: the emoji of an operation, which an older
-// app leaves out of the changes it saves). A copy without it is shown, then read again from the start.
-const FORMAT = 2;
+// app leaves out of the changes it saves; 3: every revision of each operation, an older app keeping the current one alone). A copy of another
+// format is shown, then read again from the start.
+const FORMAT = 3;
 
 // `read`: the last complete read; `currentMember`: who I am in the group, as chosen on this phone.
 const storedReadSchema = z.strictObject({
-  format: z.literal(FORMAT).optional(),
+  format: z.int().positive().optional(),
   group: groupResponseSchema,
   cursor: cursorSchema,
   /** When the read ended, in milliseconds since the epoch. */
@@ -78,27 +104,68 @@ const storedReadSchema = z.strictObject({
 interface Schema extends DBSchema {
   /** The server's copy: the current revision of each operation, by operation id. */
   operations: { key: OperationId; value: Change };
+  /** Every revision read, current ones included, by revision id; `operations` stays apart so that the app opens without reading them. */
+  revisions: { key: RevisionId; value: Change; indexes: { seq: number } };
   meta: { key: 'read' | 'currentMember'; value: unknown };
   /** Revisions entered on this phone and not yet acknowledged by the server, by order of entry. */
   outbox: { key: number; value: Operation };
 }
+
+/** Name of the database of a group: the SHA-256 of the link's token, which gives write access to the group and appears in no name the browser lists. */
+async function groupDbName(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Deletes the database of a group: copy, who I am and outbox. The connections of every window close on their own (`blocking`), their later writes
+ * failing; one that stays open longer than `blockedFor` (an app that does not close it) fails the deletion, which the browser still makes once it closes.
+ */
+export async function deleteGroupDb(token: string, blockedFor = 5_000): Promise<void> {
+  const name = await groupDbName(token);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      deleteDB(name, {
+        blocked() {
+          timer = setTimeout(() => {
+            reject(new Error('database still open'));
+          }, blockedFor);
+        },
+      }).then(resolve, reject);
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Runs `run` alone among the windows that send the outbox of the database `name`: the lock of its outbox, held by each pass of the sender. */
+export const withOutboxLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-outbox`, run);
+
+/**
+ * Runs `run` alone among the windows that queue an entry in the database `name` or decide the removal of its group: a short lock, unlike that of the
+ * outbox, which a pass holds over the network, so that an entry is never kept waiting on a send.
+ */
+export const withEntryLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-entries`, run);
 
 /**
  * Opens the copy of the group of a link. One database per group, named after the SHA-256 of the link's token: the token itself, which gives write
  * access to the group, appears in no name that the browser lists.
  */
 export async function openGroupDb(token: string): Promise<GroupDb> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const name = `la-pince-group-${hex}`;
-  // Version 2 changes no store: opening it closes the connections of an older app open in another window (`blocking`), whose stricter schemas would
-  // drop from the shared outbox a revision carrying an emoji, amounts included.
-  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 2, {
+  const name = await groupDbName(token);
+  // Each version closes the connections of an older app open in another window (`blocking`). Version 2, which changes no store: its stricter schemas
+  // would drop from the shared outbox a revision carrying an emoji, amounts included. Version 3 adds `revisions`: an older app, which cannot read the revisions
+  // this app queues (their recorded instant), would send its own past them, and could reverse the order of two revisions of one operation.
+  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 3, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         database.createObjectStore('operations', { keyPath: 'id' });
         database.createObjectStore('meta');
         database.createObjectStore('outbox', { autoIncrement: true });
+      }
+      if (oldVersion < 3) {
+        database.createObjectStore('revisions', { keyPath: 'revisionId' }).createIndex('seq', 'seq');
       }
     },
     // A newer version of the app, open in another window, waits for this connection to close before changing the schema.
@@ -107,60 +174,74 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
     },
   });
 
+  /** The copy, and with `history` its revisions when they match it; a copy that no longer reads is dropped, its revisions with it. */
+  async function loadStored(history: boolean): Promise<{ copy: GroupCopy; history: History | undefined } | undefined> {
+    const transaction = db.transaction(['operations', 'revisions', 'meta'], 'readwrite');
+    const meta = transaction.objectStore('meta');
+    const operations = transaction.objectStore('operations');
+    const revisions = transaction.objectStore('revisions');
+    const [stored, records, revisionRecords] = await Promise.all([meta.get('read'), operations.getAll(), history ? revisions.getAll() : []]);
+    const read = storedReadSchema.safeParse(stored);
+    const changes = new Map<OperationId, Change>();
+    for (const record of records) {
+      const parsed = changeSchema.safeParse(record);
+      if (parsed.success) {
+        changes.set(parsed.data.id, parsed.data);
+      }
+    }
+    if (read.success && changes.size === records.length) {
+      await transaction.done;
+      const current = read.data.format === FORMAT;
+      // A copy of an older format is shown until a read from the start replaces it, which a cursor at 0 asks for: offline, the group stays on screen.
+      const cursor = current ? read.data.cursor : cursorSchema.parse(0);
+      const copy = { group: read.data.group, changes, cursor, readAt: read.data.readAt };
+      // Revisions that no longer read leave the copy shown: the history is said incomplete, which makes the next read start from 0.
+      const parsed = current && history ? z.array(changeSchema).safeParse(revisionRecords) : undefined;
+      return { copy, history: parsed?.success === true ? historyOf(parsed.data, changes) : undefined };
+    }
+    // Dropped, so that the next save, finding no copy, writes a whole one instead of merging into records it cannot read.
+    await Promise.all([meta.delete('read'), operations.clear(), revisions.clear()]);
+    await transaction.done;
+    return undefined;
+  }
+
   return {
     name,
 
-    async loadCopy() {
-      const transaction = db.transaction(['operations', 'meta'], 'readwrite');
-      const meta = transaction.objectStore('meta');
-      const operations = transaction.objectStore('operations');
-      const [stored, records] = await Promise.all([meta.get('read'), operations.getAll()]);
-      const read = storedReadSchema.safeParse(stored);
-      const changes = new Map<OperationId, Change>();
-      for (const record of records) {
-        const parsed = changeSchema.safeParse(record);
-        if (parsed.success) {
-          changes.set(parsed.data.id, parsed.data);
-        }
-      }
-      if (read.success && changes.size === records.length) {
-        await transaction.done;
-        // A copy of an older format is shown until a read from the start replaces it, which a cursor at 0 asks for: offline, the group stays on screen.
-        const cursor = read.data.format === FORMAT ? read.data.cursor : cursorSchema.parse(0);
-        return { group: read.data.group, changes, cursor, readAt: read.data.readAt };
-      }
-      // Dropped, so that the next save, finding no copy, writes a whole one instead of merging into records it cannot read.
-      await Promise.all([meta.delete('read'), operations.clear()]);
-      await transaction.done;
-      return undefined;
+    loadCopy: async () => (await loadStored(false))?.copy,
+
+    async loadFullCopy() {
+      const stored = await loadStored(true);
+      return stored === undefined ? undefined : withHistory(stored.copy, stored.history);
     },
 
-    async saveRead({ group, since, changes, cursor, known, reset }) {
-      const transaction = db.transaction(['operations', 'meta'], 'readwrite');
+    async saveRead({ group, since, changes, cursor, known, history, reset }) {
+      const transaction = db.transaction(['operations', 'revisions', 'meta'], 'readwrite');
       const operations = transaction.objectStore('operations');
+      const revisions = transaction.objectStore('revisions');
       const meta = transaction.objectStore('meta');
       try {
         const previous = storedReadSchema.safeParse(await meta.get('read'));
         let saved = cursor;
         let savedGroup = group;
-        // A copy of an older format lacks fields of its changes: never merged into, replaced whole.
+        // A copy of an older format lacks fields or revisions: never merged into, replaced whole.
         const mergeable = !reset && previous.success && previous.data.format === FORMAT && previous.data.cursor >= since;
-        // A change another window saved past where this read started, which this read, checked by the server from the same point, brought older, as
-        // another revision under the same seq, or not at all, belongs to a history the server no longer has (database restored after that window
-        // read it).
-        const fromLostHistory = (stored: Change) => {
-          const read = known.get(stored.id);
-          return read === undefined || read.seq < stored.seq || (read.seq === stored.seq && read.revisionId !== stored.revisionId);
-        };
+        // A revision another window saved past where this read started, which this read, checked by the server from the same point, did not bring
+        // under the same seq, belongs to a history the server no longer has (database restored after that window read it).
+        const read = new Map(changes.map((change) => [change.seq, change.revisionId]));
         const diverged =
-          mergeable && (await operations.getAll()).some((stored) => stored.seq > since && stored.seq <= cursor && fromLostHistory(stored));
-        if (!mergeable || diverged) {
+          mergeable &&
+          // An empty read has nothing to compare, and `bound` throws on equal ends with an open lower one.
+          cursor > since &&
+          (await revisions.index('seq').getAll(IDBKeyRange.bound(since, cursor, true))).some((stored) => read.get(stored.seq) !== stored.revisionId);
+        const replaced = !mergeable || diverged;
+        const written = [...history.values()].flat();
+        if (replaced) {
           // No copy, one of an older format, one that misses changes before the read started (an earlier save failed), or one from a lost history: the window's whole copy
           // replaces it.
-          await operations.clear();
-          for (const change of known.values()) {
-            await operations.put(change);
-          }
+          await Promise.all([operations.clear(), revisions.clear()]);
+          await putAll(operations, known.values());
+          await putAll(revisions, written);
         } else {
           // The stored copy holds every change up to its cursor, at or past where the read started, and another window may have saved it further:
           // keep the most recent revision of each operation and the furthest cursor, so that the copy still holds every change up to its cursor.
@@ -174,13 +255,21 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
             if (current === undefined || current.seq < change.seq) {
               await operations.put(change);
             }
+            // Under its revision id: one the other window saved already is written again, the same.
+            await revisions.put(change);
           }
         }
         const readAt = Date.now();
         await meta.put({ format: FORMAT, group: savedGroup, cursor: saved, readAt } satisfies z.input<typeof storedReadSchema>, 'read');
-        const all = await operations.getAll();
+        // A replace stored the window's copy as is, no other window writing within this transaction: read back only after a merge, which another
+        // window may have moved further. Put in the order a read gives, so that the copy comes the same either way.
+        const [all, allRevisions] = replaced
+          ? [byKey(known.values(), (change) => change.id), byKey(written, (revision) => revision.revisionId)]
+          : await Promise.all([operations.getAll(), revisions.getAll()]);
         await transaction.done;
-        return { group: savedGroup, changes: new Map(all.map((change) => [change.id, change])), cursor: saved, readAt };
+        const copy = { group: savedGroup, changes: new Map(all.map((change) => [change.id, change])), cursor: saved, readAt };
+        // The window's own, or read back from what this app or another window of it wrote, the base keeping out older ones: not checked again by the schemas.
+        return withHistory(copy, historyOf(allRevisions, copy.changes));
       } catch (error) {
         // A request that throws (a value the browser cannot store) does not abort the transaction by itself: what was written before would stay.
         void transaction.done.catch(() => undefined);
@@ -221,12 +310,83 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       return db.add('outbox', operation);
     },
 
+    async countOutbox() {
+      const operations = new Set<string>();
+      let unread = 0;
+      for (const record of await db.getAll('outbox')) {
+        const parsed = operationSchema.safeParse(record);
+        if (parsed.success) {
+          operations.add(parsed.data.id);
+        } else {
+          unread += 1;
+        }
+      }
+      return operations.size + unread;
+    },
+
     async removeFromOutbox(keys) {
       const transaction = db.transaction('outbox', 'readwrite');
       await Promise.all(keys.map((key) => transaction.store.delete(key)));
       await transaction.done;
     },
   };
+}
+
+/**
+ * The revisions of each operation of `changes` by increasing seq, or nothing when they do not match it: an operation without its revisions, revisions
+ * of an operation it lacks, or a last revision that is not its current one.
+ */
+function historyOf(revisions: readonly Change[], changes: ReadonlyMap<OperationId, Change>): History | undefined {
+  const history = new Map<OperationId, Change[]>();
+  for (const revision of revisions) {
+    const kept = history.get(revision.id);
+    if (kept === undefined) {
+      history.set(revision.id, [revision]);
+    } else {
+      kept.push(revision);
+    }
+  }
+  if (history.size !== changes.size) {
+    return undefined;
+  }
+  for (const [id, kept] of history) {
+    kept.sort((a, b) => a.seq - b.seq);
+    if (kept.at(-1)?.revisionId !== changes.get(id)?.revisionId) {
+      return undefined;
+    }
+  }
+  return history;
+}
+
+/** Issues every put at once and waits for them together: awaiting each in turn costs a round trip per value, and the transaction runs them in order anyway. */
+function putAll<V>(store: { put: (value: V) => Promise<unknown> }, values: Iterable<V>): Promise<unknown> {
+  const puts: Promise<unknown>[] = [];
+  try {
+    for (const value of values) {
+      puts.push(store.put(value));
+    }
+  } catch (error) {
+    // A value the browser cannot store throws at once; the caller aborts the transaction, which fails the puts already issued with another error.
+    for (const put of puts) {
+      void put.catch(() => undefined);
+    }
+    throw error;
+  }
+  return Promise.all(puts);
+}
+
+/** In the order of their key, as a store reads back: strings compared by code unit, as IndexedDB does. */
+function byKey<T>(values: Iterable<T>, key: (value: T) => string): T[] {
+  return [...values].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
+/** The current revision of each operation as its whole history, which stands for a history not read yet. */
+export function currentOnly(changes: ReadonlyMap<OperationId, Change>): History {
+  return new Map([...changes].map(([id, change]) => [id, [change]]));
+}
+
+function withHistory(copy: GroupCopy, history: History | undefined): FullCopy {
+  return { ...copy, history: history ?? currentOnly(copy.changes), historyComplete: history !== undefined };
 }
 
 /**

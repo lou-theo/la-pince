@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl } from './app.ts';
+import { appUrl, openTab } from './app.ts';
 
 // A phone's Chrome; `beforeinstallprompt` is Chromium's alone.
 const phone = devices['Pixel 7'];
@@ -46,13 +46,11 @@ async function fakeInstallWindow(page: Page): Promise<void> {
 const openedWindows = (page: Page) =>
   page.evaluate(() => (window as unknown as { installWindowOpened: { count: number } }).installWindowOpened.count);
 
-test('a phone is offered to install once it says who it is, opens the browser window from the guide, and is not offered again', async ({ page }) => {
+test('a phone arriving in a group is offered to install first, opens the browser window from the guide, and is not offered again', async ({
+  page,
+}) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
-  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
-
   const offer = page.getByRole('dialog', { name: "Installer l'app ?" });
   await expect(offer).toBeVisible();
   await offer.getByRole('button', { name: "C'est parti" }).click();
@@ -63,6 +61,9 @@ test('a phone is offered to install once it says who it is, opens the browser wi
   expect(await openedWindows(page)).toBe(1);
   await guide.getByRole('button', { name: "J'ai compris" }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // « Qui es-tu ? » was behind the offer.
+  await expect(page.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
 
   await page.reload();
@@ -79,18 +80,24 @@ test('« Plus tard » is remembered, on the screen without a group too', async (
   await expect(offer).toBeVisible();
   await offer.getByRole('button', { name: 'Plus tard' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
+  // Without a group, no profile: the guide starts again from here.
+  await page.getByRole('button', { name: "Installer l'app" }).click();
+  const guide = page.getByRole('dialog', { name: "Installer l'app" });
+  await expect(guide.getByRole('heading', { name: 'Touche « Installer » ci-dessous' })).toBeVisible();
+  await guide.getByRole('button', { name: 'Fermer le guide' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await page.waitForTimeout(3500);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the guide starts again from my page after « Plus tard », and from the screen without a group', async ({ page }) => {
+test('the guide starts again from my page after « Plus tard », and not from the base page once the phone holds a group', async ({ page }) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: 'Plus tard' }).click();
+  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
 
   await page.getByRole('link', { name: /Je suis Agathe/ }).click();
   await page.getByRole('button', { name: "Installer l'app" }).click();
@@ -105,12 +112,12 @@ test('the guide starts again from my page after « Plus tard », and from the sc
   await expect(guide).toBeVisible();
   await page.goBack();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+  await openTab(page, 'Soldes');
   await expect(page).toHaveURL(/\/soldes$/);
 
   await page.goto(`${appUrl()}/lien`);
-  await page.getByRole('button', { name: "Installer l'app" }).click();
-  await expect(page.getByRole('dialog', { name: "Installer l'app" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ajouter un groupe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Installer l'app" })).toHaveCount(0);
 });
 
 test.describe('in the browser built into an app', () => {
@@ -130,13 +137,13 @@ test.describe('in the browser built into an app', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${appUrl()}/g/${token}`);
 
     // The group stays in reach; past the 3 s a browser is given for its window, nothing offered.
-    await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+    await openTab(page, 'Soldes');
     await expect(banner).toBeVisible();
     await page.waitForTimeout(3500);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await banner.getByRole('button', { name: 'Masquer ce message' }).click();
     await expect(banner).toHaveCount(0);
-    await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+    await openTab(page, 'Dépenses');
     await expect(page.getByRole('complementary', { name: "Installer l'app" })).toHaveCount(0);
   });
 });

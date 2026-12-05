@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { emojiSchema, readEmojiSchema } from './emoji.ts';
+import { emojiSchema, readEmojiSchema, standardEmojiSchema } from './emoji.ts';
 import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
+import { paymentMethodsSchema, readPaymentMethodsSchema } from './paymentMethod.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
@@ -30,7 +31,14 @@ const memberShape = { id: memberIdSchema, name: memberNameSchema };
  * running the previous version of the app, and a copy saved on the phone before a field existed must still load, so a field added to a member later
  * is optional.
  */
-export const memberSchema = z.object({ ...memberShape, photo: photoVersionSchema.optional() });
+export const memberSchema = z.object({
+  ...memberShape,
+  photo: photoVersionSchema.optional(),
+  // Read one by one, a method this version cannot read left out alone; see `readPaymentMethodsSchema`.
+  paymentMethods: readPaymentMethodsSchema,
+  // Kept even when it names a member unknown or a guest: `honouredReferents` decides what counts.
+  settlesWith: memberIdSchema.optional().catch(undefined),
+});
 export type Member = z.infer<typeof memberSchema>;
 
 const memberInputSchema = z.strictObject(memberShape);
@@ -74,6 +82,35 @@ export type PhotoChangeResponse = z.infer<typeof photoChangeResponseSchema>;
 /** Secret of a group's link: whoever has it reads and writes the group. Long and random, so that it cannot be guessed. */
 export const groupTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 
+type FillRandom = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
+
+// The core is typed without the DOM nor Node: Web Crypto, which browsers, workerd and Node all have, is named here alone.
+const webRandom: FillRandom = (bytes) =>
+  (globalThis as unknown as { readonly crypto: { readonly getRandomValues: FillRandom } }).crypto.getRandomValues(bytes);
+
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * A new token for a group's link, drawn by whoever creates the group (the app, the import): 32 random bytes in base64url without padding, 43
+ * characters, far beyond guessing. `fill` is the random source, Web Crypto's unless a test gives one.
+ */
+export function drawGroupToken(fill: FillRandom = webRandom): string {
+  let token = '';
+  let value = 0;
+  let bits = 0;
+  for (const byte of fill(new Uint8Array(32))) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      token += BASE64URL.charAt((value >> bits) & 63);
+    }
+    value &= (1 << bits) - 1;
+  }
+  // 256 bits leave 4 for the last character, padded with zeros.
+  return token + BASE64URL.charAt((value << (6 - bits)) & 63);
+}
+
 /**
  * Group as the admin route sets it (`PUT /api/admin/groups/:id`): title, link token and members, created or updated. A member left out is kept, as
  * operations may name it; operations themselves go through the sync API.
@@ -94,9 +131,30 @@ export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
 export const newMemberSchema = z.strictObject({ id: memberIdSchema, name: enteredMemberNameSchema });
 export type NewMember = z.infer<typeof newMemberSchema>;
 
-/** Fields of a member changed from the app (`PATCH /api/groups/:token/members/:id`), at least one; those left out stay as they are. */
+/**
+ * Group created from the app (`PUT /api/groups/:token`, the token drawn by the phone): title, icon if chosen, and members, the first being the one
+ * who creates it. Names are distinct by `memberNameKey`, as the app refuses a name already taken. Only an emoji of Unicode as the icon: an emoji of
+ * the group cannot exist before the group.
+ */
+export const newGroupSchema = z.strictObject({
+  title: enteredGroupTitleSchema,
+  icon: standardEmojiSchema.optional(),
+  members: membersOf(newMemberSchema)
+    .max(MAX_GROUP_MEMBERS)
+    .refine((members) => new Set(members.map(({ name }) => memberNameKey(name))).size === members.length, 'duplicate_member_name'),
+});
+export type NewGroup = z.infer<typeof newGroupSchema>;
+
+/**
+ * Fields of a member changed from the app (`PATCH /api/groups/:token/members/:id`), at least one; those left out stay as they are. `paymentMethods`
+ * replaces the whole list, `[]` removing them all; `settlesWith: null` makes the member settle with the group again.
+ */
 export const memberUpdateSchema = z
-  .strictObject({ name: enteredMemberNameSchema.optional() })
+  .strictObject({
+    name: enteredMemberNameSchema.optional(),
+    paymentMethods: paymentMethodsSchema.optional(),
+    settlesWith: memberIdSchema.nullable().optional(),
+  })
   .refine((update) => Object.values(update).some((value) => value !== undefined), 'nothing_to_update');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 

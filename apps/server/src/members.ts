@@ -1,8 +1,18 @@
-import { type GroupId, MAX_GROUP_MEMBERS, type MemberId, memberNameKey, type MemberUpdate, type NewMember } from '@la-pince/core';
+import {
+  type GroupId,
+  MAX_GROUP_MEMBERS,
+  type MemberId,
+  memberIdSchema,
+  memberNameKey,
+  type MemberUpdate,
+  type NewMember,
+  settlesWithRefusal,
+} from '@la-pince/core';
 
 // The group's members as one value, ordered by id: read before judging an edit, then compared again inside the statement that writes it, so that the
-// write happens only if no member was added or renamed in between; no migration needed. Raw SQL, as in `store.ts`; names follow `schema.ts`.
-const MEMBERS_SNAPSHOT = '(SELECT json_group_array(json_array(m.id, m.name) ORDER BY m.id) FROM members AS m WHERE m.group_id = ?1)';
+// write happens only if no member was added, renamed or set to settle with another in between, which could make a chain of guests; no migration
+// needed. Raw SQL, as in `store.ts`; names follow `schema.ts`.
+const MEMBERS_SNAPSHOT = '(SELECT json_group_array(json_array(m.id, m.name, m.settles_with) ORDER BY m.id) FROM members AS m WHERE m.group_id = ?1)';
 
 // Each try lost means another edit of the group was written in between, so tries run out only under a flood of edits.
 const MAX_TRIES = 10;
@@ -10,7 +20,7 @@ const MAX_TRIES = 10;
 /** The members of a group as read before an edit, and the snapshot the edit's statement compares against. */
 export interface MembersRead {
   readonly snapshot: string;
-  readonly members: readonly { readonly id: string; readonly name: string }[];
+  readonly members: readonly { readonly id: MemberId; readonly name: string; readonly settlesWith?: MemberId }[];
 }
 
 export async function readMembers(db: D1Database, groupId: GroupId): Promise<MembersRead> {
@@ -18,7 +28,14 @@ export async function readMembers(db: D1Database, groupId: GroupId): Promise<Mem
   // An aggregate always gives one row, `[]` for a group without members.
   /* v8 ignore next */
   const snapshot = row?.snapshot ?? '[]';
-  return { snapshot, members: (JSON.parse(snapshot) as [string, string][]).map(([id, name]) => ({ id, name })) };
+  return {
+    snapshot,
+    // Read as the phones read it: a value that is no member id counts as settling with the group.
+    members: (JSON.parse(snapshot) as [string, string, string | null][]).map(([id, name, settlesWith]) => {
+      const target = memberIdSchema.safeParse(settlesWith).data;
+      return { id: memberIdSchema.parse(id), name, ...(target === undefined ? {} : { settlesWith: target }) };
+    }),
+  };
 }
 
 // Whether another member than `self` already has this name.
@@ -67,11 +84,12 @@ export async function addMember(db: D1Database, groupId: GroupId, member: NewMem
   }
 }
 
-export type UpdateOutcome = 'updated' | 'member_not_found' | 'member_name_taken';
+export type UpdateOutcome = 'updated' | 'member_not_found' | 'member_name_taken' | 'settles_with_self' | 'settles_with_refused';
 
 /**
  * Changes a member's fields, judged on `read`; a member of another group is not found, members being looked up within the group of the link. A
- * member may take its own name with another case or other accents. Two renamings of the same member: the last one written wins.
+ * member may take its own name with another case or other accents. Two edits of the same field: the last one written wins. Who the member settles
+ * with is judged by `settlesWithRefusal`, on the members as they are when the write happens.
  */
 export async function updateMember(db: D1Database, groupId: GroupId, id: MemberId, update: MemberUpdate, read: MembersRead): Promise<UpdateOutcome> {
   let current = read;
@@ -82,14 +100,34 @@ export async function updateMember(db: D1Database, groupId: GroupId, id: MemberI
     if (update.name !== undefined && nameTaken(current, update.name, id)) {
       return 'member_name_taken';
     }
+    const refusal = update.settlesWith === undefined ? undefined : settlesWithRefusal(current.members, id, update.settlesWith);
+    if (refusal !== undefined) {
+      return refusal === 'self' ? 'settles_with_self' : 'settles_with_refused';
+    }
     // Only under a flood of edits of the same group.
     /* v8 ignore next 3 */
     if (tries === MAX_TRIES) {
       throw new Error('member not updated: the group changed at each try');
     }
+    // A flag per field rather than `COALESCE`, which cannot write null: an empty list of payment methods and settling with the group are stored as null.
+    const { paymentMethods, settlesWith } = update;
     const updated = await db
-      .prepare(`UPDATE members SET name = COALESCE(?3, name) WHERE group_id = ?1 AND id = ?2 AND ${MEMBERS_SNAPSHOT} = ?4 RETURNING id`)
-      .bind(groupId, id, update.name ?? null, current.snapshot)
+      .prepare(
+        `UPDATE members SET name = COALESCE(?3, name),
+           payment_methods = CASE WHEN ?5 THEN ?6 ELSE payment_methods END,
+           settles_with = CASE WHEN ?7 THEN ?8 ELSE settles_with END
+         WHERE group_id = ?1 AND id = ?2 AND ${MEMBERS_SNAPSHOT} = ?4 RETURNING id`,
+      )
+      .bind(
+        groupId,
+        id,
+        update.name ?? null,
+        current.snapshot,
+        paymentMethods === undefined ? 0 : 1,
+        paymentMethods === undefined || paymentMethods.length === 0 ? null : JSON.stringify(paymentMethods),
+        settlesWith === undefined ? 0 : 1,
+        settlesWith ?? null,
+      )
       .first();
     if (updated !== null) {
       return 'updated';

@@ -23,8 +23,8 @@ export interface Chrome {
 const trimmed = (location: string) => location.replace(/(.)\/$/, '$1');
 
 /**
- * Frame of a path under the group's link. The menu shows under the three tabs it leads to, the transfers included; my page, a member's sheet and the
- * forms take the whole screen with their own bar, a sheet opening from several screens, which its arrow leads back to. An unknown path keeps the
+ * Frame of a path under the group's link. The menu shows under the three tabs it leads to, the transfers included; my page, a member's sheet, an
+ * operation opened and the forms take the whole screen with their own bar, a sheet opening from several screens, which its arrow leads back to. An unknown path keeps the
  * group's band, nothing filling a screen's own.
  */
 export function chromeOf(location: string): Chrome {
@@ -42,6 +42,10 @@ export function chromeOf(location: string): Chrome {
   }
   if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier|moi\/groupe\/emoji\/nouveau)$/.test(path)) {
     return { section: 'form', nav: false, screenBar: true, filters: undefined };
+  }
+  // An operation opened, its bar leading back to the list and holding the way to edit it, or its history, its bar leading back to the operation.
+  if (/^\/operations\/[^/]+(\/historique)?$/.test(path)) {
+    return { section: 'operations', nav: false, screenBar: true, filters: undefined };
   }
   if (path === '/statistiques') {
     return { section: 'stats', nav: true, screenBar: false, filters: 'stats' };
