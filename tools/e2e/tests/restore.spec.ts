@@ -13,7 +13,7 @@ const restoreAction = async (action: 'snapshot' | 'restore') => {
 const seqOf = async (token: string, title: string): Promise<number | undefined> => {
   const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
   const { changes } = changesResponseSchema.parse(await response.json());
-  return changes.find((change) => change.title === title)?.seq;
+  return changes.findLast((change) => change.title === title)?.seq;
 };
 
 test('after the database is restored behind a phone, the phone drops what the server lost and gets what was written since', async ({

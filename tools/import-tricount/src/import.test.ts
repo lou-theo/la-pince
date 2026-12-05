@@ -185,8 +185,8 @@ describe('importTricount', () => {
     }
     expect(await run(data, token)).toMatchObject({ written: 2, deleted: 1, spent: 1_022_689 - 3200 });
     const read = await changes(token);
-    expect(read.find((change) => change.id === removed?.uuid)).toMatchObject({ deleted: true, title: removed?.description });
-    expect(read.find((change) => change.id === changed?.uuid)).toMatchObject({ title: 'Renamed in Tricount' });
+    expect(read.findLast((change) => change.id === removed?.uuid)).toMatchObject({ deleted: true, title: removed?.description });
+    expect(read.findLast((change) => change.id === changed?.uuid)).toMatchObject({ title: 'Renamed in Tricount' });
   });
 
   it('brings back an operation deleted then put back in Tricount, under a new revision', async () => {
@@ -211,7 +211,7 @@ describe('importTricount', () => {
     });
     expect(sent.status).toBe(200);
     expect(await run(data, token)).toMatchObject({ written: 1, deleted: 1 });
-    expect((await changes(token)).find((change) => change.id === operation.id)).toMatchObject({ deleted: true });
+    expect((await changes(token)).findLast((change) => change.id === operation.id)).toMatchObject({ deleted: true });
   });
 
   it('stops on a revision the server rejects, here operations another group already holds', async () => {
@@ -234,14 +234,16 @@ describe('importTricount', () => {
   it('stops when the group read back differs from the export, balances included', async () => {
     const { data, token } = newCorpus();
     await run(data, token);
-    // A server that sends back one cent more on a share of the first operation, total included.
+    // A server that sends back one cent more on a share of the first operation, total included, on its current revision: the page holds them all.
     const lossy: Fetch = async (url, init) => {
       const response = await fetch(url, init);
       if (!url.pathname.endsWith('/changes')) {
         return response;
       }
-      const page = (await response.json()) as { changes: { entry: { payer: string; total: number; lines: { member: string; amount: number }[] } }[] };
-      const [first] = page.changes;
+      const page = (await response.json()) as {
+        changes: { id: string; entry: { payer: string; total: number; lines: { member: string; amount: number }[] } }[];
+      };
+      const first = page.changes.findLast((change) => change.id === page.changes[0]?.id);
       const line = first?.entry.lines.find((share) => share.member !== first.entry.payer);
       if (first !== undefined && line !== undefined) {
         line.amount += 1;

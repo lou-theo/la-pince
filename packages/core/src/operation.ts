@@ -20,11 +20,27 @@ const revisionFields = {
   date: z.iso.date(),
   /** The member who entered this revision (“who I am” on the phone that sent it), when known. */
   author: memberIdSchema.optional(),
+  /**
+   * Instant the phone recorded this revision, UTC (`new Date().toISOString()`), set by the phone since a change made offline reaches the server
+   * later; absent from the revisions written before it existed and from those of the import. Only shown, never computed with: a wrong clock gives a
+   * wrong time in the history, never a wrong amount.
+   */
+  recordedAt: z.iso.datetime().optional(),
 };
 
 // The emoji sits next to the title, out of the entry: a phone on an older app leaves out a field it does not know only at the root of a revision,
 // the entry staying strict. Never on a deletion.
-const entryRevisionSchema = z.strictObject({ ...revisionFields, emoji: emojiSchema.optional(), entry: entrySchema });
+const entryRevisionSchema = z.strictObject({
+  ...revisionFields,
+  emoji: emojiSchema.optional(),
+  /**
+   * Revision that a restoration copies, set by the phone on the new revision it writes, so that the history tells a restoration from a change
+   * made by hand that comes back to an earlier state. Never on a deletion, which a restoration never writes. The server does not check that it
+   * names a revision of the same operation: a wrong one changes no amount.
+   */
+  restoredFrom: revisionIdSchema.optional(),
+  entry: entrySchema,
+});
 const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(true) });
 
 /**
@@ -40,19 +56,31 @@ export const seqSchema = z.int().positive();
 // `createdSeq`, the seq of the operation's first revision, does not move when the operation changes: it orders operations as they were entered.
 const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 
+// Read leniently, like the emoji: no computation reads them, and a malformed one must not make the phone refuse the whole page.
+const readRecordedAtSchema = revisionFields.recordedAt.catch(undefined);
+const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(undefined);
+
 /**
- * Current revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision.
+ * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
+ * the changes sends every revision, an operation's last one being its current revision.
  * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision does not make a phone still on an
- * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema; so is the emoji (`readEmojiSchema`). A revision with both
- * an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
+ * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema.
+ * So are the emoji (`readEmojiSchema`), the time it was recorded and the revision it restores: a malformed one is left out.
+ * A revision with both an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
  */
 export const changeSchema = z
   .unknown()
   .refine((raw) => !(typeof raw === 'object' && raw !== null && 'entry' in raw && 'deleted' in raw), 'entry_and_deleted')
   .pipe(
     z.union([
-      z.object({ ...entryRevisionSchema.shape, emoji: readEmojiSchema, ...changeFields }),
-      z.object({ ...deletionSchema.shape, ...changeFields }),
+      z.object({
+        ...entryRevisionSchema.shape,
+        emoji: readEmojiSchema,
+        recordedAt: readRecordedAtSchema,
+        restoredFrom: readRestoredFromSchema,
+        ...changeFields,
+      }),
+      z.object({ ...deletionSchema.shape, recordedAt: readRecordedAtSchema, ...changeFields }),
     ]),
   )
   .refine((change) => change.createdSeq <= change.seq, { message: 'created_after_change', path: ['createdSeq'] });

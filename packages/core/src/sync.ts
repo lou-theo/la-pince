@@ -6,7 +6,10 @@ import { changeSchema, operationSchema, seqSchema } from './operation.ts';
 /** Most revisions a phone sends in one request; a longer outbox is sent in several. */
 export const MAX_BATCH_REVISIONS = 50;
 
-/** Most changes the server sends back in one page, and the page size when the phone asks for none. */
+/**
+ * Most changes the server sends back in one page, and the page size when the phone asks for none. Never raised as is: a phone on an older app
+ * asks for no size and refuses a page longer than its own maximum, so a larger page would have to be asked for by the phone.
+ */
 export const MAX_CHANGES = 500;
 
 /**
@@ -46,9 +49,10 @@ export const changesQuerySchema = z
 export type ChangesQuery = z.infer<typeof changesQuerySchema>;
 
 /**
- * Page of changes since a cursor: the current revision of each operation changed since then, by increasing `seq`, and the cursor to ask from next
- * (the `seq` of the last change, or the cursor asked when nothing changed, which `pageFollowsQuery` checks). `hasMore` says another page is waiting:
- * balances computed before a page with `hasMore: false` has been read leave out operations, and are wrong.
+ * Page of changes since a cursor: every revision written since then, by increasing `seq`, so that the last revision read of an operation is its
+ * current one, and the cursor to ask from next (the `seq` of the last change, or the cursor asked when nothing changed, which `pageFollowsQuery`
+ * checks). `hasMore` says another page is waiting: balances computed before a page with `hasMore: false` has been read leave out operations, and
+ * are wrong.
  */
 export const changesResponseSchema = z
   .strictObject({

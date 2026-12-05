@@ -95,6 +95,19 @@ describe('changesResponseSchema', () => {
     });
   });
 
+  it('accepts several revisions of the same operation, each with the seq of the first one as `createdSeq`', () => {
+    const page = {
+      changes: [
+        { ...revision('op1', 'rev1'), seq: 3, createdSeq: 3 },
+        { ...revision('op1', 'rev2', { total: 2000 }), seq: 5, createdSeq: 3 },
+        { ...revision('op1', 'rev3', { deleted: true }), seq: 8, createdSeq: 3 },
+      ],
+      cursor: 8,
+      hasMore: false,
+    };
+    expect(changesResponseSchema.parse(page)).toStrictEqual(page);
+  });
+
   it('accepts an empty last page that leaves the cursor where it was', () => {
     expect(changesResponseSchema.parse({ changes: [], cursor: 12, hasMore: false })).toStrictEqual({ changes: [], cursor: 12, hasMore: false });
   });

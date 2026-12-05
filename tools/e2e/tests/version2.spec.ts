@@ -72,7 +72,7 @@ test('an expense in version 2 written through the API shows its separate amounts
   await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
   await synced(page);
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  const saved = changesResponseSchema.parse(await changes.json()).changes.findLast((change) => change.id === operation.id);
   if (saved === undefined || !('entry' in saved)) {
     throw new Error('the expense saved again is on the server');
   }
@@ -123,7 +123,7 @@ test('an expense in version 2 with a single payer opens in the form, and saved w
   await synced(page);
 
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-  const saved = changesResponseSchema.parse(await changes.json()).changes.find((change) => change.id === operation.id);
+  const saved = changesResponseSchema.parse(await changes.json()).changes.findLast((change) => change.id === operation.id);
   if (saved === undefined || !('entry' in saved)) {
     throw new Error('the expense saved again is on the server');
   }

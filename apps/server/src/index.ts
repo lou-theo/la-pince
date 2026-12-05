@@ -454,12 +454,14 @@ app.get('/api/groups/:token/changes', async (context) => {
       return apiError(context, 'unknown_cursor', 409);
     }
   }
+  // Every revision, not only the current one: the phone keeps the history of each operation.
   // One row more than asked tells whether another page is waiting.
   const rows = await db
-    .select({ seq: operations.seq, createdSeq: operations.createdSeq, content: operations.content })
-    .from(operations)
-    .where(and(eq(operations.groupId, groupId), gt(operations.seq, since)))
-    .orderBy(asc(operations.seq))
+    .select({ seq: revisions.seq, createdSeq: operations.createdSeq, content: revisions.content })
+    .from(revisions)
+    .innerJoin(operations, and(eq(operations.id, revisions.operationId), eq(operations.groupId, revisions.groupId)))
+    .where(and(eq(revisions.groupId, groupId), gt(revisions.seq, since)))
+    .orderBy(asc(revisions.seq))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
   const response = {
