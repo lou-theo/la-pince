@@ -1033,8 +1033,9 @@ describe('editing the group', () => {
     expect(members()).toStrictEqual(['Alice', 'Zoé']);
   });
 
-  it('keeps the group an edit answered while the history of the copy is read, at opening', async () => {
-    const server = fakeServer({ token, group, changes: [change({ id: 'a', date: '2026-11-01' })] });
+  it('keeps the group an edit answered while the history of the copy is read, at opening, another window having saved meanwhile', async () => {
+    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    const server = fakeServer({ token, group, changes });
     const client = createApiClient(server.fetch);
     await createGroupStore(client, token).load();
     let open: () => void = () => undefined;
@@ -1046,6 +1047,9 @@ describe('editing the group', () => {
     await vi.waitFor(() => {
       expect(store.getSnapshot().status).toBe('ready');
     });
+    // Saved by another window before the edit: the copy read for its history is another save, with the group before the edit.
+    changes.push(change({ id: 'b', date: '2026-11-02' }));
+    await createGroupStore(client, token).load();
     const added = await client.addMember(token, { id: memberIdSchema.parse('m9'), name: 'Zoé' });
     if (!added.ok) {
       throw new Error(added.error);
@@ -1058,6 +1062,7 @@ describe('editing the group', () => {
       true,
       ['Alice', 'Zoé'],
     ]);
+    expect(ids(state)).toStrictEqual(['a', 'b']);
   });
 
   it('saves the group an edit answered over the one a read started before fetched, for a restart without network', async () => {
