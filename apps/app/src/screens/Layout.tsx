@@ -90,26 +90,34 @@ export function ScreenBar({ children }: { readonly children: ReactNode }): React
 
 /**
  * The band of a screen under a tab or opened from one: a link back (not the browser's back, the screen being reachable by its address), the title,
- * and what the screen adds below them (`children`, the tabs of my page).
+ * and what the screen adds below them (`children`, the tabs of my page). A step of an arrival in a group, which has no address, goes back by `onBack`.
  */
 export function BackBar({
-  href,
   label,
   title,
   children,
-}: {
-  readonly href: string;
+  ...back
+}: ({ readonly href: string } | { readonly onBack: () => void }) & {
   readonly label: string;
   readonly title: string;
   readonly children?: ReactNode;
 }): ReactNode {
+  const arrow = (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
   return (
     <ScreenBar>
-      <Link className={styles.iconButton} href={href} aria-label={label}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M15 6l-6 6 6 6" />
-        </svg>
-      </Link>
+      {'href' in back ? (
+        <Link className={styles.iconButton} href={back.href} aria-label={label}>
+          {arrow}
+        </Link>
+      ) : (
+        <button className={styles.iconButton} type="button" aria-label={label} onClick={back.onBack}>
+          {arrow}
+        </button>
+      )}
       <h1 className={`${styles.name ?? ''} ${styles.subTitle ?? ''}`} title={title}>
         {title}
       </h1>
