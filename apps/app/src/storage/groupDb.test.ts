@@ -380,6 +380,14 @@ describe('the outbox of a group', () => {
     // Counted all the same: a group is never removed over it.
     expect(await db.countOutbox()).toBe(3);
   });
+
+  it('counts an operation once whatever its revisions waiting, as the screens do', async () => {
+    const db = await openGroupDb(token);
+    await db.addToOutbox(expense('a', 'a-1'));
+    await db.addToOutbox(expense('a', 'a-2'));
+    await db.addToOutbox(expense('b', 'b-1'));
+    expect(await db.countOutbox()).toBe(2);
+  });
 });
 
 describe('deleteGroupDb', () => {

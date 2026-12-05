@@ -76,7 +76,10 @@ export interface GroupDb {
   /** Queues a revision after the others, and gives its key. */
   readonly addToOutbox: (operation: Operation) => Promise<number>;
   readonly removeFromOutbox: (keys: readonly number[]) => Promise<void>;
-  /** How many revisions wait in the outbox, those this app cannot read included: a group is never removed over one of them. */
+  /**
+   * How many entries wait in the outbox, counted as the screens count them, one per operation whatever its revisions, each revision this app cannot
+   * read counting for one: a group is never removed over one of them.
+   */
   readonly countOutbox: () => Promise<number>;
   /** Name of the database, which names the lock that lets one window at a time send the outbox. */
   readonly name: string;
@@ -303,7 +306,19 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       return db.add('outbox', operation);
     },
 
-    countOutbox: () => db.count('outbox'),
+    async countOutbox() {
+      const operations = new Set<string>();
+      let unread = 0;
+      for (const record of await db.getAll('outbox')) {
+        const parsed = operationSchema.safeParse(record);
+        if (parsed.success) {
+          operations.add(parsed.data.id);
+        } else {
+          unread += 1;
+        }
+      }
+      return operations.size + unread;
+    },
 
     async removeFromOutbox(keys) {
       const transaction = db.transaction('outbox', 'readwrite');
