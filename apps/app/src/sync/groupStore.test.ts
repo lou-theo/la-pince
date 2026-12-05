@@ -38,6 +38,11 @@ function watch(changes: Change[], { token: link = token, openDb, ...options }: W
   return { server, store, states };
 }
 const ids = (state: GroupState) => (state.status === 'ready' ? [...state.changes.keys()] : state.status);
+/** Whether the history is complete, and the revision ids of each operation, in the order of `changes`. */
+const histories = (state: GroupState) =>
+  state.status === 'ready'
+    ? [state.historyComplete, [...state.changes.keys()].map((id) => [id, state.history.get(id)?.map((revision) => revision.revisionId)])]
+    : state.status;
 
 describe('createGroupStore', () => {
   it('reads every page before publishing the group, so that balances never see part of the changes', async () => {
@@ -140,7 +145,15 @@ describe('createGroupStore', () => {
     const first = change({ id: 'a', date: '2026-11-01' });
     const db = await openGroupDb(otherToken);
     const behind = cursorSchema.parse(first.seq + 5);
-    await db.saveRead({ group, since: cursorSchema.parse(0), changes: [first], cursor: behind, known: new Map([[first.id, first]]), reset: true });
+    await db.saveRead({
+      group,
+      since: cursorSchema.parse(0),
+      changes: [first],
+      cursor: behind,
+      known: new Map([[first.id, first]]),
+      history: new Map([[first.id, [first]]]),
+      reset: true,
+    });
     const { server, store } = watch([first], { token: otherToken });
     await store.load();
     expect(server.calls.at(-1)).toBe(`/api/groups/${otherToken}/changes?since=0`);
@@ -160,6 +173,10 @@ describe('createGroupStore', () => {
         [kept.id, kept],
         [gone.id, gone],
       ]),
+      history: new Map([
+        [kept.id, [kept]],
+        [gone.id, [gone]],
+      ]),
       reset: true,
     });
     const raw = await openDB(db.name);
@@ -169,8 +186,9 @@ describe('createGroupStore', () => {
     raw.close();
     const { store, states } = watch([kept], { token: otherToken });
     await store.load();
-    expect(states.map(ids)).toStrictEqual([['a', 'gone'], ['a']]);
+    expect(states.map(ids)).toStrictEqual([['a', 'gone'], ['a', 'gone'], ['a']]);
     expect([...((await db.loadCopy())?.changes.keys() ?? [])]).toStrictEqual(['a']);
+    expect(histories(store.getSnapshot())).toStrictEqual([true, [['a', [kept.revisionId]]]]);
   });
 
   it('tells why a read failed, and reads again on retry', async () => {
@@ -714,7 +732,8 @@ describe('the copy kept on the phone', () => {
 
     const offline = watch(changes, { answer: down });
     await offline.store.load();
-    expect(offline.states).toHaveLength(2);
+    // The copy, the same with its history, then the read that failed.
+    expect(offline.states).toHaveLength(3);
     expect(offline.store.getSnapshot()).toMatchObject({ status: 'ready', group, cursor: changes[1]?.seq, currentMember: 'm1', readError: 'network' });
     expect(ids(offline.store.getSnapshot())).toStrictEqual(['a', 'b']);
   });
@@ -726,7 +745,19 @@ describe('the copy kept on the phone', () => {
 
     const next = watch(changes);
     await next.store.load();
-    expect(next.states.map(ids)).toStrictEqual([['a'], ['a', 'b']]);
+    expect(next.states.map(ids)).toStrictEqual([['a'], ['a'], ['a', 'b']]);
+    // The history read once the copy is on screen.
+    expect(next.states.map(histories)).toStrictEqual([
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [true, [['a', [changes[0]?.revisionId]]]],
+      [
+        true,
+        [
+          ['a', [changes[0]?.revisionId]],
+          ['b', [changes[1]?.revisionId]],
+        ],
+      ],
+    ]);
     expect(next.server.calls.at(-1)).toBe(`/api/groups/${token}/changes?since=${String(changes[0]?.seq)}&revision=${String(changes[0]?.revisionId)}`);
   });
 
@@ -775,6 +806,77 @@ describe('the copy kept on the phone', () => {
     expect(current(offline.store.getSnapshot())).toStrictEqual(expected);
   });
 
+  it('keeps every revision of each operation in its history, over several pages, then from where it stopped, on screen and in the copy', async () => {
+    const first = change({ id: 'a', date: '2026-11-01', title: 'First' });
+    const changes = [
+      first,
+      change({ id: 'b', date: '2026-11-01' }),
+      change({ id: 'a', date: '2026-11-01', title: 'Second', createdSeq: first.seq }),
+      change({ id: 'a', date: '2026-11-01', deleted: true, createdSeq: first.seq }),
+    ];
+    const paged = watch(changes, { pageSize: 1 });
+    await paged.store.load();
+    const rev = (index: number) => changes[index]?.revisionId;
+    expect(paged.states.map(histories)).toStrictEqual([
+      [
+        true,
+        [
+          ['a', [rev(0), rev(2), rev(3)]],
+          ['b', [rev(1)]],
+        ],
+      ],
+    ]);
+    changes.push(change({ id: 'b', date: '2026-11-02', title: 'Renamed', createdSeq: seqSchema.parse(changes[1]?.seq) }));
+    await paged.store.load();
+    const expected = [
+      true,
+      [
+        ['a', [rev(0), rev(2), rev(3)]],
+        ['b', [rev(1), rev(4)]],
+      ],
+    ];
+    expect(histories(paged.store.getSnapshot())).toStrictEqual(expected);
+
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(histories(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
+  it('reads every revision again from 0 when the server no longer knows its cursor, those of the lost history leaving', async () => {
+    const first = change({ id: 'a', date: '2026-11-01' });
+    const changes = [first, change({ id: 'a', date: '2026-11-01', title: 'Lost', createdSeq: first.seq })];
+    const { store } = watch(changes);
+    await store.load();
+    // Restored from before the second revision, then written again by another phone.
+    changes.splice(1, 1);
+    const again = change({ id: 'a', date: '2026-11-01', title: 'Again', createdSeq: first.seq });
+    changes.push(again);
+    await store.load();
+    const expected = [true, [['a', [first.revisionId, again.revisionId]]]];
+    expect(histories(store.getSnapshot())).toStrictEqual(expected);
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(histories(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
+  it('reads everything again from 0 when the history of its copy no longer reads, the copy shown meanwhile', async () => {
+    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    await watch(changes).store.load();
+    const db = await openGroupDb(token);
+    const raw = await openDB(db.name);
+    await raw.clear('revisions');
+    raw.close();
+    const { server, store, states } = watch(changes);
+    await store.load();
+    expect(server.calls.at(-1)).toBe(`/api/groups/${token}/changes?since=0`);
+    expect(states.map(histories)).toStrictEqual([
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [false, [['a', [changes[0]?.revisionId]]]],
+      [true, [['a', [changes[0]?.revisionId]]]],
+    ]);
+    expect((await db.loadFullCopy())?.historyComplete).toBe(true);
+  });
+
   it('replaces the copy when the server is behind its cursor, an operation gone from the server leaving the phone too', async () => {
     const changes = [change({ id: 'a', date: '2026-11-01' }), change({ id: 'gone', date: '2026-11-01' })];
     await watch(changes).store.load();
@@ -788,12 +890,18 @@ describe('the copy kept on the phone', () => {
   });
 
   it('works in memory when the phone keeps nothing, or when a save fails', async () => {
-    const changes = [change({ id: 'a', date: '2026-11-01' })];
+    const original = change({ id: 'a', date: '2026-11-01' });
+    const changes = [original];
     const refused = watch(changes, { token: otherToken, openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')) });
     await refused.store.load();
     refused.store.chooseMember(memberIdSchema.parse('m1'));
     expect(refused.store.getSnapshot()).toMatchObject({ status: 'ready', currentMember: 'm1' });
     expect(ids(refused.store.getSnapshot())).toStrictEqual(['a']);
+    // The history too lives in memory.
+    const renamed = change({ id: 'a', date: '2026-11-01', title: 'Renamed', createdSeq: original.seq });
+    changes.push(renamed);
+    await refused.store.load();
+    expect(histories(refused.store.getSnapshot())).toStrictEqual([true, [['a', [original.revisionId, renamed.revisionId]]]]);
 
     const real = await openGroupDb(token);
     const failing: GroupDb = { ...real, saveRead: () => Promise.reject(new DOMException('full', 'QuotaExceededError')) };
