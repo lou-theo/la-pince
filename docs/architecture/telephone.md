@@ -66,6 +66,10 @@ La copie enregistrée contient toujours chaque changement jusqu'à son curseur :
 
 Sinon (enregistrement précédent échoué), quand `revisions` porte entre ce curseur et celui de la lecture une version que la lecture n'a pas apportée au même `seq` (une autre fenêtre l'a lue avant une restauration de la base) et après une relecture depuis 0 (`unknown_cursor`, copie sans le changement de son curseur ou historique incomplet), toute la copie de la fenêtre la remplace, historique compris.
 
+Un remplacement lance toutes ses écritures dans la transaction sans attendre la réponse de chacune, qui coûterait un aller-retour par écriture, une par opération et une par version.
+
+Un remplacement rend la copie qu'il vient d'écrire, rangée dans l'ordre d'une relecture, sans relire `operations` ni `revisions` : aucune autre fenêtre ne peut écrire dans la même transaction. Une fusion relit les deux magasins, une autre fenêtre ayant pu avancer la copie.
+
 Une erreur au milieu d'un enregistrement annule sa transaction.
 
 L'app demande au navigateur un stockage persistant (`navigator.storage.persist()`) après le premier enregistrement, sans rien afficher : Safari efface sinon le stockage d'un site non visité depuis 7 jours d'usage, hors app de l'écran d'accueil.
