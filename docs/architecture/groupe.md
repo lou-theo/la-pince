@@ -116,7 +116,7 @@ Tests : `paymentMethods.test.ts` (couverture 100 %), `MemberMethods.test.tsx` (a
 
 ### Arrivée
 
-Repères : `src/screens/Arrival.tsx`, `src/screens/JoinProfile.tsx`, `src/screens/Steps.tsx`.
+Repères : `src/screens/Arrival.tsx`, `src/screens/JoinProfile.tsx`, `src/screens/NotificationsStep.tsx`, `src/screens/Steps.tsx`.
 
 Tant que le téléphone ne sait pas « qui je suis » dans le groupe (première ouverture, membre retenu parti du groupe, « Ce n'est pas moi » de Moi), l'écran du groupe montre « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k) : le bandeau au titre et à l'icône du groupe, sans ses actions ni la feuille « Mes groupes », « Ton choix reste sur ce téléphone. », puis une grille d'avatars dans l'ordre d'ajout des membres, le prénom sous chacun, coupé s'il est long et entier dans le nom du bouton.
 
@@ -130,11 +130,17 @@ Hors ligne, « Ajoute-toi au groupe » dit le message d'édition hors ligne, gri
 
 « Salut <prénom> ! » ne s'ouvre ni après « Ce n'est pas moi », ni aux ouvertures suivantes : l'étape ne vit que dans l'état de l'écran, et un rechargement ouvre le groupe.
 
-Les points de progression (`Steps`) comptent les écrans de l'arrivée : la grille, puis « Salut <prénom> ! » ou « Ajoute-toi au groupe » (`ARRIVAL_STEPS`, 2). Le second n'étant pas connu quand la grille s'affiche, le compte reste le même du premier écran au dernier : une arrivée qui s'arrête à la grille laisse son second point non atteint, plutôt qu'un point qui apparaîtrait en route. La proposition d'installer l'app, feuille par-dessus ces écrans, n'en est pas un. Redemandée depuis Moi, la grille n'a pas de points.
+Après la grille, « Salut <prénom> ! » ou « Ajoute-toi au groupe », l'arrivée finit par « Recevoir les notifications ? » là où l'étape vient (conditions : `notifications.md`, section App), puis ouvre le groupe ; ni après « Ce n'est pas moi », ni aux ouvertures suivantes.
+
+Si la vérification de l'étape n'a pas encore répondu quand les écrans d'avant sont faits, le dernier reste affiché (la grille, le membre choisi marqué) jusqu'à la réponse, puis vient l'étape ou le groupe, sans que le groupe passe à l'écran entre les deux.
+
+« Je ne suis pas dans la liste » reste possible pendant cette attente, et « Ajoute-toi au groupe » ouvert ainsi n'est pas remplacé par la réponse.
+
+Les points de progression (`Steps`) comptent les écrans de l'arrivée : la grille, puis « Salut <prénom> ! » ou « Ajoute-toi au groupe » (`ARRIVAL_STEPS`, 2), puis l'étape des notifications. Le compte est fixé au premier écran et ne change plus : le second écran n'étant pas connu quand la grille s'affiche, son point compte toujours ; l'étape des notifications compte tant que la vérification n'a pas dit non, un non arrivé après laissant son point non atteint plutôt qu'un point qui disparaîtrait en route. La vérification partant à l'ouverture du groupe, elle a d'ordinaire répondu quand la grille s'affiche. La proposition d'installer l'app, feuille par-dessus ces écrans, n'en est pas un. Redemandée depuis Moi, la grille n'a pas de points.
 
 Un groupe dont le téléphone connaît déjà « qui je suis » s'ouvre directement, sans la grille, par son lien comme depuis « Mes groupes ».
 
-Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », points de l'arrivée, choix retenu, choix redemandé depuis Moi sans points, membre parti redemandé), `JoinProfile.test.tsx` (ajout avec et sans photo, hors ligne, prénom pris, réponse perdue, photo refusée ; profil vierge une fois, sauté pour un membre avec photo, sans photos sur l'instance et après « Ce n'est pas moi », renommage, photo, hors ligne, retour), `Steps.test.tsx`, `avatar.test.ts`, `members.test.ts` ; bout en bout `arrivee.spec.ts` (ajout avec photo vu d'un autre navigateur, profil vierge), les autres passant le profil vierge par `chooseMember` ; captures `qui-je-suis`, `qui-je-suis-sombre`, `ajoute-toi`, `ajoute-toi-sombre`, `profil-vierge`.
+Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », points de l'arrivée, choix retenu, choix redemandé depuis Moi sans points, membre parti redemandé), `JoinProfile.test.tsx` (ajout avec et sans photo, hors ligne, prénom pris, réponse perdue, photo refusée ; profil vierge une fois, sauté pour un membre avec photo, sans photos sur l'instance et après « Ce n'est pas moi », renommage, photo, hors ligne, retour), `Steps.test.tsx`, `avatar.test.ts`, `members.test.ts` ; bout en bout `arrivee.spec.ts` (ajout avec photo vu d'un autre navigateur, profil vierge), les autres passant le profil vierge par `chooseMember` ; captures `qui-je-suis`, `qui-je-suis-sombre`, `ajoute-toi`, `ajoute-toi-sombre`, `profil-vierge` ; étape des notifications : `notifications.md`, section Tests.
 
 ### Création
 
@@ -153,6 +159,8 @@ Hors ligne (`useOnline`), « Créer le groupe » est grisé avec « Pas de rése
 Le client (`createGroup`) refuse comme hors contrat une réponse dont les membres ne contiennent pas le créateur. Créé, le groupe entre dans la liste du téléphone (`recordOpening`), même si l'écran a été quitté pendant l'envoi, puis l'app remplace « Nouveau groupe » par `/g/<jeton>` dans l'historique, pour que le retour arrière ne propose pas de le recréer.
 
 Créé, le groupe garde le créateur comme « qui je suis » dans la copie du téléphone, même si l'écran a été quitté pendant l'envoi. Il passe aussi à l'écran du groupe par une mémoire de la page (`arrive`, `useArrival`), ce qui marche en navigation privée : l'écran le règle comme « qui je suis » avant toute lecture (le magasin garde un choix fait avant la lecture de sa copie), puis ouvre la feuille « Invite les autres » (« Partager le lien », « Plus tard »), qui partage le lien comme le bouton du bandeau ; la proposition d'installation attend qu'elle soit fermée. Un rechargement ouvre le groupe sans la feuille.
+
+Là où l'étape des notifications vient, « Recevoir les notifications ? » s'ouvre avant la feuille, sans points (seul écran de cette arrivée) ; le chargement du groupe reste affiché jusqu'à la réponse de sa vérification, pour que le groupe ne passe pas à l'écran avant l'étape.
 
 La création retient la mise à jour de l'app de l'envoi à la fermeture de la feuille (ou à la sortie du groupe), pour qu'un rechargement ne la fasse pas perdre.
 

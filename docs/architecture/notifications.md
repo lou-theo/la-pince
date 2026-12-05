@@ -54,9 +54,21 @@ Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`,
 
 ## App
 
-Repères : `src/screens/Notifications.tsx`, `src/sync/groupNotifications.ts`, PR #31.
+Repères : `src/screens/Notifications.tsx`, `src/screens/NotificationsStep.tsx`, `src/screens/useGroupNotifications.ts`, `src/sync/groupNotifications.ts`, PR #31.
 
 Une entrée du bloc « Sur ce téléphone » de l'onglet Moi (`/moi`), ouvert par l'avatar du bandeau (le bloc reste monté à la même place de l'arbre, caché, sur les autres écrans du groupe, pour renvoyer l'abonnement à chaque ouverture), active les notifications du groupe pour « qui je suis », envoie une notification d'essai, les désactive ; masquée sur une instance sans notifications et dans un navigateur sans Push API, sauf sur iPhone, où elle dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
+
+« Recevoir les notifications ? » (`NotificationsStep`) est la dernière étape de l'arrivée dans un groupe, et la première après sa création, avant « Invite les autres » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point m) : une cloche, « Quand quelqu'un ajoute, modifie ou supprime une dépense qui me concerne dans ce groupe. », « Activer », « Plus tard » et « Tu pourras changer d'avis dans Moi. ». Son déroulé dans l'arrivée et ses points de progression : `groupe.md`, sections Arrivée et Création.
+
+L'étape ne vient que dans l'app installée et dans un navigateur d'Android (`asksNotificationsAtArrival`), avec la Push API, une autorisation non refusée, la clé publique de l'instance obtenue et aucun abonnement noté pour ce groupe ; ailleurs, l'entrée de Moi reste seule. La vérification part à chaque ouverture de l'écran du groupe, pendant sa lecture, une arrivée ne se sachant qu'une fois le groupe lu, et sa réponse reste fixée pour l'arrivée.
+
+Une vérification qui échoue (base du téléphone ou navigateur sans réponse) ne propose rien, plutôt que de retenir l'arrivée.
+
+« Activer » demande l'autorisation du navigateur la première fois seulement, abonne le navigateur puis enregistre l'abonnement comme « qui je suis » ; un refus dans l'invite ouvre la suite (le groupe, ou « Invite les autres » après une création), une invite écartée ou un abonnement qui échoue laisse l'écran, avec le message de l'échec, et « Plus tard » ouvre toujours la suite.
+
+« Plus tard » reste ouvert pendant une activation : si un autre membre est choisi depuis Moi avant que l'abonnement parte, il n'est pas enregistré.
+
+L'entrée de Moi et l'étape partagent `useGroupNotifications` (vérification, activation, essai, arrêt) ; une vérification faite avant que « qui je suis » soit connu n'enregistre rien, et une action en cours retient la mise à jour de l'app.
 
 Un navigateur n'a qu'un abonnement push, partagé par ses groupes : chaque groupe abonné est noté sur le téléphone sous l'identifiant que le serveur renvoie à l'abonnement (`src/storage/notificationDb.ts`, une base pour tout le téléphone), avec le jeton du lien, le titre, l'adresse de l'abonnement et le membre ; l'abonnement du navigateur n'est retiré qu'avec le dernier groupe.
 
@@ -67,6 +79,12 @@ Un groupe retiré du téléphone passe, dans la même base, des groupes abonnés
 L'arrêt en attente d'un groupe part avant tout nouvel abonnement du même groupe, dans la même file d'écritures, sinon il effacerait l'abonnement repris ; un arrêt qui échoue fait échouer cet abonnement, redemandé à l'ouverture suivante.
 
 La file d'écritures vaut pour tout le téléphone, toutes fenêtres comprises (verrou `la-pince-notification-writes`), retrait compris : un groupe retiré pendant que son abonnement part attend la réponse, puis passe en attente d'arrêt, et l'arrêt d'une fenêtre ne passe pas après l'abonnement repris dans une autre.
+
+La désactivation depuis Moi passe par la même file (`stopNotifications`) : un abonnement en cours dans une autre fenêtre part avant elle et ne revient pas après.
+
+Le renvoi d'une ouverture vérifie à son tour que l'entrée du groupe existe encore : un arrêt fait dans une autre fenêtre pendant la lecture du navigateur n'est pas défait.
+
+Un abonnement dont le tour vient alors que le groupe n'est plus dans la liste du téléphone n'est pas enregistré, et l'écran repropose l'activation : une fenêtre restée sur l'invite d'autorisation pendant qu'une autre retirait le groupe ne le réabonne pas, le retrait l'ôtant aussitôt de la liste. Un groupe revenu dans la liste a été rouvert, ce qui met fin à son retrait : il s'abonne, même si son retrait attend encore au journal.
 
 Entre le retrait hors ligne et le retour du réseau, une dépense qui concerne le membre donne la notification générique d'un groupe inconnu de la base, dont l'appui ouvre le dernier groupe ouvert.
 
@@ -91,3 +109,11 @@ Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Fir
 ### Bout en bout
 
 Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).
+
+Étape de l'arrivée sur un téléphone Android (même projet, agent utilisateur d'un Pixel) : « Plus tard » sur la proposition d'installation, choix du membre, « Plus tard » sur son profil vierge, « Activer », abonnement enregistré comme ce membre, puis un second groupe qui repose la question ; à la création, l'étape sans points puis « Invite les autres ». Sur ordinateur, l'arrivée s'arrête au choix du membre.
+
+### Écrans
+
+`NotificationsStep.test.tsx` (navigateur simulé : Push API, autorisation, service de notifications) : étape en dernier avec trois points, « Activer » qui abonne, « Plus tard », refus, invite écartée, échec du navigateur ou du serveur, étape sautée sur ordinateur, autorisation refusée, instance sans notifications et groupe déjà abonné, grille gardée pendant la vérification, groupe ouvert quand elle échoue, « Ajoute-toi au groupe » ouvert depuis elle et gardé, point laissé non atteint, activation sans enregistrement après un autre membre choisi depuis Moi, rien après « Ce n'est pas moi », création (étape puis feuille, ou feuille seule).
+
+`Notifications.test.tsx` : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `install.test.ts` : contextes qui demandent l'étape ; capture `arrivee-notifications`.
