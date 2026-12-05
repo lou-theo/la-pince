@@ -712,6 +712,36 @@ describe('the copy kept on the phone', () => {
     expect(ids(offline.store.getSnapshot())).toStrictEqual(['a', 'b']);
   });
 
+  // A server that sends every revision of an operation, its pages cutting between them: this app keeps the last one and the cursor follows.
+  it('keeps the last revision of an operation whose revisions come over several pages, on screen and in the copy', async () => {
+    const first = change({ id: 'a', date: '2026-11-01', title: 'First' });
+    const changes = [
+      first,
+      change({ id: 'b', date: '2026-11-01' }),
+      change({ id: 'a', date: '2026-11-01', title: 'Second', createdSeq: first.seq }),
+      change({ id: 'a', date: '2026-11-02', title: 'Third', createdSeq: first.seq }),
+    ];
+    const paged = watch(changes, { pageSize: 1 });
+    await paged.store.load();
+    expect(paged.server.calls.filter((url) => url.includes('/changes'))).toHaveLength(4);
+    const current = (state: GroupState) =>
+      state.status === 'ready'
+        ? [state.cursor, [...state.changes.values()].map((kept) => [kept.id, kept.title, kept.seq, kept.createdSeq])]
+        : state.status;
+    const expected = [
+      changes[3]?.seq,
+      [
+        ['a', 'Third', changes[3]?.seq, first.seq],
+        ['b', 'Opération b', changes[1]?.seq, changes[1]?.seq],
+      ],
+    ];
+    expect(paged.states.map(current)).toStrictEqual([expected]);
+
+    const offline = watch(changes, { answer: down });
+    await offline.store.load();
+    expect(current(offline.store.getSnapshot())).toStrictEqual(expected);
+  });
+
   it('replaces the copy when the server is behind its cursor, an operation gone from the server leaving the phone too', async () => {
     const changes = [change({ id: 'a', date: '2026-11-01' }), change({ id: 'gone', date: '2026-11-01' })];
     await watch(changes).store.load();
