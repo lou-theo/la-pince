@@ -46,13 +46,11 @@ async function fakeInstallWindow(page: Page): Promise<void> {
 const openedWindows = (page: Page) =>
   page.evaluate(() => (window as unknown as { installWindowOpened: { count: number } }).installWindowOpened.count);
 
-test('a phone is offered to install once it says who it is, opens the browser window from the guide, and is not offered again', async ({ page }) => {
+test('a phone arriving in a group is offered to install first, opens the browser window from the guide, and is not offered again', async ({
+  page,
+}) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
-  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
-
   const offer = page.getByRole('dialog', { name: "Installer l'app ?" });
   await expect(offer).toBeVisible();
   await offer.getByRole('button', { name: "C'est parti" }).click();
@@ -63,6 +61,9 @@ test('a phone is offered to install once it says who it is, opens the browser wi
   expect(await openedWindows(page)).toBe(1);
   await guide.getByRole('button', { name: "J'ai compris" }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // « Qui es-tu ? » was behind the offer.
+  await expect(page.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
 
   await page.reload();
@@ -95,8 +96,8 @@ test('« Plus tard » is remembered, on the screen without a group too', async (
 test('the guide starts again from my page after « Plus tard », and not from the base page once the phone holds a group', async ({ page }) => {
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
   await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: 'Plus tard' }).click();
+  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
 
   await page.getByRole('link', { name: /Je suis Agathe/ }).click();
   await page.getByRole('button', { name: "Installer l'app" }).click();

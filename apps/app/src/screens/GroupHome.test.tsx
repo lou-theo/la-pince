@@ -125,11 +125,11 @@ describe('icon of the group in the band', () => {
     expect(beforeName()).toStrictEqual(['/logo.svg']);
   });
 
-  it('keeps the logo and the name of the app while asking who I am', async () => {
+  it('shows the icon and the name of the group while asking who I am', async () => {
     const at = 'demo-token-of-the-group-icon-tests-04-ab';
     renderApp(`/g/${at}`, fakeServer({ token: at, group: groupResponseSchema.parse({ ...group, icon: '🏡' }) }).fetch);
-    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
-    expect(screen.getByText('La Pince').previousElementSibling?.querySelector('img')?.getAttribute('src')).toBe('/logo.svg');
-    expect(screen.queryByText('🏡')).toBeNull();
+    await screen.findByRole('heading', { name: 'Qui es-tu ?' });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Week-end');
+    expect(beforeName()).toStrictEqual(['🏡']);
   });
 });

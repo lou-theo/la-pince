@@ -10,7 +10,11 @@ La génération de Safari se lit sur `Version/NN`, jamais sur `OS NN_`, que Safa
 
 `src/install/platform.ts` retient `beforeinstallprompt` dès le démarrage, avant React (`main.tsx`), et l'empêche d'afficher la barre de Chrome ; sans lui au bout de 3 s, Chrome passe par son menu et un autre Chromium est tenu pour un navigateur qui ne sait pas installer.
 
-La proposition (`src/screens/InstallOffer.tsx`) se monte sur la page de base d'un téléphone sans groupe et dans l'écran du groupe une fois « qui je suis » choisi, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+La proposition (`src/screens/InstallOffer.tsx`) se monte sur la page de base d'un téléphone sans groupe et dans l'écran du groupe dès sa lecture, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+
+À l'arrivée dans un groupe, elle vient en premier, par-dessus « Qui es-tu ? » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point k), ou par-dessus le groupe quand le choix précède la décision du navigateur, qu'un Chromium d'Android peut prendre jusqu'à 3 s après l'ouverture de la page, la grille ne l'attendant pas ; pour un groupe que le téléphone vient de créer, elle attend la fermeture de « Invite les autres », jamais deux feuilles l'une sur l'autre.
+
+À l'ouverture, le focus va au titre de la proposition, sans contour, et non à son premier bouton : ouverte sans geste préalable, le navigateur entourerait ce bouton (`:focus-visible`).
 
 Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.
 
@@ -60,7 +64,7 @@ Repères : décision [Logo et couleurs](../decisions/logo-et-couleurs.md).
 
 `public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond sable plein par `-w 180 -b '#f3d9a4'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
 
-L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe et sur « Qui suis-je ? » ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
+L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
 
 Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré sable plein, sans coins arrondis, réduit (échelle 0,65 au lieu de 0,86) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
 

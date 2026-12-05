@@ -44,7 +44,7 @@ La liste ne lit jamais le moteur de suggestion : chaque emoji est résolu une fo
 
 Un emoji de Unicode plus récent que la police du téléphone s'affiche tel quel sur la liste, en case vide ou en morceaux : seul le sélecteur écarte ces emoji (`drawnCatalog`).
 
-Le bandeau d'un groupe montre son icône seule devant son nom (prop `icon` de `Layout`), le logo de l'app pour un groupe sans icône ; les écrans sans groupe et « Qui suis-je ? » gardent le logo et le nom de l'app.
+Le bandeau d'un groupe montre son icône seule devant son nom (prop `icon` de `Layout`), le logo de l'app pour un groupe sans icône ; les écrans sans groupe gardent le logo et le nom de l'app ; « Qui es-tu ? » montre l'icône et le nom du groupe.
 
 `EmojiGlyph` prend sa taille de `--emoji-size`, posée par sa place. L'image d'un emoji du groupe pas encore chargée laisse voir son repli (sur une ligne, l'emoji par défaut ; dans le bandeau, le logo), puis le remplace une fois chargée ; une image qui échoue garde le repli jusqu'à la fin d'une lecture suivante du groupe, comme la photo d'un membre (`Avatar`), et une image chargée une fois s'affiche ensuite sans repli tant que la page reste ouverte.
 

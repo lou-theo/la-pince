@@ -486,13 +486,31 @@ const asAndroidChrome = async (page: Page, window: boolean, acceptAfter?: number
 // The sheet of the offer, then of the guide: a modal dialog, its main button the last one but « Plus tard » on the offer.
 const sheet = 'dialog[open]';
 
+/**
+ * Opens the group on a phone until the offer is over it, waiting `timeout` for a browser given 3 s to hand its window. The offer comes first, over
+ * « Qui es-tu ? »; a version of the app that offers it once who I am is told gets a member chosen first.
+ */
+const arriveToOffer = async (page: Page, demo: Demo, timeout = 6000): Promise<void> => {
+  await page.goto(`${demo.appUrl}/g/${demo.token}`);
+  const offered = await page
+    .locator(sheet)
+    .waitFor({ timeout })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!offered) {
+    await page.getByRole('list').getByRole('button').first().click();
+    await page.locator(sheet).waitFor({ timeout });
+  }
+  await settle(page);
+};
+
 /** Brings the offer over the group, at rest: still pictures show La Pince on the point, the animations stopped. */
 const openOffer = async (page: Page, demo: Demo, window = true, acceptAfter?: number): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asAndroidChrome(page, window, acceptAfter);
-  await chooseFirstMember(page, demo);
-  // Without a window, Chrome is given 3 s before its menu is offered.
-  await page.locator(sheet).waitFor({ timeout: 6000 });
+  await arriveToOffer(page, demo);
 };
 
 /** Opens the guide from the offer, at its step `step` (1 first) by its main button. */
@@ -528,8 +546,7 @@ const asIphone = async (page: Page, browser: Iphone): Promise<void> => {
 const openIphoneGuide = async (page: Page, demo: Demo, browser: Iphone, step: number, bar = false): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asIphone(page, browser);
-  await chooseFirstMember(page, demo);
-  await page.locator(sheet).waitFor();
+  await arriveToOffer(page, demo);
   await page.locator(`${sheet} button`).first().click();
   if (bar) {
     await page.locator(`${sheet} button[aria-pressed]`).last().click();
@@ -570,9 +587,7 @@ const asOtherAndroid = async (page: Page, browser: OtherAndroid): Promise<void> 
 const openOtherAndroidGuide = async (page: Page, demo: Demo, browser: OtherAndroid, step: number, copy = false): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await asOtherAndroid(page, browser);
-  await chooseFirstMember(page, demo);
-  // Samsung Internet is given 3 s to hand its install window.
-  await page.locator(sheet).waitFor({ timeout: 6000 });
+  await arriveToOffer(page, demo);
   await page.locator(`${sheet} button`).first().click();
   if (browser === 'samsung') {
     await page.locator(`${sheet} a[href^="intent:"]`).waitFor();
@@ -1218,10 +1233,21 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'qui-je-suis',
-    label: 'Qui je suis',
+    label: "Qui es-tu ?, grille des membres à l'arrivée",
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/g/${demo.token}`);
       await page.getByRole('list').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'qui-je-suis-sombre',
+    label: 'Qui es-tu ?, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/g/${demo.token}`);
+      await page.getByRole('list').waitFor();
+      await settle(page);
     },
   },
   { name: 'groupe', label: 'Groupe, ses dépenses', reach: chooseFirstMember },
@@ -2098,8 +2124,6 @@ export async function installJourney(page: Page, demo: Demo): Promise<void> {
   await asAndroidChrome(page, true, 3000);
   await page.goto(`${demo.appUrl}/g/${demo.token}`);
   await page.getByRole('list').waitFor();
-  await page.waitForTimeout(800);
-  await page.getByRole('list').getByRole('button').first().click();
   await page.locator(sheet).waitFor();
   await page.waitForTimeout(3000);
   await page.locator(`${sheet} button`).first().click();
@@ -2121,8 +2145,6 @@ export const iphoneJourney =
     await asIphone(page, browser);
     await page.goto(`${demo.appUrl}/g/${demo.token}`);
     await page.getByRole('list').waitFor();
-    await page.waitForTimeout(800);
-    await page.getByRole('list').getByRole('button').first().click();
     await page.locator(sheet).waitFor();
     await page.waitForTimeout(2500);
     await page.locator(`${sheet} button`).first().click();
@@ -2143,8 +2165,6 @@ export const otherAndroidJourney =
     await asOtherAndroid(page, browser);
     await page.goto(`${demo.appUrl}/g/${demo.token}`);
     await page.getByRole('list').waitFor();
-    await page.waitForTimeout(800);
-    await page.getByRole('list').getByRole('button').first().click();
     await page.locator(sheet).waitFor({ timeout: 6000 });
     await page.waitForTimeout(2500);
     await page.locator(`${sheet} button`).first().click();
