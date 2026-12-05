@@ -101,6 +101,21 @@ describe('convertTricount', () => {
     });
   });
 
+  it('gives each operation the time it was entered in Tricount, UTC to the millisecond, a change made afterwards keeping it', () => {
+    const group = convertTricount(
+      exportOf([{ created: '2026-11-21 22:12:05.123456', updated: '2026-11-30 08:00:00.000000' }, { created: '2026-11-21 22:12:05.000000' }, {}]),
+    );
+    expect(group.operations.map((operation) => operation.recordedAt)).toStrictEqual([
+      '2026-11-21T22:12:05.123Z',
+      '2026-11-21T22:12:05.000Z',
+      undefined,
+    ]);
+    expect(group.operations[2]).not.toHaveProperty('recordedAt');
+    // Accepted by the sync contract as the time a phone gives.
+    const [entered] = group.operations;
+    expect(operationSchema.parse({ ...entered, revisionId: 'r1' })).toMatchObject({ recordedAt: '2026-11-21T22:12:05.123Z' });
+  });
+
   it.each([
     ['an income', [{ amount: euros('10.00'), allocations: [share('alice', '5.00'), share('bob', '5.00')] }], 'income_not_supported'],
     ['a positive share in an expense', [{ allocations: [share('alice', '-15.00'), share('bob', '5.00')] }], 'income_not_supported'],
@@ -130,6 +145,10 @@ describe('convertTricount', () => {
     ['a deleted operation', [{ status: 'DELETED' }], '"status"'],
     ['a day that does not exist', [{ date: '2026-02-30 12:00:00.000000' }], 'invalid_date'],
     ['a date without a time', [{ date: '2026-11-16' }], 'invalid_date'],
+    ['an entry time without its microseconds', [{ created: '2026-11-16 15:56:50.945' }], 'invalid_created'],
+    ['an entry time with an offset', [{ created: '2026-11-16T15:56:50.945000+01:00' }], 'invalid_created'],
+    ['an entry time that does not exist', [{ created: '2026-11-16 25:56:50.945000' }], 'invalid_created'],
+    ['an entry time that is not text', [{ created: 1763308610 }], '"created"'],
     // Bounds of the sync contract, so that an import never fails halfway through its batches.
     ['an empty description', [{ description: '' }], '"description"'],
     ['a description over 100 characters', [{ description: 'a'.repeat(101) }], '"description"'],
