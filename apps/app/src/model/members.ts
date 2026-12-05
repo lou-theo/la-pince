@@ -33,3 +33,11 @@ export function selectionOrder(members: readonly Member[], me: MemberId, operati
     .sort((a, b) => (rank(a.member) === rank(b.member) ? a.position - b.position : rank(b.member) - rank(a.member)))
     .map(({ member }) => member);
 }
+
+/**
+ * Whether a member's profile is blank, neither a photo nor a means of reimbursement: who chooses that member at their arrival is offered to fill it
+ * (decision `docs/decisions/plusieurs-groupes.md`, point l).
+ */
+export function isBlankProfile(member: Member): boolean {
+  return member.photo === undefined && (member.paymentMethods ?? []).length === 0;
+}

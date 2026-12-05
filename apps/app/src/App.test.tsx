@@ -35,10 +35,15 @@ describe('opening a group', () => {
     // The band of the group, without its actions, then one avatar per member in the order they were added; nobody in the accent of who I am.
     expect(screen.getByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
     expect(screen.queryByRole('button', { name: /Week-end/ })).toBeNull();
-    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
+    expect(
+      within(screen.getByRole('list'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Alice', 'Bruno', 'Chloé']);
     expect(document.querySelector(`.${avatarStyles.me ?? ''}`)).toBeNull();
-    // A single step this phone sees: no points of progress.
-    expect(screen.queryByText(/^Étape/)).toBeNull();
+    // The first of two points: the screen after it may come, « Ajoute-toi au groupe » being always offered.
+    expect(screen.getByText('Étape 1 sur 2')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Je ne suis pas dans la liste' })).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Bruno' }));
     expect(screen.getByRole('heading', { name: 'Week-end' })).toBeDefined();
@@ -53,6 +58,8 @@ describe('opening a group', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Sur ce téléphone' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: "Ce n'est pas moi" }));
     expect(screen.getByRole('button', { name: 'Bruno' }).getAttribute('aria-pressed')).toBe('true');
+    // Asked again, not an arrival: no points.
+    expect(screen.queryByText(/^Étape/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Chloé' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Chloé' })).toBeDefined();
   });

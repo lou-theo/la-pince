@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { liveOperations } from './group.ts';
-import { selectionOrder } from './members.ts';
+import { isBlankProfile, selectionOrder } from './members.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis', 'Emma'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const names = (order: readonly { name: string }[]) => order.map((member) => member.name);
@@ -57,5 +57,14 @@ describe('selectionOrder', () => {
 
   it('keeps the order members were added in a group without operations', () => {
     expect(names(selectionOrder(members, memberIdSchema.parse('m3'), []))).toStrictEqual(['Chloé', 'Alice', 'Bruno', 'Denis', 'Emma']);
+  });
+});
+
+describe('isBlankProfile', () => {
+  it('is blank without a photo nor a means of reimbursement, filled by either', () => {
+    expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice' }))).toBe(true);
+    expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', paymentMethods: [] }))).toBe(true);
+    expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', photo: 'AAAAAAAAAAAAAAAAAAAAAA' }))).toBe(false);
+    expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', paymentMethods: [{ type: 'wero', phone: '06 12 34 56 78' }] }))).toBe(false);
   });
 });

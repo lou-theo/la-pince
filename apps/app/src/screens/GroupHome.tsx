@@ -8,6 +8,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { GroupTotals } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
+import { isBlankProfile } from '../model/members.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
@@ -23,6 +24,7 @@ import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
 import { GroupsSheet } from './GroupsSheet.tsx';
 import { InAppBanner } from './InAppBanner.tsx';
+import { BlankProfile, JoinGroup } from './JoinProfile.tsx';
 import layout from './Layout.module.css';
 import { Layout, Logo } from './Layout.tsx';
 import { useListFilter } from './listFilterMemory.ts';
@@ -65,7 +67,10 @@ interface GroupHomeProps {
   readonly edits: Omit<GroupEdit, 'online' | 'photos'>;
 }
 
-/** Home of a group: asks “who I am” until this phone knows it, then shows the group as that member, its operations and its balances. */
+/**
+ * Home of a group: asks “who I am” until this phone knows it, with the screens that follow at an arrival (« Ajoute-toi au groupe », « Salut
+ * <prénom> ! »), then shows the group as that member, its operations and its balances.
+ */
 export function GroupHome({
   token,
   group,
@@ -83,12 +88,16 @@ export function GroupHome({
 }: GroupHomeProps): ReactNode {
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
-  const [choosing, setChoosing] = useState(false);
+  // The screen of « who I am » shown over the group: the grid, « Ajoute-toi au groupe » or « Salut <prénom> ! ». The grid shows anyway while the
+  // phone does not know who I am. None of these screens has an address: a reload opens the group, or the grid.
+  const [screen, setScreen] = useState<'grid' | 'join' | 'profile'>();
+  // Asked again from my page (« Ce n'est pas moi »), which is not an arrival: no points, no blank profile.
+  const [again, setAgain] = useState(false);
   // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
   // asked again, the sheet is forgotten, so that it does not open again on coming back.
   const [groupsAt, setGroupsAt] = useState<string>();
   const [location] = useLocation();
-  if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || choosing)) {
+  if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || screen !== undefined)) {
     setGroupsAt(undefined);
   }
   const chrome = chromeOf(location);
@@ -101,20 +110,44 @@ export function GroupHome({
   const groupEmoji = group.emoji ?? NO_EMOJI;
   const emojiImageOf = (emoji: GroupEmoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image));
   const icon = <GroupIcon icon={group.icon} view={{ groupEmoji, emojiImageOf, readAt }} />;
-  if (currentMember === undefined || choosing) {
+  // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
+  const edit: GroupEdit = { ...edits, online: online && readError !== 'network', photos: group.photos === true };
+  const arriving = !again;
+  const choose = (member: MemberId) => {
+    // « Payé par moi » names whoever I am now, not the member I was when I pressed it.
+    if (remembered !== undefined && paidByMe(filter, remembered)) {
+      setFilter({ ...filter, payers: [member] });
+    }
+    onChooseMember(member);
+  };
+  const toGroup = () => {
+    setScreen(undefined);
+    setAgain(false);
+  };
+  const toGrid = () => {
+    setScreen('grid');
+  };
+  if (screen === 'join') {
+    return (
+      <JoinGroup title={group.title} arriving={arriving} members={group.members} edit={edit} onJoined={choose} onDone={toGroup} onBack={toGrid} />
+    );
+  }
+  if (currentMember === undefined || screen === 'grid') {
     return (
       <WhoAmI
         title={group.title}
         icon={icon}
         view={{ members: group.members, me: undefined, photoOf, readAt }}
         currentMember={currentMember}
+        arriving={arriving}
         onChoose={(member) => {
-          // « Payé par moi » names whoever I am now, not the member I was when I pressed it.
-          if (remembered !== undefined && paidByMe(filter, remembered)) {
-            setFilter({ ...filter, payers: [member.id] });
-          }
-          onChooseMember(member.id);
-          setChoosing(false);
+          choose(member.id);
+          // Once, at the arrival, for a member with nothing to recognise them by; never on an instance that keeps no photos.
+          setScreen(arriving && edit.photos && isBlankProfile(member) ? 'profile' : undefined);
+          setAgain(false);
+        }}
+        onMissing={() => {
+          setScreen('join');
         }}
       />
     );
@@ -138,9 +171,11 @@ export function GroupHome({
     readAt,
     title: group.title,
     icon: group.icon,
-    // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
-    edit: { ...edits, online: online && readError !== 'network', photos: group.photos === true },
+    edit,
   };
+  if (screen === 'profile') {
+    return <BlankProfile view={view} onDone={toGroup} onBack={toGrid} />;
+  }
   // A member who left the group gives me back.
   const person = statsPerson !== undefined && isMember(view, statsPerson) ? statsPerson : view.me;
   return (
@@ -269,7 +304,8 @@ export function GroupHome({
           install={<InstallEntry title={group.title} />}
           notifications={<Notifications token={token} title={group.title} member={currentMember.id} />}
           onChangeMember={() => {
-            setChoosing(true);
+            setAgain(true);
+            setScreen('grid');
           }}
           archive={<ArchiveGroup token={token} />}
           remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}

@@ -1,0 +1,112 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.title {
+  composes: title from './Arrival.module.css';
+
+  text-align: center;
+}
+
+.explanation {
+  composes: explanation from './Arrival.module.css';
+}
+
+/* The photo centered, its hint under it. */
+.photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* As in the sheet to add a member, larger: a dashed circle until a picture is chosen, then the picture. */
+.photoPick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 7rem;
+  height: 7rem;
+  padding: 0;
+  overflow: hidden;
+  border: 2px dashed var(--color-muted);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.photoPick svg {
+  width: 2rem;
+  height: 2rem;
+}
+
+.photoPick:has(img) {
+  border-style: solid;
+  border-color: transparent;
+}
+
+.photoPick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoPick:disabled {
+  cursor: progress;
+}
+
+.photoHint {
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+}
+
+/* Positioned for the camera badge on its corner. */
+.bigAvatar {
+  --avatar-size: 7rem;
+
+  position: relative;
+  display: inline-flex;
+}
+
+/* The badge ringed with the page's color, the avatar standing on the page and not on a card. */
+.bigAvatar > button {
+  border-color: var(--color-background);
+}
+
+.field {
+  composes: field from './BasePage.module.css';
+}
+
+.input {
+  composes: input from './BasePage.module.css';
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.submit {
+  composes: submit from './Me.module.css';
+}
+
+.later {
+  composes: later from './InviteSheet.module.css';
+}

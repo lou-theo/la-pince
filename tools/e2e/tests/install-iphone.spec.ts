@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl } from './app.ts';
+import { appUrl, chooseMember } from './app.ts';
 
 // User agents of real iPhones: under iOS 26, Safari keeps saying `OS 18_6` and tells its generation by `Version/26` alone.
 const safari18 =
@@ -44,8 +44,7 @@ test.describe('Safari before 26', () => {
       'Touche « Ajouter » en haut à droite',
       open,
     ]);
-    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
-    await expect(page.getByText('Je suis Agathe')).toBeVisible();
+    await chooseMember(page, 'Agathe');
 
     await page.reload();
     await expect(page.getByText('Je suis Agathe')).toBeVisible();

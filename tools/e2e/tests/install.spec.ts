@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openTab } from './app.ts';
+import { appUrl, chooseMember, openTab } from './app.ts';
 
 // A phone's Chrome; `beforeinstallprompt` is Chromium's alone.
 const phone = devices['Pixel 7'];
@@ -63,8 +63,7 @@ test('a phone arriving in a group is offered to install first, opens the browser
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // « Qui es-tu ? » was behind the offer.
   await expect(page.getByRole('heading', { name: 'Qui es-tu ?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
-  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  await chooseMember(page, 'Agathe');
 
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
@@ -88,7 +87,7 @@ test('« Plus tard » is remembered, on the screen without a group too', async (
   await guide.getByRole('button', { name: 'Fermer le guide' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(`${appUrl()}/g/${token}`);
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
+  await chooseMember(page, 'Agathe');
   await page.waitForTimeout(3500);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -97,7 +96,7 @@ test('the guide starts again from my page after « Plus tard », and not from th
   await fakeInstallWindow(page);
   await page.goto(`${appUrl()}/g/${token}`);
   await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: 'Plus tard' }).click();
-  await page.getByRole('button', { name: 'Agathe', exact: true }).click();
+  await chooseMember(page, 'Agathe');
 
   await page.getByRole('link', { name: /Je suis Agathe/ }).click();
   await page.getByRole('button', { name: "Installer l'app" }).click();
@@ -129,7 +128,7 @@ test.describe('in the browser built into an app', () => {
 
   test('a banner hands the link to open in the browser, the group in reach, and nothing is offered', async ({ page }) => {
     await page.goto(`${appUrl()}/g/${token}`);
-    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
+    await chooseMember(page, 'Agathe');
     const banner = page.getByRole('complementary', { name: "Installer l'app" });
     await expect(banner).toBeVisible();
     await banner.getByRole('button', { name: 'Copier le lien' }).click();
