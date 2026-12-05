@@ -9,13 +9,14 @@ import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
 import { appUrl, fillTitle, openAs } from './app.ts';
 
-/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14. */
+/** Budgets on the corpus repeated 10 times (about 2,700 operations); targets and how limits are set: docs/architecture/tests.md, Performance; the CI measures they rest on: PR #14, and PR #112 for catching up from 0. */
 const budgets = {
   // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
   balancesMs: 100,
   offlineOpenMs: 550,
   entryVisibleMs: 45,
-  catchUpMs: 1_900,
+  // The first opening of a large group, rare: 1.5 times the highest CI measure (2,002 ms), docs/decisions/budgets-de-performance.md.
+  catchUpMs: 3_000,
   // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
   shellGrowthKb: 10,
   // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
