@@ -6,7 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { openNotificationDb } from '../storage/notificationDb.ts';
 import type { ApiClient, NotificationError } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
-import { dropBrowserSubscriptionIfLast, entryOf, type GroupAs, saveSubscription } from '../sync/groupNotifications.ts';
+import { entryOf, type GroupAs, saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
 import { browserPushPlatform, type PushPlatform, subscriptionKey } from '../sync/push.ts';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
@@ -143,19 +143,12 @@ export function Notifications({ token, title, member, platform: given }: Notific
 
   const disable = () =>
     act(async () => {
-      const db = await openNotificationDb();
-      const entry = await entryOf(db, token);
-      if (entry !== undefined) {
-        const result = await client.unsubscribe(token, entry.endpoint);
-        // A group gone from the server has no subscription left to stop.
-        if (!result.ok && result.error !== 'group_not_found') {
-          setMessage(notificationErrorMessage(result.error));
-          return;
-        }
-        await db.remove(entry.groupId);
+      const result = await stopNotifications(client, token, platform);
+      if (result.ok) {
+        setStatus('off');
+      } else {
+        setMessage(notificationErrorMessage(result.error));
       }
-      await dropBrowserSubscriptionIfLast(db, platform);
-      setStatus('off');
     });
 
   const test = () =>

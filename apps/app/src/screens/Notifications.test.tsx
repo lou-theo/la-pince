@@ -1,10 +1,12 @@
 import { type ApiError, groupIdSchema, memberIdSchema } from '@la-pince/core';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openNotificationDb } from '../storage/notificationDb.ts';
+import { addTakenOver, forget } from '../storage/phoneGroups.ts';
 import { createApiClient } from '../sync/client.ts';
 import { ApiClientContext } from '../sync/context.ts';
+import { saveSubscription } from '../sync/groupNotifications.ts';
 import type { PushPlatform, PushSupport } from '../sync/push.ts';
 import { json } from '../testing/fake-server.ts';
 import { Notifications } from './Notifications.tsx';
@@ -34,25 +36,30 @@ function subscription(name: string, key = publicKey): FakeSubscription {
   return fake as unknown as FakeSubscription;
 }
 
-/** A browser whose permission prompt answers `answer`, and whose push service gives a subscription named `phone`. */
+/**
+ * A browser whose permission prompt answers `answer`, once `prompt` settles when given, and whose push service gives a subscription named `phone`.
+ */
 function browser({
   support = 'ready',
   permission = 'default',
   answer = 'granted',
   current = null,
+  prompt,
 }: {
   support?: PushSupport;
   permission?: NotificationPermission;
   answer?: NotificationPermission;
   current?: FakeSubscription | null;
+  prompt?: Promise<void>;
 } = {}) {
   const state = { permission, current, subscribedWith: [] as string[] };
   const platform: PushPlatform = {
     support,
     permission: () => state.permission,
-    requestPermission: () => {
+    requestPermission: async () => {
+      await prompt;
       state.permission = answer;
-      return Promise.resolve(answer);
+      return answer;
     },
     getSubscription: () => Promise.resolve(state.current),
     subscribe: (key) => {
@@ -112,6 +119,11 @@ const remember = async (name: string, as = 'm1') => {
 };
 
 describe('notifications of a group', () => {
+  // The group on this phone's list, as once opened: a subscription is only saved for a group the phone still holds.
+  beforeEach(() => {
+    addTakenOver([{ token, archived: false, openedAt: 0 }]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -239,6 +251,41 @@ describe('notifications of a group', () => {
     expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
     expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE', 'PUT']);
     expect(await (await openNotificationDb()).leaving()).toStrictEqual([]);
+  });
+
+  it('stops in turn with a subscription being saved in another window, which does not come back after the stop', async () => {
+    const slow = Promise.withResolvers<undefined>();
+    const api = server({ hold: (as) => (as === 'm2' ? slow.promise : undefined) });
+    await remember('phone');
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    // Another window of the same phone saves the subscription as m2, its answer slow.
+    const other = saveSubscription(api.client, { token, title: 'Week-end', member: member('m2') }, subscription('phone'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes()).toHaveLength(2);
+    slow.resolve(undefined);
+    await other;
+    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT', 'PUT', 'DELETE']);
+    expect(await saved()).toStrictEqual([]);
+  });
+
+  it('subscribes no group removed from this phone while the browser asked for its permission', async () => {
+    const prompt = Promise.withResolvers<undefined>();
+    const api = server();
+    show(api.client, browser({ prompt: prompt.promise }).platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    // Removed by another window while the prompt is open, its removal ended.
+    forget(token);
+    prompt.resolve(undefined);
+    // The window still showing it has nothing to show of it: what counts is that nothing reached the server nor the phone.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes()).toStrictEqual([]);
+    expect(await saved()).toStrictEqual([]);
   });
 
   it('tells when the server could not take the subscription at opening, and stays on to try again at the next', async () => {

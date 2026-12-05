@@ -2,6 +2,8 @@ import { type MemberId, pushSubscriptionSchema } from '@la-pince/core';
 
 import { withLock } from '../storage/locks.ts';
 import { type NotificationDb, type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
+import { listPhoneGroups } from '../storage/phoneGroups.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import type { ApiClient, ApiResult, NotificationError } from './client.ts';
 import type { PushPlatform } from './push.ts';
 
@@ -54,10 +56,14 @@ export interface GroupAs {
   readonly member: MemberId;
 }
 
+// Read once a write's turn comes: a window that waited for the browser's permission meanwhile may hold a group another window removed since, its
+// removal ended or not.
+const onPhone = (token: string) => listPhoneGroups().some((entry) => entry.token === token) && !pendingRemovals().includes(token);
+
 /**
  * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped
- * when, its turn come, it is no longer `wanted` (a member chosen since). The stop of the same group removed earlier goes first, else it would stop
- * the subscription saved here: a failed stop fails the save.
+ * when, its turn come, it is no longer `wanted` (a member chosen since) or the group is no longer on this phone. The stop of the same group removed
+ * earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
  */
 export function saveSubscription(
   client: ApiClient,
@@ -66,7 +72,7 @@ export function saveSubscription(
   wanted: () => boolean = () => true,
 ): Promise<ApiResult<undefined, NotificationError>> {
   return serialized(async () => {
-    if (!wanted()) {
+    if (!wanted() || !onPhone(group.token)) {
       return { ok: true, value: undefined } as const;
     }
     const json = pushSubscriptionSchema.safeParse(subscription.toJSON());
@@ -81,6 +87,27 @@ export function saveSubscription(
       return result;
     }
     await (await openNotificationDb()).put({ groupId: result.value, ...group, endpoint: json.data.endpoint });
+    return { ok: true, value: undefined } as const;
+  });
+}
+
+/**
+ * Stops the notifications of a group on this phone, asked from my page: the server first, then the phone's entry, and the browser's subscription
+ * with the last group. In turn with the other writes, so that a subscription being saved in another window does not come back after the stop.
+ */
+export function stopNotifications(client: ApiClient, token: string, platform: PushPlatform): Promise<ApiResult<undefined, NotificationError>> {
+  return serialized(async () => {
+    const db = await openNotificationDb();
+    const entry = await entryOf(db, token);
+    if (entry !== undefined) {
+      const result = await client.unsubscribe(token, entry.endpoint);
+      // A group gone from the server has no subscription left to stop.
+      if (!result.ok && result.error !== 'group_not_found') {
+        return result;
+      }
+      await db.remove(entry.groupId);
+    }
+    await dropBrowserSubscriptionIfLast(db, platform);
     return { ok: true, value: undefined } as const;
   });
 }
