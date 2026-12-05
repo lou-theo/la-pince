@@ -14,6 +14,7 @@ import { openDB } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type GroupDb, openGroupDb } from '../storage/groupDb.ts';
+import { removalsKey } from '../storage/removalJournal.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
 import { createApiClient, type Fetch } from './client.ts';
 import { createGroupStore, type GroupState } from './groupStore.ts';
@@ -537,7 +538,7 @@ describe('the outbox', () => {
       await Promise.all([a.store.sync(), b.store.sync()]);
       expect([...a.batches, ...b.batches].flat().sort()).toStrictEqual(['rev-1', 'rev-2', 'rev-3']);
       expect(lock.names).toContain(lock.names[0]);
-      expect(lock.names.every((name) => /^la-pince-group-[0-9a-f]{64}-outbox$/.test(name))).toBe(true);
+      expect(lock.names.every((name) => /^la-pince-group-[0-9a-f]{64}-(outbox|entries)$/.test(name))).toBe(true);
       await b.store.load();
       expect(shown(b.store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['op-1', 'op-2', 'op-3'] });
     } finally {
@@ -565,6 +566,14 @@ describe('the outbox', () => {
     );
     await rebuilt.sync();
     expect(shown(rebuilt.getSnapshot())).toStrictEqual({ outbox: ['new-1'], changes: ['a'] });
+  });
+
+  it('refuses to queue a revision for a group another window removed from the phone, whose database is about to go', async () => {
+    const { store } = outboxWatch([]);
+    await store.load();
+    localStorage.setItem(removalsKey, JSON.stringify([{ token, step: 'notifications' }]));
+    expect(await store.enqueue(expense('new', 'new-1'))).toStrictEqual({ ok: false, error: 'not_stored' });
+    expect(await (await openGroupDb(token)).countOutbox()).toBe(0);
   });
 
   it('refuses to queue a revision naming someone outside the group, or one the phone cannot store', async () => {

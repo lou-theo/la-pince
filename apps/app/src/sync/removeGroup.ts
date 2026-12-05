@@ -1,5 +1,5 @@
 import { forgetLegacyLastGroup, readLegacyLastGroup } from '../storage/device.ts';
-import { deleteGroupDb, type GroupDb, openGroupDb, withOutboxLock } from '../storage/groupDb.ts';
+import { deleteGroupDb, type GroupDb, openGroupDb, withEntryLock, withOutboxLock } from '../storage/groupDb.ts';
 import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
 import { forget, listPhoneGroups, nextGroup } from '../storage/phoneGroups.ts';
 import { PHOTO_CACHE } from '../storage/photoCache.ts';
@@ -34,7 +34,7 @@ export type RemovalResult = { readonly removed: true; readonly next: string | un
 
 /**
  * Removes a group from this phone (decision `docs/decisions/plusieurs-groupes.md`, point h), refused while entries wait in its outbox, counted under
- * the lock of its sender so that none is being sent, those this app cannot read included: `shown`, the entries the screen holds, counts too, for an
+ * the locks of its sender and of its entries so that none is being sent or queued, those this app cannot read included: `shown`, the entries the screen holds, counts too, for an
  * outbox in memory only. A group whose link no longer works is removed over `lose` entries at most, which will never leave. Once accepted, the group
  * leaves the list at once and `next` names the group to open; the rest (`resumeRemovals`) needs no network and ends at the next start if stopped.
  */
@@ -58,7 +58,8 @@ export async function removeGroup(
     }
     return { removed: true, next: nextGroup(listPhoneGroups(), token) };
   };
-  return db === undefined ? decide() : withOutboxLock(db.name, decide);
+  // The lock of the outbox waits for an entry being sent, that of the entries for one being queued by another window, which then finds the removal.
+  return db === undefined ? decide() : withOutboxLock(db.name, () => withEntryLock(db.name, decide));
 }
 
 async function runStep(token: string, step: RemovalStep, sources: RemovalSources): Promise<void> {

@@ -15,6 +15,8 @@ import {
 import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb';
 import { z } from 'zod';
 
+import { withLock } from './locks.ts';
+
 /** The last complete read of a group: its title and members, the current revision of each operation, deleted ones included, and the cursor. */
 export interface GroupCopy {
   readonly group: GroupResponse;
@@ -138,11 +140,13 @@ export async function deleteGroupDb(token: string, blockedFor = 5_000): Promise<
 }
 
 /** Runs `run` alone among the windows that send the outbox of the database `name`: the lock of its outbox, held by each pass of the sender. */
-export function withOutboxLock<T>(name: string, run: () => Promise<T>): Promise<T> {
-  // Missing from older browsers (Safari before 15.4), null in test environments, though the DOM types declare it.
-  const locks = navigator.locks as LockManager | null | undefined;
-  return locks === undefined || locks === null ? run() : locks.request(`${name}-outbox`, run);
-}
+export const withOutboxLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-outbox`, run);
+
+/**
+ * Runs `run` alone among the windows that queue an entry in the database `name` or decide the removal of its group: a short lock, unlike that of the
+ * outbox, which a pass holds over the network, so that an entry is never kept waiting on a send.
+ */
+export const withEntryLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-entries`, run);
 
 /**
  * Opens the copy of the group of a link. One database per group, named after the SHA-256 of the link's token: the token itself, which gives write

@@ -19,8 +19,10 @@ import {
   type History,
   openGroupDb,
   type Queued,
+  withEntryLock,
   withOutboxLock,
 } from '../storage/groupDb.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import type { ApiClient, LoadError } from './client.ts';
 
@@ -420,7 +422,16 @@ export function createGroupStore(
       const opened = await db;
       let key: number;
       try {
-        key = opened === undefined ? ++memoryKey : await opened.addToOutbox(operation);
+        key =
+          opened === undefined
+            ? ++memoryKey
+            : await withEntryLock(opened.name, async () => {
+                // Removed from this phone by another window, its database about to go: the entry would be lost with it.
+                if (pendingRemovals().includes(token)) {
+                  throw new Error('group removed');
+                }
+                return opened.addToOutbox(operation);
+              });
       } catch {
         return { ok: false, error: 'not_stored' };
       }

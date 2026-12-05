@@ -251,6 +251,31 @@ describe('removing a group from the phone', () => {
     expect(await (await openGroupDb(corse)).loadCurrentMember()).toBe('m1');
   });
 
+  it('decides under the locks of the outbox and of the entries, so that an entry queued by another window meanwhile is counted', async () => {
+    await twoGroups();
+    const lock = fakeLocks();
+    Object.defineProperty(navigator, 'locks', { value: lock, configurable: true });
+    try {
+      const db = await openGroupDb(corse);
+      let release: () => void = () => undefined;
+      // Another window queuing an entry holds the lock of the entries.
+      const queuing = lock.request(`${db.name}-entries`, async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await db.addToOutbox(expense('a'));
+      });
+      const removal = removeGroup(corse, {}, phone().sources);
+      await expect.poll(() => lock.names).toContain(`${db.name}-outbox`);
+      release();
+      await queuing;
+      expect(await removal).toStrictEqual({ removed: false, pending: 1, notFound: false });
+      expect(lock.names).toStrictEqual([`${db.name}-entries`, `${db.name}-outbox`, `${db.name}-entries`]);
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
   it('skips an entry of the journal it cannot read, and reads a broken journal as empty', () => {
     localStorage.setItem(
       removalsKey,
@@ -274,6 +299,24 @@ async function notificationsOf(...groups: (readonly [string, string])[]) {
     await db.put(notified(group, id));
   }
   return db;
+}
+
+/** Locks shared by the windows, granted in the order asked, which records the names asked. */
+function fakeLocks() {
+  const tails = new Map<string, Promise<unknown>>();
+  const names: string[] = [];
+  return {
+    names,
+    request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+      names.push(name);
+      const run = (tails.get(name) ?? Promise.resolve()).then(callback);
+      tails.set(
+        name,
+        run.catch(() => undefined),
+      );
+      return run;
+    },
+  };
 }
 
 describe('the stop of the notifications of a group removed', () => {
