@@ -149,10 +149,6 @@ app.put(
     if (created.outcome === 'token_in_use') {
       return apiError(context, 'token_in_use', 409);
     }
-    if (created.outcome === 'created') {
-      // Neither title nor names: enough to watch how open creation is used.
-      log({ creation: 'group', members: group.data.members.length });
-    }
     return context.json(await readGroup(context.env, created.groupId), created.outcome === 'created' ? 201 : 200);
   },
 );

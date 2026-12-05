@@ -1,5 +1,7 @@
 import { type GroupId, groupIdSchema, type NewGroup } from '@la-pince/core';
 
+import { log } from './notifications.ts';
+
 export type CreateOutcome = { readonly outcome: 'created' | 'replayed'; readonly groupId: GroupId } | { readonly outcome: 'token_in_use' };
 
 /**
@@ -31,6 +33,8 @@ export async function createGroup(db: D1Database, groupId: GroupId, tokenHash: s
   }
   const holderId = groupIdSchema.parse(holder.id);
   if (holderId === groupId) {
+    // Neither title nor names: enough to watch how open creation is used.
+    log({ creation: 'group', members: group.members.length });
     return { outcome: 'created', groupId };
   }
   const known = await db.prepare("SELECT 1 FROM members WHERE group_id = ?1 AND id = json_extract(?2, '$[0].id')").bind(holderId, members).first();

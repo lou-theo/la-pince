@@ -1,5 +1,5 @@
 import { type GroupId, groupIdSchema, type NewGroup, newGroupSchema } from '@la-pince/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
 import { createGroup } from './groups.ts';
@@ -40,9 +40,12 @@ const stored = async (groupId: GroupId) =>
   (await db.prepare('SELECT id, name, position FROM members WHERE group_id = ? ORDER BY position').bind(groupId).all()).results;
 
 describe('createGroup', () => {
-  it('writes the group under the id drawn and its members in their order', async () => {
+  it('writes the group under the id drawn and its members in their order, and logs the creation without title or names', async () => {
     const { groupId, tokenHash } = fresh();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     expect(await createGroup(db, groupId, tokenHash, request)).toStrictEqual({ outcome: 'created', groupId });
+    expect(log.mock.calls).toStrictEqual([['{"creation":"group","members":2}']]);
+    log.mockRestore();
     expect(await groupRow(tokenHash)).toStrictEqual({ id: groupId, title: 'Trip', icon: '"🏔️"' });
     expect(await stored(groupId)).toStrictEqual([
       { id: 'chloe', name: 'Chloé', position: 0 },
