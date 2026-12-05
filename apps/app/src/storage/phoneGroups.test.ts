@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type GroupSummary, SUMMARY_VERSION } from '../model/groupSummary.ts';
 import {
   addTakenOver,
+  forget,
   hasPhoneGroups,
   lastOpened,
   listPhoneGroups,
@@ -110,6 +111,19 @@ describe('the list of the groups of this phone', () => {
     updateSummary(coloc, { summary: summary('Coloc'), notFound: true });
     setArchived(coloc, true);
     expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([ski, corse]);
+  });
+
+  it('forgets a group, an entry of it a newer app wrote included, and keeps the others, those it cannot read too', () => {
+    recordOpening(corse, summary('Corse, juillet'), 1_000);
+    recordOpening(ski, summary('Ski'), 2_000);
+    const raw = stored() as { version: number; groups: unknown[] };
+    const newer = { token: corse, archived: 'later', openedAt: 1 };
+    const otherNewer = { token: coloc, archived: 'later', openedAt: 1 };
+    localStorage.setItem(phoneGroupsKey, JSON.stringify({ ...raw, groups: [...raw.groups, newer, otherNewer, 'odd'] }));
+    forget(corse);
+    expect(listPhoneGroups().map((entry) => entry.token)).toStrictEqual([ski]);
+    expect(stored()).toMatchObject({ groups: [{ token: ski }, otherNewer, 'odd'] });
+    expect((stored() as { groups: unknown[] }).groups).toHaveLength(3);
   });
 
   it('writes nothing, and wakes no one, when nothing changed', () => {

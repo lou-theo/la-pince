@@ -219,6 +219,28 @@ describe('notifications of a group', () => {
     });
   });
 
+  it('sends the stop of the same group removed earlier before subscribing it again, and does not subscribe while the stop cannot leave', async () => {
+    const left = { groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint: endpoint('older'), member: member('m1') };
+    await (await openNotificationDb()).put(left);
+    await (await openNotificationDb()).leave(left);
+    // A server that fails: the stop is tried again later.
+    const offline = server({ refuse: { [`DELETE ${subscriptionUrl}`]: ['unauthorized', 503] } });
+    show(offline.client, browser().platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    await waitFor(() => {
+      expect(offline.writes()).toStrictEqual([{ method: 'DELETE', url: subscriptionUrl, body: { endpoint: endpoint('older') } }]);
+    });
+    expect(await saved()).toStrictEqual([]);
+    cleanup();
+
+    const api = server();
+    show(api.client, browser().platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE', 'PUT']);
+    expect(await (await openNotificationDb()).leaving()).toStrictEqual([]);
+  });
+
   it('tells when the server could not take the subscription at opening, and stays on to try again at the next', async () => {
     await remember('phone');
     show(

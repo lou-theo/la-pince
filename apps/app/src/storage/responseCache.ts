@@ -67,3 +67,12 @@ export async function loadInTurn(urls: readonly string[], serve: (request: Reque
     await response.arrayBuffer().catch(() => undefined);
   }
 }
+
+/** Drops from a cache every answer whose path starts with `prefix`, the others staying. */
+export async function dropUnder(cache: ResponseCache, prefix: string): Promise<void> {
+  for (const request of await cache.keys()) {
+    if (new URL(request.url).pathname.startsWith(prefix)) {
+      await cache.delete(request);
+    }
+  }
+}

@@ -11,7 +11,16 @@ import {
   unknownMembers,
 } from '@la-pince/core';
 
-import { askPersistentStorage, type CompleteRead, currentOnly, type GroupDb, type History, openGroupDb, type Queued } from '../storage/groupDb.ts';
+import {
+  askPersistentStorage,
+  type CompleteRead,
+  currentOnly,
+  type GroupDb,
+  type History,
+  openGroupDb,
+  type Queued,
+  withOutboxLock,
+} from '../storage/groupDb.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import type { ApiClient, LoadError } from './client.ts';
 
@@ -343,9 +352,7 @@ export function createGroupStore(
   /** One sender for every window of the group: the lock of its database, held for a whole pass. */
   async function exclusive(run: () => Promise<PassResult>) {
     const opened = await db;
-    // Missing from older browsers (Safari before 15.4), null in test environments, though the DOM types declare it.
-    const locks = navigator.locks as LockManager | null | undefined;
-    return opened === undefined || locks === undefined || locks === null ? run() : locks.request(`${opened.name}-outbox`, run);
+    return opened === undefined ? run() : withOutboxLock(opened.name, run);
   }
 
   function scheduleRetry() {

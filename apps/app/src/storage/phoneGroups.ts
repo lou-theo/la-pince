@@ -134,9 +134,13 @@ export function subscribePhoneGroups(listener: () => void): () => void {
  * Writes the list `change` gives from the one stored now, read again just before; nothing when it stays the same, so that no other window is woken.
  * Whether the storage holds the result, rather than the page only.
  */
-function update(change: (groups: readonly PhoneGroup[]) => readonly PhoneGroup[], { create = false } = {}): boolean {
+function update(
+  change: (groups: readonly PhoneGroup[]) => readonly PhoneGroup[],
+  { create = false, unreadKept = () => true }: { readonly create?: boolean; readonly unreadKept?: (entry: unknown) => boolean } = {},
+): boolean {
   const before = readRaw();
-  const { groups: current, unread, writable } = parse(before);
+  const { groups: current, unread: read, writable } = parse(before);
+  const unread = read.filter(unreadKept);
   if (!writable) {
     return false;
   }
@@ -147,7 +151,7 @@ function update(change: (groups: readonly PhoneGroup[]) => readonly PhoneGroup[]
   });
   const raw = JSON.stringify({ version: FORMAT, groups: [...next, ...unread] });
   // An empty list is written only to say the groups of an older app were taken over (`hasPhoneGroups`).
-  if (raw === JSON.stringify({ version: FORMAT, groups: [...current, ...unread] }) && !(create && before === null)) {
+  if (raw === JSON.stringify({ version: FORMAT, groups: [...current, ...read] }) && !(create && before === null)) {
     return true;
   }
   let stored = true;
@@ -216,6 +220,12 @@ export function refreshSummary(token: string, summary: GroupSummary): void {
 /** Archives a group, or brings it back among the others. */
 export function setArchived(token: string, archived: boolean): void {
   updateEntry(token, (entry) => ({ ...entry, archived }));
+}
+
+/** Removes a group from the list, an entry of it that a newer app wrote and this one cannot read included, so that none stays behind. */
+export function forget(token: string): void {
+  const other = (entry: unknown) => typeof entry !== 'object' || entry === null || !('token' in entry) || entry.token !== token;
+  update((groups) => groups.filter((entry) => entry.token !== token), { unreadKept: other });
 }
 
 /** Adds the groups taken over from an older app that the list does not hold yet, without touching the others; whether the storage holds them. */

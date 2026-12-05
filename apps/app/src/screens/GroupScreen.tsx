@@ -5,9 +5,11 @@ import { Link } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { summaryOf } from '../model/groupSummary.ts';
+import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { recordOpening, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
+import { settleRemoval } from '../storage/removeGroup.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
@@ -32,7 +34,14 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
-  const [store] = useState(() => createGroupStore(client, token));
+  // A removal of this link left halfway ends first: the group opened again starts from an empty copy.
+  const [store] = useState(() =>
+    createGroupStore(client, token, () =>
+      settleRemoval(token)
+        .catch(() => undefined)
+        .then(() => openGroupDb(token)),
+    ),
+  );
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
   // phone made the same one, and the next try would be judged on a stale list.
   const [edits] = useState((): Omit<GroupEdit, 'online' | 'photos'> => {
