@@ -15,6 +15,8 @@ import { serveApp } from './serve.ts';
 export interface GroupSpec {
   readonly token: string;
   readonly copies?: number;
+  /** Each operation imported first under another title, so that it has two revisions, as most operations of the demo group have. */
+  readonly revised?: boolean;
 }
 
 export interface Stack {
@@ -73,6 +75,9 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
     const serverUrl = (await server.listen()).url.href;
     await server.getWorker().applyD1Migrations('DB');
     for (const group of groups) {
+      if (group.revised === true) {
+        await importTricount({ data: demoGroup(group.token, group.copies, true), serverUrl, adminToken, token: group.token });
+      }
       await importTricount({ data: demoGroup(group.token, group.copies), serverUrl, adminToken, token: group.token });
     }
     restore = await serveRestore((await server.getWorker<{ DB: Database }>().getEnv()).DB);

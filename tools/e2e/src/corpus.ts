@@ -16,9 +16,10 @@ const remap = <T>(value: T, salt: string): T => JSON.parse(JSON.stringify(value)
 /**
  * The demo corpus as a group of its own: every identifier (group, members, operations) drawn again from `salt`, since the server knows operations
  * and members across groups; with `copies`, each expense and reimbursement repeated that many times under new identifiers, balances multiplied as
- * much, to measure the app on a group bigger than the real one.
+ * much, to measure the app on a group bigger than the real one; with `earlier`, each title changed, an export to import before the corpus as is so
+ * that each operation has two revisions.
  */
-export function demoGroup(salt: string, copies = 1): unknown {
+export function demoGroup(salt: string, copies = 1, earlier = false): unknown {
   const [response] = corpus.Response;
   if (response === undefined) {
     throw new Error('The demo corpus has no registry');
@@ -26,9 +27,14 @@ export function demoGroup(salt: string, copies = 1): unknown {
   const registry = response.Registry;
   // Copies keep the members: only the entry's own identifier is drawn again.
   const entries = Array.from({ length: copies }, (_, copy) =>
-    registry.all_registry_entry.map((item) =>
-      copy === 0 ? item : { RegistryEntry: { ...item.RegistryEntry, uuid: uuidFrom(`copy-${String(copy)}:${item.RegistryEntry.uuid}`) } },
-    ),
+    registry.all_registry_entry.map((item) => ({
+      RegistryEntry: {
+        ...item.RegistryEntry,
+        ...(copy === 0 ? {} : { uuid: uuidFrom(`copy-${String(copy)}:${item.RegistryEntry.uuid}`) }),
+        // Within the 100 characters of a title.
+        ...(earlier ? { description: `${item.RegistryEntry.description.slice(0, 92)} (avant)` } : {}),
+      },
+    })),
   ).flat();
   return remap({ ...corpus, Response: [{ ...response, Registry: { ...registry, all_registry_entry: entries } }] }, salt);
 }
