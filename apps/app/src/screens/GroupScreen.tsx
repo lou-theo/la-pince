@@ -1,5 +1,5 @@
 import { type GroupEmojiId, type GroupResponse, groupTokenSchema, type MemberId, type PhotoChangeResponse } from '@la-pince/core';
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
@@ -14,6 +14,7 @@ import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImage
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
+import { afterNextPaint, type AfterPaint } from './afterNextPaint.ts';
 import { GroupHome } from './GroupHome.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
@@ -115,29 +116,39 @@ function GroupLoader({ token }: { readonly token: string }) {
   }, [group, readAt, token, preloadEmoji]);
 
   useEffect(() => store.start(), [store]);
-  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
+  // What the list of this phone's groups shows of this one, computed again at each publication: the copy only changes while its group is open. After
+  // the frame that shows the publication, not in its render: my balance runs over the whole copy, and an entry made here shows without waiting for it.
   const changes = ready ? state.changes : undefined;
   const outbox = ready ? state.outbox : undefined;
   const currentMember = ready ? state.currentMember : undefined;
-  const summary = useMemo(
-    () => (group === undefined || changes === undefined || outbox === undefined ? undefined : summaryOf(group, changes, outbox, currentMember)),
-    [group, changes, outbox, currentMember],
-  );
   const notFound = state.status === 'error' ? state.error === 'group_not_found' : ready && state.readError === 'group_not_found';
   // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
   const [openedAt] = useState(Date.now);
   const linkWorks = ready && state.readError === undefined && state.readAt >= openedAt;
   // Once per opening, not at each sync: a group open in the background does not come first in the list.
   const recorded = useRef(false);
+  const pendingSummary = useRef<AfterPaint | undefined>(undefined);
   useEffect(() => {
-    if (summary !== undefined && !recorded.current) {
-      recorded.current = true;
-      recordOpening(token, summary, Date.now());
+    if (group === undefined || changes === undefined || outbox === undefined) {
+      return;
     }
-  }, [summary, token]);
-  useEffect(() => {
-    updateSummary(token, { summary });
-  }, [summary, token]);
+    pendingSummary.current?.cancel();
+    pendingSummary.current = afterNextPaint(() => {
+      const summary = summaryOf(group, changes, outbox, currentMember);
+      if (!recorded.current) {
+        recorded.current = true;
+        recordOpening(token, summary, Date.now());
+      }
+      updateSummary(token, { summary });
+    });
+  }, [group, changes, outbox, currentMember, token]);
+  // A screen left before that paint keeps its last publication all the same: an entry made just before going back to the list shows there.
+  useEffect(
+    () => () => {
+      pendingSummary.current?.flush();
+    },
+    [],
+  );
   // Apart, and again at each read: a summary changed here (who I am, an entry) must not set back an answer that another window got since.
   useEffect(() => {
     updateSummary(token, { notFound: notFound ? true : linkWorks ? false : undefined });

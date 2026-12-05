@@ -1,7 +1,7 @@
 import { groupResponseSchema } from '@la-pince/core';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
 import { listPhoneGroups, updateSummary } from './storage/phoneGroups.ts';
@@ -161,6 +161,40 @@ describe('opening a group', () => {
     await waitFor(() => {
       expect(listPhoneGroups()[0]?.notFound).toBeUndefined();
     });
+  });
+
+  it('keeps my balance of the last change made just before the screen of the group is left', async () => {
+    const user = userEvent.setup();
+    const withExpense = fakeServer({
+      token,
+      group,
+      changes: [
+        change({
+          id: 'op-shopping',
+          date: '2026-11-05',
+          payer: 'm1',
+          lines: [
+            ['m1', 1_000],
+            ['m2', 2_000],
+          ],
+        }),
+      ],
+    }).fetch;
+    renderApp(`/g/${token}`, withExpense);
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await waitFor(() => {
+      expect(listPhoneGroups()).toHaveLength(1);
+    });
+    // No frame comes: the summary of the choice waits for its paint until the screen is left.
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 0);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    await user.click(screen.getByRole('button', { name: 'Bruno' }));
+    await screen.findByRole('link', { name: 'Soldes' });
+    expect(listPhoneGroups()[0]?.balance).toBeUndefined();
+    cleanup();
+    expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
   });
 
   it('tells a malformed link without calling the server', () => {
