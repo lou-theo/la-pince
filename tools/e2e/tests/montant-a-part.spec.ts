@@ -9,7 +9,7 @@ import { appUrl, balances, fillTitle, openAs, synced } from './app.ts';
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {
   const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
   const { changes } = changesResponseSchema.parse(await response.json());
-  return changes.find((change) => change.title === title);
+  return changes.findLast((change) => change.title === title);
 };
 
 test('a restaurant with a separate amount typed on the screen is saved in version 2, with balances in another browser equal to the core’s; whole shares stay in version 1', async ({
