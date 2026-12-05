@@ -193,8 +193,10 @@ function OwnerMethods({ methods, mine, online, edit, onOpen }: OwnerMethodsProps
     if (method === undefined) {
       return;
     }
+    if (!edit.reorder(moveMethod(methods, index, to))) {
+      return;
+    }
     setMoved(keys[index]);
-    edit.reorder(moveMethod(methods, index, to));
     setSaid(m.methods_position({ method: methodTitle(method), position: String(to + 1), count }));
   };
 

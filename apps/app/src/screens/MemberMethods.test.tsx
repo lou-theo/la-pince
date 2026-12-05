@@ -307,6 +307,33 @@ describe('my payment methods', () => {
     expect(sent[2]?.paymentMethods?.map((method) => method.type)).toStrictEqual(['wero', 'other', 'lydia']);
   });
 
+  it('ignores a move asked while a method is being removed, which would bring it back, and says nothing of it', async () => {
+    const mine = groupResponseSchema.parse({
+      ...testGroup,
+      members: testGroup.members.map((member) =>
+        member.id === 'm2'
+          ? {
+              ...member,
+              paymentMethods: [
+                { type: 'wero', phone: '0612345678' },
+                { type: 'other', name: 'Chèque', detail: 'À mon nom' },
+              ],
+            }
+          : member,
+      ),
+    });
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, sent } = await open('/moi', { group: mine, hold });
+    await user.click(screen.getByRole('button', { name: 'Modifier Wero' }));
+    await user.click(within(sheet()).getByRole('button', { name: 'Retirer ce moyen' }));
+    screen.getByRole('button', { name: 'Déplacer Chèque, position 2 sur 2' }).focus();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.queryByText('Chèque : position 1 sur 2')).toBeNull();
+    release(undefined);
+    expect(await screen.findByText('Wero retiré')).toBeDefined();
+    expect(sent.map((update) => update.paymentMethods?.map((method) => method.type))).toStrictEqual([['other']]);
+  });
+
   it('greys every change offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/moi');

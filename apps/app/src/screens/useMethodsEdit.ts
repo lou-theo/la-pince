@@ -26,13 +26,13 @@ export interface MethodsEdit {
   /** Removes a method opened at `at`, found again by its value, at once, with « Annuler » in the band. */
   readonly remove: (method: PaymentMethod, at: number, title: string) => void;
   readonly undo: () => void;
-  /** Shows an order while it is dragged, without sending it. */
+  /** Shows an order while it is dragged, without sending it; none while another change is on its way. */
   readonly preview: (methods: readonly PaymentMethod[] | undefined) => void;
   /**
    * Sends an order; one sent while another is on its way waits for it, only the last one going. Ignored while another change is on its way, the
-   * order shown not having it yet.
+   * order shown not having it yet: false then, the order shown going back to the group's.
    */
-  readonly reorder: (methods: readonly PaymentMethod[]) => void;
+  readonly reorder: (methods: readonly PaymentMethod[]) => boolean;
 }
 
 /** Message under a change of the methods refused: the server's refusal of a list, which a change on another phone may have made stale. */
@@ -114,6 +114,8 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
     remove: (method, at, title) => {
       const found = findMethod(current, method, at);
       if (found === -1) {
+        // Changed or removed on another phone since the sheet opened.
+        setBand({ kind: 'failed', message: m.method_error_refused() });
         return;
       }
       void save(current.filter((_, position) => position !== found)).then((result) => {
@@ -136,17 +138,21 @@ export function useMethodsEdit(view: GroupView, id: MemberId): MethodsEdit {
         }
       });
     },
-    preview: setOrder,
+    preview: (methods) => {
+      setOrder(changing.current ? undefined : methods);
+    },
     reorder: (methods) => {
       if (changing.current) {
-        return;
+        setOrder(undefined);
+        return false;
       }
       setOrder(methods);
       if (sending.current) {
         waiting.current = methods;
-        return;
+      } else {
+        void sendOrders(methods);
       }
-      void sendOrders(methods);
+      return true;
     },
   };
 }
