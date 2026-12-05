@@ -165,6 +165,18 @@ describe('openGroupDb', () => {
     ]);
   });
 
+  it('replaces the copy too when the read ends on the seq of a change from the lost history', async () => {
+    const a = change({ id: 'a', date: '2026-11-01' });
+    const lost = change({ id: 'x', date: '2026-11-02' });
+    const rewritten = { ...change({ id: 'y', date: '2026-11-02' }), seq: lost.seq, createdSeq: lost.seq };
+    const db = await openGroupDb(token);
+    await db.saveRead(readOf(0, [a]));
+    await db.saveRead(readOf(a.seq, [lost], [a]));
+    const copy = await db.saveRead(readOf(a.seq, [rewritten], [a]));
+    expect([...copy.changes.keys()]).toStrictEqual(['a', 'y']);
+    expect(revisionIds(copy)).toStrictEqual([true, [a, rewritten].map((kept) => [kept.id, [kept.revisionId]])]);
+  });
+
   it('keeps the previous copy whole when a save fails halfway', async () => {
     const db = await openGroupDb(token);
     const a = change({ id: 'a', date: '2026-11-01' });
