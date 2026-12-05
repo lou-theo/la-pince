@@ -56,6 +56,7 @@ describe('createGroup', () => {
     expect(await groupRow(tokenHash)).toStrictEqual({ id: groupId, title: 'Trip', icon: null });
   });
 
+  // Also the race: a concurrent request that wrote the group just before this one.
   it('answers a replay with the group already created, under its first id, and writes nothing', async () => {
     const first = fresh();
     await createGroup(db, first.groupId, first.tokenHash, request);
@@ -64,6 +65,7 @@ describe('createGroup', () => {
     expect(await createGroup(db, second.groupId, first.tokenHash, changed)).toStrictEqual({ outcome: 'replayed', groupId: first.groupId });
     expect(await groupRow(first.tokenHash)).toStrictEqual({ id: first.groupId, title: 'Trip', icon: '"🏔️"' });
     expect(await stored(first.groupId)).toHaveLength(2);
+    expect(await db.prepare('SELECT id FROM groups WHERE id = ?').bind(second.groupId).first()).toBeNull();
     expect(await stored(second.groupId)).toStrictEqual([]);
   });
 
@@ -86,15 +88,6 @@ describe('createGroup', () => {
     expect((await createGroup(db, other.groupId, holder.tokenHash, second)).outcome).toBe('replayed');
     const reversed = newGroupSchema.parse({ title: 'Trip', members: [{ id: 'zoe', name: 'Zoé' }, ...request.members] });
     expect((await createGroup(db, other.groupId, holder.tokenHash, reversed)).outcome).toBe('token_in_use');
-  });
-
-  it('finds the group a concurrent identical request wrote just before, rather than a second one', async () => {
-    const winner = fresh();
-    await createGroup(db, winner.groupId, winner.tokenHash, request);
-    const loser = fresh();
-    expect(await createGroup(db, loser.groupId, winner.tokenHash, request)).toStrictEqual({ outcome: 'replayed', groupId: winner.groupId });
-    const total = await db.prepare('SELECT COUNT(*) AS n FROM groups WHERE id IN (?, ?)').bind(winner.groupId, loser.groupId).first('n');
-    expect(total).toBe(1);
   });
 
   it('fails, writing no member into it, when the id drawn is already another group’s', async () => {

@@ -131,7 +131,7 @@ app.get('/api/groups/:token', async (context) => {
   return context.json(await readGroup(context.env, groupId));
 });
 
-// Above the heaviest body the schema accepts: 100 members whose id and name are written as escapes, about 400 bytes each.
+// Above the heaviest group `JSON.stringify` writes (about 24 KB), with room for a client that escapes every character out of ASCII.
 const MAX_NEW_GROUP_BYTES = 64 * 1024;
 
 // Open to whoever reaches the instance, without secret (docs/decisions/plusieurs-groupes.md, e). The token is drawn by the phone, so
@@ -151,7 +151,7 @@ app.put(
     }
     if (created.outcome === 'created') {
       // Neither title nor names: enough to watch how open creation is used.
-      log({ group: 'created', members: group.data.members.length });
+      log({ creation: 'group', members: group.data.members.length });
     }
     return context.json(await readGroup(context.env, created.groupId), created.outcome === 'created' ? 201 : 200);
   },

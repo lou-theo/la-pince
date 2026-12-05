@@ -133,7 +133,7 @@ describe('PUT /api/groups/:token', () => {
       expect(await groupOf(await create(token, other))).toStrictEqual([200, created]);
     });
 
-    it('keeps one group when two identical requests arrive together', async () => {
+    it('answers 201 once and 200 once to two identical requests sent together, with one group', async () => {
       const token = newToken();
       const statuses = (await Promise.all([create(token, body), create(token, body)])).map((response) => response.status);
       expect(statuses.toSorted()).toStrictEqual([200, 201]);
@@ -194,10 +194,11 @@ describe('PUT /api/groups/:token', () => {
     ['with a character out of the alphabet of links', `${'x'.repeat(32)}.`],
   ])('refuses a token %s', async (_, token) => {
     expect(await errorOf(await create(token, body))).toStrictEqual([400, 'invalid_request']);
+    expect(await groupRows(token)).toStrictEqual([]);
   });
 
   // Spaces the title loses once trimmed: only the size of the body refuses it.
-  it('refuses a body over 64 KiB, and takes the heaviest group the schema accepts', async () => {
+  it('refuses a body over 64 KiB, and takes the heaviest group with every character out of ASCII escaped', async () => {
     expect(await errorOf(await create(newToken(), { ...body, title: `Trip${' '.repeat(64 * 1024)}` }))).toStrictEqual([400, 'invalid_request']);
     const heaviest = {
       title: 'a'.repeat(100),
@@ -211,7 +212,7 @@ describe('PUT /api/groups/:token', () => {
     expect((await create(newToken(), escaped)).status).toBe(201);
   });
 
-  describe('then', () => {
+  describe('on a group created from the app', () => {
     it('accepts an operation naming a member created with the group', async () => {
       const token = newToken();
       await create(token, body);
