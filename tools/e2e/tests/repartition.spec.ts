@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, fillTitle, openAs, synced } from './app.ts';
+import { balances, fillTitle, openAs, openTab, synced } from './app.ts';
 
 /** The balances once an expense paid by `payer` charges each member their share, in cents. */
 function after(before: ReadonlyMap<string, number>, payer: string, shares: Readonly<Record<string, number>>): Map<string, number> {
@@ -17,7 +17,7 @@ function after(before: ReadonlyMap<string, number>, payer: string, shares: Reado
 
 /** Opens the form of the expense named `title` from the expenses tab. */
 async function modify(page: Page, title: string): Promise<void> {
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: new RegExp(`^${title}`) }).click();
   await page.getByRole('link', { name: 'Modifier' }).click();
 }
@@ -30,7 +30,7 @@ test('a split customized in amounts then in shares is saved to the cent, reaches
   const before = balancesByName(demoGroup(token));
   await openAs(page, token, 'Agathe');
 
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Apéro de la répartition');
   await page.getByLabel('Montant', { exact: true }).fill('10');

@@ -2,7 +2,7 @@ import { changesResponseSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, openAs, restoreUrl, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, openAs, openTab, restoreUrl, synced, wake } from './app.ts';
 
 const restoreAction = async (action: 'snapshot' | 'restore') => {
   const response = await fetch(`${restoreUrl()}/${action}`, { method: 'POST' });
@@ -30,7 +30,7 @@ test('after the database is restored behind a phone, the phone drops what the se
   await enterExpense(second, { title: 'Restaurant perdu', amount: '30,00', between: ['Agathe', 'Basile'] });
   await synced(second);
   await wake(page);
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await expect(page.getByText('Restaurant perdu')).toBeVisible();
   const lostSeq = await seqOf(token, 'Restaurant perdu');
   expect(lostSeq).toBeDefined();
@@ -41,10 +41,10 @@ test('after the database is restored behind a phone, the phone drops what the se
   await synced(second);
   expect(await seqOf(token, 'Courses après restauration')).toBe(lostSeq);
   await wake(page);
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await expect(page.getByText('Courses après restauration')).toBeVisible();
   await expect(page.getByText('Restaurant perdu')).toHaveCount(0);
-  await second.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(second, 'Dépenses');
   await expect(second.getByText('Restaurant perdu')).toHaveCount(0);
   expect(await balances(page)).toStrictEqual(await balances(second));
   await other.close();

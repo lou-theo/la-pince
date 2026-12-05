@@ -2,11 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, cents, openAs, synced, wake, withoutMark } from './app.ts';
+import { balances, cents, openAs, openTab, synced, wake, withoutMark } from './app.ts';
 
 /** Opens the suggested transfers from the balances tab. */
 async function openTransfers(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+  await openTab(page, 'Soldes');
   await page.getByRole('link', { name: /^Pour tout solder/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
 }
