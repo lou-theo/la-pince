@@ -173,6 +173,25 @@ describe('history of an operation', () => {
       [],
     ]);
   });
+
+  it('shows no change of emoji on a reimbursement, which always shows 🤝', () => {
+    const reimbursement = { version: 1, kind: 'reimbursement', payer: 'basile', lines: [{ member: 'agathe', amount: 1_500 }] };
+    const history = operationHistory(dinner, [change({ entry: reimbursement }), change({ emoji: '🤝', entry: reimbursement })], [], agathe, []);
+    expect(history?.entries.map(({ diff }) => diff.changes)).toStrictEqual([[], []]);
+  });
+
+  it('gives each version its own kind, a deletion that of the version it deleted, one before any entry that of the last', () => {
+    const reimbursement = { version: 1, kind: 'reimbursement', payer: 'basile', lines: [{ member: 'agathe', amount: 8_401 }] };
+    const history = operationHistory(
+      dinner,
+      [change({ deleted: true }), added(), change({ deleted: true }), change({ entry: reimbursement })],
+      [],
+      agathe,
+      [],
+    );
+    expect(history?.entries.map(({ kind }) => kind)).toStrictEqual(['reimbursement', 'expense', 'expense', 'reimbursement']);
+    expect(history?.kind).toBe('reimbursement');
+  });
 });
 
 describe('pairs of two lists', () => {

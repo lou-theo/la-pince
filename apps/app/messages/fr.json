@@ -105,6 +105,7 @@
   "history_item_added": "Montant à part ajouté :",
   "history_item_removed": "Montant à part retiré :",
   "history_item": "« {label} », {amount}",
+  "history_default_emoji": "emoji par défaut",
   "operation_paid_by_prefix": "Payé par",
   "operation_split": "Répartition",
   "operation_items": "Montants à part",

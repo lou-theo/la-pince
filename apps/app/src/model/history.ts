@@ -14,7 +14,7 @@ import {
   type Shift,
 } from '@la-pince/core';
 
-import { resolvedEmoji } from './emojiDisplay.ts';
+import { shownEmoji } from './emojiDisplay.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -27,6 +27,8 @@ export interface HistoryEntry {
   readonly recordedAt: string | undefined;
   /** What it changed to the version before, for who I am, the emoji compared as shown. */
   readonly diff: RevisionDiff;
+  /** Its kind, a deletion taking that of the version it deleted: an import may turn an expense into a reimbursement. */
+  readonly kind: Kind;
   /** Its amount; none for a deletion. */
   readonly total: Cents | undefined;
   /** It waits in the outbox, not yet sent to the server. */
@@ -37,7 +39,7 @@ export interface HistoryEntry {
 export interface OperationHistory {
   /** The title of its last version, a deletion keeping the one it deleted. */
   readonly title: string;
-  /** Of its last version that has an entry, which names the fields of a reimbursement apart. */
+  /** Of its last version that has an entry. */
   readonly kind: Kind;
   /** The amount of its last version that has an entry. */
   readonly total: Cents;
@@ -49,15 +51,16 @@ type LiveRevision = Extract<Operation, { entry: unknown }>;
 const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
 
 /**
- * A version with its emoji as the screens show it, an emoji of the group deleted since giving its replacement, or none when it was deleted for the
- * default emoji: two versions whose emoji show the same say no change of emoji (decision `docs/decisions/emoji.md`, points 14 and 15).
+ * A version with its emoji as the screens show it (`shownEmoji`): an emoji of the group deleted since gives its replacement, or none when it was
+ * deleted for the default emoji, and a reimbursement always shows 🤝; two versions whose emoji show the same say no change of emoji (decision
+ * `docs/decisions/emoji.md`, points 14 and 15).
  */
 function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[]): Operation {
-  if (!('entry' in revision) || revision.emoji === undefined) {
+  if (!isLive(revision)) {
     return revision;
   }
   const { emoji, ...rest } = revision;
-  const shown = resolvedEmoji(emoji, groupEmoji);
+  const shown = shownEmoji({ kind: revision.entry.kind, emoji }, groupEmoji);
   return shown === undefined ? rest : { ...rest, emoji: shown };
 }
 
@@ -93,6 +96,7 @@ export function operationHistory(
     author: revision.author,
     recordedAt: revision.recordedAt,
     diff,
+    kind: (versions.slice(0, index + 1).findLast(isLive) ?? lastLive).entry.kind,
     total: operationEffect(revision)?.total,
     pending: index >= sent.length,
   }));

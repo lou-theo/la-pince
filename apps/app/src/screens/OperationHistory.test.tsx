@@ -1,11 +1,13 @@
 import { type Change, groupResponseSchema } from '@la-pince/core';
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
+import { OperationHistory } from './OperationHistory.tsx';
+import type { GroupView } from './view.ts';
 
 // Each test its own link: the copy an earlier test kept would show first.
 let tests = 0;
@@ -179,6 +181,25 @@ describe('history of an operation', () => {
     expect(await screen.findByText(spoken('Dîner du samedi · 90,01 € · version 3'))).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Retour à la dépense' }));
     expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner$/);
+  });
+
+  it('numbers nothing until the phone has read every version, the current one alone standing for them', () => {
+    const [, , current] = dinner();
+    if (current === undefined) {
+      throw new Error('three versions');
+    }
+    // Only what the screen reads of the group: the copy kept on the phone, shown before its versions are read.
+    const view = {
+      me: 'm2',
+      members: testGroup.members,
+      history: new Map([[current.id, [current]]]),
+      historyComplete: false,
+      outbox: [],
+      groupEmoji: [],
+    } as unknown as GroupView;
+    render(<OperationHistory view={view} id="op-dinner" />);
+    expect(screen.getByText("L'historique n'est pas encore lu : il arrive à la prochaine synchronisation.")).toBeDefined();
+    expect(screen.queryByText(/Version 1/)).toBeNull();
   });
 
   it('says so for an operation it does not know', async () => {

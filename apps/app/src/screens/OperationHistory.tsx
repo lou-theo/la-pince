@@ -1,5 +1,6 @@
 import {
   type ChangedField,
+  type Emoji,
   type EntryItem,
   type FieldChange,
   type Kind,
@@ -12,6 +13,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
+import { emojiName } from '../model/emojiPicker.ts';
 import { type HistoryEntry, operationHistory, shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
@@ -65,7 +67,6 @@ export function OperationHistory({ view, id }: { readonly view: GroupView; reado
                 key={entry.revisionId}
                 view={view}
                 entry={entry}
-                kind={kind}
                 today={today}
                 unfolded={unfolded.has(entry.revisionId)}
                 onToggle={() => {
@@ -122,19 +123,17 @@ function whatItDid(entry: HistoryEntry, kind: Kind): string {
 function Version({
   view,
   entry,
-  kind,
   today,
   unfolded,
   onToggle,
 }: {
   readonly view: GroupView;
   readonly entry: HistoryEntry;
-  readonly kind: Kind;
   readonly today: string;
   readonly unfolded: boolean;
   readonly onToggle: () => void;
 }) {
-  const { author, recordedAt, diff, total } = entry;
+  const { author, recordedAt, diff, total, kind } = entry;
   const meta = [
     m.history_version({ number: String(entry.number) }),
     ...(recordedAt === undefined ? [] : [formatRecorded(recordedAt, today)]),
@@ -175,7 +174,7 @@ function Version({
             {formatCents(badge.after)}
           </p>
         ))}
-        {foldable && unfolded ? diff.changes.map((change) => <Change key={change.field} view={view} change={change} kind={kind} />) : null}
+        {foldable && unfolded ? diff.changes.map((change) => <FieldDiff key={change.field} view={view} change={change} kind={kind} />) : null}
       </div>
     </li>
   );
@@ -195,7 +194,7 @@ function Becomes({ before, struck = false }: { readonly before: ReactNode; reado
 }
 
 /** One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts. */
-function Change({ view, change, kind }: { readonly view: GroupView; readonly change: FieldChange; readonly kind: Kind }) {
+function FieldDiff({ view, change, kind }: { readonly view: GroupView; readonly change: FieldChange; readonly kind: Kind }) {
   const label = capitalized(fieldWord(change.field, kind));
   const shift = (before: ReactNode, after: ReactNode) => (
     <div className={styles.field}>
@@ -215,14 +214,16 @@ function Change({ view, change, kind }: { readonly view: GroupView; readonly cha
       return shift(formatCents(change.before), formatCents(change.after));
     case 'emoji': {
       const icon = iconOf(view.icon, view.groupEmoji);
-      return shift(
+      // The glyphs are not read: the emoji itself, or the name of an emoji of the group, is.
+      const shown = (emoji: Emoji | undefined) => (
         <span className={styles.emoji}>
-          <OperationEmoji operation={{ kind: 'expense', emoji: change.before }} view={view} icon={icon} />
-        </span>,
-        <span className={styles.emoji}>
-          <OperationEmoji operation={{ kind: 'expense', emoji: change.after }} view={view} icon={icon} />
-        </span>,
+          <OperationEmoji operation={{ kind: 'expense', emoji }} view={view} icon={icon} />
+          <span className={layout.visuallyHidden}>
+            {emoji === undefined ? m.history_default_emoji() : emojiName(emoji, view.groupEmoji, undefined)}
+          </span>
+        </span>
       );
+      return shift(shown(change.before), shown(change.after));
     }
     case 'payers':
       return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;

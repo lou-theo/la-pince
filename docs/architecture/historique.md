@@ -38,7 +38,7 @@ Route `/operations/:id/historique` sous `/g/:token`, ouverte par la ligne « Ajo
 
 `operationHistory` (modèle, couvert à 100 %) range les versions que le serveur a envoyées (`GroupState.history`, par `seq` croissant) puis celles de la file d'envoi qui ne sont pas encore sur le serveur, comme les écrans les montrent par-dessus la copie du serveur ; une version de la file que le serveur a déjà n'est comptée qu'une fois. Chaque version reçoit son numéro, à partir de 1, une suppression comptant pour une version, et sa différence à la précédente par `revisionHistory`, vue par qui je suis.
 
-Les emoji se comparent tels qu'affichés : avant `revisionHistory`, l'emoji d'un emoji du groupe supprimé devient son remplaçant, ou rien quand il a été supprimé pour l'emoji par défaut (`resolvedEmoji`) ; un emoji du groupe remplacé par le même emoji de Unicode ne fait pas de différence.
+Les emoji se comparent tels qu'affichés (`shownEmoji`) : avant `revisionHistory`, l'emoji d'un emoji du groupe supprimé devient son remplaçant, ou rien quand il a été supprimé pour l'emoji par défaut, et un remboursement porte toujours 🤝 ; un emoji du groupe remplacé par le même emoji de Unicode, ou le 🤝 qu'un ré-import pose sur un remboursement, ne fait pas de différence.
 
 En tête, « titre · montant · version N » : le titre de la dernière version (celui qu'une suppression a gardé), le montant de la dernière version qui a une saisie, le numéro de la dernière version.
 
@@ -48,11 +48,13 @@ Sous ce texte, « Version N », l'heure d'enregistrement quand la version en a u
 
 Un remboursement dit « qui rembourse » pour qui a payé et « qui reçoit » pour la répartition.
 
+Chaque carte suit la nature de sa version, une suppression celle de la version qu'elle supprime : un ré-import qui change une dépense en remboursement laisse « a ajouté la dépense » et « Ma part » sur les versions d'avant.
+
 La puce sous l'en-tête d'une carte dit ce que la version a changé pour moi (`shareBadges`) : sur une dépense, « Ma part » avant → après, seulement quand elle bouge (jamais 0 → 0), sa seule valeur sur la version qui a ajouté l'opération ; sur un remboursement, « Envoyé » (ce que j'ai payé) et « Reçu » (ma part), chacun quand il bouge.
 
 Seule une carte qui a des libellés se déplie, par un bouton sur son en-tête (`aria-expanded`, chevron vers le bas puis vers le haut) ; plusieurs cartes peuvent être dépliées à la fois, et rien ne reste déplié en quittant l'écran.
 
-Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres. Un lecteur d'écran entend « 84,01 € devient 90,01 € » et les prénoms des membres d'un montant à part.
+Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
 
 Les pastilles du fil sont grises, vertes sur la version qui a ajouté l'opération, brunes sur une carte dépliée, comme la maquette de l'historique.
 
@@ -64,9 +66,9 @@ Une opération que le téléphone ne connaît pas, ou une adresse qui ne nomme a
 
 `revisionDiff.test.ts` : un cas par règle, le dîner des maquettes au centime, le corpus anonymisé (chaque opération comparée à elle-même, puis réécrite à parts égales, sans libellé quand elle redonne ses parts et avec la seule répartition sinon, et réécrite à parts égales à un autre montant, avec le seul montant dans le premier cas), et des propriétés (fast-check) sur des saisies tirées au hasard.
 
-`history.test.ts` : le dîner des maquettes (numéros, auteurs, heures, libellés, Ma part), la file d'envoi après le serveur et sans double, une opération de la file seule, une suppression puis une restauration, une opération sans version vivante, les emoji comparés tels qu'affichés ; les puces d'une dépense et d'un remboursement.
+`history.test.ts` : le dîner des maquettes (numéros, auteurs, heures, libellés, Ma part), la file d'envoi après le serveur et sans double, une opération de la file seule, une suppression puis une restauration, une opération sans version vivante, les emoji comparés tels qu'affichés (remboursement compris), la nature de chaque version ; les puces d'une dépense et d'un remboursement.
 
-`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles), une suppression et « aucun changement », les versions de l'import, un remboursement, l'aller et retour depuis le détail, une opération inconnue.
+`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles), une suppression et « aucun changement », les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue.
 
 Bout en bout (`historique.spec.ts`) : une dépense modifiée dans un second navigateur ; le premier, passé hors ligne après sa lecture, lit son historique (« Basile · le titre », « Version 2 », la puce Ma part de la version 1, le titre d'avant dans la carte dépliée), puis modifie la dépense hors ligne et voit la version 3 « en attente d'envoi ».
 
