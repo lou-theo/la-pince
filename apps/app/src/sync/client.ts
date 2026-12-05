@@ -16,6 +16,7 @@ import {
   groupResponseSchema,
   MAX_CHANGES,
   type MemberId,
+  type NewGroup,
   type NewGroupEmoji,
   type NewMember,
   type Operation,
@@ -57,6 +58,12 @@ export type NotificationError = LoadError | 'notifications_disabled' | 'too_many
  * `too_many_members`, the group is full; `member_name_taken`, another member already has the name.
  */
 export type GroupEditError = LoadError | 'invalid_request' | 'member_not_found' | 'too_many_members' | 'member_name_taken';
+
+/**
+ * Why the creation of a group failed: `invalid_request`, the server refused the fields; `token_in_use`, another group has the token, which only a bug
+ * or a forged client makes happen, the app then drawing another.
+ */
+export type CreateGroupError = 'network' | 'unexpected' | 'invalid_request' | 'token_in_use';
 
 /**
  * Why a change of a member's photo failed: `photos_disabled`, the instance keeps no photos; `photo_changed`, another phone changed the photo since,
@@ -115,6 +122,11 @@ export interface ApiClient {
   readonly unsubscribe: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
   /** Asks the server to send a test notification to this phone. */
   readonly sendTest: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
+  /**
+   * Creates a group under the token of its link, both drawn by the phone; gives the whole group. Token and ids are drawn once, when the screen to
+   * create opens, and sent again with each try: a request whose answer was lost then finds the group it created instead of making a second one.
+   */
+  readonly createGroup: (token: string, group: NewGroup) => Promise<ApiResult<GroupResponse, CreateGroupError>>;
   /** Renames the group; gives the whole group as the server holds it. */
   readonly renameGroup: (token: string, title: string) => Promise<ApiResult<GroupResponse, GroupEditError>>;
   /** Sets the icon of the group, `null` removing it; gives the whole group. */
@@ -279,6 +291,12 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async sendTest(token, endpoint) {
       return read(`${groupUrl(token)}/subscription/test`, noBody, NOTIFICATION_ERRORS, sendJson('POST', { endpoint }));
+    },
+    async createGroup(token, group) {
+      const result = await read(groupUrl(token), groupResponseSchema, ['invalid_request', 'token_in_use'], sendJson('PUT', group));
+      // The group this request made holds the one who creates it: any other answer is outside the contract.
+      const creator = group.members[0]?.id;
+      return result.ok && !result.value.members.some((member) => member.id === creator) ? { ok: false, error: 'unexpected' } : result;
     },
     async renameGroup(token, title) {
       return read(groupUrl(token), groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { title }));
