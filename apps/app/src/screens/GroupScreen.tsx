@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { groupTotals } from '../model/group.ts';
 import { summaryOf } from '../model/groupSummary.ts';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
@@ -115,13 +116,19 @@ function GroupLoader({ token }: { readonly token: string }) {
   }, [group, readAt, token, preloadEmoji]);
 
   useEffect(() => store.start(), [store]);
-  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
+  // One pass over the operations for the group's screens and its summary: an entry's publication is shown after it (budget « saisie visible »).
+  const members = group?.members;
   const changes = ready ? state.changes : undefined;
   const outbox = ready ? state.outbox : undefined;
+  const totals = useMemo(
+    () => (members === undefined || changes === undefined || outbox === undefined ? undefined : groupTotals(members, changes, outbox)),
+    [members, changes, outbox],
+  );
   const currentMember = ready ? state.currentMember : undefined;
+  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
   const summary = useMemo(
-    () => (group === undefined || changes === undefined || outbox === undefined ? undefined : summaryOf(group, changes, outbox, currentMember)),
-    [group, changes, outbox, currentMember],
+    () => (group === undefined || totals === undefined ? undefined : summaryOf(group, totals.balances, currentMember)),
+    [group, totals, currentMember],
   );
   const notFound = state.status === 'error' ? state.error === 'group_not_found' : ready && state.readError === 'group_not_found';
   // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
@@ -174,13 +181,13 @@ function GroupLoader({ token }: { readonly token: string }) {
         </Layout>
       );
     case 'ready':
-      return (
+      // Always computed once ready; the check only tells the type so.
+      return totals === undefined ? null : (
         <>
           <GroupHome
             token={token}
             group={state.group}
-            changes={state.changes}
-            outbox={state.outbox}
+            totals={totals}
             readAt={state.readAt}
             currentMember={state.currentMember}
             onChooseMember={store.chooseMember}

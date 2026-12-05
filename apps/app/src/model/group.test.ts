@@ -2,7 +2,7 @@ import { type Change, memberSchema, type Operation, type OperationId, operationS
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
+import { groupTotals, liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const [, bruno, chloe] = members.map((member) => member.id);
@@ -94,6 +94,17 @@ describe('overlay', () => {
       ['m4', 0],
       ['m3', -7_404],
     ]);
+
+    // The same, with the operations, the transfers and what waits, in one pass for the group's screens and its summary.
+    const totals = groupTotals(members, server, outbox);
+    expect(totals.operations.map((operation) => [operation.id, operation.pending])).toStrictEqual([
+      ['new', true],
+      ['b', true],
+      ['a', false],
+    ]);
+    expect(totals.balances).toStrictEqual(balances);
+    expect(totals.transfers).toStrictEqual(transfers(balances));
+    expect(totals.pendingCount).toBe(2);
   });
 });
 
