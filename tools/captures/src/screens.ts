@@ -32,9 +32,17 @@ const transfersLink = 'main a[href$="/soldes/virements"]';
 // The button that saves a form: in the band since the full-screen form, in the form before.
 const saveButton = 'button[type="submit"]';
 
+// The last step of an arrival on a phone, before the group.
+const notificationsStep = (page: Page) => page.getByRole('heading', { name: 'Recevoir les notifications ?' });
+
+/** Opens the group as the first member of the grid; on a phone, the step of the notifications that follows is passed by « Plus tard ». */
 const chooseFirstMember = async (page: Page, demo: Demo): Promise<void> => {
   await page.goto(`${demo.appUrl}/g/${demo.token}`);
   await page.getByRole('list').getByRole('button').first().click();
+  await notificationsStep(page).or(page.locator('header a[href$="/moi"]')).first().waitFor();
+  if (await notificationsStep(page).isVisible()) {
+    await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
+  }
   await settle(page);
 };
 
@@ -1386,6 +1394,17 @@ export const screens: readonly Screen[] = [
       // The third place of the grid, a member without a photo (`withPhoto` of `stack.ts`).
       await page.getByRole('list').getByRole('button').nth(2).click();
       await page.locator(arrivalForm).waitFor({ timeout: 5000 });
+      await settle(page);
+    },
+  },
+  {
+    name: 'arrivee-notifications',
+    label: "Recevoir les notifications ?, à l'arrivée sur un téléphone Android, l'offre d'installation déjà faite",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await asAndroidChromeOffered(page);
+      await page.goto(`${demo.appUrl}/g/${demo.token}`);
+      await page.getByRole('list').getByRole('button').first().click();
+      await notificationsStep(page).waitFor();
       await settle(page);
     },
   },

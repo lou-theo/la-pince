@@ -45,8 +45,10 @@ export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
 
 // Tokens of groups that only live in the local D1 of a run.
-export const tokenFor = (browser: string, scenario: Scenario | 'budgets' | 'notifications' | 'install'): string =>
-  `e2e-${browser}-${scenario}`.padEnd(40, '0');
+export const tokenFor = (
+  browser: string,
+  scenario: Scenario | 'budgets' | 'notifications' | 'notifications-arrival' | 'notifications-second' | 'install',
+): string => `e2e-${browser}-${scenario}`.padEnd(40, '0');
 
 /** The group the budgets are measured on: the corpus repeated 10 times, about 2,700 operations, each with two revisions. */
 export const budgetGroup: GroupSpec = { token: tokenFor('chromium', 'budgets'), copies: 10, revised: true };
@@ -54,8 +56,10 @@ export const budgetGroup: GroupSpec = { token: tokenFor('chromium', 'budgets'), 
 export const groups: readonly GroupSpec[] = [
   ...browsers.flatMap((browser) => scenarios.map((scenario) => ({ token: tokenFor(browser, scenario) }))),
   budgetGroup,
-  // Notifications are tested on Chromium only (playwright.config.ts).
+  // Notifications are tested on Chromium only (playwright.config.ts), their step at an arrival in two groups.
   { token: tokenFor('chromium', 'notifications') },
+  { token: tokenFor('chromium', 'notifications-arrival') },
+  { token: tokenFor('chromium', 'notifications-second') },
   // The offer to install: Android's guides on Chromium (`tests/install.spec.ts`, `tests/install-android.spec.ts`), the iPhone's on WebKit
   // (`tests/install-iphone.spec.ts`).
   { token: tokenFor('chromium', 'install') },
