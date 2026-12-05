@@ -54,7 +54,9 @@ Chaque carte suit la nature de sa version, une suppression celle de la version q
 
 La puce sous l'en-tête d'une carte dit ce que la version a changé pour moi (`shareBadges`) : sur une dépense, « Ma part » avant → après, seulement quand elle bouge (jamais 0 → 0), sa seule valeur sur la version qui a ajouté l'opération ; sur un remboursement, « Envoyé » (ce que j'ai payé) et « Reçu » (ma part), chacun quand il bouge.
 
-Seule une carte qui a des libellés se déplie, par un bouton sur son en-tête (`aria-expanded`, chevron vers le bas puis vers le haut) ; plusieurs cartes peuvent être dépliées à la fois, et rien ne reste déplié en quittant l'écran.
+Chaque carte se déplie, par un bouton sur son en-tête (`aria-expanded`, chevron vers le bas puis vers le haut) ; plusieurs cartes peuvent être dépliées à la fois, et rien ne reste déplié en quittant l'écran.
+
+Dépliée, une carte finit par « Voir » (« Voir la version N » pour un lecteur d'écran), un lien vers l'écran de sa version ; une carte sans libellé (ajout, suppression, aucun changement) ne montre que lui. Les boutons de ce pied se partagent sa largeur, « Voir » la prenant seul.
 
 Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
 
@@ -64,14 +66,36 @@ Tant que le téléphone n'a pas lu toutes les versions (`historyComplete` faux :
 
 Une opération que le téléphone ne connaît pas, ou une adresse qui ne nomme aucune opération, affiche « Cette dépense n'existe pas, ou elle a été supprimée. » sous la même barre.
 
+## Écran d'une version
+
+Repères : `src/screens/OperationVersion.tsx`, `OperationVersion.module.css`, `operationVersion` de `src/model/history.ts`.
+
+Route `/operations/:id/versions/:number` sous `/g/:token`, ouverte par « Voir » ; sans menu du bas (`chromeOf`). Elle lit les versions du téléphone et marche hors ligne.
+
+`operationVersion` (modèle, couvert à 100 %) rend la version de ce numéro, numérotée comme dans l'historique (`versionsOf`, commun aux deux : versions du serveur puis celles de la file d'envoi), avec le nombre de versions, suppressions comprises, son auteur, son heure, et l'opération telle que cette version l'a laissée (`OperationView`, effet calculé par le cœur), en attente d'envoi pour une version de la file.
+
+La barre : une croix qui revient à l'historique (« Retour à l'historique »), puis au milieu « ‹ Version N / M › » et dessous l'auteur (« Moi », le prénom, ou la mascotte et « Dans Tricount » pour une version de l'import) et l'heure courte (`formatRecordedShort`, « 21 nov. 23:12 »), sans heure quand la version n'en a pas. Chaque flèche mène à la version voisine en remplaçant l'entrée de l'historique du navigateur, pour que le retour revienne à l'historique en un pas ; aux bouts, la flèche est un bouton désactivé, grisé.
+
+Le corps est celui du détail (`OperationBody`, [detail.md](detail.md)) : haut, paiements et répartition de la version, sans ligne « Modifiée par », sans « Modifier » ni suppression. L'emoji passe par `shownEmoji`, comme partout : un emoji du groupe supprimé depuis s'affiche par son remplaçant.
+
+Une version de suppression montre la dernière version vivante d'avant elle, titre et montant barrés et grisés, emoji estompé, sous une ligne rouge « Supprimée par X · dim. 29 nov. à 18:40 » (« Supprimé » pour un remboursement, « dans Tricount » sans auteur).
+
+Tant que le téléphone n'a pas lu toutes les versions, l'écran le dit comme l'historique ; un numéro que l'opération n'a pas, ou une opération inconnue, affiche « Cette version n'existe pas. ».
+
 ## Tests
 
 `revisionDiff.test.ts` : un cas par règle, le dîner des maquettes au centime, le corpus anonymisé (chaque opération comparée à elle-même, puis réécrite à parts égales, sans libellé quand elle redonne ses parts et avec la seule répartition sinon, et réécrite à parts égales à un autre montant, avec le seul montant dans le premier cas), et des propriétés (fast-check) sur des saisies tirées au hasard.
 
 `history.test.ts` : le dîner des maquettes (numéros, auteurs, heures, libellés, Ma part), la file d'envoi après le serveur et sans double, une opération de la file seule, une suppression puis une restauration, une opération sans version vivante, les emoji comparés tels qu'affichés (remboursement compris), la nature de chaque version ; les puces d'une dépense et d'un remboursement.
 
-`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles), une suppression et « aucun changement », les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue.
+`history.test.ts`, vue d'une version : chaque version du dîner, une suppression, la file d'envoi, un numéro hors limites.
+
+`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles, « Voir »), la version d'ajout et une suppression dépliées sur « Voir », « aucun changement », les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue.
+
+`OperationVersion.test.tsx` : la version 1 et la version courante du dîner, flèches grisées aux bouts et passage de l'une à l'autre, croix vers l'historique, une suppression barrée, l'import et un remboursement supprimé, un emoji du groupe supprimé, un numéro inconnu, l'historique pas encore lu.
 
 Bout en bout (`historique.spec.ts`) : une dépense modifiée dans un second navigateur ; le premier, passé hors ligne après sa lecture, lit son historique (« Basile · le titre », « Version 2 », la puce Ma part de la version 1, le titre d'avant dans la carte dépliée), puis modifie la dépense hors ligne et voit la version 3 « en attente d'envoi ».
 
-Captures : `historique` (trois versions, la deuxième dépliée), `historique-sombre`, `historique-import`.
+Bout en bout (`version.spec.ts`) : une dépense modifiée (titre et montant) dans un second navigateur ; le premier, hors ligne, voit la version 1 depuis l'historique, ancien titre et ancien montant, puis la version 2 par la flèche.
+
+Captures : `historique` (trois versions, la deuxième dépliée), `historique-sombre`, `historique-import`, `version` (version 1 / 3 du dîner), `version-sombre`, `version-supprimee` (suppression du dîner, version 4 / 4).
