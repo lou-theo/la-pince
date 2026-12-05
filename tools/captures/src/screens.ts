@@ -929,9 +929,12 @@ const openGroupsSheet =
       }
       if ('owed' in group) {
         const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: group.owed }] };
-        await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
+        const posted = await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
           data: { operations: [{ id: 'op1', revisionId: 'op1-r1', title: 'Forfaits', date: '2026-11-20', entry }] },
         });
+        if (!posted.ok()) {
+          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())}`);
+        }
       }
       await chooseFirstMember(page, { ...demo, token });
       if ('archived' in group) {
