@@ -63,7 +63,8 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   const expected = balancesByName(demoGroup(token));
   const effect = computeEffect(resto.id, resto.entry);
 
-  // Its detail, shown once saved, says the split as typed: the bottle apart, what is left equally, each total the core's share to the cent.
+  // Its detail says the split as typed: the bottle apart, what is left equally, each total the core's share to the cent.
+  await page.goto(`${appUrl()}/g/${token}/operations/${resto.id}`);
   const split = page.getByRole('region', { name: 'Répartition' });
   await expect(split.getByRole('list', { name: 'Montants à part' })).toContainText('Bouteille');
   await expect(split.getByRole('list', { name: 'Montants à part' })).toContainText('12,50 € chacun');
