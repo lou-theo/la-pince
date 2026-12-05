@@ -163,6 +163,100 @@ const openAddMember = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill('Zoé');
 };
 
+// Payment methods the demo group does not have, by first name, all made up: an IBAN of the documentation of the banks, PayPal.Me names that end in
+// « -demo ».
+const DEMO_METHODS: Readonly<Record<string, readonly object[]>> = {
+  Agathe: [
+    { type: 'paypal', via: 'paypalMe', name: 'agathe-demo' },
+    { type: 'wero', phone: '06 12 34 56 78' },
+    { type: 'bankTransfer', holder: 'Agathe Démo', iban: 'FR7630006000011234567890189' },
+  ],
+  Gaspard: [
+    { type: 'paypal', via: 'paypalMe', name: 'gaspard-demo' },
+    { type: 'wero', phone: '06 98 76 54 32' },
+    { type: 'bankTransfer', holder: 'Gaspard Démo', iban: 'FR7630006000011234567890189', bic: 'AGRIFRPP' },
+  ],
+};
+
+/**
+ * Gives members of the demo group payment methods in its reads, never written: the server's answer to the read of the group is changed on its way to
+ * the app, before `then`.
+ */
+const withMethods =
+  (then: (page: Page, demo: Demo) => Promise<void>) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await page.route(`**/api/groups/${demo.token}`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      const group = (await response.json()) as { members: { name: string }[] };
+      const members = group.members.map((member) => {
+        const methods = DEMO_METHODS[member.name];
+        return methods === undefined ? member : { ...member, paymentMethods: methods };
+      });
+      await route.fulfill({ response, json: { ...group, members } });
+    });
+    await then(page, demo);
+  };
+
+// The last section of a member's sheet, under a title of its own: the payment methods, or before them the transfers.
+const lastSheetSection = 'main section:has(> h3)';
+// « Ajouter un moyen », the dashed button below the methods, by its class (the selectors avoid the interface's texts).
+const addMethod = 'main button[class^="_add_"]';
+
+/** Scrolls the last section of the sheet open to the middle of the screen. */
+const showMethods = async (page: Page): Promise<void> => {
+  await page
+    .locator(lastSheetSection)
+    .last()
+    .evaluate((section) => {
+      section.scrollIntoView({ block: 'center' });
+    });
+};
+
+/** My page, its payment methods in the middle of the screen. */
+const openMyMethods = async (page: Page, demo: Demo): Promise<void> => {
+  await openMe(page, demo);
+  await showMethods(page);
+};
+
+/** The sheet to add a method opened from my page, on its tiles, or on the form of the tile at `tile` (0 Wero… 4 Virement). */
+const openAddMethod =
+  (tile?: number) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await openMe(page, demo);
+    await page.locator(addMethod).click();
+    await page.locator('dialog[open] h2').waitFor();
+    if (tile !== undefined) {
+      await page.locator('dialog[open] button:has(> span[aria-hidden="true"])').nth(tile).click();
+      await page.locator('dialog[open] form').waitFor();
+    }
+  };
+
+/** The form of a bank transfer, its IBAN wrong by its key: « Ajouter » shows the error, and nothing is sent. */
+const wrongIban = async (page: Page, demo: Demo): Promise<void> => {
+  await openAddMethod(4)(page, demo);
+  const fields = page.locator('dialog[open] input');
+  await fields.nth(0).fill('Agathe Démo');
+  await fields.nth(1).fill('FR76 3000 6000 0112 3456 7890 180');
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await page.locator('dialog[open] input[aria-invalid="true"]').waitFor();
+};
+
+/** The sheet of the first member of the ranking, the creditor Gaspard, with methods: as their payer reads them, or (`change`) to change them. */
+const openCreditorMethods =
+  (change = false) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await withMethods((p, d) => openSheet(p, d, 'first'))(page, demo);
+    if (change) {
+      // « Modifier », below the methods of another member, by its class.
+      await page.locator('main button[class^="_toggle_"]').click();
+    }
+    await showMethods(page);
+  };
+
 /** The camera badge on the corner of the big avatar of a sheet. */
 const photoBadge = 'main span[aria-hidden="true"] + button:has(+ input[type="file"])';
 
@@ -1540,6 +1634,22 @@ export const screens: readonly Screen[] = [
       await openSheet(page, demo, 'last');
     },
   },
+  { name: 'moi-moyens-vide', label: 'Ma fiche : aucun moyen de remboursement', reach: openMyMethods },
+  { name: 'moyens-ajout', label: 'Ajouter un moyen : les six', reach: openAddMethod() },
+  { name: 'moyens-wero', label: 'Ajouter un moyen : Wero', reach: openAddMethod(0) },
+  { name: 'moyens-paypal', label: 'Ajouter un moyen : PayPal', reach: openAddMethod(1) },
+  { name: 'moyens-virement-erreur', label: 'Ajouter un moyen : virement, IBAN invalide', reach: wrongIban },
+  { name: 'moi-moyens', label: 'Ma fiche : trois moyens, par préférence', reach: withMethods(openMyMethods) },
+  {
+    name: 'moi-moyens-sombre',
+    label: 'Ma fiche : trois moyens, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await withMethods(openMyMethods)(page, demo);
+    },
+  },
+  { name: 'fiche-crediteur-moyens', label: 'Fiche de Gaspard : comment le rembourser', reach: openCreditorMethods() },
+  { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
   {
     name: 'nouvelle-depense',
     label: 'Nouvelle dépense',
