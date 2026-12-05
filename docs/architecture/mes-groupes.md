@@ -4,7 +4,7 @@ Repères : feuille ouverte du titre du bandeau d'un groupe, `src/screens/GroupsS
 
 ## Écran
 
-Le titre du bandeau des écrans d'un groupe qui le montrent (liste, détail d'une dépense, soldes, statistiques, adresse inconnue sous le groupe) est un bouton suivi d'un chevron (`onTitle` de `Layout`), qui ouvre la feuille « Mes groupes » ; les formulaires, Moi, Le groupe et ses emoji, la fiche d'un membre et les remboursements suggérés, qui mettent leur propre barre dans le bandeau, ne l'ont pas, ni « Qui suis-je ? », sans titre de groupe.
+Le titre du bandeau des écrans d'un groupe qui le montrent (liste, soldes, statistiques, adresse inconnue sous le groupe) est un bouton suivi d'un chevron (`onTitle` de `Layout`), qui ouvre la feuille « Mes groupes » ; le détail d'une opération, les formulaires, Moi, Le groupe et ses emoji, la fiche d'un membre et les remboursements suggérés, qui mettent leur propre barre dans le bandeau, ne l'ont pas, ni « Qui suis-je ? », sans titre de groupe.
 
 La feuille lit la liste des groupes du téléphone (`listPhoneGroups`, décrite dans [telephone.md](telephone.md)) et n'ouvre aucune copie : titre, icône et solde de chaque ligne sont ceux que l'entrée garde, le groupe affiché compris, son entrée se mettant à jour à chaque publication de son magasin.
 
@@ -18,7 +18,7 @@ Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie,
 
 L'archivage ne touche ni la copie ni l'abonnement aux notifications.
 
-Un groupe archivé porte en tête des écrans qui ont le menu du bas (liste, détail d'une dépense, soldes et remboursements suggérés, statistiques), sous le bandeau d'un navigateur intégré, le bandeau « Ce groupe est archivé » avec « Désarchiver », qui le remet parmi les autres ; les formulaires et Moi ne l'ont pas.
+Un groupe archivé porte en tête des écrans qui ont le menu du bas (liste, soldes et remboursements suggérés, statistiques), sous le bandeau d'un navigateur intégré, le bandeau « Ce groupe est archivé » avec « Désarchiver », qui le remet parmi les autres ; le détail d'une opération, les formulaires et Moi ne l'ont pas.
 
 Un groupe archivé s'ouvre comme un autre et reste archivé ([telephone.md](telephone.md)).
 

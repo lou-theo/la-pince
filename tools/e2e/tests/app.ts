@@ -54,6 +54,20 @@ export async function searchEmoji(sheet: Locator, text: string): Promise<void> {
   await expect(search).toHaveValue(text);
 }
 
+/**
+ * Opens a tab of the menu at the bottom, from an operation opened too: its detail has no menu, its bar leading back to the list first. Waits for
+ * either, so that a screen still loading is not taken for one without them.
+ */
+export async function openTab(page: Page, name: 'Dépenses' | 'Soldes' | 'Stats'): Promise<void> {
+  const tab = page.getByRole('link', { name, exact: true });
+  const back = page.getByRole('link', { name: 'Retour aux dépenses' });
+  await expect(tab.or(back).first()).toBeVisible();
+  if (await back.isVisible()) {
+    await back.click();
+  }
+  await tab.click();
+}
+
 /** A member's name without the « (moi) » mark that names who I am. */
 export function withoutMark(name: string): string {
   return name.replace(' (moi)', '');
@@ -61,7 +75,7 @@ export function withoutMark(name: string): string {
 
 /** Balance of each member as the balances tab shows it, in cents, by name without the « (moi) » mark, read from each line's name (« Basile, doit, 5,75 € »). */
 export async function balances(page: Page): Promise<Map<string, number>> {
-  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+  await openTab(page, 'Soldes');
   const lines = page.getByRole('region', { name: 'Soldes' }).getByRole('link');
   await expect(lines.first()).toBeVisible();
   const read = new Map<string, number>();
@@ -92,7 +106,7 @@ export async function wake(page: Page): Promise<void> {
 
 /** Waits until nothing waits to be sent and a sync succeeded, from the line under the balances. */
 export async function synced(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+  await openTab(page, 'Soldes');
   await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
 }
 
@@ -104,7 +118,7 @@ export async function enterExpense(
   page: Page,
   expense: { readonly title: string; readonly amount: string; readonly between: readonly string[]; readonly paidBy?: string },
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, expense.title);
   await page.getByLabel('Montant', { exact: true }).fill(expense.amount);

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { enterExpense, fillTitle, openAs, synced, wake } from './app.ts';
+import { enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
 
 test('a revision the server refuses leaves the outbox without notice, the others going through', async ({ page, context, browser }, info) => {
   const token = tokenFor(info.project.name, 'refusal');
@@ -44,7 +44,7 @@ test('a revision the server refuses leaves the outbox without notice, the others
     db.close();
   }, token);
   await page.reload();
-  await page.getByRole('link', { name: 'Soldes', exact: true }).click();
+  await openTab(page, 'Soldes');
   await expect(page.getByText(/^Ces soldes comptent 2 saisies non envoyées\./)).toBeVisible();
 
   // The refusal comes from the real server, in the same batch as the expense it writes.
@@ -60,7 +60,7 @@ test('a revision the server refuses leaves the outbox without notice, the others
   ]);
   await synced(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(page, 'Dépenses');
   await expect(page.getByRole('link', { name: /Glaces acceptées/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Glaces refusées/ })).toHaveCount(0);
 
@@ -83,7 +83,7 @@ test('a change made offline overwrites, without notice, one made meanwhile in an
   await openAs(page, token, 'Agathe');
   await openAs(second, token, 'Basile');
   const rename = async (on: typeof page, title: string) => {
-    await on.getByRole('link', { name: 'Dépenses', exact: true }).click();
+    await openTab(on, 'Dépenses');
     await on
       .getByRole('link', { name: /^Kebabs/ })
       .first()
@@ -110,7 +110,7 @@ test('a change made offline overwrites, without notice, one made meanwhile in an
 
   await second.reload();
   await expect(second.getByText('Je suis Basile')).toBeVisible();
-  await second.getByRole('link', { name: 'Dépenses', exact: true }).click();
+  await openTab(second, 'Dépenses');
   await expect(second.getByRole('link', { name: /^Kebabs de Agathe/ })).toBeVisible();
   await expect(second.getByRole('link', { name: /^Kebabs de Basile/ })).toHaveCount(0);
   await expect(second.getByRole('alert')).toHaveCount(0);

@@ -43,6 +43,13 @@ export function monthDay(day: string, today: string): string {
   return (day.slice(0, 4) === today.slice(0, 4) ? longDaysOfYear : longDaysWithYear).format(midnight(day));
 }
 
+const shortWeekdays = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** A calendar day (`YYYY-MM-DD`) under the title of an operation, its weekday short: `sam. 21 novembre 2026`. */
+export function formatDayShort(day: string): string {
+  return shortWeekdays.format(midnight(day));
+}
+
 /** A day (`YYYY-MM-DD`) without its weekday, always with its year: `25 novembre 2025`. */
 export function fullDay(day: string): string {
   return longDaysWithYear.format(midnight(day));
@@ -134,6 +141,16 @@ export function localDay(now: Date): string {
 
 const times = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const shortDays = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+
+const recordedDays = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const recordedDaysWithYear = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+/** When a revision was recorded (ISO), on this phone's clock: `dim. 22 nov. à 18:30`, with the year when it is not that of `today` (`YYYY-MM-DD`). */
+export function formatRecorded(at: string, today: string): string {
+  const moment = new Date(at);
+  const days = localDay(moment).slice(0, 4) === today.slice(0, 4) ? recordedDays : recordedDaysWithYear;
+  return m.recorded_at({ day: days.format(moment), time: times.format(moment) });
+}
 
 /** When something happened, on this phone's clock: the time, `14:05`, and the day, `18 nov.`, only when it is not the day of `now`. */
 export function momentOf(at: number, now: Date): { readonly time: string; readonly day: string | undefined } {

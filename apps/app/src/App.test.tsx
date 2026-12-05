@@ -4,11 +4,13 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
+import detailStyles from './screens/Operations.module.css';
 import { forget, listPhoneGroups, recordOpening, updateSummary } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
 import { rememberMember } from './testing/groupDb.ts';
 import { renderApp as renderWith } from './testing/render.tsx';
+import { spoken, spokenText } from './testing/text.ts';
 
 const token = 'demo-token-of-the-app-tests-0123456789';
 const group = groupResponseSchema.parse({
@@ -306,7 +308,8 @@ describe('a group as one of its members', () => {
     const user = userEvent.setup();
     await rememberMember(token, 'm2');
     const location = renderApp(path, fakeServer({ token, group: { ...group, members }, changes, pageSize: 2 }).fetch);
-    await screen.findByText('Je suis Bruno');
+    // The band says who I am, or the kind of the operation opened.
+    await screen.findAllByText(/^(Je suis Bruno|Dépense|Remboursement)$/);
     return { user, location };
   }
 
@@ -392,18 +395,18 @@ describe('a group as one of its members', () => {
     await user.click(screen.getByRole('link', { name: /Courses/ }));
     expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-shopping`);
     expect(screen.getByRole('heading', { name: 'Courses' })).toBeDefined();
-    expect(screen.getByText('jeudi 5 novembre 2026')).toBeDefined();
+    expect(screen.getByText('jeu. 5 novembre 2026')).toBeDefined();
     expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === 'Montant 45,00\u00a0€')).toBeDefined();
-    expect(screen.getByText('Payé par Alice')).toBeDefined();
-    expect(screen.getByText('Saisi par Alice')).toBeDefined();
+    expect(screen.getByText(spoken('Payé par Alice'))).toBeDefined();
+    expect(screen.getByText(spoken('Ajoutée par Alice'))).toBeDefined();
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(split.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
       'Chloé15,00\u00a0€',
       'Bruno (moi)20,00\u00a0€',
       'Alice10,00\u00a0€',
     ]);
-    // The detail belongs to the list of operations.
-    expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
+    // The detail takes the whole screen, its bar leading back to the list.
+    expect(screen.queryByRole('navigation')).toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(location.history.at(-1)).toBe(`/g/${token}/`);
@@ -639,7 +642,7 @@ describe('an expense entered in version 2', () => {
   async function openAsBruno(path: string, fetchFn: Fetch = fakeServer({ token, group, changes: [dinner] }).fetch) {
     await rememberMember(token, 'm2');
     renderApp(`/g/${token}${path}`, fetchFn);
-    await screen.findByText(/^(Je suis Bruno|Modifier la dépense)$/);
+    await screen.findByText(/^(Je suis Bruno|Dépense|Modifier la dépense)$/);
     return userEvent.setup();
   }
 
@@ -680,8 +683,8 @@ describe('an expense entered in version 2', () => {
     await screen.findByRole('region', { name: 'Montants à part' });
     cleanup();
     renderApp(`/g/${token}/operations/op-dinner`, () => Promise.reject(new TypeError('Failed to fetch')));
-    await screen.findByText('Je suis Bruno');
-    expect(screen.getByText('Payé par Alice')).toBeDefined();
+    await screen.findByText('Dépense');
+    expect(screen.getByText(spoken('Payé par Alice'))).toBeDefined();
     expect(within(screen.getByRole('region', { name: 'Montants à part' })).getAllByRole('listitem')).toHaveLength(2);
     expect(
       within(screen.getByRole('region', { name: 'Répartition' }))
@@ -711,7 +714,7 @@ describe('an expense entered in version 2', () => {
     posted.length = 0;
 
     user = await openAsBruno('/operations/op-dinner', record);
-    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
     await waitFor(() => {
       expect(posted).toStrictEqual([expect.objectContaining({ id: 'op-dinner', deleted: true })]);
@@ -755,7 +758,7 @@ describe('an expense paid by several', () => {
   async function openAs(member: string, path: string) {
     await rememberMember(token, member);
     renderApp(`/g/${token}${path}`, fakeServer({ token, group, changes: [together, taxi] }).fetch);
-    await screen.findAllByText(/^(Je suis |Modifier la dépense)/);
+    await screen.findAllByText(/^(Je suis |Dépense$|Modifier la dépense)/);
     return userEvent.setup();
   }
 
@@ -768,17 +771,24 @@ describe('an expense paid by several', () => {
     expect(screen.getByRole('link', { name: /^Courses Alice et Bruno ont payé 100,00\s€ Je dois 33,34\s€$/ })).toBeDefined();
   });
 
-  it('says who paid and what each paid in its detail', async () => {
-    await openAs('m3', '/operations/e4');
-    expect(screen.getByText('Payé par Alice et Bruno')).toBeDefined();
-    expect(
+  it('says what each payer paid in its detail, me last and marked', async () => {
+    const payments = () =>
       within(screen.getByRole('region', { name: 'Paiements' }))
         .getAllByRole('listitem')
-        .map((line) => line.textContent),
-    ).toStrictEqual(['Alice60,00 €', 'Bruno40,00 €']);
+        .map((line) => [spokenText(line), line.classList.contains(detailStyles.mineRow ?? '')]);
+    await openAs('m3', '/operations/e4');
+    expect(payments()).toStrictEqual([
+      ['Alice60,00 €', false],
+      ['Bruno40,00 €', false],
+    ]);
+    // Several payers have their section, not the line of a single payer.
+    expect(screen.queryByText(/^Payé par/)).toBeNull();
     cleanup();
     await openAs('m2', '/operations/e4');
-    expect(screen.getByText('Payé par Alice et moi')).toBeDefined();
+    expect(payments()).toStrictEqual([
+      ['Alice60,00 €', false],
+      ['Moi40,00 €', true],
+    ]);
   });
 
   it('counts what each paid in the balances, to the cent', async () => {

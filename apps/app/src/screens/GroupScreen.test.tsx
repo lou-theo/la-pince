@@ -28,7 +28,9 @@ describe('screen of a group', () => {
 
     // Bruno paid 10,00 € for Alice and himself: 5,00 € back towards him, in the list as on the balances.
     expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -1_500 });
-    await user.click(screen.getByRole('link', { name: 'Soldes' }));
+    // The detail has no bottom menu: back to the list first.
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
+    await user.click(await screen.findByRole('link', { name: 'Soldes' }));
     expect(screen.getByRole('link', { name: /^Bruno \(moi\).*15,00/ })).toBeDefined();
   });
 });

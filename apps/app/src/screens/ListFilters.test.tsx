@@ -77,7 +77,7 @@ describe('pills of the list', () => {
     expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-shopping`);
     // No filters in the band of an operation.
     expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
-    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
   });

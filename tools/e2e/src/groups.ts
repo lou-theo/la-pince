@@ -28,6 +28,7 @@ export const scenarios = [
   'removal',
   'removal-other',
   'removal-pending',
+  'detail',
   'sheet',
   'sheet-other',
   'archive',

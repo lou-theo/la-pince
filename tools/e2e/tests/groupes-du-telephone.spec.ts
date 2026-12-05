@@ -85,6 +85,8 @@ test('a group is not removed while an entry waits to be sent, and is once it lef
   await context.setOffline(true);
   await enterExpense(page, { title: 'Glaces', amount: '6,00', between: ['Agathe', 'Basile'] });
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
+  // The detail has no avatar of who I am in its bar: back to the list first.
+  await page.getByRole('link', { name: 'Retour aux dépenses' }).click();
 
   const blocked = await askRemoval(page, 'Agathe');
   await expect(blocked.getByRole('heading', { name: '1 saisie pas encore envoyée' })).toBeVisible();

@@ -26,7 +26,7 @@ Guides faits :
 
 Son guide se ferme à tout changement d'adresse (retour arrière) : l'écran du lien peut rester monté, caché (bloc « Sur ce téléphone »), et un `dialog` modal laissé ouvert sous lui rendrait toute la page inerte.
 
-Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai navigateur) ni guide : un bandeau (`InAppBanner.tsx`) au-dessus des écrans du menu du bas (liste, détail, soldes) dit d'ouvrir le lien dans le navigateur et copie le lien du groupe, montré à copier à la main si le presse-papiers est refusé ; masqué, il le reste pour la session de la page (`sessionStorage`) et revient à la prochaine ouverture d'un lien.
+Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai navigateur) ni guide : un bandeau (`InAppBanner.tsx`) au-dessus des écrans du menu du bas (liste, soldes, statistiques) dit d'ouvrir le lien dans le navigateur et copie le lien du groupe, montré à copier à la main si le presse-papiers est refusé ; masqué, il le reste pour la session de la page (`sessionStorage`) et revient à la prochaine ouverture d'un lien.
 
 ## PWA
 

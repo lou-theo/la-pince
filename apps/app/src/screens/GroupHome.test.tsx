@@ -57,7 +57,7 @@ describe('frame of a group', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides the menu on the forms, which take the whole screen, and keeps it elsewhere', async () => {
+  it('hides the menu on the forms and an operation opened, which take the whole screen, and keeps it elsewhere', async () => {
     await rememberMember(token, 'm2');
     const server = fakeServer({ token, group, changes: [change({ id: 'op-1', date: '2026-11-05', payer: 'm1', lines: [['m2', 500]] })] });
     for (const path of ['/nouvelle-depense', '/nouveau-remboursement/', '/operations/op-1/modifier']) {
@@ -68,8 +68,12 @@ describe('frame of a group', () => {
       expect(screen.queryByRole('navigation')).toBeNull();
       cleanup();
     }
+    // An operation opened: its own bar leads back to the list, which keeps the menu.
     renderApp(`/g/${token}/operations/op-1`, server.fetch);
-    await screen.findByText('Je suis Bruno');
+    await screen.findByRole('link', { name: 'Retour aux dépenses' });
+    expect(screen.queryByText('Je suis Bruno')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     expect(screen.getByRole('link', { name: 'Dépenses' }).getAttribute('aria-current')).toBe('page');
   });
 });
