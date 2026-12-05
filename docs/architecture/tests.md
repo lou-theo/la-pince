@@ -19,6 +19,14 @@ Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.
 
 Sur le corpus répété 10 fois (environ 2 700 opérations, chacune à deux versions : importée d'abord sous un autre titre, comme la plupart des opérations du groupe de démo), soldes et remboursements suggérés, JS de la coquille compressé, catalogue des emoji compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; l'ouverture hors ligne jusqu'à la liste est mesurée sans budget ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
 
+Les temps d'écran se lisent dans la page, pas dans le pilote de test : `toBeVisible` revérifie l'écran à 0, 20, 70, 170 et 270 ms puis toutes les 500 ms (Playwright 1.65), et une mesure prise autour de lui tombe sur ces paliers, allers-retours du pilote en plus.
+
+Le rattrapage depuis 0 et les deux ouvertures hors ligne vont du début de la navigation de la page (origine de `performance.now()` : le chargement du lien, ou le rechargement hors ligne) à la première image qui porte ce que la mesure attend : un `MutationObserver` posé avant les scripts de l'app date chaque nœud ajouté par la fin du rendu de l'image qui suit son ajout (styles, mise en page et dessin faits par la page, sans l'affichage par le compositeur), plus les tâches déjà en attente, ce qui ne peut que l'allonger.
+
+La saisie visible va du clic à l'opération à l'écran, vérifiée à chaque image.
+
+Les limites du rattrapage depuis 0 et de l'ouverture hors ligne jusqu'aux soldes reposent sur des mesures prises autour de `toBeVisible`, plus hautes que la mesure dans la page.
+
 Cibles : ouverture hors ligne jusqu'aux soldes sous 1 s, saisie visible sous 100 ms, rattrapage depuis 0 sous 2 s en local.
 
 Chaque limite vaut environ deux fois la mesure de la CI sans dépasser sa cible, sauf celle des soldes et remboursements suggérés, posée à 100 ms par le mainteneur (« un seuil si bas ne me semble pas avoir de sens », le 29/11/2026 ; mesures de la CI entre 5 et 9 ms, la limite de 8 ms échouant sur le seul bruit de la machine) ; une limite qui échoue sans régression se relève après plusieurs passages de la CI, jamais au-delà de la cible.
