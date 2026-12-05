@@ -10,7 +10,7 @@ La génération de Safari se lit sur `Version/NN`, jamais sur `OS NN_`, que Safa
 
 `src/install/platform.ts` retient `beforeinstallprompt` dès le démarrage, avant React (`main.tsx`), et l'empêche d'afficher la barre de Chrome ; sans lui au bout de 3 s, Chrome passe par son menu et un autre Chromium est tenu pour un navigateur qui ne sait pas installer.
 
-La proposition (`src/screens/InstallOffer.tsx`) se monte sur l'écran sans groupe et dans l'écran du groupe une fois « qui je suis » choisi, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
+La proposition (`src/screens/InstallOffer.tsx`) se monte sur la page de base d'un téléphone sans groupe et dans l'écran du groupe une fois « qui je suis » choisi, hors des écrans du groupe eux-mêmes ; elle est notée dans `localStorage` dès qu'elle s'affiche.
 
 Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.
 
@@ -22,7 +22,7 @@ Guides faits :
 - iPhone par Partager, dans la barre du bas de Safari avant 26, dans le menu « … » ou la barre de Safari 26 selon la barre choisie, au bout de l'adresse de Chrome et des autres navigateurs de l'iPhone.
 - Dans un navigateur intégré, rien n'est proposé et la proposition reste à faire.
 
-`InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de l'écran sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
+`InstallGuideLink` ouvre le même guide sans la proposition, aussi souvent qu'on le demande et quelle qu'ait été l'issue de la proposition, depuis un écran qui a besoin de l'app installée (les notifications sur iPhone hors écran d'accueil) et pour relancer le guide : entrée « Installer l'app » en tête du bloc « Sur ce téléphone » de l'onglet Moi, lien sous le formulaire de la page de base d'un téléphone sans groupe ; rien sur ordinateur, dans l'app installée ni dans un navigateur intégré, le navigateur qui ne sait pas installer y ouvrant son écran.
 
 Son guide se ferme à tout changement d'adresse (retour arrière) : l'écran du lien peut rester monté, caché (bloc « Sur ce téléphone »), et un `dialog` modal laissé ouvert sous lui rendrait toute la page inerte.
 

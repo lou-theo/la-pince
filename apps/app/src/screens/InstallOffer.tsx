@@ -181,7 +181,7 @@ interface InstallGuideLinkProps {
 
 /**
  * A link to the guide of this browser, for a screen that needs the app installed (the notifications on an iPhone) and to start it again after the
- * offer (my page, the screen without a group): the guide opens at once, without the offer, as often as asked, whatever came of the offer. Nothing
+ * offer (my page, the base page of a phone without a group): the guide opens at once, without the offer, as often as asked, whatever came of the offer. Nothing
  * where no guide fits: on a computer, in the installed app, in a browser built into an app (its banner says what to do).
  */
 export function InstallGuideLink({ title, className = layout.link, children, platform: given }: InstallGuideLinkProps): ReactNode {

@@ -10,6 +10,7 @@ import type { GroupTotals } from '../model/group.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
+import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
@@ -19,6 +20,7 @@ import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
+import { GroupsSheet } from './GroupsSheet.tsx';
 import { InAppBanner } from './InAppBanner.tsx';
 import layout from './Layout.module.css';
 import { Layout, Logo } from './Layout.tsx';
@@ -73,7 +75,13 @@ export function GroupHome({
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
   const [choosing, setChoosing] = useState(false);
+  // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
+  // asked again, the sheet is forgotten, so that it does not open again on coming back.
+  const [groupsAt, setGroupsAt] = useState<string>();
   const [location] = useLocation();
+  if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || choosing)) {
+    setGroupsAt(undefined);
+  }
   const chrome = chromeOf(location);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
@@ -122,6 +130,9 @@ export function GroupHome({
     <Layout
       title={group.title}
       icon={<GroupIcon view={view} />}
+      onTitle={() => {
+        setGroupsAt(location);
+      }}
       actions={
         <>
           <ShareLink token={token} title={group.title} />
@@ -155,8 +166,21 @@ export function GroupHome({
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
+      {groupsAt === undefined ? null : (
+        <GroupsSheet
+          current={token}
+          onClosed={() => {
+            setGroupsAt(undefined);
+          }}
+        />
+      )}
       {/* On the screens of the menu only: the forms and my page keep the whole screen. */}
-      {chrome.nav ? <InAppBanner token={token} /> : null}
+      {chrome.nav ? (
+        <>
+          <InAppBanner token={token} />
+          <ArchivedBanner token={token} />
+        </>
+      ) : null}
       {readError === 'network' ? (
         // Without network the app keeps working: the outbox leaves on its own once the server answers.
         <div className={styles.offline} role="status">
@@ -229,6 +253,7 @@ export function GroupHome({
           onChangeMember={() => {
             setChoosing(true);
           }}
+          archive={<ArchiveGroup token={token} />}
           remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}
         />
       </div>

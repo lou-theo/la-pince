@@ -6,15 +6,17 @@
 
 Routeur wouter. `/g/:token` ouvre un groupe par le jeton de son lien, contrôlé par `groupTokenSchema` avant tout appel, avec ses routes imbriquées : ici `/` (dépenses), les autres dans le fichier de leur fonction.
 
-`/lien` ouvre un groupe dont on colle le lien, repli d'une app installée qui démarre sans son lien.
+`/lien` est la page de base, qui ouvre un groupe dont on colle le lien : repli d'une app installée qui démarre sans son lien, et ajout d'un groupe depuis la feuille « Mes groupes » ([mes-groupes.md](mes-groupes.md)).
 
-`/` revient au dernier groupe ouvert sur le téléphone, ou mène à `/lien`.
+`/` revient au dernier groupe ouvert sur le téléphone, ou montre la page de base sans changer d'adresse.
 
 ## Feuilles et grille des membres
 
 Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la personne des statistiques, de l'ajout d'un membre et du menu de la photo sont des `dialog` modaux natifs, fermés par Échap et par un toucher de l'arrière-plan (`src/screens/useBackdropClose.ts`, un appui commencé dans la feuille ne comptant pas), le focus rendu au bouton qui les a ouvertes.
 
 `MemberGrid.tsx` est la grille d'avatars à toucher de la saisie d'une dépense, dans l'ordre de la décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md), cochés en clair : « Pour qui » (plusieurs cochés), la feuille « Payé par » et celle « Les statistiques de qui ? » (un seul, un appui choisit et referme ; « Plusieurs payeurs » passe la feuille « Payé par » en plusieurs cochés).
+
+La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `Me.module.css` ([mes-groupes.md](mes-groupes.md)).
 
 ## Bandeau d'annulation
 

@@ -932,6 +932,89 @@ const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// Other groups of the phone, beside the demo group: created by the open route, as an app creates one, with first names of the corpus and titles
+// made up; an expense gives the first member a balance. Created again at each reach, the same body finding the same group.
+const otherGroups = [
+  { name: 'corse', title: 'Corse, juillet', icon: '☀️', archived: true },
+  { name: 'coloc', title: 'Coloc des Lilas', icon: '🏠' },
+  { name: 'ski', title: 'Ski à Morzine', icon: '🎿', owed: 4250 },
+] as const;
+
+/**
+ * The sheet of my groups, opened from the title of the demo group, which the phone opened last; the other groups opened before it, as their first
+ * member, one archived as the list keeps it; `unfold` shows the archived ones.
+ */
+const openGroupsSheet =
+  (unfold = false) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    for (const group of otherGroups) {
+      const token = `captures-other-group-${group.name}`.padEnd(40, '0');
+      const members = [
+        { id: 'm1', name: 'Agathe' },
+        { id: 'm2', name: 'Basile' },
+      ];
+      const created = await page.request.put(`${demo.appUrl}/api/groups/${token}`, { data: { title: group.title, icon: group.icon, members } });
+      if (!created.ok()) {
+        throw new Error(`the group ${group.name} was not created: ${String(created.status())}`);
+      }
+      if ('owed' in group) {
+        const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: group.owed }] };
+        const posted = await page.request.post(`${demo.appUrl}/api/groups/${token}/operations`, {
+          data: { operations: [{ id: 'op1', revisionId: 'op1-r1', title: 'Forfaits', date: '2026-11-20', entry }] },
+        });
+        // Written the first time, a duplicate at the next reaches; refused, the row would say « À jour » without a word.
+        const [result] = posted.ok() ? ((await posted.json()) as { results: { status: string }[] }).results : [];
+        if (result?.status !== 'written' && result?.status !== 'duplicate') {
+          throw new Error(`the expense of ${group.name} was not written: ${String(posted.status())} ${String(result?.status)}`);
+        }
+      }
+      await chooseFirstMember(page, { ...demo, token });
+      if ('archived' in group) {
+        // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+        await page.evaluate((archived) => {
+          const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+          localStorage.setItem(
+            'la-pince:groups',
+            JSON.stringify({ ...list, groups: list.groups.map((entry) => ({ ...entry, archived: entry.token === archived || entry.archived })) }),
+          );
+        }, token);
+      }
+    }
+    await chooseFirstMember(page, demo);
+    await page.locator('header h1 button').click();
+    await page.locator('dialog[open] ul').first().waitFor();
+    if (unfold) {
+      await page.locator('dialog[open] button[aria-expanded="false"]').click();
+    }
+  };
+
+/** The demo group archived, opened again: its band on the screens of the menu. */
+const openArchived = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  // The list of the phone's groups, `phoneGroupsKey` of `apps/app/src/storage/phoneGroups.ts`.
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: { token: string; archived: boolean }[] };
+    const groups = list.groups.map((entry) => (entry.token === token ? { ...entry, archived: true } : entry));
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups }));
+  }, demo.token);
+  await page.reload();
+  await page.locator(operationLink).first().waitFor();
+  await settle(page);
+};
+
+/** A group of the phone whose link no longer works, without its copy (taken over from an older app), opened by `/`; the demo group known beside it. */
+const openNotFound = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  const gone = 'captures-group-whose-link-is-gone'.padEnd(40, '0');
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: unknown[] };
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups: [{ token, archived: false, openedAt: Date.now() }, ...list.groups] }));
+  }, gone);
+  await page.goto(`${demo.appUrl}/`);
+  await page.locator('main [role="alert"]').waitFor();
+  await settle(page);
+};
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -940,6 +1023,28 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/lien`);
       await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-sombre',
+    label: 'Page de base sans groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/lien`);
+      await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-depuis-feuille',
+    label: 'Page de base depuis « Mes groupes » : « Ajouter un groupe », retour au groupe',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator('header h1 button').click();
+      await page.locator('dialog[open] a[href="/lien"]').click();
+      await page.locator('form').waitFor();
+      await settle(page);
     },
   },
   {
@@ -951,6 +1056,16 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'groupe', label: 'Groupe, ses dépenses', reach: chooseFirstMember },
+  { name: 'mes-groupes', label: 'Mes groupes, ouverte du titre : solde de chacun, archivés repliés', reach: openGroupsSheet() },
+  { name: 'mes-groupes-archives', label: 'Mes groupes, archivés dépliés', reach: openGroupsSheet(true) },
+  {
+    name: 'mes-groupes-sombre',
+    label: 'Mes groupes, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openGroupsSheet()(page, demo);
+    },
+  },
   {
     name: 'groupe-sombre',
     label: 'Ses dépenses, thème sombre',
@@ -1033,6 +1148,8 @@ export const screens: readonly Screen[] = [
   },
   { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
   { name: 'moi-fin', label: 'Moi, en bas : Sur ce téléphone', reach: openMeEnd },
+  { name: 'groupe-archive', label: 'Groupe archivé ouvert : son bandeau', reach: openArchived },
+  { name: 'groupe-introuvable-connu', label: 'Groupe du téléphone introuvable : Mes groupes et retrait', reach: openNotFound },
   { name: 'retrait-confirmation', label: 'Retirer ce groupe du téléphone : confirmation', reach: openRemoval() },
   { name: 'retrait-bloque', label: 'Retrait refusé : 2 saisies pas encore envoyées', reach: openRemoval(2) },
   {

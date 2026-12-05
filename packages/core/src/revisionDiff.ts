@@ -1,0 +1,213 @@
+import type { Cents } from './amount.ts';
+import { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
+import type { Emoji } from './emoji.ts';
+import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.ts';
+import { compareIds, type MemberId } from './ids.ts';
+import { canonicalJson } from './json.ts';
+import { type Operation, operationEffect } from './operation.ts';
+
+/** A member's amount in two versions, 0 where they have none; listed only when the two differ. */
+export interface MemberAmounts {
+  readonly member: MemberId;
+  readonly before: Cents;
+  readonly after: Cents;
+}
+
+/** One field of the summary of a version, with what it was and what it became. */
+export type FieldChange =
+  | { readonly field: 'title'; readonly before: string; readonly after: string }
+  | { readonly field: 'emoji'; readonly before: Emoji | undefined; readonly after: Emoji | undefined }
+  | { readonly field: 'date'; readonly before: string; readonly after: string }
+  | { readonly field: 'amount'; readonly before: Cents; readonly after: Cents }
+  /** `members`: the raw payments of the two versions, only the members whose payment moved. */
+  | { readonly field: 'payers'; readonly members: readonly MemberAmounts[] }
+  /**
+   * `members`: the raw shares of the two versions, only the members whose share moved, possibly none when only a separate amount changed; a
+   * separate amount renamed or given other members is listed as removed then added, having no identifier to follow it.
+   */
+  | {
+      readonly field: 'split';
+      readonly members: readonly MemberAmounts[];
+      readonly addedItems: readonly EntryItem[];
+      readonly removedItems: readonly EntryItem[];
+    };
+export type ChangedField = FieldChange['field'];
+
+/** Order of the fields in the summary of a version (docs/decisions/detail-et-historique.md, point 2); the labels go here once they exist. */
+export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'amount', 'payers', 'split'];
+
+/** An amount of the member in two versions, 0 where they have none. */
+export interface Shift {
+  readonly before: Cents;
+  readonly after: Cents;
+}
+
+/** What a version changed, from the point of view of one member. */
+export interface RevisionDiff {
+  /** `added`: no version before; `deleted`: a deletion; `undeleted`: a live version after a deletion; `changed` otherwise. */
+  readonly kind: 'added' | 'changed' | 'deleted' | 'undeleted';
+  /** In `SUMMARY_ORDER`, empty when nothing changed; empty for `added` and `deleted`, and for `undeleted` outside `revisionHistory`. */
+  readonly changes: readonly FieldChange[];
+  /** The member's share, 0 where none (not involved, no version, a deletion). */
+  readonly myShare: Shift;
+  /** What the member paid, 0 where none; the share alone says nothing of a reimbursement to the one who sends it. */
+  readonly myPayment: Shift;
+}
+
+type LiveRevision = Extract<Operation, { entry: Entry }>;
+
+const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
+
+const amountOf = (list: readonly (Share | Payment)[] | undefined, member: MemberId): Cents =>
+  list?.find((amount) => amount.member === member)?.amount ?? (0 as Cents);
+
+/** The members whose amount differs between two lists, 0 where absent, ordered by member. */
+function memberShifts(before: readonly (Share | Payment)[], after: readonly (Share | Payment)[]): MemberAmounts[] {
+  return [...new Set([...before, ...after].map((amount) => amount.member))]
+    .toSorted(compareIds)
+    .map((member) => ({ member, before: amountOf(before, member), after: amountOf(after, member) }))
+    .filter((amounts) => amounts.before !== amounts.after);
+}
+
+/**
+ * The payments `entry` would give at `total`, `payer` paying what the co-payers leave, so that a payer alone whose payment follows the amount is
+ * no change of who paid; its own payments when the co-payers would leave nothing.
+ */
+function paymentsAt(entry: Entry, effect: Effect, total: Cents): readonly Payment[] {
+  const coPayers = entry.version === 2 ? (entry.coPayers ?? []) : [];
+  const left = total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0);
+  return left > 0 ? [{ member: entry.payer, amount: left as Cents }, ...coPayers] : effect.payments;
+}
+
+/**
+ * The shares `entry` would give at `total`, the way of splitting unchanged. Amounts alone that an equal split of their total gives back (a single
+ * line, as in a reimbursement, or an imported expense) stay an equal split, the form in which the entry form reopens them (`editForm` in the app);
+ * any other entry only gets the new total, the weights sharing what is left. Its own shares when the entry would not be valid (amounts that no
+ * longer add up to the total), which then makes the split a change.
+ */
+function sharesAt(revision: LiveRevision, effect: Effect, total: Cents): readonly Share[] {
+  const { entry } = revision;
+  if (itemsOf(entry).length === 0 && entry.lines.every((line) => 'amount' in line)) {
+    const equalAt = (at: Cents) =>
+      computeEffect(
+        revision.id,
+        entryV1Schema.parse({
+          version: 1,
+          kind: entry.kind,
+          payer: entry.payer,
+          total: at,
+          lines: entry.lines.map(({ member }) => ({ member, weight: 1 })),
+        }),
+      ).shares;
+    if (memberShifts(equalAt(effect.total), effect.shares).length === 0) {
+      return equalAt(total);
+    }
+  }
+  // The shares do not depend on the payers: dropped, the co-payers cannot make the entry at a smaller total invalid.
+  const splitOnly = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'coPayers'));
+  const parsed = entrySchema.safeParse({ ...splitOnly, total });
+  return parsed.success ? computeEffect(revision.id, parsed.data).shares : effect.shares;
+}
+
+const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 2 ? (entry.items ?? []) : []);
+const itemKey = (item: EntryItem): string => canonicalJson({ ...item, members: item.members.toSorted(compareIds) });
+
+/** The items of `items` that `others` does not have, each item of `others` matching one only, in the order of `items`. */
+function unmatched(items: readonly EntryItem[], others: readonly EntryItem[]): EntryItem[] {
+  const left = new Map<string, number>();
+  for (const key of others.map(itemKey)) {
+    left.set(key, (left.get(key) ?? 0) + 1);
+  }
+  return items.filter((item) => {
+    const key = itemKey(item);
+    const count = left.get(key) ?? 0;
+    left.set(key, count - 1);
+    return count <= 0;
+  });
+}
+
+/**
+ * The fields that differ between two live versions, compared on the amounts computed per member and not on the way they were entered. Who paid and
+ * the split are compared to the version before brought to the new amount, so that a new amount alone changes only the amount. The kind of the
+ * operation is not compared: only an import can change it.
+ */
+function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] {
+  const was = computeEffect(before.id, before.entry);
+  const is = computeEffect(after.id, after.entry);
+  const changes: FieldChange[] = [];
+  if (before.title !== after.title) {
+    changes.push({ field: 'title', before: before.title, after: after.title });
+  }
+  if (canonicalJson(before.emoji) !== canonicalJson(after.emoji)) {
+    changes.push({ field: 'emoji', before: before.emoji, after: after.emoji });
+  }
+  if (before.date !== after.date) {
+    changes.push({ field: 'date', before: before.date, after: after.date });
+  }
+  if (was.total !== is.total) {
+    changes.push({ field: 'amount', before: was.total, after: is.total });
+  }
+  if (memberShifts(paymentsAt(before.entry, was, is.total), is.payments).length > 0) {
+    changes.push({ field: 'payers', members: memberShifts(was.payments, is.payments) });
+  }
+  const addedItems = unmatched(itemsOf(after.entry), itemsOf(before.entry));
+  const removedItems = unmatched(itemsOf(before.entry), itemsOf(after.entry));
+  if (memberShifts(sharesAt(before, was, is.total), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
+    changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
+  }
+  // Pushed in SUMMARY_ORDER, which a test pins.
+  return changes;
+}
+
+function kindOf(before: Operation | undefined, after: Operation): RevisionDiff['kind'] {
+  if (!isLive(after)) {
+    return 'deleted';
+  }
+  if (before === undefined) {
+    return 'added';
+  }
+  return isLive(before) ? 'changed' : 'undeleted';
+}
+
+/**
+ * What `after` changed from `before` (absent for the first version), for `member`. A live version after a deletion compares to nothing here; the
+ * history compares it to the last live version (`revisionHistory`).
+ */
+export function compareRevisions(before: Operation | undefined, after: Operation, member: MemberId): RevisionDiff {
+  const was = before === undefined ? undefined : operationEffect(before);
+  const is = operationEffect(after);
+  return {
+    kind: kindOf(before, after),
+    changes: before !== undefined && isLive(before) && isLive(after) ? fieldChanges(before, after) : [],
+    myShare: { before: amountOf(was?.shares, member), after: amountOf(is?.shares, member) },
+    myPayment: { before: amountOf(was?.payments, member), after: amountOf(is?.payments, member) },
+  };
+}
+
+/**
+ * The diff of each version of one operation to the one before, oldest first. A live version after a deletion compares its fields to the last live
+ * version before the deletion, its share and payment starting from 0, the deleted operation counting no more. Comparing a version to restore to
+ * the current one is the last diff of the history followed by that version.
+ */
+export function revisionHistory(versions: readonly Operation[], member: MemberId): RevisionDiff[] {
+  return versions.map((after, index) => {
+    const diff = compareRevisions(versions[index - 1], after, member);
+    const lastLive = versions.slice(0, index).findLast(isLive);
+    return diff.kind === 'undeleted' && lastLive !== undefined && isLive(after) ? { ...diff, changes: fieldChanges(lastLive, after) } : diff;
+  });
+}
+
+const contentOf = (revision: Operation): string =>
+  canonicalJson({
+    title: revision.title,
+    date: revision.date,
+    ...(isLive(revision) ? { emoji: revision.emoji, entry: revision.entry } : { deleted: true }),
+  });
+
+/**
+ * Whether two versions hold the same content (title, day, emoji and entry, or two deletions of the same title and day), whoever entered them and whenever; restoring a
+ * version with the same content as the current one would change nothing.
+ */
+export function sameContent(a: Operation, b: Operation): boolean {
+  return contentOf(a) === contentOf(b);
+}
