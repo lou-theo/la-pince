@@ -200,7 +200,7 @@ describe('one version of an operation', () => {
   it('gives each version of the mock-up as it was, numbered as the history numbers it, with its author and time', () => {
     const versions = [added(), moreItems(), retitled()];
     const first = operationVersion(dinner, versions, [], 1);
-    expect(first).toMatchObject({ number: 1, count: 3, author: basile, recordedAt: '2026-11-21T22:12:00Z', deleted: false });
+    expect(first).toMatchObject({ number: 1, count: 3, first: 1, author: basile, recordedAt: '2026-11-21T22:12:00Z', deleted: false });
     expect(first?.operation).toMatchObject({ id: dinner, title: 'Dîner', date: '2026-11-21', kind: 'expense', edited: false, pending: false });
     expect(first?.operation.effect.total).toBe(8_401);
     // Its effect is the one the core computes, share by share.
@@ -234,7 +234,10 @@ describe('one version of an operation', () => {
     expect(operationVersion(dinner, versions, [], 3)).toBeUndefined();
     expect(operationVersion(dinner, versions, [], 1.5)).toBeUndefined();
     expect(operationVersion(dinner, undefined, [], 1)).toBeUndefined();
-    expect(operationVersion(dinner, [change({ deleted: true }), added()], [], 1)).toBeUndefined();
+    // A deletion before any entry has nothing to show: the next version is the first one shown.
+    const lateEntry = [change({ deleted: true }), added()];
+    expect(operationVersion(dinner, lateEntry, [], 1)).toBeUndefined();
+    expect(operationVersion(dinner, lateEntry, [], 2)).toMatchObject({ number: 2, count: 2, first: 2 });
   });
 });
 

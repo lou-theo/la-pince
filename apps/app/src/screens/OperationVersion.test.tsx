@@ -143,6 +143,22 @@ describe('one version of an operation', () => {
     expect(spokenText(screen.getByText(/^Payé par/).parentElement ?? document.body)).toBe('Payé par Alice38,50 €');
   });
 
+  it('greys the previous arrow before a deletion written before any entry, which has nothing to show', async () => {
+    const deleted = change({ id: 'op-late', date: '2026-11-21', title: 'Tard', author: 'm3', deleted: true });
+    const added = change({
+      id: 'op-late',
+      date: '2026-11-21',
+      title: 'Tard',
+      payer: 'm1',
+      lines: [['m2', 500]],
+      author: 'm1',
+      createdSeq: deleted.createdSeq,
+    });
+    await openAsBruno(nextToken(), '/operations/op-late/versions/2', { more: [deleted, added] });
+    expect(bar()).toBe('Version 2 / 2Alice');
+    expect(screen.getByRole('button', { name: 'Version précédente' }).hasAttribute('disabled')).toBe(true);
+  });
+
   it('says Tricount, its mascot, for a version of the import, and who deleted a reimbursement in the masculine', async () => {
     const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
     const deleted = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', deleted: true, createdSeq: imported.createdSeq });

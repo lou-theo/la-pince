@@ -76,11 +76,13 @@ Route `/operations/:id/versions/:number` sous `/g/:token`, ouverte par « Voir �
 
 `operationVersion` (modèle, couvert à 100 %) rend la version de ce numéro, numérotée comme dans l'historique (`versionsOf`, commun aux deux), avec le nombre de versions, suppressions comprises, son auteur, son heure, et l'opération telle que cette version l'a laissée (`OperationView`, effet calculé par le cœur), en attente d'envoi pour une version de la file.
 
-La barre : une croix qui revient à l'historique (« Retour à l'historique »), puis au milieu « ‹ Version N / M › » et dessous l'auteur (« Moi », le prénom, ou la mascotte et « Dans Tricount » pour une version de l'import) et l'heure courte (`formatRecordedShort`, « 21 nov. 23:12 »), sans heure quand la version n'en a pas. Chaque flèche mène à la version voisine en remplaçant l'entrée de l'historique du navigateur, pour que le retour revienne à l'historique en un pas ; aux bouts, la flèche est un bouton désactivé, grisé.
+La barre : une croix qui revient à l'historique (« Retour à l'historique »), puis au milieu « ‹ Version N / M › » et dessous l'auteur (« Moi », le prénom, ou la mascotte et « Dans Tricount » pour une version de l'import) et l'heure courte (`formatRecordedShort`, « 21 nov. 23:12 »), sans heure quand la version n'en a pas. Chaque flèche mène à la version voisine en remplaçant l'entrée de l'historique du navigateur, pour que le retour revienne à l'historique en un pas ; aux bouts, la flèche est un bouton désactivé, grisé, et « Version précédente » l'est aussi devant une suppression écrite avant toute version vivante (`first`), qui n'a rien à montrer.
 
 Le corps est celui du détail (`OperationBody`, [detail.md](detail.md)) : haut, paiements et répartition de la version, sans ligne « Modifiée par », sans « Modifier » ni suppression. L'emoji passe par `shownEmoji`, comme partout : un emoji du groupe supprimé depuis s'affiche par son remplaçant.
 
 Une version de suppression montre la dernière version vivante d'avant elle, titre et montant barrés et grisés, emoji estompé, sous une ligne rouge « Supprimée par X · dim. 29 nov. à 18:40 » (« Supprimé » pour un remboursement, « dans Tricount » sans auteur).
+
+Limite connue : l'adresse nomme la version par son numéro. Une version de la file d'envoi est numérotée après celles du serveur ; si une modification d'un autre téléphone arrive avant son envoi, la même adresse montre alors cette modification, la barre disant son numéro et son auteur. Rien ne s'écrit, et le cas demande une modification hors ligne de la même opération pendant qu'un autre la modifie.
 
 Tant que le téléphone n'a pas lu toutes les versions, l'écran le dit comme l'historique ; un numéro que l'opération n'a pas, ou une opération inconnue, affiche « Cette version n'existe pas. ».
 

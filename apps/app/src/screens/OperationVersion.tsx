@@ -78,9 +78,9 @@ function VersionNav({
   readonly version: Version;
   readonly today: string;
 }) {
-  const { number, count, author, recordedAt } = version;
+  const { number, count, first, author, recordedAt } = version;
   const arrow = (to: number, label: string, path: string) =>
-    to < 1 || to > count ? (
+    to < first || to > count ? (
       <button className={layout.iconButton} type="button" disabled aria-label={label}>
         <ArrowIcon path={path} />
       </button>

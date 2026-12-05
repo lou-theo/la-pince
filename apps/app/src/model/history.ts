@@ -131,6 +131,8 @@ export interface OperationVersion {
   readonly number: number;
   /** How many versions the operation has, deletions included. */
   readonly count: number;
+  /** The first number with something to show: a deletion before any entry, which the server accepts, has nothing. */
+  readonly first: number;
   /** Who wrote it; none for a version of the Tricount import. */
   readonly author: MemberId | undefined;
   /** When the phone that wrote it recorded it (ISO, UTC), if known. */
@@ -163,6 +165,7 @@ export function operationVersion(
   return {
     number,
     count: versions.length,
+    first: versions.findIndex(isLive) + 1,
     author,
     recordedAt,
     deleted: !isLive(revision),
