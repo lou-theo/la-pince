@@ -62,8 +62,8 @@ test('an expense in version 2 written through the API shows its separate amounts
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText('Vin');
   await expect(items.nth(1)).toContainText('Sans nom');
-  await expect(page.getByText('Payé par Basile et Capucine')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/^Basile\s*70,01\s€$/, /^Capucine\s*30,00\s€$/]);
+  // Each payer's line starts with the initial of their avatar, which is not read.
+  await expect(page.getByRole('region', { name: 'Paiements' }).getByRole('listitem')).toHaveText([/Basile\s*70,01\s€$/, /Capucine\s*30,00\s€$/]);
   // Opened in the form and saved with only its title changed: the same payments and shares to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
