@@ -1,4 +1,5 @@
 import type {
+  Change,
   Emoji,
   GroupEmoji,
   GroupEmojiId,
@@ -8,6 +9,7 @@ import type {
   NewGroupEmoji,
   NewMember,
   Operation,
+  OperationId,
   PhotoUndo,
   Share,
   SuggestedTransfer,
@@ -72,6 +74,12 @@ export interface GroupView {
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Operations whose revision waits in the outbox, counted in the balances. */
   readonly pendingCount: number;
+  /** Every version the server sent of each operation, deleted ones included, by increasing seq. */
+  readonly history: ReadonlyMap<OperationId, readonly Change[]>;
+  /** Whether `history` holds every version yet: until the phone has read them, it holds the current version of each operation alone. */
+  readonly historyComplete: boolean;
+  /** Versions entered on this phone and not yet sent, in the order they were entered; the history shows them after the server's. */
+  readonly outbox: readonly Operation[];
   /** When the last complete read of the group ended, in milliseconds since the epoch. */
   readonly readAt: number;
   /** Title of the group, in the bar of the screens that take the whole screen. */
