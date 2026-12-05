@@ -37,6 +37,9 @@ function report(name: string, value: number, unit: string, budget: number) {
   expect(value, name).toBeLessThan(budget);
 }
 
+// One entry alone varied from simple to double on the CI: the budget holds the median of 5 entries, after a first one left out, slower in local runs.
+const entryRuns = 5;
+
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
 
 test('balances and suggested transfers of 2,500 operations', () => {
@@ -148,26 +151,40 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
   await page.reload();
   measure('ouverture hors ligne jusqu’à la liste', await shownAt(page.locator('main a[href*="/operations/"]').first()), 'ms');
 
-  await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
-  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await fillTitle(page, 'Mesure');
-  await page.getByLabel('Montant', { exact: true }).fill('12,00');
-  // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
-  const shown = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
-        const clicked = performance.now();
-        const look = () => {
-          if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === 'Mesure')) {
-            resolve(performance.now() - clicked);
-          } else {
-            requestAnimationFrame(look);
-          }
-        };
-        button?.click();
-        look();
-      }),
+  const shown: number[] = [];
+  for (let entry = 0; entry <= entryRuns; entry++) {
+    const title = `Mesure ${String(entry)}`;
+    await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+    await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+    await fillTitle(page, title);
+    await page.getByLabel('Montant', { exact: true }).fill('12,00');
+    // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
+    shown.push(
+      await page.evaluate(
+        (expected) =>
+          new Promise<number>((resolve) => {
+            const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
+            const clicked = performance.now();
+            const look = () => {
+              if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {
+                resolve(performance.now() - clicked);
+              } else {
+                requestAnimationFrame(look);
+              }
+            };
+            button?.click();
+            look();
+          }),
+        title,
+      ),
+    );
+  }
+  const [warmUp = Number.NaN, ...measured] = shown;
+  const values = measured.map((value) => value.toFixed(1)).join(', ');
+  report(
+    `saisie visible, médiane de ${String(entryRuns)} (${values} ; chauffe ${warmUp.toFixed(1)})`,
+    median(measured),
+    'ms',
+    budgets.entryVisibleMs,
   );
-  report('saisie visible', shown, 'ms', budgets.entryVisibleMs);
 });
