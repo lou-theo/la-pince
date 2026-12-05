@@ -54,13 +54,23 @@ Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`,
 
 ## App
 
-Repères : `src/screens/Notifications.tsx`, PR #31.
+Repères : `src/screens/Notifications.tsx`, `src/sync/groupNotifications.ts`, PR #31.
 
 Une entrée du bloc « Sur ce téléphone » de l'onglet Moi (`/moi`), ouvert par l'avatar du bandeau (le bloc reste monté à la même place de l'arbre, caché, sur les autres écrans du groupe, pour renvoyer l'abonnement à chaque ouverture), active les notifications du groupe pour « qui je suis », envoie une notification d'essai, les désactive ; masquée sur une instance sans notifications et dans un navigateur sans Push API, sauf sur iPhone, où elle dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
 
 Un navigateur n'a qu'un abonnement push, partagé par ses groupes : chaque groupe abonné est noté sur le téléphone sous l'identifiant que le serveur renvoie à l'abonnement (`src/storage/notificationDb.ts`, une base pour tout le téléphone), avec le jeton du lien, le titre, l'adresse de l'abonnement et le membre ; l'abonnement du navigateur n'est retiré qu'avec le dernier groupe.
 
-À chaque ouverture du groupe et à chaque changement de « qui je suis », l'abonnement est renvoyé au serveur (membre et adresse du moment, ce qui le rétablit aussi sur une base restaurée), un envoi à la fois pour toute la page ; un abonnement que le navigateur a perdu, ou fait avec d'autres clés que celles de l'instance, est oublié.
+À chaque ouverture du groupe et à chaque changement de « qui je suis », l'abonnement est renvoyé au serveur (membre et adresse du moment, ce qui le rétablit aussi sur une base restaurée), un envoi à la fois pour tout le téléphone ; un abonnement que le navigateur a perdu, ou fait avec d'autres clés que celles de l'instance, est oublié.
+
+Un groupe retiré du téléphone passe, dans la même base, des groupes abonnés au magasin `leaving` (version 2 de la base), hors de ce que lit le service worker : l'arrêt de son abonnement (`DELETE`) part aussitôt ou, sans réseau, au démarrage suivant, au retour du réseau et au retour au premier plan (`src/sync/groupNotifications.ts`) ; une réponse autre qu'un échec du réseau ou du serveur, `group_not_found` comprise, compte comme arrêté.
+
+L'arrêt en attente d'un groupe part avant tout nouvel abonnement du même groupe, dans la même file d'écritures, sinon il effacerait l'abonnement repris ; un arrêt qui échoue fait échouer cet abonnement, redemandé à l'ouverture suivante.
+
+La file d'écritures vaut pour tout le téléphone, toutes fenêtres comprises (verrou `la-pince-notification-writes`), retrait compris : un groupe retiré pendant que son abonnement part attend la réponse, puis passe en attente d'arrêt, et l'arrêt d'une fenêtre ne passe pas après l'abonnement repris dans une autre.
+
+Entre le retrait hors ligne et le retour du réseau, une dépense qui concerne le membre donne la notification générique d'un groupe inconnu de la base, dont l'appui ouvre le dernier groupe ouvert.
+
+Une app d'avant restée ouverte, ou son service worker, n'ouvre plus la base passée en version 2 jusqu'à son rechargement : ses notifications s'affichent sans le nom du groupe.
 
 Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
 
