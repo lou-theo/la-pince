@@ -49,6 +49,8 @@ export {
   memberSchema,
   type MemberUpdate,
   memberUpdateSchema,
+  type NewGroup,
+  newGroupSchema,
   type NewMember,
   newMemberSchema,
   type PhotoChangeResponse,

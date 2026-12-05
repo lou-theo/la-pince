@@ -13,6 +13,7 @@ import {
   type GroupId,
   groupIdSchema,
   type GroupResponse,
+  groupTokenSchema,
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
@@ -23,6 +24,7 @@ import {
   memberIdSchema,
   memberUpdateSchema,
   newGroupEmojiSchema,
+  newGroupSchema,
   newMemberSchema,
   type OperationBatchResponse,
   type PhotoChangeResponse,
@@ -41,6 +43,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { createEmoji, deleteEmoji, dropImages, type EmojiChanged, readGroupEmoji, readImage, replaceImage, updateEmoji } from './emoji.ts';
+import { createGroup } from './groups.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
@@ -127,6 +130,28 @@ app.get('/api/groups/:token', async (context) => {
   }
   return context.json(await readGroup(context.env, groupId));
 });
+
+// Above the heaviest group `JSON.stringify` writes (about 24 KB), with room for a client that escapes every character out of ASCII.
+const MAX_NEW_GROUP_BYTES = 64 * 1024;
+
+// Open to whoever reaches the instance, without secret (docs/decisions/plusieurs-groupes.md, e). The token is drawn by the phone, so
+// that a request sent again after a lost answer finds the group it created; the group's id is drawn here. Answers with the whole group, as `GET`.
+app.put(
+  '/api/groups/:token',
+  bodyLimit({ maxSize: MAX_NEW_GROUP_BYTES, onError: (context) => context.json({ error: 'invalid_request' } satisfies ApiError, 400) }),
+  async (context) => {
+    const token = groupTokenSchema.safeParse(context.req.param('token'));
+    const group = newGroupSchema.safeParse(await context.req.json().catch(() => undefined));
+    if (!token.success || !group.success) {
+      return apiError(context, 'invalid_request', 400);
+    }
+    const created = await createGroup(context.env.DB, groupIdSchema.parse(crypto.randomUUID()), await sha256(token.data), group.data);
+    if (created.outcome === 'token_in_use') {
+      return apiError(context, 'token_in_use', 409);
+    }
+    return context.json(await readGroup(context.env, created.groupId), created.outcome === 'created' ? 201 : 200);
+  },
+);
 
 // The routes that edit the group answer with the whole group, as `GET` does, so that the phone shows what the server holds. The last write wins
 // when two phones change the same field; neither an added member nor a change of title, name or icon notifies anyone.

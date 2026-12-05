@@ -20,7 +20,7 @@ Chronologie d'un import (`tools/import-tricount`, lancé sur la machine du maint
 
 1. L'outil lit le fichier d'export et le convertit (`convertTricount`) ; l'identifiant du groupe est celui du tricount, jamais son jeton de lien, qui n'est pas lu.
 
-2. Il crée ou met à jour le groupe par la route d'administration, seule à créer un groupe, l'import écrivant ensuite les opérations par l'API de synchronisation pour qu'il n'y ait qu'un chemin d'écriture ; son secret `ADMIN_TOKEN` donne la main sur tous les groupes de l'instance. Elle pose le titre, les membres, et jeton du lien de La Pince, redonné à chaque import pour garder le lien ; un nouveau jeton, qui remplace le lien sur-le-champ, n'est tiré que sur demande explicite, et s'affiche avant tout appel au serveur, pour ne pas se perdre si l'import s'arrête.
+2. Il crée ou met à jour le groupe par la route d'administration, l'import écrivant ensuite les opérations par l'API de synchronisation pour qu'il n'y ait qu'un chemin d'écriture ; son secret `ADMIN_TOKEN` donne la main sur tous les groupes de l'instance. Elle pose le titre, les membres, et jeton du lien de La Pince, redonné à chaque import pour garder le lien ; un nouveau jeton, qui remplace le lien sur-le-champ, n'est tiré que sur demande explicite, et s'affiche avant tout appel au serveur, pour ne pas se perdre si l'import s'arrête.
 
 3. Il lit tous les changements du groupe depuis 0, puis n'envoie que ce qui diffère de l'export, des plus anciennes opérations aux plus récentes pour que `createdSeq` suive l'ordre de saisie : une opération nouvelle, modifiée ou supprimée puis remise reçoit une version, et une opération absente de l'export, créée dans La Pince comprise, est marquée supprimée.
 
