@@ -274,6 +274,160 @@ describe('PATCH /api/groups/:token/members/:id', () => {
   });
 });
 
+const IBAN = 'FR7630006000011234567890189';
+const wero = { type: 'wero', phone: '06 12 34 56 78' };
+const transfer = { type: 'bankTransfer', holder: 'Alice Demo', iban: IBAN, bic: 'AGRIFRPP' };
+const membersOf = async (token: string) => ((await read(token)) as { members: Record<string, unknown>[] }).members;
+
+describe('payment methods of a member', () => {
+  it('sets them in order, replaces the whole list, keeps them through a renaming, and removes them with an empty list', async () => {
+    const { token } = await newGroup();
+    expect(await groupOf(await editMember(token, 'alice', { paymentMethods: [transfer, wero] }))).toStrictEqual([
+      200,
+      {
+        title: 'Trip',
+        members: [
+          { id: 'alice', name: 'ALICE', paymentMethods: [transfer, wero] },
+          { id: 'bob', name: 'BOB' },
+        ],
+        photos: true,
+      },
+    ]);
+    expect((await editMember(token, 'alice', { paymentMethods: [wero] })).status).toBe(200);
+    expect((await editMember(token, 'alice', { name: 'Alicia' })).status).toBe(200);
+    expect((await membersOf(token))[0]).toStrictEqual({ id: 'alice', name: 'Alicia', paymentMethods: [wero] });
+    expect((await editMember(token, 'alice', { paymentMethods: [] })).status).toBe(200);
+    expect((await membersOf(token))[0]).toStrictEqual({ id: 'alice', name: 'Alicia' });
+  });
+
+  it('stores an IBAN in electronic form, a BIC in capitals, a phone as typed and a link reduced to its name', async () => {
+    const { token } = await newGroup();
+    const sent = [
+      { type: 'bankTransfer', holder: ' Alice ', iban: 'fr76 3000 6000 0112 3456 7890 189', bic: 'agrifrpp' },
+      { type: 'wero', phone: ' +33 6 12 34 56 78 ' },
+      { type: 'revolut', via: 'revtag', revtag: 'https://revolut.me/alice' },
+      { type: 'other', name: 'Chèque', detail: 'À l’ordre d’Alice' },
+      { type: 'other', name: 'Espèces', detail: 'En main propre' },
+    ];
+    expect((await editMember(token, 'alice', { paymentMethods: sent })).status).toBe(200);
+    expect((await membersOf(token))[0]?.paymentMethods).toStrictEqual([
+      { type: 'bankTransfer', holder: 'Alice', iban: IBAN, bic: 'AGRIFRPP' },
+      { type: 'wero', phone: '+33 6 12 34 56 78' },
+      { type: 'revolut', via: 'revtag', revtag: 'alice' },
+      sent[3],
+      sent[4],
+    ]);
+  });
+
+  it.each([
+    ['an IBAN with a wrong key', [{ ...transfer, iban: 'FR7630006000011234567890180' }]],
+    ['a BIC of another country', [{ ...transfer, bic: 'COBADEFFXXX' }]],
+    ['a BIC of an overseas territory with an IBAN of Germany', [{ ...transfer, iban: 'DE89370400440532013000', bic: 'REUBRERX' }]],
+    ['a type given twice', [wero, { ...wero, phone: '0699999999' }]],
+    ['an unknown type', [{ type: 'cash' }]],
+    ['a phone too short', [{ type: 'wero', phone: '0612' }]],
+    ['a detail over 200 characters', [{ type: 'other', name: 'Chèque', detail: 'a'.repeat(201) }]],
+    ['a link on another host', [{ type: 'lydia', via: 'link', url: 'https://example.org/alice' }]],
+    ['11 methods', Array.from({ length: 11 }, () => ({ type: 'other', name: 'Chèque', detail: 'Alice' }))],
+  ])('refuses %s, and keeps the methods stored', async (_, paymentMethods) => {
+    const { token } = await newGroup();
+    await editMember(token, 'alice', { paymentMethods: [wero] });
+    expect(await errorOf(await editMember(token, 'alice', { paymentMethods }))).toStrictEqual([400, 'invalid_request']);
+    expect((await membersOf(token))[0]?.paymentMethods).toStrictEqual([wero]);
+  });
+
+  it('accepts a BIC of an overseas territory with an IBAN of France', async () => {
+    const { token } = await newGroup();
+    expect((await editMember(token, 'alice', { paymentMethods: [{ ...transfer, bic: 'REUBRERX' }] })).status).toBe(200);
+  });
+
+  it('refuses a body over 32 KiB', async () => {
+    const { token } = await newGroup();
+    const body = JSON.stringify({ paymentMethods: [{ type: 'other', name: 'Chèque', detail: 'a'.repeat(33 * 1024) }] });
+    expect(await errorOf(await editMember(token, 'alice', body))).toStrictEqual([400, 'invalid_request']);
+  });
+
+  it('reads a damaged column without error: methods it cannot read left out, JSON that does not parse as none', async () => {
+    const { id, token } = await newGroup();
+    const { DB } = await server.getWorker<Env>().getEnv();
+    const store = (member: string, value: string) =>
+      DB.prepare('UPDATE members SET payment_methods = ? WHERE group_id = ? AND id = ?').bind(value, id, member).run();
+    await store('alice', JSON.stringify([{ type: 'cash' }, wero]));
+    await store('bob', '[{not json');
+    expect(await membersOf(token)).toStrictEqual([
+      { id: 'alice', name: 'ALICE', paymentMethods: [wero] },
+      { id: 'bob', name: 'BOB' },
+    ]);
+  });
+});
+
+describe('who a member settles with', () => {
+  it('sets a permanent member, sends it in the group, and settles with the group again with null', async () => {
+    const { token } = await newGroup(['alice', 'bob', 'gus']);
+    expect(await groupOf(await editMember(token, 'gus', { settlesWith: 'alice' }))).toMatchObject([
+      200,
+      { members: [{ id: 'alice' }, { id: 'bob' }, { id: 'gus', name: 'GUS', settlesWith: 'alice' }] },
+    ]);
+    // Sent again after a lost answer.
+    expect((await editMember(token, 'gus', { settlesWith: 'alice' })).status).toBe(200);
+    expect((await editMember(token, 'gus', { settlesWith: 'bob' })).status).toBe(200);
+    expect((await membersOf(token))[2]).toStrictEqual({ id: 'gus', name: 'GUS', settlesWith: 'bob' });
+    expect((await editMember(token, 'gus', { settlesWith: null })).status).toBe(200);
+    expect((await membersOf(token))[2]).toStrictEqual({ id: 'gus', name: 'GUS' });
+  });
+
+  it.each([
+    ['a member unknown', 'hal', 'zoe'],
+    ['a guest', 'hal', 'gus'],
+    ['anyone, for a member another one settles with', 'alice', 'bob'],
+  ])('refuses %s', async (_, member, settlesWith) => {
+    const { token } = await newGroup(['alice', 'bob', 'gus', 'hal']);
+    await editMember(token, 'gus', { settlesWith: 'alice' });
+    expect(await errorOf(await editMember(token, member, { settlesWith }))).toStrictEqual([409, 'settles_with_refused']);
+    expect((await membersOf(token)).filter((stored) => stored.settlesWith !== undefined)).toStrictEqual([
+      { id: 'gus', name: 'GUS', settlesWith: 'alice' },
+    ]);
+  });
+
+  it('refuses a member settling with itself, or with an id a link would encode', async () => {
+    const { token } = await newGroup();
+    expect(await errorOf(await editMember(token, 'alice', { settlesWith: 'alice' }))).toStrictEqual([400, 'invalid_request']);
+    expect(await errorOf(await editMember(token, 'alice', { settlesWith: 'b b' }))).toStrictEqual([400, 'invalid_request']);
+  });
+
+  it('writes nothing of a request refused for who the member settles with', async () => {
+    const { token } = await newGroup();
+    expect(await errorOf(await editMember(token, 'alice', { name: 'Alicia', paymentMethods: [wero], settlesWith: 'zoe' }))).toStrictEqual([
+      409,
+      'settles_with_refused',
+    ]);
+    expect((await membersOf(token))[0]).toStrictEqual({ id: 'alice', name: 'ALICE' });
+  });
+
+  it('sends a stored member to settle with that is unknown or no member id, the phones ignoring it', async () => {
+    const { id, token } = await newGroup();
+    const { DB } = await server.getWorker<Env>().getEnv();
+    await DB.prepare("UPDATE members SET settles_with = CASE id WHEN 'alice' THEN 'zoe' ELSE 'b b' END WHERE group_id = ?").bind(id).run();
+    expect(await membersOf(token)).toStrictEqual([
+      { id: 'alice', name: 'ALICE', settlesWith: 'zoe' },
+      { id: 'bob', name: 'BOB' },
+    ]);
+  });
+});
+
+describe('the admin route and the new fields of a member', () => {
+  it('refuses payment methods or a member to settle with in its body, and a re-import keeps those set in the app', async () => {
+    const { id, token } = await newGroup(['alice', 'bob']);
+    for (const field of [{ paymentMethods: [wero] }, { settlesWith: 'bob' }]) {
+      const response = await admin(id, { title: 'Trip', token, members: [{ id: 'alice', name: 'ALICE', ...field }] });
+      expect(await errorOf(response)).toStrictEqual([400, 'invalid_request']);
+    }
+    await editMember(token, 'alice', { paymentMethods: [wero], settlesWith: 'bob' });
+    expect((await admin(id, { title: 'Trip', token, members: [{ id: 'alice', name: 'Alice' }] })).status).toBe(200);
+    expect((await membersOf(token))[0]).toStrictEqual({ id: 'alice', name: 'Alice', paymentMethods: [wero], settlesWith: 'bob' });
+  });
+});
+
 describe('a name already taken in the group', () => {
   it('refuses to add a member under the name of another, whatever the case, the accents or the spaces', async () => {
     const { token } = await newGroup(['paul', 'elodie']);

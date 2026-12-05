@@ -23,6 +23,10 @@ export const members = sqliteTable(
     // Versions of the member's photo and of the one before it, kept for an undo; the bytes live in KV under keys named by them (`photos.ts`).
     photo: text('photo'),
     previousPhoto: text('previous_photo'),
+    // Payment methods of the member in order of preference (`paymentMethodsSchema`), in JSON; null for none.
+    paymentMethods: text('payment_methods'),
+    // Id of the member it settles with; null when it settles with the group.
+    settlesWith: text('settles_with'),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.id] })],
 );

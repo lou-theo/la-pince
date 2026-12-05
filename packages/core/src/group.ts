@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { emojiSchema, readEmojiSchema, standardEmojiSchema } from './emoji.ts';
 import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
+import { paymentMethodsSchema, readPaymentMethodsSchema } from './paymentMethod.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
@@ -30,7 +31,14 @@ const memberShape = { id: memberIdSchema, name: memberNameSchema };
  * running the previous version of the app, and a copy saved on the phone before a field existed must still load, so a field added to a member later
  * is optional.
  */
-export const memberSchema = z.object({ ...memberShape, photo: photoVersionSchema.optional() });
+export const memberSchema = z.object({
+  ...memberShape,
+  photo: photoVersionSchema.optional(),
+  // Read one by one, a method this version cannot read left out alone; see `readPaymentMethodsSchema`.
+  paymentMethods: readPaymentMethodsSchema,
+  // Kept even when it names a member unknown or a guest: `honouredReferents` decides what counts.
+  settlesWith: memberIdSchema.optional().catch(undefined),
+});
 export type Member = z.infer<typeof memberSchema>;
 
 const memberInputSchema = z.strictObject(memberShape);
@@ -137,9 +145,16 @@ export const newGroupSchema = z.strictObject({
 });
 export type NewGroup = z.infer<typeof newGroupSchema>;
 
-/** Fields of a member changed from the app (`PATCH /api/groups/:token/members/:id`), at least one; those left out stay as they are. */
+/**
+ * Fields of a member changed from the app (`PATCH /api/groups/:token/members/:id`), at least one; those left out stay as they are. `paymentMethods`
+ * replaces the whole list, `[]` removing them all; `settlesWith: null` makes the member settle with the group again.
+ */
 export const memberUpdateSchema = z
-  .strictObject({ name: enteredMemberNameSchema.optional() })
+  .strictObject({
+    name: enteredMemberNameSchema.optional(),
+    paymentMethods: paymentMethodsSchema.optional(),
+    settlesWith: memberIdSchema.nullable().optional(),
+  })
   .refine((update) => Object.values(update).some((value) => value !== undefined), 'nothing_to_update');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
