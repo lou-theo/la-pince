@@ -113,7 +113,7 @@ export function CopyFallback({ copy, id }: { readonly copy: Copy; readonly id: s
   const field = useRef<HTMLInputElement>(null);
   const text = copy.failed?.key === id ? copy.failed.text : undefined;
   useEffect(() => {
-    field.current?.select();
+    field.current?.focus();
   }, [text]);
   if (text === undefined) {
     return null;
@@ -127,7 +127,8 @@ export function CopyFallback({ copy, id }: { readonly copy: Copy; readonly id: s
         readOnly
         value={text}
         onFocus={(event) => {
-          event.target.select();
+          // `select()` leaves nothing selected on iOS Safari (ShareLink.tsx, `ManualLink`).
+          event.currentTarget.setSelectionRange(0, event.currentTarget.value.length);
         }}
       />
     </label>
