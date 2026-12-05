@@ -1,4 +1,4 @@
-import type { Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation } from '@la-pince/core';
+import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
 import { type ReactNode, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -33,6 +33,7 @@ import { GroupMembers, InstallEntry, OnThisPhone, You } from './Me.tsx';
 import { MemberBalance } from './MemberBalance.tsx';
 import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
+import { OperationHistory } from './OperationHistory.tsx';
 import { OperationList } from './OperationList.tsx';
 import { RemoveGroup } from './RemoveGroup.tsx';
 import { ShareLink } from './ShareLink.tsx';
@@ -50,6 +51,10 @@ interface GroupHomeProps {
   readonly group: GroupResponse;
   /** Its operations and balances, outbox counted, computed once by its screen for the group's screens and its summary in the list. */
   readonly totals: GroupTotals;
+  /** Every version of each operation (`GroupState.history`), whether it holds them all yet, and the versions not sent yet, for the history. */
+  readonly history: ReadonlyMap<OperationId, readonly Change[]>;
+  readonly historyComplete: boolean;
+  readonly outbox: readonly Operation[];
   readonly readAt: number;
   /** Who I am, as remembered on this phone, possibly a member who left the group. */
   readonly currentMember: MemberId | undefined;
@@ -70,6 +75,9 @@ export function GroupHome({
   token,
   group,
   totals,
+  history,
+  historyComplete,
+  outbox,
   readAt,
   currentMember: remembered,
   onChooseMember,
@@ -146,6 +154,9 @@ export function GroupHome({
   }
   const view: GroupView = {
     ...totals,
+    history,
+    historyComplete,
+    outbox,
     me: currentMember.id,
     // Who I am is named “(moi)” wherever a member is named.
     nameOf: (id: MemberId) => {
@@ -251,6 +262,7 @@ export function GroupHome({
           <NewReimbursement view={view} />
         </Route>
         <Route path="/operations/:id/modifier">{({ id }) => <EditOperation view={view} id={id} />}</Route>
+        <Route path="/operations/:id/historique">{({ id }) => <OperationHistory view={view} id={id} />}</Route>
         <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
         <Route path="/soldes">
           <Balances view={view} />

@@ -12,6 +12,7 @@ import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
@@ -115,7 +116,8 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
 
 /**
  * Who added the operation, or who last modified it, and when the phone recorded it: the author of its current revision, its first one when it has
- * no other. A revision without author comes from the Tricount import, marked by the app's mascot, and one without time says no day.
+ * no other. A revision without author comes from the Tricount import, marked by the app's mascot, and one without time says no day. The line leads
+ * to the history of the operation.
  */
 function RevisionLine({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
   const expense = operation.kind === 'expense';
@@ -138,13 +140,15 @@ function RevisionLine({ view, operation }: { readonly view: GroupView; readonly 
     );
   }
   return (
-    <p className={`${styles.card ?? ''} ${styles.revision ?? ''}`}>
+    <Link className={`${styles.card ?? ''} ${styles.revision ?? ''}`} href={`/operations/${operation.id}/historique`}>
       {author === undefined ? <img className={styles.mascot} src="/icon.svg" alt="" /> : <ClockIcon />}
-      <span>
+      <span className={styles.revisionText}>
         {words}
         {when === undefined ? null : ` · ${when}`}
       </span>
-    </p>
+      <span className={styles.historyLink}>{m.operation_history_link()}</span>
+      <Chevron />
+    </Link>
   );
 }
 

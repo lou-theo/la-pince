@@ -1,0 +1,28 @@
+/* Avatars of some members, overlapping; a screen sets their size by `--stack-avatar-size`. */
+.stack {
+  display: flex;
+  flex: none;
+  align-items: center;
+  --avatar-size: var(--stack-avatar-size, 1.625rem);
+}
+
+.stack > * + * {
+  margin-left: -0.4375rem;
+}
+
+.stack > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  background: var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}

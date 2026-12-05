@@ -36,6 +36,8 @@ Un remboursement n'a pas de phrase : à un seul membre, pas de répartition, sa 
 
 « Ajoutée par » quand la version courante est la première de l'opération, « Modifiée par » sinon, avec l'auteur de la version courante (« moi » pour qui je suis) ; au masculin pour un remboursement.
 
+La ligne entière est un lien vers l'historique de l'opération (`/operations/:id/historique`, [historique.md](historique.md)), « Historique » en gris et un chevron à sa fin.
+
 Elle lit la version courante seule, pas l'historique, et tient donc aussi quand le téléphone n'a pas encore relu toutes les versions.
 
 `OperationView.edited` le dit : une version du serveur dont le `seq` diffère du `createdSeq` de l'opération, ou une version de la file qui suit une autre version de la même opération, sur le serveur ou dans la file (`overlay`). Une opération supprimée puis restaurée est donc « Modifiée ».

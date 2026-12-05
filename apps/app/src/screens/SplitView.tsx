@@ -6,10 +6,9 @@ import type { OperationView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { weightToInput } from '../model/operationForm.ts';
 import { Avatar } from './Avatar.tsx';
+import { AvatarStack } from './AvatarStack.tsx';
 import layout from './Layout.module.css';
 import operations from './Operations.module.css';
-import split from './SplitStep.module.css';
-import { REMINDER_AVATARS } from './SplitStep.tsx';
 import styles from './SplitView.module.css';
 import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
@@ -41,12 +40,7 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
               return (
                 // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
                 <li key={index} className={operations.row}>
-                  <span className={split.stack} aria-hidden="true">
-                    {members.slice(0, REMINDER_AVATARS).map((member) => (
-                      <Avatar key={member} member={memberOf(view, member)} view={view} />
-                    ))}
-                    {members.length > REMINDER_AVATARS ? <span className={split.more}>+{members.length - REMINDER_AVATARS}</span> : null}
-                  </span>
+                  <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />
                   <span className={operations.rowName}>
                     <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
                     <span className={styles.sub}>
