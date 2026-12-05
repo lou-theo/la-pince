@@ -24,7 +24,7 @@ export function suggestTransfers(
     throw new Error('Balances must sum to zero.');
   }
   // Again the rule of `honouredReferents`, so that a raw map never chains guests: a guest settling with a guest, itself included, settles with the
-  // group. Whether a member is known is judged on the members by `honouredReferents`, not here: one missing from the balances has none.
+  // group. Whether a member is known is judged on the members by `honouredReferents`, not here: one missing from the balances counts at 0.
   const guests = [...settlesWith].filter(([, member]) => !settlesWith.has(member)).toSorted(([a], [b]) => compareIds(a, b));
   const merged = new Map(balances);
   const transfers: SuggestedTransfer[] = [];

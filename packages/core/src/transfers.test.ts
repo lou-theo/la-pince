@@ -8,7 +8,7 @@ import { type Balance, computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
 import { entrySchema } from './entry.ts';
 import { honouredReferents, type SettlingMember } from './guests.ts';
-import { type MemberId, memberIdSchema, operationIdSchema } from './ids.ts';
+import { compareIds, type MemberId, memberIdSchema, operationIdSchema } from './ids.ts';
 import { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
 import { convertTricount } from './tricount.ts';
 
@@ -207,7 +207,7 @@ describe('suggestTransfers with guests', () => {
   });
 
   // `honouredReferents` already drops these; the map may still arrive raw.
-  it('treats as an ordinary member a guest settling with itself, with a guest, or in a cycle', () => {
+  it('treats as an ordinary member a guest settling with itself, in a cycle, or with a guest, who keeps their own member', () => {
     const balances = balancesOf([
       ['a', -300],
       ['b', -200],
@@ -284,7 +284,7 @@ describe('suggestTransfers with guests', () => {
       fc.property(withGuests, ({ generated, referents }) => {
         const transfers = suggestTransfers(generated, referents);
         const expected = [...referents]
-          .toSorted(([a], [b]) => (a < b ? -1 : 1))
+          .toSorted(([a], [b]) => compareIds(a, b))
           .flatMap(([guest, member]) => {
             const balance = generated.get(guest) ?? 0;
             if (balance === 0) {
@@ -558,17 +558,18 @@ describe('suggestTransfers with guests, on the demo corpus', () => {
     transfers
       .map((_, index) => (index % 2 === 0 ? index / 2 : transfers.length - 1 - (index - 1) / 2))
       .flatMap((index) => transfers.slice(index, index + 1));
-  const orders: [string, (transfers: SuggestedTransfer[]) => SuggestedTransfer[]][] = [
-    ['as rendered, guests first', (transfers) => transfers],
-    ['reversed', (transfers) => transfers.toReversed()],
-    ['guests last', (transfers) => [...transfers.filter(isGreedy), ...transfers.filter((transfer) => !isGreedy(transfer))]],
-    ['from both ends', fromBothEnds],
+  // As rendered (guests first), reversed, guests last, from both ends.
+  const orders: ((transfers: SuggestedTransfer[]) => SuggestedTransfer[])[] = [
+    (transfers) => transfers,
+    (transfers) => transfers.toReversed(),
+    (transfers) => [...transfers.filter(isGreedy), ...transfers.filter((transfer) => !isGreedy(transfer))],
+    fromBothEnds,
   ];
 
   it.each(cases)('$label: keeps the next suggestions as each one is recorded, in four orders', ({ pairs }) => {
     const guests = settlesWith(pairs);
     const transfers = suggestTransfers(computeBalances(effects), guests);
-    for (const [, order] of orders) {
+    for (const order of orders) {
       const history = [...effects];
       let left = transfers;
       for (const done of order(transfers)) {
