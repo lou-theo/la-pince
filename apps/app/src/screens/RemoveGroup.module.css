@@ -1,5 +1,6 @@
-/* « Retirer ce groupe du téléphone », in red: it cannot be undone without the group's link. */
-.entry {
+/* « Retirer ce groupe du téléphone », in red: it cannot be undone without the group's link. With the element, to win over the text color of the
+   shared line whatever the order the style sheets load in. */
+button.entry {
   color: var(--color-danger);
 }
 
