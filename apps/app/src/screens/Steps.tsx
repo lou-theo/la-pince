@@ -16,7 +16,7 @@ export function Steps({ step, count }: { readonly step: number; readonly count: 
     <div className={styles.steps}>
       <span className={layout.visuallyHidden}>{m.arrival_steps({ step: String(step), count: String(count) })}</span>
       {Array.from({ length: count }, (_, index) => (
-        <span key={index} className={index < step ? styles.reached : styles.step} aria-hidden="true" />
+        <span key={index} className={index < step ? styles.reached : styles.todo} aria-hidden="true" />
       ))}
     </div>
   );

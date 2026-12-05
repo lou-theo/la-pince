@@ -23,13 +23,13 @@
   color: var(--color-muted);
 }
 
-/* Four avatars a row on a phone, more on a wider screen. */
+/* Four avatars a row from a 360 px phone on, more on a wider screen. */
 .grid {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
   gap: 0.875rem var(--space-2);
 }
 
