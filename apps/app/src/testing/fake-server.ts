@@ -415,6 +415,7 @@ export function change(fields: {
   lines?: readonly (readonly [string, number])[];
   kind?: 'expense' | 'reimbursement';
   author?: string;
+  recordedAt?: string;
   deleted?: boolean;
   entry?: object;
   emoji?: unknown;
@@ -428,6 +429,7 @@ export function change(fields: {
     seq,
     createdSeq: fields.createdSeq ?? seq,
     ...(fields.author === undefined ? {} : { author: fields.author }),
+    ...(fields.recordedAt === undefined ? {} : { recordedAt: fields.recordedAt }),
     ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
   };
   if (fields.deleted === true) {

@@ -9,8 +9,7 @@ const frame = (path: string) => {
 
 describe('chromeOf', () => {
   it('keeps the menu under its two tabs, the transfers with their own bar, with or without a trailing slash', () => {
-    expect(['/', '/operations/op-1', '/soldesx', '/soldes', '/soldes/', '/soldes/virements', '/soldes/virements/'].map(frame)).toStrictEqual([
-      ['operations', 'menu', 'group band'],
+    expect(['/', '/soldesx', '/soldes', '/soldes/', '/soldes/virements', '/soldes/virements/'].map(frame)).toStrictEqual([
       ['operations', 'menu', 'group band'],
       ['operations', 'menu', 'group band'],
       ['balances', 'menu', 'group band'],
@@ -20,7 +19,7 @@ describe('chromeOf', () => {
     ]);
   });
 
-  it('gives my page, a sheet and the forms the whole screen with their own bar', () => {
+  it('gives my page, a sheet, an operation opened and the forms the whole screen with their own bar', () => {
     expect(
       [
         '/moi',
@@ -34,6 +33,8 @@ describe('chromeOf', () => {
         '/nouvelle-depense',
         '/nouveau-remboursement/',
         '/operations/op-1/modifier',
+        '/operations/op-1',
+        '/operations/op-1/',
       ].map(frame),
     ).toStrictEqual([
       ['me', 'no menu', 'own bar'],
@@ -47,6 +48,8 @@ describe('chromeOf', () => {
       ['form', 'no menu', 'own bar'],
       ['form', 'no menu', 'own bar'],
       ['form', 'no menu', 'own bar'],
+      ['operations', 'no menu', 'own bar'],
+      ['operations', 'no menu', 'own bar'],
     ]);
   });
 

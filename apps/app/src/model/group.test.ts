@@ -18,6 +18,34 @@ describe('liveOperations', () => {
     expect(operations.map((operation) => operation.id)).toStrictEqual(['b', 'c', 'a']);
   });
 
+  it('tells an operation modified on the server from one only added, by the seq of its revision', () => {
+    const first = change({ id: 'e', date: '2026-11-01', author: 'm1', recordedAt: '2026-11-01T10:00:00Z' });
+    const operations = liveOperations([
+      change({ id: 'e', date: '2026-11-01', createdSeq: first.createdSeq, author: 'm3', recordedAt: '2026-11-02T08:30:00Z' }),
+      change({ id: 'f', date: '2026-11-01' }),
+    ]);
+    expect(operations.map(({ id, edited, author, recordedAt }) => ({ id, edited, author, recordedAt }))).toStrictEqual([
+      { id: 'f', edited: false, author: undefined, recordedAt: undefined },
+      { id: 'e', edited: true, author: 'm3', recordedAt: '2026-11-02T08:30:00Z' },
+    ]);
+  });
+
+  it('counts a revision of the outbox as modified when it follows one on the server or earlier in the outbox', () => {
+    const expense = { date: '2026-11-02', entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 100 }] } };
+    const entered = (id: string, revisionId: string) => operationSchema.parse({ id, revisionId, title: 'Pain', ...expense });
+    const stored = change({ id: 's', date: '2026-11-01' });
+    const server = new Map<OperationId, Change>([[stored.id, stored]]);
+    const edited = (outbox: Operation[]) => liveOperations(overlay(server, outbox).revisions).map((operation) => [operation.id, operation.edited]);
+    expect(edited([entered('n', 'r1')])).toStrictEqual([
+      ['n', false],
+      ['s', false],
+    ]);
+    expect(edited([entered('n', 'r1'), entered('n', 'r2'), entered('s', 'r3')])).toStrictEqual([
+      ['n', true],
+      ['s', true],
+    ]);
+  });
+
   it('keeps title, day, kind, author and the effect computed from the entry', () => {
     const [reimbursement] = liveOperations([
       change({ id: 'r', date: '2026-11-04', kind: 'reimbursement', payer: 'm2', lines: [['m1', 2_500]], author: 'm2' }),

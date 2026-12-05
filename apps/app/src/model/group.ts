@@ -21,7 +21,12 @@ export interface OperationView {
   readonly title: string;
   readonly date: string;
   readonly kind: Kind;
+  /** Who wrote its current revision; none for a revision of the Tricount import. */
   readonly author: MemberId | undefined;
+  /** When the phone that wrote its current revision recorded it (ISO, UTC); none for a revision of the import or one written before phones did. */
+  readonly recordedAt: string | undefined;
+  /** Its current revision follows an earlier one (modified, or restored after a deletion) rather than adding the operation. */
+  readonly edited: boolean;
   /** Chosen for the operation; none shows the default emoji. */
   readonly emoji: Emoji | undefined;
   readonly createdSeq: number;
@@ -31,8 +36,14 @@ export interface OperationView {
   readonly pending: boolean;
 }
 
-/** A revision with the seq of its operation's first revision, which orders operations as they were entered. */
-export type Revision = Operation & { readonly createdSeq: number };
+/**
+ * A revision of the outbox, with the seq of its operation's first revision (which orders operations as they were entered), and whether it follows an
+ * earlier revision, on the server or before it in the outbox.
+ */
+export type PendingRevision = Operation & { readonly createdSeq: number; readonly edited: boolean };
+
+/** A revision the phone shows: the server's, whose seq tells whether it is its operation's first, or one of the outbox. */
+export type Revision = Change | PendingRevision;
 
 /** What the phone shows: the server's copy overlaid with the revisions of the outbox, the last one of each operation winning, as on the server. */
 export interface Overlaid {
@@ -49,8 +60,9 @@ export function overlay(changes: ReadonlyMap<OperationId, Change>, outbox: reado
   const revisions = new Map<OperationId, Revision>(changes);
   const pending = new Set<OperationId>();
   outbox.forEach((operation, index) => {
-    const createdSeq = revisions.get(operation.id)?.createdSeq ?? Number.MAX_SAFE_INTEGER - outbox.length + index;
-    revisions.set(operation.id, { ...operation, createdSeq });
+    const before = revisions.get(operation.id);
+    const createdSeq = before?.createdSeq ?? Number.MAX_SAFE_INTEGER - outbox.length + index;
+    revisions.set(operation.id, { ...operation, createdSeq, edited: before !== undefined });
     pending.add(operation.id);
   });
   return { revisions: [...revisions.values()], pending };
@@ -62,13 +74,15 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
   for (const revision of revisions) {
     const effect = operationEffect(revision);
     if ('entry' in revision && effect !== undefined) {
-      const { id, title, date, author, emoji, createdSeq } = revision;
+      const { id, title, date, author, recordedAt, emoji, createdSeq } = revision;
       operations.push({
         id,
         title,
         date,
         kind: revision.entry.kind,
         author,
+        recordedAt,
+        edited: 'seq' in revision ? revision.seq !== createdSeq : revision.edited,
         emoji,
         createdSeq,
         entry: revision.entry,

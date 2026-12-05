@@ -7,6 +7,8 @@ import {
   daysChoice,
   daysText,
   formatDay,
+  formatDayShort,
+  formatRecorded,
   fullDay,
   localDay,
   momentOf,
@@ -53,6 +55,21 @@ describe('localDay', () => {
     // Tests run at UTC-10: 05:00 UTC on 6 November is still 5 November here.
     expect(localDay(new Date('2026-11-06T05:00:00Z'))).toBe('2026-11-05');
     expect(localDay(new Date(2026, 0, 9))).toBe('2026-01-09');
+  });
+});
+
+describe('formatDayShort', () => {
+  it('writes the day under the title of an operation, its weekday short', () => {
+    expect(formatDayShort('2026-11-21')).toBe('sam. 21 novembre 2026');
+  });
+});
+
+describe('formatRecorded', () => {
+  it("writes when a revision was recorded on the phone's clock, with the year only for another year than now", () => {
+    // Tests run at UTC-10: 04:30 UTC on the 23rd is the evening of the 22nd.
+    const now = new Date('2026-12-05T20:00:00Z');
+    expect(formatRecorded('2026-11-23T04:30:00Z', now)).toBe('dim. 22 nov. à 18:30');
+    expect(formatRecorded('2025-11-23T04:30:00Z', now)).toBe('sam. 22 nov. 2025 à 18:30');
   });
 });
 
