@@ -189,6 +189,7 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
         const read = new Map(changes.map((change) => [change.seq, change.revisionId]));
         const diverged =
           mergeable &&
+          // An empty read has nothing to compare, and `bound` throws on equal ends with an open lower one.
           cursor > since &&
           (await revisions.index('seq').getAll(IDBKeyRange.bound(since, cursor, true))).some((stored) => read.get(stored.seq) !== stored.revisionId);
         if (!mergeable || diverged) {
