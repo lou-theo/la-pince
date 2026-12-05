@@ -132,4 +132,11 @@ describe('sheet of my groups', () => {
     await screen.findByText('Je suis Bruno');
     expect(screen.queryByRole('dialog', { name: 'Mes groupes', hidden: true })).toBeNull();
   });
+
+  it('shows no empty list when the only group is the one shown, archived', async () => {
+    const { sheet } = await openSheet([], { archived: true });
+    const lists = within(sheet).getAllByRole('list');
+    expect(lists).toHaveLength(1);
+    expect(rowNames(lists[0] ?? sheet)).toStrictEqual(['Week-endJe dois 5,00 €']);
+  });
 });
