@@ -211,6 +211,9 @@ function GroupLoader({ token }: { readonly token: string }) {
             token={token}
             group={state.group}
             totals={totals}
+            history={state.history}
+            historyComplete={state.historyComplete}
+            outbox={state.outbox}
             readAt={state.readAt}
             currentMember={state.currentMember}
             onChooseMember={store.chooseMember}

@@ -19,7 +19,7 @@ describe('chromeOf', () => {
     ]);
   });
 
-  it('gives my page, a sheet, an operation opened and the forms the whole screen with their own bar', () => {
+  it('gives my page, a sheet, an operation opened, its history and the forms the whole screen with their own bar', () => {
     expect(
       [
         '/moi',
@@ -35,6 +35,7 @@ describe('chromeOf', () => {
         '/operations/op-1/modifier',
         '/operations/op-1',
         '/operations/op-1/',
+        '/operations/op-1/historique',
       ].map(frame),
     ).toStrictEqual([
       ['me', 'no menu', 'own bar'],
@@ -48,6 +49,7 @@ describe('chromeOf', () => {
       ['form', 'no menu', 'own bar'],
       ['form', 'no menu', 'own bar'],
       ['form', 'no menu', 'own bar'],
+      ['operations', 'no menu', 'own bar'],
       ['operations', 'no menu', 'own bar'],
       ['operations', 'no menu', 'own bar'],
     ]);

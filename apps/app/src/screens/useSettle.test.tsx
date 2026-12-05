@@ -32,6 +32,9 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
       return Promise.resolve(answers.shift() ?? { ok: true });
     },
     pendingCount: 0,
+    history: new Map(),
+    historyComplete: true,
+    outbox: [],
     readAt: 0,
     title: 'Week-end',
     icon: undefined,
