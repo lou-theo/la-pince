@@ -5,10 +5,10 @@ import { listPhoneGroups, setArchived, subscribePhoneGroups } from '../storage/p
 import styles from './Archive.module.css';
 import meStyles from './Me.module.css';
 
-/** Whether the list of this phone's groups holds the group of `token` archived, in this window or another one. */
-function useArchived(token: string): boolean {
+/** Whether the group of `token` is archived in the list of this phone's groups, in this window or another one; undefined while not in it. */
+function useArchived(token: string): boolean | undefined {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
-  return groups.some((group) => group.token === token && group.archived);
+  return groups.find((group) => group.token === token)?.archived;
 }
 
 /**
@@ -17,6 +17,10 @@ function useArchived(token: string): boolean {
  */
 export function ArchiveGroup({ token }: { readonly token: string }): ReactNode {
   const archived = useArchived(token);
+  // Out of the list (removed by another window), there is nothing to archive.
+  if (archived === undefined) {
+    return null;
+  }
   return (
     <button
       className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
@@ -33,7 +37,7 @@ export function ArchiveGroup({ token }: { readonly token: string }): ReactNode {
 /** « Ce groupe est archivé · Désarchiver », above the screens of the menu of a group archived; nothing for the others. */
 export function ArchivedBanner({ token }: { readonly token: string }): ReactNode {
   const archived = useArchived(token);
-  if (!archived) {
+  if (archived !== true) {
     return null;
   }
   return (

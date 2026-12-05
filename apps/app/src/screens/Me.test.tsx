@@ -7,13 +7,13 @@ import {
   newMemberSchema,
   operationSchema,
 } from '@la-pince/core';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openGroupDb } from '../storage/groupDb.ts';
 import { openNotificationDb } from '../storage/notificationDb.ts';
-import { listPhoneGroups, recordOpening, setArchived } from '../storage/phoneGroups.ts';
+import { forget, listPhoneGroups, recordOpening, setArchived } from '../storage/phoneGroups.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
@@ -544,6 +544,12 @@ describe('archiving the group', () => {
     await user.click(await screen.findByRole('button', { name: 'Désarchiver ce groupe' }));
     expect(listPhoneGroups()[0]?.archived).toBe(false);
     expect(screen.getByRole('button', { name: 'Archiver ce groupe' })).toBeDefined();
+
+    // Removed by another window meanwhile: nothing left to archive.
+    act(() => {
+      forget(token);
+    });
+    expect(screen.queryByRole('button', { name: 'Archiver ce groupe' })).toBeNull();
   });
 });
 
