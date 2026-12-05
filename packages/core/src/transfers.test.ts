@@ -121,10 +121,10 @@ describe('suggestTransfers with guests', () => {
       ['alice', 3000],
       ['bob', -1000],
       ['carol', -1500],
-      ['gus', -500],
+      ['gail', -500],
     ]);
-    expect(suggestTransfers(balances, guestsOf([['gus', 'bob']]))).toStrictEqual([
-      { from: 'gus', to: 'bob', amount: 500, guest: 'gus' },
+    expect(suggestTransfers(balances, guestsOf([['gail', 'bob']]))).toStrictEqual([
+      { from: 'gail', to: 'bob', amount: 500, guest: 'gail' },
       { from: 'carol', to: 'alice', amount: 1500 },
       { from: 'bob', to: 'alice', amount: 1500 },
     ]);
@@ -134,10 +134,10 @@ describe('suggestTransfers with guests', () => {
     const balances = balancesOf([
       ['alice', -3000],
       ['bob', 1000],
-      ['gus', 2000],
+      ['gail', 2000],
     ]);
-    expect(suggestTransfers(balances, guestsOf([['gus', 'bob']]))).toStrictEqual([
-      { from: 'bob', to: 'gus', amount: 2000, guest: 'gus' },
+    expect(suggestTransfers(balances, guestsOf([['gail', 'bob']]))).toStrictEqual([
+      { from: 'bob', to: 'gail', amount: 2000, guest: 'gail' },
       { from: 'alice', to: 'bob', amount: 3000 },
     ]);
   });
@@ -147,10 +147,10 @@ describe('suggestTransfers with guests', () => {
       ['alice', 1000],
       ['bob', 500],
       ['carol', -500],
-      ['gus', -1000],
+      ['gail', -1000],
     ]);
-    expect(suggestTransfers(balances, guestsOf([['gus', 'alice']]))).toStrictEqual([
-      { from: 'gus', to: 'alice', amount: 1000, guest: 'gus' },
+    expect(suggestTransfers(balances, guestsOf([['gail', 'alice']]))).toStrictEqual([
+      { from: 'gail', to: 'alice', amount: 1000, guest: 'gail' },
       { from: 'carol', to: 'bob', amount: 500 },
     ]);
   });
@@ -159,9 +159,9 @@ describe('suggestTransfers with guests', () => {
     const balances = balancesOf([
       ['alice', 700],
       ['bob', -700],
-      ['gus', 0],
+      ['gail', 0],
     ]);
-    expect(suggestTransfers(balances, guestsOf([['gus', 'bob']]))).toStrictEqual(suggestTransfers(balances));
+    expect(suggestTransfers(balances, guestsOf([['gail', 'bob']]))).toStrictEqual(suggestTransfers(balances));
   });
 
   it('counts at zero a guest or a member missing from the balances, which leave out a member without operations', () => {
@@ -169,12 +169,12 @@ describe('suggestTransfers with guests', () => {
       suggestTransfers(
         balancesOf([
           ['alice', 500],
-          ['gus', -500],
+          ['gail', -500],
         ]),
-        guestsOf([['gus', 'bob']]),
+        guestsOf([['gail', 'bob']]),
       ),
     ).toStrictEqual([
-      { from: 'gus', to: 'bob', amount: 500, guest: 'gus' },
+      { from: 'gail', to: 'bob', amount: 500, guest: 'gail' },
       { from: 'bob', to: 'alice', amount: 500 },
     ]);
     const balances = balancesOf([
@@ -189,18 +189,18 @@ describe('suggestTransfers with guests', () => {
       ['alice', 1000],
       ['bob', -600],
       ['hal', -300],
-      ['gus', -100],
+      ['gail', -100],
     ]);
     expect(
       suggestTransfers(
         balances,
         guestsOf([
           ['hal', 'alice'],
-          ['gus', 'bob'],
+          ['gail', 'bob'],
         ]),
       ),
     ).toStrictEqual([
-      { from: 'gus', to: 'bob', amount: 100, guest: 'gus' },
+      { from: 'gail', to: 'bob', amount: 100, guest: 'gail' },
       { from: 'hal', to: 'alice', amount: 300, guest: 'hal' },
       { from: 'bob', to: 'alice', amount: 700 },
     ]);
