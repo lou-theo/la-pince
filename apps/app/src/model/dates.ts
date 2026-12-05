@@ -145,10 +145,10 @@ const shortDays = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'sho
 const recordedDays = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 const recordedDaysWithYear = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
-/** When a revision was recorded (ISO), on this phone's clock: `dim. 22 nov. à 18:30`, with the year when it is not that of `now`. */
-export function formatRecorded(at: string, now: Date): string {
+/** When a revision was recorded (ISO), on this phone's clock: `dim. 22 nov. à 18:30`, with the year when it is not that of `today` (`YYYY-MM-DD`). */
+export function formatRecorded(at: string, today: string): string {
   const moment = new Date(at);
-  const days = moment.getFullYear() === now.getFullYear() ? recordedDays : recordedDaysWithYear;
+  const days = localDay(moment).slice(0, 4) === today.slice(0, 4) ? recordedDays : recordedDaysWithYear;
   return m.recorded_at({ day: days.format(moment), time: times.format(moment) });
 }
 

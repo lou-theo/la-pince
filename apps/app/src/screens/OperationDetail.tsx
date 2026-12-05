@@ -18,6 +18,7 @@ import { BackBar } from './Layout.tsx';
 import styles from './Operations.module.css';
 import { PencilIcon } from './RenameField.tsx';
 import { useMounted } from './useMounted.ts';
+import { useToday } from './useToday.ts';
 import { type GroupView, inGroupOrder, meLast, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
 
 /**
@@ -159,7 +160,8 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
 function RevisionLine({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
   const expense = operation.kind === 'expense';
   const { author, recordedAt, edited } = operation;
-  const when = recordedAt === undefined ? undefined : formatRecorded(recordedAt, new Date(view.readAt));
+  const today = useToday();
+  const when = recordedAt === undefined ? undefined : formatRecorded(recordedAt, today);
   let words: ReactNode;
   if (author === undefined) {
     words = edited

@@ -28,7 +28,7 @@ Une version de la file que le serveur a déjà, relue avant qu'elle quitte la fi
 
 Une version sans auteur vient de l'import Tricount : « Ajoutée dans Tricount » ou « Modifiée dans Tricount », la mascotte de l'app (`public/icon.svg`) à la place de l'horloge.
 
-L'heure est celle où le téléphone a enregistré la version (`recordedAt`), sur l'horloge du téléphone qui l'affiche : « dim. 22 nov. à 18:30 », avec l'année quand elle n'est pas celle de la dernière lecture du groupe (`formatRecorded`). Une version sans heure (import, version écrite avant ce champ) n'affiche aucun jour, le jour de la dépense n'étant pas celui de sa saisie.
+L'heure est celle où le téléphone a enregistré la version (`recordedAt`), sur l'horloge du téléphone qui l'affiche : « dim. 22 nov. à 18:30 », avec l'année quand elle n'est pas celle du jour du téléphone (`formatRecorded`, `useToday`). Une version sans heure (import, version écrite avant ce champ) n'affiche aucun jour, le jour de la dépense n'étant pas celui de sa saisie.
 
 ## Suppression
 
