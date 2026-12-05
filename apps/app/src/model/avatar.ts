@@ -5,8 +5,15 @@ export const AVATAR_TONES = 12;
 
 const segmenter = new Intl.Segmenter('fr-FR');
 
-/** Avatar of a member: the initial of their name, and a color that stays theirs on every screen, the accent for who I am. */
-export function avatarOf(member: Member, members: readonly Member[], me: MemberId): { readonly initial: string; readonly tone: 'me' | number } {
+/**
+ * Avatar of a member: the initial of their name, and a color that stays theirs on every screen, the accent for who I am; none has the accent while
+ * the phone does not know who I am.
+ */
+export function avatarOf(
+  member: Member,
+  members: readonly Member[],
+  me: MemberId | undefined,
+): { readonly initial: string; readonly tone: 'me' | number } {
   // The first character as a reader sees it, an accented letter written in two code points included.
   const [first] = segmenter.segment(member.name.trim());
   const initial = first?.segment.toLocaleUpperCase('fr-FR') ?? '?';
