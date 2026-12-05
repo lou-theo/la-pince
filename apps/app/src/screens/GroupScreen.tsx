@@ -8,7 +8,7 @@ import { groupTotals } from '../model/group.ts';
 import { summaryOf } from '../model/groupSummary.ts';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
-import { recordOpening, updateSummary } from '../storage/phoneGroups.ts';
+import { listPhoneGroups, recordOpening, subscribePhoneGroups, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
@@ -16,9 +16,13 @@ import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
 import { GroupHome } from './GroupHome.tsx';
+import { GroupsSheet } from './GroupsSheet.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
+import meStyles from './Me.module.css';
+import { RemoveGroup } from './RemoveGroup.tsx';
+import { useOnline } from './useOnline.ts';
 import type { GroupEdit, PhotoResult } from './view.ts';
 
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
@@ -160,24 +164,22 @@ function GroupLoader({ token }: { readonly token: string }) {
         </Layout>
       );
     case 'error':
-      return (
+      return state.error === 'group_not_found' ? (
+        <GroupNotFound token={token} />
+      ) : (
         <Layout>
           <p className={layout.error} role="alert">
             {loadErrorMessage(state.error)}
           </p>
-          {state.error === 'group_not_found' ? (
-            <OtherLink />
-          ) : (
-            <button
-              className={layout.button}
-              type="button"
-              onClick={() => {
-                void store.load();
-              }}
-            >
-              {m.group_retry()}
-            </button>
-          )}
+          <button
+            className={layout.button}
+            type="button"
+            onClick={() => {
+              void store.load();
+            }}
+          >
+            {m.group_retry()}
+          </button>
         </Layout>
       );
     case 'ready':
@@ -201,6 +203,48 @@ function GroupLoader({ token }: { readonly token: string }) {
         </>
       );
   }
+}
+
+/**
+ * A group this phone knows whose link no longer works, without a copy to show (decision `docs/decisions/plusieurs-groupes.md`, point h): `/` opening
+ * the last group, the way to « Mes groupes » and to its removal, the entries waiting lost said there, keep the phone from being stuck on it.
+ */
+function GroupNotFound({ token }: { readonly token: string }) {
+  const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
+  const online = useOnline();
+  const [sheet, setSheet] = useState(false);
+  const known = groups.some((group) => group.token === token);
+  return (
+    <Layout>
+      <p className={layout.error} role="alert">
+        {loadErrorMessage('group_not_found')}
+      </p>
+      {known ? (
+        <div className={meStyles.section}>
+          <button
+            className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setSheet(true);
+            }}
+          >
+            <span className={meStyles.rowText}>{m.groups_title()}</span>
+          </button>
+          <RemoveGroup token={token} pending={0} online={online} />
+        </div>
+      ) : null}
+      <OtherLink />
+      {sheet ? (
+        <GroupsSheet
+          current={token}
+          onClosed={() => {
+            setSheet(false);
+          }}
+        />
+      ) : null}
+    </Layout>
+  );
 }
 
 function OtherLink() {

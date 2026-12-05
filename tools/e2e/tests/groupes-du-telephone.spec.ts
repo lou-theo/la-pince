@@ -202,3 +202,29 @@ test('a group archived from « Moi » goes under « Archivés », opens offline 
   await expect(rows).toHaveCount(2);
   await expect(sheet.getByRole('button', { name: /^Archivés/ })).toHaveCount(0);
 });
+
+test('a group whose link no longer works gives the way to « Mes groupes » and to its removal', async ({ page }, info) => {
+  const other = tokenFor(info.project.name, 'archive-other');
+  // A link this instance never had, as one replaced by a new import: kept in the list as a group taken over from an older app, without its copy.
+  const gone = `e2e-${info.project.name}-gone`.padEnd(40, '0');
+  await openAs(page, other, 'Basile');
+  await page.evaluate((token) => {
+    const list = JSON.parse(localStorage.getItem('la-pince:groups') ?? '{}') as { groups: unknown[] };
+    localStorage.setItem('la-pince:groups', JSON.stringify({ ...list, groups: [{ token, archived: false, openedAt: Date.now() }, ...list.groups] }));
+  }, gone);
+
+  await page.goto(`${appUrl()}/`);
+  await expect(page).toHaveURL(`${appUrl()}/g/${gone}`);
+  await expect(page.getByRole('alert')).toContainText("Ce groupe n'existe pas");
+  await page.getByRole('button', { name: 'Mes groupes' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mes groupes' });
+  await expect(sheet.getByText('Ce lien ne marche plus')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole('button', { name: 'Retirer ce groupe du téléphone' }).click();
+  await page.getByRole('dialog', { name: 'Retirer ce groupe du téléphone ?' }).getByRole('button', { name: 'Retirer', exact: true }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByText('Je suis Basile')).toBeVisible();
+  expect(JSON.parse((await stored(page, 'la-pince:groups')) ?? '{}')).toMatchObject({ groups: [{ token: other }] });
+});
