@@ -130,7 +130,8 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * whose images live in the same store, answer these three too. `emoji_not_found`: the group has no emoji with that id, or it is deleted (a
  * deletion sent again is a replay), or no image is stored under that version; `emoji_name_taken`: another emoji of the group alive has the same
  * name (`memberNameKey`); `too_many_emoji`: the group already holds `MAX_GROUP_EMOJI` alive; `replacement_unavailable`: the emoji of the group
- * chosen as a replacement is the one deleted, unknown or deleted.
+ * chosen as a replacement is the one deleted, unknown or deleted. `settles_with_refused`: the member named in `settlesWith` is unknown or a guest,
+ * or another member already settles with the one edited (`settlesWithRefusal`).
  */
 export const apiErrorSchema = z.strictObject({
   error: z.enum([
@@ -153,6 +154,7 @@ export const apiErrorSchema = z.strictObject({
     'emoji_name_taken',
     'too_many_emoji',
     'replacement_unavailable',
+    'settles_with_refused',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

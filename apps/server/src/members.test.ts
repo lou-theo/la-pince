@@ -1,4 +1,4 @@
-import { type GroupId, groupIdSchema, memberIdSchema, newMemberSchema } from '@la-pince/core';
+import { type GroupId, groupIdSchema, memberIdSchema, newMemberSchema, paymentMethodsSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -111,6 +111,46 @@ describe('updateMember after a concurrent edit', () => {
     expect(await updateMember(db, groupId, memberIdSchema.parse('alice'), { name: 'Alicia' }, before)).toBe('updated');
     expect(await updateMember(db, groupId, memberIdSchema.parse('alice'), { name: 'Ali' }, before)).toBe('updated');
     expect((await stored(groupId)).map((row) => row.name)).toStrictEqual(['Ali', 'Bob']);
+  });
+
+  // Without `settles_with` in the snapshot, both writes would pass on the stale read, and Alice would settle with a guest.
+  it('refuses a member to settle with that became a guest in between', async () => {
+    const groupId = await newGroup();
+    const before = await readMembers(db, groupId);
+    expect(await updateMember(db, groupId, memberIdSchema.parse('bob'), { settlesWith: memberIdSchema.parse('alice') }, before)).toBe('updated');
+    expect(await updateMember(db, groupId, memberIdSchema.parse('alice'), { settlesWith: memberIdSchema.parse('bob') }, before)).toBe(
+      'settles_with_refused',
+    );
+    expect((await db.prepare('SELECT id, settles_with FROM members WHERE group_id = ? ORDER BY id').bind(groupId).all()).results).toStrictEqual([
+      { id: 'alice', settles_with: null },
+      { id: 'bob', settles_with: 'alice' },
+    ]);
+  });
+
+  it('writes payment methods and who the member settles with, null for none, and refuses settling with oneself', async () => {
+    const groupId = await newGroup();
+    const alice = memberIdSchema.parse('alice');
+    const bob = memberIdSchema.parse('bob');
+    const columns = async () =>
+      (await db.prepare("SELECT payment_methods, settles_with FROM members WHERE group_id = ? AND id = 'bob'").bind(groupId).first()) ?? {};
+    const update = async (fields: Parameters<typeof updateMember>[3]) => updateMember(db, groupId, bob, fields, await readMembers(db, groupId));
+    const wero = paymentMethodsSchema.parse([{ type: 'wero', phone: '0612345678' }]);
+    expect(await update({ paymentMethods: wero, settlesWith: alice })).toBe('updated');
+    expect(await columns()).toStrictEqual({ payment_methods: JSON.stringify(wero), settles_with: 'alice' });
+    expect(await update({ name: 'Bobby' })).toBe('updated');
+    expect(await columns()).toStrictEqual({ payment_methods: JSON.stringify(wero), settles_with: 'alice' });
+    expect(await update({ paymentMethods: [], settlesWith: null })).toBe('updated');
+    expect(await columns()).toStrictEqual({ payment_methods: null, settles_with: null });
+    expect(await update({ settlesWith: bob })).toBe('settles_with_self');
+  });
+
+  it('reads a member to settle with that is no member id as settling with the group', async () => {
+    const groupId = await newGroup();
+    await db.prepare("UPDATE members SET settles_with = 'al ice' WHERE group_id = ? AND id = 'bob'").bind(groupId).run();
+    expect((await readMembers(db, groupId)).members).toStrictEqual([
+      { id: 'alice', name: 'Alice' },
+      { id: 'bob', name: 'Bob' },
+    ]);
   });
 
   it('keeps the fields left out, and answers member_not_found for a member of no group of the link', async () => {
