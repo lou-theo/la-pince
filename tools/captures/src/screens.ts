@@ -993,6 +993,28 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.goto(`${demo.appUrl}/lien`);
       await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-sombre',
+    label: 'Page de base sans groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${demo.appUrl}/lien`);
+      await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'page-de-base-depuis-feuille',
+    label: 'Page de base depuis « Mes groupes » : « Ajouter un groupe », retour au groupe',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator('header h1 button').click();
+      await page.locator('dialog[open] a[href="/lien"]').click();
+      await page.locator('form').waitFor();
+      await settle(page);
     },
   },
   {

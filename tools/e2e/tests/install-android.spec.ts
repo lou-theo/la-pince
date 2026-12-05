@@ -97,6 +97,6 @@ test.describe('Samsung Internet', () => {
     await expect(guide.getByRole('heading', { name: 'Faire un raccourci' })).toBeVisible();
     await expect(guide.getByText('Étape 1 sur 3')).toBeVisible();
     await walk(page, ['Touche ⋮ en haut à droite', "Touche « Ajouter à l'écran d'accueil »", 'Touche « Ajouter »']);
-    await expect(page.getByRole('heading', { name: 'Ouvre ton groupe' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
   });
 });
