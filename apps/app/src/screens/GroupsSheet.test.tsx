@@ -117,7 +117,7 @@ describe('sheet of my groups', () => {
     expect(location.history.at(-1)).toBe(`/g/${other('Ski')}`);
   });
 
-  it('closes when the screen is left by the back gesture, the group staying the same', async () => {
+  it('closes when the screen is left by the back gesture, the group staying the same, and does not open again on coming back', async () => {
     const { location } = await openSheet([entry('Ski', 30)]);
     act(() => {
       location.navigate(`/g/${token}`);
@@ -126,5 +126,10 @@ describe('sheet of my groups', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(document.querySelector('dialog[open]')).toBeNull();
+    act(() => {
+      location.navigate(`/g/${token}/soldes`);
+    });
+    await screen.findByText('Je suis Bruno');
+    expect(screen.queryByRole('dialog', { name: 'Mes groupes', hidden: true })).toBeNull();
   });
 });

@@ -76,9 +76,13 @@ export function GroupHome({
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
   const [choosing, setChoosing] = useState(false);
-  // Where the sheet of my groups was opened: left by the back gesture, the screen reached shows without it.
+  // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
+  // asked again, the sheet is forgotten, so that it does not open again on coming back.
   const [groupsAt, setGroupsAt] = useState<string>();
   const [location] = useLocation();
+  if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || choosing)) {
+    setGroupsAt(undefined);
+  }
   const chrome = chromeOf(location);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
@@ -171,14 +175,14 @@ export function GroupHome({
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
-      {groupsAt === location ? (
+      {groupsAt === undefined ? null : (
         <GroupsSheet
           current={token}
           onClosed={() => {
             setGroupsAt(undefined);
           }}
         />
-      ) : null}
+      )}
       {/* On the screens of the menu only: the forms and my page keep the whole screen. */}
       {chrome.nav ? <InAppBanner token={token} /> : null}
       {readError === 'network' ? (
