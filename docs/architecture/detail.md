@@ -1,20 +1,36 @@
 # Détail d'une opération
 
-Repères : `src/screens/OperationDetail.tsx`, `Operations.module.css`, décision [Détail d'une dépense et historique des modifications](../decisions/detail-et-historique.md).
+Repères : `src/screens/OperationDetail.tsx`, `SplitView.tsx`, `src/model/detailSplit.ts`, `Operations.module.css`, décision [Détail d'une dépense et historique des modifications](../decisions/detail-et-historique.md).
 
 ## Écran
 
 Route `/operations/:id` sous `/g/:token`. L'écran prend tout l'écran, sans menu du bas (`chromeOf`) : sa barre porte la flèche de retour à la liste (« Retour aux dépenses »), le titre « Dépense » ou « Remboursement » et le bouton « Modifier », un lien vers `/operations/:id/modifier`.
 
-De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition et les montants à part ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement ») au pied.
+De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement ») au pied.
 
 Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.
 
 Une dépense à un seul payeur dit « Payé par Basile » et le montant sur une seule ligne, sans titre de section.
 
-Un remboursement garde sa phrase « qui rembourse qui » (`whoReimbursed`), sans ligne de payeur.
+Un remboursement garde sa phrase « qui rembourse qui » (`whoReimbursed`, « Capucine m'a remboursé », « Alice a remboursé Chloé et moi »), sans ligne de payeur.
 
-La répartition liste la part de chaque membre concerné, tirée de l'effet, dans l'ordre des membres ; les montants à part d'une saisie en version 2 suivent avec leurs participants. Un remboursement à un seul membre n'a pas de répartition, sa phrase disant tout.
+## Répartition
+
+La répartition se lit comme à l'étape de la répartition de la saisie (`SplitView`, en lecture seule, prévu pour resservir à la vue d'une version et au détail d'une supprimée) : sous « À part », les montants à part, chacun avec les avatars de ses membres, son nom ou « Sans nom », la part de chacun et son montant ; puis la phrase au-dessus des lignes et « total » au-dessus de leur colonne ; puis une ligne par membre, moi en premier (« Moi ») et les autres dans l'ordre des membres, ma ligne surlignée.
+
+`detailSplit` part du formulaire sous lequel « Modifier » ouvre l'opération (`editForm`) : une dépense importée en montants fixes qui redonnent des parts égales se dit donc « À parts égales », et le détail dit la saisie comme elle se tape.
+
+La phrase : « À parts égales · 15,00 € chacun » (deux montants, « 15,00 € ou 15,01 € », quand le centime restant les sépare) ; « Pour Capucine » ou « Pour moi » quand un seul membre est dans la répartition ; en parts, celle de l'étape de la saisie (« 3,5 parts · 12,86 € la part », « Reste 60,01 € en 3,5 parts · 17,15 € la part » à côté de montants à part).
+
+En montants, la phrase dit « Reste 25,00 € à 2 » quand des lignes partagent ce que les montants tapés laissent (« · 12,50 € chacun » à côté de montants à part), « En montants · 32,50 € » quand chaque ligne est tapée, ou quand les montants à part prennent tout ce que les montants tapés laissent (jamais « Reste 0,00 € »), la somme des lignes hors montants à part ; aucune phrase quand les montants à part font tout le montant.
+
+Chaque ligne porte en gris le nombre de parts (« 1 part », « 1,5 part », « 2 parts ») ou le montant tapé, ce dernier seulement à côté de montants à part ou de lignes qui partagent un reste, où il dit ce qui a été tapé avant le reste ou les montants à part (sans eux, une ligne tapée a pour total son montant) ; en gras le total, la part que le cœur a calculée (`effect.shares`, 0 pour un membre que l'effet laisse de côté), jamais recalculée ; dessous « dont X € à part », la somme des parts de chaque montant à part arrondies au centime le plus proche (`perShare`), une indication qui peut s'écarter d'un centime de ce que le cœur répartit, montants à part et lignes ensemble avant l'arrondi, plafonnée au total de la ligne.
+
+Un montant à part d'un seul membre dit « pour Capucine » à la place de « X € chacun ».
+
+Une saisie que seule l'API écrit, que la saisie ne sait dire qu'en tapant chaque part (montants fixes et poids inégaux, membre d'un montant à part sans ligne quand il reste à partager), se dit « En montants », chaque ligne avec son seul total ; ses montants à part restent affichés en tête, lus dans la saisie et non dans le formulaire, qui les replie dans les parts tapées (`editForm`).
+
+Un remboursement n'a pas de phrase : à un seul membre, pas de répartition, sa phrase « qui rembourse qui » disant tout ; à plusieurs, une ligne par membre qui reçoit et son montant.
 
 ## Ligne « Ajoutée par » ou « Modifiée par »
 
@@ -38,7 +54,7 @@ Une opération inconnue ou supprimée affiche « Cette dépense n'existe pas, ou
 
 ## Tests
 
-- Modèle : `edited` et `recordedAt` d'une opération (`group.test.ts`), formats des jours et de l'heure d'enregistrement (`dates.test.ts`).
-- Écran (`OperationDetail.test.tsx`, `App.test.tsx`) : barre et retour, payeur seul ou plusieurs payeurs avec ma ligne, première et dernière version, moi, import avec et sans heure, remboursement, opération inconnue.
-- Bout en bout (`detail.spec.ts`) : une dépense ajoutée dans un navigateur, modifiée dans un second, dit « Modifiée par Basile » et l'heure dans le premier.
-- Captures : `depense` (import), `depense-version-2` (un payeur, modifiée par moi), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.
+- Modèle : `edited` et `recordedAt` d'une opération (`group.test.ts`), formats des jours et de l'heure d'enregistrement (`dates.test.ts`), répartition du détail (`detailSplit.test.ts`), dont une propriété fast-check : sur des saisies tirées au hasard, versions 1 et 2, chaque total affiché est la part de l'effet au centime et leur somme le montant.
+- Écran (`OperationDetail.test.tsx`, `App.test.tsx`) : barre et retour, payeur seul ou plusieurs payeurs avec ma ligne, première et dernière version, moi, import avec et sans heure, remboursement, opération inconnue ; phrases de la répartition (parts égales et centime restant, reste en montants, en montants avec un montant à part d'un seul membre, un seul membre, parts, reste en parts à côté de montants à part).
+- Bout en bout (`detail.spec.ts`) : une dépense ajoutée dans un navigateur, modifiée dans un second, dit « Modifiée par Basile » et l'heure dans le premier. `version2.spec.ts` et `montant-a-part.spec.ts` : les totaux de la répartition sont les parts que le cœur calcule hors de l'app, au centime.
+- Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.
