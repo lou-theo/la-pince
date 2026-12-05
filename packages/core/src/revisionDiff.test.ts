@@ -15,7 +15,7 @@ const agathe = memberIdSchema.parse('agathe');
 const basile = memberIdSchema.parse('basile');
 const capucine = memberIdSchema.parse('capucine');
 
-interface Version {
+interface RevisionFields {
   readonly id?: string;
   readonly title?: string;
   readonly date?: string;
@@ -28,11 +28,11 @@ interface Version {
 }
 
 let revisions = 0;
-const version = ({ id = 'dinner', title = 'Dîner', date = '2026-11-21', entry, deleted, ...rest }: Version): Operation => {
+const revision = ({ id = 'dinner', title = 'Dîner', date = '2026-11-21', entry, deleted, ...rest }: RevisionFields): Operation => {
   revisions += 1;
   return operationSchema.parse({ id, revisionId: `rev${String(revisions)}`, title, date, ...rest, ...(deleted === true ? { deleted } : { entry }) });
 };
-const deletion = (id = 'dinner'): Operation => version({ id, deleted: true });
+const deletion = (id = 'dinner'): Operation => revision({ id, deleted: true });
 
 const evenly = (total: number, members: readonly string[], payer = 'basile') => ({
   version: 1,
@@ -75,14 +75,14 @@ const dinner = (total: number, items: readonly object[]) => ({
     { member: 'capucine', weightHundredths: 100 },
   ],
 });
-const dinnerV1 = version({ entry: dinner(8401, [wine]), author: 'basile' });
-const dinnerV2 = version({ entry: dinner(9001, [wine, unnamed]), author: 'capucine' });
-const dinnerV3 = version({ title: 'Dîner du samedi', entry: dinner(9001, [wine, unnamed]), author: 'agathe' });
+const dinnerV1 = revision({ entry: dinner(8401, [wine]), author: 'basile' });
+const dinnerV2 = revision({ entry: dinner(9001, [wine, unnamed]), author: 'capucine' });
+const dinnerV3 = revision({ title: 'Dîner du samedi', entry: dinner(9001, [wine, unnamed]), author: 'agathe' });
 
 describe('compareRevisions', () => {
   it('finds nothing between versions that differ only by author, revision, time or restoration', () => {
-    const before = version({ entry: evenly(3000, ['agathe', 'basile']), author: 'basile' });
-    const after = version({
+    const before = revision({ entry: evenly(3000, ['agathe', 'basile']), author: 'basile' });
+    const after = revision({
       entry: evenly(3000, ['agathe', 'basile']),
       author: 'agathe',
       recordedAt: '2026-11-22T09:05:00.000Z',
@@ -97,11 +97,11 @@ describe('compareRevisions', () => {
   });
 
   it('tells the title and the date with what they were and became', () => {
-    const before = version({ entry: evenly(3000, ['agathe', 'basile']) });
-    expect(compareRevisions(before, version({ title: 'Dîner du samedi', entry: evenly(3000, ['agathe', 'basile']) }), agathe).changes).toStrictEqual([
-      { field: 'title', before: 'Dîner', after: 'Dîner du samedi' },
-    ]);
-    expect(compareRevisions(before, version({ date: '2026-11-22', entry: evenly(3000, ['agathe', 'basile']) }), agathe).changes).toStrictEqual([
+    const before = revision({ entry: evenly(3000, ['agathe', 'basile']) });
+    expect(compareRevisions(before, revision({ title: 'Dîner du samedi', entry: evenly(3000, ['agathe', 'basile']) }), agathe).changes).toStrictEqual(
+      [{ field: 'title', before: 'Dîner', after: 'Dîner du samedi' }],
+    );
+    expect(compareRevisions(before, revision({ date: '2026-11-22', entry: evenly(3000, ['agathe', 'basile']) }), agathe).changes).toStrictEqual([
       { field: 'date', before: '2026-11-21', after: '2026-11-22' },
     ]);
   });
@@ -113,24 +113,24 @@ describe('compareRevisions', () => {
     ['an emoji of the group to none', { group: 'pizza' }, undefined],
   ])('tells an emoji changed from %s', (_, before, after) => {
     const entry = evenly(3000, ['agathe', 'basile']);
-    expect(compareRevisions(version({ emoji: before, entry }), version({ emoji: after, entry }), agathe).changes).toStrictEqual([
+    expect(compareRevisions(revision({ emoji: before, entry }), revision({ emoji: after, entry }), agathe).changes).toStrictEqual([
       { field: 'emoji', before, after },
     ]);
   });
 
   it('tells an emoji the import set on its second version, both without author', () => {
     const entry = inAmounts({ agathe: 1200, basile: 1300 });
-    expect(fields(version({ entry }), version({ emoji: '🍕', entry }))).toStrictEqual(['emoji']);
+    expect(fields(revision({ entry }), revision({ emoji: '🍕', entry }))).toStrictEqual(['emoji']);
   });
 
   describe('the split, compared on the computed shares and not on the way they were entered', () => {
     it('finds nothing when an equal split becomes the amounts it gave, leftover cent included', () => {
       // 10,00 € in three: the rotation gives the leftover cent to Agathe for this id.
-      const equal = version({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) });
+      const equal = revision({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) });
       expect(
         computeEffect(equal.id, entryV1Schema.parse(evenly(1000, ['agathe', 'basile', 'capucine']))).shares.map((share) => share.amount),
       ).toStrictEqual([334, 333, 333]);
-      expect(fields(equal, version({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) }))).toStrictEqual([]);
+      expect(fields(equal, revision({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) }))).toStrictEqual([]);
     });
 
     it('finds nothing between weights in whole shares and in hundredths, nor between weights multiplied alike', () => {
@@ -141,7 +141,7 @@ describe('compareRevisions', () => {
         total: 1000,
         lines: ['agathe', 'basile', 'capucine'].map((member) => ({ member, weightHundredths: 100 })),
       };
-      expect(fields(version({ entry: evenly(1000, ['agathe', 'basile', 'capucine']) }), version({ entry: v2 }))).toStrictEqual([]);
+      expect(fields(revision({ entry: evenly(1000, ['agathe', 'basile', 'capucine']) }), revision({ entry: v2 }))).toStrictEqual([]);
       const doubled = {
         ...evenly(1001, ['agathe', 'basile']),
         lines: [
@@ -149,18 +149,18 @@ describe('compareRevisions', () => {
           { member: 'basile', weight: 2 },
         ],
       };
-      expect(fields(version({ entry: evenly(1001, ['agathe', 'basile']) }), version({ entry: doubled }))).toStrictEqual([]);
+      expect(fields(revision({ entry: evenly(1001, ['agathe', 'basile']) }), revision({ entry: doubled }))).toStrictEqual([]);
     });
 
     it('rewrites an imported expense in equal shares giving the same shares: the title alone', () => {
-      const imported = version({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) });
-      const rewritten = version({ id: 'courses', title: 'Courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']), author: 'agathe' });
+      const imported = revision({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) });
+      const rewritten = revision({ id: 'courses', title: 'Courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']), author: 'agathe' });
       expect(fields(imported, rewritten)).toStrictEqual(['title']);
     });
 
     it('tells a leftover cent that moves to another member, the balances moving with it', () => {
-      const imported = version({ id: 'courses', entry: inAmounts({ agathe: 333, basile: 334, capucine: 333 }) });
-      const equal = version({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) });
+      const imported = revision({ id: 'courses', entry: inAmounts({ agathe: 333, basile: 334, capucine: 333 }) });
+      const equal = revision({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) });
       expect(changeOf(imported, equal, 'split')).toStrictEqual({
         field: 'split',
         members: [
@@ -176,13 +176,13 @@ describe('compareRevisions', () => {
     it('tells the amount alone when the amount changes and the way of splitting does not', () => {
       expect(
         fields(
-          version({ entry: evenly(1000, ['agathe', 'basile', 'capucine']) }),
-          version({ entry: evenly(1001, ['agathe', 'basile', 'capucine']) }),
+          revision({ entry: evenly(1000, ['agathe', 'basile', 'capucine']) }),
+          revision({ entry: evenly(1001, ['agathe', 'basile', 'capucine']) }),
         ),
       ).toStrictEqual(['amount']);
       const diff = compareRevisions(
-        version({ entry: evenly(8400, ['agathe', 'basile', 'capucine']) }),
-        version({ entry: evenly(9000, ['agathe', 'basile', 'capucine']) }),
+        revision({ entry: evenly(8400, ['agathe', 'basile', 'capucine']) }),
+        revision({ entry: evenly(9000, ['agathe', 'basile', 'capucine']) }),
         agathe,
       );
       expect(diff.changes).toStrictEqual([{ field: 'amount', before: 8400, after: 9000 }]);
@@ -190,8 +190,8 @@ describe('compareRevisions', () => {
     });
 
     it('tells the split with the amount when amounts alone no longer add up to the new amount', () => {
-      const before = version({ entry: inAmounts({ agathe: 1000, basile: 2000 }) });
-      expect(fields(before, version({ entry: inAmounts({ agathe: 1500, basile: 2000 }) }))).toStrictEqual(['amount', 'split']);
+      const before = revision({ entry: inAmounts({ agathe: 1000, basile: 2000 }) });
+      expect(fields(before, revision({ entry: inAmounts({ agathe: 1500, basile: 2000 }) }))).toStrictEqual(['amount', 'split']);
     });
 
     it('tells the separate amount added to the dinner, each share 2,00 € higher (mockup r2)', () => {
@@ -232,7 +232,7 @@ describe('compareRevisions', () => {
     });
 
     it('tells a separate amount renamed or given other members, even with every share unchanged', () => {
-      const renamed = version({ entry: dinner(8401, [{ ...wine, label: 'Rouge' }]) });
+      const renamed = revision({ entry: dinner(8401, [{ ...wine, label: 'Rouge' }]) });
       expect(changeOf(dinnerV1, renamed, 'split')).toStrictEqual({
         field: 'split',
         members: [],
@@ -240,7 +240,7 @@ describe('compareRevisions', () => {
         removedItems: [wine],
       });
       const withMembers = (members: string[], amounts: Record<string, number>) =>
-        version({
+        revision({
           entry: {
             version: 2,
             kind: 'expense',
@@ -267,12 +267,12 @@ describe('compareRevisions', () => {
     });
 
     it('matches separate amounts whatever the order of their members and of the amounts, each one once', () => {
-      const before = version({ entry: dinner(9001, [wine, unnamed, unnamed]) });
-      const after = version({
+      const before = revision({ entry: dinner(9001, [wine, unnamed, unnamed]) });
+      const after = revision({
         entry: dinner(9001, [{ ...unnamed, members: ['capucine', 'basile', 'agathe'] }, { ...wine, members: ['capucine', 'agathe'] }, unnamed]),
       });
       expect(fields(before, after)).toStrictEqual([]);
-      const once = version({ entry: dinner(9001, [wine, unnamed]) });
+      const once = revision({ entry: dinner(9001, [wine, unnamed]) });
       // One « Sans nom » less: 6,00 € more for the 3,5 shares of the rest.
       expect(changeOf(before, once, 'split')).toStrictEqual({
         field: 'split',
@@ -287,8 +287,8 @@ describe('compareRevisions', () => {
     });
 
     it('tells a member left out of the split, and one added to it', () => {
-      const three = version({ entry: evenly(3000, ['agathe', 'basile', 'capucine']) });
-      const two = version({ entry: evenly(3000, ['agathe', 'basile']) });
+      const three = revision({ entry: evenly(3000, ['agathe', 'basile', 'capucine']) });
+      const two = revision({ entry: evenly(3000, ['agathe', 'basile']) });
       expect(changeOf(three, two, 'split')?.members).toStrictEqual([
         { member: agathe, before: 1000, after: 1500 },
         { member: basile, before: 1000, after: 1500 },
@@ -303,18 +303,21 @@ describe('compareRevisions', () => {
 
     it('keeps amounts that an equal split gives back an equal split at the new amount, as the entry form reopens them', () => {
       // Imported 10,00 € in three, the leftover cent where the rotation puts it for this id: the form reopens it in equal shares.
-      const imported = version({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) });
-      expect(fields(imported, version({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual(['amount']);
+      const imported = revision({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) });
+      expect(fields(imported, revision({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual(['amount']);
       // The cent elsewhere than the rotation, or uneven amounts: not an equal split, the form reopens them in amounts.
-      const elsewhere = version({ id: 'courses', entry: inAmounts({ agathe: 333, basile: 334, capucine: 333 }) });
-      expect(fields(elsewhere, version({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual(['amount', 'split']);
-      const uneven = version({ entry: inAmounts({ agathe: 600, basile: 400 }) });
-      expect(fields(uneven, version({ entry: evenly(1200, ['agathe', 'basile']) }))).toStrictEqual(['amount', 'split']);
+      const elsewhere = revision({ id: 'courses', entry: inAmounts({ agathe: 333, basile: 334, capucine: 333 }) });
+      expect(fields(elsewhere, revision({ id: 'courses', entry: evenly(1200, ['agathe', 'basile', 'capucine']) }))).toStrictEqual([
+        'amount',
+        'split',
+      ]);
+      const uneven = revision({ entry: inAmounts({ agathe: 600, basile: 400 }) });
+      expect(fields(uneven, revision({ entry: evenly(1200, ['agathe', 'basile']) }))).toStrictEqual(['amount', 'split']);
     });
 
     it('lets the single line of an expense follow its amount, unless a separate amount sits beside it', () => {
       const forCapucine = (total: number, items?: readonly object[]) =>
-        version({
+        revision({
           entry: {
             version: 2,
             kind: 'expense',
@@ -333,10 +336,10 @@ describe('compareRevisions', () => {
     });
 
     it('tells separate amounts that covered the whole amount, rewritten in equal shares giving the same shares', () => {
-      const onlyItem = version({
+      const onlyItem = revision({
         entry: { version: 2, kind: 'expense', payer: 'basile', total: 600, items: [{ amount: 600, members: ['agathe', 'basile'] }], lines: [] },
       });
-      expect(changeOf(onlyItem, version({ entry: evenly(600, ['agathe', 'basile']) }), 'split')).toStrictEqual({
+      expect(changeOf(onlyItem, revision({ entry: evenly(600, ['agathe', 'basile']) }), 'split')).toStrictEqual({
         field: 'split',
         members: [],
         addedItems: [],
@@ -346,16 +349,16 @@ describe('compareRevisions', () => {
 
     it('finds nothing when a line added with a weight gets no share and leaves the others theirs', () => {
       // One cent between two: the rotation gives it to Basile for this id, with or without Capucine.
-      const two = version({ id: 'coffee', entry: evenly(1, ['agathe', 'basile']) });
-      expect(fields(two, version({ id: 'coffee', entry: evenly(1, ['agathe', 'basile', 'capucine']) }))).toStrictEqual([]);
+      const two = revision({ id: 'coffee', entry: evenly(1, ['agathe', 'basile']) });
+      expect(fields(two, revision({ id: 'coffee', entry: evenly(1, ['agathe', 'basile', 'capucine']) }))).toStrictEqual([]);
     });
   });
 
   describe('who paid', () => {
     it('tells a new payer of the same amount, the share of each unchanged', () => {
       const diff = compareRevisions(
-        version({ entry: evenly(3000, ['agathe', 'basile']) }),
-        version({ entry: evenly(3000, ['agathe', 'basile'], 'agathe') }),
+        revision({ entry: evenly(3000, ['agathe', 'basile']) }),
+        revision({ entry: evenly(3000, ['agathe', 'basile'], 'agathe') }),
         agathe,
       );
       expect(diff.changes).toStrictEqual([
@@ -372,7 +375,7 @@ describe('compareRevisions', () => {
     });
 
     it('does not tell the payer alone whose payment follows the amount', () => {
-      expect(fields(version({ entry: evenly(3000, ['agathe', 'basile']) }), version({ entry: evenly(3600, ['agathe', 'basile']) }))).toStrictEqual([
+      expect(fields(revision({ entry: evenly(3000, ['agathe', 'basile']) }), revision({ entry: evenly(3600, ['agathe', 'basile']) }))).toStrictEqual([
         'amount',
       ]);
     });
@@ -391,7 +394,7 @@ describe('compareRevisions', () => {
 
     it('tells a co-payer added', () => {
       expect(
-        changeOf(version({ entry: shared(3000, []) }), version({ entry: shared(3000, [{ member: 'agathe', amount: 1000 }]) }), 'payers'),
+        changeOf(revision({ entry: shared(3000, []) }), revision({ entry: shared(3000, [{ member: 'agathe', amount: 1000 }]) }), 'payers'),
       ).toStrictEqual({
         field: 'payers',
         members: [
@@ -403,18 +406,18 @@ describe('compareRevisions', () => {
 
     it('does not tell the payer absorbing a new amount with the co-payers unchanged', () => {
       const coPayers = [{ member: 'agathe', amount: 1000 }];
-      expect(fields(version({ entry: shared(3000, coPayers) }), version({ entry: shared(3600, coPayers) }))).toStrictEqual(['amount']);
+      expect(fields(revision({ entry: shared(3000, coPayers) }), revision({ entry: shared(3600, coPayers) }))).toStrictEqual(['amount']);
     });
 
     it('finds nothing when payer and co-payer swap with the same payments', () => {
-      const before = version({ entry: shared(3000, [{ member: 'agathe', amount: 1000 }]) });
-      const after = version({ entry: shared(3000, [{ member: 'basile', amount: 2000 }], 'agathe') });
+      const before = revision({ entry: shared(3000, [{ member: 'agathe', amount: 1000 }]) });
+      const after = revision({ entry: shared(3000, [{ member: 'basile', amount: 2000 }], 'agathe') });
       expect(fields(before, after)).toStrictEqual([]);
     });
 
     it('compares the raw payments, and the shares at the new amount, when the co-payers would reach the new amount', () => {
-      const before = version({ entry: shared(3000, [{ member: 'agathe', amount: 2000 }]) });
-      const after = version({ entry: shared(1500, [{ member: 'agathe', amount: 500 }]) });
+      const before = revision({ entry: shared(3000, [{ member: 'agathe', amount: 2000 }]) });
+      const after = revision({ entry: shared(1500, [{ member: 'agathe', amount: 500 }]) });
       expect(fields(before, after)).toStrictEqual(['amount', 'payers']);
     });
   });
@@ -422,16 +425,16 @@ describe('compareRevisions', () => {
   describe('a reimbursement', () => {
     it('tells the amount alone when it changes, its single line following it', () => {
       const diff = compareRevisions(
-        version({ entry: reimbursement('basile', 'agathe', 5000) }),
-        version({ entry: reimbursement('basile', 'agathe', 6000) }),
+        revision({ entry: reimbursement('basile', 'agathe', 5000) }),
+        revision({ entry: reimbursement('basile', 'agathe', 6000) }),
         agathe,
       );
       expect(diff.changes).toStrictEqual([{ field: 'amount', before: 5000, after: 6000 }]);
       expect(diff.myShare).toStrictEqual({ before: 5000, after: 6000 });
       expect(
         compareRevisions(
-          version({ entry: reimbursement('agathe', 'basile', 5000) }),
-          version({ entry: reimbursement('agathe', 'basile', 6000) }),
+          revision({ entry: reimbursement('agathe', 'basile', 5000) }),
+          revision({ entry: reimbursement('agathe', 'basile', 6000) }),
           agathe,
         ).myPayment,
       ).toStrictEqual({
@@ -441,21 +444,21 @@ describe('compareRevisions', () => {
     });
 
     it('tells the split for a new recipient and who paid for a new sender', () => {
-      const before = version({ entry: reimbursement('basile', 'capucine', 5000) });
-      expect(fields(before, version({ entry: reimbursement('basile', 'agathe', 5000) }))).toStrictEqual(['split']);
-      expect(fields(before, version({ entry: reimbursement('agathe', 'capucine', 5000) }))).toStrictEqual(['payers']);
+      const before = revision({ entry: reimbursement('basile', 'capucine', 5000) });
+      expect(fields(before, revision({ entry: reimbursement('basile', 'agathe', 5000) }))).toStrictEqual(['split']);
+      expect(fields(before, revision({ entry: reimbursement('agathe', 'capucine', 5000) }))).toStrictEqual(['payers']);
     });
 
     it('gives no field of its own to a change of kind, which only an import makes', () => {
-      expect(fields(version({ entry: inAmounts({ capucine: 5000 }) }), version({ entry: reimbursement('basile', 'capucine', 5000) }))).toStrictEqual(
-        [],
-      );
+      expect(
+        fields(revision({ entry: inAmounts({ capucine: 5000 }) }), revision({ entry: reimbursement('basile', 'capucine', 5000) })),
+      ).toStrictEqual([]);
     });
   });
 
   it('gives the fields in the order of the summary', () => {
-    const before = version({ entry: evenly(3000, ['agathe', 'basile']) });
-    const after = version({ title: 'Souper', emoji: '🍲', date: '2026-11-22', entry: evenly(4000, ['agathe', 'capucine'], 'agathe') });
+    const before = revision({ entry: evenly(3000, ['agathe', 'basile']) });
+    const after = revision({ title: 'Souper', emoji: '🍲', date: '2026-11-22', entry: evenly(4000, ['agathe', 'capucine'], 'agathe') });
     expect(fields(before, after)).toStrictEqual(SUMMARY_ORDER);
   });
 
@@ -472,7 +475,7 @@ describe('compareRevisions', () => {
       myShare: { before: 1715, after: 0 },
       myPayment: { before: 8401, after: 0 },
     });
-    expect(compareRevisions(version({ entry: evenly(3000, ['basile', 'capucine']) }), deletion(), agathe).myShare).toStrictEqual({
+    expect(compareRevisions(revision({ entry: evenly(3000, ['basile', 'capucine']) }), deletion(), agathe).myShare).toStrictEqual({
       before: 0,
       after: 0,
     });
@@ -523,27 +526,27 @@ describe('revisionHistory', () => {
 
 describe('sameContent', () => {
   it('holds whoever entered the versions and whenever, and for a restoration', () => {
-    const restored = version({
+    const restored = revision({
       entry: dinner(8401, [wine]),
       author: 'agathe',
       recordedAt: '2026-11-23T10:00:00.000Z',
       restoredFrom: dinnerV1.revisionId,
     });
     expect(sameContent(dinnerV1, restored)).toBe(true);
-    expect(sameContent(deletion(), version({ deleted: true, author: 'basile' }))).toBe(true);
+    expect(sameContent(deletion(), revision({ deleted: true, author: 'basile' }))).toBe(true);
   });
 
   it('fails on another title, day, emoji or entry, even one giving the same shares, and between a deletion and a live version', () => {
     expect(sameContent(dinnerV2, dinnerV3)).toBe(false);
-    expect(sameContent(dinnerV1, version({ date: '2026-11-22', entry: dinner(8401, [wine]) }))).toBe(false);
-    expect(sameContent(dinnerV1, version({ emoji: '🍽️', entry: dinner(8401, [wine]) }))).toBe(false);
+    expect(sameContent(dinnerV1, revision({ date: '2026-11-22', entry: dinner(8401, [wine]) }))).toBe(false);
+    expect(sameContent(dinnerV1, revision({ emoji: '🍽️', entry: dinner(8401, [wine]) }))).toBe(false);
     expect(
       sameContent(
-        version({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) }),
-        version({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) }),
+        revision({ id: 'courses', entry: evenly(1000, ['agathe', 'basile', 'capucine']) }),
+        revision({ id: 'courses', entry: inAmounts({ agathe: 334, basile: 333, capucine: 333 }) }),
       ),
     ).toBe(false);
-    expect(sameContent(dinnerV1, version({ deleted: true }))).toBe(false);
+    expect(sameContent(dinnerV1, revision({ deleted: true }))).toBe(false);
   });
 });
 
@@ -553,8 +556,8 @@ describe('demo corpus', () => {
 
   it('finds nothing between an operation and itself', () => {
     for (const operation of imported) {
-      const revision = version(operation);
-      expect(compareRevisions(revision, revision, agathe).changes).toStrictEqual([]);
+      const same = revision(operation);
+      expect(compareRevisions(same, same, agathe).changes).toStrictEqual([]);
     }
   });
 
@@ -563,9 +566,11 @@ describe('demo corpus', () => {
       const effect = computeEffect(id, entry);
       const equalAt = (total: number) => ({ ...entry, total, lines: entry.lines.map(({ member }) => ({ member, weight: 1 })) });
       const same = canonicalJson(computeEffect(id, entryV1Schema.parse(equalAt(effect.total))).shares) === canonicalJson(effect.shares);
-      const before = version({ id, title, date, entry });
-      expect(fields(before, version({ id, title, date, entry: equalAt(effect.total) }))).toStrictEqual(same ? [] : ['split']);
-      expect(fields(before, version({ id, title, date, entry: equalAt(effect.total + 100) }))).toStrictEqual(same ? ['amount'] : ['amount', 'split']);
+      const before = revision({ id, title, date, entry });
+      expect(fields(before, revision({ id, title, date, entry: equalAt(effect.total) }))).toStrictEqual(same ? [] : ['split']);
+      expect(fields(before, revision({ id, title, date, entry: equalAt(effect.total + 100) }))).toStrictEqual(
+        same ? ['amount'] : ['amount', 'split'],
+      );
       return same;
     });
     // Both outcomes occur in the corpus, so that the test reads each.
@@ -590,8 +595,8 @@ describe('properties', () => {
   it('finds nothing between a version and itself, the title alone when only the title changes, and the share computeEffect gives', () => {
     fc.assert(
       fc.property(ids, entries, fc.constantFrom(...members), (id, entry, member) => {
-        const before = version({ id, entry });
-        const after = version({ id, title: 'Autre titre', entry });
+        const before = revision({ id, entry });
+        const after = revision({ id, title: 'Autre titre', entry });
         const memberId = memberIdSchema.parse(member);
         expect(fields(before, before, memberId)).toStrictEqual([]);
         expect(fields(before, after, memberId)).toStrictEqual(['title']);
@@ -605,7 +610,7 @@ describe('properties', () => {
     fc.assert(
       fc.property(ids, entries, fc.integer({ min: 1, max: 100_000 }), (id, entry, total) => {
         fc.pre(total !== entry.total);
-        expect(fields(version({ id, entry }), version({ id, entry: { ...entry, total } }))).toStrictEqual(['amount']);
+        expect(fields(revision({ id, entry }), revision({ id, entry: { ...entry, total } }))).toStrictEqual(['amount']);
       }),
     );
   });
