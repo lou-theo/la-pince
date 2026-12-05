@@ -1,7 +1,8 @@
-// What this phone remembers between visits, outside of any group (the copy of a group and who I am in it: `groupDb.ts`). Storage may be unavailable (private browsing, blocked site
-// data): the app then asks again rather than failing.
+// What this phone remembers between visits, outside of any group (the copy of a group and who I am in it: `groupDb.ts`; the list of its groups:
+// `phoneGroups.ts`). Storage may be unavailable (private browsing, blocked site data): the app then asks again rather than failing.
 
-const lastGroupKey = 'la-pince:last-group';
+// Where an older app kept the last group opened, before the list of groups took it over (`migratePhoneGroups.ts`).
+const legacyLastGroupKey = 'la-pince:last-group';
 
 // The storage is reached inside the `try`: merely reading `localStorage` throws where site data is blocked.
 const local = () => localStorage;
@@ -25,10 +26,14 @@ function write(key: string, value: string, storage = local): boolean {
   }
 }
 
-/** Token of the last group opened, for an installed app that starts without its link. */
-export const readLastGroup = (): string | undefined => read(lastGroupKey);
-export const saveLastGroup = (token: string): void => {
-  write(lastGroupKey, token);
+/** Token of the last group an older app opened, until the list of groups takes it over. */
+export const readLegacyLastGroup = (): string | undefined => read(legacyLastGroupKey);
+export const forgetLegacyLastGroup = (): void => {
+  try {
+    localStorage.removeItem(legacyLastGroupKey);
+  } catch {
+    // Storage refused: nothing was kept either.
+  }
 };
 
 const installOfferedKey = 'la-pince:install-offered';

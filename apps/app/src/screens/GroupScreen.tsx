@@ -1,11 +1,12 @@
 import { type GroupEmojiId, type GroupResponse, groupTokenSchema, type MemberId, type PhotoChangeResponse } from '@la-pince/core';
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { saveLastGroup } from '../storage/device.ts';
+import { summaryOf } from '../model/groupSummary.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
+import { recordOpening, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
@@ -101,11 +102,29 @@ function GroupLoader({ token }: { readonly token: string }) {
   }, [group, readAt, token, preloadEmoji]);
 
   useEffect(() => store.start(), [store]);
+  // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.
+  const changes = ready ? state.changes : undefined;
+  const outbox = ready ? state.outbox : undefined;
+  const currentMember = ready ? state.currentMember : undefined;
+  const summary = useMemo(
+    () => (group === undefined || changes === undefined || outbox === undefined ? undefined : summaryOf(group, changes, outbox, currentMember)),
+    [group, changes, outbox, currentMember],
+  );
+  const notFound = state.status === 'error' ? state.error === 'group_not_found' : ready && state.readError === 'group_not_found';
+  // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
+  const [openedAt] = useState(Date.now);
+  const linkWorks = ready && state.readError === undefined && state.readAt >= openedAt;
+  // Once per opening, not at each sync: a group open in the background does not come first in the list.
+  const recorded = useRef(false);
   useEffect(() => {
-    if (ready) {
-      saveLastGroup(token);
+    if (summary !== undefined && !recorded.current) {
+      recorded.current = true;
+      recordOpening(token, summary, Date.now());
     }
-  }, [ready, token]);
+  }, [summary, token]);
+  useEffect(() => {
+    updateSummary(token, { ...(summary === undefined ? {} : { summary }), ...(notFound ? { notFound } : linkWorks ? { notFound: false } : {}) });
+  }, [summary, notFound, linkWorks, token]);
 
   switch (state.status) {
     case 'loading':

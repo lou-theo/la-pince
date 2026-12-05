@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import avatarStyles from './screens/Avatar.module.css';
+import { listPhoneGroups } from './storage/phoneGroups.ts';
 import type { Fetch } from './sync/client.ts';
 import { change, fakeServer, json } from './testing/fake-server.ts';
 import { rememberMember } from './testing/groupDb.ts';
@@ -113,7 +114,50 @@ describe('opening a group', () => {
     open();
     // A macrotask: both answers and their `then()` run before it.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(localStorage.getItem('la-pince:last-group')).toBeNull();
+    expect(localStorage.getItem('la-pince:groups')).toBeNull();
+  });
+
+  it('keeps the group in the list of this phone with my balance, and marks a link that no longer works until a read succeeds', async () => {
+    const user = userEvent.setup();
+    const withExpense = fakeServer({
+      token,
+      group,
+      changes: [
+        change({
+          id: 'op-shopping',
+          date: '2026-11-05',
+          payer: 'm1',
+          lines: [
+            ['m1', 1_000],
+            ['m2', 2_000],
+          ],
+        }),
+      ],
+    }).fetch;
+    renderApp(`/g/${token}`, withExpense);
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    await waitFor(() => {
+      expect(listPhoneGroups()).toMatchObject([{ token, title: 'Week-end', archived: false }]);
+    });
+    expect(listPhoneGroups()[0]?.balance).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Bruno' }));
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
+    });
+    cleanup();
+
+    // The link was replaced by a new import: the server no longer knows it.
+    renderApp(`/g/${token}`, fakeServer({ token: 'another-token-of-the-app-tests-01234567', group }).fetch);
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.notFound).toBe(true);
+    });
+    expect(listPhoneGroups()[0]?.balance).toStrictEqual({ member: 'm2', cents: -2_000 });
+    cleanup();
+
+    renderApp(`/g/${token}`, withExpense);
+    await waitFor(() => {
+      expect(listPhoneGroups()[0]?.notFound).toBeUndefined();
+    });
   });
 
   it('tells a malformed link without calling the server', () => {
@@ -150,6 +194,23 @@ describe('without a link', () => {
     const location = renderApp('/');
     expect(await screen.findByRole('heading', { name: 'Qui suis-je ?' })).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
+  });
+
+  it('goes back to the last group an older app opened until its groups are taken over, then to the last one of the list', async () => {
+    localStorage.setItem('la-pince:last-group', token);
+    const location = renderApp('/');
+    expect(location.history.at(-1)).toBe(`/g/${token}`);
+    await screen.findByRole('heading', { name: 'Qui suis-je ?' });
+    cleanup();
+
+    const other = 'other-token-of-the-app-tests-0123456789';
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [{ token: other, archived: true, openedAt: 1 }] }));
+    expect(renderApp('/', () => new Promise(() => undefined)).history.at(-1)).toBe(`/g/${other}`);
+    cleanup();
+
+    localStorage.setItem('la-pince:groups', JSON.stringify({ version: 1, groups: [] }));
+    renderApp('/');
+    expect(screen.getByLabelText('Lien du groupe')).toBeDefined();
   });
 
   it('says so for an unknown page', () => {
