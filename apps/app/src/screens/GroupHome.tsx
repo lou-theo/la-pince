@@ -19,6 +19,7 @@ import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
+import { GroupsSheet } from './GroupsSheet.tsx';
 import { InAppBanner } from './InAppBanner.tsx';
 import layout from './Layout.module.css';
 import { Layout, Logo } from './Layout.tsx';
@@ -75,6 +76,7 @@ export function GroupHome({
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
   const [choosing, setChoosing] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState(false);
   const [location] = useLocation();
   const chrome = chromeOf(location);
   const online = useOnline();
@@ -132,6 +134,9 @@ export function GroupHome({
     <Layout
       title={group.title}
       icon={<GroupIcon view={view} />}
+      onTitle={() => {
+        setGroupsOpen(true);
+      }}
       actions={
         <>
           <ShareLink token={token} title={group.title} />
@@ -165,6 +170,14 @@ export function GroupHome({
       nav={chrome.nav ? <BottomNav section={chrome.section} /> : undefined}
       screenBar={chrome.screenBar}
     >
+      {groupsOpen ? (
+        <GroupsSheet
+          current={token}
+          onClosed={() => {
+            setGroupsOpen(false);
+          }}
+        />
+      ) : null}
       {/* On the screens of the menu only: the forms and my page keep the whole screen. */}
       {chrome.nav ? <InAppBanner token={token} /> : null}
       {readError === 'network' ? (

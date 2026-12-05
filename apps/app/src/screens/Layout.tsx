@@ -17,6 +17,8 @@ interface LayoutProps {
   readonly below?: ReactNode;
   /** Menu fixed at the bottom of the screen, which the page leaves room for. */
   readonly nav?: ReactNode;
+  /** Makes the title a button that opens what it is given to (the sheet of my groups), with a chevron after it. */
+  readonly onTitle?: () => void;
   /** The band holds the bar of the screen below (a form, a screen under a tab), filled by `ScreenBar`, instead of the logo, the title and the actions. */
   readonly screenBar?: boolean;
 }
@@ -28,7 +30,7 @@ const BarContext = createContext<HTMLElement | null>(null);
  * Frame of every screen: a band with the logo, or the icon of the group, and the title, the screen in one centered column, and the menu at the
  * bottom if any.
  */
-export function Layout({ children, title, icon, actions, below, nav, screenBar = false }: LayoutProps): ReactNode {
+export function Layout({ children, title, icon, actions, below, nav, onTitle, screenBar = false }: LayoutProps): ReactNode {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
     <BarContext value={bar}>
@@ -42,7 +44,24 @@ export function Layout({ children, title, icon, actions, below, nav, screenBar =
               <span className={styles.name}>{m.app_name()}</span>
             ) : (
               <h1 className={styles.name} title={title}>
-                {title}
+                {onTitle === undefined ? (
+                  title
+                ) : (
+                  <button className={styles.titleButton} type="button" aria-haspopup="dialog" aria-label={m.groups_open({ title })} onClick={onTitle}>
+                    <span className={styles.titleText}>{title}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                )}
               </h1>
             )}
             {actions}
