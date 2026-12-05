@@ -750,6 +750,82 @@ const amountsExpense = (): Pick<Screen, 'reach' | 'leave'> =>
   }));
 
 /**
+ * The dinner of the history's mock-up, sent through the API under a new id at each shot, its history reached with its second version unfolded,
+ * and deleted after the shot: added by the second member (84,01 €, wine for the first and third), then a separate amount of 6,00 € for the first
+ * three added by the third (90,01 €), then a new title by the first, who I am; each revision with the time its phone recorded it. `dark` shows it
+ * in the dark theme. The version before has no history: its screen is absent.
+ */
+const dinnerHistory = ({ dark = false }: { dark?: boolean } = {}): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-historique-${crypto.randomUUID()}`, title: 'Dîner', date: '2026-11-21' };
+      const wine = { label: 'Vin', amount: 2_400, members: [first, third] };
+      const entry = (total: number, items: readonly object[]) => ({
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        total,
+        lines: [
+          { member: first, weightHundredths: 150 },
+          { member: second, weightHundredths: 100 },
+          { member: third, weightHundredths: 100 },
+        ],
+        items,
+      });
+      const items = [wine, { amount: 600, members: [first, second, third] }];
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-11-21T22:12:00Z',
+        entry: entry(8_401, [wine]),
+      });
+      written = operation;
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: third,
+        recordedAt: '2026-11-22T09:05:00Z',
+        entry: entry(9_001, items),
+      });
+      written = { ...operation, title: 'Dîner du samedi' };
+      await sendOperation(demo, {
+        ...written,
+        revisionId: crypto.randomUUID(),
+        author: first,
+        recordedAt: '2026-11-22T17:30:00Z',
+        entry: entry(9_001, items),
+      });
+      if (dark) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+      // The second version of the thread, the latest first, unfolded.
+      await page.locator('main ol > li:nth-child(2) button').click();
+      await page.locator('main ol > li:nth-child(2) button[aria-expanded="true"]').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/** The history of an operation of the demo group, imported once: a single version, of Tricount, without time. */
+async function openImportedHistory(page: Page, demo: Demo): Promise<void> {
+  await chooseFirstMember(page, demo);
+  await page.locator(operationLink).first().click();
+  await page.locator('main a[href$="/historique"]').click();
+  await page.locator('main ol > li').first().waitFor();
+}
+
+/**
  * The restaurant of the mock-ups entered on the split's step: a bottle of 28,00 for three of four, the total of each beside the lines, then the
  * expense saved and its detail.
  */
@@ -1750,6 +1826,9 @@ export const screens: readonly Screen[] = [
       },
     }),
   },
+  { name: 'historique', label: "Historique d'une dépense : trois versions, la deuxième dépliée", ...dinnerHistory() },
+  { name: 'historique-sombre', label: "Historique d'une dépense, thème sombre", ...dinnerHistory({ dark: true }) },
+  { name: 'historique-import', label: "Historique d'une dépense importée de Tricount", reach: openImportedHistory },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
