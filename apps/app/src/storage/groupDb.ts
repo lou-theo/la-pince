@@ -192,18 +192,14 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
           // An empty read has nothing to compare, and `bound` throws on equal ends with an open lower one.
           cursor > since &&
           (await revisions.index('seq').getAll(IDBKeyRange.bound(since, cursor, true))).some((stored) => read.get(stored.seq) !== stored.revisionId);
-        if (!mergeable || diverged) {
+        const replaced = !mergeable || diverged;
+        const written = [...history.values()].flat();
+        if (replaced) {
           // No copy, one of an older format, one that misses changes before the read started (an earlier save failed), or one from a lost history: the window's whole copy
           // replaces it.
           await Promise.all([operations.clear(), revisions.clear()]);
-          for (const change of known.values()) {
-            await operations.put(change);
-          }
-          for (const revisionsOfOne of history.values()) {
-            for (const revision of revisionsOfOne) {
-              await revisions.put(revision);
-            }
-          }
+          await putAll(operations, known.values());
+          await putAll(revisions, written);
         } else {
           // The stored copy holds every change up to its cursor, at or past where the read started, and another window may have saved it further:
           // keep the most recent revision of each operation and the furthest cursor, so that the copy still holds every change up to its cursor.
@@ -223,10 +219,14 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
         }
         const readAt = Date.now();
         await meta.put({ format: FORMAT, group: savedGroup, cursor: saved, readAt } satisfies z.input<typeof storedReadSchema>, 'read');
-        const [all, allRevisions] = await Promise.all([operations.getAll(), revisions.getAll()]);
+        // A replace stored the window's copy as is, no other window writing within this transaction: read back only after a merge, which another
+        // window may have moved further. Put in the order a read gives, so that the copy comes the same either way.
+        const [all, allRevisions] = replaced
+          ? [byKey(known.values(), (change) => change.id), byKey(written, (revision) => revision.revisionId)]
+          : await Promise.all([operations.getAll(), revisions.getAll()]);
         await transaction.done;
         const copy = { group: savedGroup, changes: new Map(all.map((change) => [change.id, change])), cursor: saved, readAt };
-        // Written by this app, or by another window of it, the base keeping out older ones: not checked again by the schemas.
+        // The window's own, or read back from what this app or another window of it wrote, the base keeping out older ones: not checked again by the schemas.
         return withHistory(copy, historyOf(allRevisions, copy.changes));
       } catch (error) {
         // A request that throws (a value the browser cannot store) does not abort the transaction by itself: what was written before would stay.
@@ -300,6 +300,28 @@ function historyOf(revisions: readonly Change[], changes: ReadonlyMap<OperationI
     }
   }
   return history;
+}
+
+/** Issues every put at once and waits for them together: awaiting each in turn costs a round trip per value, and the transaction runs them in order anyway. */
+function putAll<V>(store: { put: (value: V) => Promise<unknown> }, values: Iterable<V>): Promise<unknown> {
+  const puts: Promise<unknown>[] = [];
+  try {
+    for (const value of values) {
+      puts.push(store.put(value));
+    }
+  } catch (error) {
+    // A value the browser cannot store throws at once; the caller aborts the transaction, which fails the puts already issued with another error.
+    for (const put of puts) {
+      void put.catch(() => undefined);
+    }
+    throw error;
+  }
+  return Promise.all(puts);
+}
+
+/** In the order of their key, as a store reads back: strings compared by code unit, as IndexedDB does. */
+function byKey<T>(values: Iterable<T>, key: (value: T) => string): T[] {
+  return [...values].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
 /** The current revision of each operation as its whole history, which stands for a history not read yet. */

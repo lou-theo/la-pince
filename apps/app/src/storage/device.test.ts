@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  forgetLegacyLastGroup,
   hideInAppBanner,
-  readLastGroup,
+  readLegacyLastGroup,
   readTheme,
   rememberInstallOffered,
-  saveLastGroup,
   saveTheme,
   themeKey,
   wasInAppBannerHidden,
@@ -19,10 +19,12 @@ afterEach(() => {
 });
 
 describe('device storage', () => {
-  it('remembers the last group', () => {
-    expect(readLastGroup()).toBeUndefined();
-    saveLastGroup('token-a');
-    expect(readLastGroup()).toBe('token-a');
+  it('reads, then forgets, the last group an older app kept', () => {
+    expect(readLegacyLastGroup()).toBeUndefined();
+    localStorage.setItem('la-pince:last-group', 'token-a');
+    expect(readLegacyLastGroup()).toBe('token-a');
+    forgetLegacyLastGroup();
+    expect(readLegacyLastGroup()).toBeUndefined();
   });
 
   it("remembers the theme under the key that index.html reads before the first paint, an unknown value being the phone's", () => {
@@ -54,12 +56,12 @@ describe('device storage', () => {
     const refuse = () => {
       throw new DOMException('denied', 'SecurityError');
     };
-    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });
     vi.stubGlobal('sessionStorage', { getItem: refuse, setItem: refuse });
+    expect(readLegacyLastGroup()).toBeUndefined();
     expect(() => {
-      saveLastGroup('token-a');
+      forgetLegacyLastGroup();
     }).not.toThrow();
-    expect(readLastGroup()).toBeUndefined();
     // Offered once in this visit all the same, not at each screen.
     expect(wasInstallOffered()).toBe(false);
     rememberInstallOffered();
