@@ -1,5 +1,6 @@
 import { groupTokenSchema } from '@la-pince/core';
 
+import { groupTotals } from '../model/group.ts';
 import { type GroupSummary, SUMMARY_VERSION, summaryOf } from '../model/groupSummary.ts';
 import { forgetLegacyLastGroup, readLegacyLastGroup } from './device.ts';
 import { type GroupDb, openGroupDb } from './groupDb.ts';
@@ -19,14 +20,15 @@ const defaultSources: Sources = { openGroupDb, openNotificationDb, now: Date.now
 async function summaryFromCopy(token: string, sources: Sources): Promise<GroupSummary | undefined> {
   const db = await sources.openGroupDb(token);
   const [copy, member, outbox] = await Promise.all([db.loadCopy(), db.loadCurrentMember(), db.loadOutbox()]);
-  return copy === undefined
-    ? undefined
-    : summaryOf(
-        copy.group,
-        copy.changes,
-        outbox.map((queued) => queued.operation),
-        member,
-      );
+  if (copy === undefined) {
+    return undefined;
+  }
+  const { balances } = groupTotals(
+    copy.group.members,
+    copy.changes,
+    outbox.map((queued) => queued.operation),
+  );
+  return summaryOf(copy.group, balances, member);
 }
 
 /**
