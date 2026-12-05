@@ -78,6 +78,7 @@ export {
   pngSize,
   resolveEmoji,
 } from './groupEmoji.ts';
+export { honouredReferents, type SettlesWithRefusal, settlesWithRefusal, type SettlingMember } from './guests.ts';
 export {
   compareIds,
   type GroupEmojiId,
@@ -122,6 +123,33 @@ export {
   seqSchema,
   unknownMembers,
 } from './operation.ts';
+export {
+  bankTransferSchema,
+  LYDIA_LINK_HOSTS,
+  lydiaSchema,
+  MAX_BIC_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_HOLDER_LENGTH,
+  MAX_IBAN_LENGTH,
+  MAX_LINK_LENGTH,
+  MAX_OTHER_DETAIL_LENGTH,
+  MAX_OTHER_NAME_LENGTH,
+  MAX_PAYMENT_METHODS,
+  MAX_PAYPAL_ME_NAME_LENGTH,
+  MAX_PHONE_LENGTH,
+  MAX_REVTAG_LENGTH,
+  otherPaymentMethodSchema,
+  type PaymentMethod,
+  paymentMethodSchema,
+  paymentMethodsSchema,
+  type PaymentMethodType,
+  paypalSchema,
+  phoneForCopy,
+  readPaymentMethodsSchema,
+  REVOLUT_LINK_HOSTS,
+  revolutSchema,
+  weroSchema,
+} from './paymentMethod.ts';
 export {
   isAcceptedPhoto,
   jpegSize,

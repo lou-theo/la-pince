@@ -48,6 +48,21 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse(newer)).toStrictEqual(group);
   });
 
+  it('keeps the payment methods of a member and who it settles with', () => {
+    const member = { id: 'gus', name: 'Gus', paymentMethods: [{ type: 'wero', phone: '0612345678' }], settlesWith: 'alice' };
+    const withGuest = { ...group, members: [...group.members, member] };
+    expect(groupResponseSchema.parse(withGuest)).toStrictEqual(withGuest);
+  });
+
+  // Each field of a member read on its own, so that a damaged one never makes the group unreadable, nor the copy saved on the phone erased.
+  it('reads payment methods that are not a list, or a member to settle with that is no id, as none', () => {
+    const damaged = { ...group, members: [{ id: 'alice', name: 'Alice', paymentMethods: 'wero', settlesWith: 'al ice' }] };
+    expect(groupResponseSchema.parse(damaged)).toStrictEqual({
+      ...group,
+      members: [{ id: 'alice', name: 'Alice', paymentMethods: undefined, settlesWith: undefined }],
+    });
+  });
+
   it('keeps the photo of a member and the photos of the instance', () => {
     const withPhotos = { ...group, photos: true, members: [{ id: 'alice', name: 'Alice', photo: 'a'.repeat(22) }, group.members[1]] };
     expect(groupResponseSchema.parse(withPhotos)).toStrictEqual(withPhotos);
@@ -215,11 +230,22 @@ describe('memberUpdateSchema', () => {
     expect(memberUpdateSchema.parse({ name: 'Basile ' })).toStrictEqual({ name: 'Basile' });
   });
 
+  it('takes payment methods, an empty list, a member to settle with or null', () => {
+    const paymentMethods = [{ type: 'wero', phone: '0612345678' }];
+    expect(memberUpdateSchema.parse({ paymentMethods })).toStrictEqual({ paymentMethods });
+    expect(memberUpdateSchema.parse({ paymentMethods: [] })).toStrictEqual({ paymentMethods: [] });
+    expect(memberUpdateSchema.parse({ settlesWith: 'alice' })).toStrictEqual({ settlesWith: 'alice' });
+    expect(memberUpdateSchema.parse({ settlesWith: null })).toStrictEqual({ settlesWith: null });
+  });
+
   it.each([
     ['nothing to change', {}],
     ['an empty name', { name: '' }],
     ['a control character', { name: 'Ba\u007Fsile' }],
     ['an unknown field', { name: 'Basile', id: 'other' }],
+    ['a payment method refused', { paymentMethods: [{ type: 'wero', phone: '12' }] }],
+    ['a list that is not one', { paymentMethods: null }],
+    ['a member id a link would encode', { settlesWith: 'al ice' }],
   ])('rejects %s', (_, request) => {
     expect(memberUpdateSchema.safeParse(request).success).toBe(false);
   });
