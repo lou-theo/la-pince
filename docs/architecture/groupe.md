@@ -22,12 +22,51 @@ Une édition de membre (`apps/server/src/members.ts`) juge sur une lecture des m
 
 Une instance qui garde des photos l'annonce par `photos: true` dans la réponse du groupe, et chaque membre qui en a une y porte la version de sa photo (`photo`), et le groupe ses emoji (`emoji`, absent s'il n'en a aucun) ; la route d'administration refuse ces champs.
 
-Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` pour la route d'administration, `token_in_use` pour elle et pour la création, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members` et `member_name_taken` pour l'édition du groupe.
+Erreurs propres au groupe (`apiErrorSchema`) : `unauthorized` pour la route d'administration, `token_in_use` pour elle et pour la création, `member_not_found` pour toute route d'un membre, celles de sa photo comprises, `too_many_members`, `member_name_taken` et `settles_with_refused` pour l'édition du groupe.
 
 Tables D1 (`apps/server/src/schema.ts`) :
 
 - `groups` : identifiant, titre, icône (emoji en JSON, nulle tant que personne n'en choisit une) et SHA-256 du jeton du lien, pour que la base lue ne donne accès à aucun groupe.
 - `members` : membres de chaque groupe, avec leur ordre d'ajout et les versions de leur photo et de la précédente.
+- `members` porte aussi les moyens de remboursement (`payment_methods`, liste en JSON, nulle s'il n'y en a aucun) et le « Règle avec » (`settles_with`, identifiant, nul pour « Le groupe »).
+
+### Moyens de remboursement et « Règle avec »
+
+Repères : `packages/core/src/paymentMethod.ts`, `guests.ts`.
+
+Chaque membre porte aussi ses moyens de remboursement (`paymentMethods`, liste ordonnée par préférence) et le membre avec qui il règle (`settlesWith`, identifiant), chacun absent de la réponse quand il n'y en a pas (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md)).
+
+À la lecture (`readPaymentMethodsSchema`), chaque moyen est jugé seul, sur sa forme et sans les clés de l'IBAN ni du RIB, qu'`ibantools` calcule : un moyen illisible (type ajouté par une version plus récente, champ mal formé) est retiré seul, une valeur qui n'est pas une liste se lit comme aucun moyen, un `settlesWith` qui n'est pas un identifiant comme « Le groupe », pour que la copie du téléphone, qui repasse par ces schémas, ne soit jamais effacée pour eux.
+
+Un lien (Lydia, Revolut) ne se lit qu'en `https:`, quel que soit son hôte, parce que l'app l'ouvre.
+
+Une copie gardée sans ces champs se lit telle quelle, et le groupe se relit en entier à chaque lecture : ces champs ne demandent pas de nouveau `FORMAT` de la copie du téléphone.
+
+À l'écriture (`paymentMethodsSchema`, un schéma par type exporté pour les champs de l'app), le discriminant `type` vaut `wero` (téléphone), `paypal` (`via` `paypalMe` et son nom, `email` ou `phone`), `lydia` (`via` `phone`, `email` ou `link`), `revolut` (`via` `revtag` ou `link`), `bankTransfer` (titulaire, IBAN, BIC facultatif) ou `other` (nom et détail sur une ligne) ; `MAX_PAYMENT_METHODS` (10) au plus, chaque type une fois sauf `other`, bornes des champs exportées (`MAX_…_LENGTH`).
+
+Chaque refus porte sa cause au chemin de son champ, pour que l'app l'affiche dessous : `invalid_phone`, `phone_too_short`, `phone_too_long`, `invalid_email`, `invalid_paypal_me`, `invalid_revtag`, `invalid_link`, `invalid_iban`, `invalid_bic`, `bic_country_mismatch`, `duplicate_payment_method` (au second du même type), `too_many_payment_methods` ; chaque champ, texte saisi, garde aussi les causes d'`enteredTextSchema` et les codes de zod pour une longueur hors bornes (`too_small`, `too_big`).
+
+Le serveur répond `invalid_request` pour tout moyen refusé.
+
+Un numéro de téléphone se garde tel que saisi, espaces de bord retirés : un `+` en tête facultatif, 8 à 15 chiffres, espaces, points, tirets et parenthèses admis ; `phoneForCopy` en donne la forme à copier, chiffres et `+` seuls, sans le `(0)` qui suit un indicatif (`+33 (0)6…`, `0033 (0)6…`).
+
+L'IBAN se garde en forme électronique (`electronicFormatIBAN` d'`ibantools`, sans espaces ni tirets, en capitales) et doit passer `isValidIBAN` (longueur du pays, clé IBAN, clé RIB d'un compte français) ; le BIC, mis en capitales sans espaces, doit passer `isValidBIC` et être du pays de l'IBAN, un IBAN `FR` acceptant aussi le BIC des douze territoires d'outre-mer dont les banques ont des IBAN `FR` (GF, GP, MQ, RE, YT, NC, PF, PM, MF, WF, TF, BL).
+
+Un lien collé dans le champ du nom PayPal.Me ou du Revtag se réduit au nom (`paypal.me/<nom>/25EUR` donne `<nom>`, `@` du Revtag retiré) ; un lien Lydia ou Revolut doit être en `https:` (supposé quand il est saisi sans), sans identifiants, vers une page de l'un des hôtes du moyen (`LYDIA_LINK_HOSTS`, `REVOLUT_LINK_HOSTS`) sur son port par défaut, et se garde sous sa forme normalisée, bornée à `MAX_LINK_LENGTH` une fois les caractères encodés, pour que la lecture la reprenne.
+
+La règle du « Règle avec » a une seule source dans le cœur : `settlesWithRefusal` juge une écriture, `honouredReferents` dit ce que les remboursements suggérés en retiennent, sur la même condition : un membre ne règle qu'avec un membre connu, autre que lui, qui règle lui-même avec le groupe.
+
+À l'écriture s'y ajoute qu'un membre avec qui un autre règle ne peut pas régler avec quelqu'un ; `null` (« Le groupe ») et la valeur déjà enregistrée passent toujours, pour qu'une requête rejouée reçoive la même réponse.
+
+À la lecture, un « Règle avec » vers un membre inconnu, soi-même ou un invité, que deux éditions concurrentes ou une colonne abîmée peuvent laisser, est ignoré : en chaîne A, B, C, A règle avec le groupe et B garde C ; le serveur le renvoie tel qu'il est enregistré quand c'est un identifiant, et l'omet sinon.
+
+`PATCH /api/groups/:token/members/:id` accepte `paymentMethods`, qui remplace toute la liste (`[]` la vide), et `settlesWith` (`null` pour « Le groupe »), à côté du nom, corps plafonné à 32 Kio.
+
+Un « Règle avec » vers soi-même répond `400 invalid_request`, vers un membre inconnu ou invité, ou posé sur un membre avec qui un autre règle, `409 settles_with_refused`, sans rien écrire de la requête.
+
+La garde de concurrence de `members.ts` compare aussi le « Règle avec » de chaque membre : deux éditions simultanées qui formeraient une chaîne d'invités voient la seconde rejugée sur une relecture, et refusée.
+
+La route d'administration refuse ces deux champs, et un ré-import, qui ne réécrit que le nom, garde ceux posés dans l'app.
 
 ## App
 
