@@ -78,11 +78,13 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
     }
     setBusy(true);
     setError(undefined);
+    // An answer for a screen left meanwhile changes nothing.
+    const gone = () => !mounted.current;
     // Held until the photo is sent too.
     const release = holdUpdate();
     try {
       const result = await edit.addMember({ id, name });
-      if (!mounted.current) {
+      if (gone()) {
         return;
       }
       if (!result.ok) {
@@ -92,7 +94,7 @@ export function JoinGroup({ title, arriving, members, edit, onJoined, onDone, on
       }
       onJoined(id);
       const sent = chosen === undefined ? undefined : await edit.setPhoto(id, chosen.photo);
-      if (!mounted.current) {
+      if (gone()) {
         return;
       }
       if (sent?.ok === false) {

@@ -68,7 +68,7 @@ export function WhoAmI({ title, icon, view, currentMember, arriving, onChoose, o
             </li>
           ))}
         </ul>
-        <button className={`${layout.link} ${styles.missing ?? ''}`} type="button" onClick={onMissing}>
+        <button className={`${layout.link ?? ''} ${styles.missing ?? ''}`} type="button" onClick={onMissing}>
           {m.who_am_i_missing()}
         </button>
       </div>

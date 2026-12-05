@@ -1,5 +1,5 @@
 import { type ApiError, type GroupResponse, groupResponseSchema } from '@la-pince/core';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,7 +97,7 @@ describe('« Ajoute-toi au groupe »', () => {
     await waitFor(() => {
       expect(submit().getAttribute('aria-disabled')).toBe('false');
     });
-    expect((screen.getByRole('textbox', { name: 'Prénom' }) as HTMLInputElement).value).toBe('Zoé');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Prénom' }).value).toBe('Zoé');
     await user.click(submit());
     expect(await screen.findByText('Je suis Zoé')).toBeDefined();
   });
@@ -176,7 +176,7 @@ describe('« Salut <prénom> ! »', () => {
     await user.click(screen.getByRole('button', { name: 'Chloé' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Salut Chloé !' })).toBeDefined();
     expect(screen.getByText('Étape 2 sur 2')).toBeDefined();
-    expect((screen.getByRole('textbox', { name: 'Prénom' }) as HTMLInputElement).value).toBe('Chloé');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Prénom' }).value).toBe('Chloé');
     await user.click(screen.getByRole('button', { name: 'Plus tard' }));
     expect(screen.getByText('Je suis Chloé')).toBeDefined();
 
