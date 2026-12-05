@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { openNotificationDb } from '../storage/notificationDb.ts';
 import { listPhoneGroups, recordOpening } from '../storage/phoneGroups.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
@@ -564,6 +565,10 @@ describe('removing the group from the phone', () => {
       expect(location.history.at(-1)).toBe(`/g/${other}`);
     });
     expect(listPhoneGroups().map((group) => group.token)).toStrictEqual([other]);
+    // Its purge ends within this test, not in the next one's databases.
+    await waitFor(() => {
+      expect(pendingRemovals()).toStrictEqual([]);
+    });
   });
 
   it('refuses while entries wait to be sent, and says how many', async () => {
@@ -630,5 +635,8 @@ describe('removing the group from the phone', () => {
       expect(requested).toContain(`/api/groups/${token}/subscription`);
     });
     expect(await (await openNotificationDb()).all()).toStrictEqual([]);
+    await waitFor(() => {
+      expect(pendingRemovals()).toStrictEqual([]);
+    });
   });
 });
