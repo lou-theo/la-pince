@@ -9,6 +9,7 @@ import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { recordOpening, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
@@ -34,12 +35,15 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
-  // A removal of this link left halfway ends first: the group opened again starts from an empty copy.
+  // A removal of this link left halfway ends first: the group opened again starts from an empty copy. Without one, the copy opens as it always did,
+  // with no wait added before the first read.
   const [store] = useState(() =>
     createGroupStore(client, token, () =>
-      settleRemoval(token)
-        .catch(() => undefined)
-        .then(() => openGroupDb(token)),
+      pendingRemovals().includes(token)
+        ? settleRemoval(token)
+            .catch(() => undefined)
+            .then(() => openGroupDb(token))
+        : openGroupDb(token),
     ),
   );
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
