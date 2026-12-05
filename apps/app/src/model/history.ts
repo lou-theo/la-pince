@@ -34,6 +34,8 @@ export interface HistoryEntry {
   readonly total: Cents | undefined;
   /** It waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
+  /** It has something to show on its own screen: a version with an entry, or a deletion of one; not a deletion before any entry. */
+  readonly viewable: boolean;
 }
 
 /** The history of one operation: what its header says, and its versions, the latest first. */
@@ -87,16 +89,21 @@ export function operationHistory(
     versions.map((revision) => asShown(revision, groupEmoji)),
     member,
   );
-  const entries = zip(versions, diffs).map(([revision, diff], index): HistoryEntry => ({
-    number: index + 1,
-    revisionId: revision.revisionId,
-    author: revision.author,
-    recordedAt: revision.recordedAt,
-    diff,
-    kind: (versions.slice(0, index + 1).findLast(isLive) ?? lastLive).entry.kind,
-    total: operationEffect(revision)?.total,
-    pending: index >= sent.length,
-  }));
+  const entries = zip(versions, diffs).map(([revision, diff], index): HistoryEntry => {
+    // What the version shows: itself, or for a deletion the version it deleted.
+    const content = versions.slice(0, index + 1).findLast(isLive);
+    return {
+      number: index + 1,
+      revisionId: revision.revisionId,
+      author: revision.author,
+      recordedAt: revision.recordedAt,
+      diff,
+      kind: (content ?? lastLive).entry.kind,
+      total: operationEffect(revision)?.total,
+      pending: index >= sent.length,
+      viewable: content !== undefined,
+    };
+  });
   return {
     title: last.title,
     kind: lastLive.entry.kind,
@@ -168,7 +175,7 @@ export function operationVersion(
       recordedAt,
       edited: number > 1,
       emoji,
-      // Unused on the screen of a version; an operation not on the server yet comes last, as `overlay` orders it.
+      // Required by `OperationView`, unused by the screen of a version, as are `edited`, `author` and `recordedAt`.
       createdSeq: sent[0]?.createdSeq ?? Number.MAX_SAFE_INTEGER,
       entry,
       effect: computeEffect(id, entry),

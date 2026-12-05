@@ -179,12 +179,17 @@ function Version({
     <li className={styles.version}>
       <span className={`${styles.dot ?? ''} ${dot ?? ''}`} aria-hidden="true" />
       <div className={styles.card}>
-        <button className={styles.summary} type="button" aria-expanded={unfolded} onClick={onToggle}>
-          {summary}
-          <span className={unfolded ? styles.fold : styles.unfold}>
-            <Chevron />
-          </span>
-        </button>
+        {/* A deletion before any entry, which the server accepts, has no field nor screen to unfold on. */}
+        {entry.viewable ? (
+          <button className={styles.summary} type="button" aria-expanded={unfolded} onClick={onToggle}>
+            {summary}
+            <span className={unfolded ? styles.fold : styles.unfold}>
+              <Chevron />
+            </span>
+          </button>
+        ) : (
+          <div className={styles.summary}>{summary}</div>
+        )}
         {shareBadges(diff, kind).map((badge) => (
           <p key={badge.kind} className={styles.badge}>
             {{ share: m.history_my_share, received: m.history_received, sent: m.history_sent }[badge.kind]()}{' '}

@@ -114,7 +114,7 @@ describe('history of an operation', () => {
     expect(within(card).queryByRole('link', { name: 'Voir la version 2' })).toBeNull();
   });
 
-  it('unfolds every version on the way to its screen, the one that added the operation and a deletion included', async () => {
+  it('unfolds the version that added the operation on the way to its screen', async () => {
     const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
     const first = await screen.findByRole('button', { name: /^Alice a ajouté la dépense/ });
     await user.click(first);
@@ -150,6 +150,28 @@ describe('history of an operation', () => {
     // A deletion unfolds on the way to its screen alone, having no field to show.
     await user.click(screen.getByRole('button', { name: /^Chloé a supprimé la dépense/ }));
     expect(screen.getByRole('link', { name: 'Voir la version 3' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /^Moi · aucun changement/ }));
+    expect(screen.getByRole('link', { name: 'Voir la version 2' })).toBeDefined();
+  });
+
+  it('unfolds no deletion written before any entry, which has nothing to show', async () => {
+    const deleted = change({ id: 'op-late', date: '2026-11-21', title: 'Tard', author: 'm3', deleted: true });
+    const added = change({
+      id: 'op-late',
+      date: '2026-11-21',
+      title: 'Tard',
+      payer: 'm1',
+      lines: [['m2', 500]],
+      author: 'm1',
+      createdSeq: deleted.createdSeq,
+    });
+    await openAsBruno(nextToken(), '/operations/op-late/historique', { more: [deleted, added] });
+    expect(await versions()).toStrictEqual([
+      ['Alice a restauré la dépenseVersion 2', 'Ma part 0,00 € devient 5,00 €'],
+      ['Chloé a supprimé la dépenseVersion 1'],
+    ]);
+    expect(screen.queryByRole('button', { name: /^Chloé a supprimé/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Alice a restauré/ })).toBeDefined();
   });
 
   it('says in the first person what I added, deleted and restored, like the rest of the app', async () => {

@@ -190,6 +190,8 @@ describe('history of an operation', () => {
       [],
     );
     expect(history?.entries.map(({ kind }) => kind)).toStrictEqual(['reimbursement', 'expense', 'expense', 'reimbursement']);
+    // A deletion before any entry has nothing to show on its own screen.
+    expect(history?.entries.map(({ viewable }) => viewable)).toStrictEqual([true, true, true, false]);
     expect(history?.kind).toBe('reimbursement');
   });
 });
