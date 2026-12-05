@@ -60,7 +60,7 @@ export function GroupsSheet({ current, onClosed }: GroupsSheetProps): ReactNode 
             <CloseIcon />
           </button>
         </div>
-        <ul className={styles.list}>{rows(active)}</ul>
+        {active.length === 0 ? null : <ul className={styles.list}>{rows(active)}</ul>}
         {archived.length === 0 ? null : (
           <>
             <button
