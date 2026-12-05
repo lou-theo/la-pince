@@ -11,7 +11,18 @@ import {
   unknownMembers,
 } from '@la-pince/core';
 
-import { askPersistentStorage, type CompleteRead, currentOnly, type GroupDb, type History, openGroupDb, type Queued } from '../storage/groupDb.ts';
+import {
+  askPersistentStorage,
+  type CompleteRead,
+  currentOnly,
+  type GroupDb,
+  type History,
+  openGroupDb,
+  type Queued,
+  withEntryLock,
+  withOutboxLock,
+} from '../storage/groupDb.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import type { ApiClient, LoadError } from './client.ts';
 
@@ -343,9 +354,7 @@ export function createGroupStore(
   /** One sender for every window of the group: the lock of its database, held for a whole pass. */
   async function exclusive(run: () => Promise<PassResult>) {
     const opened = await db;
-    // Missing from older browsers (Safari before 15.4), null in test environments, though the DOM types declare it.
-    const locks = navigator.locks as LockManager | null | undefined;
-    return opened === undefined || locks === undefined || locks === null ? run() : locks.request(`${opened.name}-outbox`, run);
+    return opened === undefined ? run() : withOutboxLock(opened.name, run);
   }
 
   function scheduleRetry() {
@@ -413,7 +422,16 @@ export function createGroupStore(
       const opened = await db;
       let key: number;
       try {
-        key = opened === undefined ? ++memoryKey : await opened.addToOutbox(operation);
+        key =
+          opened === undefined
+            ? ++memoryKey
+            : await withEntryLock(opened.name, async () => {
+                // Removed from this phone by another window, its database about to go: the entry would be lost with it.
+                if (pendingRemovals().includes(token)) {
+                  throw new Error('group removed');
+                }
+                return opened.addToOutbox(operation);
+              });
       } catch {
         return { ok: false, error: 'not_stored' };
       }

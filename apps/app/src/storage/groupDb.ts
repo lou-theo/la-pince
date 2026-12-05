@@ -12,8 +12,10 @@ import {
   operationSchema,
   type RevisionId,
 } from '@la-pince/core';
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb';
 import { z } from 'zod';
+
+import { withLock } from './locks.ts';
 
 /** The last complete read of a group: its title and members, the current revision of each operation, deleted ones included, and the cursor. */
 export interface GroupCopy {
@@ -76,6 +78,11 @@ export interface GroupDb {
   /** Queues a revision after the others, and gives its key. */
   readonly addToOutbox: (operation: Operation) => Promise<number>;
   readonly removeFromOutbox: (keys: readonly number[]) => Promise<void>;
+  /**
+   * How many entries wait in the outbox, counted as the screens count them, one per operation whatever its revisions, each revision this app cannot
+   * read counting for one: a group is never removed over one of them.
+   */
+  readonly countOutbox: () => Promise<number>;
   /** Name of the database, which names the lock that lets one window at a time send the outbox. */
   readonly name: string;
 }
@@ -104,14 +111,49 @@ interface Schema extends DBSchema {
   outbox: { key: number; value: Operation };
 }
 
+/** Name of the database of a group: the SHA-256 of the link's token, which gives write access to the group and appears in no name the browser lists. */
+async function groupDbName(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Deletes the database of a group: copy, who I am and outbox. The connections of every window close on their own (`blocking`), their later writes
+ * failing; one that stays open longer than `blockedFor` (an app that does not close it) fails the deletion, which the browser still makes once it closes.
+ */
+export async function deleteGroupDb(token: string, blockedFor = 5_000): Promise<void> {
+  const name = await groupDbName(token);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      deleteDB(name, {
+        blocked() {
+          timer = setTimeout(() => {
+            reject(new Error('database still open'));
+          }, blockedFor);
+        },
+      }).then(resolve, reject);
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Runs `run` alone among the windows that send the outbox of the database `name`: the lock of its outbox, held by each pass of the sender. */
+export const withOutboxLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-outbox`, run);
+
+/**
+ * Runs `run` alone among the windows that queue an entry in the database `name` or decide the removal of its group: a short lock, unlike that of the
+ * outbox, which a pass holds over the network, so that an entry is never kept waiting on a send.
+ */
+export const withEntryLock = <T>(name: string, run: () => Promise<T>): Promise<T> => withLock(`${name}-entries`, run);
+
 /**
  * Opens the copy of the group of a link. One database per group, named after the SHA-256 of the link's token: the token itself, which gives write
  * access to the group, appears in no name that the browser lists.
  */
 export async function openGroupDb(token: string): Promise<GroupDb> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const name = `la-pince-group-${hex}`;
+  const name = await groupDbName(token);
   // Each version closes the connections of an older app open in another window (`blocking`). Version 2, which changes no store: its stricter schemas
   // would drop from the shared outbox a revision carrying an emoji, amounts included. Version 3 adds `revisions`: an older app, which cannot read the revisions
   // this app queues (their recorded instant), would send its own past them, and could reverse the order of two revisions of one operation.
@@ -266,6 +308,20 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
 
     async addToOutbox(operation) {
       return db.add('outbox', operation);
+    },
+
+    async countOutbox() {
+      const operations = new Set<string>();
+      let unread = 0;
+      for (const record of await db.getAll('outbox')) {
+        const parsed = operationSchema.safeParse(record);
+        if (parsed.success) {
+          operations.add(parsed.data.id);
+        } else {
+          unread += 1;
+        }
+      }
+      return operations.size + unread;
     },
 
     async removeFromOutbox(keys) {

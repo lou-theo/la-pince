@@ -5,12 +5,15 @@ import { Link } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { summaryOf } from '../model/groupSummary.ts';
+import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { recordOpening, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
+import { pendingRemovals } from '../storage/removalJournal.ts';
 import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
+import { settleRemoval } from '../sync/removeGroup.ts';
 import { GroupHome } from './GroupHome.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
@@ -32,7 +35,17 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
-  const [store] = useState(() => createGroupStore(client, token));
+  // A removal of this link left halfway ends first: the group opened again starts from an empty copy. Without one, the copy opens as it always did,
+  // with no wait added before the first read.
+  const [store] = useState(() =>
+    createGroupStore(client, token, () =>
+      pendingRemovals().includes(token)
+        ? settleRemoval(token)
+            .catch(() => undefined)
+            .then(() => openGroupDb(token))
+        : openGroupDb(token),
+    ),
+  );
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
   // phone made the same one, and the next try would be judged on a stale list.
   const [edits] = useState((): Omit<GroupEdit, 'online' | 'photos'> => {

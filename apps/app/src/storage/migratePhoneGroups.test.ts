@@ -68,6 +68,14 @@ async function subscribe(groupToken: string, id: string, title: string): Promise
 const listed = () => listPhoneGroups().map((entry) => [entry.token, entry.title, entry.openedAt, entry.balance?.cents]);
 
 describe('taking over the groups of an older app', () => {
+  it('leaves out a group whose removal is not ended, its notifications still on the phone', async () => {
+    await subscribe(ski, 'ski', 'Ski');
+    await subscribe(coloc, 'coloc', 'Coloc');
+    localStorage.setItem('la-pince:removals', JSON.stringify([{ token: ski, step: 'notifications' }]));
+    await migratePhoneGroups(sources);
+    expect(listed()).toStrictEqual([[coloc, 'Coloc', 0, undefined]]);
+  });
+
   it('takes over the last group opened, summed up from its copy, then forgets the old key', async () => {
     await keepCopy(corse, 'Corse, juillet', 'm2');
     localStorage.setItem(legacyKey, corse);

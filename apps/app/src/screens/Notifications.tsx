@@ -1,11 +1,12 @@
-import { type MemberId, pushSubscriptionSchema } from '@la-pince/core';
+import type { MemberId } from '@la-pince/core';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { notificationErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { type NotificationDb, type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
-import type { ApiClient, ApiResult, NotificationError } from '../sync/client.ts';
+import { openNotificationDb } from '../storage/notificationDb.ts';
+import type { ApiClient, NotificationError } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
+import { dropBrowserSubscriptionIfLast, entryOf, type GroupAs, saveSubscription } from '../sync/groupNotifications.ts';
 import { browserPushPlatform, type PushPlatform, subscriptionKey } from '../sync/push.ts';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
@@ -24,50 +25,6 @@ interface NotificationsProps {
 
 // One instance: `platform` is an effect dependency, and a new object at each render would start the effect again.
 let browser: PushPlatform | undefined;
-
-// Subscription writes, one at a time for the whole page: a member chosen then chosen back reaches the server last, whatever the network does.
-let writes: Promise<unknown> = Promise.resolve();
-function serialized<T>(write: () => Promise<T>): Promise<T> {
-  const next = writes.then(write);
-  writes = next.catch(() => undefined);
-  return next;
-}
-
-const entryOf = async (db: NotificationDb, token: string): Promise<NotifiedGroup | undefined> =>
-  (await db.all()).find((group) => group.token === token);
-
-interface GroupAs {
-  readonly token: string;
-  readonly title: string;
-  readonly member: MemberId;
-}
-
-/**
- * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped
- * when, its turn come, it is no longer `wanted` (a member chosen since).
- */
-function save(
-  client: ApiClient,
-  group: GroupAs,
-  subscription: PushSubscription,
-  wanted: () => boolean = () => true,
-): Promise<ApiResult<undefined, NotificationError>> {
-  return serialized(async () => {
-    if (!wanted()) {
-      return { ok: true, value: undefined } as const;
-    }
-    const json = pushSubscriptionSchema.safeParse(subscription.toJSON());
-    if (!json.success) {
-      return { ok: false, error: 'invalid_request' } as const;
-    }
-    const result = await client.subscribe(group.token, { member: group.member, subscription: json.data });
-    if (!result.ok) {
-      return result;
-    }
-    await (await openNotificationDb()).put({ groupId: result.value, ...group, endpoint: json.data.endpoint });
-    return { ok: true, value: undefined } as const;
-  });
-}
 
 // A subscription the browser made with other keys than the instance's (keys changed since): its push service refuses what the server sends.
 const otherKeys = (subscription: PushSubscription, publicKey: string) => {
@@ -97,7 +54,7 @@ async function reconcile(
     await db.remove(entry.groupId);
     return { status: 'off' };
   }
-  const saved = await save(client, group, subscription, wanted);
+  const saved = await saveSubscription(client, group, subscription, wanted);
   return saved.ok ? { status: 'on' } : { status: 'on', error: saved.error };
 }
 
@@ -176,7 +133,7 @@ export function Notifications({ token, title, member, platform: given }: Notific
         setMessage(m.notifications_subscribe_failed());
         return;
       }
-      const result = await save(client, { token, title, member }, subscription);
+      const result = await saveSubscription(client, { token, title, member }, subscription);
       if (result.ok) {
         setStatus('on');
       } else {
@@ -197,11 +154,7 @@ export function Notifications({ token, title, member, platform: given }: Notific
         }
         await db.remove(entry.groupId);
       }
-      // One subscription per browser, shared by its groups: dropped only with the last one, even if another still holds an older address of it.
-      const subscription = await platform.getSubscription();
-      if (subscription !== null && (await db.all()).length === 0) {
-        await subscription.unsubscribe().catch(() => false);
-      }
+      await dropBrowserSubscriptionIfLast(db, platform);
       setStatus('off');
     });
 

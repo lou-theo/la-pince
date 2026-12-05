@@ -29,6 +29,7 @@ import { MemberBalance } from './MemberBalance.tsx';
 import { Notifications } from './Notifications.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationList } from './OperationList.tsx';
+import { RemoveGroup } from './RemoveGroup.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
@@ -238,6 +239,7 @@ export function GroupHome({
           onChangeMember={() => {
             setChoosing(true);
           }}
+          remove={<RemoveGroup token={token} pending={computed.pendingCount} online={view.edit.online} />}
         />
       </div>
     </Layout>

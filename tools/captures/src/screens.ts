@@ -92,6 +92,53 @@ const openMe = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('main [aria-live="polite"]').locator('..').waitFor();
 };
 
+/** My page scrolled to its end, where « Sur ce téléphone » closes on the removal of the group from the phone. */
+const openMeEnd = async (page: Page, demo: Demo): Promise<void> => {
+  await openMe(page, demo);
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+};
+
+// The line of « Sur ce téléphone », the section of the theme, which opens the sheet of the removal.
+const removeEntry = 'main section:has([role="radiogroup"]) > button[aria-haspopup="dialog"]';
+
+/** The sheet of the removal opened from my page; `queued` entries waiting in the outbox first, which refuse it. */
+const openRemoval =
+  (queued = 0) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await openMeEnd(page, demo);
+    if (queued > 0) {
+      // Entries an app cannot read: they count, as any entry waiting, without being sent to the demo group.
+      await page.evaluate(
+        async ({ token, count }) => {
+          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+          const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(`la-pince-group-${hex}`);
+            request.onsuccess = () => {
+              resolve(request.result);
+            };
+            request.onerror = () => {
+              reject(request.error ?? new Error('not opened'));
+            };
+          });
+          const store = db.transaction('outbox', 'readwrite').objectStore('outbox');
+          for (let index = 0; index < count; index += 1) {
+            store.add({ queued: index });
+          }
+          await new Promise((resolve) => {
+            store.transaction.oncomplete = resolve;
+          });
+          db.close();
+        },
+        { token: demo.token, count: queued },
+      );
+    }
+    await page.locator(removeEntry).click();
+    await page.locator('dialog[open] h2').waitFor();
+  };
+
 /** Opens the tab of the group on my page, ready once its members are there. */
 const openGroupTab = async (page: Page, demo: Demo): Promise<void> => {
   await openMe(page, demo);
@@ -955,6 +1002,9 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
+  { name: 'moi-fin', label: 'Moi, en bas : Sur ce téléphone', reach: openMeEnd },
+  { name: 'retrait-confirmation', label: 'Retirer ce groupe du téléphone : confirmation', reach: openRemoval() },
+  { name: 'retrait-bloque', label: 'Retrait refusé : 2 saisies pas encore envoyées', reach: openRemoval(2) },
   {
     name: 'moi-sombre',
     label: 'Moi, thème sombre',

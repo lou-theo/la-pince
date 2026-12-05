@@ -5,6 +5,7 @@ import { forgetLegacyLastGroup, readLegacyLastGroup } from './device.ts';
 import { type GroupDb, openGroupDb } from './groupDb.ts';
 import { type NotificationDb, openNotificationDb } from './notificationDb.ts';
 import { addTakenOver, hasPhoneGroups, listPhoneGroups, type PhoneGroup, refreshSummary } from './phoneGroups.ts';
+import { pendingRemovals } from './removalJournal.ts';
 
 interface Sources {
   readonly openGroupDb: (token: string) => Promise<GroupDb>;
@@ -54,8 +55,10 @@ async function takeOver(legacy: string | undefined, sources: Sources): Promise<v
   const now = sources.now();
   // A failure stops the take-over before it writes: the old key stays, and the next start tries again.
   const notified = await sources.openNotificationDb().then((db) => db.all());
+  // A group whose removal is not ended yet stays removed: its notifications may still be on the phone.
+  const removed = pendingRemovals();
   const tokens = [...new Set([...(legacy === undefined ? [] : [legacy]), ...notified.map((group) => group.token)])].filter(
-    (token) => groupTokenSchema.safeParse(token).success,
+    (token) => groupTokenSchema.safeParse(token).success && !removed.includes(token),
   );
   const taken = await Promise.all(
     tokens.map(async (token): Promise<PhoneGroup> => {

@@ -12,6 +12,8 @@ const notifiedGroupSchema = z.strictObject({
   member: memberIdSchema,
 });
 
+const leavingGroupSchema = notifiedGroupSchema.pick({ groupId: true, token: true, endpoint: true });
+
 /** A group this phone receives the notifications of, as the server last saved its subscription. */
 export interface NotifiedGroup {
   readonly groupId: GroupId;
@@ -21,8 +23,12 @@ export interface NotifiedGroup {
   readonly member: MemberId;
 }
 
+/** A group removed from this phone whose subscription the server has not yet been told to stop. */
+type LeavingGroup = Pick<NotifiedGroup, 'groupId' | 'token' | 'endpoint'>;
+
 interface Schema extends DBSchema {
   groups: { key: string; value: unknown };
+  leaving: { key: string; value: unknown };
 }
 
 /**
@@ -35,12 +41,27 @@ export interface NotificationDb {
   readonly get: (groupId: GroupId) => Promise<NotifiedGroup | undefined>;
   readonly put: (group: NotifiedGroup) => Promise<void>;
   readonly remove: (groupId: GroupId) => Promise<void>;
+  /**
+   * Moves a group out of those this phone receives notifications from, into those whose subscription is still to stop on the server, in one
+   * transaction: the token stays on the phone there only, until the server answers.
+   */
+  readonly leave: (group: NotifiedGroup) => Promise<void>;
+  /** The groups whose subscription is still to stop on the server. */
+  readonly leaving: () => Promise<LeavingGroup[]>;
+  /** The server stopped the subscription of a group left: forgotten. */
+  readonly left: (groupId: GroupId) => Promise<void>;
 }
 
 export async function openNotificationDb(): Promise<NotificationDb> {
-  const db = await openDB<Schema>('la-pince-notifications', 1, {
-    upgrade(database) {
-      database.createObjectStore('groups', { keyPath: 'groupId' });
+  // Version 2 adds `leaving`: the stops to send of the groups removed without network.
+  const db = await openDB<Schema>('la-pince-notifications', 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        database.createObjectStore('groups', { keyPath: 'groupId' });
+      }
+      if (oldVersion < 2) {
+        database.createObjectStore('leaving', { keyPath: 'groupId' });
+      }
     },
     blocking() {
       db.close();
@@ -62,6 +83,23 @@ export async function openNotificationDb(): Promise<NotificationDb> {
     },
     async remove(groupId) {
       await db.delete('groups', groupId);
+    },
+    async leave({ groupId, token, endpoint }) {
+      const transaction = db.transaction(['groups', 'leaving'], 'readwrite');
+      await Promise.all([
+        transaction.objectStore('groups').delete(groupId),
+        transaction.objectStore('leaving').put({ groupId, token, endpoint } satisfies LeavingGroup),
+        transaction.done,
+      ]);
+    },
+    async leaving() {
+      return (await db.getAll('leaving')).flatMap((stored) => {
+        const parsed = leavingGroupSchema.safeParse(stored);
+        return parsed.success ? [parsed.data] : [];
+      });
+    },
+    async left(groupId) {
+      await db.delete('leaving', groupId);
     },
   };
 }
