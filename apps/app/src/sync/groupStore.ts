@@ -305,8 +305,12 @@ export function createGroupStore(
         if (outbox.some((entry) => !stored.some((kept) => kept.key === entry.key))) {
           await showStoredCopy();
         }
-        outbox = stored;
-        publishOutbox();
+        // Most often the entries shown already, an entry just queued included: published again, they would make the screens compute the group's
+        // balances again right after the entry shows. A key names one revision, never rewritten.
+        if (stored.length !== outbox.length || stored.some((entry, index) => entry.key !== outbox[index]?.key)) {
+          outbox = stored;
+          publishOutbox();
+        }
       }
       const batch = outbox.slice(0, MAX_BATCH_REVISIONS);
       if (batch.length === 0) {

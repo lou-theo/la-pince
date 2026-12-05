@@ -40,6 +40,8 @@ Une version écrite n'en sort qu'après une lecture réussie, commencée après 
 
 Un seul envoyeur pour toutes les fenêtres du groupe : le verrou `navigator.locks` nommé d'après sa base, la file relue sous le verrou ; une fenêtre qui la trouve allégée par une autre affiche la copie que celle-ci a enregistrée. Une requête sans réponse complète au bout de 30 s est abandonnée comme une erreur réseau (`src/sync/client.ts`), pour ne pas tenir le verrou.
 
+Les soldes du groupe ouvert se calculent au plus une fois par publication, pour ses écrans et son résumé dans la liste (`groupTotals`, tenu par `GroupScreen`), et la file relue sous le verrou ne se republie que si ses entrées ont changé : une saisie ne coûte qu'un calcul sur toutes les opérations avant de s'afficher (budget « saisie visible », `tools/e2e/tests/budgets.spec.ts`).
+
 Réveils : ouverture, retour du réseau (`online`), retour au premier plan, chaque saisie, toutes les 30 s app visible, et après un échec une attente de 1 s doublée jusqu'à 30 s ; `navigator.onLine` n'est jamais cru seul.
 
 Hors ligne, une ligne discrète donne l'heure de la dernière synchro, le groupe gardé restant affiché.
@@ -82,7 +84,7 @@ Une entrée porte le jeton, le titre, l'icône déjà résolue (emoji Unicode, o
 
 Seule l'ouverture d'un groupe crée une entrée (`recordOpening`), une fois la lecture du groupe affichée (copie ou serveur) : un lien mauvais dès le départ n'entre jamais dans la liste. Elle compte une fois par ouverture de l'écran du groupe, notification comprise, jamais à chaque synchro, et garde l'archivage.
 
-Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, même cœur que les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
+Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, solde lu dans les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
 
 `notFound` se pose sur une lecture répondue `group_not_found` et ne s'efface que sur une lecture du serveur réussie depuis l'ouverture de l'écran, pas sur la copie affichée avant elle ; il s'écrit à part du résumé, à chaque lecture, pour qu'un résumé changé dans une fenêtre ne remette pas une réponse plus ancienne que celle d'une autre fenêtre.
 

@@ -315,6 +315,23 @@ describe('the outbox', () => {
     expect(batches).toStrictEqual([['new-1']]);
   });
 
+  it('publishes the outbox read again under the lock only when it changed, so that an entry costs the screens one computation of its balances', async () => {
+    const { store, network } = outboxWatch([]);
+    await store.load();
+    network.up = false;
+    const outboxes: unknown[] = [];
+    store.subscribe(() => {
+      const state = store.getSnapshot();
+      outboxes.push(state.status === 'ready' ? state.outbox : state.status);
+    });
+    expect(await store.enqueue(expense('new', 'new-1'))).toStrictEqual({ ok: true });
+    await store.sync();
+    // Each pass read the same entries again: the list shown after the entry stays the same object.
+    expect(outboxes.length).toBeGreaterThan(1);
+    expect(new Set(outboxes).size).toBe(1);
+    expect(shown(store.getSnapshot())).toStrictEqual({ outbox: ['new-1'], changes: [] });
+  });
+
   it('keeps what was entered without network across a restart, then sends it when the server answers again', async () => {
     const first = outboxWatch([]);
     await first.store.load();
