@@ -84,6 +84,8 @@ Seule l'ouverture d'un groupe crée une entrée (`recordOpening`), une fois la l
 
 Titre, icône et solde se recalculent à chaque publication du groupe ouvert (`summaryOf`, `model/groupSummary.ts`, même cœur que les soldes affichés, file d'envoi comprise) et ne s'écrivent que s'ils ont changé, sans jamais recréer une entrée absente (`updateSummary`) : la copie d'un groupe ne change que lorsque son écran est ouvert, donc le solde gardé est celui que donnerait sa copie, sans ouvrir aucune base.
 
+Ce calcul court sur toute la copie : il se fait hors du rendu de la publication, dans une tâche à part après l'image qui la montre (`afterNextPaint`, `screens/afterNextPaint.ts`, sinon par une minuterie de 200 ms, que le navigateur retarde ou suspend sur une page cachée), pour qu'une saisie s'affiche sans l'attendre (budget « saisie visible ») ; une publication arrivée entre-temps remplace celle en attente, et l'écran quitté avant fait le calcul tout de suite.
+
 `notFound` se pose sur une lecture répondue `group_not_found` et ne s'efface que sur une lecture du serveur réussie depuis l'ouverture de l'écran, pas sur la copie affichée avant elle ; il s'écrit à part du résumé, à chaque lecture, pour qu'un résumé changé dans une fenêtre ne remette pas une réponse plus ancienne que celle d'une autre fenêtre.
 
 Un résumé d'une version plus ancienne que `SUMMARY_VERSION` se recalcule depuis la copie du groupe au démarrage suivant de l'app ; sans copie, il reste tel quel jusqu'à la prochaine ouverture du groupe.
