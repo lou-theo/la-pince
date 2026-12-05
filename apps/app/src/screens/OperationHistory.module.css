@@ -1,0 +1,267 @@
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Title, amount and number of the current version, above the thread. */
+.header {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+/* The versions on a thread, a dot on the line beside each card. */
+.thread {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread::before {
+  position: absolute;
+  top: 1.25rem;
+  bottom: 1.25rem;
+  left: 1.1875rem;
+  width: 2px;
+  background: var(--color-border);
+  content: '';
+}
+
+/* A single version has no thread to draw. */
+.thread:has(> :only-child)::before {
+  display: none;
+}
+
+.version {
+  position: relative;
+  padding-left: 2.5rem;
+}
+
+.dot {
+  position: absolute;
+  top: 1.125rem;
+  left: 0.875rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--color-muted);
+  box-shadow: 0 0 0 3px var(--color-background);
+}
+
+.dotAdded {
+  background: var(--color-accent);
+}
+
+.dotUnfolded {
+  background: var(--color-highlight-text);
+}
+
+.card {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+/* Who, what and when; the button that unfolds the version when it changed fields. */
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+
+  --avatar-size: 1.75rem;
+}
+
+button.summary {
+  cursor: pointer;
+}
+
+.mascot {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.text strong {
+  font-weight: 600;
+}
+
+.meta {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+/* The chevron points down to unfold, up to fold. */
+.unfold,
+.fold {
+  display: flex;
+  flex: none;
+}
+
+.unfold svg {
+  transform: rotate(90deg);
+}
+
+.fold svg {
+  transform: rotate(-90deg);
+}
+
+/* What the version did to my share, on every card where it moved. */
+.badge {
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--color-highlight);
+  color: var(--color-highlight-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrow {
+  color: var(--color-muted);
+}
+
+.badge .arrow {
+  color: inherit;
+}
+
+.before {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+/* A field unfolded: its name, then the former value struck and the new one. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.fieldLabel {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift strong {
+  font-weight: 700;
+}
+
+.emoji {
+  display: inline-flex;
+
+  --emoji-size: 1.5rem;
+  --emoji-default-size: 1.375rem;
+}
+
+/* Who paid or the split unfolded: a line per member whose amount moved, then the separate amounts added or removed. */
+.members {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.membersLabel {
+  padding: 0.625rem var(--space-3) 0.125rem;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+
+  --avatar-size: 1.5rem;
+}
+
+.mine {
+  background: var(--color-mine);
+}
+
+.memberName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.mine .memberName {
+  font-weight: 700;
+}
+
+.member .before {
+  font-size: 0.875rem;
+}
+
+.after {
+  min-width: 4rem;
+  font-weight: 700;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.list + .list,
+.item + .item {
+  border-top: 1px solid var(--color-border);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.625rem var(--space-3);
+  font-size: 0.875rem;
+
+  --stack-avatar-size: 1.125rem;
+}
+
+.sign {
+  flex: none;
+  color: var(--color-highlight-text);
+  font-weight: 700;
+}
+
+.itemText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
