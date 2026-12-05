@@ -64,8 +64,8 @@ export interface ImportedOperation {
   /** Calendar day, `YYYY-MM-DD`. */
   readonly date: string;
   /**
-   * When the operation was entered in Tricount, UTC: its time in the history, a change made in Tricount afterwards keeping it, the export not
-   * saying who made it nor when. Absent when the export does not give it, as in the demo corpus.
+   * When the operation was entered in Tricount, UTC, set on every revision the import writes: the export does not say who changed it afterwards,
+   * and the time of its last change is not read. Absent when the export does not give it.
    */
   readonly recordedAt?: string;
   /** Always a version 1: an import never writes another version. */

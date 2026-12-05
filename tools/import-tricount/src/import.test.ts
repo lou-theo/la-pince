@@ -218,6 +218,26 @@ describe('importTricount', () => {
     expect(again?.revisionId).not.toBe(first?.revisionId);
   });
 
+  it('gives other ids to the revisions of an export imported again with its entry times after the database was restored', async () => {
+    const { data, token } = newCorpus();
+    const { DB } = await server.getWorker<{ DB: Database }>().getEnv();
+    const counter = await DB.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'revisions'").first<{ seq: number }>();
+    await run(data, token);
+    const first = await changes(token);
+    const groupId = convertTricount(data).id;
+    await DB.batch([
+      DB.prepare('DELETE FROM operations WHERE group_id = ?').bind(groupId),
+      DB.prepare('DELETE FROM revisions WHERE group_id = ?').bind(groupId),
+      DB.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'revisions'").bind(counter?.seq ?? 0),
+    ]);
+    await run(withEntryTimes(data), token);
+    // The same contents but for the time: a phone that read the first import must not take these revisions for the ones it holds.
+    const again = await changes(token);
+    expect(again.map((change) => change.seq)).toStrictEqual(first.map((change) => change.seq));
+    const firstIds = new Set(first.map((change) => change.revisionId));
+    expect(again.filter((change) => firstIds.has(change.revisionId))).toStrictEqual([]);
+  });
+
   it('marks deleted an operation the export no longer holds, and writes a revision for one changed in Tricount', async () => {
     const { data, token } = newCorpus();
     await run(data, token);

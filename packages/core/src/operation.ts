@@ -22,8 +22,8 @@ const revisionFields = {
   author: memberIdSchema.optional(),
   /**
    * Instant the phone recorded this revision, UTC (`new Date().toISOString()`), set by the phone since a change made offline reaches the server
-   * later; absent from the revisions written before it existed. The import sets the time the operation was entered in Tricount. Only shown, never computed with: a wrong clock gives a
-   * wrong time in the history, never a wrong amount.
+   * later; absent from the revisions written before it existed. The import sets the time the operation was entered in Tricount, when the export
+   * gives it. Only shown, never computed with: a wrong clock gives a wrong time in the history, never a wrong amount.
    */
   recordedAt: z.iso.datetime().optional(),
 };
