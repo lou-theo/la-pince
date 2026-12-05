@@ -133,6 +133,17 @@ export {
   photoVersionSchema,
 } from './photo.ts';
 export {
+  type ChangedField,
+  compareRevisions,
+  type FieldChange,
+  type MemberAmounts,
+  type RevisionDiff,
+  revisionHistory,
+  sameContent,
+  type Shift,
+  SUMMARY_ORDER,
+} from './revisionDiff.ts';
+export {
   type ApiError,
   apiErrorSchema,
   type ChangesQuery,
