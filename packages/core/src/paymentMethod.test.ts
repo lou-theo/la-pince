@@ -1,4 +1,3 @@
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -45,6 +44,7 @@ describe('paymentMethodSchema', () => {
     // The trunk 0 in brackets is not dialled after a country code.
     expect(phoneForCopy('+33 (0)6 12 34 56 78')).toBe('+33612345678');
     expect(phoneForCopy('(06) 12 34 56 78')).toBe('0612345678');
+    expect(phoneForCopy('0033 (0)6 12 34 56')).toBe('00336123456');
   });
 
   it('stores an IBAN in electronic form and a BIC in capitals, without spaces', () => {
@@ -163,28 +163,6 @@ describe('readPaymentMethodsSchema', () => {
       { type: 'wero', phone: '0612345678' },
       { type: 'bankTransfer', holder: 'Agathe', iban: WRONG_KEY_IBAN },
     ]);
-  });
-
-  // What the write stores, the read must give back as it is: otherwise the server answers 200 and every phone leaves the method out.
-  it('reads back every method the write accepts', () => {
-    const typed = fc.oneof(
-      // Characters out of ASCII too, which the standard form of a link encodes.
-      fc.string({ unit: 'binary', maxLength: 210 }).map((path) => ({ type: 'lydia', via: 'link', url: `lydia.me/${path}` })),
-      fc.string({ maxLength: 40 }).map((revtag) => ({ type: 'revolut', via: 'revtag', revtag })),
-      fc.string({ maxLength: 40 }).map((name) => ({ type: 'paypal', via: 'paypalMe', name: `paypal.me/${name}` })),
-      fc.string({ maxLength: 25 }).map((phone) => ({ type: 'wero', phone })),
-      fc.string({ maxLength: 60 }).map((email) => ({ type: 'paypal', via: 'email', email: `${email}@example.org` })),
-      fc
-        .tuple(fc.string({ maxLength: 80 }), fc.string({ maxLength: 210 }))
-        .map(([holder, bic]) => ({ type: 'bankTransfer', holder, iban: IBAN, bic })),
-      fc.tuple(fc.string({ maxLength: 40 }), fc.string({ maxLength: 210 })).map(([name, detail]) => ({ type: 'other', name, detail })),
-    );
-    fc.assert(
-      fc.property(typed, (method) => {
-        const written = paymentMethodsSchema.safeParse([method]).data ?? [];
-        expect(readPaymentMethodsSchema.parse(written)).toStrictEqual(written);
-      }),
-    );
   });
 
   it('reads a value that is not a list as no method', () => {

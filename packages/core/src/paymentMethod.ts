@@ -79,7 +79,7 @@ export const readPaymentMethodsSchema = z
 /** The phone number to copy or dial: its digits and a leading `+`, without the spaces, dots, dashes and brackets it was typed with. */
 export function phoneForCopy(phone: string): string {
   // `+33 (0)6…`: the trunk 0 in brackets is not dialled after a country code.
-  const dialled = phone.startsWith('+') ? phone.replace(/\(\s*0\s*\)/g, '') : phone;
+  const dialled = /^(\+|00)/.test(phone) ? phone.replace(/\(\s*0\s*\)/g, '') : phone;
   return dialled.replace(/[^0-9+]/g, '');
 }
 
