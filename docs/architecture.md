@@ -48,7 +48,7 @@ Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonct
 - [detail.md](architecture/detail.md) : détail d'une opération, ligne « Ajoutée par » ou « Modifiée par », suppression.
 - [emoji.md](architecture/emoji.md) : emoji des dépenses, suggestion d'emoji, emoji du groupe.
 - [filtres.md](architecture/filtres.md) : filtres de la liste et chiffre au-dessus d'elle.
-- [groupe.md](architecture/groupe.md) : groupe et membres, édition, partage du lien.
+- [groupe.md](architecture/groupe.md) : groupe et membres, création depuis l'app, édition, partage du lien.
 - [historique.md](architecture/historique.md) : historique des modifications d'une opération, différence entre deux versions.
 - [installation.md](architecture/installation.md) : installation sur téléphone, PWA, mise à jour de l'app, icônes.
 - [mes-groupes.md](architecture/mes-groupes.md) : feuille « Mes groupes », ouverte du titre du bandeau.
