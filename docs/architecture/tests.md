@@ -23,7 +23,7 @@ Les temps d'écran se lisent dans la page, pas dans le pilote de test : `toBeVis
 
 Le rattrapage depuis 0 et les deux ouvertures hors ligne vont du début de la navigation de la page (origine de `performance.now()` : le chargement du lien, ou le rechargement hors ligne) à la première image qui porte ce que la mesure attend : un `MutationObserver` posé avant les scripts de l'app date chaque nœud ajouté par la fin du rendu de l'image qui suit son ajout (styles, mise en page et dessin faits par la page, sans l'affichage par le compositeur), plus les tâches déjà en attente, ce qui ne peut que l'allonger.
 
-La saisie visible va du clic à l'opération à l'écran, vérifiée à chaque image.
+La saisie visible va du clic à l'opération à l'écran, vérifiée à chaque image ; le budget porte sur la médiane de 5 saisies faites dans le même test, après une première saisie écartée comme chauffe, et la ligne `MESURE` donne chaque valeur.
 
 Les limites du rattrapage depuis 0 et de l'ouverture hors ligne jusqu'aux soldes reposent sur des mesures prises autour de `toBeVisible`, plus hautes que la mesure dans la page.
 
