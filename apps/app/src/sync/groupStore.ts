@@ -7,6 +7,7 @@ import {
   type MemberId,
   type Operation,
   type OperationId,
+  operationSchema,
   unknownMembers,
 } from '@la-pince/core';
 
@@ -45,7 +46,7 @@ export interface GroupStore {
    * phone, if any, before asking the server.
    */
   readonly load: () => Promise<void>;
-  /** Queues a revision on the phone, shows it at once over the server's copy, then tries to send the outbox. */
+  /** Queues a revision on the phone with the instant it was recorded, shows it at once over the server's copy, then tries to send the outbox. */
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Sends the outbox, then reads what changed. */
   readonly sync: () => Promise<void>;
@@ -378,11 +379,15 @@ export function createGroupStore(
     getSnapshot: () => state,
     load,
     sync,
-    async enqueue(operation) {
+    async enqueue(entered) {
       // The server would refuse it: checked before queuing, so that the person can still change it.
-      if (state.status === 'ready' && unknownMembers(operation, new Set(state.group.members.map((member) => member.id))).length > 0) {
+      if (state.status === 'ready' && unknownMembers(entered, new Set(state.group.members.map((member) => member.id))).length > 0) {
         return { ok: false, error: 'unknown_member' };
       }
+      // Set once, before the outbox, so that a resend carries the same revision. Left out when the clock gives an instant the schema refuses (a year
+      // past 9999): the server would refuse the revision, and the change would be lost without notice.
+      const stamped = { ...entered, recordedAt: new Date().toISOString() };
+      const operation = operationSchema.safeParse(stamped).success ? stamped : entered;
       const opened = await db;
       let key: number;
       try {

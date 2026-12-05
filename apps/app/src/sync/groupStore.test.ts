@@ -4,6 +4,7 @@ import {
   cursorSchema,
   groupResponseSchema,
   memberIdSchema,
+  type Operation,
   operationBatchSchema,
   operationIdSchema,
   operationSchema,
@@ -223,6 +224,7 @@ describe('the outbox', () => {
     const link = options.token ?? token;
     const server = fakeServer({ token: link, group, changes });
     const batches: string[][] = [];
+    const sent: Operation[] = [];
     const network: {
       up: boolean;
       inFlight: number;
@@ -249,6 +251,7 @@ describe('the outbox', () => {
         if (init?.method === 'POST' && typeof init.body === 'string') {
           const { operations } = operationBatchSchema.parse(JSON.parse(init.body));
           batches.push(operations.map((operation) => operation.revisionId));
+          sent.push(...operations);
           if (network.postAnswer !== undefined) {
             return network.postAnswer();
           }
@@ -276,7 +279,7 @@ describe('the outbox', () => {
       }
     };
     const store = createGroupStore(createApiClient(fetchFn), link, options.openDb, options.hold);
-    return { store, batches, network, changes };
+    return { store, batches, sent, network, changes };
   }
   const shown = (state: GroupState) =>
     state.status === 'ready' ? { outbox: state.outbox.map((operation) => operation.revisionId), changes: [...state.changes.keys()] } : state.status;
@@ -356,6 +359,36 @@ describe('the outbox', () => {
     expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['new'] });
     expect(batches).toStrictEqual([['new-1'], ['new-1'], ['new-1']]);
     expect(changes).toHaveLength(1);
+  });
+
+  it('records once the instant a revision was entered, sending it the same again, and leaves it out when the clock is out of range', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-05T18:42:07.123Z'));
+      const { store, sent, network } = outboxWatch([]);
+      await store.load();
+      network.failReads = true;
+      await store.enqueue(expense('new', 'new-1'));
+      await store.sync();
+      vi.setSystemTime(new Date('2026-12-05T19:00:00.000Z'));
+      network.failReads = false;
+      await store.sync();
+      expect(sent.map((operation) => [operation.revisionId, operation.recordedAt])).toStrictEqual([
+        ['new-1', '2026-12-05T18:42:07.123Z'],
+        ['new-1', '2026-12-05T18:42:07.123Z'],
+      ]);
+      const state = store.getSnapshot();
+      expect(state.status === 'ready' && state.changes.get(operationIdSchema.parse('new'))?.recordedAt).toBe('2026-12-05T18:42:07.123Z');
+
+      // A year past 9999 gives an instant the server would refuse, and the revision with it.
+      vi.setSystemTime(new Date('+010000-01-01T00:00:00.000Z'));
+      await store.enqueue(expense('late', 'late-1'));
+      await store.sync();
+      expect(sent.at(-1)).toStrictEqual(expense('late', 'late-1'));
+      expect(shown(store.getSnapshot())).toStrictEqual({ outbox: [], changes: ['late', 'new'] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops only the refused revisions of a batch at once, the others waiting for a read', async () => {
