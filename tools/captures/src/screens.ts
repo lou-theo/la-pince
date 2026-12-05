@@ -38,6 +38,17 @@ const chooseFirstMember = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// The form of « Ajoute-toi au groupe » and of « Salut <prénom> ! », with their field of the first name.
+const arrivalForm = 'main form input[type="text"]';
+
+/** « Ajoute-toi au groupe » by the link under the grid of « Qui es-tu ? », a first name typed. */
+const openJoin = async (page: Page, demo: Demo): Promise<void> => {
+  await page.goto(`${demo.appUrl}/g/${demo.token}`);
+  await page.locator('main ul + button').click({ timeout: 5000 });
+  await page.locator(arrivalForm).fill('Zoé');
+  await settle(page);
+};
+
 /** Opens the balances, ready once a line is there: a line of the ranking, or of the balances before it. */
 const openBalances = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
@@ -1171,6 +1182,26 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.goto(`${demo.appUrl}/g/${demo.token}`);
       await page.getByRole('list').waitFor();
+      await settle(page);
+    },
+  },
+  { name: 'ajoute-toi', label: 'Ajoute-toi au groupe, depuis « Je ne suis pas dans la liste »', reach: (page, demo) => openJoin(page, demo) },
+  {
+    name: 'ajoute-toi-sombre',
+    label: 'Ajoute-toi au groupe, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openJoin(page, demo);
+    },
+  },
+  {
+    name: 'profil-vierge',
+    label: "Salut <prénom> !, après le choix d'un membre sans photo",
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.goto(`${demo.appUrl}/g/${demo.token}`);
+      // The third place of the grid, a member without a photo (`withPhoto` of `stack.ts`).
+      await page.getByRole('list').getByRole('button').nth(2).click();
+      await page.locator(arrivalForm).waitFor({ timeout: 5000 });
       await settle(page);
     },
   },
