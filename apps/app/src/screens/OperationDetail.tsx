@@ -1,4 +1,4 @@
-import { type MemberId, revisionIdSchema } from '@la-pince/core';
+import { revisionIdSchema } from '@la-pince/core';
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
@@ -17,17 +17,16 @@ import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import styles from './Operations.module.css';
 import { PencilIcon } from './RenameField.tsx';
+import { SplitView } from './SplitView.tsx';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
-import { type GroupView, inGroupOrder, meLast, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
+import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and
  * amount; who paid it; the share of each member involved, in the order members were added; who added it or last modified it, and when; its deletion.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
-  const splitTitle = useId();
-  const itemsTitle = useId();
   const paymentsTitle = useId();
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
@@ -42,14 +41,6 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     );
   }
   const expense = operation.kind === 'expense';
-  const shares = sharesInOrder(view, operation);
-  // Display only: the shares above come from the effect, which already counts these amounts.
-  const items = operation.entry.version === 2 ? (operation.entry.items ?? []) : [];
-  const namesOf = (members: readonly MemberId[]) =>
-    meLast(
-      view,
-      inGroupOrder(view, members, (member) => member),
-    ).map((member) => view.nameOf(member));
   const payers = payersInOrder(view, operation);
   return (
     <>
@@ -104,41 +95,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
             <span className={styles.rowAmount}>{formatCents(operation.effect.total)}</span>
           </p>
         )}
-        {/* A reimbursement to a single member says it all in its sentence. */}
-        {expense || shares.length > 1 ? (
-          <section className={styles.detailSection} aria-labelledby={splitTitle}>
-            <h3 id={splitTitle} className={styles.sectionTitle}>
-              {m.operation_split()}
-            </h3>
-            <ul className={styles.lines}>
-              {shares.map((share) => (
-                <li key={share.member} className={share.member === view.me ? styles.mine : undefined}>
-                  <span>{view.nameOf(share.member)}</span>
-                  <span>{formatCents(share.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        {items.length > 0 ? (
-          <section className={styles.detailSection} aria-labelledby={itemsTitle}>
-            <h3 id={itemsTitle} className={styles.sectionTitle}>
-              {m.operation_items()}
-            </h3>
-            <ul className={styles.lines}>
-              {items.map((item, index) => (
-                // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
-                <li key={index}>
-                  <span>
-                    {item.label ?? m.operation_item_unnamed()}
-                    <span className={styles.itemMembers}>{namesOf(item.members).join(', ')}</span>
-                  </span>
-                  <span>{formatCents(item.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        <SplitView view={view} operation={operation} />
         <RevisionLine view={view} operation={operation} />
         <div className={styles.foot}>
           <Delete

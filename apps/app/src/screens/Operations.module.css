@@ -1,9 +1,3 @@
-.lines {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 /* An operation entered on this phone and not yet sent. */
 .pending {
   color: var(--color-muted);
@@ -101,26 +95,6 @@
 .sectionTitle {
   margin: 0;
   font-size: 1.125rem;
-}
-
-.lines > li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-  font-variant-numeric: tabular-nums;
-}
-
-.mine {
-  font-weight: 700;
-}
-
-/* Who shares a separate amount, under its name. */
-.itemMembers {
-  display: block;
-  color: var(--color-muted);
-  font-size: 0.875rem;
 }
 
 /* A white card: the payers, who added or last modified the operation. */
