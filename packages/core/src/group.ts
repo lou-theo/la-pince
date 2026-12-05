@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { emojiSchema, readEmojiSchema } from './emoji.ts';
+import { emojiSchema, readEmojiSchema, standardEmojiSchema } from './emoji.ts';
 import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
@@ -93,6 +93,20 @@ export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
  */
 export const newMemberSchema = z.strictObject({ id: memberIdSchema, name: enteredMemberNameSchema });
 export type NewMember = z.infer<typeof newMemberSchema>;
+
+/**
+ * Group created from the app (`PUT /api/groups/:token`, the token drawn by the phone): title, icon if chosen, and members, the first being the one
+ * who creates it. Names are distinct by `memberNameKey`, as the app refuses a name already taken. Only an emoji of Unicode as the icon: an emoji of
+ * the group cannot exist before the group.
+ */
+export const newGroupSchema = z.strictObject({
+  title: enteredGroupTitleSchema,
+  icon: standardEmojiSchema.optional(),
+  members: membersOf(newMemberSchema)
+    .max(MAX_GROUP_MEMBERS)
+    .refine((members) => new Set(members.map(({ name }) => memberNameKey(name))).size === members.length, 'duplicate_member_name'),
+});
+export type NewGroup = z.infer<typeof newGroupSchema>;
 
 /** Fields of a member changed from the app (`PATCH /api/groups/:token/members/:id`), at least one; those left out stay as they are. */
 export const memberUpdateSchema = z

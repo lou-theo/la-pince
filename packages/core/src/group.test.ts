@@ -6,6 +6,7 @@ import {
   groupUpdateSchema,
   memberNameKey,
   memberUpdateSchema,
+  newGroupSchema,
   newMemberSchema,
   photoChangeResponseSchema,
 } from './group.ts';
@@ -169,6 +170,43 @@ describe('newMemberSchema', () => {
     ['an unknown field', { id: 'm42', name: 'Chloé', picture: 'x' }],
   ])('rejects %s', (_, request) => {
     expect(newMemberSchema.safeParse(request).success).toBe(false);
+  });
+});
+
+describe('newGroupSchema', () => {
+  const created = { title: 'Trip', members: [{ id: 'm1', name: 'Chloé' }] };
+  const many = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `m${String(index)}`, name: `Member ${String(index)}` }));
+
+  it('takes the trimmed title, the members in their order and an emoji as the icon', () => {
+    expect(newGroupSchema.parse({ title: ' Trip\n', icon: '🏔️', members: [{ id: 'm1', name: ' Chloé ' }, ...group.members] })).toStrictEqual({
+      title: 'Trip',
+      icon: '🏔️',
+      members: [{ id: 'm1', name: 'Chloé' }, ...group.members],
+    });
+  });
+
+  it('takes a group without icon, and up to 100 members', () => {
+    expect(newGroupSchema.parse(created)).toStrictEqual(created);
+    expect(newGroupSchema.parse({ title: 'Trip', members: many(100) }).members).toHaveLength(100);
+  });
+
+  it.each([
+    ['no member, the one who creates it missing', { title: 'Trip', members: [] }],
+    ['101 members', { title: 'Trip', members: many(101) }],
+    ['a title of spaces only', { ...created, title: '  ' }],
+    ['a title over 100 characters', { ...created, title: 'a'.repeat(101) }],
+    ['a line break inside the title', { ...created, title: 'Trip\nto the sea' }],
+    ['an empty name', { ...created, members: [{ id: 'm1', name: ' ' }] }],
+    ['a name over 50 characters', { ...created, members: [{ id: 'm1', name: 'a'.repeat(51) }] }],
+    ['an id given twice', { ...created, members: [...created.members, { id: 'm1', name: 'Paul' }] }],
+    ['a name given twice, with other case, accents and spaces', { ...created, members: [...created.members, { id: 'm2', name: ' CHLOE' }] }],
+    ['an emoji of the group as the icon', { ...created, icon: { group: 'chalet' } }],
+    ['an icon that is not an emoji', { ...created, icon: 'Trip' }],
+    ['the token in the body', { ...created, token: 'a'.repeat(32) }],
+    ['photos', { ...created, photos: true }],
+    ['an unknown field on a member', { ...created, members: [{ id: 'm1', name: 'Chloé', photo: 'a'.repeat(22) }] }],
+  ])('rejects %s', (_, request) => {
+    expect(newGroupSchema.safeParse(request).success).toBe(false);
   });
 });
 
