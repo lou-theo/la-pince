@@ -15,6 +15,14 @@ function read(key: string, storage = local): string | undefined {
   }
 }
 
+function remove(key: string, storage = local): void {
+  try {
+    storage().removeItem(key);
+  } catch {
+    // Storage refused: nothing was kept either.
+  }
+}
+
 /** Whether the value was stored. */
 function write(key: string, value: string, storage = local): boolean {
   try {
@@ -29,11 +37,7 @@ function write(key: string, value: string, storage = local): boolean {
 /** Token of the last group an older app opened, until the list of groups takes it over. */
 export const readLegacyLastGroup = (): string | undefined => read(legacyLastGroupKey);
 export const forgetLegacyLastGroup = (): void => {
-  try {
-    localStorage.removeItem(legacyLastGroupKey);
-  } catch {
-    // Storage refused: nothing was kept either.
-  }
+  remove(legacyLastGroupKey);
 };
 
 const installOfferedKey = 'la-pince:install-offered';

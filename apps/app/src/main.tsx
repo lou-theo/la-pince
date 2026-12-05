@@ -13,6 +13,7 @@ import { followAppUpdates } from './update/appUpdate.ts';
 captureInstallPrompt();
 startTheme();
 followAppUpdates();
+// Not fatal: what it did not take over, it takes over at the next start.
 void migratePhoneGroups().catch(() => undefined);
 
 const root = document.getElementById('root');
