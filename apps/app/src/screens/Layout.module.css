@@ -148,11 +148,6 @@
   gap: var(--space-4);
 }
 
-.title {
-  font-size: 1.5rem;
-  line-height: 1.25;
-}
-
 .muted {
   color: var(--color-muted);
 }
