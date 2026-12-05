@@ -103,6 +103,19 @@ function fieldWord(field: ChangedField, kind: Kind): string {
   }
 }
 
+/** A version I added, deleted or restored, said in the first person like the rest of the app (« J'ai remboursé »). */
+function whatIDid(kind: 'added' | 'deleted' | 'undeleted', operationKind: Kind): string {
+  const expense = operationKind === 'expense';
+  switch (kind) {
+    case 'added':
+      return (expense ? m.history_i_added_expense : m.history_i_added_reimbursement)();
+    case 'deleted':
+      return (expense ? m.history_i_deleted_expense : m.history_i_deleted_reimbursement)();
+    case 'undeleted':
+      return (expense ? m.history_i_undeleted_expense : m.history_i_undeleted_reimbursement)();
+  }
+}
+
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** What the version did, after its author: added, deleted or restored the operation, or the fields it changed. */
@@ -144,8 +157,14 @@ function Version({
     <>
       {author === undefined ? <img className={styles.mascot} src="/icon.svg" alt="" /> : <Avatar member={memberOf(view, author)} view={view} />}
       <span className={styles.text}>
-        <strong>{author === undefined ? m.history_tricount() : shortName(view, author)}</strong>
-        {whatItDid(entry, kind)}
+        {author === view.me && diff.kind !== 'changed' ? (
+          whatIDid(diff.kind, kind)
+        ) : (
+          <>
+            <strong>{author === undefined ? m.history_tricount() : shortName(view, author)}</strong>
+            {whatItDid(entry, kind)}
+          </>
+        )}
         <span className={styles.meta}>{meta}</span>
       </span>
     </>

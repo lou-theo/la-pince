@@ -44,6 +44,8 @@ En tête, « titre · montant · version N » : le titre de la dernière version
 
 Le fil va de la plus récente à la plus ancienne. Chaque carte porte l'avatar de l'auteur, ou la mascotte de l'app (`public/icon.svg`) pour une version sans auteur, de l'import Tricount ; puis « Moi » ou le prénom de l'auteur, ou « Tricount », suivi de ce que la version a fait : « a ajouté la dépense », « a supprimé la dépense », « a restauré la dépense » (version vivante qui suit une suppression), ou « · » et les libellés du résumé dans l'ordre du cœur, « aucun changement » quand il n'y en a pas ; au masculin pour un remboursement.
 
+Une version que j'ai ajoutée, supprimée ou restaurée se dit à la première personne, comme le reste de l'app : « J'ai ajouté la dépense », « J'ai supprimé la dépense », « J'ai restauré la dépense » ; une version où j'ai changé des champs garde « Moi · le titre ».
+
 Sous ce texte, « Version N », l'heure d'enregistrement quand la version en a une (`formatRecorded`, « dim. 22 nov. à 18:30 »), le montant sur la version qui a ajouté l'opération, et « en attente d'envoi » pour une version de la file.
 
 Un remboursement dit « qui rembourse » pour qui a payé et « qui reçoit » pour la répartition.

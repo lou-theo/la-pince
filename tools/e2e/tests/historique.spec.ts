@@ -38,7 +38,7 @@ test('the history of an expense modified in another browser reads offline, a ver
   const versions = page.locator('main ol > li');
   await expect(versions.nth(0)).toContainText('Basile · le titre');
   await expect(versions.nth(0)).toContainText(/Version 2 · /);
-  await expect(versions.nth(1)).toContainText('Moi a ajouté la dépense');
+  await expect(versions.nth(1)).toContainText("J'ai ajouté la dépense");
   await expect(versions.nth(1)).toContainText('Ma part 4,50 €');
   await versions.nth(0).getByRole('button').click();
   await expect(versions.nth(0).getByText('Gaufres', { exact: true })).toBeVisible();

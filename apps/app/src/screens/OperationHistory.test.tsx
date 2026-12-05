@@ -138,6 +138,21 @@ describe('history of an operation', () => {
     expect(screen.queryAllByRole('button', { name: /^(Chloé|Moi|Alice)/ })).toStrictEqual([]);
   });
 
+  it('says in the first person what I added, deleted and restored, like the rest of the app', async () => {
+    const added = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', payer: 'm2', lines: [['m2', 1_500]], author: 'm2' });
+    const { createdSeq } = added;
+    const deleted = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', author: 'm2', deleted: true, createdSeq });
+    const restored = change({ id: 'op-taxi', date: '2026-11-21', title: 'Taxi', payer: 'm2', lines: [['m2', 1_500]], author: 'm2', createdSeq });
+    await openAsBruno(nextToken(), '/operations/op-taxi/historique', {
+      more: [added, { ...deleted, seq: deleted.seq + 100 }, { ...restored, seq: restored.seq + 200 }],
+    });
+    expect(await versions()).toStrictEqual([
+      ["J'ai restauré la dépenseVersion 3", 'Ma part 0,00 € devient 15,00 €'],
+      ["J'ai supprimé la dépenseVersion 2", 'Ma part 15,00 € devient 0,00 €'],
+      ["J'ai ajouté la dépenseVersion 1 · 15,00 €", 'Ma part 15,00 €'],
+    ]);
+  });
+
   it('says Tricount for the versions of the import, its mascot in place of an avatar, and no day without time', async () => {
     const imported = change({ id: 'op-import', date: '2026-11-21', title: 'Courses', payer: 'm1', lines: [['m2', 4_500]] });
     const emoji = change({ id: 'op-import', date: '2026-11-21', title: 'Courses', payer: 'm1', lines: [['m2', 4_500]], emoji: '🛒' });
