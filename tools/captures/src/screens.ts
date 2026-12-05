@@ -631,7 +631,8 @@ const sendOperation = async (demo: Demo, operation: object): Promise<void> => {
 /**
  * An expense in version 2, sent through the API so that the shot holds this entry whatever the form writes, under a new id at each shot, its detail
  * (or `then`) reached, and deleted after the shot. Shares with decimals and two separate amounts, one without a label, between the first three members, the
- * second paying, with the first, who I am, as a co-payer of 30,00 € when `coPayer` is set. The version before refuses it: its screen is absent.
+ * second paying, with the first, who I am, as a co-payer of 30,00 € when `coPayer` is set. Added by the second member, then saved again by the first a
+ * day later, each revision with the time its phone recorded it. The version before refuses it: its screen is absent.
  */
 const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => Promise<void>; coPayer?: boolean } = {}): Pick<
   Screen,
@@ -643,31 +644,58 @@ const versionTwoExpense = ({ then, coPayer = false }: { then?: (page: Page) => P
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
       const [first, second, third] = group.members.map((member) => member.id);
       const operation = { id: `captures-v2-${crypto.randomUUID()}`, title: 'Dîner du samedi', date: '2026-11-21' };
+      const entry = {
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        ...(coPayer ? { coPayers: [{ member: first, amount: 3_000 }] } : {}),
+        total: 9_001,
+        lines: [
+          { member: first, weightHundredths: 150 },
+          { member: second, weightHundredths: 100 },
+          { member: third, weightHundredths: 100 },
+        ],
+        items: [
+          { label: 'Vin', amount: 2_400, members: [first, third] },
+          { amount: 600, members: [first, second, third] },
+        ],
+      };
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-21T22:12:00Z', entry });
+      written = operation;
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: first, recordedAt: '2026-11-22T17:30:00Z', entry });
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
+      await page.locator('article').waitFor();
+      await then?.(page);
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/** A reimbursement of the third member to the first, who I am, added by the third, sent through the API, its detail reached, deleted after the shot. */
+const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, , third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-r-${crypto.randomUUID()}`, title: 'Remboursement du dîner', date: '2026-11-23' };
       await sendOperation(demo, {
         ...operation,
         revisionId: crypto.randomUUID(),
-        entry: {
-          version: 2,
-          kind: 'expense',
-          payer: second,
-          ...(coPayer ? { coPayers: [{ member: first, amount: 3_000 }] } : {}),
-          total: 9_001,
-          lines: [
-            { member: first, weightHundredths: 150 },
-            { member: second, weightHundredths: 100 },
-            { member: third, weightHundredths: 100 },
-          ],
-          items: [
-            { label: 'Vin', amount: 2_400, members: [first, third] },
-            { amount: 600, members: [first, second, third] },
-          ],
-        },
+        author: third,
+        recordedAt: '2026-11-23T08:05:00Z',
+        entry: { version: 1, kind: 'reimbursement', payer: third, lines: [{ member: first, amount: 3_114 }] },
       });
       written = operation;
       await chooseFirstMember(page, demo);
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
       await page.locator('article').waitFor();
-      await then?.(page);
     },
     leave: async (demo) => {
       if (written !== undefined) {
@@ -1500,6 +1528,17 @@ export const screens: readonly Screen[] = [
     }),
   },
   { name: 'depense-deux-payeurs', label: 'Dépense à deux payeurs : détail', ...versionTwoExpense({ coPayer: true }) },
+  {
+    name: 'depense-sombre',
+    label: 'Dépense à deux payeurs : détail, thème sombre',
+    ...versionTwoExpense({
+      coPayer: true,
+      then: async (page) => {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      },
+    }),
+  },
+  { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   {
     name: 'liste-deux-payeurs',
     label: 'Dépense à deux payeurs : liste',
