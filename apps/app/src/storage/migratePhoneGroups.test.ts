@@ -46,6 +46,7 @@ async function keepCopy(groupToken: string, title: string, member?: string): Pro
     changes,
     cursor: cursorSchema.parse(changes[0]?.seq),
     known: new Map(changes.map((current) => [current.id, current])),
+    history: new Map(changes.map((current) => [current.id, [current]])),
     reset: false,
   });
   if (member !== undefined) {
