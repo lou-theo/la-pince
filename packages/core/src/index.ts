@@ -34,6 +34,7 @@ export {
 export {
   type AdminGroup,
   adminGroupSchema,
+  drawGroupToken,
   type GroupResponse,
   groupResponseSchema,
   groupTitleSchema,

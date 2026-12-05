@@ -105,6 +105,7 @@ export function createGroupStore(
   const listeners = new Set<() => void>();
   let reading: Promise<void> | undefined;
   let currentMember: MemberId | undefined;
+  let chosen = false;
   let outbox: readonly Queued[] = [];
   // Keys of the outbox kept in memory, without storage.
   let memoryKey = 0;
@@ -154,7 +155,10 @@ export function createGroupStore(
     const [copy, member, stored] = await Promise.all([opened?.loadCopy(), opened?.loadCurrentMember(), opened?.loadOutbox()]).catch(
       () => [undefined, undefined, undefined] as const,
     );
-    currentMember = member;
+    // A choice made meanwhile (the one who just created the group) is newer than the copy.
+    if (!chosen) {
+      currentMember = member;
+    }
     outbox = stored ?? [];
     if (copy !== undefined) {
       publish({ status: 'ready', ...copy, history: currentOnly(copy.changes), historyComplete: false, outbox: queued(), currentMember });
@@ -473,6 +477,7 @@ export function createGroupStore(
       };
     },
     chooseMember(member) {
+      chosen = true;
       currentMember = member;
       if (state.status === 'ready') {
         publish({ ...state, currentMember });

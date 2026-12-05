@@ -82,6 +82,35 @@ export type PhotoChangeResponse = z.infer<typeof photoChangeResponseSchema>;
 /** Secret of a group's link: whoever has it reads and writes the group. Long and random, so that it cannot be guessed. */
 export const groupTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 
+type FillRandom = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
+
+// The core is typed without the DOM nor Node: Web Crypto, which browsers, workerd and Node all have, is named here alone.
+const webRandom: FillRandom = (bytes) =>
+  (globalThis as unknown as { readonly crypto: { readonly getRandomValues: FillRandom } }).crypto.getRandomValues(bytes);
+
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * A new token for a group's link, drawn by whoever creates the group (the app, the import): 32 random bytes in base64url without padding, 43
+ * characters, far beyond guessing. `fill` is the random source, Web Crypto's unless a test gives one.
+ */
+export function drawGroupToken(fill: FillRandom = webRandom): string {
+  let token = '';
+  let value = 0;
+  let bits = 0;
+  for (const byte of fill(new Uint8Array(32))) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      token += BASE64URL.charAt((value >> bits) & 63);
+    }
+    value &= (1 << bits) - 1;
+  }
+  // 256 bits leave 4 for the last character, padded with zeros.
+  return token + BASE64URL.charAt((value << (6 - bits)) & 63);
+}
+
 /**
  * Group as the admin route sets it (`PUT /api/admin/groups/:id`): title, link token and members, created or updated. A member left out is kept, as
  * operations may name it; operations themselves go through the sync API.

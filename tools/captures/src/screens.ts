@@ -1015,6 +1015,30 @@ const openNotFound = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+/** « Nouveau groupe » filled as on its mock-up: 🎿, the name, my first name, two first names as tags and a third typed without « + ». */
+const fillNewGroup = async (page: Page, demo: Demo): Promise<void> => {
+  await page.goto(`${demo.appUrl}/nouveau-groupe`);
+  const form = page.locator('main form');
+  await form.locator('button[aria-haspopup="dialog"]').click();
+  // Searched once the catalog is loaded, which the sheet says by `aria-busy`.
+  await page.locator('dialog[open] [aria-busy="true"]').waitFor({ state: 'detached' });
+  await page.locator('dialog[open] input[type="search"]').fill('ski');
+  await page.locator('dialog[open] button[aria-label="ski"]').first().click();
+  await page
+    .locator('dialog[open]')
+    .waitFor({ state: 'detached' })
+    .catch(() => undefined);
+  const fields = form.locator('input[type="text"]');
+  await fields.nth(0).fill('Ski à Morzine');
+  await fields.nth(1).fill('Agathe');
+  for (const name of ['Basile', 'Capucine']) {
+    await fields.nth(2).fill(name);
+    await fields.nth(2).press('Enter');
+  }
+  await fields.nth(2).fill('Gaspard');
+  await settle(page);
+};
+
 /** Screens of the app, in the order of the board; a PR that adds a screen adds it here. */
 export const screens: readonly Screen[] = [
   {
@@ -1044,6 +1068,34 @@ export const screens: readonly Screen[] = [
       await page.locator('header h1 button').click();
       await page.locator('dialog[open] a[href="/lien"]').click();
       await page.locator('form').waitFor();
+      await settle(page);
+    },
+  },
+  {
+    name: 'nouveau-groupe',
+    label: 'Nouveau groupe, vide',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.goto(`${demo.appUrl}/nouveau-groupe`);
+      await page.locator('main form').waitFor();
+      await settle(page);
+    },
+  },
+  { name: 'nouveau-groupe-rempli', label: 'Nouveau groupe, rempli : icône, prénoms en étiquettes', reach: fillNewGroup },
+  {
+    name: 'nouveau-groupe-sombre',
+    label: 'Nouveau groupe, rempli, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await fillNewGroup(page, demo);
+    },
+  },
+  {
+    name: 'groupe-cree-invite',
+    label: 'Groupe créé, ouvert en tant que le créateur : « Invite les autres »',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await fillNewGroup(page, demo);
+      await page.locator('main form button[type="submit"]').click();
+      await page.locator('dialog[open]').waitFor();
       await settle(page);
     },
   },

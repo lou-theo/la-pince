@@ -15,9 +15,11 @@ import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImage
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
+import { useArrival } from './arrivals.ts';
 import { GroupHome } from './GroupHome.tsx';
 import { GroupsSheet } from './GroupsSheet.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
+import { InviteSheet } from './InviteSheet.tsx';
 import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
 import meStyles from './Me.module.css';
@@ -40,17 +42,27 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
+  // The group this phone just created: who I am is its creator before anything shows, then « Invite les autres » over the group (the place of the
+  // steps of an arrival, decision `docs/decisions/plusieurs-groupes.md`, points j and k).
+  const arrival = useArrival(token);
+  const [inviting, setInviting] = useState(arrival !== undefined);
+  // The group left with the sheet still open: the hold on a new version of the app ends with it.
+  useEffect(() => () => arrival?.release(), [arrival]);
   // A removal of this link left halfway ends first: the group opened again starts from an empty copy. Without one, the copy opens as it always did,
   // with no wait added before the first read.
-  const [store] = useState(() =>
-    createGroupStore(client, token, () =>
+  const [store] = useState(() => {
+    const created = createGroupStore(client, token, () =>
       pendingRemovals().includes(token)
         ? settleRemoval(token)
             .catch(() => undefined)
             .then(() => openGroupDb(token))
         : openGroupDb(token),
-    ),
-  );
+    );
+    if (arrival !== undefined) {
+      created.chooseMember(arrival.member);
+    }
+    return created;
+  });
   // Each edit answers the whole group, shown at once. A refusal or a lost answer reads the group again: the edit may have gone through, or another
   // phone made the same one, and the next try would be judged on a stale list.
   const [edits] = useState((): Omit<GroupEdit, 'online' | 'photos'> => {
@@ -207,8 +219,19 @@ function GroupLoader({ token }: { readonly token: string }) {
             enqueue={store.enqueue}
             edits={edits}
           />
-          {/* Offered once who I am is told, the group behind: a member remembered but gone from the group is asked again first. */}
-          {state.group.members.some((member) => member.id === state.currentMember) ? <InstallOffer title={state.group.title} /> : null}
+          {inviting ? (
+            <InviteSheet
+              token={token}
+              title={state.group.title}
+              onClosed={() => {
+                setInviting(false);
+                arrival?.release();
+              }}
+            />
+          ) : // Offered once who I am is told, the group behind: a member remembered but gone from the group is asked again first.
+          state.group.members.some((member) => member.id === state.currentMember) ? (
+            <InstallOffer title={state.group.title} />
+          ) : null}
         </>
       );
   }

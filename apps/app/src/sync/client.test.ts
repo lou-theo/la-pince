@@ -8,6 +8,7 @@ import {
   MAX_GROUP_EMOJI,
   memberIdSchema,
   newGroupEmojiSchema,
+  newGroupSchema,
   newMemberSchema,
   operationSchema,
   photoVersionSchema,
@@ -16,7 +17,7 @@ import {
 } from '@la-pince/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { change, fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
+import { change, fakeInstance, fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
 import { syntheticJpeg, syntheticPng } from '../testing/photo.ts';
 import { createApiClient, photoUrl } from './client.ts';
 
@@ -244,6 +245,44 @@ describe('notifications', () => {
       ok: false,
       error: 'unexpected',
     });
+  });
+});
+
+describe('creating a group', () => {
+  const created = newGroupSchema.parse({
+    title: ' Ski ',
+    icon: '🎿',
+    members: [
+      { id: 'c1', name: 'Agathe' },
+      { id: 'c2', name: 'Basile' },
+    ],
+  });
+  const shown = { title: 'Ski', icon: '🎿', members: created.members };
+
+  it('puts the group under the token drawn by the phone, and finds it again by a new try after a lost answer', async () => {
+    const instance = fakeInstance();
+    const sent: unknown[] = [];
+    const client = createApiClient((url, init) => {
+      sent.push([init?.method, JSON.parse(typeof init?.body === 'string' ? init.body : 'null')]);
+      return instance.fetch(url, init);
+    });
+    expect(await client.createGroup(token, created)).toStrictEqual({ ok: true, value: shown });
+    expect(await client.createGroup(token, created)).toStrictEqual({ ok: true, value: shown });
+    expect(await client.fetchGroup(token)).toStrictEqual({ ok: true, value: shown });
+    expect(instance.calls).toStrictEqual([`/api/groups/${token}`, `/api/groups/${token}`, `/api/groups/${token}`]);
+    expect(sent[0]).toStrictEqual(['PUT', created]);
+    expect([...instance.groups().keys()]).toStrictEqual([token]);
+  });
+
+  it('passes on a token in use, a refused body and a server out of reach, and refuses a group without its creator', async () => {
+    const client = createApiClient(fakeInstance({ groups: { [token]: group } }).fetch);
+    expect(await client.createGroup(token, created)).toStrictEqual({ ok: false, error: 'token_in_use' });
+    expect(await answering(json({ error: 'invalid_request' } satisfies ApiError, 400)).createGroup(token, created)).toStrictEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+    expect(await answering(new TypeError('offline')).createGroup(token, created)).toStrictEqual({ ok: false, error: 'network' });
+    expect(await answering(json(group, 201)).createGroup(token, created)).toStrictEqual({ ok: false, error: 'unexpected' });
   });
 });
 

@@ -39,7 +39,14 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
       {shown.length === 0 ? (
-        <p className={layout.muted}>{active ? m.filters_empty() : m.operations_empty()}</p>
+        active ? (
+          <p className={layout.muted}>{m.filters_empty()}</p>
+        ) : (
+          <div className={styles.empty}>
+            <p>{m.operations_empty()}</p>
+            <p className={layout.muted}>{m.operations_empty_hint()}</p>
+          </div>
+        )
       ) : (
         <div className={styles.days}>
           {byDay(shown).map(({ day, operations }) => (

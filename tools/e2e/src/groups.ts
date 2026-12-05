@@ -35,6 +35,7 @@ export const scenarios = [
   'archive-other',
   'base-page',
   'base-page-other',
+  'creation-other',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;

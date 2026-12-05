@@ -36,6 +36,8 @@ La page de base, à `/lien` et à `/` quand le téléphone n'a aucun groupe, ouv
 
 Sa variante se lit dans la liste des groupes du téléphone (`listPhoneGroups`), pas dans l'adresse, et change sur place quand une autre fenêtre ouvre ou retire un groupe, le lien en cours de saisie gardé.
 
+Sous le formulaire, sur les deux variantes : « Pas encore de groupe ? » et « Créer un groupe », qui mène à `/nouveau-groupe` ([groupe.md](groupe.md), section Création).
+
 Sans groupe : le bandeau de l'app (logo et « La Pince »), le lien « Installer l'app » sous le formulaire et la proposition d'installation ([installation.md](installation.md)).
 
 Avec au moins un groupe, archivé compris : le bandeau « Ajouter un groupe » avec une flèche vers le dernier groupe ouvert (`lastOpened`), sans lien ni proposition d'installation, que portent l'écran du groupe (proposition, une fois « qui je suis » choisi) et son onglet Moi (lien).

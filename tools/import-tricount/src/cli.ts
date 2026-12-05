@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
+import { drawGroupToken } from '@la-pince/core';
 import { ZodError } from 'zod';
 
 import { ImportError, importTricount } from './import.ts';
@@ -11,9 +12,6 @@ export interface CliOptions {
 }
 
 const euros = (cents: number) => `${(cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`;
-
-// 32 random bytes: far beyond guessing, and within the 32 to 128 characters of the link token.
-const newToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 
 /**
  * Imports a Tricount export file into the server and prints what it did; returns the exit code. The link token is printed, never written to a
@@ -39,7 +37,7 @@ export async function run({ args, env, print }: CliOptions): Promise<number> {
     print(`import stopped: cannot read ${path}: ${(error as Error).message}`);
     return 1;
   }
-  const token = hasToken ? given : newToken();
+  const token = hasToken ? given : drawGroupToken();
   // Printed before any call: the server may hold it even if the import stops.
   print(`link token, to keep out of any file (LA_PINCE_GROUP_TOKEN for the next import): ${token}`);
   // The app's link, by default on the Vite dev server of apps/app.

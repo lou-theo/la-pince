@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { editErrorMessage, emojiErrorMessage, notificationErrorMessage, photoErrorMessage, queueErrorMessage } from './errors.ts';
+import {
+  createGroupErrorMessage,
+  editErrorMessage,
+  emojiErrorMessage,
+  notificationErrorMessage,
+  photoErrorMessage,
+  queueErrorMessage,
+} from './errors.ts';
 
 describe('queueErrorMessage', () => {
   it('tells why a revision could not be queued', () => {
@@ -28,6 +35,14 @@ describe('editErrorMessage', () => {
     expect(editErrorMessage('member_not_found')).toBe("Ce membre n'est plus dans le groupe : recharge la page.");
     expect(editErrorMessage('invalid_request')).toBe("Le serveur refuse ce texte : vérifie qu'il n'est pas vide, puis réessaie.");
     expect(editErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+  });
+});
+
+describe('createGroupErrorMessage', () => {
+  it('tells why the creation of a group failed, a token in use twice as an answer outside the contract', () => {
+    expect(createGroupErrorMessage('invalid_request')).toBe("Le serveur refuse ce texte : vérifie qu'il n'est pas vide, puis réessaie.");
+    expect(createGroupErrorMessage('token_in_use')).toBe('Le serveur a répondu de façon inattendue : réessaie plus tard.');
+    expect(createGroupErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
   });
 });
 

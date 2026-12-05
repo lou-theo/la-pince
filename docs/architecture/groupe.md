@@ -45,9 +45,35 @@ Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par 
 
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
+### Création
+
+Repères : `src/screens/NewGroup.tsx`, `src/model/newGroup.ts`, `src/screens/arrivals.ts`, `src/screens/InviteSheet.tsx` ; `drawGroupToken` du cœur.
+
+L'app crée un groupe depuis « Nouveau groupe » (`/nouveau-groupe`, ouvert par « Créer un groupe » de la page de base) : bouton d'icône à gauche du nom, à sa hauteur et sans libellé, qui ouvre la feuille d'emoji sur les seuls emoji de Unicode ; « Nom du groupe », « Ton prénom », puis « Avec qui ? », un prénom par étiquette, ajouté par « + » ou Entrée, retiré par sa croix (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point j).
+
+Un prénom tapé dans « Avec qui ? » sans « + » compte à la création. « Créer le groupe » reste grisé tant que le nom ou mon prénom manque ; `newGroupOf` refuse avant l'envoi deux prénoms égaux par `memberNameKey`, le mien compris, plus de `MAX_GROUP_MEMBERS` membres et tout texte que `newGroupSchema` refuse, le message sous le formulaire.
+
+Le jeton du lien (`drawGroupToken` : 32 octets de `crypto.getRandomValues` en base64url, 43 caractères, tirage partagé avec l'import) et l'identifiant de chaque prénom sont tirés à l'ouverture de l'écran ou à la saisie du prénom, et renvoyés à chaque essai : une réponse perdue retrouve le groupe créé (200) au lieu d'en faire un second. Sur `token_in_use`, l'app tire un nouveau jeton et réessaie une fois, sans rien dire.
+
+Une saisie modifiée entre deux essais, après une réponse perdue, n'est pas reprise, sans avertissement : le serveur reconnaît le rejeu au créateur, et le groupe créé au premier essai est celui qui s'ouvre, à corriger depuis le groupe. Un écran quitté pendant l'envoi dont la réponse se perd laisse sur le serveur un groupe dont le téléphone n'a pas le lien.
+
+Hors ligne (`useOnline`), « Créer le groupe » est grisé avec « Pas de réseau : la création demande une connexion. » ; la saisie reste tant qu'on reste sur l'écran, perdue si on le quitte, et retient la mise à jour de l'app ; le bouton revient avec le réseau. Une erreur à l'envoi garde la saisie.
+
+Le client (`createGroup`) refuse comme hors contrat une réponse dont les membres ne contiennent pas le créateur. Créé, le groupe entre dans la liste du téléphone (`recordOpening`), même si l'écran a été quitté pendant l'envoi, puis l'app remplace « Nouveau groupe » par `/g/<jeton>` dans l'historique, pour que le retour arrière ne propose pas de le recréer.
+
+Créé, le groupe garde le créateur comme « qui je suis » dans la copie du téléphone, même si l'écran a été quitté pendant l'envoi. Il passe aussi à l'écran du groupe par une mémoire de la page (`arrive`, `useArrival`), ce qui marche en navigation privée : l'écran le règle comme « qui je suis » avant toute lecture (le magasin garde un choix fait avant la lecture de sa copie), puis ouvre la feuille « Invite les autres » (« Partager le lien », « Plus tard »), qui partage le lien comme le bouton du bandeau ; la proposition d'installation attend qu'elle soit fermée. Un rechargement ouvre le groupe sans la feuille.
+
+La création retient la mise à jour de l'app de l'envoi à la fermeture de la feuille (ou à la sortie du groupe), pour qu'un rechargement ne la fasse pas perdre.
+
+Un groupe sans dépense dit « Aucune dépense pour l'instant. » puis « Ajoute la première avec le bouton +. ».
+
+Tests : `newGroup.test.ts` (validation), `NewGroup.test.tsx` (accès depuis la page de base, étiquettes, prénom tapé sans « + », doublon, erreur réseau puis nouvel essai au même jeton et au même corps, jeton pris puis nouveau jeton, jeton pris deux fois, hors ligne, icône, groupe ouvert en tant que le créateur avec la feuille et la liste du téléphone, réponse arrivée après la sortie de l'écran, feuille absente à la réouverture), `groupStore.test.ts` (choix avant la copie).
+
+Bout en bout `creation.spec.ts` : création depuis la page de base, feuille, un second navigateur qui voit tous les prénoms, le groupe dans « Mes groupes » à côté d'un groupe du corpus, réponse perdue puis un seul groupe, hors ligne ; captures `nouveau-groupe`, `nouveau-groupe-rempli`, `nouveau-groupe-sombre`, `groupe-cree-invite`.
+
 ### Partage du lien
 
-Repères : `src/screens/ShareLink.tsx`.
+Repères : `src/screens/ShareLink.tsx` (`useShareLink`, partagé avec la feuille « Invite les autres »).
 
 Le bouton de l'en-tête du groupe rebâtit le lien sur l'origine du site (`groupLink`), jamais sur l'adresse de la page, qui peut être une sous-page ; feuille de partage du navigateur, sinon presse-papiers, sinon champ à copier à la main (décision [Partage du lien du groupe](../decisions/partage-du-lien.md)).
 

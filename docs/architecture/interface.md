@@ -10,6 +10,8 @@ Routeur wouter. `/g/:token` ouvre un groupe par le jeton de son lien, contrôlé
 
 `/` revient au dernier groupe ouvert sur le téléphone, ou montre la page de base sans changer d'adresse.
 
+`/nouveau-groupe` crée un groupe ([groupe.md](groupe.md), section Création).
+
 ## Feuilles et grille des membres
 
 Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la personne des statistiques, de l'ajout d'un membre et du menu de la photo sont des `dialog` modaux natifs, fermés par Échap et par un toucher de l'arrière-plan (`src/screens/useBackdropClose.ts`, un appui commencé dans la feuille ne comptant pas), le focus rendu au bouton qui les a ouvertes.

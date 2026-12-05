@@ -155,7 +155,8 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
   const shown: number[] = [];
   for (let entry = 0; entry <= entryRuns; entry++) {
     const title = `Mesure ${String(entry)}`;
-    await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
+    // The list, from its menu at the first entry, then back from the detail of the one before, which has no menu.
+    await page.getByRole('link', { name: /^(Dépenses|Retour aux dépenses)$/ }).click();
     await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
     await fillTitle(page, title);
     await page.getByLabel('Montant', { exact: true }).fill('12,00');
