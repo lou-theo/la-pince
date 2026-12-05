@@ -46,6 +46,16 @@ describe('operationSchema', () => {
     expect(operationSchema.parse({ ...expense, emoji: { group: 'raclette' } })).toStrictEqual({ ...expense, emoji: { group: 'raclette' } });
   });
 
+  it('accepts the instant a revision was recorded, on an entry and on a deletion', () => {
+    const recordedAt = '2026-12-05T18:42:07.123Z';
+    expect(operationSchema.parse({ ...expense, recordedAt })).toStrictEqual({ ...expense, recordedAt });
+    expect(operationSchema.parse({ ...deletion, recordedAt })).toStrictEqual({ ...deletion, recordedAt });
+  });
+
+  it('accepts the revision a restoration copies', () => {
+    expect(operationSchema.parse({ ...expense, restoredFrom: 'rev0' })).toStrictEqual({ ...expense, restoredFrom: 'rev0' });
+  });
+
   it.each([
     ['both an entry and the deletion mark', { ...expense, deleted: true }],
     ['neither an entry nor the deletion mark', { ...deletion, deleted: undefined }],
@@ -66,6 +76,13 @@ describe('operationSchema', () => {
     ['an emoji on a deletion', { ...deletion, emoji: '🛒' }],
     ['an emoji that is a word', { ...expense, emoji: 'groceries' }],
     ['an emoji in the entry', { ...expense, entry: { ...entry, emoji: '🛒' } }],
+    ['a recorded instant without its time', { ...expense, recordedAt: '2026-12-05' }],
+    ['a recorded instant with an offset', { ...expense, recordedAt: '2026-12-05T19:42:07+01:00' }],
+    ['a recorded instant as milliseconds', { ...expense, recordedAt: 1764960127123 }],
+    ['a recorded instant that does not exist', { ...deletion, recordedAt: '2026-12-05T25:00:00Z' }],
+    ['a restored revision that is not an id', { ...expense, restoredFrom: 'rev 0' }],
+    ['a restored revision on a deletion', { ...deletion, restoredFrom: 'rev0' }],
+    ['a recorded instant in the entry', { ...expense, entry: { ...entry, recordedAt: '2026-12-05T18:42:07Z' } }],
   ])('rejects %s', (_, operation) => {
     expect(operationSchema.safeParse(operation).success).toBe(false);
   });
@@ -85,6 +102,31 @@ describe('changeSchema', () => {
 
   it('leaves out an emoji of a kind it does not know, keeping the change', () => {
     expect(changeSchema.parse({ ...expense, emoji: { image: 'x' }, ...seqs })).toStrictEqual({ ...expense, emoji: undefined, ...seqs });
+  });
+
+  it('keeps the instant a revision was recorded and the revision it restores', () => {
+    const recordedAt = '2026-12-05T18:42:07.123Z';
+    expect(changeSchema.parse({ ...expense, recordedAt, restoredFrom: 'rev0', ...seqs })).toStrictEqual({
+      ...expense,
+      recordedAt,
+      restoredFrom: 'rev0',
+      ...seqs,
+    });
+    expect(changeSchema.parse({ ...deletion, recordedAt, ...seqs })).toStrictEqual({ ...deletion, recordedAt, ...seqs });
+  });
+
+  it('leaves out a malformed recorded instant or restored revision, keeping the change', () => {
+    expect(changeSchema.parse({ ...expense, recordedAt: '2026-12-05', restoredFrom: 'rev 0', ...seqs })).toStrictEqual({
+      ...expense,
+      recordedAt: undefined,
+      restoredFrom: undefined,
+      ...seqs,
+    });
+    expect(changeSchema.parse({ ...deletion, recordedAt: 42, ...seqs })).toStrictEqual({ ...deletion, recordedAt: undefined, ...seqs });
+  });
+
+  it('leaves out a restored revision on a deletion, keeping the deletion', () => {
+    expect(changeSchema.parse({ ...deletion, restoredFrom: 'rev0', ...seqs })).toStrictEqual({ ...deletion, ...seqs });
   });
 });
 
