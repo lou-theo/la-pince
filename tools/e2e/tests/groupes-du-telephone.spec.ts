@@ -228,3 +228,26 @@ test('a group whose link no longer works gives the way to « Mes groupes » and 
   await expect(page.getByText('Je suis Basile')).toBeVisible();
   expect(JSON.parse((await stored(page, 'la-pince:groups')) ?? '{}')).toMatchObject({ groups: [{ token: other }] });
 });
+
+test('the base page, from « Mes groupes », adds a group by its link and leads back to the last one opened', async ({ page }, info) => {
+  const token = tokenFor(info.project.name, 'base-page');
+  const other = tokenFor(info.project.name, 'base-page-other');
+  await openAs(page, token, 'Agathe');
+
+  await page.getByRole('button', { name: /, changer de groupe$/ }).click();
+  await page.getByRole('dialog', { name: 'Mes groupes' }).getByRole('link', { name: 'Rejoindre ou créer un groupe' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/lien`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Ajouter un groupe' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partage les frais, garde tes amis' })).toBeVisible();
+  // The phone holds a group: its profile offers the install, not this page.
+  await expect(page.getByRole('button', { name: "Installer l'app" })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Retour au groupe' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}`);
+  await expect(page.getByText('Je suis Agathe')).toBeVisible();
+
+  await page.goto(`${appUrl()}/lien`);
+  await page.getByLabel('Colle le lien du groupe').fill(`${appUrl()}/g/${other}`);
+  await page.getByRole('button', { name: 'Ouvrir' }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${other}`);
+  await expect(page.getByRole('heading', { name: 'Qui suis-je ?' })).toBeVisible();
+});
