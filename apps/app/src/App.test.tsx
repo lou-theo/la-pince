@@ -383,7 +383,7 @@ describe('a group as one of its members', () => {
     await screen.findByText('Je suis Bruno');
     expect(rowsOf(screen.getByRole('list'))).toStrictEqual([
       ['Pour moi', "J'ai payé 9,00 €", 'Ma part', '9,00 €'],
-      ['Partagé', 'Alice a remboursé Chloé, Bruno (moi)', 'Reçu', '2,00 €'],
+      ['Partagé', 'Alice a remboursé Chloé et moi', 'Reçu', '2,00 €'],
       ['Reçu de Chloé', "Chloé m'a remboursé", 'Reçu', '3,00 €'],
       ['Rendu', "J'ai remboursé Alice", 'Versé', '5,00 €'],
     ]);
@@ -431,7 +431,7 @@ describe('a group as one of its members', () => {
     // Chloé added before Alice: both the title line and the split follow the group's order.
     const members = group.members.toReversed();
     renderApp(`/g/${token}/operations/op-split`, fakeServer({ token, group: { ...group, members }, changes: [split] }).fetch);
-    expect(await screen.findByText("J'ai remboursé Chloé, Alice")).toBeDefined();
+    expect(await screen.findByText("J'ai remboursé Chloé et Alice")).toBeDefined();
     const lines = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(lines.getAllByRole('listitem').map(spokenText)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
   });
@@ -654,7 +654,7 @@ describe('an expense entered in version 2', () => {
     const split = within(screen.getByRole('region', { name: 'Répartition' }));
     expect(
       split.getAllByRole('list', { name: 'Montants à part' }).flatMap((list) => within(list).getAllByRole('listitem').map(spokenText)),
-    ).toStrictEqual(['Vin5,00\u00a0€ chacun10,00\u00a0€', 'Sans nom1,67\u00a0€ chacun5,00\u00a0€']);
+    ).toStrictEqual(['Vinpour Chloé et moi 5,00\u00a0€ chacun10,00\u00a0€', 'Sans nompour Alice, Chloé et moi 1,67\u00a0€ chacun5,00\u00a0€']);
     expect(split.getByText('Reste 45,00 € en 3,5 parts · 12,86 € la part')).toBeDefined();
     // Totals are the shares of the effect, to the cent; the part apart is a hint, rounded as each separate amount.
     expect(

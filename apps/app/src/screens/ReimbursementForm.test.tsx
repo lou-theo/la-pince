@@ -153,7 +153,7 @@ describe('modifying a reimbursement', () => {
     await user.click(side(/^À :/));
     await user.click(grid().getByRole('button', { name: 'Bruno (moi)' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(await screen.findByText('Chloé a remboursé Bruno (moi)')).toBeDefined();
+    expect(await screen.findByText("Chloé m'a remboursé")).toBeDefined();
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(1);
     });
