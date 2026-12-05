@@ -7,10 +7,11 @@ import {
   type MemberId,
   type Operation,
   type OperationId,
+  operationSchema,
   unknownMembers,
 } from '@la-pince/core';
 
-import { askPersistentStorage, type CompleteRead, type GroupDb, openGroupDb, type Queued } from '../storage/groupDb.ts';
+import { askPersistentStorage, type CompleteRead, currentOnly, type GroupDb, type History, openGroupDb, type Queued } from '../storage/groupDb.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import type { ApiClient, LoadError } from './client.ts';
 
@@ -22,6 +23,13 @@ export type GroupState =
       readonly group: GroupResponse;
       /** Current revision of each operation, deleted ones included, read up to a page with `hasMore: false`. */
       readonly changes: ReadonlyMap<OperationId, Change>;
+      /** Every revision of each operation of `changes`, by increasing seq, the last one being its revision in `changes`, deleted ones included. */
+      readonly history: History;
+      /**
+       * Whether `history` holds every revision: false while the copy kept on the phone is shown and its history not read yet, or when that copy was
+       * saved before the phone kept every revision, `history` then holding the current revision of each operation alone, until a read from the start.
+       */
+      readonly historyComplete: boolean;
       readonly cursor: Cursor;
       /** When the last complete read ended, in milliseconds since the epoch. */
       readonly readAt: number;
@@ -45,7 +53,7 @@ export interface GroupStore {
    * phone, if any, before asking the server.
    */
   readonly load: () => Promise<void>;
-  /** Queues a revision on the phone, shows it at once over the server's copy, then tries to send the outbox. */
+  /** Queues a revision on the phone with the instant it was recorded, shows it at once over the server's copy, then tries to send the outbox. */
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Sends the outbox, then reads what changed. */
   readonly sync: () => Promise<void>;
@@ -138,7 +146,9 @@ export function createGroupStore(
     currentMember = member;
     outbox = stored ?? [];
     if (copy !== undefined) {
-      publish({ status: 'ready', ...copy, outbox: queued(), currentMember });
+      publish({ status: 'ready', ...copy, history: currentOnly(copy.changes), historyComplete: false, outbox: queued(), currentMember });
+      // Read once the copy is on screen, which reading every revision would delay.
+      await showStoredCopy();
     }
   }
 
@@ -148,6 +158,8 @@ export function createGroupStore(
       status: 'ready',
       group: completed.group,
       changes: completed.known,
+      history: completed.history,
+      historyComplete: true,
       cursor: completed.cursor,
       readAt: Date.now(),
       outbox: queued(),
@@ -181,6 +193,7 @@ export function createGroupStore(
       return { status: 'error', error: group.error };
     }
     let known = new Map(state.status === 'ready' ? state.changes : []);
+    let history = new Map(state.status === 'ready' ? state.history : []);
     let since = state.status === 'ready' ? state.cursor : start;
     let reset = false;
     let cursor = since;
@@ -190,15 +203,16 @@ export function createGroupStore(
     // Drops the copy and reads it all again; the outbox stays.
     const restart = () => {
       known = new Map();
+      history = new Map();
       since = start;
       reset = true;
       cursor = start;
       revision = undefined;
       changes.length = 0;
     };
-    // A copy that lacks the change at its cursor cannot name it; one at 0 that holds changes is of an older format (`loadCopy`). Both are read
-    // again whole, an operation the server no longer has leaving the phone too.
-    if (since === start ? known.size > 0 : revision === undefined) {
+    // A copy that lacks the change at its cursor cannot name it; one at 0 that holds changes is of an older format (`loadCopy`); one without its
+    // whole history would keep it short for good. All are read again whole, an operation the server no longer has leaving the phone too.
+    if (since === start ? known.size > 0 : revision === undefined || state.status !== 'ready' || !state.historyComplete) {
       restart();
     }
     for (;;) {
@@ -214,13 +228,14 @@ export function createGroupStore(
       for (const change of page.value.changes) {
         changes.push(change);
         known.set(change.id, change);
+        history.set(change.id, [...(history.get(change.id) ?? []), change]);
       }
       cursor = page.value.cursor;
       revision = page.value.changes.at(-1)?.revisionId ?? revision;
       if (!page.value.hasMore) {
         // An edit answered meanwhile has the later group: saved in its place, the copy keeps it should the next read fail.
         const latest = applied !== appliedBefore && state.status === 'ready' ? state.group : group.value;
-        return save({ group: latest, since, changes, cursor, known, reset });
+        return save({ group: latest, since, changes, cursor, known, history, reset });
       }
     }
   }
@@ -311,9 +326,17 @@ export function createGroupStore(
    * leaves the screen, even when this window cannot read the server.
    */
   async function showStoredCopy(): Promise<void> {
-    const copy = await (await db)?.loadCopy().catch(() => undefined);
-    if (copy !== undefined && state.status === 'ready' && copy.cursor >= state.cursor) {
-      publish({ ...state, ...copy });
+    const appliedBefore = applied;
+    const copy = await (await db)?.loadFullCopy().catch(() => undefined);
+    if (copy === undefined || state.status !== 'ready' || copy.cursor < state.cursor) {
+      return;
+    }
+    if (copy.readAt === state.readAt && copy.cursor === state.cursor) {
+      // The save on screen, read again for its history: its operations kept, so that the screens do not compute the balances again.
+      publish({ ...state, history: copy.history, historyComplete: copy.historyComplete });
+    } else {
+      // An edit answered while the copy was read has the later group.
+      publish({ ...state, ...copy, group: applied === appliedBefore ? copy.group : state.group });
     }
   }
 
@@ -378,11 +401,15 @@ export function createGroupStore(
     getSnapshot: () => state,
     load,
     sync,
-    async enqueue(operation) {
+    async enqueue(entered) {
       // The server would refuse it: checked before queuing, so that the person can still change it.
-      if (state.status === 'ready' && unknownMembers(operation, new Set(state.group.members.map((member) => member.id))).length > 0) {
+      if (state.status === 'ready' && unknownMembers(entered, new Set(state.group.members.map((member) => member.id))).length > 0) {
         return { ok: false, error: 'unknown_member' };
       }
+      // Set once, before the outbox, so that a resend carries the same revision. Left out when the clock gives an instant the schema refuses (a year
+      // past 9999): the server would refuse the revision, and the change would be lost without notice.
+      const stamped = { ...entered, recordedAt: new Date().toISOString() };
+      const operation = operationSchema.safeParse(stamped).success ? stamped : entered;
       const opened = await db;
       let key: number;
       try {

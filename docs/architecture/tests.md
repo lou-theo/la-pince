@@ -17,7 +17,7 @@ L'app construite comme à la livraison, service worker compris, servie depuis le
 
 Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.
 
-Sur le corpus répété 10 fois (environ 2 700 opérations), soldes et remboursements suggérés, JS de la coquille compressé, catalogue des emoji compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; l'ouverture hors ligne jusqu'à la liste est mesurée sans budget ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
+Sur le corpus répété 10 fois (environ 2 700 opérations, chacune à deux versions : importée d'abord sous un autre titre, comme la plupart des opérations du groupe de démo), soldes et remboursements suggérés, JS de la coquille compressé, catalogue des emoji compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; l'ouverture hors ligne jusqu'à la liste est mesurée sans budget ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
 
 Cibles : ouverture hors ligne jusqu'aux soldes sous 1 s, saisie visible sous 100 ms, rattrapage depuis 0 sous 2 s en local.
 

@@ -68,15 +68,23 @@ test('an expense in version 2 written through the API shows its separate amounts
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
   await fillTitle(page, 'Dîner à trois du vendredi');
+  // The browser's clock, the same machine's as the test's.
+  const before = new Date().toISOString();
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
   await synced(page);
+  const after = new Date().toISOString();
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-  const saved = changesResponseSchema.parse(await changes.json()).changes.findLast((change) => change.id === operation.id);
+  const revisions = changesResponseSchema.parse(await changes.json()).changes.filter((change) => change.id === operation.id);
+  const saved = revisions.at(-1);
   if (saved === undefined || !('entry' in saved)) {
     throw new Error('the expense saved again is on the server');
   }
   expect(saved.title).toBe('Dîner à trois du vendredi');
+  // Both revisions read back, the one the phone wrote with the instant it recorded it, the one sent through the API without.
+  expect(revisions.map((revision) => revision.revisionId)).toStrictEqual([operation.revisionId, saved.revisionId]);
+  expect(revisions[0]?.recordedAt).toBeUndefined();
+  expect(saved.recordedAt !== undefined && saved.recordedAt >= before && saved.recordedAt <= after).toBe(true);
   const again = computeEffect(saved.id, saved.entry);
   expect(again.shares).toStrictEqual(effect.shares);
   expect(again.payments).toStrictEqual(effect.payments);
