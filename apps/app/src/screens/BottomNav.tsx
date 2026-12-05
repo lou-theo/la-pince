@@ -43,7 +43,7 @@ export function chromeOf(location: string): Chrome {
   if (/^\/(nouvelle-depense|nouveau-remboursement|operations\/[^/]+\/modifier|moi\/groupe\/emoji\/nouveau)$/.test(path)) {
     return { section: 'form', nav: false, screenBar: true, filters: undefined };
   }
-  // An operation opened, or its history: its bar leads back to the list, or to the operation, and holds the way to edit it.
+  // An operation opened, its bar leading back to the list and holding the way to edit it, or its history, its bar leading back to the operation.
   if (/^\/operations\/[^/]+(\/historique)?$/.test(path)) {
     return { section: 'operations', nav: false, screenBar: true, filters: undefined };
   }
