@@ -1,5 +1,5 @@
-/* On the color of the screens, so that the card of the changes stands out as in the history. */
-.sheet {
+/* On the color of the screens, so that the card of the changes stands out as in the history; over the sheet's own color whatever the order of the styles. */
+dialog.sheet {
   background: var(--color-background);
 }
 
