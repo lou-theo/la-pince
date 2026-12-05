@@ -44,6 +44,14 @@ const newCorpus = () => {
 };
 const entries = (data: Corpus) => registryOf(data).all_registry_entry.map(({ RegistryEntry: entry }) => entry);
 
+// The corpus keeps no entry time: one set by hand on each operation, as a real export gives it, the minutes telling operations apart.
+const withEntryTimes = (data: Corpus) => {
+  entries(data).forEach((entry, index) => {
+    Object.assign(entry, { created: `2026-11-21 ${String(10 + Math.floor(index / 60))}:${String(index % 60).padStart(2, '0')}:05.123456` });
+  });
+  return data;
+};
+
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
 
 /** The part of the server's D1 binding the tests use to play a restore. */
@@ -149,6 +157,41 @@ describe('importTricount', () => {
     const before = await changes(token);
     expect(await run(data, token)).toMatchObject({ written: 0, deleted: 0 });
     expect(await changes(token)).toStrictEqual(before);
+  });
+
+  it('writes on each operation the time it was entered in Tricount, and nothing when the same export is imported again', async () => {
+    const { data, token } = newCorpus();
+    withEntryTimes(data);
+    expect(await run(data, token)).toMatchObject({ written: 266, spent: 1_022_689, reimbursed: 113_119 });
+    const read = await changes(token);
+    const [newest] = entries(data);
+    expect(read.find((change) => change.id === newest?.uuid)).toMatchObject({ recordedAt: '2026-11-21T10:00:05.123Z' });
+    expect(read.filter((change) => change.recordedAt === undefined)).toStrictEqual([]);
+    expect(await run(data, token)).toMatchObject({ written: 0, deleted: 0 });
+    expect(await changes(token)).toStrictEqual(read);
+  });
+
+  it('leaves without a time the operations of a group imported before, unless they changed, and writes a deletion without a time', async () => {
+    const { data, token } = newCorpus();
+    await run(data, token);
+    const before = await changes(token);
+    withEntryTimes(data);
+    expect(await run(data, token)).toMatchObject({ written: 0, deleted: 0, spent: 1_022_689 });
+    expect(await changes(token)).toStrictEqual(before);
+    const [removed, changed] = entries(data);
+    registryOf(data).all_registry_entry.shift();
+    if (changed !== undefined) {
+      changed.description = 'Renamed in Tricount';
+    }
+    expect(await run(data, token)).toMatchObject({ written: 2, deleted: 1 });
+    const read = await changes(token);
+    expect(read.findLast((change) => change.id === changed?.uuid)).toMatchObject({
+      title: 'Renamed in Tricount',
+      recordedAt: '2026-11-21T10:01:05.123Z',
+    });
+    const deletion = read.findLast((change) => change.id === removed?.uuid);
+    expect(deletion).toMatchObject({ deleted: true });
+    expect(deletion?.recordedAt).toBeUndefined();
   });
 
   it('gives other ids to the revisions after a difference, imported again after the database was restored before the first import', async () => {
