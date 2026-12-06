@@ -7,7 +7,8 @@
     "build": "vite build",
     "generate": "paraglide-js compile --project ./project.inlang --outdir ./src/i18n/paraglide --strategy baseLocale && node scripts/reader-files.ts",
     "typecheck": "tsc --project tsconfig.json && tsc --project src/sw/tsconfig.json && tsc --project scripts/tsconfig.json",
-    "test": "TZ=Pacific/Honolulu vitest run --coverage"
+    "test": "TZ=Pacific/Honolulu vitest run --coverage",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "@la-pince/core": "workspace:*",
@@ -32,10 +33,12 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "fake-indexeddb": "catalog:",
     "fast-check": "catalog:",
     "happy-dom": "catalog:",
+    "playwright": "catalog:",
     "tesseract.js": "catalog:",
     "tesseract.js-core": "catalog:",
     "typescript": "catalog:",

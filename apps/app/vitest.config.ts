@@ -1,5 +1,5 @@
 import preset from '@la-pince/config/vitest';
-import { defineConfig, mergeConfig } from 'vitest/config';
+import { configDefaults, defineConfig, mergeConfig } from 'vitest/config';
 
 import viteConfig from './vite.config.ts';
 
@@ -9,6 +9,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       include: ['src/**/*.test.{ts,tsx}'],
+      // Run in a real browser by `vitest.browser.config.ts`.
+      exclude: [...configDefaults.exclude, 'src/**/*.browser.test.ts'],
       environment: 'happy-dom',
       setupFiles: ['src/test-setup.ts'],
       coverage: {

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readerUrls } from '../model/readerFiles.ts';
 import { READER_DIGEST } from '../ocr/readerDigest.generated.ts';
 import { memoryCache } from '../testing/photo.ts';
-import { isReaderRequest, preloadReader, serveReaderFile } from './readerCache.ts';
+import { isReaderRequest, preloadReader, readerReady, serveReaderFile } from './readerCache.ts';
 
 const origin = 'https://la-pince.example';
 const address = (digest: string, file = 'worker.min.js') => `${origin}/lecteur/${digest}/${file}`;
@@ -115,5 +115,26 @@ describe('preloadReader', () => {
     const fetchFn = vi.fn(() => Promise.resolve(script('')));
     await preloadReader({ relaxedSimd: true, simd: true }, fetchFn);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('readerReady', () => {
+  it('says the reader is ready once the four files of this phone are kept, those of another core not counting', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    const support = { relaxedSimd: false, simd: true };
+    const urls = readerUrls(READER_DIGEST, support);
+    for (const url of urls.slice(0, 3)) {
+      await cache.put(url, script(url));
+    }
+    await cache.put(readerUrls(READER_DIGEST, { relaxedSimd: true, simd: true })[2] ?? '', script('other core'));
+    expect(await readerReady(support)).toBe(false);
+    await cache.put(urls[3] ?? '', script('language'));
+    expect(await readerReady(support)).toBe(true);
+  });
+
+  it('says it is not ready where the browser has no cache', async () => {
+    vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
+    expect(await readerReady({ relaxedSimd: true, simd: true })).toBe(false);
   });
 });
