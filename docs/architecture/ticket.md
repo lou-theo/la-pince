@@ -204,6 +204,36 @@ Le moteur rend donc ses boîtes en pixels de l'original ; la lecture gardée les
 
 Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
 
+## App : file d'envoi des captures
+
+Repères : `src/sync/captures.ts`, `enqueue` et `capturesNotKept` de `src/sync/groupStore.ts`, magasin `captures` de `src/storage/groupDb.ts`, `src/model/keptCaptures.ts`, décision [Captures d'un ticket : stockage et contrat](../decisions/captures-stockage.md), points c, d et f.
+
+`enqueue(operation, captures)` met en file une dépense avec ses captures (`CaptureToKeep`) : pour chacune, sa lecture (`readReceiptCapture`), la largeur de l'original lu (`ReceiptCaptureOcr.width`) et le JPEG de `reduceCapture` ; sans captures, la mise en file ne change pas.
+
+Chaque capture est encodée une seule fois (`encodeCaptures`) : ses boîtes ramenées aux pixels du JPEG par le rapport des deux largeurs et arrondies au pixel (`readingInKeptPixels`), puis `encodeStoredCapture` et `captureVersion` ; la valeur encodée est gardée et renvoyée telle quelle, un JPEG réencodé n'ayant pas d'octets garantis ; une capture donnée deux fois ne vient qu'une fois.
+
+La version cite les captures après celles qu'elle cite déjà (une modification recopie celles de la version modifiée), chacune une fois, 10 au plus (`withCaptures`) ; celles au-delà ne sont pas gardées.
+
+Sans Web Crypto (page servie sans HTTPS), aucune version ne se tire : la dépense part sans ses captures, toutes comptées non gardées.
+
+La version et ses captures s'écrivent dans une seule transaction (`addToOutbox`), dans le magasin `captures` de la base du groupe, sous la clé `[entrée de la file, rang]` : `pending` avec la valeur, puis `sent` ou `dropped` sans elle ; la file des captures est donc par groupe, comme la base, et une version qui sort de la file emporte ses captures.
+
+Stockage plein (la transaction échoue) : la dépense est mise en file sans ses captures, toutes comptées non gardées ; sans place pour la dépense seule, `not_stored` comme toute saisie. Sans stockage, versions et captures vivent en mémoire.
+
+Avant chaque lot, la passe envoie sous le verrou de la file les captures encore `pending` de ses versions (`sendCapture`, `PUT …/captures/:version`), une à la fois, puis le lot.
+
+Une capture gardée (`204`) passe à `sent` ; une capture refusée (`400 invalid_request`, `404 photos_disabled`, `503 photos_unavailable`) passe à `dropped` et sort, dans la même transaction (`settleCapture`), de toutes les versions de la file qui la citent (une modification faite avant l'envoi la recopie), avant le premier envoi de chacune : un renvoi est la même version, jamais refusé comme identifiant déjà reçu avec un autre contenu.
+
+Toute autre erreur (réseau, groupe inconnu, réponse hors contrat) arrête la passe avant le lot : la version attend, et une capture déjà répondue ne repart pas ; après un rechargement, la passe reprend aux captures `pending`, avec les mêmes octets.
+
+Une fenêtre qui a lu la file avant qu'une autre n'en retire une capture refusée la relit sous le verrou : une entrée de même clé qui cite moins de captures n'est plus la même (`sameEntry`), et la file relue remplace la sienne.
+
+Compte rendu pour l'écran (`capturesNotKept`, vidé par `dismissCapturesNotKept`) : un `{ operation, notKept, total }` par version, publié par `subscribe` comme le groupe, dès que le téléphone sait : à la mise en file pour les captures au-delà de 10 et celles qu'il n'a pas pu garder, à la passe une fois répondues toutes les captures de la version ; le même tableau tant qu'il ne change pas, comme le veut `useSyncExternalStore`. L'écran du groupe en fait le bandeau éphémère « 2 captures sur 3 non gardées », au parcours d'import.
+
+Limites, déduites du code : seule la fenêtre qui envoie a le compte rendu ; une version qui laisse des captures au-delà de 10 puis en perd à l'envoi en donne deux.
+
+Tests : `keptCaptures.test.ts` (couverture 100 %) ; `captures.test.ts` (valeur relue par `decodeStoredCapture`, version, doublon) ; `groupDb.test.ts` (captures gardées et retirées avec leur version, transaction annulée en entier, capture refusée retirée de toutes les versions qui la citent, base de version 3 rouverte) ; `client.test.ts` ; `groupStore.test.ts`, contre le faux serveur, qui garde les captures comme le serveur : ordre des envois et octets envoyés, capture refusée, instance sans KV, rechargement entre deux captures, deux fenêtres, stockage plein, plus de 10 captures, file en mémoire, Web Crypto absent.
+
 ## App : modèle de l'import
 
 Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).

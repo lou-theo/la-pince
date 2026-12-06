@@ -40,7 +40,7 @@ Heure d'enregistrement facultative (`recordedAt`), sur une saisie comme sur une 
 
 Version restaurée facultative (`restoredFrom`), sur une saisie seulement : l'identifiant de la version qu'une restauration recopie, pour que l'historique distingue une restauration d'une modification faite à la main qui revient à un état ancien. Le serveur ne vérifie pas qu'il désigne une version de la même opération : une version mal citée ne change aucun montant.
 
-Captures facultatives (`captures`), sur une dépense seulement : les références des captures d'un ticket gardées avec la version, envoyées avant elle ([ticket.md](ticket.md), section « Contrat et serveur : captures gardées »).
+Captures facultatives (`captures`), sur une dépense seulement : les références des captures d'un ticket gardées avec la version, envoyées avant elle ([ticket.md](ticket.md), sections « Contrat et serveur : captures gardées » et « App : file d'envoi des captures »).
 
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
