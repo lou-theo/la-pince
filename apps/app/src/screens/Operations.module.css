@@ -93,8 +93,10 @@
 }
 
 /* A deleted operation: its emoji faded, its title and amount struck and grey. */
+/* Grey as well as faded, as the mock-ups of a deletion: a colored emoji at half opacity still reads as alive. */
 .deletedHeader .tile {
   opacity: 0.5;
+  filter: grayscale(1);
 }
 
 .deletedHeader .title,
