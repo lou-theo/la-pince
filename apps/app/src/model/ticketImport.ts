@@ -213,10 +213,16 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
  * What the form of an import does beside `formReducer`: « Partager les N à M » gives every dish without anyone to the members checked; a line
  * opened or replaced in its sheet is retouched; a read line taken out, or all of them by « Remettre à parts égales », does not come back with a
  * later reading, and a read discount that leaves comes off an amount still the reading's (`lessDiscounts`); « Prendre Y » takes the amount read.
- * After each action, fees and discounts read and never retouched follow the members checked.
+ * `reading` applies a reading of the captures (`withReading`), `plain` goes back to a plain expense (`withoutReceipt`). After each action, fees
+ * and discounts read and never retouched follow the members checked.
  */
 export type TicketAction =
-  FormAction | { readonly type: 'assignAll' } | { readonly type: 'takeReceiptAmount' } | { readonly type: 'openItem'; readonly index: number };
+  | FormAction
+  | { readonly type: 'assignAll' }
+  | { readonly type: 'takeReceiptAmount' }
+  | { readonly type: 'plain' }
+  | { readonly type: 'openItem'; readonly index: number }
+  | { readonly type: 'reading'; readonly reading: ReceiptReading; readonly captures: readonly string[]; readonly today: string };
 
 export function ticketReducer(state: FormState, action: TicketAction): FormState {
   const next = ticketStep(state, action);
@@ -251,6 +257,12 @@ function dismissing(state: FormState, leaving: readonly ItemDraft[]): FormState 
 }
 
 function ticketStep(state: FormState, action: TicketAction): FormState {
+  if (action.type === 'reading') {
+    return withReading(state, action.reading, { captures: action.captures, today: action.today }).state;
+  }
+  if (action.type === 'plain') {
+    return withoutReceipt(state);
+  }
   if (action.type === 'assignAll') {
     return {
       ...state,
@@ -311,6 +323,9 @@ export function dishesHeading(state: FormState): DishesHeading | undefined {
  */
 export interface TotalBanner {
   readonly check: TotalCheck;
+  /** What the lines to pay add up to, and the amount typed they are checked against (« les montants à part font X, le ticket dit Y »). */
+  readonly toPay: number;
+  readonly typed: number | undefined;
   readonly amount: { readonly kind: 'receipt' | 'entered' } | { readonly kind: 'differs'; readonly typed: number | undefined; readonly read: number };
 }
 
@@ -327,6 +342,8 @@ export function totalBanner(state: FormState): TotalBanner | undefined {
   const read = state.receipt.orderAmount;
   return {
     check: totalCheck(toPay, typed),
+    toPay,
+    typed,
     amount: read === undefined ? { kind: 'entered' } : typed === read ? { kind: 'receipt' } : { kind: 'differs', typed, read },
   };
 }
@@ -350,6 +367,11 @@ export function capturesToKeep(reading: ReceiptReading): { readonly kept: readon
 /** Number of read lines in the form, those a return to a plain expense takes out (« Retirer les 2 captures et les 7 lignes lues ? »). */
 export function readLines(state: FormState): number {
   return state.items.filter((item) => item.read !== undefined).length;
+}
+
+/** Number of read lines seen on that capture only, by its key: those the next reading takes out with it (« 2 lignes lues retirées avec la capture »). */
+export function readLinesOn(state: FormState, capture: string): number {
+  return state.items.filter((item) => item.read?.sources.every((source) => source.capture === capture) === true).length;
 }
 
 /**
