@@ -385,7 +385,7 @@ describe('compareRevisions', () => {
       expect(diff.myShare).toStrictEqual({ before: 1000, after: 250 });
     });
 
-    it('tells a discount added beside a co-payer as a split change alone, the payer paying less', () => {
+    it('tells a discount added beside a co-payer as a split change alone', () => {
       const withAgathe = (discounts: readonly object[]) => ({ ...pizzas(2000, discounts), coPayers: [{ member: 'agathe', amount: 300 }] });
       expect(fields(revision({ entry: withAgathe([]) }), revision({ entry: withAgathe([promo]) }))).toStrictEqual(['split']);
     });

@@ -2,7 +2,7 @@
 
 Routes sous `/g/:token` : `/operations/:id/modifier` et `/nouvelle-depense`.
 
-L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie sans remise ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
+L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie sans remise (sur une saisie à remise, qu'aucun écran n'écrit encore, le formulaire de modification échoue) ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
 
 ## Deux étapes
 
