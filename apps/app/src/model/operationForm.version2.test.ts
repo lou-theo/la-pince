@@ -544,6 +544,7 @@ const randomV2 = fc
   .filter(({ entry }) => entrySchema.safeParse(entry).success);
 
 describe('the form opened on any version 2', () => {
+  // 2,000 draws, most of them filtered out by the schema, come close to the default 5 s on a CI runner and went over it twice.
   it('saves back the same shares and payments unchanged, and keeps its separate amounts whenever a tab says the lines', () => {
     fc.assert(
       fc.property(randomV2, ({ id, entry }) => {
@@ -570,7 +571,7 @@ describe('the form opened on any version 2', () => {
       }),
       { numRuns: 2_000 },
     );
-  });
+  }, 30_000);
 });
 
 describe('a separate amount drawn at random, entered in the form', () => {
