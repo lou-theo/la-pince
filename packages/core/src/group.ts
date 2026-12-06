@@ -6,6 +6,7 @@ import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
 import { paymentMethodsSchema, readPaymentMethodsSchema } from './paymentMethod.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
+import { readTagsSchema, readTagTypesSchema } from './tags.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
 // Far above the names (8 characters) and the title (12) of the group's history; exported for the app's fields.
@@ -55,7 +56,9 @@ const membersOf = <T extends { id: string }>(member: z.ZodType<T>) =>
  * A group as the server sends it (`GET /api/groups/:token` and the routes that edit it): its title and its members in the order they were added;
  * operations come by the changes. Tolerant of unknown fields, like `memberSchema`. `photos` tells that the instance keeps photos: without it, the
  * app offers none and no member has one. `icon`: the icon of the group, absent until someone chooses one. `emoji`: the emoji of the group, alive
- * and deleted, given by an instance that keeps photos, whose KV holds their images too; absent when the group has none.
+ * and deleted, given by an instance that keeps photos, whose KV holds their images too; absent when the group has none. `tagTypes` and `tags`: the
+ * types of tag and the tags of the group alive, always sent by the server, empty lists included, yet optional to read a copy saved on the phone
+ * before they existed.
  */
 export const groupResponseSchema = z.object({
   title: groupTitleSchema,
@@ -69,6 +72,8 @@ export const groupResponseSchema = z.object({
     .transform((emoji) => emoji.flatMap((entry) => groupEmojiSchema.safeParse(entry).data ?? []))
     .refine((emoji) => new Set(emoji.map(({ id }) => id)).size === emoji.length, 'duplicate_emoji')
     .optional(),
+  tagTypes: readTagTypesSchema.optional(),
+  tags: readTagsSchema.optional(),
 });
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 

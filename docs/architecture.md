@@ -47,6 +47,7 @@ Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonct
 
 - [detail.md](architecture/detail.md) : détail d'une opération, ligne « Ajoutée par » ou « Modifiée par », suppression.
 - [emoji.md](architecture/emoji.md) : emoji des dépenses, suggestion d'emoji, emoji du groupe.
+- [etiquettes.md](architecture/etiquettes.md) : types d'étiquette et étiquettes du groupe, étiquettes d'une dépense, type « Catégorie ».
 - [filtres.md](architecture/filtres.md) : filtres de la liste et chiffre au-dessus d'elle.
 - [groupe.md](architecture/groupe.md) : groupe et membres, création depuis l'app, édition, partage du lien.
 - [historique.md](architecture/historique.md) : historique des modifications d'une opération, différence entre deux versions.

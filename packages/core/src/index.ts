@@ -93,6 +93,10 @@ export {
   operationIdSchema,
   type RevisionId,
   revisionIdSchema,
+  type TagId,
+  tagIdSchema,
+  type TagTypeId,
+  tagTypeIdSchema,
 } from './ids.ts';
 export { canonicalJson } from './json.ts';
 export {
@@ -250,6 +254,33 @@ export {
   type RevisionResult,
   revisionResultSchema,
 } from './sync.ts';
+export {
+  DEFAULT_TAG_TYPE,
+  hueSchema,
+  knownTags,
+  MAX_REVISION_TAGS,
+  MAX_TAG_KEYWORD_LENGTH,
+  MAX_TAG_KEYWORDS,
+  MAX_TAG_NAME_LENGTH,
+  MAX_TAG_TYPES,
+  MAX_TAGS,
+  type NewTag,
+  newTagSchema,
+  type NewTagType,
+  newTagTypeSchema,
+  readTagsSchema,
+  readTagTypesSchema,
+  type RevisionTags,
+  revisionTagsSchema,
+  type Tag,
+  tagSchema,
+  type TagType,
+  tagTypeSchema,
+  type TagTypeUpdate,
+  tagTypeUpdateSchema,
+  type TagUpdate,
+  tagUpdateSchema,
+} from './tags.ts';
 export { withoutAccents } from './text.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
 export { convertTricount, importedEmoji, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';
