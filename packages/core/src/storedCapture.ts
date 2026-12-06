@@ -72,7 +72,7 @@ export interface StoredCapture {
  * from: the reading's keys are sorted, so that the same capture gives the same bytes whatever the order its fields came in (the reader's own
  * output, or a copy read back through the schema).
  */
-export function encodeStoredCapture({ reading, jpeg }: StoredCapture): Uint8Array {
+export function encodeStoredCapture({ reading, jpeg }: StoredCapture): Uint8Array<ArrayBuffer> {
   const json = new web.TextEncoder().encode(canonicalJson(reading));
   const value = new Uint8Array(LENGTH_BYTES + json.length + jpeg.length);
   new DataView(value.buffer).setUint32(0, json.length);

@@ -11,6 +11,9 @@ import {
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 
+import { capturesOf, type EncodedCapture, withCaptures } from '../model/keptCaptures.ts';
+import { encodeCaptures } from '../sync/captures.ts';
+import { captureToKeep } from '../testing/capture.ts';
 import { change } from '../testing/fake-server.ts';
 import { type CompleteRead, deleteGroupDb, type FullCopy, type GroupCopy, openGroupDb } from './groupDb.ts';
 
@@ -309,26 +312,34 @@ describe('openGroupDb', () => {
     expect((await db.saveRead(readOf(0, [a, b], [], true))).historyComplete).toBe(true);
   });
 
-  it.each([1, 2])('closes the connection of an older app on version %i open in another window, keeping its outbox and who I am', async (version) => {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-    const name = `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-    const older = await openDB(name, version, {
-      upgrade(database) {
-        database.createObjectStore('operations', { keyPath: 'id' });
-        database.createObjectStore('meta');
-        database.createObjectStore('outbox', { autoIncrement: true });
-      },
-      blocking() {
-        older.close();
-      },
-    });
-    await older.put('meta', 'm1', 'currentMember');
-    await older.add('outbox', operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
-    const db = await openGroupDb(token);
-    expect(await db.loadCurrentMember()).toBe('m1');
-    expect((await db.loadOutbox()).map((entry) => entry.operation.revisionId)).toStrictEqual(['b-1']);
-    expect(() => older.transaction('outbox')).toThrow();
-  });
+  it.each([1, 2, 3])(
+    'closes the connection of an older app on version %i open in another window, keeping its outbox and who I am',
+    async (version) => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      const name = `la-pince-group-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+      const older = await openDB(name, version, {
+        upgrade(database) {
+          database.createObjectStore('operations', { keyPath: 'id' });
+          database.createObjectStore('meta');
+          database.createObjectStore('outbox', { autoIncrement: true });
+          if (version === 3) {
+            database.createObjectStore('revisions', { keyPath: 'revisionId' }).createIndex('seq', 'seq');
+          }
+        },
+        blocking() {
+          older.close();
+        },
+      });
+      await older.put('meta', 'm1', 'currentMember');
+      await older.add('outbox', operationSchema.parse({ id: 'b', revisionId: 'b-1', title: 'Pizza', date: '2026-11-02', deleted: true }));
+      const db = await openGroupDb(token);
+      expect(await db.loadCurrentMember()).toBe('m1');
+      const [queued] = await db.loadOutbox();
+      expect(queued?.operation.revisionId).toBe('b-1');
+      expect(await db.loadCaptures(queued?.key ?? 0)).toStrictEqual([]);
+      expect(() => older.transaction('outbox')).toThrow();
+    },
+  );
 
   it('loads a copy saved by a newer version of the app, dropping the field this version does not know rather than the copy', async () => {
     const db = await openGroupDb(token);
@@ -340,6 +351,8 @@ describe('openGroupDb', () => {
     expect(await raw.count('operations')).toBe(1);
   });
 });
+
+const versionsOf = (captures: readonly EncodedCapture[]) => captures.map((capture) => capture.version);
 
 const expense = (id: string, revisionId: string) =>
   operationSchema.parse({
@@ -379,6 +392,73 @@ describe('the outbox of a group', () => {
     expect(await raw.count('outbox')).toBe(3);
     // Counted all the same: a group is never removed over it.
     expect(await db.countOutbox()).toBe(3);
+  });
+
+  it('keeps the captures a revision brings with it, in their order, across openings, and removes them with it', async () => {
+    const db = await openGroupDb(token);
+    const captures = await encodeCaptures([captureToKeep(1), captureToKeep(2)]);
+    const cited = withCaptures(expense('a', 'a-1'), versionsOf(captures)).operation;
+    const key = await db.addToOutbox(cited, captures);
+    const other = await db.addToOutbox(expense('b', 'b-1'));
+    const reopened = await openGroupDb(token);
+    expect(await reopened.loadCaptures(key)).toStrictEqual(
+      captures.map(({ version, value }, position) => ({ entry: key, position, version, status: 'pending', value })),
+    );
+    expect(await reopened.loadCaptures(other)).toStrictEqual([]);
+    await reopened.removeFromOutbox([key]);
+    expect(await reopened.loadCaptures(key)).toStrictEqual([]);
+    expect((await reopened.loadOutbox()).map((entry) => entry.key)).toStrictEqual([other]);
+  });
+
+  it('queues nothing when the captures cannot be stored, the revision included', async () => {
+    const db = await openGroupDb(token);
+    const [capture] = await encodeCaptures([captureToKeep(1)]);
+    // A function cannot be stored: the transaction fails after the revision was added, as on a full storage.
+    const poisoned = { ...capture, value: () => 'x' } as unknown as EncodedCapture;
+    await expect(db.addToOutbox(withCaptures(expense('a', 'a-1'), versionsOf([poisoned])).operation, [poisoned])).rejects.toThrow();
+    expect(await db.loadOutbox()).toStrictEqual([]);
+    expect(await db.countOutbox()).toBe(0);
+  });
+
+  it('marks a capture kept, its value given up, the revision as it was', async () => {
+    const db = await openGroupDb(token);
+    const captures = await encodeCaptures([captureToKeep(1), captureToKeep(2)]);
+    const cited = withCaptures(expense('a', 'a-1'), versionsOf(captures)).operation;
+    const key = await db.addToOutbox(cited, captures);
+    await db.settleCapture(key, 0, true);
+    expect((await db.loadCaptures(key)).map((capture) => [capture.status, 'value' in capture])).toStrictEqual([
+      ['sent', false],
+      ['pending', true],
+    ]);
+    expect((await db.loadOutbox()).map((entry) => entry.operation)).toStrictEqual([cited]);
+  });
+
+  it('takes a capture refused out of every revision of its operation that cites it, in one transaction, and answers it only once', async () => {
+    const db = await openGroupDb(token);
+    const captures = await encodeCaptures([captureToKeep(1), captureToKeep(2)]);
+    const [first, second] = versionsOf(captures);
+    const cited = withCaptures(expense('a', 'a-1'), versionsOf(captures)).operation;
+    const key = await db.addToOutbox(cited, captures);
+    // A change made before the send copies the captures of the revision it changes.
+    await db.addToOutbox(withCaptures(expense('a', 'a-2'), versionsOf(captures)).operation);
+    await db.addToOutbox(expense('b', 'b-1'));
+    // Another expense with the same bytes, kept under its own operation.
+    await db.addToOutbox(withCaptures(expense('c', 'c-1'), versionsOf(captures).slice(0, 1)).operation);
+    await db.settleCapture(key, 0, false);
+    expect((await db.loadOutbox()).map((entry) => [entry.operation.revisionId, capturesOf(entry.operation)])).toStrictEqual([
+      ['a-1', [second]],
+      ['a-2', [second]],
+      ['b-1', []],
+      ['c-1', [first]],
+    ]);
+    // Answered already: a second answer changes nothing.
+    await db.settleCapture(key, 0, true);
+    await db.settleCapture(key, 1, false);
+    expect((await db.loadCaptures(key)).map((capture) => [capture.version, capture.status])).toStrictEqual([
+      [first, 'dropped'],
+      [second, 'dropped'],
+    ]);
+    expect((await db.loadOutbox()).map((entry) => 'captures' in entry.operation)).toStrictEqual([false, false, false, true]);
   });
 
   it('counts an operation once whatever its revisions waiting, as the screens do', async () => {
