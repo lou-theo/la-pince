@@ -54,6 +54,8 @@ export interface ReadSource {
 export interface ReadMark {
   readonly list: 'dishes' | 'fees' | 'discounts';
   readonly sources: readonly ReadSource[];
+  /** Its rank among the separate amounts of its line, a dish ordered N times giving N whose cents may differ by one. */
+  readonly unit: number;
   /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
   readonly touched: boolean;
 }

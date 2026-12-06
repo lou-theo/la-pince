@@ -1,4 +1,4 @@
-import { MAX_RECEIPT_CAPTURES, type ReceiptReading, type ReceiptSource, type TotalCheck, totalCheck } from '@la-pince/core';
+import { MAX_RECEIPT_CAPTURES, type ReceiptOrder, type ReceiptReading, type ReceiptSource, type TotalCheck, totalCheck } from '@la-pince/core';
 
 import { centsToInput } from './money.ts';
 import {
@@ -10,7 +10,9 @@ import {
   type ReadMark,
   type ReadSource,
   type ReceiptFill,
+  savedMode,
   typedCents,
+  typedOf,
   typedTotal,
 } from './operationForm.ts';
 
@@ -41,10 +43,7 @@ const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 /** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 40). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
 
-function linesOf(reading: ReceiptReading, captures: readonly string[]): OrderLine[] {
-  if (reading.kind !== 'order') {
-    return [];
-  }
+function linesOf(order: ReceiptOrder, captures: readonly string[]): OrderLine[] {
   const sources = (read: readonly ReceiptSource[]) =>
     read.map((source) => {
       const capture = captures[source.capture];
@@ -53,7 +52,7 @@ function linesOf(reading: ReceiptReading, captures: readonly string[]): OrderLin
       }
       return { capture, row: source.row };
     });
-  const { dishes, fees, discounts } = reading.order;
+  const { dishes, fees, discounts } = order;
   return [
     ...dishes.map((dish) => ({ list: 'dishes' as const, label: dish.label, amounts: dish.amounts, sources: sources(dish.sources) })),
     ...fees.map((fee) => ({ list: 'fees' as const, label: fee.label, amounts: [fee.amount], sources: sources(fee.sources) })),
@@ -74,47 +73,67 @@ const withoutUndefined = <T extends object>(record: T) =>
 const fromReading = (value: string, filled: string | undefined) => value.trim() === '' || value === filled;
 
 /**
- * The form once a reading of the captures is applied, `captures` giving the key of each capture of the reading, in its order. Each line of the order
- * keeps the separate amounts already in the form for it (a source in common), a dismissed one staying out; read lines come first, in the order's
- * order, then those typed by hand. A line never retouched takes the label and amount read, a fee or a discount the members checked; a retouched one
- * stays as it is. A line the reading no longer has (its capture taken out) goes. Title and day are filled when empty or as a reading wrote them, the
- * day also when it is still `today`; the amount too, or when it is the total paid after discounts, replaced by the amount before them. Several
- * orders mixed change nothing until a capture is taken out.
+ * The amount once read discounts leave the form, when it is still the one a reading wrote: less those discounts, so that what was paid stays the
+ * same (the amount read is the one before them). None when nothing changes.
+ */
+function lessDiscounts(state: FormState, leaving: readonly ItemDraft[]): string | undefined {
+  const off = leaving.reduce(
+    (sum, item) => sum + (item.read?.list === 'discounts' && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0),
+    0,
+  );
+  const total = typedTotal(state);
+  return off === 0 || total === undefined || off >= total || state.amount !== state.receipt?.amount ? undefined : centsToInput(total - off);
+}
+
+/** How much a separate amount already in the form is worth keeping for a line read again: retouched, then given to someone, then dismissed. */
+const worth = (kept: Kept) => (kept.kind === 'dismissed' ? 1 : kept.item.read?.touched === true ? 3 : kept.item.members.length > 0 ? 2 : 0);
+
+type Kept = { readonly kind: 'live'; readonly item: ItemDraft; readonly mark: ReadMark } | { readonly kind: 'dismissed'; readonly mark: ReadMark };
+
+/** The candidate of the same rank first, then the one most worth keeping. */
+const score = (kept: Kept, unit: number) => (kept.mark.unit === unit ? 10 : 0) + worth(kept);
+
+/**
+ * The form once a reading of the captures is applied, `captures` giving the key of each capture of the reading, in its order. Each separate amount
+ * of a line of the order takes, among those already in the form for that line (a source in common), the one of the same rank, else any; when two
+ * are left for one (two lines the reading now joins), the one retouched, then given to someone, then dismissed by hand. Read lines come first, in
+ * the order's order, then those typed by hand. A line never retouched takes the label and amount read, a fee or a discount the members checked; a
+ * retouched one stays as it is; one the reading no longer has goes. Title and day are filled when empty or as a reading wrote them, the day also
+ * when it is still `today` before any reading; the amount too, or when it is the total paid after discounts, replaced by the amount before them.
+ * The amount read counts only the discounts the form keeps, and a read discount that leaves the form comes off an amount still the reading's. Several
+ * orders mixed change nothing.
  */
 export function withReading(state: FormState, reading: ReceiptReading, { captures, today }: { captures: readonly string[]; today: string }): Reading {
   if (reading.kind === 'severalOrders') {
     return { state, addedDishes: 0, removedDishes: 0, removedCharges: 0 };
   }
+  const order = reading.kind === 'order' ? reading.order : undefined;
   const fill: ReceiptFill = state.receipt ?? { dismissed: [] };
-  type Kept = { readonly kind: 'live'; readonly item: ItemDraft } | { readonly kind: 'dismissed'; readonly mark: ReadMark };
   const pool: Kept[] = [
-    ...state.items.flatMap((item): Kept[] => (item.read === undefined ? [] : [{ kind: 'live', item }])),
+    ...state.items.flatMap((item): Kept[] => (item.read === undefined ? [] : [{ kind: 'live', item, mark: item.read }])),
     ...fill.dismissed.map((mark): Kept => ({ kind: 'dismissed', mark })),
   ];
   const used = new Set<Kept>();
   const items: ItemDraft[] = [];
   const dismissed: ReadMark[] = [];
   let addedDishes = 0;
-  for (const line of linesOf(reading, captures)) {
-    const own = pool.filter((kept) => {
-      const mark = kept.kind === 'live' ? kept.item.read : kept.mark;
-      return !used.has(kept) && mark?.list === line.list && sharesSource(mark.sources, line.sources);
-    });
-    for (const [index, amount] of line.amounts.entries()) {
-      const kept = own[index];
-      const read: ReadMark = { list: line.list, sources: line.sources, touched: false };
+  let dismissedOff = 0;
+  const lines = order === undefined ? [] : linesOf(order, captures);
+  for (const line of lines) {
+    const own = pool.filter((kept) => kept.mark.list === line.list && sharesSource(kept.mark.sources, line.sources));
+    for (const [unit, amount] of line.amounts.entries()) {
+      const [kept] = own.filter((candidate) => !used.has(candidate)).toSorted((left, right) => score(right, unit) - score(left, unit));
+      const read: ReadMark = { list: line.list, sources: line.sources, unit, touched: false };
+      if (kept !== undefined) {
+        used.add(kept);
+      }
       if (kept?.kind === 'dismissed') {
-        used.add(kept);
-        dismissed.push({ ...kept.mark, sources: line.sources });
-      } else if (kept?.item.read?.touched === true) {
-        used.add(kept);
+        dismissed.push(read);
+        dismissedOff += line.list === 'discounts' ? amount : 0;
+      } else if (kept?.mark.touched === true) {
         items.push({ ...kept.item, read: { ...read, touched: true } });
       } else {
-        if (kept === undefined) {
-          addedDishes += line.list === 'dishes' ? 1 : 0;
-        } else {
-          used.add(kept);
-        }
+        addedDishes += kept === undefined && line.list === 'dishes' ? 1 : 0;
         items.push({
           label: line.label,
           amount: centsToInput(amount),
@@ -126,14 +145,21 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
     }
   }
   const removed = pool.flatMap((kept) => (kept.kind === 'live' && !used.has(kept) ? [kept.item] : []));
-  const order = reading.kind === 'order' ? reading.order : undefined;
+  // A line taken out with its capture, none of its rows read any more; not one joined to another that the reading still has.
+  const gone = removed.filter((item) => !lines.some((line) => item.read !== undefined && sharesSource(item.read.sources, line.sources)));
   const title = order?.title !== undefined && fromReading(state.title, fill.title) ? order.title : undefined;
-  const date = order?.date !== undefined && (state.date === today || state.date === fill.date) ? order.date : undefined;
-  const amountRead = order?.amount;
+  const dayUntouched = state.date.trim() === '' || state.date === fill.date || (fill.date === undefined && state.date === today);
+  const date = order?.date !== undefined && dayUntouched ? order.date : undefined;
+  // The amount before the discounts the form still has: one taken out by hand no longer comes off what was paid.
+  const amountRead = order?.amount === undefined ? undefined : order.amount - dismissedOff;
   // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts (point 42).
   const paidTyped = order?.total !== undefined && typedCents(state.amount.trim()) === order.total;
-  const amount = amountRead !== undefined && (fromReading(state.amount, fill.amount) || paidTyped) ? centsToInput(amountRead) : undefined;
-  const filled = { title: title ?? fill.title, date: date ?? fill.date, amount: amount ?? fill.amount, orderAmount: amountRead };
+  const amount =
+    amountRead === undefined
+      ? lessDiscounts(state, removed)
+      : fromReading(state.amount, fill.amount) || paidTyped
+        ? centsToInput(amountRead)
+        : undefined;
   return {
     state: {
       ...state,
@@ -142,18 +168,22 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
       ...(amount === undefined ? {} : { amount }),
       ...(items.length === 0 ? {} : { mode: 'amounts' as const }),
       items: [...items, ...state.items.filter((item) => item.read === undefined)],
-      receipt: { ...withoutUndefined(filled), dismissed },
+      receipt: {
+        ...withoutUndefined({ title: title ?? fill.title, date: date ?? fill.date, amount: amount ?? fill.amount, orderAmount: amountRead }),
+        dismissed,
+      },
     },
     addedDishes,
-    removedDishes: removed.filter(isDish).length,
-    removedCharges: removed.filter((item) => !isDish(item)).length,
+    removedDishes: gone.filter(isDish).length,
+    removedCharges: gone.filter((item) => !isDish(item)).length,
   };
 }
 
 /**
  * What the form of an import does beside `formReducer`: « Partager les N à M » gives every dish without anyone to the members checked; a line
  * opened or replaced in its sheet is retouched; a read line taken out, or all of them by « Remettre à parts égales », does not come back with a
- * later reading; « Prendre Y » takes the amount read. After each action, fees and discounts read and never retouched follow the members checked.
+ * later reading, and a read discount that leaves comes off an amount still the reading's (`lessDiscounts`); « Prendre Y » takes the amount read.
+ * After each action, fees and discounts read and never retouched follow the members checked.
  */
 export type TicketAction =
   FormAction | { readonly type: 'assignAll' } | { readonly type: 'takeReceiptAmount' } | { readonly type: 'openItem'; readonly index: number };
@@ -172,6 +202,11 @@ export function ticketReducer(state: FormState, action: TicketAction): FormState
 
 const retouched = (item: ItemDraft, read: ReadMark | undefined): ItemDraft =>
   read === undefined ? item : { ...item, read: { ...read, touched: true } };
+
+/** The form at this amount, the reading's own still: a later reading may correct it. */
+function withAmount(state: FormState, amount: string | undefined): FormState {
+  return amount === undefined || state.receipt === undefined ? state : { ...state, amount, receipt: { ...state.receipt, amount } };
+}
 
 function dismissing(state: FormState, marks: readonly ReadMark[]): FormState {
   return state.receipt === undefined ? state : { ...state, receipt: { ...state.receipt, dismissed: [...state.receipt.dismissed, ...marks] } };
@@ -201,12 +236,15 @@ function ticketStep(state: FormState, action: TicketAction): FormState {
     return { ...next, items: next.items.map((item, index) => (index === action.index ? retouched(item, read) : item)) };
   }
   if (action.type === 'removeItem') {
-    const read = state.items[action.index]?.read;
-    return dismissing(next, read === undefined ? [] : [read]);
+    const removed = state.items.filter((_, index) => index === action.index);
+    return dismissing(
+      withAmount(next, lessDiscounts(state, removed)),
+      removed.flatMap((item) => (item.read === undefined ? [] : [item.read])),
+    );
   }
   if (action.type === 'equalize') {
     return dismissing(
-      next,
+      withAmount(next, lessDiscounts(state, state.items)),
       state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])),
     );
   }
@@ -234,7 +272,8 @@ export function dishesHeading(state: FormState): DishesHeading | undefined {
 }
 
 /**
- * What the band of the captures says of the total: every line to pay of the form, read or typed, with or without someone, against the amount typed;
+ * What the band of the captures says of the total: every line to pay of the form, read or typed, with or without someone, and the amounts typed for members, against the
+ * amount typed;
  * and that amount against the one read (decision of the import, point 42): the receipt's, the one typed without a total read (« le montant saisi »),
  * or another than the receipt's (« Montant tapé X, le ticket dit Y », « Prendre Y »). None outside an import.
  */
@@ -247,7 +286,10 @@ export function totalBanner(state: FormState): TotalBanner | undefined {
   if (state.receipt === undefined) {
     return undefined;
   }
-  const toPay = state.items.reduce((sum, item) => sum + (item.discount === true ? 0 : (typedCents(item.amount) ?? 0)), 0);
+  const toPay = state.checked.reduce(
+    (sum, member) => sum + (typedCents(typedOf(state, member)) ?? 0),
+    state.items.reduce((sum, item) => sum + (item.discount === true ? 0 : (typedCents(item.amount) ?? 0)), 0),
+  );
   const typed = typedTotal(state);
   const read = state.receipt.orderAmount;
   return {
@@ -277,8 +319,15 @@ export function readLines(state: FormState): number {
   return state.items.filter((item) => item.read !== undefined).length;
 }
 
-/** The form back to a plain expense (decision of the import, point 44): the read lines out, title, amount, day, payers and members checked kept. */
+/**
+ * The form back to a plain expense (decision of the import, point 44): the read lines out; title, day, payers, members checked and lines typed kept;
+ * the amount too, less the discounts read when it is still the reading's, so that what was paid stays; an equal split when nothing else is left.
+ */
 export function withoutReceipt(state: FormState): FormState {
-  const { receipt, ...rest } = state;
-  return receipt === undefined ? state : { ...rest, items: state.items.filter((item) => item.read === undefined) };
+  const { receipt, ...rest } = withAmount(state, lessDiscounts(state, state.items));
+  if (receipt === undefined) {
+    return state;
+  }
+  const plain = { ...rest, items: state.items.filter((item) => item.read === undefined) };
+  return { ...plain, mode: savedMode(plain) };
 }

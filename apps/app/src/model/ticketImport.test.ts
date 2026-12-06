@@ -107,6 +107,7 @@ describe('withReading', () => {
         { capture: 'a', row: 4 },
         { capture: 'b', row: 0 },
       ],
+      unit: 0,
       touched: false,
     });
     expect([addedDishes, removedDishes, removedCharges]).toStrictEqual([5, 0, 0]);
@@ -213,7 +214,11 @@ describe('withReading', () => {
     const withTyped = apply(imported().state, { type: 'item', index: undefined, item: { label: 'Boissons', amount: '6', members: [dave] } });
     const equalized = apply(withTyped, { type: 'equalize' });
     expect(equalized.items).toStrictEqual([]);
-    expect(imported(equalized).state.items).toStrictEqual([]);
+    // The promo gone, the amount the reading wrote loses it: 57,18 € paid as before.
+    expect(equalized.amount).toBe('57,18');
+    const again = imported(equalized).state;
+    expect(again.items).toStrictEqual([]);
+    expect(again.amount).toBe('57,18');
     const reread = imported(withTyped).state;
     expect(reread.items.at(-1)?.label).toBe('Boissons');
     expect(reread.items).toHaveLength(9);
@@ -231,6 +236,52 @@ describe('withReading', () => {
     expect(nothing.state.items).toStrictEqual([]);
     expect([nothing.removedDishes, nothing.removedCharges]).toStrictEqual([5, 3]);
     expect(nothing.state.mode).toBe('amounts');
+  });
+
+  it("keeps what was paid when the promo read leaves with its capture or by hand, the amount being the reading's", () => {
+    const first = imported().state;
+    const withoutB = imported(first, onA, ['a']);
+    expect([withoutB.state.amount, withoutB.removedDishes, withoutB.removedCharges]).toStrictEqual(['57,18', 1, 3]);
+    const byHand = apply(first, { type: 'removeItem', index: 7 });
+    expect(byHand.amount).toBe('57,18');
+    expect(paidLine(byHand)).toBeUndefined();
+    // A promo nobody has took nothing off; one that cannot be read either; nor does one when the amount is empty or not above it.
+    expect(apply(first, { type: 'uncheckAll' }, { type: 'removeItem', index: 7 }).amount).toBe('65,18');
+    const unreadable = apply(first, { type: 'item', index: 7, item: { ...lineAt(first, 7), amount: '8x' } });
+    expect(
+      apply({ ...unreadable, receipt: { ...unreadable.receipt, dismissed: [], amount: '65,18' } }, { type: 'removeItem', index: 7 }).amount,
+    ).toBe('65,18');
+    expect(withoutReceipt(apply(first, { type: 'amount', value: '' })).amount).toBe('');
+    const small = imported(expense(), reading({ discounts: [charge('Code promo', 800, [at(0, 0)])], total: cents(500), amount: cents(500) }), ['a']);
+    expect(withoutReceipt(small.state).amount).toBe('5,00');
+    // An amount typed stays as typed.
+    const typed = apply(imported(apply(expense(), { type: 'amount', value: '60' })).state, { type: 'removeItem', index: 7 });
+    expect(typed.amount).toBe('60');
+  });
+
+  it('keeps, when the reading joins two lines into one, the one retouched or given to someone, and says nothing was taken out', () => {
+    const apart = reading({ dishes: [dish('Pâtes au pesto', [1290], [at(0, 4)]), dish('Pâtes au pesto', [1290], [at(1, 0)])] }, 2);
+    const first = imported(expense(), apart).state;
+    const given = apply(first, { type: 'item', index: 1, item: { ...lineAt(first, 1), members: [bob] } });
+    const joined = imported(given, reading({ dishes: [dish('Pâtes au pesto', [1290], [at(0, 4), at(1, 0)])] }, 2));
+    expect(joined.state.items.map((item) => item.members)).toStrictEqual([[bob]]);
+    expect([joined.addedDishes, joined.removedDishes, joined.removedCharges]).toStrictEqual([0, 0, 0]);
+    // A quantity read lower takes a line out without its capture going: not counted either.
+    const two = imported(expense(), reading({ dishes: [dish('Menu duo', [900, 900], [at(0, 0)])] }), ['a']).state;
+    const lower = imported(two, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']);
+    expect([lower.state.items.length, lower.removedDishes]).toStrictEqual([1, 0]);
+  });
+
+  it('keeps the cents of each article of a dish when one is taken out and the reading comes again', () => {
+    const twice = reading({ dishes: [dish('Menu duo', [501, 500], [at(0, 0)])] });
+    const kept = apply(imported(expense(), twice, ['a']).state, { type: 'removeItem', index: 0 });
+    expect(imported(kept, twice, ['a']).state.items.map((item) => item.amount)).toStrictEqual(['5,00']);
+  });
+
+  it('fills an emptied day, never one chosen after a reading, today included', () => {
+    expect(imported(apply(expense(), { type: 'date', value: '' })).state.date).toBe('2026-12-04');
+    const chosen = apply(imported().state, { type: 'date', value: TODAY });
+    expect(imported(chosen).state.date).toBe(TODAY);
   });
 
   it('refuses a reading without a key for each of its captures', () => {
@@ -313,6 +364,9 @@ describe('totalBanner', () => {
     // A price being typed counts for nothing until it reads.
     const typing = apply(first, { type: 'item', index: 4, item: { ...lineAt(first, 4), amount: '4,5x' } });
     expect(totalBanner(typing)?.check).toStrictEqual({ state: 'missing', cents: 450 });
+    // An amount typed for a member counts, as the form does.
+    const forDave = apply(first, { type: 'memberAmount', member: dave, value: '5' });
+    expect(totalBanner(forDave)?.check).toStrictEqual({ state: 'excess', cents: 500 });
     const emptied = apply(first, { type: 'amount', value: '' });
     expect(totalBanner(emptied)).toStrictEqual({ check: { state: 'unchecked' }, amount: { kind: 'differs', typed: undefined, read: 6518 } });
   });
@@ -342,8 +396,12 @@ describe('withoutReceipt', () => {
     const plain = withoutReceipt(state);
     const { receipt, ...kept } = state;
     expect(receipt).toBeDefined();
-    expect(plain).toStrictEqual({ ...kept, items: [{ label: 'Boissons', amount: '6', members: [dave] }] });
+    // The amount the reading wrote loses the promo read, so that 57,18 € are still paid.
+    expect(plain).toStrictEqual({ ...kept, amount: '57,18', items: [{ label: 'Boissons', amount: '6', members: [dave] }] });
     expect(readLines(plain)).toBe(0);
+    // Nothing left to split by amounts: an equal split, as before the import; an amount typed stays.
+    const typedAmount = apply(imported(apply(expense(), { type: 'amount', value: '60' })).state, { type: 'checkAll', members: four });
+    expect([withoutReceipt(typedAmount).mode, withoutReceipt(typedAmount).amount]).toStrictEqual(['equal', '60']);
     const plainExpense = expense();
     expect(withoutReceipt(plainExpense)).toBe(plainExpense);
   });
