@@ -59,8 +59,9 @@ export interface GuestNote {
 }
 
 /**
- * A card of the transfers screen: who owes, what they owe, and their lines. A member with guests owes by their own balance, what they advance for a
- * guest being said apart, or, owing nothing by themselves, the sum of their lines (docs/decisions/moyens-de-remboursement.md, point 16).
+ * A card of the transfers screen: who owes, what they owe, and their lines. A member with guests who still pays the group owes by their own balance,
+ * what they advance for a guest being said apart; otherwise the sum of their lines, which then all go to their guests
+ * (docs/decisions/moyens-de-remboursement.md, point 16).
  */
 export interface DebtorCard {
   readonly debtor: MemberId;
@@ -100,13 +101,16 @@ export function debtorCards(
     .toSorted((a, b) => rank(a) - rank(b))
     .map((debtor) => {
       const notes = guestNotes(transfers, debtor);
+      const due = owed.get(debtor)?.transfers ?? [];
       const lines = owed.get(debtor)?.total ?? 0;
       const own = balanceOf(balances, debtor);
+      // Own balance as heading only beside a line to the group: a guest owed more than the member's debt leaves no line it would sum.
+      const paysGroup = due.some((transfer) => transfer.guest === undefined);
       return {
         debtor,
-        total: notes.length > 0 && own < 0 ? -own : lines,
+        total: notes.length > 0 && own < 0 && paysGroup ? -own : lines,
         rows: transferRows(
-          owed.get(debtor)?.transfers ?? [],
+          due,
           paid.filter((line) => line.transfer.from === debtor),
           live,
         ),

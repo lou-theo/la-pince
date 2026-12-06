@@ -12,7 +12,7 @@ Les remboursements suggérés de l'app tiennent compte des invités : `transfers
 
 La carte d'un invité qui doit suit celle du membre avec qui il règle quand ce membre doit aussi (`transfersByDebtor`), à sa place selon son total sinon.
 
-La carte d'un membre qui règle pour des invités (`debtorCards`) a pour en-tête son propre solde quand il doit par lui-même, la somme de ses lignes sinon, et sous ses lignes une phrase par invité : « J'avance aussi 3,84 € pour Isidore, qui me les rend » pour un invité qui doit, « Je dois aussi 35,48 € à Joséphine, que le groupe me rend » pour un invité créancier, à la troisième personne sur la carte d'un autre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 16).
+La carte d'un membre qui règle pour des invités (`debtorCards`) a pour en-tête son propre solde quand il doit par lui-même et qu'une de ses lignes va au groupe, la somme de ses lignes sinon (invité créancier de plus que sa dette : toutes ses lignes vont à l'invité), et sous ses lignes une phrase par invité : « J'avance aussi 3,84 € pour Isidore, qui me les rend » pour un invité qui doit, « Je dois aussi 35,48 € à Joséphine, que le groupe me rend » pour un invité créancier, à la troisième personne sur la carte d'un autre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 16).
 
 La phrase part avec le remboursement de l'invité, payé ou réglé ailleurs : l'en-tête redevient la somme des lignes, les autres virements restant inchangés.
 

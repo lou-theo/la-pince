@@ -137,6 +137,26 @@ describe('debtorCards', () => {
         { debtor: 'm2', total: 3_548, notes: [{ guest: 'm4', amount: 3_548, kind: 'owes' }] },
       ]);
     });
+
+    it('heads at the sum of their lines the card of a member who owes their guest more than their own debt, the group paying them the rest', () => {
+      // m2 owes 10,00 € by themselves, m4 is ahead by 35,48 €: m2 pays m4 35,48 € and m1 pays m2 25,48 €, no line of m2 to the group.
+      const now = [owedToGuest, transfer('m1', 'm2', 2_548)];
+      const cards = debtorCards(now, withGuests, balancesOf([-2_548, -1_000, 0, 3_548]), [], live, []);
+      expect(cards.map(({ debtor, total }) => ({ debtor, total }))).toStrictEqual([
+        { debtor: 'm2', total: 3_548 },
+        { debtor: 'm1', total: 2_548 },
+      ]);
+    });
+
+    it('heads at the sum of their lines the card of a member even by themselves', () => {
+      // m1 is at 0 and passes on to m2 the 3,84 € m3 owes.
+      const now = [guestOwes, transfer('m1', 'm2', 384)];
+      const cards = debtorCards(now, withGuests, balancesOf([0, 384, -384]), [], live, []);
+      expect(cards.map(({ debtor, total }) => ({ debtor, total }))).toStrictEqual([
+        { debtor: 'm1', total: 384 },
+        { debtor: 'm3', total: 384 },
+      ]);
+    });
   });
 });
 

@@ -165,9 +165,10 @@ describe('transfers with guests', () => {
 
   it('tags a guest the group owes on the line of the member who reimburses them, and says it in the third person', async () => {
     await openAsBruno(token, '/soldes/virements', { group: withGuest('m1', 'm3') });
-    expect(heads()).toStrictEqual([`Chloé, doit, ${euros('15,00')}`, `Je dois ${euros('20,00')} au groupe.`]);
+    // Chloé owes 15,00 € by herself and Alice, ahead by 35,00 €, settles with her: her only line goes to Alice, the group (me) paying her 20,00 €.
+    expect(heads()).toStrictEqual([`Chloé, doit, ${euros('35,00')}`, `Je dois ${euros('20,00')} au groupe.`]);
     expect(cards()[0]).toBe(
-      `CChloédoit${euros('15,00')}à Aliceinvité${euros('35,00')}C'est payéChloé doit aussi ${euros('35,00')} à Alice, que le groupe lui rend.`,
+      `CChloédoit${euros('35,00')}à Aliceinvité${euros('35,00')}C'est payéChloé doit aussi ${euros('35,00')} à Alice, que le groupe lui rend.`,
     );
   });
 
