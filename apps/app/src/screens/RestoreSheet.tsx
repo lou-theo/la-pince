@@ -43,8 +43,9 @@ export async function restore(
   target: Restoration,
 ): Promise<{ readonly ok: true; readonly restored: Restored } | { readonly ok: false; readonly error: QueueError }> {
   const revisionId = revisionIdSchema.parse(crypto.randomUUID());
+  const operation = restorationOf(target.source, { revisionId, author: view.me });
   const release = holdUpdate();
-  const result = await view.enqueue(restorationOf(target.source, { revisionId, author: view.me })).finally(release);
+  const result = await view.enqueue(operation).finally(release);
   return result.ok ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current } } : result;
 }
 
