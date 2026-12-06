@@ -260,6 +260,18 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     expect(screen.getByText('Je suis Alice')).toBeDefined();
   });
 
+  it('keeps « Ajoute-toi au groupe » opened from the grid kept while the phone checks', async () => {
+    phone();
+    const key = Promise.withResolvers<Response>();
+    const user = await arriveAsAlice(server({ key: () => key.promise }));
+    await user.click(screen.getByRole('button', { name: 'Je ne suis pas dans la liste' }));
+    expect(await screen.findByRole('heading', { name: 'Ajoute-toi au groupe' })).toBeDefined();
+    key.resolve(json({ publicKey }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole('heading', { name: 'Ajoute-toi au groupe' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
+  });
+
   it('leaves its point unreached when the check ends without it, the grid kept meanwhile', async () => {
     phone();
     const key = Promise.withResolvers<Response>();

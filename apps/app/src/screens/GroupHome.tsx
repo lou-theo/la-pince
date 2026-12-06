@@ -191,6 +191,7 @@ export function GroupHome({
           }
         }}
         onMissing={() => {
+          setWaiting(false);
           setScreen('join');
         }}
       />
