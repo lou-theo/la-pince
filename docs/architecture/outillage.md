@@ -6,7 +6,7 @@ GitHub Actions gratuit sur les runners standard parce que le repo est public ; p
 
 pnpm avec catalogue de versions (une version par dépendance pour tout le repo) ; Node et pnpm épinglés (`.node-version`, `packageManager`) ; pas d'orchestrateur de monorepo tant que `pnpm --recursive` suffit.
 
-TypeScript strict, en 6.0 tant que typescript-eslint ne prend pas en charge la 7 ; dépendances publiées depuis plus d'un jour seulement (défaut de pnpm 11) ; le code se lit en source, sans étape de build entre paquets (Vite et Wrangler compilent à la livraison) ; seuls les textes de l'app sont générés (`pnpm generate`).
+TypeScript strict, en 6.0 tant que typescript-eslint ne prend pas en charge la 7 ; dépendances publiées depuis plus d'un jour seulement (défaut de pnpm 11) ; le code se lit en source, sans étape de build entre paquets (Vite et Wrangler compilent à la livraison) ; seuls les textes de l'app, le catalogue des emoji et les fichiers du lecteur des tickets sont générés (`pnpm generate`).
 
 ESLint avec les règles strictes et typées de typescript-eslint, plus des règles choisies pour le projet, et pour l'app les règles strictes et typées d'eslint-plugin-react-x et celles d'eslint-plugin-react-hooks ; pas de lint d'accessibilité, eslint-plugin-jsx-a11y ne prenant pas en charge ESLint 10 (lu le 19/11) ; Prettier en largeur 150.
 

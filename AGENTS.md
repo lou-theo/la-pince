@@ -25,7 +25,7 @@ PWA open source de partage de dépenses pour un groupe d'amis, que chaque groupe
 
 - `packages/core` : calcul, types, validation (schémas zod de toute donnée entrante), contrat de synchronisation, conversion Tricount ; ne dépend d'aucun autre paquet du repo. `fixtures/tricount-demo.json` : corpus anonymisé, seule donnée issue du vrai groupe admise dans le repo.
 - `packages/config` : configs partagées (tsconfig de base, ESLint, Prettier, preset Vitest).
-- `apps/app` : PWA React (Vite, routeur wouter) ; `src/model/` fonctions pures (couverture 100 %), `src/sync/` client de l'API et magasin du groupe, `src/install/` fenêtre d'installation du navigateur, `src/storage/` ce que le téléphone retient, `src/screens/` écrans et leurs CSS modules, `src/sw/` service worker (cache de la coquille et des photos, notifications), `src/update/` rechargement de la page sur une nouvelle version, retenu par ce qui serait perdu, `src/testing/` faux serveur des tests, `src/i18n/` textes (messages dans `messages/fr.json`, compilés par Paraglide dans `src/i18n/paraglide/`, ignoré par git).
+- `apps/app` : PWA React (Vite, routeur wouter) ; `src/model/` fonctions pures (couverture 100 %), `src/sync/` client de l'API et magasin du groupe, `src/install/` fenêtre d'installation du navigateur, `src/storage/` ce que le téléphone retient, `src/ocr/` lecteur des tickets (empreinte de ses fichiers écrite par `pnpm generate`), `src/screens/` écrans et leurs CSS modules, `src/sw/` service worker (cache de la coquille et des photos, notifications), `src/update/` rechargement de la page sur une nouvelle version, retenu par ce qui serait perdu, `src/testing/` faux serveur des tests, `src/i18n/` textes (messages dans `messages/fr.json`, compilés par Paraglide dans `src/i18n/paraglide/`, ignoré par git).
 - `apps/server` : Worker Hono, D1 par Drizzle ; schéma dans `src/schema.ts`, migrations générées dans `drizzle/` (jamais écrites à la main), tests de l'API dans workerd ; `wrangler.jsonc` est la config du local et des tests, `wrangler.production.example.jsonc` le modèle de la config d'une instance déployée, copié dans `wrangler.production.jsonc`, ignoré par git et jamais committé.
 - `tools/import-tricount` : script local qui importe un export Tricount dans un serveur par son API et relit les soldes ; lancé sous Node, sans étape de build.
 - `tools/captures` : captures des écrans sur le groupe de démo (planches avant/après, GIF des parcours), mode d'emploi dans le skill `.claude/skills/captures`.
@@ -40,8 +40,8 @@ Un paquet n'importe que ce qu'il déclare dans son `package.json` (règle ESLint
 
 ## Commandes
 
-- `pnpm install` : installe, compile les textes de l'app et écrit le catalogue des emoji depuis emojibase (`pnpm generate`) et pose le hook git avant push (lefthook) ; à lancer dans chaque copie de travail, worktree compris, sans quoi le hook peut laisser passer le push sans rien vérifier.
-- `pnpm verifier` : textes compilés et catalogue des emoji écrit (`pnpm generate`), format, lint, typecheck et tests de tous les paquets ; lancé avant chaque push et rejoué par la CI.
+- `pnpm install` : installe, compile les textes de l'app, écrit le catalogue des emoji depuis emojibase et copie les fichiers du lecteur des tickets (`pnpm generate`) et pose le hook git avant push (lefthook) ; à lancer dans chaque copie de travail, worktree compris, sans quoi le hook peut laisser passer le push sans rien vérifier.
+- `pnpm verifier` : textes compilés, catalogue des emoji écrit et fichiers du lecteur copiés (`pnpm generate`), format, lint, typecheck et tests de tous les paquets ; lancé avant chaque push et rejoué par la CI.
 - `pnpm format` : reformate tout le repo (Prettier, largeur 150).
 - `pnpm --filter @la-pince/core test` : tests d'un seul paquet, avec couverture.
 - `pnpm --filter @la-pince/server migrations:generate` : écrit la migration d'un changement de `apps/server/src/schema.ts`, à committer avec lui.

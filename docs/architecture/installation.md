@@ -38,11 +38,45 @@ Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai na
 
 Manifeste par vite-plugin-pwa, service worker écrit à la main (`src/sw/sw.ts`, stratégie `injectManifest`, sa propre config TypeScript aux types d'un worker) pour recevoir les notifications en TypeScript, avec les schémas du cœur et les textes de Paraglide.
 
-Il ne met en cache que la coquille de l'app et les photos des membres, jamais une autre réponse de l'API.
+Il met en cache la coquille de l'app, les photos des membres, les images des emoji des groupes, le catalogue des emoji et les fichiers du lecteur des tickets (section Lecteur des tickets), jamais une autre réponse de l'API.
 
 Le nouveau service worker prend la main dès qu'il est installé, et la page se recharge alors pour exécuter le nouveau code (section Mise à jour de l'app).
 
 `Referrer-Policy: no-referrer` par une balise de la page, le jeton du lien étant dans l'adresse.
+
+## Lecteur des tickets
+
+Repères : décision [Import de ticket](../decisions/import-de-ticket.md), point 3 ; `scripts/reader-files.ts`, `src/model/readerFiles.ts`, `src/storage/readerCache.ts`, `src/storage/readerPreload.ts`.
+
+Le lecteur est Tesseract.js 7 (Apache-2.0) : sa bibliothèque, chargée par la page, et son worker, qui charge un cœur WebAssembly de `tesseract.js-core` 7 (Apache-2.0) puis les données françaises.
+
+Les données françaises sont le modèle compact de tessdata (`4.0.0_best_int`, Apache-2.0), empaqueté par `@tesseract.js-data/fra` (MIT), servi compressé tel quel (`fra.traineddata.gz`) : le worker le décompresse en reconnaissant ses premiers octets.
+
+Les cœurs servis sont les trois variantes LSTM seul (relaxed SIMD, SIMD, sans SIMD), celle sans SIMD pour Safari avant 16.4 ; un téléphone n'en télécharge qu'une.
+
+`pnpm generate` copie ces fichiers et les licences de Tesseract.js et de ses cœurs dans `public/lecteur/<empreinte>/` (ignoré par git), retire les versions précédentes de ce dossier et écrit l'empreinte dans `src/ocr/readerDigest.generated.ts` : une nouvelle version des fichiers a une nouvelle adresse.
+
+Vite sert ce dossier en développement et le copie tel quel dans le build, hors de `assets/`, et le précache de la coquille l'écarte (`globIgnores` de `vite.config.ts`).
+
+La page choisit le cœur, par `wasm-feature-detect` et `coreFileFor`, qui reprend la règle que le worker de Tesseract.js appliquerait seul.
+
+Le cœur gardé n'est celui que le worker demande que si la page lui passe ce fichier (`corePath`), avec `workerBlobURL: false` (le worker chargé à son adresse, sous le service worker) et `cacheMethod: 'none'` (sans seconde copie des données françaises dans IndexedDB), comme le fait le test de bout en bout.
+
+Le cache `la-pince-lecteur` est propre au téléphone, sans groupe : le service worker y sert les fichiers du lecteur d'abord, à la page comme au worker du lecteur, qu'il contrôle aussi.
+
+Il n'y range qu'une réponse 200 qui n'est pas du HTML, l'instance répondant la page de l'app, en 200, à une adresse inconnue (un fichier absent pendant un déploiement).
+
+Une fois rangé un fichier de l'empreinte de l'app qui sert, il retire ceux des autres empreintes : jamais avant de l'avoir rangé (une réponse coupée ou un stockage plein ferait échouer le rangement), ni pour le fichier d'une ancienne empreinte qu'une page pas encore rechargée demande encore.
+
+La page remplit ce cache en arrière-plan, une fois le service worker prêt et la page au repos (`requestIdleCallback`, une seconde là où il manque) : les quatre fichiers du téléphone (bibliothèque, worker, son cœur, données françaises), l'un après l'autre, environ 4,8 Mo gardés (poids transféré : [tests.md](tests.md), Performance).
+
+Elle ne le fait qu'en ligne et quand la personne n'a pas demandé à économiser les données (`navigator.connection.saveData`, Chromium seul) ; un fichier en échec se redemande au retour du réseau (évènement `online`) ou au lancement suivant, ceux déjà gardés non.
+
+Les fichiers du lecteur gardent les en-têtes par défaut de l'instance (revalidation par `ETag`), sans `immutable` dans un `_headers` : ses règles portent sur l'adresse demandée, et la page de l'app répondue pour un fichier absent serait gardée un an par le cache HTTP du navigateur.
+
+### Test de bout en bout
+
+Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de base : les quatre fichiers du téléphone gardés après le premier chargement, un seul cœur (relaxed SIMD sous le Chromium et le WebKit de Playwright), puis, hors ligne, la bibliothèque importée par la page et un worker du lecteur démarré, cœur et données françaises servis par le service worker.
 
 ## Mise à jour de l'app
 
