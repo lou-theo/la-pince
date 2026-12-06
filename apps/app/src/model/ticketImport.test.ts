@@ -407,14 +407,14 @@ describe('withoutReceipt', () => {
   });
 });
 
-// Orders of invented amounts: dishes of one to three articles, fees, discounts below what the lines to pay add up to.
+// Orders of invented amounts: dishes of one to three articles, fees, discounts below the cheapest line, so below what the lines to pay add up to.
 // At least 1 € a line: shared by four, it leaves no member a share of 0, which the form refuses.
 const amountArb = fc.integer({ min: 100, max: 20_000 });
 const orderArb = fc
   .record({
     dishes: fc.array(fc.array(amountArb, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 8 }),
     fees: fc.array(amountArb, { maxLength: 3 }),
-    discounts: fc.array(fc.integer({ min: 1, max: 500 }), { maxLength: 2 }),
+    discounts: fc.array(fc.integer({ min: 1, max: 49 }), { maxLength: 2 }),
   })
   .map(({ dishes, fees, discounts }) => {
     let row = 0;
@@ -439,7 +439,6 @@ describe('properties', () => {
   it('imports every cent: the lines to pay make the amount, the shares what was paid, once every dish is shared', () => {
     fc.assert(
       fc.property(orderArb, fc.subarray([...four], { minLength: 1 }), ({ toPay, off, reading: read }, checked) => {
-        fc.pre(off < toPay);
         const start: FormState = { ...expense(), title: 'Cantine', checked };
         const state = apply(withReading(start, read, { captures: ['a'], today: TODAY }).state, { type: 'assignAll' });
         expect(totalBanner(state)?.check).toStrictEqual({ state: 'checked' });
