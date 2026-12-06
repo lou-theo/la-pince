@@ -3,6 +3,7 @@ import {
   changesQuerySchema,
   type ChangesResponse,
   changesResponseSchema,
+  DEFAULT_TAG_TYPE,
   operationBatchResponseSchema,
   pageFollowsQuery,
   type RevisionResult,
@@ -70,6 +71,7 @@ const CHANGE_FIELDS = new Set([
   'recordedAt',
   'emoji',
   'restoredFrom',
+  'tags',
   'entry',
   'deleted',
   'seq',
@@ -132,6 +134,8 @@ describe('PUT /api/admin/groups/:id', () => {
         { id: 'carol', name: 'Carol' },
       ],
       photos: true,
+      tagTypes: [DEFAULT_TAG_TYPE],
+      tags: [],
     });
   });
 
@@ -162,6 +166,8 @@ describe('GET /api/groups/:token', () => {
         { id: 'bob', name: 'BOB' },
       ],
       photos: true,
+      tagTypes: [DEFAULT_TAG_TYPE],
+      tags: [],
     });
   });
 
@@ -299,6 +305,43 @@ describe('POST /api/groups/:token/operations', () => {
     ];
     expect(await send(token, sent)).toMatchObject([{ status: 'written' }, { status: 'written' }]);
     expect((await read(token)).changes).toMatchObject(sent);
+  });
+
+  it('writes the tags of an expense and serves them back, even tags and types the group does not have', async () => {
+    const { token } = await newGroup();
+    const sent = [{ ...expense('tags1', 'tags1-r1'), tags: { category: 'groceries', unknown: 'gone' } }];
+    expect(await send(token, sent)).toStrictEqual([{ revisionId: 'tags1-r1', status: 'written', seq: expect.any(Number) as number }]);
+    expect((await read(token)).changes).toMatchObject(sent);
+  });
+
+  it('answers the same tags sent again in another order of keys as a duplicate', async () => {
+    const { token } = await newGroup();
+    const revision = expense('tags2', 'tags2-r1');
+    await send(token, [{ ...revision, tags: { category: 'groceries', trip: 'brittany' } }]);
+    expect(await send(token, [{ ...revision, tags: { trip: 'brittany', category: 'groceries' } }])).toStrictEqual([
+      { revisionId: 'tags2-r1', status: 'duplicate' },
+    ]);
+  });
+
+  it('rejects as invalid_operation no tag, too many, a type that is not an id, and tags on a reimbursement', async () => {
+    const { token } = await newGroup();
+    const many = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [`type${String(index)}`, 'tag']));
+    const reimbursement = {
+      ...expense('tags3', 'tags3-r4'),
+      entry: { version: 1, kind: 'reimbursement', payer: 'alice', lines: [{ member: 'bob', amount: 500 }] },
+    };
+    const results = await send(token, [
+      { ...expense('tags3', 'tags3-r1'), tags: {} },
+      { ...expense('tags3', 'tags3-r2'), tags: many },
+      { ...expense('tags3', 'tags3-r3'), tags: { 'a type': 'tag' } },
+      { ...reimbursement, tags: { category: 'groceries' } },
+    ]);
+    expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual([
+      'invalid_operation',
+      'invalid_operation',
+      'invalid_operation',
+      'invalid_operation',
+    ]);
   });
 
   it('writes a version 2 and serves it back as sent', async () => {

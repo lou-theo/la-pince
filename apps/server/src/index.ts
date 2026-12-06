@@ -30,6 +30,8 @@ import {
   newGroupEmojiSchema,
   newGroupSchema,
   newMemberSchema,
+  newTagSchema,
+  newTagTypeSchema,
   type OperationBatchResponse,
   operationIdSchema,
   type PhotoChangeResponse,
@@ -41,6 +43,10 @@ import {
   revisionIdSchema,
   subscribeRequestSchema,
   type SubscribeResponse,
+  tagIdSchema,
+  tagTypeIdSchema,
+  tagTypeUpdateSchema,
+  tagUpdateSchema,
 } from '@la-pince/core';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
@@ -65,6 +71,7 @@ import {
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
+import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag, updateTagType } from './tags.ts';
 
 export interface Env extends NotificationEnv {
   /** Secret of the admin route; the route refuses everything when it is not set. */
@@ -114,6 +121,7 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const icon = group?.icon === null || group?.icon === undefined ? undefined : readEmojiSchema.parse(JSON.parse(group.icon));
   const photos = env.PHOTOS !== undefined;
   const emoji = photos ? await readGroupEmoji(env.DB, groupId) : [];
+  const { tagTypes, tags } = await readTags(env.DB, groupId);
   return {
     title: group?.title ?? '',
     ...(icon === undefined ? {} : { icon }),
@@ -133,6 +141,9 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
     ...(photos ? { photos: true as const } : {}),
     // Left out when there are none, as a member's photo.
     ...(emoji.length > 0 ? { emoji } : {}),
+    // Always given, empty lists included, unlike the emoji: an app reading them can tell a group without tags from a server that does not know them.
+    tagTypes,
+    tags,
   };
 }
 
@@ -483,6 +494,106 @@ app.get('/api/groups/:token/emoji/:id/images/:version', async (context) => {
     'Cache-Control': 'private, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
   });
+});
+
+// Types of tag and tags of the group (`tags.ts`), in D1 alone: open on an instance without photos. Neither a change of them nor a deletion notifies
+// anyone, and a deletion writes no revision of the operations that name them.
+const tagErrorStatus = {
+  tag_type_not_found: 404,
+  tag_not_found: 404,
+  tag_type_name_taken: 409,
+  tag_name_taken: 409,
+  tag_type_unavailable: 409,
+  too_many_tag_types: 409,
+  too_many_tags: 409,
+} as const;
+type TagError = keyof typeof tagErrorStatus;
+const isTagError = (outcome: string): outcome is TagError => outcome in tagErrorStatus;
+
+// Answers a change of the tags with the whole group, as the other routes that edit it do.
+async function answerTagChange(
+  context: AppContext,
+  groupId: GroupId,
+  outcome: 'created' | 'replayed' | 'updated' | 'deleted' | TagError,
+): Promise<Response> {
+  if (isTagError(outcome)) {
+    return apiError(context, outcome, tagErrorStatus[outcome]);
+  }
+  return context.json(await readGroup(context.env, groupId), outcome === 'created' ? 201 : 200);
+}
+
+app.post('/api/groups/:token/tag-types', async (context) => {
+  const type = newTagTypeSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!type.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await createTagType(context.env.DB, groupId, type.data));
+});
+
+app.patch('/api/groups/:token/tag-types/:id', async (context) => {
+  const typeId = tagTypeIdSchema.safeParse(context.req.param('id'));
+  const update = tagTypeUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!typeId.success || !update.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await updateTagType(context.env.DB, groupId, typeId.data, update.data));
+});
+
+app.delete('/api/groups/:token/tag-types/:id', async (context) => {
+  const typeId = tagTypeIdSchema.safeParse(context.req.param('id'));
+  if (!typeId.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await deleteTagType(context.env.DB, groupId, typeId.data));
+});
+
+app.post('/api/groups/:token/tags', async (context) => {
+  const tag = newTagSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!tag.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await createTag(context.env.DB, groupId, tag.data));
+});
+
+app.patch('/api/groups/:token/tags/:id', async (context) => {
+  const tagId = tagIdSchema.safeParse(context.req.param('id'));
+  const update = tagUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!tagId.success || !update.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await updateTag(context.env.DB, groupId, tagId.data, update.data));
+});
+
+app.delete('/api/groups/:token/tags/:id', async (context) => {
+  const tagId = tagIdSchema.safeParse(context.req.param('id'));
+  if (!tagId.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  return answerTagChange(context, groupId, await deleteTag(context.env.DB, groupId, tagId.data));
 });
 
 // Captures of a receipt: values in the same KV as the photos (`captures.ts`), named by the revisions of the expense, under the same rules as the

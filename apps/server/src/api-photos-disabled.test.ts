@@ -1,4 +1,4 @@
-import { apiErrorSchema, operationBatchResponseSchema } from '@la-pince/core';
+import { apiErrorSchema, DEFAULT_TAG_TYPE, operationBatchResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -45,7 +45,12 @@ describe('an instance without photos', () => {
     await DB.prepare("INSERT INTO group_emoji (group_id, id, name, name_key, keywords, image) VALUES ('nophotos', 'a', 'A', 'a', '[]', ?)")
       .bind(version)
       .run();
-    expect(await (await server.fetch(`/api/groups/${token}`)).json()).toStrictEqual({ title: 'Trip', members: [{ id: 'alice', name: 'ALICE' }] });
+    expect(await (await server.fetch(`/api/groups/${token}`)).json()).toStrictEqual({
+      title: 'Trip',
+      members: [{ id: 'alice', name: 'ALICE' }],
+      tagTypes: [DEFAULT_TAG_TYPE],
+      tags: [],
+    });
   });
 
   it.each([
