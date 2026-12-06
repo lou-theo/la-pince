@@ -141,6 +141,12 @@ function GroupLoader({ token }: { readonly token: string }) {
       replaceEmojiImage: async (id, image) => imageShown(await client.replaceEmojiImage(token, id, image), id, image),
       updateEmoji: async (id, update) => shown(await client.updateEmoji(token, id, update)),
       deleteEmoji: async (id, replacement) => shown(await client.deleteEmoji(token, id, replacement)),
+      createTagType: async (type) => shown(await client.createTagType(token, type)),
+      updateTagType: async (id, update) => shown(await client.updateTagType(token, id, update)),
+      deleteTagType: async (id) => shown(await client.deleteTagType(token, id)),
+      createTag: async (tag) => shown(await client.createTag(token, tag)),
+      updateTag: async (id, update) => shown(await client.updateTag(token, id, update)),
+      deleteTag: async (id) => shown(await client.deleteTag(token, id)),
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -168,9 +174,12 @@ function GroupLoader({ token }: { readonly token: string }) {
   const members = group?.members;
   const changes = ready ? state.changes : undefined;
   const outbox = ready ? state.outbox : undefined;
+  const tagTypes = group?.tagTypes;
+  const tags = group?.tags;
   const totals = useMemo(
-    () => (members === undefined || changes === undefined || outbox === undefined ? undefined : groupTotals(members, changes, outbox)),
-    [members, changes, outbox],
+    () =>
+      members === undefined || changes === undefined || outbox === undefined ? undefined : groupTotals(members, changes, outbox, { tagTypes, tags }),
+    [members, changes, outbox, tagTypes, tags],
   );
   const currentMember = ready ? state.currentMember : undefined;
   // What the list of this phone's groups shows of this one, computed at each publication: the copy only changes while its group is open.

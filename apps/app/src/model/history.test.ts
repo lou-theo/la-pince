@@ -13,6 +13,7 @@ import {
 } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
+import { testTaggedGroup } from '../testing/group.ts';
 import {
   deletedOperation,
   deletedOperations,
@@ -504,6 +505,19 @@ describe('deleted operations of the list', () => {
     expect(lines.map(({ operation }) => operation.id)).toStrictEqual([dinner]);
     // Ordered as `overlay` orders a live operation of the outbox: after every operation of the server, then by its first revision in the outbox.
     expect(lines[0]?.operation.createdSeq).toBe(Number.MAX_SAFE_INTEGER - 2);
+  });
+});
+
+describe('tags of a version', () => {
+  it('reads the tags of a version, of a deleted operation and of the deleted ones of the list against those of the group, none without them', () => {
+    const tagged = change({ author: 'basile', tags: { category: 't-groceries', place: 't-gone' }, entry: dinnerEntry(8_401, [wine]) });
+    const deletion = change({ author: 'capucine', deleted: true });
+    const versions = [tagged, deletion];
+    expect(operationVersion(dinner, versions, [], tagged.revisionId, [], testTaggedGroup)?.operation.tags).toStrictEqual({ category: 't-groceries' });
+    expect(operationVersion(dinner, versions, [], tagged.revisionId, [])?.operation.tags).toStrictEqual({});
+    expect(deletedOperation(dinner, versions, [], [], testTaggedGroup)?.operation.tags).toStrictEqual({ category: 't-groceries' });
+    const [line] = deletedOperations(new Map([[dinner, versions]]), [], [], testTaggedGroup);
+    expect(line?.operation.tags).toStrictEqual({ category: 't-groceries' });
   });
 });
 

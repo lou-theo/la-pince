@@ -5,6 +5,7 @@ import {
   computeEffect,
   type GroupEmoji,
   type Kind,
+  knownTags,
   type MemberId,
   type Operation,
   type OperationId,
@@ -18,7 +19,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import { enteredAmount, listOrder, type OperationView, queuedCreatedSeq } from './group.ts';
+import { enteredAmount, type GroupTags, listOrder, NO_GROUP_TAGS, type OperationView, queuedCreatedSeq } from './group.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -182,7 +183,8 @@ export interface OperationVersion {
 
 /**
  * The version `revisionId` of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know or a version
- * it does not have. Named by its id and not its number: a version of another phone arriving before one of the outbox is sent takes its number.
+ * it does not have. Named by its id and not its number: a version of another phone arriving before one of the outbox is sent takes its number. Its
+ * tags are read against those of the group (`knownTags`), none without them.
  */
 export function operationVersion(
   id: OperationId,
@@ -190,6 +192,7 @@ export function operationVersion(
   outbox: readonly Operation[],
   revisionId: string,
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): OperationVersion | undefined {
   const { versions, sent } = versionsOf(id, revisions, outbox);
   const index = versions.findIndex((candidate) => candidate.revisionId === revisionId);
@@ -223,6 +226,7 @@ export function operationVersion(
       edited: number > 1,
       emoji,
       captures,
+      tags: knownTags(content.tags, groupTags),
       // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
       // `recordedAt`.
       createdSeq:
@@ -247,9 +251,10 @@ export function deletedOperation(
   revisions: readonly Change[] | undefined,
   outbox: readonly Operation[],
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): OperationVersion | undefined {
   const current = versionsOf(id, revisions, outbox).versions.at(-1);
-  return current === undefined || isLive(current) ? undefined : operationVersion(id, revisions, outbox, current.revisionId, groupEmoji);
+  return current === undefined || isLive(current) ? undefined : operationVersion(id, revisions, outbox, current.revisionId, groupEmoji, groupTags);
 }
 
 /** Who deleted an operation, and when. */
@@ -276,6 +281,7 @@ export function deletedOperations(
   history: ReadonlyMap<OperationId, readonly Change[]>,
   outbox: readonly Operation[],
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): DeletedOperation[] {
   const ids = new Set([...history.keys(), ...outbox.map((revision) => revision.id)]);
   const deleted: DeletedOperation[] = [];
@@ -283,7 +289,7 @@ export function deletedOperations(
     const revisions = history.get(id);
     const current = versionsOf(id, revisions, outbox).versions.at(-1);
     if (current !== undefined && !isLive(current) && current.author !== undefined) {
-      const version = operationVersion(id, revisions, outbox, current.revisionId, groupEmoji);
+      const version = operationVersion(id, revisions, outbox, current.revisionId, groupEmoji, groupTags);
       if (version !== undefined) {
         deleted.push({ operation: version.operation, deletion: { author: current.author, recordedAt: current.recordedAt } });
       }
