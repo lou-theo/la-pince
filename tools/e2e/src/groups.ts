@@ -31,6 +31,7 @@ export const scenarios = [
   'detail',
   'history',
   'version',
+  'restoration',
   'sheet',
   'sheet-other',
   'archive',

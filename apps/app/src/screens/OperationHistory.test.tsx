@@ -114,13 +114,14 @@ describe('history of an operation', () => {
     expect(within(card).queryByRole('link', { name: 'Voir la version 2' })).toBeNull();
   });
 
-  it('unfolds the version that added the operation on the way to its screen', async () => {
-    const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
+  it('unfolds the version that added the operation on the way to its screen, named by its id', async () => {
+    const thread = dinner();
+    const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: thread });
     const first = await screen.findByRole('button', { name: /^Alice a ajouté la dépense/ });
     await user.click(first);
     expect(first.getAttribute('aria-expanded')).toBe('true');
     await user.click(screen.getByRole('link', { name: 'Voir la version 1' }));
-    expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner\/versions\/1$/);
+    expect(location.history.at(-1)).toMatch(new RegExp(`/operations/op-dinner/versions/${thread[0]?.revisionId ?? ''}$`));
     expect(await screen.findByRole('heading', { level: 1, name: 'Version 1 / 3' })).toBeDefined();
   });
 
@@ -248,7 +249,7 @@ describe('history of an operation', () => {
       outbox: [],
       groupEmoji: [],
     } as unknown as GroupView;
-    render(<OperationHistory view={view} id="op-dinner" />);
+    render(<OperationHistory view={view} id="op-dinner" handoffRef={{ current: undefined }} />);
     expect(screen.getByText("L'historique n'est pas encore lu : il arrive à la prochaine synchronisation.")).toBeDefined();
     expect(screen.queryByText(/Version 1/)).toBeNull();
   });
