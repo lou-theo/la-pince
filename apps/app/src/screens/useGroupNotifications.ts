@@ -73,9 +73,10 @@ export interface GroupNotifications {
   readonly busy: boolean;
   /**
    * Activates the notifications as `as`: the browser's permission is asked at the first activation only, then this browser subscribed and the
-   * subscription saved. Gives the status it ends in: `off` with a message when the subscription failed, `off` too when the prompt was dismissed.
+   * subscription saved, unless no longer `wanted` once its turn comes (a member chosen meanwhile). Gives the status it ends in: `off` with a message
+   * when the subscription failed, `off` too when the prompt was dismissed.
    */
-  readonly enable: (as: NotifiedAs) => Promise<NotificationStatus>;
+  readonly enable: (as: NotifiedAs, wanted?: () => boolean) => Promise<NotificationStatus>;
   readonly disable: () => Promise<void>;
   /** Asks the server for a test notification to this phone. */
   readonly test: () => Promise<void>;
@@ -152,7 +153,7 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
     }
   }
 
-  const enable = (who: NotifiedAs) =>
+  const enable = (who: NotifiedAs, wanted?: () => boolean) =>
     act(async (): Promise<NotificationStatus> => {
       if (publicKey === undefined) {
         return status;
@@ -176,7 +177,7 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
         setMessage(m.notifications_subscribe_failed());
         return 'off';
       }
-      const result = await saveSubscription(client, { token, ...who }, subscription);
+      const result = await saveSubscription(client, { token, ...who }, subscription, wanted === undefined ? {} : { wanted });
       if (!result.ok) {
         setMessage(notificationErrorMessage(result.error));
         return 'off';

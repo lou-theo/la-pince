@@ -272,6 +272,24 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     expect(screen.queryByRole('heading', { name: title })).toBeNull();
   });
 
+  it('subscribes no one when another member is chosen from my page while an activation left by « Plus tard » runs', async () => {
+    const prompt = Promise.withResolvers<undefined>();
+    phone({ prompt: prompt.promise });
+    const served = server();
+    const user = await arriveAsAlice(served);
+    await user.click(await screen.findByRole('button', { name: 'Activer' }));
+    await user.click(screen.getByRole('button', { name: 'Plus tard' }));
+    await user.click(screen.getByRole('link', { name: 'Je suis Alice' }));
+    await user.click(screen.getByRole('button', { name: "Ce n'est pas moi" }));
+    await user.click(screen.getByRole('button', { name: 'Bruno' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Bruno' })).toBeDefined();
+    prompt.resolve(undefined);
+    // The activation goes on with nothing left to save: no subscription as Alice reaches the server nor the phone.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(served.writes()).toStrictEqual([]);
+    expect(await saved()).toStrictEqual([]);
+  });
+
   it('leaves its point unreached when the check ends without it, the grid kept meanwhile', async () => {
     phone();
     const key = Promise.withResolvers<Response>();

@@ -22,6 +22,8 @@ interface NotificationsStepProps {
   /** Its place in the points of the arrival, the last one. */
   readonly step: number;
   readonly member: MemberId;
+  /** Whether `member` is still who I am, read when an activation saves its subscription: « Plus tard » stays open while it runs. */
+  readonly stillMe: (member: MemberId) => boolean;
   readonly notifications: GroupNotifications;
   /** On to the group: activated, refused in the browser's prompt, or « Plus tard ». */
   readonly onDone: () => void;
@@ -32,13 +34,13 @@ interface NotificationsStepProps {
  * (decision `docs/decisions/plusieurs-groupes.md`, point m). « Activer » asks the browser's permission the first time only; a prompt dismissed or a
  * subscription that failed keeps the screen, « Plus tard » always open to the group.
  */
-export function NotificationsStep({ title, icon, step, member, notifications, onDone }: NotificationsStepProps): ReactNode {
+export function NotificationsStep({ title, icon, step, member, stillMe, notifications, onDone }: NotificationsStepProps): ReactNode {
   const { busy, message } = notifications;
   const activate = async () => {
     if (busy) {
       return;
     }
-    const status = await notifications.enable({ title, member });
+    const status = await notifications.enable({ title, member }, () => stillMe(member));
     // Refused, nothing more to ask here: my page says how to allow them.
     if (status === 'on' || status === 'denied') {
       onDone();

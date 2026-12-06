@@ -1,5 +1,5 @@
 import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
@@ -99,6 +99,11 @@ export function GroupHome({
 }: GroupHomeProps): ReactNode {
   // A remembered member who left the group is asked again.
   const currentMember = group.members.find((member) => member.id === remembered);
+  // Read when an activation started on the step of the notifications saves its subscription: another member chosen meanwhile from my page wins.
+  const rememberedNow = useRef(remembered);
+  useEffect(() => {
+    rememberedNow.current = remembered;
+  });
   const asks = notifications.asks;
   // The screen of an arrival shown over the group: the grid, « Ajoute-toi au groupe », « Salut <prénom> ! » or « Recevoir les notifications ? ».
   // The grid shows anyway while the phone does not know who I am. None of these screens has an address: a reload opens the group, or the grid.
@@ -228,6 +233,7 @@ export function GroupHome({
         icon={icon}
         step={steps}
         member={currentMember.id}
+        stillMe={(member) => rememberedNow.current === member}
         notifications={notifications.notifications}
         onDone={() => {
           setScreen(undefined);
