@@ -31,7 +31,9 @@ describe('capturesReducer and ticketBand', () => {
     const preparing = capturesReducer(added, { type: 'prepare', key: 'a' });
     expect(ticketBand(preparing)).toStrictEqual({ kind: 'preparing' });
     const first = capturesReducer(preparing, { type: 'read', key: 'a', ocr: ocr(1) });
-    expect([nextToRead(first)?.key, ticketBand(first)]).toStrictEqual(['b', { kind: 'reading', current: 2, total: 2 }]);
+    // The next one once the order read on the first has come: two orders mixed would pause the rest.
+    expect([nextToRead(first), ticketBand(first)]).toStrictEqual([undefined, { kind: 'reading', current: 2, total: 2 }]);
+    expect(nextToRead(capturesReducer(first, { type: 'reading', reading: order, keys: ['a'] }))?.key).toBe('b');
     const both = apply({ type: 'add', keys: ['a', 'b'] }, { type: 'read', key: 'a', ocr: ocr(1) }, { type: 'read', key: 'b', ocr: ocr(2) });
     expect(nextToRead(both)).toBeUndefined();
     // Every capture read, the last one still under way until the order read on them comes.
@@ -66,7 +68,7 @@ describe('capturesReducer and ticketBand', () => {
       { type: 'trouble', key: 'b', trouble: 'offline' },
     );
     expect([nextToRead(offline), ticketBand(offline), readyToSplit(offline)]).toStrictEqual([undefined, { kind: 'offline', count: 1 }, false]);
-    const back = capturesReducer(offline, { type: 'retry' });
+    const back = capturesReducer(capturesReducer(offline, { type: 'retry' }), { type: 'reading', reading: order, keys: ['a'] });
     expect(nextToRead(back)?.key).toBe('b');
     expect(ticketBand(capturesReducer(back, { type: 'trouble', key: 'b', trouble: 'failed' }))).toStrictEqual({ kind: 'failed' });
   });

@@ -76,9 +76,14 @@ export function capturesReducer(state: TicketCaptures, action: CapturesAction): 
 
 const has = (state: TicketCaptures, key: string) => state.captures.some((capture) => capture.key === key);
 
-/** The capture the reader reads next: the first not read yet, none while the reader is stopped or while several orders are mixed. */
+/**
+ * The capture the reader reads next: the first not read yet, once the order read on those before it has come, so that several orders mixed pause
+ * the captures left; none while the reader is stopped.
+ */
 export function nextToRead(state: TicketCaptures): TicketCapture | undefined {
-  return state.trouble === undefined && state.reading?.kind !== 'severalOrders'
+  const read = state.captures.filter((capture) => capture.ocr !== undefined).map((capture) => capture.key);
+  const come = read.length === state.readingKeys.length && read.every((key, index) => state.readingKeys[index] === key);
+  return state.trouble === undefined && come && state.reading?.kind !== 'severalOrders'
     ? state.captures.find((capture) => capture.ocr === undefined)
     : undefined;
 }

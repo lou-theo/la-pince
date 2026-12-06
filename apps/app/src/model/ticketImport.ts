@@ -40,7 +40,7 @@ const sharesSource = (left: readonly ReadSource[], right: readonly ReadSource[])
 
 const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 
-/** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 40). */
+/** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 17). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
 
 function linesOf(order: ReceiptOrder, captures: readonly string[]): OrderLine[] {
@@ -182,7 +182,7 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   const date = order?.date !== undefined && dayUntouched ? order.date : undefined;
   // The amount before the discounts the form still has: one taken out by hand no longer comes off what was paid.
   const amountRead = order?.amount === undefined ? undefined : order.amount - dismissedOff;
-  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts (point 42).
+  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts.
   const paidTyped = order?.total !== undefined && typedCents(state.amount.trim()) === order.total;
   const amount =
     amountRead === undefined
@@ -296,7 +296,7 @@ function ticketStep(state: FormState, action: TicketAction): FormState {
 }
 
 /**
- * The heading of the list of an import (decision of the import, point 25): the dishes read without anyone (« N plats à attribuer »), with the
+ * The heading of the list of an import (decision of the import, point 16): the dishes read without anyone (« N plats à attribuer »), with the
  * members checked that « Partager les N à M » would give them to once some dish has someone; or `allAssigned` (« Tout est attribué »). None
  * without a dish read.
  */
@@ -318,7 +318,7 @@ export function dishesHeading(state: FormState): DishesHeading | undefined {
 /**
  * What the band of the captures says of the total: every line to pay of the form, read or typed, with or without someone, and the amounts typed for members in a split by amounts, against the
  * amount typed;
- * and that amount against the one read (decision of the import, point 42): the receipt's, the one typed without a total read (« le montant saisi »),
+ * and that amount against the one read: the receipt's, the one typed without a total read (« le montant saisi »),
  * or another than the receipt's (« Montant tapé X, le ticket dit Y », « Prendre Y »). None outside an import.
  */
 export interface TotalBanner {
@@ -348,7 +348,7 @@ export function totalBanner(state: FormState): TotalBanner | undefined {
   };
 }
 
-/** The line under the amount when the form holds a discount (decision of the import, point 41): « X payés, Y de remise ». None without one. */
+/** The line under the amount when the form holds a discount: « X payés, Y de remise ». None without one. */
 export function paidLine(state: FormState): { readonly paid: number; readonly discounts: number } | undefined {
   const total = typedTotal(state);
   const discounts = discountsSum(state);
@@ -375,7 +375,7 @@ export function readLinesOn(state: FormState, capture: string): number {
 }
 
 /**
- * The form back to a plain expense (decision of the import, point 44): the read lines out; title, day, payers, members checked and lines typed kept;
+ * The form back to a plain expense: the read lines out; title, day, payers, members checked and lines typed kept;
  * the amount too, less the discounts read when it is still the reading's, so that what was paid stays; an equal split when nothing else is left.
  */
 export function withoutReceipt(state: FormState): FormState {

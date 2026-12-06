@@ -232,7 +232,7 @@ Les actions de la feuille désignent une ligne par son rang, qu'une lecture chan
 
 Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lecture y a écrit (`receipt.title`, `receipt.date`), la date aussi quand elle est encore `today` avant toute lecture : une lecture progressive peut corriger ce qu'elle a rempli, jamais ce que la personne a tapé ou choisi, aujourd'hui compris ; seule une date changée avant toute lecture puis remise à aujourd'hui passe pour la date par défaut.
 
-Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise (point 42 de la décision) ; un autre montant tapé reste.
+Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise ; un autre montant tapé reste.
 
 Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, et reste hors du montant d'une lecture suivante.
 
@@ -240,7 +240,7 @@ Tant que le montant est celui de la lecture, une remise lue qui quitte le formul
 
 `ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
-Après chaque action, un frais ou une remise lus et jamais retouchés suivent les cochés, à l'ajout comme au retrait (point 40 de la décision) ; une ligne lue remplacée par l'action `item` est retouchée ; décocher un membre le retire de toute ligne, retouchée ou non, comme dans toute saisie.
+Après chaque action, un frais ou une remise lus et jamais retouchés suivent les cochés, à l'ajout comme au retrait (point 17 de la décision) ; une ligne lue remplacée par l'action `item` est retouchée ; décocher un membre le retire de toute ligne, retouchée ou non, comme dans toute saisie.
 
 `dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
 
@@ -250,7 +250,7 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 
 `capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total pour « 10 captures sur 12 gardées ».
 
-`withoutReceipt` ramène à une dépense ordinaire (point 44 de la décision) : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation, `readLinesOn` celles lues sur une seule capture, qui partiraient avec elle.
+`withoutReceipt` ramène à une dépense ordinaire : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation, `readLinesOn` celles lues sur une seule capture, qui partiraient avec elle.
 
 « Remettre à parts égales » (`equalize`) vide aussi les lignes tapées : sa confirmation compte toutes les lignes, pas les seules lignes lues.
 
@@ -280,11 +280,11 @@ Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les c
 
 Un lecteur en échec (`failed`), ou dont le morceau ne se charge pas, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
 
-L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vaut plus pour les captures restantes ni pour un nouvel import (`trouble` et `prepare` portent la clé de leur capture).
+L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vaut ni pour les captures restantes ni pour un nouvel import : `trouble` et `prepare` portent la clé de leur capture.
 
 Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à « Nouvelle dépense » s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
 
-Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
+Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant, chaque capture ne se lisant qu'une fois la commande relue sur les précédentes : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
 
 Retirer une capture compte les lignes lues sur elle seule (`readLinesOn`), que le bandeau dit une fois la commande relue ; retirer la dernière ramène à une dépense ordinaire.
 
