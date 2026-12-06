@@ -7,7 +7,6 @@ export {
   emojiCatalogSchema,
   type PastOperation,
   REIMBURSEMENT_EMOJI,
-  searchWords,
   suggestEmoji,
   type SuggestionSources,
 } from './emojiSuggestion.ts';
@@ -282,6 +281,17 @@ export {
   type TagUpdate,
   tagUpdateSchema,
 } from './tags.ts';
+export {
+  type ExpenseDraft,
+  NEARBY_DAYS,
+  type PastExpense,
+  PRESELECTION_MIN_EXPENSES,
+  PRESELECTION_SHARE,
+  type TagSources,
+  tagSuggester,
+  type TagSuggestion,
+} from './tagSuggestion.ts';
 export { withoutAccents } from './text.ts';
+export { searchWords } from './titleMatch.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
 export { convertTricount, importedEmoji, type ImportedGroup, type ImportedMember, type ImportedOperation } from './tricount.ts';
