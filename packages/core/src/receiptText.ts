@@ -1,9 +1,13 @@
 import { withoutAccents } from './text.ts';
 
-/** A price read at the end of a row, in cents, and whether a minus sign came before it (a discount). */
+/**
+ * A price read at the end of a row, in cents, whether a minus sign came before it (a discount), and whether a space set the minus apart: the
+ * engine reading it as a word, or a dash between a dish's name and its price.
+ */
 export interface ReadPrice {
   readonly cents: number;
   readonly negative: boolean;
+  readonly apart: boolean;
 }
 
 // A price closing the text, after a space, a colon or the start: “12,90 €”, “12.90€”, “2,49 E” (the euro sign read as an E), “-5,00 €” or “- 5,00 €” (the engine reading the minus as a word). Without a
@@ -35,7 +39,8 @@ export function readTrailingPrice(text: string): { readonly price: ReadPrice; re
   if (/\d[,.]\s*$/u.test(rest)) {
     return undefined;
   }
-  return { price: { cents: cents(digits), negative: match[1] !== undefined }, rest };
+  const sign = match[1];
+  return { price: { cents: cents(digits), negative: sign !== undefined, apart: sign !== undefined && sign.length > 1 }, rest };
 }
 
 /**

@@ -14,11 +14,11 @@ describe('readTrailingPrice', () => {
     ['12,90', 1290, ''],
     ['Total 128,45 €  ', 12845, 'Total'],
   ])('reads %s', (text, cents, rest) => {
-    expect(readTrailingPrice(text)).toStrictEqual({ price: { cents, negative: false }, rest });
+    expect(readTrailingPrice(text)).toStrictEqual({ price: { cents, negative: false, apart: false }, rest });
   });
 
-  it.each([['Code promo -5,00 €'], ['Code promo - 5,00 €'], ['Code promo —5,00 €']])('reads the minus sign before the price of %s', (text) => {
-    expect(readTrailingPrice(text)).toStrictEqual({ price: { cents: 500, negative: true }, rest: 'Code promo' });
+  it.each([['Code promo -5,00 €'], ['Code promo - 5,00 €'], ['Code promo \u20145,00 €']])('reads the minus sign before the price of %s', (text) => {
+    expect(readTrailingPrice(text)).toStrictEqual({ price: { cents: 500, negative: true, apart: text.includes('- ') }, rest: 'Code promo' });
   });
 
   it.each([
@@ -36,12 +36,18 @@ describe('readTrailingPrice', () => {
 
 describe('readRowPrice', () => {
   it('keeps the smaller of two prices, the one paid after a struck-out price', () => {
-    expect(readRowPrice('1 Pizza reine 12,90 € 9,90 €')).toStrictEqual({ price: { cents: 990, negative: false }, rest: '1 Pizza reine' });
-    expect(readRowPrice('1 Pizza reine 9,90 € 12,90 €')).toStrictEqual({ price: { cents: 990, negative: false }, rest: '1 Pizza reine' });
+    expect(readRowPrice('1 Pizza reine 12,90 € 9,90 €')).toStrictEqual({
+      price: { cents: 990, negative: false, apart: false },
+      rest: '1 Pizza reine',
+    });
+    expect(readRowPrice('1 Pizza reine 9,90 € 12,90 €')).toStrictEqual({
+      price: { cents: 990, negative: false, apart: false },
+      rest: '1 Pizza reine',
+    });
   });
 
   it('keeps the last price when the two differ in sign', () => {
-    expect(readRowPrice('Promo 5,00 € -5,00 €')).toStrictEqual({ price: { cents: 500, negative: true }, rest: 'Promo 5,00 €' });
+    expect(readRowPrice('Promo 5,00 € -5,00 €')).toStrictEqual({ price: { cents: 500, negative: true, apart: false }, rest: 'Promo 5,00 €' });
   });
 
   it('reads nothing on a row without a price', () => {

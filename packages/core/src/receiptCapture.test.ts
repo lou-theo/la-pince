@@ -140,6 +140,21 @@ describe('readReceiptCapture on Deliveroo', () => {
     expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'subtotal', 'fee', 'discount']);
   });
 
+  it('reads a discount above the fees by the minus glued to its price, though it opens with a number', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger', '9,00 €'),
+      { text: '10 % de réduction', price: '-1,00 €' },
+      { text: '1 Promotion', price: '-3,00 €' },
+      { text: 'Frais de service', price: '2,00 €' },
+    ]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'discount', 'discount', 'fee']);
+  });
+
+  it('keeps the dishes under a dish read as a fee as dishes', () => {
+    const reading = read([{ text: 'Supplément frites', price: '2,00 €' }, ...deliverooDish(1, 'Burger', '9,00 €')]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['fee', 'dish']);
+  });
+
   it('reads a dish with a dash before its price as a dish', () => {
     expect(read([{ text: '1 x Burger -', price: '12,90 €' }]).rows.map((row) => [row.role, row.amount])).toStrictEqual([['dish', 1290]]);
   });
@@ -194,6 +209,12 @@ describe('readReceiptCapture on Deliveroo', () => {
   it('takes no title from a row that is itself a date', () => {
     const reading = read([{ text: 'Le Comptoir' }, { text: 'Commandée le 3 déc.' }, { text: 'Livrée le 4 déc.' }]);
     expect(withoutBoxes(reading)).toStrictEqual([{ role: 'date', text: 'Livrée le 4 déc.', day: '2026-12-04' }]);
+  });
+
+  it('prefers « Livraison le » to the day of the order, and keeps a restaurant named after a delivery', () => {
+    const reading = read([{ text: 'La Livrée gourmande' }, { text: 'Commandée le 3 déc.' }, { text: 'Livraison le 4 déc.' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'date', text: 'Livraison le 4 déc.', day: '2026-12-04' }]);
+    expect(read([{ text: 'La Livrée gourmande' }, { text: 'Livrée le 4 déc.' }]).rows.map((row) => row.role)).toStrictEqual(['title', 'date']);
   });
 
   it('takes no title from the heading of Uber Eats’s receipt', () => {

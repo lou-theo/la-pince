@@ -110,9 +110,9 @@ const MISREAD_PRICE = /\s+\S*\d\S*(?:\s?[€E])?\s*$/u;
 // The heading of Uber Eats's receipt, never a restaurant.
 const HEADING = /^recu$/u;
 // The row of the delivery date, preferred to another date of the header (a restaurant named after a day).
-const DELIVERED = /\blivree\b/u;
+const DELIVERED = /\blivr(?:ee?|aison)\b/u;
 // A row that dates the order, never its restaurant, though a restaurant can be named after a day.
-const ORDER_EVENT = /\b(?:commandee|livree|passee)\b/u;
+const ORDER_EVENT = /\b(?:commandee?|livree?|passee?)\b/u;
 
 function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[], unit: number): ReadRow[] {
   const band = groupRows(wordsOf(capture.prices?.lines ?? []));
@@ -140,7 +140,8 @@ function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[]
     const bandPrice = fromBand !== undefined && (fromBand.price.cents > 0 || fromPage === undefined) ? fromBand.price : undefined;
     const retained = bandPrice ?? fromPage?.price;
     // The sign comes from the page: the band, read for its digits, drops a minus or reads a stray one; it decides only when the page read no price.
-    const price = retained === undefined ? undefined : { ...retained, negative: fromPage?.price.negative ?? retained.negative };
+    const sign = fromPage?.price ?? retained;
+    const price = retained === undefined || sign === undefined ? undefined : { ...retained, negative: sign.negative, apart: sign.apart };
     const other = bandPrice !== undefined && fromPage !== undefined && fromPage.price.cents !== bandPrice.cents ? fromPage.price : undefined;
     // A row priced by the band alone ends with the price the page misread (“16,250 €”), which is no part of its label.
     const label = cleanText(fromPage?.rest ?? (price === undefined ? page.row.text : page.row.text.replace(MISREAD_PRICE, '')));
@@ -165,8 +166,9 @@ function amountOf(price: ReadPrice | undefined): Cents | undefined {
 }
 
 /**
- * What a priced row is. Under the fees, a discount or a fee, whatever it opens with (an icon read as a number). Above them, a row that opens with
- * a quantity is a dish, whatever its name (“1 x Offre duo”) or a dash before its price (“1 x Burger - 12,90 €”).
+ * What a priced row is. A minus glued to the price makes a discount. A row that opens with a quantity is a dish, whatever its name (“1 x Offre
+ * duo”) or a dash set apart before its price (“1 x Burger - 12,90 €”), unless “frais” or “pourboire” follows the number (“2 Frais de service”,
+ * an icon read as a number): dishes come above the fees, but a dish misread as a fee must not turn the dishes under it into fees.
  */
 function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRole | undefined {
   if (TOTAL.test(label)) {
@@ -179,16 +181,18 @@ function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRo
   if (PAYMENT.test(label) || SAVINGS.test(label)) {
     return undefined;
   }
-  if (footer) {
-    return price.negative || DISCOUNT.test(label) ? 'discount' : 'fee';
-  }
-  if (readQuantity(label) !== undefined) {
-    return 'dish';
-  }
-  if (price.negative || DISCOUNT.test(label)) {
+  if (price.negative && !price.apart) {
     return 'discount';
   }
-  return FEE.test(label) ? 'fee' : 'dish';
+  const quantity = readQuantity(label);
+  const name = quantity?.rest ?? label;
+  if (quantity !== undefined && !FOOTER.test(name)) {
+    return 'dish';
+  }
+  if (price.negative || DISCOUNT.test(name)) {
+    return 'discount';
+  }
+  return footer || FEE.test(name) ? 'fee' : 'dish';
 }
 
 function platformOf(keys: readonly string[]): ReceiptPlatform {
@@ -321,7 +325,8 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   // The restaurant is the row just above the delivery date, on Deliveroo; Uber Eats's receipt shows none.
   const above = date === undefined ? undefined : rows[date.index - 1];
   const title = above === undefined ? '' : cleanText(above.words.text);
-  const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title) && !ORDER_EVENT.test(above.key);
+  const datesOrder = above !== undefined && ORDER_EVENT.test(above.key) && dates.some(({ row }) => row === above);
+  const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title) && !datesOrder;
   if (usable && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title) && !HEADING.test(above.key)) {
     keep(above.words.box, { role: 'title', text: cutText(title, MAX_RECEIPT_TEXT_LENGTH) });
   }
