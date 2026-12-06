@@ -351,12 +351,13 @@ describe('restoring a version', () => {
     expect(restoration(dinner, deletion, [], deletion[1]?.revisionId ?? never(), agathe, [])).toBeUndefined();
   });
 
-  it('writes a copy of the version restored, its emoji as written, by who I am, naming it', () => {
+  it('writes a copy of the version restored, its emoji as written and its captures, by who I am, naming it', () => {
     const source = change({
       author: 'basile',
       recordedAt: '2026-11-21T22:12:00Z',
       emoji: { group: 'canard' },
       restoredFrom: 'rev-0',
+      captures: [{ version: 'c'.repeat(22) }],
       entry: dinnerEntry(8_401, [wine]),
     });
     if (!('entry' in source)) {
@@ -371,10 +372,12 @@ describe('restoring a version', () => {
       author: agathe,
       emoji: { group: 'canard' },
       restoredFrom: source.revisionId,
+      captures: [{ version: 'c'.repeat(22) }],
       entry: source.entry,
     });
-    const withoutEmoji = { ...source, emoji: undefined };
-    expect(restorationOf(withoutEmoji, { revisionId, author: agathe })).not.toHaveProperty('emoji');
+    const without = { ...source, emoji: undefined, captures: undefined };
+    expect(restorationOf(without, { revisionId, author: agathe })).not.toHaveProperty('emoji');
+    expect(restorationOf(without, { revisionId, author: agathe })).not.toHaveProperty('captures');
   });
 
   it('numbers the version a restoration restores, none for a version the phone does not know', () => {

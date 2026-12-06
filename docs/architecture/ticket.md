@@ -125,3 +125,39 @@ Chaque rangée d'une capture dit si elle était « Déjà lue » (sa ligne vue d
 Une capture est inutile (`useless`, pas gardée avec la dépense) quand rien n'y a été reconnu, ou quand chacune de ses lignes figure sur une autre capture gardée, le montant retenu figurant parmi les montants que sa rangée y permet (ses deux lectures, et le prix de la rangée pour un plat de plusieurs articles hors Deliveroo ; une capture dont seule la lecture permettait le prix retenu reste), jugé sur l'ensemble, celle qui a le moins de lignes puis la plus tardive retirée d'abord ; une capture d'en-tête seul n'a aucune ligne et n'est pas gardée.
 
 Tests : `receiptOrder.test.ts` sur des captures inventées aux montants des maquettes (commande en deux captures dans les deux ordres, prix mal lu corrigé, écart en plus et en moins, capture inutile, deux commandes, quantité, doublon retiré par le total ou le sous-total, combinaisons ambiguës ou trop nombreuses, prix d'un article, remise), avec trois propriétés : une commande coupée en captures qui se recouvrent, données dans n'importe quel ordre, se lit comme la capture entière ; la lecture ne dépend pas de la taille ; un prix mal lu par une seule des deux lectures est corrigé quand le total est visible.
+
+## Contrat et serveur : captures gardées
+
+Repères : `packages/core/src/storedCapture.ts`, `operation.ts`, `apps/server/src/captures.ts`, décision [Captures d'un ticket : stockage et contrat](../decisions/captures-stockage.md).
+
+Une version de dépense porte un champ facultatif `captures` : 1 à 10 références `{ version }`, dans l'ordre du ticket (le N de « Lu sur la capture N »), chacune une fois ; refusé sur un remboursement et sur une suppression, lu en tolérant par `changeSchema` (un champ mal formé, ou porté par un remboursement, est laissé de côté, la version gardée), sans migration de D1.
+
+Une modification recopie les références (`editForm` les met dans le formulaire, `readForm` les réécrit), une restauration recopie celles de la version qu'elle restaure (`restorationOf`) ; une suppression n'en a pas.
+
+Le serveur ne vérifie pas que les octets d'une capture citée sont dans KV : ils partent avant la version qui les cite, et une capture absente ne change aucun montant.
+
+Une capture gardée est une seule valeur KV (`encodeStoredCapture`) : la longueur en octets du JSON de la lecture sur quatre octets (gros-boutiste), ce JSON en UTF-8, clés triées (`canonicalJson`) pour qu'une même lecture donne les mêmes octets quel que soit l'ordre de ses champs, puis le JPEG ; une écriture par capture, et jamais une image sans sa lecture.
+
+La lecture gardée est celle du lecteur (`receiptCaptureReadSchema`), au statut `read` : une capture où rien n'est reconnu n'est jamais gardée ; ses boîtes sont attendues en pixels du JPEG gardé, ramenées depuis l'original avant l'encodage, ce que le serveur ne contrôle pas.
+
+Plafonds (`isAcceptedCapture`, `decodeStoredCapture`) : JPEG de 720 px de large au plus, hauteur libre, 400 Ko au plus ; lecture de 64 Ko au plus ; valeur entière de `MAX_STORED_CAPTURE_BYTES` au plus.
+
+La version d'une capture (`captureVersion`) est faite des 16 premiers octets du SHA-256 de la valeur entière, lecture comprise, en base64url : elle se tire sur le téléphone, pour qu'une version mise en file hors ligne cite déjà sa capture, et le serveur la retire de ce qu'il reçoit et refuse un écart.
+
+Le cœur tire la version par Web Crypto (`crypto.subtle`), que navigateurs, workerd et Node ont tous, et l'encode par `toBase64Url`, partagé avec le jeton de groupe.
+
+Clé KV `capture/<groupe>/<opération>/<version>`, dans l'espace des photos (liaison `PHOTOS`), dont elle partage le quota d'écritures : le groupe permet de copier un groupe par préfixe, l'opération une purge dépense par dépense.
+
+Envoi (`PUT /api/groups/:token/operations/:id/captures/:version`, corps `application/octet-stream`, la valeur encodée telle quelle, plafonné avant lecture) : seul le groupe est contrôlé, l'opération pouvant ne pas exister encore ; réponse `204` sans corps.
+
+Une capture déjà gardée sous cette version est un rejeu, sans écriture dans KV ; une écriture refusée sur une clé qui porte déjà la valeur (le même envoi doublé) passe aussi ; sinon `503 photos_unavailable` (quota du jour épuisé ou panne).
+
+Limite, comme pour une photo : un même envoi doublé dans la seconde, dont la lecture ne voit pas encore la première écriture (autre région, absence gardée en cache par KV), répond `503` pour une capture pourtant gardée.
+
+Lecture de l'image (`GET …/captures/:version`, `image/jpeg`) et de la lecture (`GET …/captures/:version/reading`, `application/json`), chacune découpée dans la valeur, en `Cache-Control: private, max-age=31536000, immutable` et `nosniff` comme une photo ; une capture absente répond `404 capture_not_found`, en `no-store`.
+
+Une capture n'est jamais effacée de KV, suppression de la dépense comprise : l'historique d'une opération est gardé pour toujours et la restauration ramène les captures ; tout porteur du lien les voit.
+
+Sans liaison KV, les trois routes répondent `404 photos_disabled` et le lot d'opérations accepte une version qui cite des captures, pour qu'une dépense ne se perde jamais pour un réglage de l'instance.
+
+Tests : format, plafonds et version dans `storedCapture.test.ts` ; rejeu et KV qui refuse d'écrire ou de lire dans `captures.test.ts` ; routes dans workerd dans `api-captures.test.ts` ; instance sans KV dans `api-photos-disabled.test.ts`.

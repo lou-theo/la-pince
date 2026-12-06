@@ -1,5 +1,6 @@
 import {
   type Balance,
+  type Captures,
   type Cents,
   type Change,
   computeBalances,
@@ -31,6 +32,8 @@ export interface OperationView {
   readonly edited: boolean;
   /** Chosen for the operation; none shows the default emoji. */
   readonly emoji: Emoji | undefined;
+  /** Captures of the receipt its current revision keeps, copied by a change; none on an expense entered without a receipt. */
+  readonly captures: Captures | undefined;
   readonly createdSeq: number;
   readonly entry: Entry;
   readonly effect: Effect;
@@ -88,7 +91,7 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
   for (const revision of revisions) {
     const effect = operationEffect(revision);
     if ('entry' in revision && effect !== undefined) {
-      const { id, title, date, author, recordedAt, emoji, createdSeq } = revision;
+      const { id, title, date, author, recordedAt, emoji, captures, createdSeq } = revision;
       operations.push({
         id,
         title,
@@ -98,6 +101,7 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
         recordedAt,
         edited: isEdited(revision),
         emoji,
+        captures,
         createdSeq,
         entry: revision.entry,
         effect,

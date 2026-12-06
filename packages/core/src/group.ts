@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { toBase64Url } from './base64url.ts';
 import { emojiSchema, readEmojiSchema, standardEmojiSchema } from './emoji.ts';
 import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
@@ -88,27 +89,12 @@ type FillRandom = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
 const webRandom: FillRandom = (bytes) =>
   (globalThis as unknown as { readonly crypto: { readonly getRandomValues: FillRandom } }).crypto.getRandomValues(bytes);
 
-const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-
 /**
  * A new token for a group's link, drawn by whoever creates the group (the app, the import): 32 random bytes in base64url without padding, 43
  * characters, far beyond guessing. `fill` is the random source, Web Crypto's unless a test gives one.
  */
 export function drawGroupToken(fill: FillRandom = webRandom): string {
-  let token = '';
-  let value = 0;
-  let bits = 0;
-  for (const byte of fill(new Uint8Array(32))) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 6) {
-      bits -= 6;
-      token += BASE64URL.charAt((value >> bits) & 63);
-    }
-    value &= (1 << bits) - 1;
-  }
-  // 256 bits leave 4 for the last character, padded with zeros.
-  return token + BASE64URL.charAt((value << (6 - bits)) & 63);
+  return toBase64Url(fill(new Uint8Array(32)));
 }
 
 /**
