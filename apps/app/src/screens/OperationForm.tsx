@@ -332,6 +332,14 @@ function ExpenseStep({
   const lines = readLines(state);
   const paid = importing ? paidLine(state) : undefined;
 
+  // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
+  const leave = () => {
+    if (lines > 0) {
+      setLeaving(true);
+    } else {
+      receipt.plain();
+    }
+  };
   return (
     <>
       <FormBar
@@ -374,7 +382,7 @@ function ExpenseStep({
             onAdd={receipt.openGallery}
             onRemove={receipt.remove}
             onAcknowledge={receipt.acknowledge}
-            onWithout={receipt.plain}
+            onWithout={leave}
             onTakeAmount={() => {
               dispatch({ type: 'takeReceiptAmount' });
             }}
@@ -449,7 +457,8 @@ function ExpenseStep({
           </Case>
         </div>
         <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
-        <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />
+        {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
+        {importing ? null : <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />}
         <QueueErrorLine error={frame.queueError} />
         {importing ? (
           <div className={styles.actions}>
@@ -497,10 +506,8 @@ function ExpenseStep({
             if (type === 'receipt') {
               // In the gesture that touched the type: a browser opens the gallery only then.
               receipt.openGallery();
-            } else if (lines > 0) {
-              setLeaving(true);
             } else {
-              receipt.plain();
+              leave();
             }
           }}
           onClosed={() => {

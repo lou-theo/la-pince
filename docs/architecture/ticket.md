@@ -274,9 +274,9 @@ Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`t
 
 Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes les captures, pour ne jamais dire « lue » sur des champs pas encore remplis.
 
-Rien ne dit que les captures sont gardées : la dépense s'enregistre sans elles.
+Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans elles ; seule une capture non valide est dite « pas gardée ».
 
-Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, sans confirmation) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
+Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
 Un lecteur en échec (`failed`) arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
 
@@ -288,9 +288,9 @@ Retirer une capture compte les lignes lues sur elle seule (`readLinesOn`), que l
 
 Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tapé X, le ticket dit Y. », avec « Prendre Y » ; avec une remise, la ligne « X payés, Y de remise » s'affiche sous le montant (`paidLine`).
 
-En dépense avec ticket, l'étape n'a qu'un bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
+En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée, les lignes lues se donnant à l'étape suivante, ni le bouton d'enregistrement : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
 
-Revenir à « Dépense » depuis la feuille des types demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+Revenir à « Dépense » depuis la feuille des types ou par « Continuer sans le ticket » demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
 Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend (point 45 de la décision).
 

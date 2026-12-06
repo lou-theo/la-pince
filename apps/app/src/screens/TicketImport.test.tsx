@@ -152,6 +152,8 @@ describe('an expense with a receipt, on the expense’s step', () => {
     reader.held.get('paulette.png')?.();
     expect(await screen.findByText('1 capture lue')).toBeDefined();
     expect(screen.getByText('Vérifie le titre, le montant et la date.')).toBeDefined();
+    // The lines read are given on the split's step: no card of a split already precised on the expense's step.
+    expect(screen.queryByText('Répartition précisée')).toBeNull();
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '65,18']);
     expect(screen.getByText('4 déc.')).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(false);
@@ -185,6 +187,16 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await importing('paulette.png');
     expect(await screen.findByText('Lecture impossible sur ce téléphone')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Continuer sans le ticket' })).toBeDefined();
+  });
+
+  it('asks before going on without the receipt when the captures read before the failure gave lines', async () => {
+    reader.failures.set('promo.png', 'failed');
+    const { user } = await importing('paulette.png', 'promo.png');
+    await screen.findByText('Lecture impossible sur ce téléphone');
+    await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
+    expect(screen.getByText('Retirer les 2 captures et les 7 lignes lues ?')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
   });
 
   it('says a capture nothing was recognized on, not kept, and back to a plain expense once the message is closed', async () => {
