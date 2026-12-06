@@ -131,7 +131,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <RestoredBand
           view={view}
           band={band}
-          // The sheet opened on a deleted operation restores a version once another phone brought it back meanwhile.
+          // The sheet opened on a deleted operation restores a version once another phone brought it back meanwhile with other content.
           title={
             band.undeleted
               ? (expense ? m.undeleted_band_expense : m.undeleted_band_reimbursement)()

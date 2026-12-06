@@ -1,5 +1,5 @@
 import { type Change, memberIdSchema, type Operation, operationIdSchema, revisionIdSchema } from '@la-pince/core';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -390,6 +390,22 @@ describe('restoring a deleted operation', () => {
     expect(
       within(sheet).getByText("Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé."),
     ).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    await screen.findByRole('status');
+    expect(bandTitle()).toBe('Remboursement restauré');
+  });
+
+  it('keeps the band of a restored expense off the detail of another operation', async () => {
+    const token = nextToken();
+    const { user, location } = await openAsBruno(token, '/operations/op-pizzas', { more: pizzas() });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    expect(await screen.findByRole('status')).toBeDefined();
+    act(() => {
+      location.navigate(`/g/${token}/operations/op-shopping`);
+    });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Courses' })).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('restores an older version from its history, the fields against the last one before the deletion, and « Annuler » deletes it again', async () => {
