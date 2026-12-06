@@ -90,7 +90,8 @@ test('a capture kept with an expense is preloaded after the group is read, serve
   await page.reload();
   await expect(page.getByText('Je suis Agathe')).toBeVisible();
   const served = await page.evaluate(async (address) => {
-    const [picture, read] = await Promise.all([fetch(address), fetch(`${address}/reading`)]);
+    // Past the browser's HTTP cache, which the server's `Cache-Control` fills too: only the service worker can answer.
+    const [picture, read] = await Promise.all([fetch(address, { cache: 'no-store' }), fetch(`${address}/reading`, { cache: 'no-store' })]);
     return {
       type: picture.headers.get('Content-Type'),
       bytes: Array.from(new Uint8Array(await picture.arrayBuffer())),
