@@ -6,7 +6,7 @@ import { openNotificationDb } from '../storage/notificationDb.ts';
 import { addTakenOver, forget } from '../storage/phoneGroups.ts';
 import { createApiClient } from '../sync/client.ts';
 import { ApiClientContext } from '../sync/context.ts';
-import { saveSubscription } from '../sync/groupNotifications.ts';
+import { saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
 import type { PushPlatform, PushSupport } from '../sync/push.ts';
 import { json } from '../testing/fake-server.ts';
 import { Notifications } from './Notifications.tsx';
@@ -37,7 +37,8 @@ function subscription(name: string, key = publicKey): FakeSubscription {
 }
 
 /**
- * A browser whose permission prompt answers `answer`, once `prompt` settles when given, and whose push service gives a subscription named `phone`.
+ * A browser whose permission prompt answers `answer`, once `prompt` settles when given, and whose push service gives a subscription named `phone`,
+ * its current one once `held` settles when given.
  */
 function browser({
   support = 'ready',
@@ -45,12 +46,14 @@ function browser({
   answer = 'granted',
   current = null,
   prompt,
+  held,
 }: {
   support?: PushSupport;
   permission?: NotificationPermission;
   answer?: NotificationPermission;
   current?: FakeSubscription | null;
   prompt?: Promise<void>;
+  held?: Promise<void>;
 } = {}) {
   const state = { permission, current, subscribedWith: [] as string[] };
   const platform: PushPlatform = {
@@ -61,7 +64,10 @@ function browser({
       state.permission = answer;
       return answer;
     },
-    getSubscription: () => Promise.resolve(state.current),
+    getSubscription: async () => {
+      await held;
+      return state.current;
+    },
     subscribe: (key) => {
       state.subscribedWith.push(key);
       state.current = subscription('phone');
@@ -272,6 +278,33 @@ describe('notifications of a group', () => {
     expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
     expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT', 'PUT', 'DELETE']);
     expect(await saved()).toStrictEqual([]);
+  });
+
+  it('does not save again at opening a subscription another window stopped while the browser was read', async () => {
+    const read = Promise.withResolvers<undefined>();
+    const api = server();
+    await remember('phone');
+    // Another group keeps the subscription of the browser alive after the stop.
+    await (
+      await openNotificationDb()
+    ).put({
+      groupId: groupIdSchema.parse('other'),
+      token: `other-token-${'x'.repeat(32)}`,
+      title: 'Coloc',
+      endpoint: endpoint('phone'),
+      member: member('m9'),
+    });
+    const current = subscription('phone');
+    show(api.client, browser({ current, permission: 'granted', held: read.promise }).platform);
+    await waitFor(() => {
+      expect(api.calls.map((call) => call.url)).toContain('/api/notifications/key');
+    });
+    // The stop of another window, while this one waits for the browser.
+    await stopNotifications(api.client, token, browser({ current, permission: 'granted' }).platform);
+    read.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE']);
+    expect((await saved()).map((group) => group.groupId)).toStrictEqual(['other']);
   });
 
   it('subscribes no group removed from this phone while the browser asked for its permission', async () => {

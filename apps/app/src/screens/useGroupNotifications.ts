@@ -61,7 +61,7 @@ async function reconcile(
   if (as === undefined) {
     return { status: 'on' };
   }
-  const saved = await saveSubscription(client, { token, ...as }, subscription, wanted);
+  const saved = await saveSubscription(client, { token, ...as }, subscription, { wanted, renewal: true });
   return saved.ok ? { status: 'on' } : { status: 'on', error: saved.error };
 }
 

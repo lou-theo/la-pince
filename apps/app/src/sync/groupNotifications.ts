@@ -60,19 +60,26 @@ export interface GroupAs {
 // removal ended or not.
 const onPhone = (token: string) => listPhoneGroups().some((entry) => entry.token === token) && !pendingRemovals().includes(token);
 
+interface SaveOptions {
+  /** Read once its turn comes: false when a member was chosen since. */
+  readonly wanted?: () => boolean;
+  /** Saved again at an opening, from the phone's entry read before its turn: skipped if the entry went meanwhile (stopped in another window). */
+  readonly renewal?: boolean;
+}
+
 /**
  * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped
- * when, its turn come, it is no longer `wanted` (a member chosen since) or the group is no longer on this phone. The stop of the same group removed
- * earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
+ * when, its turn come, it is no longer `wanted`, the group is no longer on this phone, or a renewal's entry is gone. The stop of the same group
+ * removed earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
  */
 export function saveSubscription(
   client: ApiClient,
   group: GroupAs,
   subscription: PushSubscription,
-  wanted: () => boolean = () => true,
+  { wanted = () => true, renewal = false }: SaveOptions = {},
 ): Promise<ApiResult<undefined, NotificationError>> {
   return serialized(async () => {
-    if (!wanted() || !onPhone(group.token)) {
+    if (!wanted() || !onPhone(group.token) || (renewal && (await entryOf(await openNotificationDb(), group.token)) === undefined)) {
       return { ok: true, value: undefined } as const;
     }
     const json = pushSubscriptionSchema.safeParse(subscription.toJSON());
