@@ -1,4 +1,4 @@
-import { type Change, memberSchema, type Operation, type OperationId, operationSchema } from '@la-pince/core';
+import { type Change, memberIdSchema, memberSchema, type Operation, type OperationId, operationSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -196,5 +196,16 @@ describe('sortedBalances and transfers', () => {
   it('suggests the transfers that bring the balances to zero, none for an empty group', () => {
     expect(transfers(sortedBalances(members, operations))).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
     expect(transfers(sortedBalances(members, []))).toStrictEqual([]);
+  });
+
+  it('lets a guest settle with the member they chose, who carries their balance, and ignores a choice the core does not honour', () => {
+    const withGuest = members.map((member) => (member.id === 'm3' ? { ...member, settlesWith: memberIdSchema.parse('m2') } : member));
+    expect(transfers(sortedBalances(withGuest, operations))).toStrictEqual([
+      { from: 'm3', to: 'm2', amount: 6_000, guest: 'm3' },
+      { from: 'm2', to: 'm1', amount: 6_000 },
+    ]);
+    // Chained to a guest: Chloé settles with the group, Bruno keeps her.
+    const chained = withGuest.map((member) => (member.id === 'm2' ? { ...member, settlesWith: memberIdSchema.parse('m3') } : member));
+    expect(transfers(sortedBalances(chained, operations))).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
   });
 });

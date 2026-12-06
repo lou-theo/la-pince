@@ -5,6 +5,7 @@ import {
   type Effect,
   type Emoji,
   type Entry,
+  honouredReferents,
   type Kind,
   type Member,
   type MemberId,
@@ -136,9 +137,13 @@ export function sortedBalances(members: readonly Member[], operations: readonly 
     .map(({ member, balance }) => ({ member, balance }));
 }
 
-/** Transfers that bring the balances back to zero (core's stable greedy algorithm). */
+/**
+ * Transfers that bring the balances back to zero (core's stable greedy algorithm), each guest settling with the member they chose as the core honours
+ * it (docs/decisions/remboursements-suggeres.md, section Invités).
+ */
 export function transfers(balances: readonly BalanceLine[]): SuggestedTransfer[] {
-  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])));
+  const referents = honouredReferents(balances.map((line) => line.member));
+  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])), referents);
 }
 
 /** What the group's screens and its summary read of its operations: the server's copy overlaid with the outbox. */

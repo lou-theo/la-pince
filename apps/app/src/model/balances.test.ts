@@ -65,6 +65,16 @@ describe('transfersByDebtor', () => {
   it('has nothing for a settled group', () => {
     expect(transfersByDebtor([], membersOf(2))).toStrictEqual([]);
   });
+
+  it('puts a guest who owes right after the member they settle with, when that member owes too, at their own place otherwise', () => {
+    // m4 and m5 settle with m1, who owes; m6 with m3, who is owed.
+    const guest = (from: string, to: string, amount: number) => ({ ...transfer(from, to, amount), guest: id(from) });
+    const grouped = transfersByDebtor(
+      [guest('m4', 'm1', 50), guest('m5', 'm1', 70), guest('m6', 'm3', 900), transfer('m1', 'm3', 100), transfer('m2', 'm3', 500)],
+      membersOf(6),
+    );
+    expect(grouped.map((debtor) => debtor.debtor)).toStrictEqual(['m6', 'm2', 'm1', 'm5', 'm4']);
+  });
 });
 
 describe('memberSheet', () => {
