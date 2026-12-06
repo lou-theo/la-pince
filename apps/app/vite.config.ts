@@ -17,7 +17,8 @@ export default defineConfig({
       srcDir: 'src/sw',
       filename: 'sw.ts',
       // The service worker is built apart, with its own instance of each plugin it needs.
-      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}'], buildPlugins: { vite: [paraglide()] } },
+      // The reader of tickets (`public/lecteur/`) stays out of the shell: preloaded apart, in the background (`src/storage/readerCache.ts`).
+      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}'], globIgnores: ['lecteur/**'], buildPlugins: { vite: [paraglide()] } },
       manifest: {
         name: 'La Pince',
         short_name: 'La Pince',

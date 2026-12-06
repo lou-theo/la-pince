@@ -7,11 +7,12 @@ import { EMOJI_CATALOG_CACHE, isEmojiCatalogRequest, serveEmojiCatalog } from '.
 import { GROUP_EMOJI_CACHE, isGroupEmojiRequest, serveGroupEmoji } from '../storage/groupEmojiCache.ts';
 import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import { isPhotoRequest, PHOTO_CACHE, servePhoto } from '../storage/photoCache.ts';
+import { isReaderRequest, READER_CACHE, serveReaderFile } from '../storage/readerCache.ts';
 
 declare const self: ServiceWorkerGlobalScope & { readonly __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0] };
 
-// The shell, the members' photos, the images of the groups' emoji and the catalog of emoji, whose addresses name versions that never change: no
-// other API answer is cached.
+// The shell, the members' photos, the images of the groups' emoji, the catalog of emoji and the reader of tickets, whose addresses name versions that
+// never change: no other API answer is cached.
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }));
@@ -26,6 +27,11 @@ registerRoute(
 registerRoute(
   ({ request }) => isEmojiCatalogRequest(request, self.location.origin),
   async ({ request }) => serveEmojiCatalog(request, await caches.open(EMOJI_CATALOG_CACHE), (asked) => fetch(asked)),
+);
+// Asked by the page and by the reader's worker, which the service worker of the page serves too.
+registerRoute(
+  ({ request }) => isReaderRequest(request, self.location.origin),
+  async ({ request }) => serveReaderFile(request, await caches.open(READER_CACHE), (asked) => fetch(asked)),
 );
 
 // A new service worker takes over at once; the open page then reloads to run its code, once nothing typed would be lost (`src/update/appUpdate.ts`).

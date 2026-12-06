@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { readerUrls } from '../model/readerFiles.ts';
+import { READER_DIGEST } from '../ocr/readerDigest.generated.ts';
+import { memoryCache } from '../testing/photo.ts';
+import { isReaderRequest, preloadReader, serveReaderFile } from './readerCache.ts';
+
+const origin = 'https://la-pince.example';
+const address = (digest: string, file = 'worker.min.js') => `${origin}/lecteur/${digest}/${file}`;
+const script = (body: string) => new Response(body, { status: 200, headers: { 'Content-Type': 'application/javascript' } });
+const appPage = () => new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('isReaderRequest', () => {
+  it('takes a GET of a file of the reader on the app’s origin, nothing else', () => {
+    expect(isReaderRequest(new Request(address('abc')), origin)).toBe(true);
+    expect(isReaderRequest(new Request(address('abc'), { method: 'POST' }), origin)).toBe(false);
+    expect(isReaderRequest(new Request(`${origin}/lecteur/abc`), origin)).toBe(false);
+    expect(isReaderRequest(new Request(`${origin}/assets/worker.min.js`), origin)).toBe(false);
+    expect(isReaderRequest(new Request('https://elsewhere.example/lecteur/abc/worker.min.js'), origin)).toBe(false);
+  });
+});
+
+describe('serveReaderFile', () => {
+  it('keeps a file answered by the network, then serves it from the cache without asking again', async () => {
+    const cache = memoryCache();
+    let asked = 0;
+    const fetchFn = () => {
+      asked += 1;
+      return Promise.resolve(script('v1'));
+    };
+    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn)).text()).toBe('v1');
+    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn)).text()).toBe('v1');
+    expect(asked).toBe(1);
+  });
+
+  it('keeps the files of one version together, and drops those of an older one', async () => {
+    const cache = memoryCache();
+    const fetchFn = () => Promise.resolve(script('file'));
+    await serveReaderFile(new Request(address('a', 'worker.min.js')), cache, fetchFn);
+    await serveReaderFile(new Request(address('a', 'fra.traineddata.gz')), cache, fetchFn);
+    expect(cache.urls()).toStrictEqual([address('a', 'worker.min.js'), address('a', 'fra.traineddata.gz')]);
+    await serveReaderFile(new Request(address('b', 'worker.min.js')), cache, fetchFn);
+    expect(cache.urls()).toStrictEqual([address('b', 'worker.min.js')]);
+  });
+
+  it('passes on, without keeping it, the app’s page the host answers for a missing file, and a failure', async () => {
+    const cache = memoryCache();
+    await serveReaderFile(new Request(address('a')), cache, () => Promise.resolve(script('file')));
+    const page = await serveReaderFile(new Request(address('b')), cache, () => Promise.resolve(appPage()));
+    expect(page.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+    const missing = await serveReaderFile(new Request(address('c')), cache, () => Promise.resolve(new Response('', { status: 404 })));
+    expect(missing.status).toBe(404);
+    expect(cache.urls()).toStrictEqual([address('a')]);
+  });
+
+  it('answers a network error without network nor copy', async () => {
+    const response = await serveReaderFile(new Request(address('a')), memoryCache(), () => Promise.reject(new TypeError('Failed to fetch')));
+    expect(response.type).toBe('error');
+  });
+});
+
+describe('preloadReader', () => {
+  it('asks for the four files of this phone, only those the cache lacks, and again next time for one that failed', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    const support = { relaxedSimd: false, simd: true };
+    const urls = readerUrls(READER_DIGEST, support);
+    const asked: string[] = [];
+    const fetchFn = (request: Request) => {
+      const path = new URL(request.url).pathname;
+      asked.push(path);
+      return Promise.resolve(path === urls[2] && asked.length < 5 ? appPage() : script(path));
+    };
+    await preloadReader(support, fetchFn);
+    await preloadReader(support, fetchFn);
+    expect(asked).toStrictEqual([...urls, urls[2]]);
+    expect(cache.urls()).toHaveLength(4);
+  });
+
+  it('does nothing where the browser has no cache', async () => {
+    vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
+    const fetchFn = vi.fn(() => Promise.resolve(script('')));
+    await preloadReader({ relaxedSimd: true, simd: true }, fetchFn);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
