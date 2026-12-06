@@ -10,6 +10,8 @@ Le haut, les paiements et la répartition forment `OperationBody`, que l'écran 
 
 De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement ») au pied.
 
+Le montant du haut est le montant saisi, avant remise (`enteredAmount`) ; quand des remises le font différer du montant payé, le jour est suivi de « 15,00 € payés ».
+
 Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.
 
 Une dépense à un seul payeur dit « Payé par Basile » et le montant sur une seule ligne, sans titre de section.
@@ -29,6 +31,14 @@ En montants, la phrase dit « Reste 25,00 € à 2 » quand des lignes partagent
 Chaque ligne porte en gris le nombre de parts (« 1 part », « 1,5 part », « 2 parts ») ou le montant tapé, ce dernier seulement à côté de montants à part ou de lignes qui partagent un reste, où il dit ce qui a été tapé avant le reste ou les montants à part (sans eux, une ligne tapée a pour total son montant) ; en gras le total, la part que le cœur a calculée (`effect.shares`, 0 pour un membre que l'effet laisse de côté), jamais recalculée ; dessous « dont X € à part », la somme des parts de chaque montant à part arrondies au centime le plus proche (`perShare`), une indication qui peut s'écarter d'un centime de ce que le cœur répartit, montants à part et lignes ensemble avant l'arrondi, plafonnée au total de la ligne.
 
 Un montant à part d'un seul membre dit « pour Capucine » à la place de « X € chacun ».
+
+Une remise se range avec les montants à part, son nom suivi du mot « remise », son montant sans signe dans la couleur d'accent et « 5,00 € de moins chacun » ; « En montants » compte le montant saisi moins les seuls montants à part à payer.
+
+Sous le total d'un membre, « dont 5,00 € de remise » suit « dont X € à part », la somme arrondie de ses parts des remises ; « dont X € à part » est alors borné par sa part avant remises (`DetailLine.discount`, `separate`).
+
+Un total en dessous de zéro, quand ses remises dépassent la part d'un membre, s'affiche « −5,00 € », avec le moins typographique (`formatCents`), et dessous « on lui doit 5,00 € » (« on me doit » pour moi) à la place des « dont ».
+
+« on lui doit » dit ce que la dépense lui doit, ce qu'il a payé moins sa part (`owedTo`) : un payeur dont le code de 15,00 € met la part à −10,00 € après avoir payé 5,00 € se voit dû 15,00 €, comme « J'ai avancé » sur la ligne de la liste.
 
 Une saisie que seule l'API écrit, que la saisie ne sait dire qu'en tapant chaque part (montants fixes et poids inégaux, membre d'un montant à part sans ligne quand il reste à partager), se dit « En montants », chaque ligne avec son seul total ; ses montants à part restent affichés en tête, lus dans la saisie et non dans le formulaire, qui les replie dans les parts tapées (`editForm`).
 

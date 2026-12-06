@@ -38,6 +38,8 @@ L'en-tête ne compte que les opérations vivantes de `listing` (`live`), jamais 
 
 Les sommes viennent de `spendingFigures` (`src/model/figures.ts`), qui ne lit que l'effet et ne garde que `countsAsSpending`, en centimes entiers, pour un membre donné : réutilisable par toute statistique ; ce qu'il a payé est son paiement, et ce qu'il a avancé pour les autres ce qui dépasse sa part, dépense par dépense, rien pour un co-payeur qui a payé moins que sa part.
 
+Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée pour les autres (décision [Import de ticket](../decisions/import-de-ticket.md)), comme sur la ligne de la liste : 20,00 € pour trois, payés 5,00 € par Alice avec un code de 15,00 € pour elle seule, donnent « dont 13,33 € pour les autres », au-delà de ses 5,00 € payés.
+
 ## Mémoire et écran
 
 Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts`, une `Map` fournie par `App`) : gardés tant que l'app est ouverte, d'un écran ou d'un groupe à l'autre, jamais écrits sur le téléphone.

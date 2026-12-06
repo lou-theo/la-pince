@@ -14,11 +14,13 @@ La personne, tenue par `GroupHome` (gardée d'un onglet à l'autre et en ouvrant
 
 ## Chiffres clés et mois par mois
 
-Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro). Dates dites : bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
+Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro, borné de 0 à 100 quand des remises mettent la part en dessous de zéro ou au-delà du total). Dates dites : bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
 
 Mois par mois (`monthlySpending`) : chaque mois de ces dates, à zéro sans dépense, la somme des mois égale au total et à la part, au centime.
 
 Graphique en SVG dessiné à la largeur mesurée de la carte, 24 mois au plus à la fois, au-delà défilement horizontal calé sur le dernier, échelle et pic en euros entiers (`chartTicks`, `formatWholeEuros`), caché aux lecteurs d'écran, qui lisent un tableau masqué au centime, celui que relit aussi le test de bout en bout.
+
+La barre d'un mois donne à la part de 0 au total du mois (`chartShare`) : une part que des remises mettent en dessous de zéro n'en a pas, une part au-dessus du total (les remises des autres) prend toute la barre ; le tableau masqué garde la part au centime.
 
 ## Trois blocs
 
@@ -30,11 +32,13 @@ Trois blocs ensuite (`src/screens/StatsBlocks.tsx`), calculés en une passe par 
 
 Ce qu'un membre a payé pour un autre se lit dépense par dépense (`advances`) : chaque membre qui a payé plus que sa part (prêteur) a avancé la différence à ceux qui ont payé moins que la leur (débiteurs) ; prêteur après prêteur, chacun répartit ce qu'il a avancé au prorata de ce qui manque encore à chaque débiteur, au centime par les plus forts restes, l'égalité tournant d'un débiteur au suivant à chaque prêteur, le dernier soldant ce qui reste ; avec un seul payeur, c'est la part de chaque autre membre.
 
-Ce que P a payé pour tous les autres égale ainsi le « payé pour les autres » de `spendingFigures`, et ce que les autres ont payé pour P ce qui lui manquait dépense par dépense, au centime.
+Une remise compte comme de l'argent avancé pour les autres (`advances` lit le paiement moins la part) : un membre qu'elle met en dessous de zéro avance ce qui lui est dû, même sans avoir payé, et un payeur qui en a une avance plus que son paiement.
+
+Ce que P a payé pour tous les autres égale ainsi le « payé pour les autres » de `spendingFigures`, sauf ce qu'une remise lui fait avancer sur une dépense où il n'a rien payé, que `spendingFigures` ne compte pas, et ce que les autres ont payé pour P ce qui lui manquait dépense par dépense, au centime.
 
 Une ligne s'affiche dès qu'un de ses chiffres est non nul, la personne regardée toujours dans le premier bloc ; tri par montant payé, puis part, puis ordre du groupe, et par dépenses en commun, puis somme des deux montants, puis ordre du groupe ; huit puis cinq lignes, la personne regardée remplaçant la dernière si elle vient plus loin (`firstRows`), puis un bouton « Voir les N membres » qui déplie sur place.
 
-Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), au moins 2 px au-dessus de zéro, aucune à zéro, montants affichés en euros entiers, « moins de 1 € » sous 50 centimes à côté d'une barre, la place des montants réservée selon le plus long du bloc ; tableau masqué au centime par bloc (`StatsTable`), les barres cachées aux lecteurs d'écran.
+Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), au moins 2 px au-dessus de zéro, aucune à zéro ni en dessous, montants affichés en euros entiers, « moins de 1 € » sous 50 centimes à côté d'une barre, la place des montants réservée selon le plus long du bloc ; tableau masqué au centime par bloc (`StatsTable`), les barres cachées aux lecteurs d'écran.
 
 ## Couleurs
 
