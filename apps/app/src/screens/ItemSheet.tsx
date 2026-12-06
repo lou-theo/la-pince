@@ -97,6 +97,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
                   amount: draft.amount,
                   members: chosen ? draft.members : value ? members.map((member) => member.id) : [],
                   ...(value ? { discount: true } : {}),
+                  ...(draft.read === undefined ? {} : { read: draft.read }),
                 });
               }}
             >
