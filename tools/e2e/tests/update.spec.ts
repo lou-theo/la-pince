@@ -54,6 +54,29 @@ test('a new version waits for the expense being entered, then reloads the page o
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
 });
 
+test('a new version found while the reader of tickets preloads reloads the page within seconds', async ({ page, context, browserName }, info) => {
+  // Chromium's way of activating a new service worker; WebKit's routing does not see these requests.
+  test.skip(browserName !== 'chromium', "Chromium's activation of a new service worker");
+  // The reader's files answered slowly, as on a phone's network, so that the new version is found while they load: without the fix, 15 runs
+  // out of 15 failed at 100 ms, fewer above.
+  let asked = false;
+  await context.route(/\/lecteur\//, async (route) => {
+    asked = true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await route.fallback();
+  });
+  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+  await expect.poll(() => asked).toBe(true);
+  await watch(page);
+
+  // Five minutes on Chromium when the old service worker answers the preload itself.
+  const reloaded = page.waitForEvent('load', { timeout: 10_000 });
+  await deploy(info, 'while the reader preloads');
+  await comeBack(page);
+  await reloaded;
+  expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
+});
+
 test('a new version found when the app comes back to the foreground reloads the page at once, without a blank wait', async ({ page }, info) => {
   await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
   await watch(page);

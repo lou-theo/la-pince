@@ -3,10 +3,17 @@ export type ResponseCache = Pick<Cache, 'match' | 'put' | 'keys' | 'delete'>;
 
 export type FetchFn = (request: Request) => Promise<Response>;
 
-/** Whether a request is a GET on the app's origin whose path matches `path`. */
+/**
+ * Marks the requests the page sends to fill a cache itself (`loadInTurn`), which the service worker leaves to the network: on Chromium, a new
+ * service worker found while the old one answers such a request stays waiting until the old one is let go, five minutes later, despite
+ * `skipWaiting` (measured; cause in the browser not established).
+ */
+export const PRELOAD_HEADER = 'X-La-Pince-Preload';
+
+/** Whether a request is a GET on the app's origin whose path matches `path`, not one the page sends to fill a cache itself. */
 export function isGetOf(request: Request, origin: string, path: RegExp): boolean {
   const url = new URL(request.url);
-  return request.method === 'GET' && url.origin === origin && path.test(url.pathname);
+  return request.method === 'GET' && url.origin === origin && path.test(url.pathname) && !request.headers.has(PRELOAD_HEADER);
 }
 
 /** Whether an answer is a 200 of the given type, the only answers the caches of the app keep. */
@@ -62,7 +69,7 @@ export async function openCache(name: string): Promise<ResponseCache | undefined
 /** Asks for each address in turn, through `serve`, so that the cache gets those it lacks. */
 export async function loadInTurn(urls: readonly string[], serve: (request: Request) => Promise<Response>): Promise<void> {
   for (const url of urls) {
-    const response = await serve(new Request(new URL(url, location.href)));
+    const response = await serve(new Request(new URL(url, location.href), { headers: { [PRELOAD_HEADER]: '1' } }));
     // Read to the end, so that the browser can reuse the connection.
     await response.arrayBuffer().catch(() => undefined);
   }
