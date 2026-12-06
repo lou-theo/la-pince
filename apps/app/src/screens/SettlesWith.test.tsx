@@ -168,9 +168,24 @@ describe('« Règle avec » on a sheet', () => {
     expect(within(section()).getByText('Chloé et Denis règlent avec Alice')).toBeDefined();
   });
 
-  it('names me last among those who settle with a member', async () => {
+  it('says me last, « moi », among those who settle with a member, on a row of their own under « Le groupe »', async () => {
     await open('/membres/m1', { group: groupOf({ m2: 'm1', m4: 'm1' }) });
-    expect(within(section()).getByText('Denis et Bruno (moi) règlent avec Alice')).toBeDefined();
+    const rows = [...section().querySelectorAll(':scope > div > div')].map((row) => row.textContent);
+    expect(rows).toStrictEqual(['Le groupe', 'BDDenis et moi réglons avec Alice']);
+  });
+
+  it('says why a choice is refused in the first person when it is about me', async () => {
+    const { user } = await open('/membres/m3', { meanwhile: { id: 'm2', settlesWith: 'm4' } });
+    await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
+    await user.click(cell('Bruno (moi)'));
+    expect((await within(sheet()).findByRole('alert')).textContent).toBe("Je règle déjà avec Denis. Choisis quelqu'un d'autre.");
+  });
+
+  it('says that I settle with the member already, when refused', async () => {
+    const { user } = await open('/membres/m3', { meanwhile: { id: 'm2', settlesWith: 'm3' } });
+    await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
+    await user.click(cell('Alice'));
+    expect((await within(sheet()).findByRole('alert')).textContent).toBe('Je règle déjà avec Chloé : Chloé reste avec le groupe.');
   });
 
   it('says « Je règle avec Alice » on her sheet when I settle with her', async () => {

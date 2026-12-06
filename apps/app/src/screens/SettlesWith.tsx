@@ -15,7 +15,7 @@ import methods from './PaymentMethods.module.css';
 import styles from './SettlesWith.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
-import { type EditResult, type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
+import { type EditResult, type GroupView, joinNames, meFirst, memberOf, shortName } from './view.ts';
 
 /**
  * « Règle avec » on a member's sheet, fixed on the sheet of a member others settle with (docs/decisions/moyens-de-remboursement.md, points 16 and
@@ -49,13 +49,21 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
         {m.settles_title()}
       </h3>
       {guests.length > 0 ? (
-        <>
+        // One card: « Le groupe », then who settles with this member, their own row so that it does not read as a caption of the group.
+        <div className={styles.fixed}>
           <div className={styles.row}>
             <GroupPicto />
             <span className={methods.name}>{m.settles_group()}</span>
           </div>
-          <p className={methods.hint}>{settledWithText(view, id, guests)}</p>
-        </>
+          <div className={styles.row}>
+            <span className={styles.guests}>
+              {guests.map((guest) => (
+                <Avatar key={guest} member={memberOf(view, guest)} view={view} />
+              ))}
+            </span>
+            <span>{settledWithText(view, id, guests)}</span>
+          </div>
+        </div>
       ) : (
         <>
           <button
@@ -92,13 +100,21 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
 /** « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe »: who settles with the member of the sheet. */
 function settledWithText(view: GroupView, id: MemberId, guests: readonly MemberId[]): string {
   const name = shortName(view, id, 'object');
-  const [alone] = guests;
-  if (guests.length === 1 && alone === view.me) {
-    return m.settles_me({ name });
+  const { others, withMe } = splitMe(view, guests);
+  if (withMe) {
+    return others === undefined ? m.settles_me({ name }) : m.settles_many_me({ guests: others, name });
   }
-  // Me among several is said by my name, « Agathe (moi) », a verb in the first person plural not fitting the others.
-  const names = joinNames(meLast(view, guests).map((guest) => view.nameOf(guest)));
+  const names = others ?? '';
   return guests.length === 1 ? m.settles_one({ guests: names, name }) : m.settles_many({ guests: names, name });
+}
+
+/** The names of the members other than me, joined, and whether I am among them: then said last, « moi », with a verb of my own. */
+function splitMe(view: GroupView, members: readonly MemberId[]): { readonly others: string | undefined; readonly withMe: boolean } {
+  const others = members.filter((member) => member !== view.me);
+  return {
+    others: others.length === 0 ? undefined : joinNames(others.map((member) => view.nameOf(member))),
+    withMe: others.length < members.length,
+  };
 }
 
 /** « Isidore règle avec », a grid with a single choice, sent as it is touched; refused, the group read again says why. */
@@ -249,14 +265,21 @@ function conflictText(view: GroupView, id: MemberId, conflict: SettlesWithConfli
     return editErrorMessage('settles_with_refused');
   }
   if (conflict.kind === 'guest') {
-    return m.settles_refused_guest({ chosen: view.nameOf(conflict.chosen), referent: shortName(view, conflict.referent, 'object') });
+    const referent = shortName(view, conflict.referent, 'object');
+    return conflict.chosen === view.me
+      ? m.settles_refused_guest_me({ referent })
+      : m.settles_refused_guest({ chosen: view.nameOf(conflict.chosen), referent });
   }
-  const guests = joinNames(meLast(view, conflict.guests).map((guest) => view.nameOf(guest)));
+  const { others, withMe } = splitMe(view, conflict.guests);
+  const guests = others ?? '';
   const one = conflict.guests.length === 1;
   if (id === view.me) {
     return one ? m.settles_refused_one_me({ guests }) : m.settles_refused_many_me({ guests });
   }
   const name = memberOf(view, id).name;
+  if (withMe) {
+    return others === undefined ? m.settles_refused_one_by_me({ name }) : m.settles_refused_many_by_me({ guests, name });
+  }
   return one ? m.settles_refused_one({ guests, name }) : m.settles_refused_many({ guests, name });
 }
 

@@ -142,7 +142,7 @@ L'envoi vit dans la section, pas dans la feuille : fermée puis rouvrue avant la
 
 Au clavier, les flèches déplacent le focus d'une case à l'autre sans choisir, un choix partant aussitôt au serveur ; Espace ou Entrée choisit.
 
-Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée sur « Le groupe », et dit qui : « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier et par mon nom (« Joséphine et Isidore (moi) »).
+Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée : une carte de deux rangées, « Le groupe » puis les avatars de ceux qui règlent avec lui et qui ils sont, « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier, « moi » avec un verbe à moi (« Joséphine et moi réglons avec Agathe »), jamais « Agathe (moi) », de même dans les refus (« Je règle déjà avec Denis »).
 
 Un refus `409 settles_with_refused`, venu d'une édition concurrente, relit le groupe avant de répondre (`updateMember` de `GroupScreen.tsx`), et la feuille dit pourquoi d'après le groupe relu (`settlesWithConflict`) : « Basile règle déjà avec Capucine : choisis quelqu'un d'autre » ou « Joséphine règle déjà avec Isidore : Isidore reste avec le groupe », la grille à jour ; le message d'`editErrorMessage` quand le groupe relu ne dit plus pourquoi.
 
