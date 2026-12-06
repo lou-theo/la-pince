@@ -16,15 +16,17 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
 
-« Dépense » y est cochée et la ferme ; « Dépense avec ticket », « Remboursement » et « Revenu » sont des boutons désactivés marqués « bientôt », sans effet.
+Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » et « Revenu » sont des boutons désactivés marqués « bientôt », sans effet.
 
-La feuille ne touche pas à l'état du formulaire : ouverte puis fermée, la saisie reste telle quelle.
+Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la saisie telle quelle.
 
 ## Montants à part et parts à virgule
 
 `SplitStep.tsx`, `ItemSheet.tsx` et `operationForm.ts` écrivent la version 1 de la saisie tant qu'elle suffit (aucun montant à part, poids entiers), la version 2 sinon, avec le total toujours donné ; une dépense à parts entières reste lisible par un téléphone pas encore rouvert.
 
 Un montant à part se saisit dans une feuille (`<dialog>` modal rendu par un portail dans `document.body`, hors du formulaire de la dépense) : React faisant remonter les événements d'un portail à ses ancêtres de composants, son envoi est arrêté (`stopPropagation`), sans quoi « OK » enregistrerait la dépense.
+
+Plus de 100 montants à part (`MAX_ENTRY_ITEMS` du cœur) sont refusés avant l'envoi : erreur `too_many_items` du formulaire, dite sur l'étape de la répartition avec le nombre à retirer.
 
 Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part, et cocher un membre ne l'ajoute à aucun, remises comprises.
 

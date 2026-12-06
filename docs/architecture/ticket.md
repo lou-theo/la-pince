@@ -238,22 +238,68 @@ Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les
 
 Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui du ticket ; un montant tapé ne bouge pas.
 
-`ticketReducer` est `formReducer` avec trois actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu.
+`ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
 Après chaque action, un frais ou une remise lus et jamais retouchés suivent les cochés, à l'ajout comme au retrait (point 40 de la décision) ; une ligne lue remplacée par l'action `item` est retouchée ; décocher un membre le retire de toute ligne, retouchée ou non, comme dans toute saisie.
 
 `dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
 
-`totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants, contre le montant tapé, par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
+`totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants (`toPay`), contre le montant tapé (`typed`), par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
 
 `paidLine` donne la ligne « X payés, Y de remise » sous le montant (point 41 de la décision) dès que le formulaire porte une remise attribuée.
 
 `capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total pour « 10 captures sur 12 gardées ».
 
-`withoutReceipt` ramène à une dépense ordinaire (point 44 de la décision) : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation.
+`withoutReceipt` ramène à une dépense ordinaire (point 44 de la décision) : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation, `readLinesOn` celles lues sur une seule capture, qui partiraient avec elle.
 
 « Remettre à parts égales » (`equalize`) vide aussi les lignes tapées : sa confirmation compte toutes les lignes, pas les seules lignes lues.
 
-Le plafond de 100 montants à part n'est pas contrôlé ici : une commande qui le dépasse est refusée à l'enregistrement (`too_large`).
+Le plafond de 100 montants à part se contrôle à l'enregistrement, comme pour toute saisie ([saisie.md](saisie.md), Montants à part et parts à virgule).
 
 Tests : `ticketImport.test.ts` (couverture 100 %), sur une commande inventée de 65,18 € avant une remise de 8,00 € (montant payé gardé quand la remise part, lignes jointes, centimes d'un plat de deux articles), avec trois propriétés : une commande importée puis partagée retombe sur son montant et ses parts sur le montant payé, au centime ; une même lecture appliquée deux fois ne change rien de plus ; frais et remises jamais retouchés restent pour les seuls cochés, quels que soient les membres cochés et décochés.
+
+## App : lecture sur l'étape de la dépense
+
+Repères : `src/model/ticketCaptures.ts` (`capturesReducer`, `nextToRead`, `ticketBand`, `orderNames`, `readyToSplit`), `src/screens/useTicketReading.ts`, `src/ocr/ticketReader.ts`, `src/screens/TicketBand.tsx` (`ExpenseBand`, `SplitBand`), `OperationForm.tsx`, `SplitStep.tsx`, `TypeSheet.tsx`.
+
+« Dépense avec ticket » de la feuille des types ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée laisse « Nouvelle dépense » (point 44 de la décision).
+
+Le lecteur de la page (`ticketReader.ts` : moteur, `readReceipt` du cœur) s'importe à la première capture choisie, en morceau à part, hors de la coquille.
+
+`useTicketReading` lit les captures une à une, dans l'ordre de la galerie, puis celles ajoutées par « + Ajouter » ; il garde les fichiers en mémoire de la page et arrête le worker et libère leurs adresses quand le formulaire se ferme.
+
+Après chaque capture lue ou retirée, la commande se relit sur toutes les captures lues et la lecture s'applique au formulaire (`withReading`) avant l'affichage suivant : titre, montant, date et lignes se remplissent capture après capture, et restent modifiables pendant la lecture.
+
+Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`ticketBand`) : « Préparation de la lecture (2 Mo)… » avant la première capture quand le lecteur n'est pas encore sur le téléphone (`readerReady`), « Lecture… capture k sur n » avec sa barre, puis « N captures lues » et « Vérifie le titre, le montant et la date. ».
+
+Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes les captures, pour ne jamais dire « lue » sur des champs pas encore remplis.
+
+Rien ne dit que les captures sont gardées : la dépense s'enregistre sans elles.
+
+Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, sans confirmation) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
+
+Un lecteur en échec (`failed`) arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
+
+Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à « Nouvelle dépense » s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
+
+Des captures de plusieurs commandes mettent la lecture en pause : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
+
+Retirer une capture compte les lignes lues sur elle seule (`readLinesOn`), que le bandeau dit une fois la commande relue ; retirer la dernière ramène à une dépense ordinaire.
+
+Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tapé X, le ticket dit Y. », avec « Prendre Y » ; avec une remise, la ligne « X payés, Y de remise » s'affiche sous le montant (`paidLine`).
+
+En dépense avec ticket, l'étape n'a qu'un bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
+
+Revenir à « Dépense » depuis la feuille des types demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+
+Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend (point 45 de la décision).
+
+En dépense avec ticket, la répartition n'a pas d'onglets (point 20 de la décision) : les montants à part, sous un bandeau qui compare leur somme au montant (`SplitBand` sur `totalBanner` : « total contrôlé », « X de trop », « il manque X », « total non contrôlé »).
+
+La liste des montants à part s'ouvre sur l'en-tête des plats (`dishesHeading`) : « N plats à attribuer », « Partager les N à M » dès qu'un plat a quelqu'un, « Tout est attribué ».
+
+Un plat lu sans membre porte un « ? » et « à attribuer » ; enregistrer le dit sous chacun, « À attribuer avant d'ajouter ».
+
+Des montants à part au-delà du montant bloquent l'enregistrement, « Corrige l'écart avant d'ajouter » sous le bandeau ; ce qui manque se partage entre les cochés, comme dans toute répartition par montants.
+
+Tests : `ticketCaptures.test.ts` (couverture 100 %) ; `TicketImport.test.tsx`, le lecteur remplacé par un faux qui reconnaît chaque capture à son nom de fichier ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur une capture inventée dessinée par le navigateur du test (`tools/e2e/tests/receipt.ts`) et lue pour de vrai : titre et montant remplis, trois plats attribués, deux partagés, enregistrée telle que lue et ses parts au centime de `computeEffect` sur le détail.
