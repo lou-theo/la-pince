@@ -8,6 +8,8 @@ Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés su
 
 Sans pastilles, tout filtre posé s'y montre en étiquettes (`isActive`).
 
+Les Stats ignorent le réglage des supprimées ([filtres.md](filtres.md)) : elles lisent le filtre sans lui (`withoutDeleted`), n'en montrent ni l'étiquette ni la ligne de la feuille, et le gardent pour le retour à la liste, « Tout effacer » et la croix compris.
+
 La personne, tenue par `GroupHome` (gardée d'un onglet à l'autre et en ouvrant une dépense, remise à moi avec un autre groupe ou à la réouverture de l'app, absente de l'adresse), se choisit dans une grille d'avatars (`MemberGrid`, ordre de la saisie) ; un membre parti redonne moi.
 
 ## Chiffres clés et mois par mois
