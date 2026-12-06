@@ -148,6 +148,7 @@ describe('withReading', () => {
     expect([state.title, state.date, state.amount]).toStrictEqual(['', TODAY, '']);
     expect(state.receipt).toStrictEqual({ dismissed: [] });
     expect(totalBanner(state)?.amount).toStrictEqual({ kind: 'entered' });
+    expect(apply(state, { type: 'removeItem', index: 0 }).receipt).toStrictEqual({ dismissed: [state.items[0]?.read] });
   });
 
   it('brings, on a capture added, the new dishes only, keeping attributions and retouches', () => {
@@ -245,6 +246,10 @@ describe('withReading', () => {
     const byHand = apply(first, { type: 'removeItem', index: 7 });
     expect(byHand.amount).toBe('57,18');
     expect(paidLine(byHand)).toBeUndefined();
+    // The amount read loses it too: nothing offers to take back 65,18 €.
+    expect(totalBanner(byHand)?.amount).toStrictEqual({ kind: 'receipt' });
+    expect(apply(byHand, { type: 'takeReceiptAmount' }).amount).toBe('57,18');
+    expect(totalBanner(apply(first, { type: 'equalize' }))?.amount).toStrictEqual({ kind: 'receipt' });
     // A promo nobody has took nothing off; one that cannot be read either; nor does one when the amount is empty or not above it.
     expect(apply(first, { type: 'uncheckAll' }, { type: 'removeItem', index: 7 }).amount).toBe('65,18');
     const unreadable = apply(first, { type: 'item', index: 7, item: { ...lineAt(first, 7), amount: '8x' } });
@@ -270,6 +275,9 @@ describe('withReading', () => {
     const two = imported(expense(), reading({ dishes: [dish('Menu duo', [900, 900], [at(0, 0)])] }), ['a']).state;
     const lower = imported(two, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']);
     expect([lower.state.items.length, lower.removedDishes]).toStrictEqual([1, 0]);
+    const secondGiven = apply(two, { type: 'item', index: 1, item: { ...lineAt(two, 1), members: [bob] } });
+    const keptGiven = imported(secondGiven, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']).state;
+    expect(keptGiven.items.map((item) => item.members)).toStrictEqual([[bob]]);
   });
 
   it('keeps the cents of each article of a dish when one is taken out and the reading comes again', () => {
@@ -367,6 +375,7 @@ describe('totalBanner', () => {
     // An amount typed for a member counts, as the form does.
     const forDave = apply(first, { type: 'memberAmount', member: dave, value: '5' });
     expect(totalBanner(forDave)?.check).toStrictEqual({ state: 'excess', cents: 500 });
+    expect(totalBanner(apply(forDave, { type: 'tab', mode: 'weights' }))?.check).toStrictEqual({ state: 'checked' });
     const emptied = apply(first, { type: 'amount', value: '' });
     expect(totalBanner(emptied)).toStrictEqual({ check: { state: 'unchecked' }, amount: { kind: 'differs', typed: undefined, read: 6518 } });
   });

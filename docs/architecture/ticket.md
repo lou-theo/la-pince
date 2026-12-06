@@ -214,11 +214,11 @@ Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : 
 
 Un plat commandé N fois donne N montants à part au même libellé, aux montants découpés par le cœur, sans membre (« à attribuer ») ; un frais donne un montant à part pour les cochés de l'étape 1 ; une remise, un montant à part `discount` pour les cochés ; le formulaire passe en répartition par montants.
 
-Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque montant à part d'une ligne de la commande celui du formulaire qui a une rangée en commun avec elle et le même rang parmi ses articles (`unit`), à défaut un autre : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
+Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque montant à part d'une ligne de la commande un de ceux du formulaire qui ont une rangée en commun avec elle : le retouché d'abord, puis celui qui a des membres, puis celui retiré à la main, puis un autre, et à égalité celui du même rang parmi ses articles (`unit`) : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
 
 Une ligne jamais retouchée prend le libellé et le montant lus (un prix corrigé par une seconde capture), un plat garde ses membres, un frais ou une remise prend les cochés ; une ligne retouchée reste telle quelle.
 
-Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée), la ligne retouchée l'emporte, puis celle qui a des membres, puis celle retirée à la main, et l'autre s'en va.
+Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée) ou relit une quantité plus basse, c'est donc la ligne retouchée ou attribuée qui reste.
 
 Seuls les plats sans montant à part déjà là arrivent à attribuer (`addedDishes`) ; une ligne que la lecture n'a plus s'en va, attribuée ou retouchée ; `removedDishes` et `removedCharges` ne comptent, pour le bandeau, que celles dont aucune rangée n'est plus lue (capture retirée), pas celles jointes à une autre ni d'une quantité relue plus basse.
 
@@ -234,7 +234,7 @@ Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lec
 
 Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise (point 42 de la décision) ; un autre montant tapé reste.
 
-Le montant lu ne compte que les remises que le formulaire garde : une remise lue retirée à la main reste hors du montant d'une lecture suivante.
+Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, et reste hors du montant d'une lecture suivante.
 
 Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui du ticket ; un montant tapé ne bouge pas.
 
@@ -244,7 +244,7 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 
 `dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
 
-`totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres, contre le montant tapé, par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
+`totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants, contre le montant tapé, par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
 
 `paidLine` donne la ligne « X payés, Y de remise » sous le montant (point 41 de la décision) dès que le formulaire porte une remise attribuée.
 
