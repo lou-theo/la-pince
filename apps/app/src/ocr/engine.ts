@@ -47,8 +47,8 @@ export interface ReaderHost {
 }
 
 /**
- * How long the worker may take to start, and to read one area: without the French data, its start never ends (tried offline), and nothing else
- * would stop the wait. Set by judgement: a start that downloads the 2.2 MB of the reader on a slow network, a pass on a slow phone, fit in them.
+ * How long the worker may take to start, and to read one area or take a parameter: the library may leave either waiting forever (a start without the French data,
+ * tried offline), and nothing else would stop the wait. Set by judgement: a start that downloads the 2.2 MB of the reader on a slow network, a pass on a slow phone, fit in them.
  */
 export const START_TIMEOUT_MS = 30_000;
 export const PASS_TIMEOUT_MS = 30_000;
@@ -60,15 +60,14 @@ const PRICE_CHARACTERS = '0123456789,.€- ';
 const LSTM_ONLY = 1;
 
 class OfflineError extends Error {}
-class TimeoutError extends Error {}
 
-/** `promise`, or a `TimeoutError` past `ms`; a value that comes too late goes to `late`. */
+/** `promise`, or an error past `ms`; a value that comes too late goes to `late`. */
 function withTimeout<T>(promise: Promise<T>, ms: number, late: (value: T) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let expired = false;
     const timer = setTimeout(() => {
       expired = true;
-      reject(new TimeoutError());
+      reject(new Error('timeout'));
     }, ms);
     promise.then(
       (value) => {
@@ -140,16 +139,16 @@ export function createCaptureReader(host: ReaderHost): CaptureReader {
     }
     let prices: ReceiptCaptureOcr['prices'] = null;
     try {
-      await engine.setParameters({ tessedit_char_whitelist: PRICE_CHARACTERS });
+      await withTimeout(engine.setParameters({ tessedit_char_whitelist: PRICE_CHARACTERS }), PASS_TIMEOUT_MS, () => undefined);
       const band: OcrLine[][] = [];
       for (const slice of slices) {
         band.push(await pass(engine, capture, slice, true));
       }
-      // Set back for the page of the next capture, read by the same worker.
-      await engine.setParameters({ tessedit_char_whitelist: '' });
       prices = { area: priceBandArea(capture.width, 0, capture.height), lines: joinSlices(band) };
+      // Set back for the page of the next capture, read by the same worker.
+      await withTimeout(engine.setParameters({ tessedit_char_whitelist: '' }), PASS_TIMEOUT_MS, () => undefined);
     } catch {
-      // The page was read, which the core reads alone. The worker may be left reading digits only: the next capture starts another.
+      // What was read stays, the page at least, which the core reads alone. The worker may be left reading digits only: the next capture starts another.
       await discard();
     }
     return {
@@ -192,7 +191,12 @@ export function createCaptureReader(host: ReaderHost): CaptureReader {
       queue = next.catch(() => undefined);
       return next;
     },
-    close: discard,
+    close: () => {
+      // After the readings under way: stopping the worker under one would only start another for its second try.
+      const next = queue.then(discard);
+      queue = next;
+      return next;
+    },
   };
 }
 
@@ -213,13 +217,24 @@ export function browserReaderHost(): ReaderHost {
     ready: readerReady,
     createWorker: async (support) => {
       const library = (await import(/* @vite-ignore */ `${directory}${READER_LIBRARY}`)) as { readonly default: ReaderLibrary };
-      return library.default.createWorker('fra', LSTM_ONLY, {
+      // The library leaves its start waiting forever when the French data fails to load, and only tells `errorHandler`, which ends the wait at
+      // once. shortcut: the web worker it spawned stays alive, with its core, out of reach until the page reloads; a rare case (online, the data
+      // failing); to stop it, the library would have to hand it over before its start ends.
+      let failed: (error: Error) => void = () => undefined;
+      const failure = new Promise<never>((_, reject) => {
+        failed = reject;
+      });
+      const started = library.default.createWorker('fra', LSTM_ONLY, {
         workerPath: `${directory}${READER_WORKER}`,
         corePath: `${directory}${coreFileFor(support)}`,
         langPath: directory,
         workerBlobURL: false,
         cacheMethod: 'none',
+        errorHandler: (error: unknown) => {
+          failed(new Error(String(error)));
+        },
       });
+      return Promise.race([started, failure]);
     },
   };
 }

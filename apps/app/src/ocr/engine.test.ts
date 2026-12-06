@@ -122,6 +122,35 @@ describe('createCaptureReader', () => {
     expect(log.started).toBe(2);
   });
 
+  it('keeps the band read when only setting the worker back fails, and starts another worker for the next capture', async () => {
+    stubPicture();
+    const log = newLog();
+    const worker = fakeWorker(log);
+    const stuck = fakeHost(log, {
+      createWorker: () => {
+        log.started += 1;
+        return Promise.resolve({
+          ...worker,
+          setParameters: (parameters) =>
+            parameters.tessedit_char_whitelist === '' ? Promise.reject(new Error('worker error')) : worker.setParameters(parameters),
+        });
+      },
+    });
+    const result = await createCaptureReader(stuck).read(file());
+    expect(result.ok && result.ocr.prices?.lines.map((line) => line.text)).toStrictEqual(['22,39']);
+    expect(log.terminated).toBe(1);
+  });
+
+  it('closes after the reading under way, without starting another worker for it', async () => {
+    const { closed } = stubPicture();
+    const log = newLog();
+    const reader = createCaptureReader(fakeHost(log));
+    const reading = reader.read(file());
+    await reader.close();
+    expect((await reading).ok).toBe(true);
+    expect([log.started, log.terminated, closed()]).toStrictEqual([1, 1, 1]);
+  });
+
   it('keeps one worker for the captures that follow, read one after the other, until closed', async () => {
     stubPicture();
     const log = newLog();
@@ -138,8 +167,8 @@ describe('createCaptureReader', () => {
     expect(log.terminated).toBe(1);
   });
 
-  it('tries a failed reading once more without a word, then says it failed', async () => {
-    stubPicture();
+  it('tries a failed reading once more without a word, then says it failed, the capture closed once', async () => {
+    const { closed } = stubPicture();
     const log = newLog();
     let starts = 0;
     const flaky = fakeHost(log, {
@@ -153,6 +182,7 @@ describe('createCaptureReader', () => {
     expect(await createCaptureReader(broken).read(file())).toStrictEqual({ ok: false, error: 'failed' });
     const failing = fakeHost(newLog(), {}, () => true);
     expect(await createCaptureReader(failing).read(file())).toStrictEqual({ ok: false, error: 'failed' });
+    expect(closed()).toBe(3);
   });
 
   it('stops waiting for a worker that never starts (French data missing), and stops the one that starts too late', async () => {
@@ -167,6 +197,18 @@ describe('createCaptureReader', () => {
     late[0]?.(fakeWorker(log));
     await vi.advanceTimersByTimeAsync(0);
     expect(log.terminated).toBe(1);
+  });
+
+  it('stops waiting for a worker that never takes its parameters, and keeps the page read', async () => {
+    stubPicture();
+    vi.useFakeTimers();
+    const log = newLog();
+    const worker = fakeWorker(log);
+    const host = fakeHost(log, { createWorker: () => Promise.resolve({ ...worker, setParameters: () => new Promise<never>(() => undefined) }) });
+    const result = createCaptureReader(host).read(file());
+    await vi.advanceTimersByTimeAsync(PASS_TIMEOUT_MS);
+    const read = await result;
+    expect(read.ok && [read.ocr.page.lines.length, read.ocr.prices]).toStrictEqual([1, null]);
   });
 
   it('stops waiting for a reading that never ends, and reads again with another worker', async () => {
@@ -207,6 +249,9 @@ describe('createCaptureReader', () => {
     stubPicture();
     const undated = new File([new Uint8Array([1])], 'capture.png', { lastModified: -62_198_755_200_000 });
     const result = await createCaptureReader(fakeHost(newLog())).read(undated);
-    expect(result.ok && 'modifiedAt' in result.ocr).toBe(false);
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+    expect('modifiedAt' in result.ocr).toBe(false);
   });
 });

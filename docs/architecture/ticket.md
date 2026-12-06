@@ -78,13 +78,13 @@ Repères : `src/ocr/engine.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeomet
 
 `readCapture` lit une capture choisie par la personne et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
 
-Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `closeCaptureReader` l'arrête ; les captures ne vivent que dans la mémoire de la page.
+Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `closeCaptureReader` l'arrête une fois finies les lectures en cours, pour ne pas en relancer une sur un nouveau worker ; les captures ne vivent que dans la mémoire de la page.
 
 La bibliothèque s'importe à son adresse sous `/lecteur/<empreinte>/`, jamais depuis la coquille, qui ne grossit pas du lecteur.
 
 Le navigateur décode la capture (`createImageBitmap`, sinon un élément image), orientation EXIF appliquée : une capture HEIC se lit là où il la décode (Safari) ; ailleurs elle est `unreadable`, comme un fichier qui n'est pas une image.
 
-Deux lectures : la page entière à son échelle, puis la bande des prix, à partir de 55 % de la largeur, dessinée seule et agrandie deux fois, lue avec les seuls caractères `0123456789,.€- ` ; le worker revient aux caractères ordinaires après la bande, pour la page de la capture suivante.
+Deux lectures : la page entière à son échelle, puis la bande des prix, à partir de 55 % de la largeur (`PRICE_BAND_START` du cœur, que ses captures inventées suivent aussi), dessinée seule et agrandie deux fois, lue avec les seuls caractères `0123456789,.€- ` ; le worker revient aux caractères ordinaires après la bande, pour la page de la capture suivante.
 
 Chaque zone se dessine sur un canvas à part, l'option `rectangle` de Tesseract.js ne recadrant ni n'agrandissant, sur fond blanc (une capture transparente se lirait noire) ; le canvas est vidé dès la zone lue, l'iPhone plafonnant la mémoire des canvas d'une page.
 
@@ -96,15 +96,17 @@ Les boîtes reviennent aux pixels de la capture d'origine (décalage de la zone,
 
 `modifiedAt` est la date de modification du fichier (`File.lastModified`) sur l'horloge du téléphone, avec son décalage (`localInstant`), absente hors des années 1000 à 9999.
 
-Limites de temps, fixées au jugé : 30 s pour démarrer le worker, qui sans les données françaises ne démarre jamais, et 30 s par zone lue ; un worker qui démarre trop tard est arrêté.
+Sans les données françaises, Tesseract.js laisse le démarrage en attente pour toujours et ne le dit qu'à son `errorHandler`, que le moteur lui passe pour échouer aussitôt (essayé : moins d'une demi-seconde) ; le worker web déjà lancé reste alors vivant jusqu'au rechargement de la page, la bibliothèque ne le rendant qu'au démarrage fini.
+
+Limites de temps, fixées au jugé, contre une attente que rien d'autre n'arrêterait : 30 s pour démarrer le worker, 30 s par zone lue ou par changement de caractères ; un worker qui démarre trop tard est arrêté.
 
 Une lecture en échec (démarrage, page, limite de temps) arrête le worker et reprend une fois avec un nouveau, sans rien dire ; au second échec, `failed`.
 
 Hors ligne, sans les quatre fichiers du lecteur gardés (`readerReady`), la lecture rend `offline` aussitôt, sans attendre la limite de temps.
 
-Une bande en échec laisse la page lue, `prices` à `null`, et la capture suivante démarre un nouveau worker, celui-ci pouvant être resté aux seuls chiffres.
+Une bande en échec laisse la page lue, `prices` à `null` ; une bande lue reste même si le retour aux caractères ordinaires échoue ; dans les deux cas, la capture suivante démarre un nouveau worker, celui-ci pouvant être resté aux seuls chiffres.
 
-`reduceCapture` fait la capture gardée avec la dépense (décision, points 18 et 21) : 720 px de large au plus, hauteur en proportion, jamais agrandie, réduite par moitiés comme une photo, sur fond blanc, en JPEG de qualité 60, puis 45 et 30 tant qu'elle pèse plus de 400 Ko, sans EXIF ; elle rend les octets, la largeur et la hauteur.
+`reduceCapture` fait la capture gardée avec la dépense (décision, points 18 et 21) : 720 px de large au plus (`MAX_KEPT_CAPTURE_WIDTH` du cœur, avec `MAX_KEPT_CAPTURE_BYTES`, que le serveur vérifiera), hauteur en proportion, jamais agrandie, réduite par moitiés comme une photo, sur fond blanc, en JPEG de qualité 60, puis 45 et 30 tant qu'elle pèse plus de 400 Ko, sans EXIF ; elle rend les octets, la largeur et la hauteur.
 
 La lecture se fait sur l'original, jamais sur la capture gardée : la version réduite changeait la lecture d'une commande sur cinq du banc.
 
