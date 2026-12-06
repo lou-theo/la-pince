@@ -6,6 +6,7 @@ import { change } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import glyph from './EmojiGlyph.module.css';
+import operations from './Operations.module.css';
 
 const token = 'demo-token-of-the-operation-detail-tests';
 
@@ -122,7 +123,7 @@ describe('top of an operation opened', () => {
 
   it('says so for an operation it does not know, with the way back', async () => {
     await openAsBruno(token, '/operations/op-nowhere');
-    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(await screen.findByText("Cette dépense n'existe pas.")).toBeDefined();
     expect(screen.getByRole('link', { name: 'Retour aux dépenses' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
   });
@@ -214,5 +215,71 @@ describe('split of an operation opened', () => {
     });
     expect(split.heading).toBe('3 parts · 10,00 € la part');
     expect(split.lines).toStrictEqual(['Moi1 part10,00 €', 'Alice2 parts20,00 €']);
+  });
+});
+
+describe('a deleted operation opened', () => {
+  // Tests run at UTC-10, on the 5th of December 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T20:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The pizzas of the mock-ups, Bruno (who I am) in Agathe's place: added by him, modified by Alice (38,50 €, drinks apart for her and Chloé),
+  // deleted by Alice.
+  const pizzas = () => {
+    const entry = (total: number) => ({
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total,
+      lines: [
+        { member: 'm2', amount: 1_200 },
+        { member: 'm1', amount: total - 2_700 },
+        { member: 'm3', amount: 900 },
+      ],
+      items: [{ label: 'Boissons', amount: 600, members: ['m1', 'm3'] }],
+    });
+    const base = { id: 'op-pizzas', date: '2026-11-28', title: 'Pizzas' };
+    const added = change({ ...base, author: 'm2', recordedAt: '2026-11-28T19:00:00Z', entry: entry(3_550) });
+    const { createdSeq } = added;
+    return [
+      added,
+      change({ ...base, author: 'm1', recordedAt: '2026-11-29T06:15:00Z', entry: entry(3_850), createdSeq }),
+      change({ ...base, author: 'm1', recordedAt: '2026-11-30T03:40:00Z', deleted: true, createdSeq }),
+    ];
+  };
+
+  it('shows its last version struck, who deleted it and when, « Restaurer » in place of « Modifier », as the mock-up', async () => {
+    const { user, location } = await openAsBruno(token, '/operations/op-pizzas', { more: pizzas() });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+    const restore = screen.getByRole('button', { name: 'Restaurer' });
+    expect(restore.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Supprimer/ })).toBeNull();
+    const title = screen.getByRole('heading', { level: 2, name: 'Pizzas' });
+    expect(title.firstElementChild?.tagName).toBe('S');
+    expect(screen.getByText(spoken('Montant 38,50 €')).lastElementChild?.tagName).toBe('S');
+    expect(title.closest('header')?.classList.contains(operations.deletedHeader ?? '')).toBe(true);
+    // Who paid and the split of the version deleted; no line of who added or modified it.
+    expect(spokenText(screen.getByText(spoken(/^Payé par/)).parentElement ?? document.body)).toBe('Payé par Alice38,50 €');
+    expect([...screen.getByRole('list', { name: 'Part de chacun' }).children].map(spokenText)).toHaveLength(3);
+    expect(screen.queryByText(spoken(/^(Ajoutée|Modifiée) par/))).toBeNull();
+    const deletion = screen.getByRole('link', { name: /^Supprimée par/ });
+    expect(spokenText(deletion)).toBe('Supprimée par Alice · dim. 29 nov. à 17:40Historique');
+    await user.click(deletion);
+    expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-pizzas/historique`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Historique' })).toBeDefined();
+  });
+
+  it('agrees with a reimbursement deleted in Tricount', async () => {
+    const imported = change({ id: 'op-gone', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m1', 500]], kind: 'reimbursement' });
+    const deleted = change({ id: 'op-gone', date: '2026-11-07', title: 'Rendu', deleted: true, createdSeq: imported.createdSeq });
+    await openAsBruno(token, '/operations/op-gone', { more: [imported, deleted] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Remboursement supprimé' })).toBeDefined();
+    expect(spokenText(screen.getByRole('link', { name: /^Supprimé dans Tricount/ }))).toBe('Supprimé dans TricountHistorique');
+    expect(screen.getByText('Chloé a remboursé Alice')).toBeDefined();
   });
 });

@@ -1,5 +1,5 @@
-import { revisionIdSchema } from '@la-pince/core';
-import { type ReactNode, useId, useState } from 'react';
+import { operationIdSchema, type RevisionId, revisionIdSchema } from '@la-pince/core';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
@@ -7,47 +7,64 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { myPayment, type OperationView } from '../model/group.ts';
+import { deletedOperation, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
+import { useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
+import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
+import { RestoreIcon } from './OperationHistory.tsx';
 import styles from './Operations.module.css';
 import { PencilIcon } from './RenameField.tsx';
+import { type Restored, RestoredBand, RestoreSheet } from './RestoreSheet.tsx';
 import { SplitView } from './SplitView.tsx';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
 
 /**
- * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and
- * amount; who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion.
+ * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
+ * who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion. A deleted operation shows the same, struck,
+ * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
+ * on the screen, back alive, with a band to undo it.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
   const mounted = useMounted();
+  const today = useToday();
+  // The version the sheet restores, kept while the operation comes back alive under it.
+  const [restoring, setRestoring] = useState<RevisionId>();
+  const [band, setBand] = useBand<Restored>();
   const operation = view.operations.find((candidate) => candidate.id === id);
-  if (operation === undefined) {
-    return (
-      <>
-        <BackBar href="/" label={m.operation_back()} title={m.operation_expense()} />
-        <p className={layout.muted}>{m.operation_not_found()}</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <BackBar href="/" label={m.operation_back()} title={operation.kind === 'expense' ? m.operation_expense() : m.operation_reimbursement()}>
+  // An address typed by hand may name no operation at all.
+  const parsed = useMemo(() => operationIdSchema.safeParse(id), [id]);
+  const deleted = useMemo(
+    () =>
+      operation !== undefined || !parsed.success
+        ? undefined
+        : deletedOperation(parsed.data, view.history.get(parsed.data), view.outbox, view.groupEmoji),
+    [operation, parsed, view.history, view.outbox, view.groupEmoji],
+  );
+  const expense = (operation?.kind ?? deleted?.operation.kind) !== 'reimbursement';
+  let bar: ReactNode;
+  let body: ReactNode;
+  if (operation !== undefined) {
+    bar = (
+      <BackBar href="/" label={m.operation_back()} title={expense ? m.operation_expense() : m.operation_reimbursement()}>
         <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
           <PencilIcon />
           {m.operation_edit()}
         </Link>
       </BackBar>
+    );
+    body = (
       <article className={styles.detail}>
         <OperationBody view={view} operation={operation} />
         <RevisionLine view={view} operation={operation} />
@@ -63,6 +80,56 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           />
         </div>
       </article>
+    );
+  } else if (deleted !== undefined) {
+    bar = (
+      <BackBar href="/" label={m.operation_back()} title={expense ? m.operation_deleted_expense() : m.operation_deleted_reimbursement()}>
+        <button
+          className={`${styles.edit ?? ''} ${styles.restore ?? ''}`}
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setRestoring(deleted.content);
+          }}
+        >
+          <RestoreIcon />
+          {m.history_restore()}
+        </button>
+      </BackBar>
+    );
+    body = (
+      <article className={styles.detail}>
+        <OperationBody
+          view={view}
+          operation={deleted.operation}
+          deletion={<DeletionLine view={view} version={deleted} today={today} history={`/operations/${id}/historique`} />}
+        />
+      </article>
+    );
+  } else {
+    bar = <BackBar href="/" label={m.operation_back()} title={m.operation_expense()} />;
+    // Before its versions are read, the phone knows of a deleted operation its deletion alone.
+    body = <p className={layout.muted}>{view.historyComplete ? m.operation_unknown() : m.operation_not_found()}</p>;
+  }
+  // Each in its place whatever the operation's state, so that the sheet stays open while the operation it restores comes back alive.
+  return (
+    <>
+      {bar}
+      {body}
+      {restoring !== undefined && parsed.success ? (
+        <RestoreSheet
+          view={view}
+          id={parsed.data}
+          revisionId={restoring}
+          onClosed={() => {
+            setRestoring(undefined);
+          }}
+          onRestored={setBand}
+        />
+      ) : null}
+      {band === undefined ? null : (
+        <RestoredBand view={view} band={band} title={(expense ? m.undeleted_band_expense : m.undeleted_band_reimbursement)()} onChange={setBand} />
+      )}
     </>
   );
 }
@@ -169,6 +236,54 @@ function RevisionLine({ view, operation }: { readonly view: GroupView; readonly 
         {when === undefined ? null : ` · ${when}`}
       </span>
       <span className={styles.historyLink}>{m.operation_history_link()}</span>
+      <Chevron />
+    </Link>
+  );
+}
+
+/**
+ * Who deleted the operation, and when, under its struck top: « Supprimée par Basile · dim. 29 nov. à 18:40 », « dans Tricount » without author. On
+ * the detail of the deleted operation, the line leads to its history (`history`).
+ */
+export function DeletionLine({
+  view,
+  version,
+  today,
+  history,
+}: {
+  readonly view: GroupView;
+  readonly version: OperationVersion;
+  readonly today: string;
+  readonly history?: string;
+}): ReactNode {
+  const { author, recordedAt, operation } = version;
+  const expense = operation.kind === 'expense';
+  const when = recordedAt === undefined ? undefined : formatRecorded(recordedAt, today);
+  const words = (
+    <span className={styles.revisionText}>
+      {author === undefined ? (
+        (expense ? m.operation_deleted_in_tricount : m.operation_deleted_in_tricount_reimbursement)()
+      ) : (
+        <>
+          {(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} <strong>{shortName(view, author, 'object')}</strong>
+        </>
+      )}
+      {when === undefined ? null : ` · ${when}`}
+    </span>
+  );
+  if (history === undefined) {
+    return (
+      <p className={styles.deletion}>
+        <TrashIcon />
+        {words}
+      </p>
+    );
+  }
+  return (
+    <Link className={styles.deletion} href={history}>
+      <TrashIcon />
+      {words}
+      <span className={styles.deletionHistory}>{m.operation_history_link()}</span>
       <Chevron />
     </Link>
   );

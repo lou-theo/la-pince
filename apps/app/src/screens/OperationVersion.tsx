@@ -3,13 +3,12 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { formatRecorded, formatRecordedShort } from '../model/dates.ts';
+import { formatRecordedShort } from '../model/dates.ts';
 import { type OperationVersion as Version, operationVersion } from '../model/history.ts';
 import { CloseIcon } from './FormFrame.tsx';
-import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
-import { OperationBody } from './OperationDetail.tsx';
+import { DeletionLine, OperationBody } from './OperationDetail.tsx';
 import { RestoreIcon } from './OperationHistory.tsx';
 import operations from './Operations.module.css';
 import styles from './OperationVersion.module.css';
@@ -160,27 +159,5 @@ function ArrowIcon({ path }: { readonly path: string }) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={path} />
     </svg>
-  );
-}
-
-/** Who deleted the operation, and when, under its struck top: « Supprimée par Basile · dim. 29 nov. à 18:40 ». */
-function DeletionLine({ view, version, today }: { readonly view: GroupView; readonly version: Version; readonly today: string }) {
-  const { author, recordedAt, operation } = version;
-  const expense = operation.kind === 'expense';
-  const when = recordedAt === undefined ? undefined : formatRecorded(recordedAt, today);
-  return (
-    <p className={styles.deletion}>
-      <TrashIcon />
-      <span>
-        {author === undefined ? (
-          (expense ? m.operation_deleted_in_tricount : m.operation_deleted_in_tricount_reimbursement)()
-        ) : (
-          <>
-            {(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} <strong>{shortName(view, author, 'object')}</strong>
-          </>
-        )}
-        {when === undefined ? null : ` · ${when}`}
-      </span>
-    </p>
   );
 }

@@ -49,29 +49,6 @@
   white-space: nowrap;
 }
 
-/* Who deleted the operation, red, under its struck top. */
-.deletion {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
-  color: var(--color-danger);
-  font-size: 0.875rem;
-}
-
-.deletion strong {
-  font-weight: 700;
-}
-
-.deletion svg {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 /* « Restaurer cette version », across the screen under the version. */
 .restore {
   gap: var(--space-2);

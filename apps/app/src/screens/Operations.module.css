@@ -102,6 +102,42 @@
   color: var(--color-muted);
 }
 
+/* « Restaurer » in the bar of a deleted operation, a button dressed as « Modifier ». */
+.restore {
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Who deleted the operation, red, under its struck top; on its detail, a link to its history. */
+.deletion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.deletion strong {
+  font-weight: 700;
+}
+
+.deletion > svg:first-child {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.deletionHistory {
+  flex: none;
+}
+
 .sectionTitle {
   margin: 0;
   font-size: 1.125rem;
