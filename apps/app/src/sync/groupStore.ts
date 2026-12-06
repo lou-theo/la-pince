@@ -13,6 +13,7 @@ import {
 } from '@la-pince/core';
 
 import { capturesOf, type EncodedCapture, withCaptures, withoutCapture } from '../model/keptCaptures.ts';
+import { keepSentCapture } from '../storage/captureCache.ts';
 import {
   askPersistentStorage,
   type CompleteRead,
@@ -28,7 +29,7 @@ import {
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { type CaptureToKeep, encodeCaptures } from './captures.ts';
-import type { ApiClient, CaptureError, LoadError } from './client.ts';
+import { type ApiClient, type CaptureError, captureUrl, type LoadError } from './client.ts';
 
 export type GroupState =
   | { readonly status: 'loading' }
@@ -589,6 +590,10 @@ export function createGroupStore(
           key,
           stored.map(({ version, value }, position) => ({ entry: key, position, version, status: 'pending', value })),
         );
+      }
+      // Kept on this phone at once, under the addresses the server will serve them at, so that their author sees them offline (decision 50).
+      for (const { version, value } of stored) {
+        await keepSentCapture(captureUrl(token, operation.id, version), value).catch(() => undefined);
       }
       // Not kept: those past the most a revision cites, and those the phone could not encode or store; one the revision cites already is kept.
       const lost = encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length;

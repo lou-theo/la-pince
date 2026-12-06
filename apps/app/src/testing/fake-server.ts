@@ -37,6 +37,7 @@ import {
   photoVersionSchema,
   type RevisionResult,
   settlesWithRefusal,
+  splitStoredCapture,
   unknownMembers,
 } from '@la-pince/core';
 import catalog from '@la-pince/core/emoji-catalog.json';
@@ -91,7 +92,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, keeps the captures of a receipt sent before their revision as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -265,16 +266,28 @@ export function fakeServer({
   };
   const keptCaptures = new Map<string, Uint8Array>();
   // As the server: the value checked and its version drawn again, kept once under the operation, which may not exist yet; a replay answers the same.
+  // Read back, the image or the reading cut out of the value.
   const captureRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
     if (served.photos !== true) {
       return json({ error: 'photos_disabled' } satisfies ApiError, 404);
     }
-    const [, operation = '', rawVersion = ''] = /^\/operations\/([^/]+)\/captures\/([^/]+)$/.exec(url.slice(base.length)) ?? [];
+    const [, operation = '', rawVersion = '', reading] = /^\/operations\/([^/]+)\/captures\/([^/]+)(\/reading)?$/.exec(url.slice(base.length)) ?? [];
     const version = captureVersionSchema.safeParse(rawVersion);
+    if ((init?.method ?? 'GET') === 'GET') {
+      const parts = version.success
+        ? splitStoredCapture(keptCaptures.get(`${decodeURIComponent(operation)}/${version.data}`) ?? new Uint8Array())
+        : undefined;
+      return parts === undefined
+        ? json({ error: 'capture_not_found' } satisfies ApiError, 404)
+        : new Response((reading === undefined ? parts.jpeg : parts.reading).slice(), {
+            headers: { 'Content-Type': reading === undefined ? 'image/jpeg' : 'application/json' },
+          });
+    }
     const value = init?.body instanceof Uint8Array ? init.body : new Uint8Array();
     const contentType = new Headers(init?.headers).get('Content-Type');
     if (
       init?.method !== 'PUT' ||
+      reading !== undefined ||
       contentType !== 'application/octet-stream' ||
       !version.success ||
       decodeStoredCapture(value) === undefined ||

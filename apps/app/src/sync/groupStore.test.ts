@@ -18,6 +18,7 @@ import { type GroupDb, openGroupDb } from '../storage/groupDb.ts';
 import { removalsKey } from '../storage/removalJournal.ts';
 import { captureToKeep } from '../testing/capture.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
+import { memoryCache } from '../testing/photo.ts';
 import { encodeCaptures } from './captures.ts';
 import { createApiClient, type Fetch } from './client.ts';
 import { createGroupStore, type GroupState } from './groupStore.ts';
@@ -719,6 +720,30 @@ describe('the captures of a receipt', () => {
     expect([...server.captures()]).toStrictEqual((await encodeCaptures(captures)).map(({ version, value }) => [`delivery/${version}`, value]));
     expect(store.getSnapshot()).toMatchObject({ outbox: [] });
     expect(store.capturesNotKept()).toStrictEqual([]);
+  });
+
+  it('keeps the captures queued in the cache of the captures at once, offline, under the addresses the server will serve them at', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    try {
+      const { store, server, captures, versions, network } = await captureWatch(2);
+      network.up = false;
+      await store.enqueue(expense('delivery-1'), captures);
+      const path = `/api/groups/${token}/operations/delivery/captures`;
+      const urls = versions.flatMap((version) => [`${path}/${version}`, `${path}/${version}/reading`]);
+      expect([...cache.urls()].sort()).toStrictEqual(urls.map((url) => `${location.origin}${url}`).sort());
+      // The very answers the server gives once the captures are sent.
+      network.up = true;
+      await store.sync();
+      for (const url of urls) {
+        const kept = await cache.match(url);
+        const answered = await server.fetch(url);
+        expect(kept?.headers.get('Content-Type')).toBe(answered.headers.get('Content-Type'));
+        expect(new Uint8Array((await kept?.arrayBuffer()) ?? new ArrayBuffer(0))).toStrictEqual(new Uint8Array(await answered.arrayBuffer()));
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('takes a capture refused out of the revision before its first send, and tells how many were not kept until dismissed', async () => {
