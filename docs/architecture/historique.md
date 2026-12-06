@@ -68,7 +68,7 @@ Les pastilles du fil sont grises, vertes sur la version qui a ajouté l'opérati
 
 Tant que le téléphone n'a pas lu toutes les versions (`historyComplete` faux : copie du téléphone affichée avant la lecture de ses versions, ou copie d'un format antérieur jusqu'à la prochaine lecture depuis le début), l'écran dit que l'historique arrive à la prochaine synchronisation, au lieu de numéroter la seule version courante comme la première.
 
-Une opération que le téléphone ne connaît pas, ou une adresse qui ne nomme aucune opération, affiche « Cette dépense n'existe pas, ou elle a été supprimée. » sous la même barre.
+Une opération que le téléphone ne connaît pas, ou une adresse qui ne nomme aucune opération, affiche sous la même barre le message du détail ([detail.md](detail.md)).
 
 ## Écran d'une version
 
@@ -84,7 +84,7 @@ La barre : une croix qui revient à l'historique (« Retour à l'historique »),
 
 Le corps est celui du détail (`OperationBody`, [detail.md](detail.md)) : haut, paiements et répartition de la version, sans ligne « Modifiée par », sans « Modifier » ni suppression ; dessous, « Restaurer cette version » quand elle se restaure. L'emoji passe par `shownEmoji`, comme partout : un emoji du groupe supprimé depuis s'affiche par son remplaçant.
 
-Une version de suppression montre la dernière version vivante d'avant elle, titre et montant barrés et grisés, emoji estompé, sous une ligne rouge « Supprimée par X · dim. 29 nov. à 18:40 » (« Supprimé » pour un remboursement, « dans Tricount » sans auteur).
+Une version de suppression montre la dernière version vivante d'avant elle, titre et montant barrés et grisés, emoji estompé et grisé, sous une ligne rouge (`DeletionLine`, partagée avec le détail d'une supprimée) « Supprimée par X · dim. 29 nov. à 18:40 » (« Supprimé » pour un remboursement, « dans Tricount » sans auteur).
 
 Tant que le téléphone n'a pas lu toutes les versions, l'écran le dit comme l'historique ; un identifiant que l'opération n'a pas (une ancienne adresse par numéro comprise), ou une opération inconnue, affiche « Cette version n'existe pas. ».
 
@@ -94,13 +94,19 @@ Repères : `src/screens/RestoreSheet.tsx`, `RestoreSheet.module.css`, `restorati
 
 Restaurer écrit une version nouvelle qui recopie l'ancienne, mise en file d'envoi comme une modification (décision [Détail et historique](../decisions/detail-et-historique.md), point 7) ; rien ne s'efface, et le calcul des parts n'en sait rien.
 
-Une version se restaure quand elle a une saisie et que son contenu, emoji pris tels qu'affichés, diffère de la version courante (`sameContent`) : ni la version courante, ni une suppression, ni une version égale à la courante, qui ne changerait rien. Aucune version d'une opération supprimée ne se restaure ici : la restauration d'une supprimée est celle de l'opération entière.
+Une version se restaure quand elle a une saisie et que son contenu, emoji pris tels qu'affichés, diffère de la version courante (`sameContent`) : ni la version courante, ni une suppression, ni une version égale à la courante, qui ne changerait rien. Sur une opération supprimée, chaque version vivante se restaure, depuis l'historique ou l'écran de la version, et la ramène (décision [Détail et historique](../decisions/detail-et-historique.md), point 11).
 
-`restoration` rend, pour une version qui se restaure, son numéro, son auteur et son heure, la différence de la version courante à elle, vue par qui je suis et emoji comparés tels qu'affichés, la version telle qu'écrite, et l'identifiant de la version courante, que l'annulation restaurera.
+`restoration` rend, pour une version qui se restaure, son numéro, son auteur et son heure, la différence de la version courante à elle, vue par qui je suis et emoji comparés tels qu'affichés, la version telle qu'écrite, son montant, et l'identifiant de la version courante, que l'annulation restaurera.
+
+Sur une opération supprimée, `restoration` dit aussi qui l'a supprimée (`deletion`) et si la version est la dernière vivante (`latest`) ; sa différence compare les libellés à la dernière version vivante, comme l'historique compare une version qui suit une suppression, Ma part partant de 0.
 
 `restorationOf` écrit la restauration : titre, jour, emoji tel qu'écrit (un emoji du groupe supprimé depuis reste lui-même) et saisie de la version, l'auteur « qui je suis » et `restoredFrom`, l'identifiant de la version recopiée ; la file d'envoi y pose l'heure du téléphone, comme sur toute version.
 
 La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par « Restaurer » ou « Restaurer cette version », dit qui a saisi la version et quand (« La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. Ce qui change : », « celle que j'ai saisie », « celle saisie dans Tricount », au masculin pour un remboursement), puis les libellés qui changent, dépliés comme dans l'historique, les puces de Ma part (ou Envoyé et Reçu), « Tout le groupe verra la modification ; elle s'ajoute à l'historique, rien n'est effacé. », Restaurer et Annuler.
+
+Sur une supprimée, la notice dit « Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé. », et pour un remboursement « Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé. ».
+
+La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés : « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. », « avant de la supprimer » seulement quand l'auteur de cette version est aussi celui de la suppression, « telle que je l'avais laissée », « telle que saisie dans Tricount », « qu' » élidé devant un prénom à voyelle, au masculin pour un remboursement ; puis la puce Ma part, 0,00 € → la part.
 
 La feuille suit les versions qui arrivent pendant qu'elle est ouverte, et se ferme quand la version ne se restaure plus ; pendant la mise en file, elle garde ce qu'elle montrait, ses boutons désactivés, Échap et l'arrière-plan sans effet. Une erreur de mise en file (`queueErrorMessage`) s'affiche dans la feuille, qui reste ouverte.
 
@@ -108,7 +114,7 @@ Restaurée depuis l'historique, la feuille se ferme sur l'historique ; depuis l'
 
 L'historique montre alors en bas le bandeau de l'app (`Band`, [interface.md](interface.md)) « Version N restaurée », 15 secondes, parti quand on quitte l'écran, avec « Annuler » tant que la restauration est la version courante et suit encore la version d'où elle est partie : une autre version arrivée depuis, après elle ou classée avant elle par le serveur pendant qu'elle attendait dans la file d'envoi, l'annulation la défairait aussi.
 
-« Annuler » restaure de même la version que la restauration suivait, une version nouvelle de plus ; le bandeau part une fois l'annulation en file, et garde « Annuler » avec l'erreur quand la file la refuse.
+« Annuler » restaure de même la version que la restauration suivait, une version nouvelle de plus, ou, quand elle suivait une suppression, supprime de nouveau l'opération (`undoOf`, modèle, qui porte aussi la règle d'« Annuler » ; `RestoredBand`, commun à l'historique et au détail d'une supprimée) ; le bandeau part une fois l'annulation en file, et garde « Annuler » avec l'erreur quand la file la refuse.
 
 Une restauration est notifiée comme une modification, par le serveur, sans rien de propre.
 
@@ -118,13 +124,13 @@ Une restauration est notifiée comme une modification, par le serveur, sans rien
 
 `history.test.ts` : le dîner des maquettes (numéros, auteurs, heures, libellés, Ma part), la file d'envoi après le serveur et sans double, une opération de la file seule, une suppression puis une restauration, une opération sans version vivante, les emoji comparés tels qu'affichés (remboursement compris), la nature de chaque version et si elle a de quoi se voir ; les puces d'une dépense et d'un remboursement ; la vue d'une version par son identifiant : chaque version du dîner et ses voisines, une suppression, la file d'envoi, la même version quand une version d'un autre téléphone lui prend son numéro, un identifiant inconnu.
 
-`history.test.ts`, la restauration : les versions qui se restaurent, les emoji tels qu'affichés, la différence au dîner des maquettes, la version courante de la file, la version écrite, le numéro de la version restaurée.
+`history.test.ts`, la restauration : les versions qui se restaurent, les emoji tels qu'affichés, la différence au dîner des maquettes, la version courante de la file, la version écrite, le numéro de la version restaurée ; une supprimée vue par sa dernière version vivante, ramenée par elle ou par une plus ancienne ; l'annulation d'une restauration, qui restaure ou supprime de nouveau, et rien quand une autre version est arrivée.
 
-`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles, « Voir »), la version d'ajout, une suppression et « aucun changement » dépliées sur « Voir », une suppression d'avant toute saisie qui ne se déplie pas, les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue.
+`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles, « Voir »), la version d'ajout, une suppression et « aucun changement » dépliées sur « Voir », une suppression d'avant toute saisie qui ne se déplie pas, les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue (« Cette dépense n'existe pas. »).
 
 `OperationVersion.test.tsx` : la version 1 et la version courante du dîner, flèches grisées aux bouts et passage de l'une à l'autre, croix vers l'historique, une suppression barrée, l'import et un remboursement supprimé, un emoji du groupe supprimé, une ancienne adresse par numéro, l'historique pas encore lu.
 
-`RestoreSheet.test.tsx` : la feuille sur les chiffres de la maquette, ce qui est envoyé à la restauration et à l'annulation, la carte et le bandeau après, la restauration hors ligne, le refus de la file dans la feuille et dans le bandeau, la restauration depuis l'écran d'une version et le retour à l'historique, aucune restauration sur la version courante, une suppression ou une version égale à la courante, un remboursement de l'import ; le bandeau avec et sans « Annuler » selon la version courante et celle d'avant.
+`RestoreSheet.test.tsx` : la feuille sur les chiffres de la maquette, ce qui est envoyé à la restauration et à l'annulation, la carte et le bandeau après, la restauration hors ligne, le refus de la file dans la feuille et dans le bandeau, la restauration depuis l'écran d'une version et le retour à l'historique, aucune restauration sur la version courante, une suppression ou une version égale à la courante, un remboursement de l'import ; le bandeau avec et sans « Annuler » selon la version courante et celle d'avant ; une supprimée restaurée depuis son historique, par sa version la plus ancienne (libellés, Ma part de 0, suppression envoyée par « Annuler ») ou sa dernière (« Restaurer « Pizzas » ? »).
 
 Bout en bout (`historique.spec.ts`) : une dépense modifiée dans un second navigateur ; le premier, passé hors ligne après sa lecture, lit son historique (« Basile · le titre », « Version 2 », la puce Ma part de la version 1, le titre d'avant dans la carte dépliée), puis modifie la dépense hors ligne et voit la version 3 « en attente d'envoi ».
 
