@@ -24,6 +24,9 @@ const entryV2 = {
   lines: [{ member: 'alice', weightHundredths: 150 }],
   items: [{ label: 'Wine', amount: 300, members: ['bob'] }],
 };
+const reimbursement = { version: 1, kind: 'reimbursement', payer: 'alice', lines: [{ member: 'bob', amount: 1500 }] };
+const capture = (seed: number) => ({ version: String(seed).padStart(22, 'c') });
+const captures = [capture(1), capture(2)];
 const deletion = { id: 'op1', revisionId: 'rev2', title: 'Groceries', date: '2026-11-16', deleted: true };
 const group = (...members: string[]): Set<MemberId> => new Set(members.map((member) => memberIdSchema.parse(member)));
 
@@ -56,6 +59,16 @@ describe('operationSchema', () => {
     expect(operationSchema.parse({ ...expense, restoredFrom: 'rev0' })).toStrictEqual({ ...expense, restoredFrom: 'rev0' });
   });
 
+  it('accepts a reimbursement without captures', () => {
+    expect(operationSchema.parse({ ...expense, entry: reimbursement })).toStrictEqual({ ...expense, entry: reimbursement });
+  });
+
+  it('accepts the captures of an expense, in their order, from 1 to 10', () => {
+    expect(operationSchema.parse({ ...expense, captures })).toStrictEqual({ ...expense, captures });
+    const ten = Array.from({ length: 10 }, (_, index) => capture(index));
+    expect(operationSchema.parse({ ...expense, entry: entryV2, captures: ten })).toStrictEqual({ ...expense, entry: entryV2, captures: ten });
+  });
+
   it.each([
     ['both an entry and the deletion mark', { ...expense, deleted: true }],
     ['neither an entry nor the deletion mark', { ...deletion, deleted: undefined }],
@@ -82,6 +95,14 @@ describe('operationSchema', () => {
     ['a recorded instant that does not exist', { ...deletion, recordedAt: '2026-12-05T25:00:00Z' }],
     ['a restored revision that is not an id', { ...expense, restoredFrom: 'rev 0' }],
     ['a restored revision on a deletion', { ...deletion, restoredFrom: 'rev0' }],
+    ['an empty list of captures', { ...expense, captures: [] }],
+    ['11 captures', { ...expense, captures: Array.from({ length: 11 }, (_, index) => capture(index)) }],
+    ['the same capture twice', { ...expense, captures: [capture(1), capture(1)] }],
+    ['a capture version that is not one', { ...expense, captures: [{ version: 'c'.repeat(21) }] }],
+    ['a capture with an unknown field', { ...expense, captures: [{ ...capture(1), width: 720 }] }],
+    ['captures on a reimbursement', { ...expense, entry: reimbursement, captures }],
+    ['captures on a deletion', { ...deletion, captures }],
+    ['captures in the entry', { ...expense, entry: { ...entryV2, captures } }],
     ['a recorded instant in the entry', { ...expense, entry: { ...entry, recordedAt: '2026-12-05T18:42:07Z' } }],
   ])('rejects %s', (_, operation) => {
     expect(operationSchema.safeParse(operation).success).toBe(false);
@@ -123,6 +144,15 @@ describe('changeSchema', () => {
       ...seqs,
     });
     expect(changeSchema.parse({ ...deletion, recordedAt: 42, ...seqs })).toStrictEqual({ ...deletion, recordedAt: undefined, ...seqs });
+  });
+
+  it('keeps the captures of an expense, and leaves out malformed ones, keeping the change', () => {
+    expect(changeSchema.parse({ ...expense, captures, ...seqs })).toStrictEqual({ ...expense, captures, ...seqs });
+    expect(changeSchema.parse({ ...expense, captures: [capture(1), capture(1)], ...seqs })).toStrictEqual({
+      ...expense,
+      captures: undefined,
+      ...seqs,
+    });
   });
 
   it('leaves out a restored revision on a deletion, keeping the deletion', () => {
