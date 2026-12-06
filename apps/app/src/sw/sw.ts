@@ -7,7 +7,7 @@ import { EMOJI_CATALOG_CACHE, isEmojiCatalogRequest, serveEmojiCatalog } from '.
 import { GROUP_EMOJI_CACHE, isGroupEmojiRequest, serveGroupEmoji } from '../storage/groupEmojiCache.ts';
 import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import { isPhotoRequest, PHOTO_CACHE, servePhoto } from '../storage/photoCache.ts';
-import { isReaderRequest, READER_CACHE, serveReaderFile } from '../storage/readerCache.ts';
+import { CURRENT_READER_DIRECTORY, isReaderRequest, READER_CACHE, serveReaderFile } from '../storage/readerCache.ts';
 
 declare const self: ServiceWorkerGlobalScope & { readonly __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0] };
 
@@ -31,7 +31,7 @@ registerRoute(
 // Asked by the page and by the reader's worker, which the service worker of the page serves too.
 registerRoute(
   ({ request }) => isReaderRequest(request, self.location.origin),
-  async ({ request }) => serveReaderFile(request, await caches.open(READER_CACHE), (asked) => fetch(asked)),
+  async ({ request }) => serveReaderFile(request, await caches.open(READER_CACHE), (asked) => fetch(asked), CURRENT_READER_DIRECTORY),
 );
 
 // A new service worker takes over at once; the open page then reloads to run its code, once nothing typed would be lost (`src/update/appUpdate.ts`).

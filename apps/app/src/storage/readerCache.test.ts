@@ -25,6 +25,8 @@ describe('isReaderRequest', () => {
 });
 
 describe('serveReaderFile', () => {
+  const dir = (digest: string) => `/lecteur/${digest}/`;
+
   it('keeps a file answered by the network, then serves it from the cache without asking again', async () => {
     const cache = memoryCache();
     let asked = 0;
@@ -32,33 +34,59 @@ describe('serveReaderFile', () => {
       asked += 1;
       return Promise.resolve(script('v1'));
     };
-    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn)).text()).toBe('v1');
-    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn)).text()).toBe('v1');
+    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn, dir('a'))).text()).toBe('v1');
+    expect(await (await serveReaderFile(new Request(address('a')), cache, fetchFn, dir('a'))).text()).toBe('v1');
     expect(asked).toBe(1);
   });
 
-  it('keeps the files of one version together, and drops those of an older one', async () => {
+  it('keeps the files of one version together, and drops those of the others once a file of the current one is kept', async () => {
     const cache = memoryCache();
     const fetchFn = () => Promise.resolve(script('file'));
-    await serveReaderFile(new Request(address('a', 'worker.min.js')), cache, fetchFn);
-    await serveReaderFile(new Request(address('a', 'fra.traineddata.gz')), cache, fetchFn);
+    await serveReaderFile(new Request(address('a', 'worker.min.js')), cache, fetchFn, dir('a'));
+    await serveReaderFile(new Request(address('a', 'fra.traineddata.gz')), cache, fetchFn, dir('a'));
     expect(cache.urls()).toStrictEqual([address('a', 'worker.min.js'), address('a', 'fra.traineddata.gz')]);
-    await serveReaderFile(new Request(address('b', 'worker.min.js')), cache, fetchFn);
+    await serveReaderFile(new Request(address('b', 'worker.min.js')), cache, fetchFn, dir('b'));
     expect(cache.urls()).toStrictEqual([address('b', 'worker.min.js')]);
+  });
+
+  it('keeps a file of an older version, asked by a page not yet reloaded, without dropping the current one', async () => {
+    const cache = memoryCache();
+    const fetchFn = () => Promise.resolve(script('file'));
+    await serveReaderFile(new Request(address('b')), cache, fetchFn, dir('b'));
+    await serveReaderFile(new Request(address('a')), cache, fetchFn, dir('b'));
+    expect(cache.urls()).toStrictEqual([address('b'), address('a')]);
+  });
+
+  it('keeps the older version when the current file cannot be kept (answer cut, storage full)', async () => {
+    const cache = memoryCache();
+    await serveReaderFile(new Request(address('a')), cache, () => Promise.resolve(script('file')), dir('a'));
+    const cut = new ReadableStream({
+      pull: (controller) => {
+        controller.error(new TypeError('network error'));
+      },
+    });
+    const answer = new Response(cut, { status: 200, headers: { 'Content-Type': 'application/javascript' } });
+    await serveReaderFile(new Request(address('b')), cache, () => Promise.resolve(answer), dir('b'));
+    expect(cache.urls()).toStrictEqual([address('a')]);
   });
 
   it('passes on, without keeping it, the app’s page the host answers for a missing file, and a failure', async () => {
     const cache = memoryCache();
-    await serveReaderFile(new Request(address('a')), cache, () => Promise.resolve(script('file')));
-    const page = await serveReaderFile(new Request(address('b')), cache, () => Promise.resolve(appPage()));
+    await serveReaderFile(new Request(address('a')), cache, () => Promise.resolve(script('file')), dir('a'));
+    const page = await serveReaderFile(new Request(address('b')), cache, () => Promise.resolve(appPage()), dir('b'));
     expect(page.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
-    const missing = await serveReaderFile(new Request(address('c')), cache, () => Promise.resolve(new Response('', { status: 404 })));
+    const missing = await serveReaderFile(new Request(address('c')), cache, () => Promise.resolve(new Response('', { status: 404 })), dir('c'));
     expect(missing.status).toBe(404);
     expect(cache.urls()).toStrictEqual([address('a')]);
   });
 
   it('answers a network error without network nor copy', async () => {
-    const response = await serveReaderFile(new Request(address('a')), memoryCache(), () => Promise.reject(new TypeError('Failed to fetch')));
+    const response = await serveReaderFile(
+      new Request(address('a')),
+      memoryCache(),
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      dir('a'),
+    );
     expect(response.type).toBe('error');
   });
 });
@@ -73,7 +101,8 @@ describe('preloadReader', () => {
     const fetchFn = (request: Request) => {
       const path = new URL(request.url).pathname;
       asked.push(path);
-      return Promise.resolve(path === urls[2] && asked.length < 5 ? appPage() : script(path));
+      // The core fails at the first round only (four files asked, then the core again).
+      return Promise.resolve(path === urls[2] && asked.length <= urls.length ? appPage() : script(path));
     };
     await preloadReader(support, fetchFn);
     await preloadReader(support, fetchFn);

@@ -1,6 +1,6 @@
-import { readerUrls, type WasmSupport } from '../model/readerFiles.ts';
+import { readerDirectory, readerUrls, type WasmSupport } from '../model/readerFiles.ts';
 import { READER_DIGEST } from '../ocr/readerDigest.generated.ts';
-import { type FetchFn, isGetOf, loadInTurn, openCache, type ResponseCache, serveCached } from './responseCache.ts';
+import { dropOutside, type FetchFn, isGetOf, loadInTurn, openCache, type ResponseCache, serveCached } from './responseCache.ts';
 
 /**
  * Cache of the reader of tickets, proper to the phone (no group in it): the service worker serves its files from it, the page fills it in the
@@ -8,7 +8,11 @@ import { type FetchFn, isGetOf, loadInTurn, openCache, type ResponseCache, serve
  */
 export const READER_CACHE = 'la-pince-lecteur';
 
+// A file directly under its directory, named by the digest of the files (`/lecteur/<digest>/<file>`).
 const READER_PATH = /^\/lecteur\/[^/]+\/[^/]+$/;
+
+/** The directory of the files of this version of the app. */
+export const CURRENT_READER_DIRECTORY = readerDirectory(READER_DIGEST);
 
 /** Whether a request asks for a file of the reader, asked by the page (library) or by its worker (worker, core, language). */
 export function isReaderRequest(request: Request, origin: string): boolean {
@@ -16,24 +20,24 @@ export function isReaderRequest(request: Request, origin: string): boolean {
 }
 
 /**
- * A file of the reader from the cache, else from the network, kept when answered 200 in any type but HTML, in place of the files of an older
- * version, which nothing asks for any more. The host answers an unknown address by the app's page, with a 200 (a file missing while a version
- * deploys): kept, it would stand for the file until the next version. Without network and without a copy, a network error.
+ * A file of the reader from the cache, else from the network, kept when answered 200 in any type but HTML. The host answers an unknown address by
+ * the app's page, with a 200 (a file missing while a version deploys): kept, it would stand for the file until the next version. Without network
+ * and without a copy, a network error.
+ *
+ * Once a file of `current` (the version that serves) is kept, the files of other versions go: never before it is kept, which a cut answer or a full
+ * storage would fail, nor for a file of an older version that a page not yet reloaded still asks for.
  */
-export async function serveReaderFile(request: Request, cache: ResponseCache, fetchFn: FetchFn): Promise<Response> {
-  const directory = new URL(request.url).pathname.replace(/[^/]+$/, '');
+export async function serveReaderFile(request: Request, cache: ResponseCache, fetchFn: FetchFn, current: string): Promise<Response> {
   return serveCached(
     request,
     cache,
     fetchFn,
     (response) => response.status === 200 && response.headers.get('Content-Type')?.startsWith('text/html') !== true,
     async (copy) => {
-      for (const old of await cache.keys()) {
-        if (!new URL(old.url).pathname.startsWith(directory)) {
-          await cache.delete(old);
-        }
-      }
       await cache.put(request, copy);
+      if (new URL(request.url).pathname.startsWith(current)) {
+        await dropOutside(cache, current);
+      }
     },
   );
 }
@@ -42,6 +46,6 @@ export async function serveReaderFile(request: Request, cache: ResponseCache, fe
 export async function preloadReader(support: WasmSupport, fetchFn: FetchFn): Promise<void> {
   const cache = await openCache(READER_CACHE);
   if (cache !== undefined) {
-    await loadInTurn(readerUrls(READER_DIGEST, support), (request) => serveReaderFile(request, cache, fetchFn));
+    await loadInTurn(readerUrls(READER_DIGEST, support), (request) => serveReaderFile(request, cache, fetchFn, CURRENT_READER_DIRECTORY));
   }
 }
