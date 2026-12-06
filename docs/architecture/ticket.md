@@ -28,7 +28,7 @@ Le signe vient de la page : la bande, lue pour ses chiffres, perd un moins ou en
 
 Deux prix en fin de rangée (prix barré puis prix payé) donnent le plus petit.
 
-Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement) ; sous le premier frais ou le sous-total, remise (prix précédé d'un moins ou mot de remise) ou sinon frais ; au-dessus, plat si la rangée s'ouvre sur une quantité, quel que soit son nom (« 1 x Offre duo ») ou un tiret devant son prix ; puis remise (moins, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction), frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration), sinon plat.
+Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement) ; remise si un moins est collé au prix ; plat si la rangée s'ouvre sur une quantité, quel que soit son nom (« 1 x Offre duo ») ou un tiret détaché devant son prix (« 1 x Burger - 12,90 € »), sauf si « frais » ou « pourboire » suit le nombre (icône lue comme un chiffre) ; remise (moins détaché, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction) ; frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration, et toute autre rangée sous le premier frais ou le sous-total) ; sinon plat.
 
 Les économies qu'Uber Eats imprime (« Économies avec … ») ne sont jamais comptées, même avec un montant : elles peuvent être déjà dans les prix des plats, et une remise manquée se voit en excédent sur le total, quand une remise comptée deux fois passerait en silence.
 
@@ -46,13 +46,13 @@ Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au
 
 Le numéro (« Commande n° », 30 caractères au plus) se lit sur toute rangée sans prix.
 
-La date se lit avant le premier plat, celle de la livraison (« Livrée … ») de préférence à une autre.
+La date se lit avant le premier plat, celle de la livraison (« Livrée … », « Livraison … ») de préférence à une autre.
 
 Sans année, la date est la plus récente qui ne dépasse ni le jour de la capture ni `today`.
 
 « Hier » et « Aujourd'hui » se comptent depuis le jour de la capture, et sans `modifiedAt` ne donnent aucune date.
 
-Le restaurant est la rangée sans prix juste au-dessus de la date (Deliveroo la montre ainsi), jamais le numéro, la barre d'état, une rangée qui date la commande (« Commandée le … ») ni l'en-tête « Reçu » d'Uber Eats.
+Le restaurant est la rangée sans prix juste au-dessus de la date (Deliveroo la montre ainsi), jamais le numéro, la barre d'état, une autre date de la commande (« Commandée le 3 déc. ») ni l'en-tête « Reçu » d'Uber Eats.
 
 La barre d'état du téléphone (heure en tête), que la bande peut lire comme un prix, est ignorée.
 
