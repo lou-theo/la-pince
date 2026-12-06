@@ -9,7 +9,7 @@ import {
 } from '@la-pince/core';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { openGroupDb } from '../storage/groupDb.ts';
 import { openNotificationDb } from '../storage/notificationDb.ts';
@@ -581,6 +581,22 @@ describe('removing the group from the phone', () => {
   const other = 'other-token-of-the-my-page-tests-0123456';
   const groupDatabases = async () => (await indexedDB.databases()).filter((database) => database.name?.startsWith('la-pince-group-') === true).length;
   const sheetOf = (name: string | RegExp) => screen.findByRole('dialog', { name });
+  // What each sheet holds the moment it opens, what a person sees first: the queries of the tests come later, once the screen has rendered again.
+  const openingTexts = () => {
+    const texts: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (target instanceof HTMLDialogElement && target.open) {
+          texts.push(target.textContent);
+        }
+      }
+    });
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    onTestFinished(() => {
+      observer.disconnect();
+    });
+    return texts;
+  };
   const queue = async (count: number) => {
     const db = await openGroupDb(token);
     for (let index = 0; index < count; index += 1) {
@@ -669,9 +685,14 @@ describe('removing the group from the phone', () => {
       expect(listPhoneGroups()[0]?.notFound).toBe(true);
     });
     const user = userEvent.setup();
+    const opened = openingTexts();
     await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
     const confirm = await sheetOf('Retirer ce groupe du téléphone ?');
     expect(within(confirm).getByText('Ce lien ne marche plus : cette saisie ne pourra pas partir et sera perdue.')).toBeDefined();
+    // Opened on its loss already said, not on the sheet of a removal without it.
+    expect(opened).toStrictEqual([
+      'Retirer ce groupe du téléphone ?Ce lien ne marche plus : cette saisie ne pourra pas partir et sera perdue.Retirer quand mêmeAnnuler',
+    ]);
     await user.click(within(confirm).getByRole('button', { name: 'Retirer quand même' }));
     await waitFor(() => {
       expect(location.history.at(-1)).toBe('/');
