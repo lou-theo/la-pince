@@ -34,6 +34,7 @@ describe('editErrorMessage', () => {
     expect(editErrorMessage('too_many_members')).toBe('Le groupe a atteint son nombre maximal de membres.');
     expect(editErrorMessage('member_not_found')).toBe("Ce membre n'est plus dans le groupe : recharge la page.");
     expect(editErrorMessage('invalid_request')).toBe("Le serveur refuse ce texte : vérifie qu'il n'est pas vide, puis réessaie.");
+    expect(editErrorMessage('settles_with_refused')).toBe("Ce choix n'est plus possible : choisis quelqu'un d'autre.");
     expect(editErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
   });
 });
