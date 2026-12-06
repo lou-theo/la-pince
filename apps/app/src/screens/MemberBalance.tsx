@@ -1,4 +1,4 @@
-import { MAX_MEMBER_NAME_LENGTH, type MemberId, memberIdSchema, memberNameKey } from '@la-pince/core';
+import { MAX_MEMBER_NAME_LENGTH, type MemberId, memberIdSchema, memberNameKey, type SuggestedTransfer } from '@la-pince/core';
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 
@@ -14,10 +14,12 @@ import { EditOffline } from './EditOffline.tsx';
 import { reimbursementHref } from './Forms.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
+import { MemberMethods, MethodsBand } from './MemberMethods.tsx';
 import { PhotoBadge, PhotoBand, type PhotoEdit, usePhotoEdit } from './MemberPhoto.tsx';
 import { RenameField } from './RenameField.tsx';
 import { PlusIcon, rowKey, TransferLine } from './Transfers.tsx';
 import { UndoBanner } from './UndoBanner.tsx';
+import { type MethodsEdit, useMethodsEdit } from './useMethodsEdit.ts';
 import { type Settle, useSettle } from './useSettle.ts';
 import { type GroupView, isMember, memberOf, shortName, syncLine } from './view.ts';
 
@@ -71,14 +73,16 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
   const receives = useId();
   const paying = useSettle(view);
   const photo = usePhotoEdit(view, id);
-  // The band of the last action, a payment or a change of photo: the band set last is shown, so that the result of a photo sent before a payment,
-  // and coming after it, is still said; a new payment brings its band back at once.
-  const [last, setLast] = useState<{ settle: Settle['band']; photo: PhotoEdit['band']; front: 'settle' | 'photo' }>({
-    settle: paying.band,
-    photo: photo.band,
-    front: 'settle',
-  });
-  if (last.settle !== paying.band || last.photo !== photo.band) {
+  const methods = useMethodsEdit(view, id);
+  // The band of the last action, a payment, a change of photo or of the methods: the band set last is shown, so that the result of a photo sent
+  // before a payment, and coming after it, is still said; a new payment brings its band back at once.
+  const [last, setLast] = useState<{
+    settle: Settle['band'];
+    photo: PhotoEdit['band'];
+    methods: MethodsEdit['band'];
+    front: 'settle' | 'photo' | 'methods';
+  }>({ settle: paying.band, photo: photo.band, methods: methods.band, front: 'settle' });
+  if (last.settle !== paying.band || last.photo !== photo.band || last.methods !== methods.band) {
     let front = last.front;
     if (paying.band !== last.settle && paying.band !== undefined) {
       front = 'settle';
@@ -86,7 +90,10 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
     if (photo.band !== last.photo && photo.band !== undefined) {
       front = 'photo';
     }
-    setLast({ settle: paying.band, photo: photo.band, front });
+    if (methods.band !== last.methods && methods.band !== undefined) {
+      front = 'methods';
+    }
+    setLast({ settle: paying.band, photo: photo.band, methods: methods.band, front });
   }
   const { front } = last;
   const settle = {
@@ -136,7 +143,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 : undefined
             }
             online={view.edit.online}
-            onSave={(text) => view.edit.renameMember(id, text)}
+            onSave={(text) => view.edit.updateMember(id, { name: text })}
             errorMessage={editErrorMessage}
             centered
           >
@@ -194,10 +201,19 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
         </section>
       )}
       {payRows.length === 0 && receiveRows.length === 0 ? null : <p className={layout.muted}>{m.member_suggested()}</p>}
+      {/* A member who left the group is not in its list: the server would not find them to change. */}
+      {inGroup ? <MemberMethods view={view} id={id} edit={methods} amount={myTransferTo(view, id)?.amount} /> : null}
       <p className={layout.muted}>{syncLine(view)}</p>
-      {front === 'photo' ? <PhotoBand edit={photo} mine={mine} /> : <UndoBanner view={view} settle={settle} nav={false} />}
+      {front === 'photo' ? <PhotoBand edit={photo} mine={mine} /> : null}
+      {front === 'methods' ? <MethodsBand edit={methods} /> : null}
+      {front === 'settle' ? <UndoBanner view={view} settle={settle} nav={false} /> : null}
     </>
   );
+}
+
+/** My suggested transfer to the member, whose amount « Payer avec PayPal » fills in; none when I owe them nothing. */
+function myTransferTo(view: GroupView, id: MemberId): SuggestedTransfer | undefined {
+  return view.transfers.find((transfer) => transfer.from === view.me && transfer.to === id);
 }
 
 function StandingLine({ standing, balance, mine }: { readonly standing: Standing; readonly balance: number; readonly mine: boolean }) {

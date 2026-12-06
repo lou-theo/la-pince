@@ -1,0 +1,448 @@
+/* The tile of a kind of payment method: its mark on the brand's own background, 40 px. */
+.logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  /* The marks keep their colors in the dark theme: a white tile for those drawn on white. */
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.logo svg {
+  width: 58%;
+  height: 58%;
+}
+
+.wero {
+  background: #fff48d;
+  box-shadow: none;
+}
+
+.wero svg {
+  width: 86%;
+  height: auto;
+}
+
+.lydia {
+  color: #0180ff;
+}
+
+.revolut {
+  color: #000000;
+}
+
+.bankTransfer {
+  background: #ecfdf5;
+  box-shadow: none;
+  color: #065f46;
+}
+
+.other {
+  background: #f5f5f4;
+  box-shadow: none;
+  color: #44403c;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--color-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-3) 0.875rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* The line of a method to change, which opens its form, beside its handle. */
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.rank {
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.identifier {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The IBAN on its owner's sheet, whole on its own line. */
+.wrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* « Copier », « Nom », « IBAN », « BIC »: outlined, in the accent. */
+.copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.copy svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.copies {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: calc(-1 * var(--space-2));
+  padding: 0 0.875rem var(--space-3) calc(0.875rem + 2.5rem + var(--space-3));
+}
+
+.copies .copy {
+  flex: 1;
+}
+
+/* What a copy refused leaves to select by hand. */
+.fallback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 0.875rem var(--space-3) calc(0.875rem + 2.5rem + var(--space-3));
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.fallback input {
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-size: 0.875rem;
+}
+
+/* « Payer 91,31 € avec PayPal », the action of the method under it. */
+.pay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  margin: 0 0.875rem var(--space-3);
+  border-radius: 0.625rem;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pay svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  /* The 44 px target spreads over the gap beside it, so that a French IBAN holds on one line as on the mockup. */
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--color-muted);
+  cursor: grab;
+  /* The finger drags the method, not the page. */
+  touch-action: none;
+}
+
+.handle svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.handle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dragging {
+  background: var(--color-mine);
+}
+
+.hint {
+  margin: 0;
+  padding: 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* « Ajouter un moyen », dashed. */
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 3rem;
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.add:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* « Modifier » or « Terminé » below the methods of another member. */
+.toggle {
+  align-self: flex-start;
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.625rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.875rem var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tile:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.formTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* The identifiers of a method: PayPal.Me, E-mail, Téléphone. */
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 0.625rem;
+  background: var(--color-border);
+}
+
+.tab {
+  flex: 1;
+  min-height: 2.25rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tab[aria-pressed='true'] {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-flat);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.optional {
+  font-weight: 400;
+}
+
+.inputBox {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 0.625rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.inputBox:focus-within {
+  border: 2px solid var(--color-accent);
+}
+
+.invalid,
+.invalid:focus-within {
+  border: 2px solid var(--color-danger);
+}
+
+.prefix {
+  color: var(--color-muted);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.remove {
+  min-height: 3rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-mine);
+  color: var(--color-danger);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.submit {
+  min-height: 3.25rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.submit[aria-disabled='true'],
+.submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

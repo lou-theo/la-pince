@@ -296,7 +296,7 @@ describe('editing the group', () => {
     expect(await client.addMember(token, chloe)).toStrictEqual({ ok: true, value: withChloe });
     // A new try after a lost answer, under the same id: the same group, no second member.
     expect(await client.addMember(token, chloe)).toStrictEqual({ ok: true, value: withChloe });
-    expect(await client.renameMember(token, memberIdSchema.parse('m3'), 'Chloe')).toStrictEqual({
+    expect(await client.updateMember(token, memberIdSchema.parse('m3'), { name: 'Chloe' })).toStrictEqual({
       ok: true,
       value: { title: 'Mer', members: [...group.members, { id: 'm3', name: 'Chloe' }] },
     });
@@ -332,8 +332,8 @@ describe('editing the group', () => {
       ok: false,
       error: 'member_name_taken',
     });
-    expect(await client.renameMember(token, memberIdSchema.parse('m2'), 'ALICE')).toStrictEqual({ ok: false, error: 'member_name_taken' });
-    expect(await client.renameMember(token, memberIdSchema.parse('nobody'), 'Zoé')).toStrictEqual({ ok: false, error: 'member_not_found' });
+    expect(await client.updateMember(token, memberIdSchema.parse('m2'), { name: 'ALICE' })).toStrictEqual({ ok: false, error: 'member_name_taken' });
+    expect(await client.updateMember(token, memberIdSchema.parse('nobody'), { name: 'Zoé' })).toStrictEqual({ ok: false, error: 'member_not_found' });
     expect(await client.renameGroup(token, ' ')).toStrictEqual({ ok: false, error: 'invalid_request' });
     expect(await client.renameGroup('another-token-of-the-client-tests-0123', 'Mer')).toStrictEqual({ ok: false, error: 'group_not_found' });
     const member = newMemberSchema.parse({ id: 'm9', name: 'Zoé' });
