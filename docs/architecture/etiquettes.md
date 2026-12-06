@@ -37,7 +37,7 @@ Erreurs propres aux étiquettes (`apiErrorSchema`) : `tag_type_not_found` et `ta
 
 ### Type « Catégorie »
 
-Tout groupe reçoit le type « Catégorie » (`DEFAULT_TAG_TYPE`, identifiant fixe `category`, teinte 215, le bleu des maquettes), créé par le serveur à la lecture du groupe quand le groupe n'a aucune ligne sous cet identifiant, puis relu.
+Tout groupe reçoit le type « Catégorie » (`DEFAULT_TAG_TYPE`, identifiant fixe `category`, teinte 215, un bleu), créé par le serveur à la lecture du groupe quand le groupe n'a aucune ligne sous cet identifiant, puis relu.
 
 Cette lecture couvre les groupes d'avant les étiquettes (une écriture à leur première lecture), la création depuis l'app et l'import, qui répondent tous deux par la lecture du groupe, sans toucher l'outil d'import ; les créations d'un type ou d'une étiquette la font aussi avant d'écrire, un téléphone pouvant les envoyer avant de lire.
 
@@ -49,13 +49,13 @@ Une migration de données a été écartée : elle s'écrirait à la main, contr
 
 Les étiquettes d'une version de dépense (`tags`, `revisionTagsSchema`) sont un objet de l'identifiant du type vers l'identifiant de l'étiquette, à la racine de la version, à côté des captures : un type n'y porte qu'une étiquette par construction.
 
-Au moins une entrée, le champ étant absent sans étiquette, et au plus 50 (`MAX_REVISION_TAGS`), au-dessus des types vivants, une version pouvant citer des types supprimés depuis ; refusé sur un remboursement et sur une suppression (`invalid_operation`).
+Au moins une entrée, le champ étant absent sans étiquette, et au plus 50 (`MAX_REVISION_TAGS`), bien au-dessus des 10 types vivants possibles, une version pouvant citer des types supprimés depuis ; refusé sur un remboursement et sur une suppression (`invalid_operation`).
 
 Le serveur ne vérifie jamais que les étiquettes ou les types existent : une dépense saisie hors ligne avant une suppression ne doit pas être perdue.
 
 La version s'écrit en JSON aux clés triées : les mêmes étiquettes renvoyées dans un autre ordre de clés sont un rejeu (`duplicate`).
 
-Un type ne s'appelle jamais `__proto__` (`tagTypeIdSchema`, refusé à sa création) : zod retire cette clé de l'objet des étiquettes d'une version, qui ne pourrait donc jamais le citer.
+Ni un type ni une étiquette ne s'appellent `__proto__` (`tagTypeIdSchema`, `tagIdSchema`, refusés à leur création) : zod retire cette clé de l'objet des étiquettes d'une version, et un objet compté par étiquette en ferait son prototype.
 
 À la lecture des changements (`changeSchema`), des étiquettes mal formées sont retirées sans refuser la version, comme celles d'un remboursement, comme les captures.
 
