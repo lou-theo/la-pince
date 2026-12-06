@@ -359,6 +359,8 @@ describe('restoring a version', () => {
       emoji: { group: 'canard' },
       restoredFrom: 'rev-0',
       captures: [{ version: 'c'.repeat(22) }],
+      // Copied as written, a tag the group no longer has included, as the emoji are.
+      tags: { category: 't-groceries', gone: 't-x' },
       entry: dinnerEntry(8_401, [wine]),
     });
     if (!('entry' in source)) {
@@ -374,11 +376,13 @@ describe('restoring a version', () => {
       emoji: { group: 'canard' },
       restoredFrom: source.revisionId,
       captures: [{ version: 'c'.repeat(22) }],
+      tags: { category: 't-groceries', gone: 't-x' },
       entry: source.entry,
     });
-    const without = { ...source, emoji: undefined, captures: undefined };
+    const without = { ...source, emoji: undefined, captures: undefined, tags: undefined };
     expect(restorationOf(without, { revisionId, author: agathe })).not.toHaveProperty('emoji');
     expect(restorationOf(without, { revisionId, author: agathe })).not.toHaveProperty('captures');
+    expect(restorationOf(without, { revisionId, author: agathe })).not.toHaveProperty('tags');
   });
 
   it('numbers the version a restoration restores, none for a version the phone does not know', () => {

@@ -389,11 +389,11 @@ export function undoOf(
 }
 
 /**
- * The version that restores `source`: a copy of its title, day, emoji (as written), captures and entry, by `author`, naming the version it restores; the
- * phone sets its time as it queues it. A change like any other for the balances and the notifications.
+ * The version that restores `source`: a copy of its title, day, emoji and tags (as written), captures and entry, by `author`, naming the version it
+ * restores; the phone sets its time as it queues it. A change like any other for the balances and the notifications.
  */
 export function restorationOf(source: LiveRevision, { revisionId, author }: { revisionId: RevisionId; author: MemberId }): Operation {
-  const { id, title, date, emoji, captures, entry } = source;
+  const { id, title, date, emoji, captures, tags, entry } = source;
   return operationSchema.parse({
     id,
     revisionId,
@@ -402,6 +402,7 @@ export function restorationOf(source: LiveRevision, { revisionId, author }: { re
     author,
     ...(emoji === undefined ? {} : { emoji }),
     ...(captures === undefined ? {} : { captures }),
+    ...(tags === undefined ? {} : { tags }),
     restoredFrom: source.revisionId,
     entry,
   });
