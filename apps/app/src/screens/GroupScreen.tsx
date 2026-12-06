@@ -193,7 +193,7 @@ function GroupLoader({ token }: { readonly token: string }) {
   // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
   const [openedAt] = useState(Date.now);
   const linkWorks = ready && state.readError === undefined && state.readAt >= openedAt;
-  // The captures the current revisions cite, readings first, then images (decision 50 of the import of a receipt), once a read made since this
+  // The captures the current revisions cite, readings first, then images, in the background, once a read made since this
   // screen opened has ended, never over the copy shown before it: the group's data come first.
   const [preloadCaptures] = useState(() => capturePreloader((request) => fetch(request)));
   useEffect(() => {

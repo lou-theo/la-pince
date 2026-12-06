@@ -6,7 +6,7 @@ import { captureReadingUrl, captureUrl } from './client.ts';
 
 /**
  * A capture kept with an expense, as this phone can show it; the parts it has (`reading`, `image`) come with a capture it cannot show whole, the
- * screen keeping the list of a capture whose reading is there (decision 51 of the import of a receipt).
+ * screen keeping the list of a capture whose reading is there.
  */
 export type CaptureState =
   /** Its image and its reading, checked by `receiptCaptureReadSchema`. */
@@ -14,8 +14,8 @@ export type CaptureState =
   /** Not on this phone, and the server not reached, or answering outside the contract (an outage, a link that no longer works): passing. */
   | { readonly status: 'offline'; readonly reading?: ReceiptCaptureRead; readonly image?: Blob }
   /**
-   * The server keeps nothing under this version (`404 capture_not_found`): passing for a minute or so after it was sent, the server's store showing
-   * a write elsewhere that late, lost for good afterwards; the caller tells which from when the revision that cites it was recorded.
+   * The server keeps nothing under this version (`404 capture_not_found`): passing just after it was sent, the server's store showing a write made
+   * elsewhere late, lost for good afterwards; the caller tells which from when the revision that cites it was recorded.
    */
   | { readonly status: 'not_found'; readonly reading?: ReceiptCaptureRead; readonly image?: Blob }
   /** A reading the schema refuses, or an image that is not a JPEG: a bug, never passing. */

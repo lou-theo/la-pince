@@ -6,11 +6,12 @@ export interface CaptureAddress {
   readonly version: CaptureVersion;
 }
 
+// A deletion has no entry, and cites no capture.
 const citedBy = (revision: Change | Operation): readonly CaptureVersion[] =>
   'entry' in revision ? (revision.captures ?? []).map((capture) => capture.version) : [];
 
 /**
- * The captures the phone keeps (decision 50 of the import of a receipt): those the current revision of each operation cites, the newest revisions
+ * The captures the phone keeps: those the current revision of each operation cites, the newest revisions
  * first, `max` at most. The revisions entered on this phone and not yet acknowledged come first, the last entered first, being newer than any read;
  * then those read, by decreasing seq; the captures of a revision in the order it cites them.
  */
