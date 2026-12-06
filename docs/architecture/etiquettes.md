@@ -1,0 +1,71 @@
+# Étiquettes des dépenses
+
+## Contrat et serveur
+
+Repères : `packages/core/src/tags.ts`, `apps/server/src/tags.ts`, décision [Étiquettes des dépenses](../decisions/etiquettes.md).
+
+Un type d'étiquette (`tagTypeSchema`) porte un identifiant tiré par le téléphone, un nom de 50 caractères au plus et une teinte (`hue`), entier de 0 à 359 dont l'app tire ses couleurs.
+
+Une étiquette (`tagSchema`) porte un identifiant tiré par le téléphone, son type (`type`), qui ne change jamais, un nom de 50 caractères au plus, ses mots-clés (`keywords`, 20 au plus de 30 caractères, toujours présents, liste vide comprise) et son archivage (`archived`, booléen toujours présent).
+
+Les plafonds de longueur et de mots-clés sont ceux des emoji du groupe (`MAX_TAG_NAME_LENGTH`, `MAX_TAG_KEYWORDS`, `MAX_TAG_KEYWORD_LENGTH`), pour que l'app édite les deux par les mêmes champs.
+
+La réponse du groupe donne toujours `tagTypes`, les types vivants dans leur ordre de création, et `tags`, les étiquettes vivantes, archivées comprises, dans l'ordre de leurs identifiants, l'app les ordonnant elle-même ; un élément supprimé n'y figure pas. Les deux listes sont données même vides, mais restent facultatives à la lecture, pour qu'une copie du groupe gardée sur le téléphone avant elles se lise encore.
+
+Chaque élément est lu à part, par l'app comme par le serveur (`readTagTypesSchema`, `readTagsSchema`) : un élément qu'une version ne sait pas lire est retiré de la liste (journalisé par le serveur) au lieu de faire refuser le groupe ; un élément présent deux fois fait refuser le groupe, comme un emoji du groupe.
+
+Routes sous le jeton du lien, réponses en écriture = le groupe entier, 201 à une création et 200 sinon ; elles marchent sur une instance sans photos, tout tenant dans D1 :
+
+- Création d'un type (`POST …/tag-types`, `newTagTypeSchema` : identifiant, nom, teinte), à la suite des autres.
+- Nom ou teinte d'un type (`PATCH …/tag-types/:id`, `tagTypeUpdateSchema`, au moins un des deux).
+- Suppression d'un type (`DELETE …/tag-types/:id`), qui emporte toutes ses étiquettes, archivées comprises.
+- Création d'une étiquette (`POST …/tags`, `newTagSchema` : identifiant, type, nom, mots-clés facultatifs, aucun si absents).
+- Nom, mots-clés ou archivage d'une étiquette (`PATCH …/tags/:id`, `tagUpdateSchema`, au moins un ; les mots-clés remplacent la liste entière ; un `type` est refusé en `invalid_request`).
+- Suppression d'une étiquette (`DELETE …/tags/:id`).
+
+Un identifiant déjà présent, vivant ou supprimé, est un rejeu, répondu 200 sans rien changer, quel que soit le contenu : le téléphone tire un identifiant neuf à chaque création. Une suppression renvoyée est aussi un rejeu ; une modification d'un élément supprimé reçoit 404.
+
+Un nom de type est unique parmi les types vivants du groupe, un nom d'étiquette parmi les étiquettes vivantes de son type, une archivée gardant son nom pris, sans casse ni accents (`memberNameKey`) ; le même nom reste permis dans deux types.
+
+Le groupe tient au plus 10 types vivants (`MAX_TAG_TYPES`, « Catégorie » compris) et 500 étiquettes vivantes, archivées comprises (`MAX_TAGS`) ; les éléments supprimés ne comptent pas et ne sont pas plafonnés.
+
+Le nom unique, le plafond et, pour une étiquette, l'existence de son type vivant sont contrôlés par l'insertion même, pour que deux créations simultanées du même nom ne passent jamais toutes les deux, et qu'aucune étiquette ne naisse dans un type supprimé au même moment.
+
+La suppression marque la ligne (`deleted`), sans écrire de version des opérations qui la citent ni notifier personne ; celle d'un type marque le type puis ses étiquettes dans un seul lot D1. Aucun changement des types ou des étiquettes ne notifie.
+
+Erreurs propres aux étiquettes (`apiErrorSchema`) : `tag_type_not_found` et `tag_not_found` (404), `tag_type_name_taken`, `tag_name_taken`, `tag_type_unavailable` (type d'une nouvelle étiquette inconnu ou supprimé), `too_many_tag_types` et `too_many_tags` (409).
+
+### Type « Catégorie »
+
+Tout groupe reçoit le type « Catégorie » (`DEFAULT_TAG_TYPE`, identifiant fixe `category`, teinte 215, un bleu), créé par le serveur à la lecture du groupe quand le groupe n'a aucune ligne sous cet identifiant, puis relu.
+
+Cette lecture couvre les groupes d'avant les étiquettes (une écriture à leur première lecture), la création depuis l'app et l'import, qui répondent tous deux par la lecture du groupe, sans toucher l'outil d'import ; les créations d'un type ou d'une étiquette la font aussi avant d'écrire, un téléphone pouvant les envoyer avant de lire.
+
+L'identifiant fixe rend la création rejouable : deux lectures simultanées n'écrivent qu'une ligne. Un « Catégorie » renommé ou supprimé garde sa ligne et n'est jamais recréé, ni par une lecture ni par un nouvel import.
+
+Une migration de données a été écartée : elle s'écrirait à la main, contre la règle des migrations générées, et manquerait les groupes créés par l'ancien Worker pendant le déploiement.
+
+### Étiquettes d'une dépense
+
+Les étiquettes d'une version de dépense (`tags`, `revisionTagsSchema`) sont un objet de l'identifiant du type vers l'identifiant de l'étiquette, à la racine de la version, à côté des captures : un type n'y porte qu'une étiquette par construction.
+
+Au moins une entrée, le champ étant absent sans étiquette, et au plus 50 (`MAX_REVISION_TAGS`), bien au-dessus des 10 types vivants possibles, une version pouvant citer des types supprimés depuis ; refusé sur un remboursement et sur une suppression (`invalid_operation`).
+
+Le serveur ne vérifie jamais que les étiquettes ou les types existent : une dépense saisie hors ligne avant une suppression ne doit pas être perdue.
+
+La version s'écrit en JSON aux clés triées : les mêmes étiquettes renvoyées dans un autre ordre de clés sont un rejeu (`duplicate`).
+
+Ni un type ni une étiquette ne s'appellent `__proto__` (`tagTypeIdSchema`, `tagIdSchema`, refusés à leur création) : zod retire cette clé de l'objet des étiquettes d'une version, et un objet compté par étiquette en ferait son prototype.
+
+À la lecture des changements (`changeSchema`), des étiquettes mal formées sont retirées sans refuser la version, comme celles d'un remboursement, comme les captures.
+
+`knownTags(tags, group)` donne les étiquettes d'une version que le groupe a encore : une étiquette vivante, archivée ou non, rangée sous son propre type, lui-même vivant ; tout le reste (étiquette ou type inconnu ou supprimé, étiquette rangée sous un autre type) est retiré, l'app ne le montrant nulle part. Elle lit les seuls champs propres de l'objet, quel que soit leur nom.
+
+Une app d'avant les étiquettes qui modifie une dépense étiquetée retire ses étiquettes, son schéma de lecture ne connaissant pas le champ ; un nouvel import Tricount réécrit les versions et retire de même les étiquettes posées dans l'app.
+
+Tables D1 (`apps/server/src/schema.ts`) :
+
+- `tag_types` : types du groupe, vivants et supprimés, avec leur nom, la clé qui le compare, leur teinte et leur position (0 pour « Catégorie », à partir de 1 pour les autres) ; index unique partiel sur le groupe et la clé du nom des types vivants.
+- `tags` : étiquettes du groupe, vivantes et supprimées, avec leur type, leur nom, la clé qui le compare, leurs mots-clés en JSON et leur archivage ; index unique partiel sur le groupe, le type et la clé du nom des étiquettes vivantes.
+
+Tests : `apps/server/src/tags.test.ts` (instructions et leurs gardes contre la D1 locale, 100 %), `api-tags.test.ts` (routes, « Catégorie » à la création, à l'import et à la première lecture d'un groupe ancien), `api.test.ts` (étiquettes d'une version), `packages/core/src/tags.test.ts` (schémas, lecture tolérante, `knownTags`).

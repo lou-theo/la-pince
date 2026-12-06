@@ -1,4 +1,4 @@
-import { apiErrorSchema, MAX_PHOTO_BYTES, photoChangeResponseSchema } from '@la-pince/core';
+import { apiErrorSchema, DEFAULT_TAG_TYPE, MAX_PHOTO_BYTES, photoChangeResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -98,6 +98,8 @@ describe('PUT /api/groups/:token/members/:id/photo', () => {
         { id: 'bob', name: 'BOB' },
       ],
       photos: true,
+      tagTypes: [DEFAULT_TAG_TYPE],
+      tags: [],
       undo: { version: await v(1), previous: null },
     });
     expect(await keys(id)).toStrictEqual([keyOf(id, 'alice', await v(1))]);

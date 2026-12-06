@@ -1,4 +1,4 @@
-import { apiErrorSchema, changesResponseSchema, operationBatchResponseSchema } from '@la-pince/core';
+import { apiErrorSchema, changesResponseSchema, DEFAULT_TAG_TYPE, operationBatchResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -44,6 +44,8 @@ const editMember = (token: string, id: string, body: unknown) => call(token, `/m
 
 const errorOf = async (response: Fetched) => [response.status, apiErrorSchema.parse(await response.json()).error];
 // The raw JSON, as the app's schema would drop a field the server should not send.
+// What every group receives: the type “Catégorie”, without tags.
+const noTags = { tagTypes: [DEFAULT_TAG_TYPE], tags: [] };
 const groupOf = async (response: Fetched) => [response.status, await response.json()];
 const read = async (token: string) => (await server.fetch(`/api/groups/${token}`)).json();
 const names = async (token: string) => ((await read(token)) as { members: { name: string }[] }).members.map((member) => member.name);
@@ -66,6 +68,7 @@ describe('PATCH /api/groups/:token', () => {
         { id: 'bob', name: 'BOB' },
       ],
       photos: true,
+      ...noTags,
     };
     expect(await groupOf(await renameGroup(token, { title: '  Week-end at the sea \n' }))).toStrictEqual([200, expected]);
     expect(await read(token)).toStrictEqual(expected);
@@ -101,6 +104,7 @@ describe('PATCH /api/groups/:token', () => {
           { id: 'bob', name: 'BOB' },
         ],
         photos: true,
+        ...noTags,
       },
     ]);
   });
@@ -131,6 +135,7 @@ describe('POST /api/groups/:token/members', () => {
         { id: 'aaron', name: 'Aaron' },
       ],
       photos: true,
+      ...noTags,
     };
     expect(await groupOf(await addMember(token, { id: 'aaron', name: ' Aaron ' }))).toStrictEqual([201, expected]);
     expect(await read(token)).toStrictEqual(expected);
@@ -235,6 +240,7 @@ describe('PATCH /api/groups/:token/members/:id', () => {
           { id: 'carol', name: 'CAROL' },
         ],
         photos: true,
+        ...noTags,
       },
     ]);
     // Operations name members by id: the same changes, so the same balances.
@@ -291,6 +297,7 @@ describe('payment methods of a member', () => {
           { id: 'bob', name: 'BOB' },
         ],
         photos: true,
+        ...noTags,
       },
     ]);
     expect((await editMember(token, 'alice', { paymentMethods: [wero] })).status).toBe(200);
@@ -496,6 +503,7 @@ describe('a re-import after editing in the app', () => {
       ],
       icon: '🏔️',
       photos: true,
+      ...noTags,
     });
     expect(await positions(id)).toStrictEqual({ alice: 0, bob: 1, gus: 2, hal: 3 });
   });

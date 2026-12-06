@@ -27,6 +27,7 @@ const entryV2 = {
 const reimbursement = { version: 1, kind: 'reimbursement', payer: 'alice', lines: [{ member: 'bob', amount: 1500 }] };
 const capture = (seed: number) => ({ version: String(seed).padStart(22, 'c') });
 const captures = [capture(1), capture(2)];
+const tags = { category: 'groceries', trip: 'brittany' };
 const deletion = { id: 'op1', revisionId: 'rev2', title: 'Groceries', date: '2026-11-16', deleted: true };
 const group = (...members: string[]): Set<MemberId> => new Set(members.map((member) => memberIdSchema.parse(member)));
 
@@ -108,6 +109,33 @@ describe('operationSchema', () => {
     expect(operationSchema.safeParse(operation).success).toBe(false);
   });
 
+  it('accepts the tags of an expense, one per type, tags and types unknown to the group included', () => {
+    expect(operationSchema.parse({ ...expense, tags })).toStrictEqual({ ...expense, tags });
+    const fifty = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`type${String(index)}`, `tag${String(index)}`]));
+    expect(operationSchema.parse({ ...expense, tags: fifty })).toStrictEqual({ ...expense, tags: fifty });
+  });
+
+  it.each([
+    ['no tag', { ...expense, tags: {} }],
+    ['51 tags', { ...expense, tags: Object.fromEntries(Array.from({ length: 51 }, (_, index) => [`type${String(index)}`, 'tag'])) }],
+    ['a type that is not an id', { ...expense, tags: { 'a type': 'tag' } }],
+    ['a tag that is not an id', { ...expense, tags: { category: 'a tag' } }],
+    ['a list of tags', { ...expense, tags: ['groceries'] }],
+    ['tags on a reimbursement', { ...expense, entry: reimbursement, tags }],
+    ['tags on a deletion', { ...deletion, tags }],
+    ['tags in the entry', { ...expense, entry: { ...entry, tags } }],
+  ])('rejects %s', (_, operation) => {
+    expect(operationSchema.safeParse(operation).success).toBe(false);
+  });
+
+  it('never keeps a tag filed under `__proto__`, which would become the prototype of the tags', () => {
+    expect(operationSchema.safeParse({ ...expense, tags: JSON.parse('{"__proto__":"x"}') as unknown }).success).toBe(false);
+    expect(operationSchema.parse({ ...expense, tags: JSON.parse('{"__proto__":"x","category":"groceries"}') as unknown })).toStrictEqual({
+      ...expense,
+      tags: { category: 'groceries' },
+    });
+  });
+
   it('accepts a title of 100 characters and ids of 64', () => {
     const longest = { ...expense, id: 'a'.repeat(64), revisionId: 'b'.repeat(64), title: 'c'.repeat(100) };
     expect(operationSchema.parse(longest)).toStrictEqual(longest);
@@ -160,6 +188,27 @@ describe('changeSchema', () => {
       ...expense,
       entry: reimbursement,
       captures: undefined,
+      ...seqs,
+    });
+  });
+
+  it('keeps the tags of an expense, and leaves out malformed ones, keeping the change', () => {
+    expect(changeSchema.parse({ ...expense, tags, ...seqs })).toStrictEqual({ ...expense, tags, ...seqs });
+    expect(changeSchema.parse({ ...expense, tags: {}, ...seqs })).toStrictEqual({ ...expense, tags: undefined, ...seqs });
+  });
+
+  it('leaves out tags on a reimbursement, keeping the change and its captures dropped alike', () => {
+    expect(changeSchema.parse({ ...expense, entry: reimbursement, tags, ...seqs })).toStrictEqual({
+      ...expense,
+      entry: reimbursement,
+      tags: undefined,
+      ...seqs,
+    });
+    expect(changeSchema.parse({ ...expense, entry: reimbursement, captures, tags, ...seqs })).toStrictEqual({
+      ...expense,
+      entry: reimbursement,
+      captures: undefined,
+      tags: undefined,
       ...seqs,
     });
   });

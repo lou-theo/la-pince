@@ -1,4 +1,4 @@
-import { apiErrorSchema, emojiImageVersionSchema, groupResponseSchema, MAX_EMOJI_IMAGE_BYTES } from '@la-pince/core';
+import { apiErrorSchema, DEFAULT_TAG_TYPE, emojiImageVersionSchema, groupResponseSchema, MAX_EMOJI_IMAGE_BYTES } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -104,6 +104,8 @@ describe('POST /api/groups/:token/emoji', () => {
       members: [{ id: 'alice', name: 'ALICE' }],
       photos: true,
       emoji: [{ id: 'raclette', name: 'Raclette', keywords: ['fromage'], image: version }],
+      tagTypes: [DEFAULT_TAG_TYPE],
+      tags: [],
     });
     expect(await imageOf(token, 'raclette')).toBe(written);
     expect(await keys(id)).toStrictEqual([keyOf(id, 'raclette', await imageOf(token, 'raclette'))]);
