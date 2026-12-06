@@ -85,19 +85,44 @@ function lessDiscounts(state: FormState, leaving: readonly ItemDraft[]): string 
   return off === 0 || total === undefined || off >= total || state.amount !== state.receipt?.amount ? undefined : centsToInput(total - off);
 }
 
-/** How much a separate amount already in the form is worth keeping for a line read again: retouched, then given to someone, then dismissed. */
-const worth = (kept: Kept) => (kept.kind === 'dismissed' ? 1 : kept.item.read?.touched === true ? 3 : kept.item.members.length > 0 ? 2 : 0);
+/**
+ * How much a separate amount already in the form is worth keeping for a line read again: retouched, then given to someone, then never touched, then
+ * dismissed by hand, which a line kept in the form outweighs.
+ */
+const worth = (kept: Kept) => (kept.kind === 'dismissed' ? 0 : kept.mark.touched ? 3 : kept.item.members.length > 0 ? 2 : 1);
 
 type Kept = { readonly kind: 'live'; readonly item: ItemDraft; readonly mark: ReadMark } | { readonly kind: 'dismissed'; readonly mark: ReadMark };
 
-/** The candidate most worth keeping first, then the one of the same rank. */
-const score = (kept: Kept, unit: number) => worth(kept) * 2 + (kept.mark.unit === unit ? 1 : 0);
+/**
+ * What each of the `count` articles of a line takes among the separate amounts already in the form for it: the one of its rank (`unit`), the most
+ * worth keeping when several have it (two lines the reading now joins); an article still without one, the best of the others; then one retouched or
+ * given to someone that would go (a quantity read lower) takes the place of one never touched or dismissed.
+ */
+function matched(own: readonly Kept[], count: number): (Kept | undefined)[] {
+  const taken = new Set<Kept>();
+  const best = (candidates: readonly Kept[]) => {
+    const [kept] = candidates.filter((candidate) => !taken.has(candidate)).toSorted((left, right) => worth(right) - worth(left));
+    if (kept !== undefined) {
+      taken.add(kept);
+    }
+    return kept;
+  };
+  const chosen = Array.from({ length: count }, (_, unit) => best(own.filter((candidate) => candidate.mark.unit === unit)));
+  const filled = chosen.map((kept) => kept ?? best(own));
+  for (const left of own.filter((candidate) => !taken.has(candidate) && worth(candidate) >= 2)) {
+    const unit = filled.findIndex((kept) => kept !== undefined && worth(kept) <= 1);
+    if (unit >= 0) {
+      taken.add(left);
+      filled[unit] = left;
+    }
+  }
+  return filled;
+}
 
 /**
  * The form once a reading of the captures is applied, `captures` giving the key of each capture of the reading, in its order. Each separate amount
- * of a line of the order takes, among those already in the form for that line (a source in common), the one retouched, then given to someone,
- * then dismissed by hand, then any, the one of the same rank first among equals: two lines the reading now joins, or a quantity read lower, keep
- * what the person did. Read lines come first, in
+ * of a line of the order takes one of those already in the form for that line (a source in common), as `matched` chooses: two lines the reading
+ * now joins, or a quantity read lower, keep what the person did. Read lines come first, in
  * the order's order, then those typed by hand. A line never retouched takes the label and amount read, a fee or a discount the members checked; a
  * retouched one stays as it is; one the reading no longer has goes. Title and day are filled when empty or as a reading wrote them, the day also
  * when it is still `today` before any reading; the amount too, or when it is the total paid after discounts, replaced by the amount before them.
@@ -122,8 +147,12 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   const lines = order === undefined ? [] : linesOf(order, captures);
   for (const line of lines) {
     const own = pool.filter((kept) => kept.mark.list === line.list && sharesSource(kept.mark.sources, line.sources));
+    const choice = matched(
+      own.filter((candidate) => !used.has(candidate)),
+      line.amounts.length,
+    );
     for (const [unit, amount] of line.amounts.entries()) {
-      const [kept] = own.filter((candidate) => !used.has(candidate)).toSorted((left, right) => score(right, unit) - score(left, unit));
+      const kept = choice[unit];
       const read: ReadMark = { list: line.list, sources: line.sources, unit, touched: false };
       if (kept !== undefined) {
         used.add(kept);

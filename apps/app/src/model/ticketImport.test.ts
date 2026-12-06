@@ -271,6 +271,16 @@ describe('withReading', () => {
     const joined = imported(given, reading({ dishes: [dish('Pâtes au pesto', [1290], [at(0, 4), at(1, 0)])] }, 2));
     expect(joined.state.items.map((item) => item.members)).toStrictEqual([[bob]]);
     expect([joined.addedDishes, joined.removedDishes, joined.removedCharges]).toStrictEqual([0, 0, 0]);
+    // Shared by « Partager », never opened: still given to someone, kept.
+    const shared = apply(first, { type: 'checkAll', members: four }, { type: 'assignAll' });
+    const sharedJoined = imported(shared, reading({ dishes: [dish('Pâtes au pesto', [1290], [at(0, 4), at(1, 0)])] }, 2));
+    expect(sharedJoined.state.items.map((item) => item.members)).toStrictEqual([four]);
+    // One of the two taken out by hand: the dish read once stays, the one in the form outweighing the one dismissed.
+    const oneLeft = imported(
+      apply(first, { type: 'removeItem', index: 0 }),
+      reading({ dishes: [dish('Pâtes au pesto', [1290], [at(0, 4), at(1, 0)])] }, 2),
+    );
+    expect(oneLeft.state.items.map((item) => item.label)).toStrictEqual(['Pâtes au pesto']);
     // A quantity read lower takes a line out without its capture going: not counted either.
     const two = imported(expense(), reading({ dishes: [dish('Menu duo', [900, 900], [at(0, 0)])] }), ['a']).state;
     const lower = imported(two, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']);
@@ -278,12 +288,36 @@ describe('withReading', () => {
     const secondGiven = apply(two, { type: 'item', index: 1, item: { ...lineAt(two, 1), members: [bob] } });
     const keptGiven = imported(secondGiven, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']).state;
     expect(keptGiven.items.map((item) => item.members)).toStrictEqual([[bob]]);
+    // One dismissed by hand, the other given: the one given stays.
+    const dismissedGiven = apply(secondGiven, { type: 'removeItem', index: 0 });
+    expect(
+      imported(dismissedGiven, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']).state.items.map((item) => item.members),
+    ).toStrictEqual([[bob]]);
+    // Both given to someone, one of them has to go.
+    const bothGiven = apply(secondGiven, { type: 'item', index: 0, item: { ...lineAt(secondGiven, 0), members: [alice] } });
+    expect(
+      imported(bothGiven, reading({ dishes: [dish('Menu duo', [900], [at(0, 0)])] }), ['a']).state.items.map((item) => item.members),
+    ).toStrictEqual([[alice]]);
   });
 
-  it('keeps the cents of each article of a dish when one is taken out and the reading comes again', () => {
+  it('keeps the cents of each article of a dish when one is taken out and the reading comes again, given to someone or not', () => {
     const twice = reading({ dishes: [dish('Menu duo', [501, 500], [at(0, 0)])] });
-    const kept = apply(imported(expense(), twice, ['a']).state, { type: 'removeItem', index: 0 });
-    expect(imported(kept, twice, ['a']).state.items.map((item) => item.amount)).toStrictEqual(['5,00']);
+    const first = imported(expense(), twice, ['a']).state;
+    for (const [removed, left] of [
+      [0, '5,00'],
+      [1, '5,01'],
+    ] as const) {
+      const survivor = 1 - removed;
+      const pristine = apply(first, { type: 'removeItem', index: removed });
+      const given = apply(
+        first,
+        { type: 'item', index: survivor, item: { ...lineAt(first, survivor), members: [bob] } },
+        { type: 'removeItem', index: removed },
+      );
+      for (const kept of [pristine, given]) {
+        expect(imported(kept, twice, ['a']).state.items.map((item) => item.amount)).toStrictEqual([left]);
+      }
+    }
   });
 
   it('fills an emptied day, never one chosen after a reading, today included', () => {

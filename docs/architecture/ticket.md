@@ -214,11 +214,11 @@ Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : 
 
 Un plat commandé N fois donne N montants à part au même libellé, aux montants découpés par le cœur, sans membre (« à attribuer ») ; un frais donne un montant à part pour les cochés de l'étape 1 ; une remise, un montant à part `discount` pour les cochés ; le formulaire passe en répartition par montants.
 
-Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque montant à part d'une ligne de la commande un de ceux du formulaire qui ont une rangée en commun avec elle : le retouché d'abord, puis celui qui a des membres, puis celui retiré à la main, puis un autre, et à égalité celui du même rang parmi ses articles (`unit`) : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
+Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque article d'une ligne de la commande un des montants à part du formulaire qui ont une rangée en commun avec elle : celui de son rang parmi les articles de la ligne (`unit`), le plus précieux quand plusieurs l'ont (retouché, puis attribué, puis jamais touché, puis retiré à la main), à défaut le meilleur des autres : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
 
 Une ligne jamais retouchée prend le libellé et le montant lus (un prix corrigé par une seconde capture), un plat garde ses membres, un frais ou une remise prend les cochés ; une ligne retouchée reste telle quelle.
 
-Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée) ou relit une quantité plus basse, c'est donc la ligne retouchée ou attribuée qui reste.
+Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée) ou relit une quantité plus basse, la ligne retouchée ou attribuée reste, à la place d'une ligne jamais touchée ou retirée à la main.
 
 Seuls les plats sans montant à part déjà là arrivent à attribuer (`addedDishes`) ; une ligne que la lecture n'a plus s'en va, attribuée ou retouchée ; `removedDishes` et `removedCharges` ne comptent, pour le bandeau, que celles dont aucune rangée n'est plus lue (capture retirée), pas celles jointes à une autre ni d'une quantité relue plus basse.
 
