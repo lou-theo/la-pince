@@ -387,7 +387,9 @@ describe('restoring a deleted operation', () => {
       'Le remboursement revient tel que saisi dans Tricount (version 1, 5,00 €), et compte de nouveau dans les soldes.',
     );
     expect(within(sheet).getByText(spoken('Reçu 0,00 € devient 5,00 €'))).toBeDefined();
-    expect(within(sheet).getByText("Tout le groupe verra le remboursement revenir ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+    expect(
+      within(sheet).getByText("Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé."),
+    ).toBeDefined();
   });
 
   it('restores an older version from its history, the fields against the last one before the deletion, and « Annuler » deletes it again', async () => {
@@ -454,6 +456,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.getByRole('button', { name: 'Annuler cette restauration' })).toBeDefined();
@@ -469,6 +472,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
@@ -483,6 +487,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
@@ -495,6 +500,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(screen.queryByRole('status')).toBeNull();
   });

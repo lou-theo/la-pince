@@ -286,7 +286,6 @@ export function restoration(
   if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji)) {
     return undefined;
   }
-  // The last version with an entry: one after `source`, or `source` itself.
   const lastLive = versions.slice(index + 1).findLast(isLive) ?? source;
   const deleted = !isLive(current);
   const diff = compareRevisions(asShown(current, groupEmoji), asShown(source, groupEmoji), member);

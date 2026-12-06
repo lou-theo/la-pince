@@ -29,6 +29,8 @@ export interface Restored {
   readonly revisionId: RevisionId;
   /** The version it followed, which « Annuler » restores. */
   readonly previous: RevisionId;
+  /** It brought back a deleted operation. */
+  readonly undeleted: boolean;
   /** Why the last try to undo it failed, « Annuler » staying. */
   readonly error?: QueueError;
 }
@@ -49,7 +51,9 @@ export async function restore(
   const operation = restorationOf(target.source, { revisionId, author: view.me });
   const release = holdUpdate();
   const result = await view.enqueue(operation).finally(release);
-  return result.ok ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current } } : result;
+  return result.ok
+    ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current, undeleted: target.deletion !== undefined } }
+    : result;
 }
 
 /**
@@ -318,7 +322,7 @@ function undeleteText(view: GroupView, { author, kind, number, total, deletion }
   return (expense ? m.undelete_text_expense_by : m.undelete_text_reimbursement_by)({ that: that(name), name, before, version });
 }
 
-/** « que », elided before a vowel: « qu'Agathe », « que Basile ». */
+/** « que », elided before a vowel: « qu'Agathe », « que Basile »; not before an « h », mute in « Hélène » but aspirated in « Hugues ». */
 function that(name: string): string {
   const first = name.normalize('NFD').charAt(0).toLowerCase();
   return first !== '' && 'aeiouy'.includes(first) ? m.undelete_that_elided() : m.undelete_that();

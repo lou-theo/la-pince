@@ -265,7 +265,11 @@ describe('a deleted operation opened', () => {
     expect(title.closest('header')?.classList.contains(operations.deletedHeader ?? '')).toBe(true);
     // Who paid and the split of the version deleted; no line of who added or modified it.
     expect(spokenText(screen.getByText(spoken(/^Payé par/)).parentElement ?? document.body)).toBe('Payé par Alice38,50 €');
-    expect([...screen.getByRole('list', { name: 'Part de chacun' }).children].map(spokenText)).toHaveLength(3);
+    expect([...screen.getByRole('list', { name: 'Part de chacun' }).children].map(spokenText)).toStrictEqual([
+      'Moi12,00 €12,00 €',
+      'Alicedont 3,00 € à part11,50 €14,50 €',
+      'Chloédont 3,00 € à part9,00 €12,00 €',
+    ]);
     expect(screen.queryByText(spoken(/^(Ajoutée|Modifiée) par/))).toBeNull();
     const deletion = screen.getByRole('link', { name: /^Supprimée par/ });
     expect(spokenText(deletion)).toBe('Supprimée par Alice · dim. 29 nov. à 17:40Historique');

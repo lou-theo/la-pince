@@ -178,7 +178,7 @@
   "undelete_before_reimbursement": " avant de le supprimer",
   "undelete_version": "version {number}, {amount}",
   "undelete_notice_expense": "Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé.",
-  "undelete_notice_reimbursement": "Tout le groupe verra le remboursement revenir ; elle s'ajoute à l'historique, rien n'est effacé.",
+  "undelete_notice_reimbursement": "Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé.",
   "undeleted_band_expense": "Dépense restaurée",
   "undeleted_band_reimbursement": "Remboursement restauré",
   "operation_paid_by_prefix": "Payé par",
