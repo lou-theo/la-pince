@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
 
+import { useMounted } from './useMounted.ts';
 import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
 import type * as TicketReaderModule from '../ocr/ticketReader.ts';
 
@@ -26,7 +27,7 @@ export interface TicketReading {
 }
 
 /**
- * The reading of the captures of an expense with a receipt (decision of the import, points 34 and 43): one capture at a time by the reader of the
+ * The reading of the captures of an expense with a receipt (decision of the import, point 3): one capture at a time by the reader of the
  * page, imported at the first capture; after each, the order read on all those read so far (`state.reading`), for the form, whose fields fill as
  * the reading goes. Offline without the reader kept, the reading waits for the network; the reader is stopped when the form goes. The captures live in the
  * memory of the page only.
@@ -36,13 +37,11 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
   const files = useRef(new Map<string, { readonly file: File; readonly url: string }>());
   const reader = useRef<TicketReader>(undefined);
   const busy = useRef(false);
-  const mounted = useRef(true);
+  const mounted = useMounted();
 
   useEffect(() => {
-    mounted.current = true;
     const pictures = files.current;
     return () => {
-      mounted.current = false;
       for (const { url } of pictures.values()) {
         URL.revokeObjectURL(url);
       }

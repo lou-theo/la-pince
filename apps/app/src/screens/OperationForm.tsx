@@ -325,7 +325,7 @@ function ExpenseStep({
   const payers = payersOf(state);
   const payerMessage = payerError(errors, state, view);
   const [types, setTypes] = useState(false);
-  // « Dépense » touched on an expense with read lines: asked first (decision of the import, point 44).
+  // « Dépense » touched on an expense with read lines: asked first.
   const [leaving, setLeaving] = useState(false);
   const { importing } = receipt;
   const captures = receipt.reading.state.captures.length;

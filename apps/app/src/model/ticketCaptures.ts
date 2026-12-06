@@ -1,7 +1,7 @@
 import type { ReceiptCaptureOcr, ReceiptOrderName, ReceiptReading } from '@la-pince/core';
 
 // The captures of an expense with a receipt while they are read, on the expense's step: which are read, what the reader says, and what the band
-// of the captures shows (decision of the import, points 15, 35 and 43).
+// of the captures shows (decision of the import, points 12 and 22).
 
 /** A capture chosen, by the key the import gives it, with what the reader read on it once read. */
 export interface TicketCapture {
@@ -77,7 +77,7 @@ export function nextToRead(state: TicketCaptures): TicketCapture | undefined {
   return state.trouble === undefined ? state.captures.find((capture) => capture.ocr === undefined) : undefined;
 }
 
-/** How one of several orders mixed is named (point P12 of the import): `title` its restaurant, else its number, else its total. */
+/** How one of several orders mixed is named (decision of the import, point 12): `title` its restaurant, else its number, else its total. */
 export type OrderName =
   | { readonly kind: 'title'; readonly title: string }
   | { readonly kind: 'number'; readonly number: string }
@@ -112,7 +112,7 @@ export function orderNames(orders: readonly ReceiptOrderName[]): OrderName[] {
 }
 
 /**
- * What the band of the captures says on the expense's step: nothing recognized on any capture (`invalid`, C3.1); the reader stopped, offline or
+ * What the band of the captures says on the expense's step: nothing recognized on any capture (`invalid`); the reader stopped, offline or
  * failed; the reader downloading, then « capture k sur n »; several orders mixed, named; or the captures read.
  */
 export type TicketBand =

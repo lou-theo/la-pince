@@ -48,7 +48,7 @@ interface OperationFormOptions {
   readonly steps?: FormSteps;
   /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
   readonly savedEmoji?: (state: FormState) => Emoji | undefined;
-  /** Captures of a receipt held in the page's memory: lost on leaving, they count as a change (decision of the import, point 45). */
+  /** Captures of a receipt held in the page's memory: lost on leaving, they count as a change. */
   readonly captures?: boolean;
 }
 

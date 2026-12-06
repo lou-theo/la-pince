@@ -262,7 +262,7 @@ Tests : `ticketImport.test.ts` (couverture 100 %), sur une commande inventée de
 
 Repères : `src/model/ticketCaptures.ts` (`capturesReducer`, `nextToRead`, `ticketBand`, `orderNames`, `readyToSplit`), `src/screens/useTicketReading.ts`, `src/ocr/ticketReader.ts`, `src/screens/TicketBand.tsx` (`ExpenseBand`, `SplitBand`), `OperationForm.tsx`, `SplitStep.tsx`, `TypeSheet.tsx`.
 
-« Dépense avec ticket » de la feuille des types ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée laisse « Nouvelle dépense » (point 44 de la décision).
+« Dépense avec ticket » de la feuille des types ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée laisse « Nouvelle dépense ».
 
 Le lecteur de la page (`ticketReader.ts` : moteur, `readReceipt` du cœur) s'importe à la première capture choisie, en morceau à part, hors de la coquille.
 
@@ -292,9 +292,9 @@ En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée,
 
 Revenir à « Dépense » depuis la feuille des types ou par « Continuer sans le ticket » demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
-Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend (point 45 de la décision).
+Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend.
 
-En dépense avec ticket, la répartition n'a pas d'onglets (point 20 de la décision) : les montants à part, sous un bandeau qui compare leur somme au montant (`SplitBand` sur `totalBanner` : « total contrôlé », « X de trop », « il manque X », « total non contrôlé »).
+En dépense avec ticket, la répartition n'a pas d'onglets (point 6 de la décision) : les montants à part, sous un bandeau qui compare leur somme au montant (`SplitBand` sur `totalBanner` : « total contrôlé », « X de trop », « il manque X », « total non contrôlé »).
 
 La liste des montants à part s'ouvre sur l'en-tête des plats (`dishesHeading`) : « N plats à attribuer », « Partager les N à M » dès qu'un plat a quelqu'un, « Tout est attribué ».
 

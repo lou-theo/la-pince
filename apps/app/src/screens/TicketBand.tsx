@@ -30,7 +30,7 @@ interface ExpenseBandProps extends Pictures {
 }
 
 /**
- * The band of the captures at the top of the expense's step (decision of the import, points 34, 35, 42 and 43): the reading under way, the
+ * The band of the captures at the top of the expense's step (decision of the import, points 12 and 22): the reading under way, the
  * reader waiting for the network or failing, two orders mixed, or the captures read with what to check; nothing recognized, the band is its
  * message alone.
  */
@@ -215,7 +215,7 @@ interface SplitBandProps extends Pictures {
 }
 
 /**
- * The band of the captures at the top of the split's step (decision of the import, point 24): the state of the total, the lines to pay against
+ * The band of the captures at the top of the split's step (decision of the import, point 22): the state of the total, the lines to pay against
  * the amount of the expense, which an excess forbids to save.
  */
 export function SplitBand({ captures, picture, state, gapError, errorId }: SplitBandProps): ReactNode {

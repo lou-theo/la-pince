@@ -52,7 +52,7 @@ interface SplitStepProps {
   readonly today: string;
   /** Back to the expense's step, as the arrow of the band. */
   readonly onBack: () => void;
-  /** The captures of an expense with a receipt, whose split has neither tabs nor lines typed by hand (decision of the import, point 20). */
+  /** The captures of an expense with a receipt, whose split has neither tabs nor lines typed by hand (decision of the import, point 6). */
   readonly receipt?: { readonly captures: TicketCaptures; readonly picture: (key: string) => string | undefined };
 }
 
@@ -575,7 +575,7 @@ function Heading({
 
 /**
  * Above the lines of an import: « N plats à attribuer », with « Partager les N à M » once a dish has someone, or « Tout est attribué » (decision of
- * the import, point 25); nothing without a dish read.
+ * the import, point 16); nothing without a dish read.
  */
 function Dishes({ heading, dispatch }: { readonly heading: DishesHeading | undefined; readonly dispatch: (action: TicketAction) => void }) {
   if (heading === undefined) {
