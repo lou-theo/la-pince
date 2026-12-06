@@ -1,10 +1,13 @@
 import {
   type ApiError,
+  captureVersion,
+  captureVersionSchema,
   type Change,
   changeSchema,
   changesQuerySchema,
   changesResponseSchema,
   DEFAULT_TAG_TYPE,
+  decodeStoredCapture,
   type Emoji,
   EMOJI_IMAGE_VERSION_HEADER,
   type EmojiImageVersion,
@@ -63,6 +66,8 @@ export interface FakeServer {
   readonly calls: string[];
   /** The group as served now, photos included. */
   readonly group: () => GroupResponse;
+  /** The values of the captures kept, by `<operation>/<version>`, in the order they were first sent. */
+  readonly captures: () => ReadonlyMap<string, Uint8Array>;
 }
 
 /** Version of a photo as the server draws it: the first 16 bytes of the SHA-256 of its bytes, in base64url. */
@@ -97,7 +102,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -394,6 +399,28 @@ export function fakeServer({
     );
     return answerGroup();
   };
+  const keptCaptures = new Map<string, Uint8Array>();
+  // As the server: the value checked and its version drawn again, kept once under the operation, which may not exist yet; a replay answers the same.
+  const captureRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
+    if (served.photos !== true) {
+      return json({ error: 'photos_disabled' } satisfies ApiError, 404);
+    }
+    const [, operation = '', rawVersion = ''] = /^\/operations\/([^/]+)\/captures\/([^/]+)$/.exec(url.slice(base.length)) ?? [];
+    const version = captureVersionSchema.safeParse(rawVersion);
+    const value = init?.body instanceof Uint8Array ? init.body : new Uint8Array();
+    const contentType = new Headers(init?.headers).get('Content-Type');
+    if (
+      init?.method !== 'PUT' ||
+      contentType !== 'application/octet-stream' ||
+      !version.success ||
+      decodeStoredCapture(value) === undefined ||
+      (await captureVersion(value)) !== version.data
+    ) {
+      return json({ error: 'invalid_request' } satisfies ApiError, 400);
+    }
+    keptCaptures.set(`${decodeURIComponent(operation)}/${version.data}`, value);
+    return new Response(null, { status: 204 });
+  };
   const photoRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
     const [, id = '', rest = ''] = /^\/members\/([^/]+)\/(.*)$/.exec(url.slice(base.length)) ?? [];
     const member = decodeURIComponent(id);
@@ -444,6 +471,7 @@ export function fakeServer({
   return {
     calls,
     group: () => served,
+    captures: () => keptCaptures,
     fetch: (url, init) => {
       calls.push(url);
       const replaced = answer?.(url);
@@ -462,6 +490,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/(tag-types|tags)(\/|$)/.test(url.slice(base.length))) {
         return tagRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/operations\/[^/]+\/captures\//.test(url.slice(base.length))) {
+        return captureRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
         const update = groupUpdateSchema.safeParse(bodyOf(init));

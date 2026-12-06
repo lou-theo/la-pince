@@ -34,6 +34,8 @@ Un membre inconnu est refusé avant la file, un échec d'écriture dans IndexedD
 
 La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie, une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
 
+Les captures d'un ticket qu'une version apporte partent avant elle, et une capture refusée sort de la file sans la version ([ticket.md](ticket.md), App : file d'envoi des captures).
+
 Une version refusée sort aussitôt de la file, sans avis (décision [Conflits et refus hors ligne](../decisions/conflits-hors-ligne.md)).
 
 Une version écrite n'en sort qu'après une lecture réussie, commencée après l'envoi et enregistrée sur le téléphone, pour que l'opération ne quitte jamais l'écran ni la copie, et repart sinon, le serveur répondant `duplicate`.
@@ -61,6 +63,8 @@ La dernière lecture porte un numéro de format (`FORMAT`), relevé quand un cha
 La base passe en version 2 sans changer ses magasins : l'ouvrir ferme la connexion d'une app d'avant restée ouverte dans une autre fenêtre (`blocking`), dont les schémas plus stricts retireraient de la file commune une version portant un emoji ; la file garde une version qu'elle ne sait pas lire, qu'une app plus récente ouverte ailleurs enverra.
 
 La base passe en version 3 en ajoutant `revisions` : l'ouvrir ferme de même une app d'avant, qui ne sait pas lire une version en file portant son heure d'enregistrement, enverrait les siennes en sautant celles-là et pourrait inverser l'ordre de deux versions d'une même opération.
+
+La base passe en version 4 en ajoutant `captures`, les captures d'un ticket qu'une version en file attend d'envoyer ([ticket.md](ticket.md), App : file d'envoi des captures) : l'ouvrir ferme de même une app d'avant, qui enverrait une version avant ses captures, ou citant une capture refusée.
 
 Des versions gardées qui ne se lisent plus ou ne correspondent plus à la copie (opération sans ses versions, dernière version qui n'est pas la courante) laissent la copie affichée, l'historique dit incomplet, et la lecture suivante repart de 0.
 

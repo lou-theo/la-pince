@@ -1,5 +1,6 @@
 import {
   apiErrorSchema,
+  type CaptureVersion,
   type ChangesResponse,
   changesResponseSchema,
   type Cursor,
@@ -24,6 +25,7 @@ import {
   type NewTagType,
   type Operation,
   operationBatchResponseSchema,
+  type OperationId,
   pageFollowsQuery,
   type PhotoChangeResponse,
   photoChangeResponseSchema,
@@ -79,6 +81,12 @@ export type CreateGroupError = 'network' | 'unexpected' | 'invalid_request' | 't
  * `invalid_request`, the server refused the picture; `member_not_found`, no such member in the group.
  */
 export type PhotoError = LoadError | 'photos_disabled' | 'photo_changed' | 'photos_unavailable' | 'invalid_request' | 'member_not_found';
+
+/**
+ * Why a capture of a receipt was not kept: `photos_disabled`, the instance keeps no images; `photos_unavailable`, it could not store it (daily
+ * quota, outage); `invalid_request`, it refused the value or its version.
+ */
+export type CaptureError = LoadError | 'photos_disabled' | 'photos_unavailable' | 'invalid_request';
 
 /**
  * Why a change of an emoji of the group failed: `photos_disabled`, the instance keeps no images; `photos_unavailable`, it could not store the image
@@ -140,6 +148,13 @@ export interface ApiClient {
   readonly fetchChanges: (token: string, since: Cursor, revision: RevisionId | undefined) => Promise<ApiResult<ChangesResponse, ChangesError>>;
   /** Sends revisions in one batch; the result of each, in the order sent. */
   readonly sendOperations: (token: string, operations: readonly Operation[]) => Promise<ApiResult<RevisionResult[]>>;
+  /** Sends the stored value of a capture of a receipt (`encodeStoredCapture`) under its version, before the revision of `operation` that cites it. */
+  readonly sendCapture: (
+    token: string,
+    operation: OperationId,
+    version: CaptureVersion,
+    value: Uint8Array<ArrayBuffer>,
+  ) => Promise<ApiResult<undefined, CaptureError>>;
   /** Whether the server answers, whatever it answers. */
   readonly reachable: () => Promise<boolean>;
   /** The instance's public push key, which the phone gives its push service when it subscribes. */
@@ -219,6 +234,8 @@ const EDIT_ERRORS = [
 ] as const;
 
 const PHOTO_ERRORS = ['group_not_found', 'photos_disabled', 'photo_changed', 'photos_unavailable', 'invalid_request', 'member_not_found'] as const;
+
+const CAPTURE_ERRORS = ['group_not_found', 'photos_disabled', 'photos_unavailable', 'invalid_request'] as const;
 
 const EMOJI_ERRORS = [
   'group_not_found',
@@ -340,6 +357,13 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
       const answersEach =
         results.length === operations.length && results.every((answer, index) => answer.revisionId === operations[index]?.revisionId);
       return answersEach ? { ok: true, value: results } : { ok: false, error: 'unexpected' };
+    },
+    async sendCapture(token, operation, version, value) {
+      return read(`${groupUrl(token)}/operations/${encodeURIComponent(operation)}/captures/${version}`, noBody, CAPTURE_ERRORS, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: value,
+      });
     },
     async reachable() {
       // The lightest route, without the database: any answer, an error included, says the server is reached.

@@ -15,6 +15,7 @@ import {
   newMemberSchema,
   newTagSchema,
   newTagTypeSchema,
+  operationIdSchema,
   operationSchema,
   photoVersionSchema,
   revisionIdSchema,
@@ -24,9 +25,11 @@ import {
 } from '@la-pince/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { captureToKeep } from '../testing/capture.ts';
 import { change, fakeInstance, fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
 import { tag, tagType } from '../testing/group.ts';
 import { syntheticJpeg, syntheticPng } from '../testing/photo.ts';
+import { encodeCaptures } from './captures.ts';
 import { createApiClient, photoUrl } from './client.ts';
 
 const token = 'demo-token-of-the-client-tests-0123456789';
@@ -411,6 +414,44 @@ describe('photos', () => {
     expect(photoUrl(token, m1, photoVersionSchema.parse('AAAAAAAAAAAAAAAAAAAAAA'))).toBe(
       `/api/groups/${token}/members/m1/photos/AAAAAAAAAAAAAAAAAAAAAA`,
     );
+  });
+});
+
+describe('captures of a receipt', () => {
+  const operation = operationIdSchema.parse('op-1');
+
+  it('sends the stored value as is, under its version and the operation that will cite it', async () => {
+    const server = fakeServer({ token, group: { ...group, photos: true } });
+    const [capture] = await encodeCaptures([captureToKeep(1)]);
+    if (capture === undefined) {
+      throw new Error('no capture');
+    }
+    expect(await createApiClient(server.fetch).sendCapture(token, operation, capture.version, capture.value)).toStrictEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(server.calls).toStrictEqual([`/api/groups/${token}/operations/op-1/captures/${capture.version}`]);
+    expect([...server.captures()]).toStrictEqual([[`op-1/${capture.version}`, capture.value]]);
+  });
+
+  it('passes on the errors of the route', async () => {
+    const [capture, other] = await encodeCaptures([captureToKeep(1), captureToKeep(2)]);
+    if (capture === undefined || other === undefined) {
+      throw new Error('no capture');
+    }
+    const send = (client: ReturnType<typeof createApiClient>, version = capture.version) =>
+      client.sendCapture(token, operation, version, capture.value);
+    expect(await send(createApiClient(fakeServer({ token, group }).fetch))).toStrictEqual({ ok: false, error: 'photos_disabled' });
+    expect(await send(createApiClient(fakeServer({ token, group: { ...group, photos: true } }).fetch), other.version)).toStrictEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+    expect(await send(answering(json({ error: 'photos_unavailable' } satisfies ApiError, 503)))).toStrictEqual({
+      ok: false,
+      error: 'photos_unavailable',
+    });
+    expect(await send(answering(json({ error: 'group_not_found' } satisfies ApiError, 404)))).toStrictEqual({ ok: false, error: 'group_not_found' });
+    expect(await send(answering(new TypeError('Failed to fetch')))).toStrictEqual({ ok: false, error: 'network' });
   });
 });
 

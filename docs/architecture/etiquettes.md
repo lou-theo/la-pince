@@ -70,6 +70,28 @@ Tables D1 (`apps/server/src/schema.ts`) :
 
 Tests : `apps/server/src/tags.test.ts` (instructions et leurs gardes contre la D1 locale, 100 %), `api-tags.test.ts` (routes, « Catégorie » à la création, à l'import et à la première lecture d'un groupe ancien), `api.test.ts` (étiquettes d'une version), `packages/core/src/tags.test.ts` (schémas, lecture tolérante, `knownTags`).
 
+## Moteur de proposition
+
+Repères : `tagSuggester`, `packages/core/src/tagSuggestion.ts`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 8 à 10.
+
+`tagSuggester({ history, tagTypes, tags })` lit une fois les mots de chaque dépense passée et ceux de chaque étiquette, et rend une fonction appelée à chaque changement du titre, de l'emoji ou de la date de la saisie (`{ title, date, emoji, fromReceipt }`), qui donne au plus une étiquette par type vivant, dans l'ordre des types : `{ type, tag, preselected }`.
+
+`history` va de la plus ancienne à la plus récente ; chaque dépense passée y porte son titre, sa date, son emoji, ses étiquettes brutes et `fromReceipt`, vrai quand sa version porte des captures. L'appelant en retire les remboursements, les opérations supprimées et la dépense en cours de modification, et passe l'emoji résolu (`resolveEmoji`) ; le moteur retire lui-même, par `knownTags`, les étiquettes et les types que le groupe n'a plus.
+
+Les dépenses du titre sont les dépenses passées dont le titre contient tous les mots tapés, comparés comme pour l'emoji ([Suggestion d'emoji](emoji.md#suggestion-demoji)), le dernier mot valant pour un début de mot pendant la frappe. Un titre sans mot ne donne rien.
+
+Présélection : parmi les dépenses du titre qui portent une étiquette du type, archivée comprise, une étiquette non archivée qui en porte au moins 2 (`PRESELECTION_MIN_EXPENSES`) et au moins 75 % (`PRESELECTION_SHARE`) est présélectionnée. Une archivée compte ainsi contre les autres sans jamais être proposée.
+
+Sinon, chaque étiquette non archivée du type reçoit un score, et la meilleure est proposée sans être présélectionnée : chaque dépense du titre qui la porte vote 1, plus 0,5 si elle a le même emoji que la saisie, 0,5 si leurs dates sont à 3 jours ou moins (`NEARBY_DAYS`), 0,25 si elles tombent le même jour de la semaine, 0,25 si les deux viennent d'un ticket ; un mot-clé ou le nom de l'étiquette retrouvé dans le titre ajoute 1. Poids au jugé, constantes du code.
+
+Un nom ou un mot-clé de plusieurs mots (« Week-end ») est retrouvé dès qu'un seul de ses mots est dans le titre, comme le nom d'un emoji du groupe : il ne fait que proposer.
+
+L'emoji, la date, le jour et le ticket ne pondèrent qu'une dépense déjà retenue par le titre : seuls, ils ne proposent jamais rien. Un mot-clé ou le nom propose sans présélectionner, même sans dépense passée.
+
+À score égal, l'étiquette posée le plus récemment dans tout l'historique passe d'abord, puis l'ordre des noms.
+
+Tests : `packages/core/src/tagSuggestion.test.ts` (seuils, archivée au dénominateur, mots-clés et nom, chaque appoint, appoints seuls sans effet, ordre des types, propriété d'une proposition par type et d'une présélection fondée sur deux dépenses du titre au moins), `titleMatch.test.ts` (comparaison des titres), 100 %.
+
 ## App : client, lecture et faux serveur
 
 Repères : `apps/app/src/sync/client.ts`, `apps/app/src/model/group.ts`, `apps/app/src/screens/view.ts`, `apps/app/src/testing/fake-server.ts`.

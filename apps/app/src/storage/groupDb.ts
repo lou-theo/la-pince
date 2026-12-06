@@ -1,4 +1,5 @@
 import {
+  captureVersionSchema,
   type Change,
   changeSchema,
   type Cursor,
@@ -15,6 +16,7 @@ import {
 import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb';
 import { z } from 'zod';
 
+import { type EncodedCapture, withoutCapture } from '../model/keptCaptures.ts';
 import { withLock } from './locks.ts';
 
 /** The last complete read of a group: its title and members, the current revision of each operation, deleted ones included, and the cursor. */
@@ -75,9 +77,20 @@ export interface GroupDb {
   readonly saveCurrentMember: (member: MemberId) => Promise<void>;
   /** The revisions of the outbox this app can read, in the order they were entered. */
   readonly loadOutbox: () => Promise<Queued[]>;
-  /** Queues a revision after the others, and gives its key. */
-  readonly addToOutbox: (operation: Operation) => Promise<number>;
+  /**
+   * Queues a revision after the others, with the captures it brings, and gives its key: all in one transaction, so that a revision never waits
+   * without the captures it cites, nor a capture without its revision.
+   */
+  readonly addToOutbox: (operation: Operation, captures?: readonly EncodedCapture[]) => Promise<number>;
+  /** Removes revisions from the outbox, with the captures they brought. */
   readonly removeFromOutbox: (keys: readonly number[]) => Promise<void>;
+  /** The captures the revision under `key` brought, in their order. */
+  readonly loadCaptures: (key: number) => Promise<QueuedCapture[]>;
+  /**
+   * Marks a capture of the revision under `key` as answered, its value given up; one the server did not keep leaves every revision of the outbox
+   * of the same operation that cites it, in the same transaction, before any of them is sent: a resend is then the same revision.
+   */
+  readonly settleCapture: (key: number, position: number, kept: boolean) => Promise<void>;
   /**
    * How many entries wait in the outbox, counted as the screens count them, one per operation whatever its revisions, each revision this app cannot
    * read counting for one: a group is never removed over one of them.
@@ -110,7 +123,29 @@ interface Schema extends DBSchema {
   meta: { key: 'read' | 'currentMember'; value: unknown };
   /** Revisions entered on this phone and not yet acknowledged by the server, by order of entry. */
   outbox: { key: number; value: Operation };
+  /** Captures the revisions of the outbox brought, by the key of their revision and their rank, until the revision leaves the outbox. */
+  captures: { key: [number, number]; value: QueuedCapture };
 }
+
+/**
+ * A capture the revision under the key `entry` of the outbox brought, at its rank among them: `pending` with its value until the server answers,
+ * then `sent` (kept by the server) or `dropped` (refused, taken out of every revision of its operation in the outbox that cites it), its value given up.
+ */
+const storedCaptureSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    entry: z.int(),
+    position: z.int().nonnegative(),
+    version: captureVersionSchema,
+    status: z.literal('pending'),
+    value: z.custom<Uint8Array<ArrayBuffer>>((value) => value instanceof Uint8Array),
+  }),
+  z.strictObject({ entry: z.int(), position: z.int().nonnegative(), version: captureVersionSchema, status: z.enum(['sent', 'dropped']) }),
+]);
+
+export type QueuedCapture = z.infer<typeof storedCaptureSchema>;
+
+/** Every capture of the revision under `entry`, whatever its rank. */
+const capturesOfEntry = (entry: number) => IDBKeyRange.bound([entry, 0], [entry, Number.MAX_SAFE_INTEGER]);
 
 /** Name of the database of a group: the SHA-256 of the link's token, which gives write access to the group and appears in no name the browser lists. */
 async function groupDbName(token: string): Promise<string> {
@@ -157,8 +192,9 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
   const name = await groupDbName(token);
   // Each version closes the connections of an older app open in another window (`blocking`). Version 2, which changes no store: its stricter schemas
   // would drop from the shared outbox a revision carrying an emoji, amounts included. Version 3 adds `revisions`: an older app, which cannot read the revisions
-  // this app queues (their recorded instant), would send its own past them, and could reverse the order of two revisions of one operation.
-  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 3, {
+  // this app queues (their recorded instant), would send its own past them, and could reverse the order of two revisions of one operation. Version 4
+  // adds `captures`: an older app would send a revision before the captures it cites, or citing one the server refused.
+  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 4, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         database.createObjectStore('operations', { keyPath: 'id' });
@@ -167,6 +203,9 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       }
       if (oldVersion < 3) {
         database.createObjectStore('revisions', { keyPath: 'revisionId' }).createIndex('seq', 'seq');
+      }
+      if (oldVersion < 4) {
+        database.createObjectStore('captures', { keyPath: ['entry', 'position'] });
       }
     },
     // A newer version of the app, open in another window, waits for this connection to close before changing the schema.
@@ -307,8 +346,60 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       return queued;
     },
 
-    async addToOutbox(operation) {
-      return db.add('outbox', operation);
+    async addToOutbox(operation, captures = []) {
+      const transaction = db.transaction(['outbox', 'captures'], 'readwrite');
+      try {
+        const key = await transaction.objectStore('outbox').add(operation);
+        await putAll(
+          transaction.objectStore('captures'),
+          captures.map(({ version, value }, position) => ({ entry: key, position, version, status: 'pending' as const, value })),
+        );
+        await transaction.done;
+        return key;
+      } catch (error) {
+        // Storage full while writing the captures: nothing of the revision stays.
+        void transaction.done.catch(() => undefined);
+        try {
+          transaction.abort();
+        } catch {
+          // Already ended by its own failure.
+        }
+        throw error;
+      }
+    },
+
+    async loadCaptures(key) {
+      const records = await db.getAll('captures', capturesOfEntry(key));
+      return records.flatMap((record) => {
+        const parsed = storedCaptureSchema.safeParse(record);
+        return parsed.success ? [parsed.data] : [];
+      });
+    },
+
+    async settleCapture(key, position, kept) {
+      const transaction = db.transaction(['outbox', 'captures'], 'readwrite');
+      const captures = transaction.objectStore('captures');
+      const parsed = storedCaptureSchema.safeParse(await captures.get([key, position]));
+      if (parsed.success && parsed.data.status === 'pending') {
+        const { entry, version } = parsed.data;
+        await captures.put({ entry, position, version, status: kept ? 'sent' : 'dropped' });
+        const outbox = transaction.objectStore('outbox');
+        const owner = operationSchema.safeParse(await outbox.get(key));
+        if (!kept && owner.success) {
+          // A revision of the same operation queued after this one may cite the capture too (a change made before the send copies it): it leaves them
+          // all. Another operation citing the same bytes keeps them, its capture being stored under its own operation.
+          for (let cursor = await outbox.openCursor(); cursor !== null; cursor = await cursor.continue()) {
+            const operation = operationSchema.safeParse(cursor.value);
+            if (operation.success && operation.data.id === owner.data.id) {
+              const without = withoutCapture(operation.data, version);
+              if (without !== operation.data) {
+                await cursor.update(without);
+              }
+            }
+          }
+        }
+      }
+      await transaction.done;
     },
 
     async countOutbox() {
@@ -326,8 +417,10 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
     },
 
     async removeFromOutbox(keys) {
-      const transaction = db.transaction('outbox', 'readwrite');
-      await Promise.all(keys.map((key) => transaction.store.delete(key)));
+      const transaction = db.transaction(['outbox', 'captures'], 'readwrite');
+      const outbox = transaction.objectStore('outbox');
+      const captures = transaction.objectStore('captures');
+      await Promise.all(keys.flatMap((key) => [outbox.delete(key), captures.delete(capturesOfEntry(key))]));
       await transaction.done;
     },
   };
