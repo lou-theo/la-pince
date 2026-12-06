@@ -28,9 +28,9 @@ Le signe vient de la page : la bande, lue pour ses chiffres, perd un moins ou en
 
 Deux prix en fin de rangée (prix barré puis prix payé) donnent le plus petit.
 
-Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement), remise (prix précédé d'un moins), plat (rangée qui s'ouvre sur une quantité, quel que soit son nom : « 1 x Offre duo »), remise (libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction), frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration, et toute rangée à prix sous le premier frais ou le sous-total), sinon plat.
+Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement) ; sous le premier frais ou le sous-total, remise (prix précédé d'un moins ou mot de remise) ou sinon frais ; au-dessus, plat si la rangée s'ouvre sur une quantité, quel que soit son nom (« 1 x Offre duo ») ou un tiret devant son prix ; puis remise (moins, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction), frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration), sinon plat.
 
-« Économies avec … » d'Uber Eats n'est pas une remise : ces économies sont déjà dans les prix des plats.
+Les économies qu'Uber Eats imprime (« Économies avec … ») ne sont jamais comptées, même avec un montant : elles peuvent être déjà dans les prix des plats, et une remise manquée se voit en excédent sur le total, quand une remise comptée deux fois passerait en silence.
 
 Les mots-clés se comparent sans casse ni accents, après le retrait d'un premier mot court mêlé de signes (« C3) »), reste d'une icône lue comme du texte.
 
@@ -46,9 +46,13 @@ Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au
 
 Le numéro (« Commande n° », 30 caractères au plus) se lit sur toute rangée sans prix.
 
-La date se lit avant le premier plat, celle de la livraison (« Livrée … ») de préférence à une autre ; sans année, c'est la plus récente qui ne dépasse ni le jour de la capture ni `today` ; « Hier » et « Aujourd'hui » se comptent depuis le jour de la capture, et sans `modifiedAt` ne donnent aucune date.
+La date se lit avant le premier plat, celle de la livraison (« Livrée … ») de préférence à une autre.
 
-Le restaurant est la rangée sans prix juste au-dessus de la date chez Deliveroo, jamais le numéro, la barre d'état ni l'en-tête « Reçu » d'Uber Eats.
+Sans année, la date est la plus récente qui ne dépasse ni le jour de la capture ni `today`.
+
+« Hier » et « Aujourd'hui » se comptent depuis le jour de la capture, et sans `modifiedAt` ne donnent aucune date.
+
+Le restaurant est la rangée sans prix juste au-dessus de la date (Deliveroo la montre ainsi), jamais le numéro, la barre d'état, une rangée qui date la commande (« Commandée le … ») ni l'en-tête « Reçu » d'Uber Eats.
 
 La barre d'état du téléphone (heure en tête), que la bande peut lire comme un prix, est ignorée.
 
@@ -58,6 +62,6 @@ Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 
 `receiptCaptureReadSchema` valide la lecture d'une capture, gardée avec elle pour fusionner plus tard une capture ajoutée sans relire les anciennes : 200 rangées au plus, textes de 100 caractères bien formés (jamais un caractère coupé en deux), 50 options par plat, montants positifs ; il ne contrôle pas la cohérence entre champs d'une rangée (un plat sans montant passe).
 
-`receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères, confiance de 0 à 100, coordonnées positives.
+`receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères bien formés, confiance de 0 à 100, coordonnées positives.
 
 Tests : `receiptText.test.ts` (prix, quantité, date, libellés), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
