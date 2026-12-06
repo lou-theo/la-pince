@@ -6,13 +6,16 @@ export interface ReadPrice {
   readonly negative: boolean;
 }
 
-// A price closing the text, after a space, a colon or the start: “12,90 €”, “12.90€”, “2,49 E” (the euro sign read as an E), “-5,00 €”. Without a
+// A price closing the text, after a space, a colon or the start: “12,90 €”, “12.90€”, “2,49 E” (the euro sign read as an E), “-5,00 €” or “- 5,00 €” (the engine reading the minus as a word). Without a
 // separator, three to six digits only before a euro sign, the last two being the cents: “1290 €”, “1650 €”. A malformed price (“16,250 €”) or one
 // glued to a letter (“S5,99 €”) is refused rather than guessed, so that the other reading of the capture decides.
-const PRICE_AT_END = /(?:^|[\s:])([-\u2212\u2013])?(\d{1,4}[,.]\d{2}|\d{1,3} \d{2}(?= ?[€E]$)|\d{3,6}(?= ?[€E]$))(?: ?[€E])?$/u;
+const PRICE_AT_END = /(?:^|[\s:])([-\u2212\u2013\u2014]\s?)?(\d{1,4}[,.]\d{2}|\d{1,3} \d{2}(?= ?[€E]$)|\d{3,6}(?= ?[€E]$))(?: ?[€E])?$/u;
 
 // A price between brackets, “(1,00 €)”: the extra of an option, already counted in its dish.
 const PRICE_IN_BRACKETS = /\(\s*[-+]?\d{1,4}[,.]\d{2}\s*[€E]?\s*\)/gu;
+
+/** An option's extra closing a row, “+1,00 €”: already in its dish's price, even when written in the column of the prices. */
+export const EXTRA_AT_END = /\+\s?\d{1,4}[,.]\d{2}\s?[€E]?\s*$/u;
 
 function cents(digits: string): number {
   const plain = digits.replace(/[ ,.]/gu, '');
@@ -27,7 +30,12 @@ export function readTrailingPrice(text: string): { readonly price: ReadPrice; re
   if (match === null || digits === undefined) {
     return undefined;
   }
-  return { price: { cents: cents(digits), negative: match[1] !== undefined }, rest: trimmed.slice(0, match.index) };
+  const rest = trimmed.slice(0, match.index);
+  // The end of a price cut by a space (“16, 250 €”), not a price of its own.
+  if (/\d[,.]\s*$/u.test(rest)) {
+    return undefined;
+  }
+  return { price: { cents: cents(digits), negative: match[1] !== undefined }, rest };
 }
 
 /**
@@ -73,7 +81,7 @@ export function cleanText(text: string): string {
 
 /** The text of an option without the prices it shows, which are already counted in its dish. */
 export function optionText(text: string): string {
-  const withoutBrackets = text.replace(PRICE_IN_BRACKETS, ' ');
+  const withoutBrackets = text.replace(PRICE_IN_BRACKETS, ' ').replace(EXTRA_AT_END, '');
   return cleanText(readRowPrice(withoutBrackets)?.rest ?? withoutBrackets).replaceAll(' ,', ',');
 }
 
@@ -82,7 +90,9 @@ export function cutText(text: string, max: number): string {
   if (text.length <= max) {
     return text;
   }
-  const cut = text.slice(0, max);
+  // Never half of a character written with two code units (an emoji), which storage in UTF-8 would change.
+  const last = text.charCodeAt(max - 1);
+  const cut = text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
   const space = cut.lastIndexOf(' ');
   return (space > 0 ? cut.slice(0, space) : cut).trimEnd();
 }
@@ -144,8 +154,9 @@ function validDay(text: string | undefined): string | undefined {
 }
 
 /**
- * The day a row gives, in ISO (`AAAA-MM-JJ`). Without a year, the latest such day that is not after `today`. « Hier » and « Aujourd'hui » count
- * from the day the capture was taken (`captureDay`, the start of an ISO date), not from the day of the import; without it, no day.
+ * The day a row gives, in ISO (`AAAA-MM-JJ`). Without a year, the latest such day that is not after the day the capture was taken (`captureDay`,
+ * the start of an ISO date), or `today` without it. « Hier » and « Aujourd'hui » count from the day the capture was taken, not from the day of the
+ * import; without it, no day.
  */
 export function readDate(text: string, today: string, captureDay: string | undefined): string | undefined {
   const key = keyText(text);
@@ -165,11 +176,13 @@ export function readDate(text: string, today: string, captureDay: string | undef
   if (found.year !== undefined) {
     return isoDay(Number(found.year), month, day);
   }
+  const taken = validDay(captureDay);
   const todayDay = validDay(today);
-  if (todayDay === undefined) {
+  const latest = taken !== undefined && (todayDay === undefined || taken < todayDay) ? taken : todayDay;
+  if (latest === undefined) {
     return undefined;
   }
-  const year = Number(todayDay.slice(0, 4));
-  const thisYear = isoDay(year, month, day);
-  return thisYear !== undefined && thisYear <= todayDay ? thisYear : isoDay(year - 1, month, day);
+  // Eight years reach back to a 29 February past a century that is no leap year.
+  const year = Number(latest.slice(0, 4));
+  return Array.from({ length: 9 }, (_, back) => isoDay(year - back, month, day)).find((candidate) => candidate !== undefined && candidate <= latest);
 }

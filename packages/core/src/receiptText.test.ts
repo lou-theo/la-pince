@@ -17,12 +17,13 @@ describe('readTrailingPrice', () => {
     expect(readTrailingPrice(text)).toStrictEqual({ price: { cents, negative: false }, rest });
   });
 
-  it('reads a minus sign before the price as a discount', () => {
-    expect(readTrailingPrice('Code promo -5,00 €')).toStrictEqual({ price: { cents: 500, negative: true }, rest: 'Code promo' });
+  it.each([['Code promo -5,00 €'], ['Code promo - 5,00 €'], ['Code promo —5,00 €']])('reads the minus sign before the price of %s', (text) => {
+    expect(readTrailingPrice(text)).toStrictEqual({ price: { cents: 500, negative: true }, rest: 'Code promo' });
   });
 
   it.each([
     ['a price with three decimals', 'Menu 16,250 €'],
+    ['the end of a price cut by a space', 'Menu 16, 250 €'],
     ['digits glued to a letter', 'Frais S5,99 €'],
     ['digits without a euro sign', 'Commande n° 4821'],
     ['a price between brackets', 'Bacon (1,00 €)'],
@@ -86,6 +87,7 @@ describe('cutText', () => {
     expect(cutText('Burger maison', 100)).toBe('Burger maison');
     expect(cutText('Burger maison géant', 15)).toBe('Burger maison');
     expect(cutText('Burgermaisongéant', 6)).toBe('Burger');
+    expect(cutText('Menus🍔', 6)).toBe('Menus');
   });
 });
 
@@ -115,12 +117,19 @@ describe('readDate', () => {
     expect(readDate('Hier à 20:41', '2026-12-10', undefined)).toBeUndefined();
     expect(readDate('Hier à 20:41', '2026-12-10', 'hier')).toBeUndefined();
     expect(readDate('Livrée 31 févr. 2026', '2026-12-10', undefined)).toBeUndefined();
-    expect(readDate('Livrée 29 févr.', '2026-12-10', undefined)).toBeUndefined();
     expect(readDate('Livrée 4 déc.', 'demain', undefined)).toBeUndefined();
     expect(readDate('Votre commande (5 produits)', '2026-12-10', undefined)).toBeUndefined();
   });
 
   it('reads a 29 February without its year on the last leap year', () => {
     expect(readDate('Livrée 29 févr.', '2029-03-01', undefined)).toBe('2028-02-29');
+    expect(readDate('Livrée 29 févr.', '2026-12-10', undefined)).toBe('2024-02-29');
+    expect(readDate('Livrée 29 févr.', '2101-03-01', undefined)).toBe('2096-02-29');
+  });
+
+  it('places a day without its year before the day the capture was taken, when it was taken before the import', () => {
+    expect(readDate('Livrée le 4 déc.', '2026-12-06', '2025-12-05T10:00:00+01:00')).toBe('2025-12-04');
+    expect(readDate('Livrée le 4 déc.', '2026-12-06', '2027-01-01T10:00:00+01:00')).toBe('2026-12-04');
+    expect(readDate('Livrée le 4 déc.', 'demain', '2025-12-05T10:00:00+01:00')).toBe('2025-12-04');
   });
 });

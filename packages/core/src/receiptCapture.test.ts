@@ -116,6 +116,20 @@ describe('readReceiptCapture on Deliveroo', () => {
     expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: '', quantity: 1, amount: cents(900) }]);
   });
 
+  it('reads a dish whose name starts with a word of discount or fee as a dish, by its quantity', () => {
+    const reading = read([...deliverooDish(1, 'Offre duo burgers', '19,90 €'), ...deliverooDish(1, 'Supplément fromage', '1,00 €')]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'dish']);
+  });
+
+  it('reads an option whose extra stands in the column of the prices as an option, though the band reads it without its plus', () => {
+    const reading = read([...deliverooDish(1, 'Burger', '9,00 €'), { text: 'Bacon', price: '+1,00 €', bandReads: '1,00 €', indent: 3, size: 0.75 }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger', quantity: 1, options: ['Bacon'], amount: cents(900) }]);
+  });
+
+  it('keeps at most 30 characters of the order number', () => {
+    expect(read([{ text: `Commande n° ${'A'.repeat(40)}` }]).rows[0]?.text).toBe('A'.repeat(30));
+  });
+
   it('counts a dish whose quantity was not read once', () => {
     const reading = read([{ text: 'Burger maison', price: '13,90 €' }]);
     expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, amount: cents(1390) }]);
@@ -142,6 +156,31 @@ describe('readReceiptCapture on Deliveroo', () => {
     ]);
     expect(read([{ text: '20:41 Free 5G' }, { text: 'Livrée 4 décembre 2026' }]).rows.map((row) => row.role)).toStrictEqual(['date']);
     expect(read([{ text: '@ !' }, { text: 'Livrée 4 décembre 2026' }]).rows.map((row) => row.role)).toStrictEqual(['date']);
+  });
+
+  it('counts « Hier » from the day the capture was taken, and reads no date without it', () => {
+    const rows: FixtureRow[] = [{ text: 'Livrée hier à 20:41' }];
+    expect(read(rows, { modifiedAt: '2026-12-04T21:00:00+01:00' }).rows[0]?.day).toBe('2026-12-03');
+    expect(read(rows).rows).toStrictEqual([]);
+  });
+
+  it('prefers the delivery date to another date of the header, and takes the restaurant above it', () => {
+    const reading = read([{ text: 'Commande n° 4821' }, { text: 'Le Bistrot du 8 mai' }, { text: 'Livrée 4 décembre 2026' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'orderNumber', text: '4821' },
+      { role: 'title', text: 'Le Bistrot du 8 mai' },
+      { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
+    ]);
+  });
+
+  it('takes no title from the heading of Uber Eats’s receipt', () => {
+    expect(
+      read([{ text: '€ Reçu' }, { text: 'Hier à 20:41' }], { modifiedAt: '2026-12-04T21:00:00+01:00' }).rows.map((row) => row.role),
+    ).toStrictEqual(['date']);
+  });
+
+  it('recognizes Deliveroo by « Livrée le » and its day', () => {
+    expect(read([{ text: 'Livrée le 4 déc. à 20:41' }]).platform).toBe('deliveroo');
   });
 
   it('reads no date under the dishes', () => {
@@ -206,6 +245,24 @@ describe('readReceiptCapture with two readings', () => {
     expect(read([{ text: '1 Burger', price: '9,00 €' }], { band: false }).rows[0]?.amount).toBe(900);
   });
 
+  it('keeps the page where the band read 0, digits lost, rather than drop the dish', () => {
+    expect(withoutBoxes(read([{ text: '1 x Burger', price: '10,00 €', bandReads: '0,00' }]))).toStrictEqual([
+      { role: 'dish', text: 'Burger', quantity: 1, amount: cents(1000) },
+    ]);
+  });
+
+  it('reads no price from a band row that meets two rows of the page', () => {
+    const capture = fixtureCapture([
+      { text: '1 x Burger', price: '9,00 €', bandReads: null },
+      { text: '1 x Salade', price: '8,00 €', bandReads: null, space: 0.2 },
+    ]);
+    const [burger, salade] = capture.page.lines;
+    const box = { x0: 900, y0: burger?.box.y0 ?? 0, x1: 1050, y1: salade?.box.y1 ?? 0 };
+    const tall = { text: '12,00 €', box, confidence: 90, words: [{ text: '12,00', box, confidence: 90 }] };
+    const prices = { area: { x0: 594, y0: 0, x1: capture.width, y1: capture.height }, lines: [tall] };
+    expect(readReceiptCapture({ ...capture, prices }, today).rows.map((row) => row.amount)).toStrictEqual([900, 800]);
+  });
+
   it('keeps no other reading of 0', () => {
     expect(read([{ text: '1 Burger', price: '10,00 €', pageReads: '0,00 €' }]).rows[0]).not.toHaveProperty('otherReading');
   });
@@ -228,6 +285,23 @@ describe('readReceiptCapture with two readings', () => {
 });
 
 describe('readReceiptCapture on discounts', () => {
+  it('reads a discount by the minus of the page alone, though the band dropped it or the engine read it apart, never by a stray minus of the band', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger', '13,90 €'),
+      { text: 'Frais de service', price: '2,00 €' },
+      { text: 'Avantage fidélité', price: '-3,00 €', bandReads: '3,00 €' },
+      { text: 'Geste commercial', price: '- 1,00 €', bandReads: null },
+      ...deliverooDish(1, 'Salade', '8,00 €').map((row) => ({ ...row, bandReads: '- 8,00 €' })),
+    ]);
+    expect(reading.rows.map((row) => [row.role, row.amount])).toStrictEqual([
+      ['dish', 1390],
+      ['fee', 200],
+      ['discount', 300],
+      ['discount', 100],
+      ['dish', 800],
+    ]);
+  });
+
   it('reads a discount by its sign or its label, as a positive amount, and ignores savings without an amount', () => {
     const reading = read([
       { text: 'Économies avec ton abonnement' },
@@ -281,14 +355,26 @@ describe('receiptCaptureReadSchema', () => {
     expect(receiptCaptureReadSchema.safeParse({ status: 'read', platform: 'unknown', rows: [row] }).success).toBe(false);
     const long = { ...row, amount: 100, text: 'a'.repeat(101) };
     expect(receiptCaptureReadSchema.safeParse({ status: 'read', platform: 'unknown', rows: [long] }).success).toBe(false);
+    const malformed = { ...row, amount: 100, text: 'Burger \ud83c' };
+    expect(receiptCaptureReadSchema.safeParse({ status: 'read', platform: 'unknown', rows: [malformed] }).success).toBe(false);
   });
 });
 
 describe('receiptCaptureOcrSchema', () => {
-  it('accepts what the engine reads, and refuses a capture taken at an instant without its offset', () => {
+  it('accepts what the engine reads, and refuses a capture taken at an instant without the phone’s offset', () => {
     const capture = fixtureCapture([{ text: '1 x Burger', price: '9,00 €' }], { modifiedAt: '2026-12-04T20:41:00+01:00' });
     expect(receiptCaptureOcrSchema.parse(capture)).toStrictEqual(capture);
     expect(receiptCaptureOcrSchema.safeParse({ ...capture, modifiedAt: '2026-12-04' }).success).toBe(false);
+    expect(receiptCaptureOcrSchema.safeParse({ ...capture, modifiedAt: '2026-12-04T19:41:00Z' }).success).toBe(false);
+  });
+
+  it('refuses a reading too large, a confidence above 100 or a box out of the capture', () => {
+    const capture = fixtureCapture([{ text: '1 x Burger', price: '9,00 €' }]);
+    const [line] = capture.page.lines;
+    const page = (lines: readonly unknown[]) => receiptCaptureOcrSchema.safeParse({ ...capture, page: { ...capture.page, lines } }).success;
+    expect(page(Array.from({ length: 501 }, () => line))).toBe(false);
+    expect(page([{ ...line, confidence: 101 }])).toBe(false);
+    expect(page([{ ...line, box: { x0: -1, y0: 0, x1: 1, y1: 1 } }])).toBe(false);
   });
 });
 

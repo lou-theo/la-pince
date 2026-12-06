@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { type Cents, centsSchema } from './amount.ts';
 import type { OcrBox, ReceiptCaptureOcr } from './receiptOcr.ts';
 import { groupRows, type ReceiptRowWords, unionBox, verticalOverlap, wordHeight, wordsOf } from './receiptRows.ts';
-import { cleanText, cutText, keyText, optionText, readDate, type ReadPrice, readQuantity, readRowPrice } from './receiptText.ts';
-import { withoutAccents } from './text.ts';
+import { cleanText, cutText, EXTRA_AT_END, keyText, optionText, readDate, type ReadPrice, readQuantity, readRowPrice } from './receiptText.ts';
+import { isWellFormed } from './text.ts';
 
 /** Same bound as the label of a separate amount and the title of an operation. */
 export const MAX_RECEIPT_TEXT_LENGTH = 100;
@@ -34,7 +34,7 @@ export type ReceiptRowRole = z.infer<typeof receiptRowRoleSchema>;
 const coordinateSchema = z.number().nonnegative();
 const boxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
 const positiveCentsSchema = centsSchema.refine((amount) => amount > 0, 'zero_amount');
-const receiptTextSchema = z.string().max(MAX_RECEIPT_TEXT_LENGTH);
+const receiptTextSchema = z.string().max(MAX_RECEIPT_TEXT_LENGTH).refine(isWellFormed, 'malformed_text');
 
 /** A row read on a capture, kept with its box to be highlighted on the capture. */
 export const receiptRowSchema = z.strictObject({
@@ -84,11 +84,11 @@ interface ReadRow {
 const TOTAL = /^total\b/u;
 const SUBTOTAL = /^sous[\s-]?total\b/u;
 const PAYMENT = /^(?:paye|paiement|regle)\b/u;
-const DISCOUNT = /^(?:promo|reduction|remise|code|offre|coupon|economie|bon de reduction)/u;
+const DISCOUNT = /^(?:promo|reduction|remise|code|offre|coupon|bon de reduction)/u;
 const FEE = /^(?:frais|pourboire|supplement|service|livraison|emballage|taxe|commission|majoration)/u;
 // An unpriced row that starts the fees, “Frais de livraison Offert”; a priced one starts them by any keyword of FEE.
 const FOOTER = /^(?:frais|pourboire)\b/u;
-const ORDER_NUMBER = /commande\s*n\s*[°º]\s*:?\s*([\p{L}\p{N}]{3,})/iu;
+const ORDER_NUMBER = /commande\s*n\s*[°º]\s*:?\s*([\p{L}\p{N}]{3,30})/iu;
 // The status bar of the phone, above the receipt: “09:15” and its icons read as letters.
 const STATUS_BAR = /^\d{1,2}[:h]\d{2}\b/u;
 // A short first word mixing signs with a letter or a digit, “C3)”: an icon read as text before a keyword.
@@ -102,10 +102,14 @@ function keywords(text: string): string {
   return keyText(icon !== undefined && SIGN.test(icon.trim()) ? clean.slice(icon.length) : clean);
 }
 
-const DELIVEROO = [/votre commande \(\d+ produits?\)/u, /\blivree \d/u, /pourboire livreur/u, /^paye avec\b/u];
+const DELIVEROO = [/votre commande \(\d+ produits?\)/u, /\blivree (?:le )?\d/u, /pourboire livreur/u, /^paye avec\b/u];
 const UBER_EATS = [/^recu$/u, /\buber\b/u, /^economies avec\b/u];
 // The last word of a row and a euro sign after it: what remains of a price the page misread.
 const MISREAD_PRICE = /\s+\S*\d\S*(?:\s?[€E])?\s*$/u;
+// The heading of Uber Eats's receipt, never a restaurant.
+const HEADING = /^recu$/u;
+// The row of the delivery date, preferred to another date of the header (a restaurant named after a day).
+const DELIVERED = /\blivr/u;
 
 function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[], unit: number): ReadRow[] {
   const band = groupRows(wordsOf(capture.prices?.lines ?? []));
@@ -117,12 +121,24 @@ function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[]
   const inColumn = ({ row, read }: ReturnType<typeof priced>) =>
     read !== undefined && row.box.x1 >= column - PRICE_COLUMN * unit ? read : undefined;
   return pageReads.map((page) => {
+    // An option's extra, which the band reads without its plus.
+    if (EXTRA_AT_END.test(page.row.text)) {
+      return { words: page.row, key: keywords(page.row.text), price: undefined, other: undefined, label: cleanText(page.row.text) };
+    }
     const fromPage = inColumn(page);
-    const matching = bandReads.find((candidate) => verticalOverlap(candidate.row.box, page.row.box) >= 0.5);
+    // A band row meeting two rows of the page cannot tell which one it prices.
+    const meets = (bandRow: ReceiptRowWords, row: ReceiptRowWords) => verticalOverlap(bandRow.box, row.box) >= 0.5;
+    const matching = bandReads.find(
+      (candidate) => meets(candidate.row, page.row) && pageReads.filter((other) => meets(candidate.row, other.row)).length === 1,
+    );
     const fromBand = matching === undefined ? undefined : inColumn(matching);
-    // The band is read for its digits and mends the page's misread prices; the page decides only when the band read nothing there.
-    const price = fromBand?.price ?? fromPage?.price;
-    const other = fromBand !== undefined && fromPage !== undefined && fromPage.price.cents !== fromBand.price.cents ? fromPage.price : undefined;
+    // The band is read for its digits and mends the page's misread prices; the page decides when the band read nothing there, or read 0 where the
+    // page read a price: digits lost, as a free line has nothing to mend.
+    const bandPrice = fromBand !== undefined && (fromBand.price.cents > 0 || fromPage === undefined) ? fromBand.price : undefined;
+    const retained = bandPrice ?? fromPage?.price;
+    // The sign comes from the page: the band, read for its digits, drops a minus or reads a stray one; it decides only when the page read no price.
+    const price = retained === undefined ? undefined : { ...retained, negative: fromPage?.price.negative ?? retained.negative };
+    const other = bandPrice !== undefined && fromPage !== undefined && fromPage.price.cents !== bandPrice.cents ? fromPage.price : undefined;
     // A row priced by the band alone ends with the price the page misread (“16,250 €”), which is no part of its label.
     const label = cleanText(fromPage?.rest ?? (price === undefined ? page.row.text : page.row.text.replace(MISREAD_PRICE, '')));
     return { words: page.row, key: keywords(page.row.text), price, other, label };
@@ -135,10 +151,17 @@ function nameStart(row: ReceiptRowWords): number {
   return name?.box.x0 ?? row.box.x0;
 }
 
+/** Left edge of a row, after the signs an icon leaves. */
+function cleanStart(row: ReceiptRowWords): number {
+  const first = row.words.find((word) => /[\p{L}\p{N}]/u.test(word.text));
+  return first?.box.x0 ?? row.box.x0;
+}
+
 function amountOf(price: ReadPrice | undefined): Cents | undefined {
   return price === undefined || price.cents === 0 ? undefined : (price.cents as Cents);
 }
 
+/** What a priced row is; a row that opens with a quantity is a dish, whatever its name (“1 x Offre duo”), unless its price carries a minus. */
 function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRole | undefined {
   if (TOTAL.test(label)) {
     return 'total';
@@ -149,7 +172,13 @@ function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRo
   if (PAYMENT.test(label)) {
     return undefined;
   }
-  if (price.negative || DISCOUNT.test(label)) {
+  if (price.negative) {
+    return 'discount';
+  }
+  if (readQuantity(label) !== undefined) {
+    return 'dish';
+  }
+  if (DISCOUNT.test(label)) {
     return 'discount';
   }
   return footer || FEE.test(label) ? 'fee' : 'dish';
@@ -188,7 +217,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   const keep = (box: OcrBox, row: Omit<ReceiptRow, 'box'>) => read.push({ top: box.y0, row: { ...row, box } });
   let footer = false;
   let dish: DishInProgress | undefined;
-  let date: number | undefined;
+  const dates: { readonly index: number; readonly row: ReadRow; readonly day: string }[] = [];
   let firstDish: number | undefined;
 
   const closeDish = () => {
@@ -240,7 +269,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       };
       return;
     }
-    const number = ORDER_NUMBER.exec(withoutAccents(row.words.text))?.[1];
+    const number = ORDER_NUMBER.exec(row.words.text)?.[1];
     if (number !== undefined) {
       closeDish();
       keep(box, { role: 'orderNumber', text: number });
@@ -271,20 +300,22 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       dish.last = row.words;
       return;
     }
-    if (date === undefined && firstDish === undefined) {
-      const day = readDate(row.words.text, context.today, capture.modifiedAt);
-      if (day !== undefined) {
-        date = index;
-        keep(box, { role: 'date', text: cutText(cleanText(row.words.text), MAX_RECEIPT_TEXT_LENGTH), day });
-      }
+    const day = firstDish === undefined ? readDate(row.words.text, context.today, capture.modifiedAt) : undefined;
+    if (day !== undefined) {
+      dates.push({ index, row, day });
     }
   });
   closeDish();
 
+  const date = dates.find(({ row }) => DELIVERED.test(row.key)) ?? dates[0];
+  if (date !== undefined) {
+    keep(date.row.words.box, { role: 'date', text: cutText(cleanText(date.row.words.text), MAX_RECEIPT_TEXT_LENGTH), day: date.day });
+  }
   // The restaurant is the row just above the delivery date, on Deliveroo; Uber Eats's receipt shows none.
-  const above = date === undefined ? undefined : rows[date - 1];
+  const above = date === undefined ? undefined : rows[date.index - 1];
   const title = above === undefined ? '' : cleanText(above.words.text);
-  if (above !== undefined && above.price === undefined && /\p{L}/u.test(title) && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title)) {
+  const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title);
+  if (usable && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title) && !HEADING.test(above.key)) {
     keep(above.words.box, { role: 'title', text: cutText(title, MAX_RECEIPT_TEXT_LENGTH) });
   }
 
@@ -294,11 +325,6 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
     platform: platformOf(rows.map((row) => row.key)),
     rows: sorted.slice(0, MAX_ROWS),
   };
-}
-
-function cleanStart(row: ReceiptRowWords): number {
-  const first = row.words.find((word) => /[\p{L}\p{N}]/u.test(word.text));
-  return first?.box.x0 ?? row.box.x0;
 }
 
 /** The price of each of the `quantity` lines a dish ordered several times makes: equal, the cents left over going to the first lines. */

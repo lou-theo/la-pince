@@ -54,7 +54,8 @@ const MAX_OCR_LINES = 500;
 const MAX_OCR_WORDS = 100;
 const MAX_OCR_TEXT_LENGTH = 500;
 
-const ocrBoxSchema = z.strictObject({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() });
+const coordinateSchema = z.number().nonnegative();
+const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
 const ocrWordSchema = z.strictObject({ text: z.string().max(MAX_OCR_TEXT_LENGTH), box: ocrBoxSchema, confidence: z.number().min(0).max(100) });
 const ocrLineSchema = z.strictObject({
   text: z.string().max(MAX_OCR_TEXT_LENGTH),
@@ -64,11 +65,18 @@ const ocrLineSchema = z.strictObject({
 });
 const ocrPassSchema = z.strictObject({ area: ocrBoxSchema, lines: z.array(ocrLineSchema).max(MAX_OCR_LINES) });
 
-/** What the engine read on a capture, checked with bounds on its size. */
+/**
+ * What the engine read on a capture, checked with bounds on its size. Typed by the interfaces above, which the app's adapter was written against,
+ * rather than inferred: the annotation keeps both in step.
+ */
 export const receiptCaptureOcrSchema: z.ZodType<ReceiptCaptureOcr> = z.strictObject({
   width: z.number().positive(),
   height: z.number().positive(),
   page: ocrPassSchema,
   prices: ocrPassSchema.nullable(),
-  modifiedAt: z.iso.datetime({ offset: true }).exactOptional(),
+  // An instant in UTC (“Z”) would give the day at Greenwich, a day off for a capture taken after midnight in Paris.
+  modifiedAt: z.iso
+    .datetime({ offset: true })
+    .refine((instant) => !instant.endsWith('Z'), 'offset_required')
+    .exactOptional(),
 });
