@@ -1,19 +1,34 @@
 import { centsToInput } from './money.ts';
-import { type FormState, isCustomized, itemsSum, typedCents, typedOf, typedTotal, weightHundredthsOf, weightToInput } from './operationForm.ts';
+import {
+  type FormState,
+  isCustomized,
+  itemsSum,
+  reachedByDiscounts,
+  typedCents,
+  typedOf,
+  typedTotal,
+  weightHundredthsOf,
+  weightToInput,
+} from './operationForm.ts';
 
 /**
  * What the split's step says above the lines. By amounts: without a total, to type each one; with one, nothing typed yet, what the typed and
  * separate amounts leave to the others (and each one's part of it beside separate amounts), how much they go over the total, what they leave to
  * nobody once every line is typed, or that they make the total (`eachOwn` beside separate amounts). By shares: their number and the amount of one,
- * what the separate amounts leave to share. None while the total cannot be read.
+ * what the separate amounts leave to share. Whatever the tab, discounts that take the whole amount entered (`discounts`). None while the total
+ * cannot be read.
  */
 export type SplitHeading =
   | { readonly kind: 'typeEach' | 'equalForNow' | 'matches' | 'eachOwn' }
   | { readonly kind: 'left'; readonly amount: number; readonly count: number; readonly each: number | undefined }
-  | { readonly kind: 'over' | 'unassigned'; readonly amount: number }
+  | { readonly kind: 'over' | 'unassigned' | 'discounts'; readonly amount: number }
   | { readonly kind: 'weights'; readonly weights: string; readonly perShare: number | undefined; readonly rest: number | undefined };
 
 export function splitHeading(state: FormState): SplitHeading | undefined {
+  const reached = reachedByDiscounts(state);
+  if (reached !== undefined) {
+    return { kind: 'discounts', amount: reached };
+  }
   const total = typedTotal(state);
   const items = state.items.length > 0;
   if (state.mode === 'weights') {
@@ -61,13 +76,14 @@ export function itemEach(amount: string, members: number): number | undefined {
 }
 
 /**
- * What the card of a customized split says on the expense's step: its separate amounts (the label, amount and number of members of a single one, or
- * their number), then how many amounts are typed and whether the others share the rest, or the number of shares.
+ * What the card of a customized split says on the expense's step: its separate amounts (the label, amount and number of members of a single one,
+ * and whether it is a discount, or their number and how many are discounts), then how many amounts are typed and whether the others share the
+ * rest, or the number of shares.
  */
 export interface SplitSummary {
   readonly items:
-    | { readonly kind: 'one'; readonly label: string | undefined; readonly amount: string; readonly count: number }
-    | { readonly kind: 'several'; readonly count: number }
+    | { readonly kind: 'one'; readonly label: string | undefined; readonly amount: string; readonly count: number; readonly discount: boolean }
+    | { readonly kind: 'several'; readonly count: number; readonly discounts: number }
     | undefined;
   readonly lines:
     { readonly kind: 'amounts'; readonly typed: number; readonly rest: boolean } | { readonly kind: 'weights'; readonly weights: string };
@@ -82,12 +98,13 @@ export function splitSummary(state: FormState): SplitSummary | undefined {
     first === undefined
       ? undefined
       : others.length > 0
-        ? { kind: 'several' as const, count: state.items.length }
+        ? { kind: 'several' as const, count: state.items.length, discounts: state.items.filter((item) => item.discount === true).length }
         : {
             kind: 'one' as const,
             label: first.label.trim() === '' ? undefined : first.label.trim(),
             amount: centsToInput(typedCents(first.amount) ?? 0),
             count: first.members.length,
+            discount: first.discount === true,
           };
   if (state.mode === 'weights') {
     const hundredths = state.checked.reduce((sum, member) => sum + (weightHundredthsOf(state, member) ?? 0), 0);

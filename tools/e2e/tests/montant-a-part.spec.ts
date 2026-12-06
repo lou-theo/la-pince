@@ -32,7 +32,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
     await page.getByRole('button', { name: member, exact: true }).click();
   }
   await page.getByRole('button', { name: 'Préciser la répartition' }).click();
-  await page.getByRole('button', { name: 'Mettre un montant à part' }).click();
+  await page.getByRole('button', { name: 'Montant à part ou remise' }).click();
   const sheet = page.getByRole('dialog', { name: 'Montant à part' });
   await sheet.getByLabel('Quoi (facultatif)', { exact: true }).fill('Bouteille');
   await sheet.getByLabel('Montant', { exact: true }).fill('25');
