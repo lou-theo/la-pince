@@ -84,6 +84,8 @@ Présélection : parmi les dépenses du titre qui portent une étiquette du type
 
 Sinon, chaque étiquette non archivée du type reçoit un score, et la meilleure est proposée sans être présélectionnée : chaque dépense du titre qui la porte vote 1, plus 0,5 si elle a le même emoji que la saisie, 0,5 si leurs dates sont à 3 jours ou moins (`NEARBY_DAYS`), 0,25 si elles tombent le même jour de la semaine, 0,25 si les deux viennent d'un ticket ; un mot-clé ou le nom de l'étiquette retrouvé dans le titre ajoute 1. Poids au jugé, constantes du code.
 
+Un nom ou un mot-clé de plusieurs mots (« Week-end ») est retrouvé dès qu'un seul de ses mots est dans le titre, comme le nom d'un emoji du groupe : il ne fait que proposer.
+
 L'emoji, la date, le jour et le ticket ne pondèrent qu'une dépense déjà retenue par le titre : seuls, ils ne proposent jamais rien. Un mot-clé ou le nom propose sans présélectionner, même sans dépense passée.
 
 À score égal, l'étiquette posée le plus récemment dans tout l'historique passe d'abord, puis l'ordre des noms.
