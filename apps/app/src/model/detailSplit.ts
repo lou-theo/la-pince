@@ -1,6 +1,6 @@
 import type { Effect, MemberId } from '@la-pince/core';
 
-import { enteredAmount, type OperationView } from './group.ts';
+import { enteredAmount, type OperationView, owedTo } from './group.ts';
 import { editForm, typedCents, typedOf, weightHundredthsOf } from './operationForm.ts';
 import { perShare, splitHeading } from './split.ts';
 
@@ -31,7 +31,7 @@ export type DetailHeading =
 /**
  * The line of a member: their number of shares (hundredths) on a split by shares, or the amount typed for them when it says more than their total;
  * their total, the share the core computed, exact to the cent, below zero when their discounts outweigh it (the expense owes them); and their part
- * of the separate amounts to pay and of the discounts, hints rounded as each separate amount's.
+ * of the separate amounts to pay and of the discounts, hints rounded as each separate amount's; what the expense owes them, their share below zero.
  */
 export interface DetailLine {
   readonly member: MemberId;
@@ -40,6 +40,7 @@ export interface DetailLine {
   readonly total: number;
   readonly separate: number;
   readonly discount: number;
+  readonly owed: number;
 }
 
 export interface DetailSplit {
@@ -63,6 +64,7 @@ export function detailSplit(operation: OperationView): DetailSplit {
       total: share.amount,
       separate: 0,
       discount: 0,
+      owed: 0,
     }));
     return { items: [], heading: undefined, lines };
   }
@@ -91,6 +93,7 @@ export function detailSplit(operation: OperationView): DetailSplit {
       // lines together.
       separate: Math.max(0, Math.min(shareOf(effect, member) + discount, partsOf(member, false))),
       discount,
+      owed: owedTo(effect, member),
     };
   });
   return { items, heading, lines };

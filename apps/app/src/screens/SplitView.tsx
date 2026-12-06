@@ -112,8 +112,8 @@ function Line({ view, line }: { readonly view: GroupView; readonly line: DetailL
 
 /** Under a member's name: what the expense owes them, their share being below zero; or their parts of the separate amounts and of the discounts. */
 function lineSub(view: GroupView, line: DetailLine): string {
-  if (line.total < 0) {
-    return (line.member === view.me ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(-line.total) });
+  if (line.owed > 0) {
+    return (line.member === view.me ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(line.owed) });
   }
   return [
     ...(line.separate > 0 ? [m.operation_separate({ amount: formatCents(line.separate) })] : []),

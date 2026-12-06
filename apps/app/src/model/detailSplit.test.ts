@@ -35,9 +35,9 @@ describe('the split of the detail', () => {
       items: [],
       heading: { kind: 'equal', low: 1_500, high: 1_500 },
       lines: [
-        { member: 'agathe', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0 },
-        { member: 'basile', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0 },
-        { member: 'capucine', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0 },
+        { member: 'agathe', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
+        { member: 'basile', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
+        { member: 'capucine', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
       ],
     });
     const fixed = detailSplit(
@@ -308,6 +308,10 @@ describe('the split of the detail', () => {
       ['capucine', 500, 0, 0],
       ['dorian', -1_000, 0, 1_500],
     ]);
+    // What the expense owes Dorian is his share below zero; to Basile, whose code it is, also the 5,00 € he paid: 15,00 €.
+    expect(owed.lines.find((line) => line.member === 'dorian')?.owed).toBe(1_000);
+    const payer = detailSplit(pizzas(['basile']));
+    expect(payer.lines.find((line) => line.member === 'basile')).toMatchObject({ total: -1_000, owed: 1_500 });
     const zero = detailSplit(
       v2({
         total: 2_000,
@@ -322,6 +326,7 @@ describe('the split of the detail', () => {
       total: 0,
       separate: 0,
       discount: 500,
+      owed: 0,
     });
   });
 
@@ -378,8 +383,8 @@ describe('the split of the detail', () => {
       items: [],
       heading: undefined,
       lines: [
-        { member: 'agathe', hundredths: undefined, typed: undefined, total: 500, separate: 0, discount: 0 },
-        { member: 'capucine', hundredths: undefined, typed: undefined, total: 700, separate: 0, discount: 0 },
+        { member: 'agathe', hundredths: undefined, typed: undefined, total: 500, separate: 0, discount: 0, owed: 0 },
+        { member: 'capucine', hundredths: undefined, typed: undefined, total: 700, separate: 0, discount: 0, owed: 0 },
       ],
     });
   });

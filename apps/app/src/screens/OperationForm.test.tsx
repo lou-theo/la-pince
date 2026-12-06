@@ -743,6 +743,24 @@ describe('separate amounts and shares with decimals', () => {
     });
     expect(posted).toMatchObject([{ id: 'op-promo', entry }]);
   });
+
+  it('says what the expense owes a co-payer whose discount outweighs their share, what they paid included', async () => {
+    // Chloé paid 2,00 € of the 15,00 € and her share is -5,00 €: she is owed 7,00 €.
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total: 3_000,
+      lines: ['m1', 'm2', 'm3'].map((id) => ({ member: id, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: ['m3'] }],
+      coPayers: [{ member: 'm3', amount: 200 }],
+    };
+    const { user } = await openAsBruno('/operations/op-promo/modifier', {
+      more: [change({ id: 'op-promo', date: '2026-11-07', title: 'Pizzas', entry })],
+    });
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    expect(screen.getByText(/^on lui doit 7,00\s€$/u)).toBeDefined();
+  });
 });
 
 describe('several payers', () => {

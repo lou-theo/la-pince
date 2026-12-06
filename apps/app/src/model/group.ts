@@ -132,6 +132,15 @@ export function myPayment(effect: Effect, member: MemberId): number {
   return effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
 }
 
+/**
+ * What the expense owes a member its discounts bring below zero: what they paid less their share (a payer with a code of 15,00 € on 20,00 € of
+ * pizzas for three paid 5,00 €, their share is -8,33 €: 13,33 € owed); 0 for a share at or above zero, which the line of the list says otherwise.
+ */
+export function owedTo(effect: Effect, member: MemberId): number {
+  const share = myShare(effect, member);
+  return share < 0 ? myPayment(effect, member) - share : 0;
+}
+
 /** Whether that member is one of the operation's payers, co-payers included. */
 export function isPayer(effect: Effect, member: MemberId): boolean {
   return effect.payments.some((payment) => payment.member === member);
