@@ -130,7 +130,7 @@ Une fois accepté, le jeton entre au journal `la-pince:removals` (`localStorage`
 
 L'écran quitte alors la route du groupe, sans retour possible vers elle (`replace`), pour le groupe suivant (`nextGroup`) ou la page de base, et oublie les filtres de sa liste.
 
-Le reste se fait ensuite, sans réseau, étape par étape, chacune notée au journal une fois faite : notifications (entrée de la base des notifications mise en attente d'arrêt, abonnement du navigateur retiré s'il ne reste aucun groupe abonné), base du groupe supprimée (copie, « qui je suis », file d'envoi), puis réponses gardées pour le groupe dans `la-pince-photos` et `la-pince-group-emoji`, par le préfixe de leur adresse ; le cache du catalogue des emoji et celui du lecteur des tickets ne sont pas touchés.
+Le reste se fait ensuite, sans réseau, étape par étape, chacune notée au journal une fois faite : notifications (entrée de la base des notifications mise en attente d'arrêt, abonnement du navigateur retiré s'il ne reste aucun groupe abonné), base du groupe supprimée (copie, « qui je suis », file d'envoi), puis réponses gardées pour le groupe dans `la-pince-photos`, `la-pince-captures` et `la-pince-group-emoji`, par le préfixe de leur adresse ; le cache du catalogue des emoji et celui du lecteur des tickets ne sont pas touchés.
 
 Une app arrêtée en plein retrait le finit au démarrage suivant, au retour du réseau ou au retour au premier plan (`followRemovals`, lancé par `main.tsx`), chaque étape pouvant se rejouer sans dommage ; une étape qui échoue reste au journal pour l'essai suivant.
 
@@ -142,7 +142,7 @@ Un lien rouvert pendant qu'un retrait reste au journal finit d'abord ce retrait,
 
 La reprise des groupes d'une app d'avant laisse de côté les jetons dont le retrait n'est pas fini.
 
-Limites connues, déduites du code : dans un navigateur sans `navigator.locks` (Safari avant 15.4), aucun de ces verrous n'exclut une autre fenêtre, et une saisie faite dans une autre fenêtre du même groupe pendant le retrait peut se perdre avec la base ; une photo ou une image d'emoji dont le chargement est parti avant le retrait peut revenir dans son cache après la purge, jusqu'à en sortir par le plafond du cache ; un retour arrière du navigateur vers une page du groupe retiré, gardée plus tôt dans l'historique, le rouvre comme un lien collé.
+Limites connues, déduites du code : dans un navigateur sans `navigator.locks` (Safari avant 15.4), aucun de ces verrous n'exclut une autre fenêtre, et une saisie faite dans une autre fenêtre du même groupe pendant le retrait peut se perdre avec la base ; une photo, une capture ou une image d'emoji dont le chargement est parti avant le retrait peut revenir dans son cache après la purge, jusqu'à en sortir par le plafond du cache ; un retour arrière du navigateur vers une page du groupe retiré, gardée plus tôt dans l'historique, le rouvre comme un lien collé.
 
 ## Tests
 

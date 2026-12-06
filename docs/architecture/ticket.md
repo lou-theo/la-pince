@@ -250,6 +250,42 @@ Limite, déduite du code : une modification dont le formulaire s'est ouvert avan
 
 Tests : `keptCaptures.test.ts` (couverture 100 %) ; `captures.test.ts` (valeur relue par `decodeStoredCapture`, version, doublon) ; `groupDb.test.ts` (captures gardées et retirées avec leur version, transaction annulée en entier, capture refusée retirée des versions de sa dépense qui la citent, base de version 3 rouverte) ; `client.test.ts` ; `groupStore.test.ts`, contre le faux serveur, qui garde les captures comme le serveur : ordre des envois et octets envoyés, capture refusée, instance sans KV, rechargement entre deux captures, deux fenêtres, mêmes octets sur deux dépenses, deux versions d'une dépense, stockage plein, plus de 10 captures, file en mémoire, Web Crypto absent.
 
+## App : captures sur le téléphone
+
+Repères : `src/storage/captureCache.ts`, `src/model/capturesOnPhone.ts`, `src/sync/captureLoader.ts`, `captureUrl` et `captureReadingUrl` de `src/sync/client.ts`, route du service worker (`src/sw/sw.ts`), décision [Import de ticket](../decisions/import-de-ticket.md), points 34 (captures sur le téléphone) et 35 (capture gardée absente ou illisible).
+
+Le cache `la-pince-captures` garde l'image (`image/jpeg`) et la lecture (`application/json`) des captures, chacune sous son adresse : le service worker y sert une capture d'abord, n'y range qu'une réponse 200 du bon type, jamais une 404 (une capture envoyée depuis un autre téléphone peut manquer une minute à KV) ni une 503.
+
+Plafond : les 100 captures rangées le plus récemment, tous groupes du téléphone confondus ; une capture compte pour une, image et lecture comprises, et ses deux réponses sortent ensemble, quel que soit l'ordre où elles sont entrées.
+
+Quand le téléphone range une capture qu'il précharge ou met en file, celles des autres groupes sortent avant celles de son groupe : sans quoi, dès qu'un autre groupe a une capture gardée, un groupe de 100 captures en sortirait une des siennes à chaque chargement, rechargée à la lecture suivante, et ainsi de suite ; ouvrir tour à tour deux groupes qui dépassent ensemble 100 captures fait recharger à chacun celles que l'autre a sorties.
+
+Une capture mise en file sur ce téléphone y entre aussitôt, sous les deux adresses où le serveur la servira, connues avant l'envoi (`keepSentCapture`, appelé par `enqueue` pour les captures que la file garde, sans retarder l'affichage de la dépense) : son auteur la voit hors ligne avant que le serveur ne l'ait ; les deux parties sont découpées dans la valeur encodée comme le serveur les découpe.
+
+Préchargement (`capturesOnPhone`, `capturePreloader`) : les captures que citent les versions courantes, celles de la file d'abord (la dernière saisie en tête), puis celles lues par seq décroissant, 100 au plus ; les lectures d'abord, puis les images, une requête à la fois (`loadInTurn`), sur une instance qui annonce `photos`.
+
+Il ne part qu'après une lecture du groupe faite depuis l'ouverture de l'écran, jamais sur la copie montrée avant elle : les données du groupe passent d'abord.
+
+Il repart à chaque lecture et à chaque changement de la file, un seul à la fois, la dernière liste seulement.
+
+Chaque préchargement retire d'abord du cache les captures du groupe que la liste ne cite plus (dépense modifiée ou supprimée, capture sortie des 100 plus récentes), sauf celles mises en file par cette page qu'aucune liste n'a encore citées ; sans ce retrait, un groupe de plus de 100 captures rechargerait à chaque lecture celles que son propre chargement a sorties.
+
+Une capture d'une version ancienne, vue depuis l'historique, est servie et rangée comme une autre, puis retirée au préchargement suivant.
+
+Retrait du groupe : le cache est vidé de ses captures avec ceux des photos et des emoji ([telephone.md](telephone.md)).
+
+Chargeur (`loadCapture({ token, photos, operation, version })`) : demande la lecture et l'image en même temps, par le service worker, et rend un état brut, sans juger une absence : `ready` (image en Blob JPEG et lecture validée par `receiptCaptureReadSchema`), `offline` (ni sur le téléphone ni obtenue du serveur : réseau absent, ou réponse hors contrat comme une 503 ou un lien mort), `not_found` (`404 capture_not_found`), `unreadable` (lecture refusée par le schéma, ou image qui n'est pas un JPEG), `disabled` (`404 photos_disabled`, ou groupe qui n'annonce pas `photos`, sans requête).
+
+Une capture `offline` ou `not_found` porte la partie déjà là (`reading`, `image`) : la visionneuse garde la liste d'une capture dont la lecture est là.
+
+Une absence `not_found` est passagère juste après l'envoi (KV montre une écriture faite ailleurs jusqu'à environ une minute plus tard, et garde en cache l'absence d'une clé) et définitive ensuite : le chargeur ne juge pas, c'est à l'appelant de trancher par l'heure d'enregistrement de la version qui la cite (`recordedAt`), au seuil de 10 minutes du point 35 de la décision.
+
+Limite, déduite du code : une capture mise en file puis refusée par le serveur peut rester dans le cache sous une adresse qu'aucune version ne cite (quand aucun préchargement ne l'a vue citée avant le refus), jusqu'au rechargement de la page ou à sa sortie par le plafond.
+
+Limite, déduite du code : la protection des captures mises en file vit dans la page qui les met en file ; le préchargement d'une autre fenêtre du même groupe, parti d'une liste lue avant la mise en file, peut les retirer du cache, et leur auteur ne les voit plus hors ligne avant leur envoi.
+
+Tests : `captureCache.test.ts` (route, types gardés, plafond par capture, capture mise en file, préchargement, retrait des captures non citées) ; `capturesOnPhone.test.ts` (couverture 100 %) ; `captureLoader.test.ts` contre le faux serveur, qui sert l'image et la lecture comme le serveur ; `groupStore.test.ts` (captures gardées hors ligne dès la mise en file, mêmes octets que ceux servis) ; `GroupScreen.test.tsx` (lectures puis images, rien sur la copie montrée avant une lecture ni sans `photos`) ; `removeGroup.test.ts` ; bout en bout dans `captures.spec.ts` : capture déposée par l'API (valeur puis version qui la cite), préchargée, servie hors ligne après un redémarrage, capture absente jamais gardée, cache vidé au retrait du groupe.
+
 ## App : modèle de l'import
 
 Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).

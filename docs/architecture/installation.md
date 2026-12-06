@@ -38,7 +38,7 @@ Dans un navigateur intégré, ni proposition (qui reste à faire pour le vrai na
 
 Manifeste par vite-plugin-pwa, service worker écrit à la main (`src/sw/sw.ts`, stratégie `injectManifest`, sa propre config TypeScript aux types d'un worker) pour recevoir les notifications en TypeScript, avec les schémas du cœur et les textes de Paraglide.
 
-Il met en cache la coquille de l'app, les photos des membres, les images des emoji des groupes, le catalogue des emoji et les fichiers du lecteur des tickets (section Lecteur des tickets), jamais une autre réponse de l'API.
+Il met en cache la coquille de l'app, les photos des membres, les captures des tickets ([ticket.md](ticket.md)), les images des emoji des groupes, le catalogue des emoji et les fichiers du lecteur des tickets (section Lecteur des tickets), jamais une autre réponse de l'API.
 
 Le nouveau service worker prend la main dès qu'il est installé, et la page se recharge alors pour exécuter le nouveau code (section Mise à jour de l'app).
 
@@ -90,7 +90,7 @@ Ce qui serait perdu retient le rechargement (`useHoldUpdate`, `holdUpdate`) jusq
 
 Le rechargement perd en revanche les bandeaux « Annuler » et les filtres de la liste, gardés en mémoire.
 
-Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` : lecteur de tickets, photos, images des emoji du groupe) portent l'en-tête `X-La-Pince-Preload`, et le service worker les laisse au réseau : sous Chromium, un nouveau service worker trouvé pendant que l'ancien répond à de telles requêtes reste en attente, malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien, cinq minutes plus tard (mesuré ; cause interne au navigateur non établie).
+Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` : lecteur de tickets, photos, captures des tickets, images des emoji du groupe) portent l'en-tête `X-La-Pince-Preload`, et le service worker les laisse au réseau : sous Chromium, un nouveau service worker trouvé pendant que l'ancien répond à de telles requêtes reste en attente, malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien, cinq minutes plus tard (mesuré ; cause interne au navigateur non établie).
 
 ### Test de bout en bout
 
