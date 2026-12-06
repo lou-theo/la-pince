@@ -330,6 +330,26 @@ describe('the split of the detail', () => {
     });
   });
 
+  it('says the amounts typed in the entry, never the shares of the form that folds it, beside a discount the API wrote', () => {
+    // A fixed amount and unequal weights, which no form of the split says: the form types each share, a share below zero a discount of its own.
+    const split = detailSplit(
+      v2({
+        total: 3_000,
+        lines: [
+          { member: 'agathe', amount: 1_000 },
+          { member: 'basile', weightHundredths: 100 },
+          { member: 'capucine', weightHundredths: 200 },
+        ],
+        items: [{ amount: -1_500, members: ['agathe', 'basile'] }],
+      }),
+    );
+    expect(split.lines.map((line) => [line.member, line.typed, line.total])).toStrictEqual([
+      ['agathe', 1_000, 250],
+      ['basile', undefined, -83],
+      ['capucine', undefined, 1_333],
+    ]);
+  });
+
   it('says a bottle and a discount on the same members apart, the bottle never more than the share before the discount', () => {
     // A bottle of 25,00 € and 10,00 € off for three, 75,00 € left for four: 23,75 € each for the three.
     const split = detailSplit(
