@@ -143,6 +143,8 @@ describe('sharePercent', () => {
     expect(sharePercent(4, 1_000)).toBe('under1');
     expect(sharePercent(413, 1_022_689)).toBe('under1');
     expect(sharePercent(100, 100)).toBe(100);
+    // The others' discounts take my share past what was paid: 5,00 € of 0,01 €.
+    expect(sharePercent(500, 1)).toBe(100);
     expect(sharePercent(0, 100)).toBe(0);
     expect(sharePercent(0, 0)).toBe(0);
   });

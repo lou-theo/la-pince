@@ -84,11 +84,14 @@ function nextMonth(month: string): string {
 
 /**
  * A share of a total in whole percents, half a percent up, computed in integers; `under1` for a share above zero that would read « 0 % », so that a
- * member who has a share never shows none.
+ * member who has a share never shows none; held from 0 to 100, as the bar of a month, when discounts take a share below zero or past the total.
  */
 export function sharePercent(share: number, total: number): number | 'under1' {
   if (share <= 0 || total <= 0) {
     return 0;
+  }
+  if (share >= total) {
+    return 100;
   }
   const numerator = share * 200 + total;
   const denominator = total * 2;
