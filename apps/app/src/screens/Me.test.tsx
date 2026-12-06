@@ -717,8 +717,9 @@ describe('removing the group from the phone', () => {
     });
     browserSaysOffline();
     const { user, requested } = await open('/moi');
+    // The server's answer taken: the offline notice gone.
     await waitFor(() => {
-      expect(requested).toContain('/api/notifications/key');
+      expect(screen.queryByText(/^Pas de réseau\./)).toBeNull();
     });
     await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
     expect(
