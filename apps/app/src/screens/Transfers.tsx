@@ -1,16 +1,21 @@
-import type { MemberId } from '@la-pince/core';
+import type { MemberId, PaymentMethod } from '@la-pince/core';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { transfersByDebtor } from '../model/balances.ts';
 import { formatCents } from '../model/money.ts';
+import { badgesOf } from '../model/paymentMethods.ts';
 import { debtorCards, type TransferRow } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
 import { reimbursementHref } from './Forms.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
+import { methodTitle } from './PayerMethods.tsx';
+import { PaymentLogo } from './PaymentLogo.tsx';
+import methodStyles from './PaymentMethods.module.css';
+import { PaySheet } from './PaySheet.tsx';
 import { paidText, UndoBanner } from './UndoBanner.tsx';
 import { type Settle, useSettle } from './useSettle.ts';
 import { type GroupView, isMember, memberOf, shortName, syncLine } from './view.ts';
@@ -70,6 +75,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                       row={row}
                       settle={settle}
                       text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
+                      payable
                     />
                   ))}
                 </ul>
@@ -91,7 +97,8 @@ export function rowKey(row: TransferRow): string {
 
 /**
  * A suggested transfer, in bold when it is mine, and “C'est payé” to record it; or, struck, one paid on this screen. `avatar` shows who is on the
- * other side. A member who left the group gets no button: the server would refuse a reimbursement naming them.
+ * other side. A member who left the group gets no button: the server would refuse a reimbursement naming them. `payable`: my line to pay, when the
+ * creditor gave payment methods, shows their badges and opens « Rembourser Gaspard » (docs/decisions/moyens-de-remboursement.md, point 14).
  */
 export function TransferLine({
   view,
@@ -99,13 +106,16 @@ export function TransferLine({
   settle,
   text,
   avatar,
+  payable = false,
 }: {
   readonly view: GroupView;
   readonly row: TransferRow;
   readonly settle: Settle;
   readonly text: string;
   readonly avatar?: MemberId;
+  readonly payable?: boolean;
 }): ReactNode {
+  const [paying, setPaying] = useState(false);
   const { transfer } = row;
   const mine = transfer.from === view.me || transfer.to === view.me;
   const classes = [styles.transferLine, mine ? styles.mineText : undefined, row.kind === 'paid' ? styles.paid : undefined]
@@ -128,14 +138,49 @@ export function TransferLine({
   const amount = formatCents(transfer.amount);
   const to = view.nameOf(transfer.to);
   const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
+  const inGroup = isMember(view, transfer.from) && isMember(view, transfer.to);
+  const methods = payable && inGroup && transfer.from === view.me ? (memberOf(view, transfer.to).paymentMethods ?? []) : [];
   return (
     <li className={classes}>
-      {other}
-      <span className={styles.name} title={line}>
-        {text}
-      </span>
-      <span className={styles.transferAmount}>{formatCents(transfer.amount)}</span>
-      {isMember(view, transfer.from) && isMember(view, transfer.to) ? (
+      {methods.length === 0 ? (
+        <>
+          {other}
+          <span className={styles.name} title={line}>
+            {text}
+          </span>
+          <span className={styles.transferAmount}>{amount}</span>
+        </>
+      ) : (
+        <button
+          className={styles.open}
+          type="button"
+          aria-label={m.pay_open_label({ name: to, amount, methods: methods.map(methodTitle).join(', ') })}
+          onClick={() => {
+            setPaying(true);
+          }}
+        >
+          {other}
+          <span className={styles.lineMain}>
+            <span className={styles.name} title={line}>
+              {text}
+            </span>
+            <Badges methods={methods} />
+          </span>
+          <span className={styles.transferAmount}>{amount}</span>
+        </button>
+      )}
+      {paying && methods.length > 0 ? (
+        <PaySheet
+          transfer={transfer}
+          name={to}
+          methods={methods}
+          settle={settle}
+          onClosed={() => {
+            setPaying(false);
+          }}
+        />
+      ) : null}
+      {inGroup ? (
         <button
           className={styles.settle}
           type="button"
@@ -149,6 +194,19 @@ export function TransferLine({
         </button>
       ) : null}
     </li>
+  );
+}
+
+/** The badges of the creditor's methods, three at most, then « +2 »; the line's name says them all. */
+function Badges({ methods }: { readonly methods: readonly PaymentMethod[] }): ReactNode {
+  const { shown, more } = badgesOf(methods);
+  return (
+    <span className={methodStyles.badges} aria-hidden="true">
+      {shown.map((method, index) => (
+        <PaymentLogo key={`${String(index)}-${method.type}`} type={method.type} small />
+      ))}
+      {more === 0 ? null : <span className={methodStyles.more}>{m.pay_more({ count: more })}</span>}
+    </span>
   );
 }
 
