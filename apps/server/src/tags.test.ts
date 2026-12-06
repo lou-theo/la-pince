@@ -222,13 +222,16 @@ describe('createTag', () => {
   it('caps the tags alive of the group, archived ones counted and deleted ones not', async () => {
     const groupId = await newGroup();
     await ensureDefaultTagType(db, groupId);
-    await db.batch(
-      Array.from({ length: MAX_TAGS }, (_, index) =>
-        db
-          .prepare("INSERT INTO tags (group_id, id, type_id, name, name_key, keywords, archived) VALUES (?, ?, 'category', ?, ?, '[]', 1)")
-          .bind(groupId, `t${String(index)}`, `T${String(index)}`, `t${String(index)}`),
-      ),
-    );
+    // One statement for the whole group: 500 statements, even in one batch, take seconds in the CI.
+    await db
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?2)
+         INSERT INTO tags (group_id, id, type_id, name, name_key, keywords, archived)
+         SELECT ?1, 't' || i, 'category', 'T' || i, 't' || i, '[]', 1 FROM n`,
+      )
+      .bind(groupId, MAX_TAGS)
+      .run();
+    expect(await db.prepare('SELECT count(*) AS count FROM tags WHERE group_id = ?').bind(groupId).first('count')).toBe(MAX_TAGS);
     expect(await createTag(db, groupId, { id: tagId('over'), type: category, name: 'Over' })).toBe('too_many_tags');
     await deleteTag(db, groupId, tagId('t0'));
     expect(await createTag(db, groupId, { id: tagId('over'), type: category, name: 'Over' })).toBe('created');
