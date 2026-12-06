@@ -5,9 +5,12 @@ import styles from './Band.module.css';
 /** How long a band offering to undo stays: what it undoes is never serious, and can be undone by other means afterwards. */
 export const BAND_DURATION = 15_000;
 
-/** What a band shows, gone after `BAND_DURATION`, earlier with its screen; a new value replaces it and starts the time again. */
-export function useBand<T>(): [T | undefined, Dispatch<SetStateAction<T | undefined>>] {
-  const [band, setBand] = useState<T>();
+/**
+ * What a band shows, gone after `BAND_DURATION`, earlier with its screen; a new value replaces it and starts the time again. `initial`: what it
+ * shows as its screen opens, after an action done on the screen before.
+ */
+export function useBand<T>(initial?: () => T | undefined): [T | undefined, Dispatch<SetStateAction<T | undefined>>] {
+  const [band, setBand] = useState<T | undefined>(initial);
   useEffect(() => {
     if (band === undefined) {
       return undefined;

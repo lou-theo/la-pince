@@ -36,7 +36,7 @@ describe('chromeOf', () => {
         '/operations/op-1',
         '/operations/op-1/',
         '/operations/op-1/historique',
-        '/operations/op-1/versions/2',
+        '/operations/op-1/versions/rev-2',
       ].map(frame),
     ).toStrictEqual([
       ['me', 'no menu', 'own bar'],

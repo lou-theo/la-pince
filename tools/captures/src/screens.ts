@@ -874,12 +874,15 @@ const amountsExpense = (): Pick<Screen, 'reach' | 'leave'> =>
  * and deleted after the shot: added by the second member (84,01 €, wine for the first and third), then a separate amount of 6,00 € for the first
  * three added by the third (90,01 €), then a new title by the first, who I am; each revision with the time its phone recorded it. `dark` shows it
  * in the dark theme; `deleted` adds a deletion by the second as a fourth version; `version` shows the screen of that version instead of the
- * history. The version before has no history: its screen is absent.
+ * history, reached by its card; `restore` asks to restore the first version from its screen (`ask`), or restores it and shows the history after
+ * (`done`). The version before has no history: its screen is absent.
  */
-const dinnerHistory = ({ dark = false, deleted = false, version }: { dark?: boolean; deleted?: boolean; version?: number } = {}): Pick<
-  Screen,
-  'reach' | 'leave'
-> => {
+const dinnerHistory = ({
+  dark = false,
+  deleted = false,
+  version,
+  restore,
+}: { dark?: boolean; deleted?: boolean; version?: number; restore?: 'ask' | 'done' } = {}): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string } | undefined;
   return {
     reach: async (page, demo) => {
@@ -932,12 +935,30 @@ const dinnerHistory = ({ dark = false, deleted = false, version }: { dark?: bool
         await page.emulateMedia({ colorScheme: 'dark' });
       }
       await chooseFirstMember(page, demo);
-      if (version !== undefined) {
-        await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/versions/${String(version)}`);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+      const shown = restore === undefined ? version : 1;
+      if (shown !== undefined) {
+        // Its card, the latest first, unfolded on its way to its screen.
+        const card = `main ol > li:nth-child(${String((deleted ? 4 : 3) - shown + 1)})`;
+        await page.locator(`${card} button`).first().click();
+        await page.locator(`${card} a[href*="/versions/"]`).click();
         await page.getByRole('heading', { level: 1, name: /^Version \d+ \/ \d+$/ }).waitFor();
+        if (restore !== undefined) {
+          await page.locator('main article > button').click();
+          await page.locator('dialog[open]').waitFor();
+          if (restore === 'done') {
+            await page.locator('dialog[open] button').first().click();
+            await page.locator('[role="status"]').waitFor();
+            // Sent before the shot: `leave` deletes the dinner after it.
+            await page
+              .locator('main ol > li:first-child')
+              .filter({ hasNotText: /attente/ })
+              .waitFor();
+            written = { ...operation };
+          }
+        }
         return;
       }
-      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
       // The second version of the thread, the latest first, unfolded.
       await page.locator('main ol > li:nth-child(2) button').click();
       await page.locator('main ol > li:nth-child(2) button[aria-expanded="true"]').waitFor();
@@ -2013,6 +2034,10 @@ export const screens: readonly Screen[] = [
   { name: 'version', label: "Version 1 / 3 d'une dépense", ...dinnerHistory({ version: 1 }) },
   { name: 'version-sombre', label: "Version 1 / 3 d'une dépense, thème sombre", ...dinnerHistory({ dark: true, version: 1 }) },
   { name: 'version-supprimee', label: "Version 4 / 4 d'une dépense : sa suppression", ...dinnerHistory({ deleted: true, version: 4 }) },
+  { name: 'restaurer-confirmer', label: 'Restaurer la version 1 ? sur la vue de la version', ...dinnerHistory({ restore: 'ask' }) },
+  { name: 'restaurer-confirmer-sombre', label: 'Restaurer la version 1 ?, thème sombre', ...dinnerHistory({ dark: true, restore: 'ask' }) },
+  { name: 'restauree', label: 'Historique après la restauration de la version 1, bandeau « Annuler »', ...dinnerHistory({ restore: 'done' }) },
+  { name: 'restauree-sombre', label: 'Historique après la restauration, thème sombre', ...dinnerHistory({ dark: true, restore: 'done' }) },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
