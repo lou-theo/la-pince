@@ -307,13 +307,9 @@ describe('withReading', () => {
       [0, '5,00'],
       [1, '5,01'],
     ] as const) {
-      const survivor = 1 - removed;
       const pristine = apply(first, { type: 'removeItem', index: removed });
-      const given = apply(
-        first,
-        { type: 'item', index: survivor, item: { ...lineAt(first, survivor), members: [bob] } },
-        { type: 'removeItem', index: removed },
-      );
+      // Given by « Partager », never opened: the survivor takes the cents of its rank, not those of the article taken out.
+      const given = apply(pristine, { type: 'checkAll', members: four }, { type: 'assignAll' });
       for (const kept of [pristine, given]) {
         expect(imported(kept, twice, ['a']).state.items.map((item) => item.amount)).toStrictEqual([left]);
       }
