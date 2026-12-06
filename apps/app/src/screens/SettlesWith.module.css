@@ -1,0 +1,56 @@
+/* « Règle avec » on a member's sheet, and its grid « Isidore règle avec », whose layout is the grid of members' (MemberGrid.module.css). */
+.open {
+  --avatar-size: 2.75rem;
+
+  cursor: pointer;
+}
+
+.open:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* « Le groupe », a dashed circle where a member has an avatar. */
+.group {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--avatar-size, 2.75rem);
+  height: var(--avatar-size, 2.75rem);
+  border: 1px dashed var(--color-muted);
+  border-radius: 50%;
+  background: var(--color-background);
+  color: var(--color-muted);
+}
+
+.group svg {
+  width: 55%;
+  height: 55%;
+}
+
+.cell {
+  color: inherit;
+  font: inherit;
+}
+
+/* A member who cannot be chosen, a guest: greyed, still there to say why. */
+.unavailable {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.cell[aria-checked='true'] {
+  font-weight: 700;
+}
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+}
+
+.guest {
+  margin-top: -0.25rem;
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+}
