@@ -19,7 +19,7 @@ import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
-import { cutNetwork, restoreNetwork } from '../testing/network.ts';
+import { browserSaysOffline, cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 import glyph from './EmojiGlyph.module.css';
 import { chooseTheme } from './theme.ts';
@@ -482,7 +482,7 @@ describe('icon of the group', () => {
 
 describe('without network', () => {
   it('lets every edit through when the browser says offline but the server answers, as Chrome on macOS stuck offline', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    browserSaysOffline();
     const { requested } = await open('/moi/groupe');
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(false);
@@ -490,6 +490,21 @@ describe('without network', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(false);
     expect(screen.queryByText(/^Pas de réseau\./)).toBeNull();
     expect(requested).toContain('/api/notifications/key');
+  });
+
+  it('greys every edit again at once when the network is really cut after the server answered a browser saying offline', async () => {
+    const { user } = await open('/moi/groupe');
+    browserSaysOffline();
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(false);
+    });
+    restoreNetwork();
+    cutNetwork();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(true);
+    // Time for the probe to fail.
+    await user.click(screen.getByRole('link', { name: 'Alice' }));
+    expect(screen.getByText(/^Pas de réseau\./)).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(true);
   });
 
   it('greys every edit and says why, when the browser is offline or a read failed for want of network', async () => {
@@ -688,5 +703,33 @@ describe('removing the group from the phone', () => {
     });
     // Sent once the network is back, by `followRemovals` (its own tests).
     expect(requested).not.toContain(`/api/groups/${token}/subscription`);
+  });
+
+  it('stops the notifications at once when only the browser says offline, the server answering', async () => {
+    await (
+      await openNotificationDb()
+    ).put({
+      groupId: groupIdSchema.parse('week-end'),
+      token,
+      title: 'Week-end',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/phone',
+      member: memberIdSchema.parse('m2'),
+    });
+    browserSaysOffline();
+    const { user, requested } = await open('/moi');
+    await waitFor(() => {
+      expect(requested).toContain('/api/notifications/key');
+    });
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    expect(
+      within(await sheetOf('Retirer ce groupe du téléphone ?')).queryByText("Les notifications de ce groupe s'arrêteront au retour du réseau."),
+    ).toBeNull();
+    await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => {
+      expect(requested).toContain(`/api/groups/${token}/subscription`);
+    });
+    await waitFor(() => {
+      expect(pendingRemovals()).toStrictEqual([]);
+    });
   });
 });

@@ -117,9 +117,9 @@ export interface ApiClient {
   readonly fetchChanges: (token: string, since: Cursor, revision: RevisionId | undefined) => Promise<ApiResult<ChangesResponse, ChangesError>>;
   /** Sends revisions in one batch; the result of each, in the order sent. */
   readonly sendOperations: (token: string, operations: readonly Operation[]) => Promise<ApiResult<RevisionResult[]>>;
-  /** The instance's public push key, which the phone gives its push service when it subscribes. */
   /** Whether the server answers, whatever it answers. */
   readonly reachable: () => Promise<boolean>;
+  /** The instance's public push key, which the phone gives its push service when it subscribes. */
   readonly fetchPushKey: () => Promise<ApiResult<string, NotificationError>>;
   /** Subscribes this phone to the group's notifications as a member, or moves it to that member; gives the group's id, which push messages carry. */
   readonly subscribe: (token: string, request: SubscribeRequest) => Promise<ApiResult<GroupId, NotificationError>>;
