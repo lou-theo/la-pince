@@ -12,6 +12,14 @@ Enregistrée depuis la seconde étape, la saisie revient d'une entrée avant que
 
 Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : `src/testing/render.tsx` lui en donne un.
 
+## Type de la dépense
+
+À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
+
+« Dépense » y est cochée et la ferme ; « Dépense avec ticket », « Remboursement » et « Revenu » sont des boutons désactivés marqués « bientôt », sans effet.
+
+La feuille ne touche pas à l'état du formulaire : ouverte puis fermée, la saisie reste telle quelle.
+
 ## Montants à part et parts à virgule
 
 `SplitStep.tsx`, `ItemSheet.tsx` et `operationForm.ts` écrivent la version 1 de la saisie tant qu'elle suffit (aucun montant à part, poids entiers), la version 2 sinon, avec le total toujours donné ; une dépense à parts entières reste lisible par un téléphone pas encore rouvert.
