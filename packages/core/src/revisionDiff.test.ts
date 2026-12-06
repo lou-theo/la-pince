@@ -23,6 +23,7 @@ interface RevisionFields {
   readonly author?: string;
   readonly recordedAt?: string;
   readonly restoredFrom?: string;
+  readonly captures?: readonly object[];
   readonly entry?: unknown;
   readonly deleted?: true;
 }
@@ -78,6 +79,10 @@ const dinner = (total: number, items: readonly object[]) => ({
 const dinnerV1 = revision({ entry: dinner(8401, [wine]), author: 'basile' });
 const dinnerV2 = revision({ entry: dinner(9001, [wine, unnamed]), author: 'capucine' });
 const dinnerV3 = revision({ title: 'Dîner du samedi', entry: dinner(9001, [wine, unnamed]), author: 'agathe' });
+
+// Captures of the receipt, named by their version alone: the diff never reads their bytes.
+const capture = (letter: string) => ({ version: letter.repeat(22) });
+const withCaptures = (...letters: string[]) => revision({ entry: dinner(8401, [wine]), captures: letters.map(capture) });
 
 describe('compareRevisions', () => {
   it('finds nothing between versions that differ only by author, revision, time or restoration', () => {
@@ -512,9 +517,42 @@ describe('compareRevisions', () => {
     });
   });
 
+  describe('the captures', () => {
+    it('tells the captures added and removed, each in the order of its version, by their version alone', () => {
+      expect(compareRevisions(withCaptures('a'), withCaptures('c', 'a', 'b'), agathe).changes).toStrictEqual([
+        { field: 'captures', added: [capture('c'), capture('b')], removed: [] },
+      ]);
+      expect(changeOf(withCaptures('a', 'b', 'c'), withCaptures('b'), 'captures')).toStrictEqual({
+        field: 'captures',
+        added: [],
+        removed: [capture('a'), capture('c')],
+      });
+      expect(changeOf(withCaptures('a', 'b'), withCaptures('b', 'c'), 'captures')).toStrictEqual({
+        field: 'captures',
+        added: [capture('c')],
+        removed: [capture('a')],
+      });
+    });
+
+    it('tells the first captures of an expense and the last ones taken off', () => {
+      expect(changeOf(dinnerV1, withCaptures('a'), 'captures')).toStrictEqual({ field: 'captures', added: [capture('a')], removed: [] });
+      expect(changeOf(withCaptures('a'), dinnerV1, 'captures')).toStrictEqual({ field: 'captures', added: [], removed: [capture('a')] });
+    });
+
+    it('finds nothing between the same captures, in any order', () => {
+      expect(fields(withCaptures('a', 'b'), withCaptures('b', 'a'))).toStrictEqual([]);
+    });
+  });
+
   it('gives the fields in the order of the summary', () => {
     const before = revision({ entry: evenly(3000, ['agathe', 'basile']) });
-    const after = revision({ title: 'Souper', emoji: '🍲', date: '2026-11-22', entry: evenly(4000, ['agathe', 'capucine'], 'agathe') });
+    const after = revision({
+      title: 'Souper',
+      emoji: '🍲',
+      date: '2026-11-22',
+      captures: [capture('a')],
+      entry: evenly(4000, ['agathe', 'capucine'], 'agathe'),
+    });
     expect(fields(before, after)).toStrictEqual(SUMMARY_ORDER);
   });
 
@@ -603,6 +641,12 @@ describe('sameContent', () => {
       ),
     ).toBe(false);
     expect(sameContent(dinnerV1, revision({ deleted: true }))).toBe(false);
+  });
+
+  it('fails on other captures, and holds on the same captures in another order', () => {
+    expect(sameContent(dinnerV1, withCaptures('a'))).toBe(false);
+    expect(sameContent(withCaptures('a'), withCaptures('a', 'b'))).toBe(false);
+    expect(sameContent(withCaptures('a', 'b'), withCaptures('b', 'a'))).toBe(true);
   });
 });
 
