@@ -2,7 +2,8 @@ import { pushMessageSchema } from '@la-pince/core';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 
-import { notificationOf, pathOf } from '../model/notification.ts';
+import { appMessageOf, type AppWindows, notificationOf, notificationWindow, opensInstalledApp, pathOf } from '../model/notification.ts';
+import { openAppWindows } from '../storage/appWindows.ts';
 import { EMOJI_CATALOG_CACHE, isEmojiCatalogRequest, serveEmojiCatalog } from '../storage/emojiCatalogCache.ts';
 import { GROUP_EMOJI_CACHE, isGroupEmojiRequest, serveGroupEmoji } from '../storage/groupEmojiCache.ts';
 import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
@@ -72,9 +73,46 @@ self.addEventListener('push', (event) => {
   event.waitUntil(show(event.data));
 });
 
+async function rememberAppWindow(id: string): Promise<void> {
+  const windows = (await self.clients.matchAll({ type: 'window' })).map((client) => client.id);
+  const db = await openAppWindows();
+  await db.remember(id, windows);
+}
+
+self.addEventListener('message', (event) => {
+  const told = appMessageOf(event.data);
+  // Best effort: what is not noted leaves the notification to the window focused last.
+  if (told === 'window' && event.source instanceof WindowClient) {
+    event.waitUntil(rememberAppWindow(event.source.id).catch(() => undefined));
+  } else if (told === 'installed') {
+    event.waitUntil(
+      openAppWindows()
+        .then((db) => db.installed())
+        .catch(() => undefined),
+    );
+  }
+});
+
+const opensInApp = opensInstalledApp(self.navigator.userAgent);
+
+async function appWindows(): Promise<AppWindows> {
+  try {
+    return await (await openAppWindows()).read();
+  } catch {
+    return { ids: [], seen: false };
+  }
+}
+
 async function open(path: string): Promise<void> {
   const url = new URL(path, self.location.origin).href;
-  const [client] = await self.clients.matchAll({ type: 'window' });
+  // Read together: the touch allows focusing a window only for a short while.
+  const [windows, known] = await Promise.all([self.clients.matchAll({ type: 'window' }), appWindows()]);
+  const target = notificationWindow(
+    windows.map((client) => client.id),
+    known,
+    opensInApp,
+  );
+  const client = target === 'open' ? undefined : windows.find((candidate) => candidate.id === target.navigate);
   if (client !== undefined) {
     // Focused first, while the touch still allows it; then the open app goes to the page of the notification, or a new window opens where the
     // browser refuses to navigate it.
