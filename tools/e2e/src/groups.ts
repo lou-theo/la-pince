@@ -41,6 +41,7 @@ export const scenarios = [
   'base-page-other',
   'creation-other',
   'methods',
+  'pay-sheet',
   'arrival',
 ] as const;
 export type Scenario = (typeof scenarios)[number];

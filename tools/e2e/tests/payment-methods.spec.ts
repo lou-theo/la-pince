@@ -1,7 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { cents, openAs, wake } from './app.ts';
+import { balances, cents, openAs, openTab, synced, wake } from './app.ts';
 
 /** Opens the sheet of a member from the grid of the group, from my page. */
 async function openSheetOf(page: Page, me: string, member: string): Promise<void> {
@@ -67,5 +68,52 @@ test('methods given on my sheet reach the payer, who pays the amount owed by Pay
   await expect(pay).toHaveAttribute('href', `https://paypal.me/gaspard-demo/${(amount / 100).toFixed(2)}EUR`);
   await methods.getByRole('button', { name: 'Modifier les moyens de Gaspard' }).click();
   await expect(methods.getByRole('button', { name: 'Ajouter un moyen' })).toBeDisabled();
+  await other.close();
+});
+
+test("my line to Gaspard opens « Rembourser Gaspard », whose PayPal link holds the line's amount and whose « C'est payé » reaches another browser to the cent", async ({
+  page,
+  browser,
+}, info) => {
+  const token = tokenFor(info.project.name, 'pay-sheet');
+  const before = balancesByName(demoGroup(token));
+  await openAs(page, token, 'Gaspard');
+  await page.getByRole('link', { name: 'Je suis Gaspard' }).click();
+  const mine = page.getByRole('region', { name: 'Pour me rembourser' });
+  await mine.getByRole('button', { name: 'Ajouter un moyen' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByRole('button', { name: 'PayPal', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Mon nom PayPal.Me' }).fill('gaspard-demo');
+  await form.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(form).toBeHidden();
+
+  // Agathe, in another browser opened after, pays Gaspard from her line of the suggested transfers.
+  const other = await browser.newContext();
+  const payer = await other.newPage();
+  await openAs(payer, token, 'Agathe');
+  await openTab(payer, 'Soldes');
+  await payer.getByRole('link', { name: /^Pour tout solder/ }).click();
+  const line = payer.getByRole('button', { name: /^Rembourser Gaspard, .+, PayPal$/ });
+  const amount = cents(((await line.getAttribute('aria-label')) ?? '').split(', ')[1] ?? '');
+  expect(amount).toBeGreaterThan(0);
+  await line.click();
+  const sheet = payer.getByRole('dialog', { name: 'Rembourser Gaspard' });
+  await expect(sheet.getByRole('link', { name: /^Payer .+ avec PayPal, dans un nouvel onglet$/ })).toHaveAttribute(
+    'href',
+    `https://paypal.me/gaspard-demo/${(amount / 100).toFixed(2)}EUR`,
+  );
+  await sheet.getByRole('button', { name: "C'est payé", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(payer.getByRole('status')).toContainText('Remboursement enregistré');
+  await expect(payer.getByRole('listitem', { name: /^Payé : Moi → Gaspard/ })).toBeVisible();
+
+  // Agathe gave the amount to Gaspard: she is owed it back, he owes it.
+  const expected = new Map(before);
+  expected.set('Agathe', (expected.get('Agathe') ?? 0) + amount);
+  expected.set('Gaspard', (expected.get('Gaspard') ?? 0) - amount);
+  await synced(payer);
+  expect(await balances(payer)).toStrictEqual(expected);
+  await page.reload();
+  await expect.poll(() => balances(page)).toStrictEqual(expected);
   await other.close();
 });

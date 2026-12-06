@@ -350,3 +350,28 @@
   font-size: 0.875rem;
   font-weight: 600;
 }
+
+/* My line to pay a creditor who gave payment methods: a button over its name, badges and amount, « C'est payé » beside it. */
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: var(--space-1) 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lineMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}

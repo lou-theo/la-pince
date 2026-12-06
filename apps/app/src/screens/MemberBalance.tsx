@@ -176,6 +176,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 settle={settle}
                 avatar={row.transfer.to}
                 text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
+                payable
               />
             ))}
           </ul>
