@@ -324,6 +324,18 @@ describe('deleted operations in the list', () => {
     expect(lines({ deleted: 'with' })).toStrictEqual(['shopping', 'concert by m3', 'cinema', 'coffee', 'pizza', 'dinner by m2', 'back']);
     expect(lines({ deleted: 'only' })).toStrictEqual(['concert by m3', 'dinner by m2']);
     expect(shown({ deleted: 'only' }).live).toStrictEqual([]);
+    // A live operation entered after the concert, on its day, comes before it.
+    const late = liveOperations([change({ id: 'late', date: '2026-11-04', title: 'Tard', payer: 'm1', lines: [['m1', 100]] })]);
+    expect(
+      listing([...operations.slice(0, 1), ...late, ...operations.slice(1)], deleted, { ...NO_FILTER, deleted: 'with' }, me, today).lines.map(
+        ({ operation }) => operation.id,
+      ),
+    ).toStrictEqual(['shopping', 'late', 'concert', 'cinema', 'coffee', 'pizza', 'dinner', 'back']);
+    // Alive on this phone, a revision of its outbox winning over a deletion of the server read meanwhile: shown once, alive.
+    const concertAlive = liveOperations([change({ id: 'concert', date: '2026-11-04', title: 'Concert', payer: 'm1', lines: [['m2', 3_000]] })]);
+    expect(
+      listing([...operations, ...concertAlive], deleted, { ...NO_FILTER, deleted: 'only' }, me, today).lines.map(({ operation }) => operation.id),
+    ).toStrictEqual(['dinner']);
     expect(deleted.map(({ deletion }) => deletion)).toStrictEqual([
       { author: 'm3', recordedAt: '2026-11-05T10:00:00Z' },
       { author: 'm2', recordedAt: undefined },

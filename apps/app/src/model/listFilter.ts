@@ -159,7 +159,9 @@ export function listing(
   }
   const keep = keeps(filter, me, today);
   const live = filter.deleted === 'only' ? [] : operations.filter(keep);
-  const gone = filter.deleted === 'hidden' ? [] : deleted.filter((line) => keep(line.operation));
+  // A revision of the outbox already on the server keeps an operation alive while the server's history says another phone deleted it since.
+  const alive = new Set(operations.map((operation) => operation.id));
+  const gone = filter.deleted === 'hidden' ? [] : deleted.filter((line) => !alive.has(line.operation.id) && keep(line.operation));
   const lines: ListLine[] = [];
   let next = 0;
   for (const operation of live) {
