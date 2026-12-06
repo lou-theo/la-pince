@@ -69,7 +69,8 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
   expect(expected).toContain('Isidore>Agathe:384');
   await page.goto(`${appUrl()}/g/${token}/soldes/virements`);
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
-  expect(await dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
+  // The page opens on the copy this phone saved, possibly from before the choice, then catches up with the server.
+  await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
   // As the mock-up I: my own debt in my card's head, what I advance for Isidore under it, his card right after mine.
   const heads = page.getByRole('heading', { level: 2 });
   await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 99,10 € au groupe.');
