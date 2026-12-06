@@ -126,6 +126,8 @@ describe('tagSuggester, score', () => {
 
   it.each([
     ['a nearby date', { date: NEARBY_DATE }, {}],
+    ['a date 3 days after', { date: '2026-06-18' }, {}],
+    ['a date 3 days before', { date: '2026-06-12' }, {}],
     ['the same emoji', { emoji: emojiSchema.parse('🛒') }, { emoji: emojiSchema.parse('🛒') }],
     ['the same emoji of the group', { emoji: emojiSchema.parse({ group: 'shop' }) }, { emoji: emojiSchema.parse({ group: 'shop' }) }],
     ['the same weekday', { date: SAME_WEEKDAY_DATE }, {}],
@@ -145,6 +147,9 @@ describe('tagSuggester, score', () => {
     ];
     expect(suggest(history, draft('Courses', { emoji: emojiSchema.parse('🍕') }))).toStrictEqual([suggested('car')]);
     expect(suggest(history, draft('Courses'))).toStrictEqual([suggested('car')]);
+    // 4 days apart, on a Friday: past the nearby days.
+    const later = [past('Courses', { category: 'food' }, { date: '2026-06-19' }), past('Courses', { category: 'car' })];
+    expect(suggest(later, draft('Courses'))).toStrictEqual([suggested('car')]);
   });
 
   it('never offers a tag by the emoji, the date, the weekday or a receipt alone', () => {
