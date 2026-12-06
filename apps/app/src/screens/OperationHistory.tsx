@@ -1,47 +1,55 @@
-import {
-  type ChangedField,
-  type Emoji,
-  type EntryItem,
-  type FieldChange,
-  type Kind,
-  type MemberAmounts,
-  operationIdSchema,
-  type RevisionId,
-} from '@la-pince/core';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 
+import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { formatDayShort, formatRecorded } from '../model/dates.ts';
-import { iconOf } from '../model/emojiDisplay.ts';
-import { emojiName } from '../model/emojiPicker.ts';
-import { type HistoryEntry, operationHistory, shareBadges } from '../model/history.ts';
+import { formatRecorded } from '../model/dates.ts';
+import { type HistoryEntry, operationHistory, type Restoration, restoration } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
-import { AvatarStack } from './AvatarStack.tsx';
+import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
-import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import styles from './OperationHistory.module.css';
+import { restore, type Restored, type RestoredHandoff, RestoreSheet } from './RestoreSheet.tsx';
+import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
-import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
+import { FieldDiff, fieldWord, ShareBadges } from './VersionDiff.tsx';
+import { type GroupView, memberOf, shortName } from './view.ts';
 
 /**
- * The history of an operation (decision `docs/decisions/detail-et-historique.md`, point 5): its versions, the latest first, each with its number,
- * its author or Tricount, when it was recorded, the fields it changed and what it did to my share; each version unfolds on the fields it changed,
- * the former value struck, and leads to the screen of the version.
+ * The history of an operation (decision `docs/decisions/detail-et-historique.md`, points 5 and 7): its versions, the latest first, each with its
+ * number, its author or Tricount, when it was recorded, the fields it changed and what it did to my share; each version unfolds on the fields it
+ * changed, the former value struck, and leads to the screen of the version, or restores it. After a restoration, here or on the screen of a version
+ * (`handoffRef`), a band says it with « Annuler ».
  */
-export function OperationHistory({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
+export function OperationHistory({
+  view,
+  id,
+  handoffRef,
+}: {
+  readonly view: GroupView;
+  readonly id: string;
+  readonly handoffRef: RestoredHandoff;
+}): ReactNode {
   const today = useToday();
   const [unfolded, setUnfolded] = useState<ReadonlySet<RevisionId>>(() => new Set());
-  const history = useMemo(() => {
-    // An address typed by hand may name no operation at all.
-    const parsed = operationIdSchema.safeParse(id);
-    return parsed.success ? operationHistory(parsed.data, view.history.get(parsed.data), view.outbox, view.me, view.groupEmoji) : undefined;
-  }, [id, view.history, view.outbox, view.me, view.groupEmoji]);
+  const [restoring, setRestoring] = useState<RevisionId>();
+  const [band, setBand] = useBand<Restored>(() => (handoffRef.current?.operation === id ? handoffRef.current : undefined));
+  useEffect(() => {
+    // Taken once: coming back to the history later shows no band.
+    handoffRef.current = undefined;
+  }, [handoffRef]);
+  // An address typed by hand may name no operation at all.
+  const parsed = useMemo(() => operationIdSchema.safeParse(id), [id]);
+  const history = useMemo(
+    () => (parsed.success ? operationHistory(parsed.data, view.history.get(parsed.data), view.outbox, view.me, view.groupEmoji) : undefined),
+    [parsed, view.history, view.outbox, view.me, view.groupEmoji],
+  );
   const back = (label: string) => <BackBar href={`/operations/${id}`} label={label} title={m.history_title()} />;
-  if (history === undefined) {
+  if (history === undefined || !parsed.success) {
     return (
       <>
         {back(m.history_back_expense())}
@@ -68,7 +76,7 @@ export function OperationHistory({ view, id }: { readonly view: GroupView; reado
                 key={entry.revisionId}
                 view={view}
                 entry={entry}
-                href={`/operations/${id}/versions/${String(entry.number)}`}
+                href={`/operations/${id}/versions/${entry.revisionId}`}
                 today={today}
                 unfolded={unfolded.has(entry.revisionId)}
                 onToggle={() => {
@@ -78,31 +86,92 @@ export function OperationHistory({ view, id }: { readonly view: GroupView; reado
                   }
                   setUnfolded(next);
                 }}
+                onRestore={() => {
+                  setRestoring(entry.revisionId);
+                }}
               />
             ))}
           </ol>
+          {restoring === undefined ? null : (
+            <RestoreSheet
+              view={view}
+              id={parsed.data}
+              revisionId={restoring}
+              onClosed={() => {
+                setRestoring(undefined);
+              }}
+              onRestored={setBand}
+            />
+          )}
+          {band === undefined ? null : (
+            <RestoredBand view={view} id={parsed.data} band={band} current={latest.revisionId} before={entries[1]?.revisionId} onChange={setBand} />
+          )}
         </div>
       )}
     </>
   );
 }
 
-/** The word of each field in the summary of a version; a reimbursement says who reimburses and who receives. */
-function fieldWord(field: ChangedField, kind: Kind): string {
-  switch (field) {
-    case 'title':
-      return m.history_field_title();
-    case 'emoji':
-      return m.history_field_emoji();
-    case 'date':
-      return m.history_field_date();
-    case 'amount':
-      return m.history_field_amount();
-    case 'payers':
-      return (kind === 'expense' ? m.history_field_payers : m.history_field_payers_reimbursement)();
-    case 'split':
-      return (kind === 'expense' ? m.history_field_split : m.history_field_split_reimbursement)();
-  }
+/**
+ * « Version N restaurée » at the bottom of the history, with « Annuler » while the restoration is the current version and still follows the version
+ * it was made on (decision d5): another version arrived since, after it or ranked before it while it waited to be sent, undoing it would undo that one
+ * too. « Annuler » restores in turn the version the restoration followed, a new version again.
+ */
+function RestoredBand({
+  view,
+  id,
+  band,
+  current,
+  before,
+  onChange,
+}: {
+  readonly view: GroupView;
+  readonly id: OperationId;
+  readonly band: Restored;
+  readonly current: RevisionId;
+  /** The version before the current one, if any. */
+  readonly before: RevisionId | undefined;
+  readonly onChange: (band: Restored | undefined) => void;
+}) {
+  const [undoing, setUndoing] = useState(false);
+  // A state is read at the next render: a second touch in the same frame would get through it.
+  const working = useRef(false);
+  const mounted = useMounted();
+  const target =
+    current === band.revisionId && before === band.previous
+      ? restoration(id, view.history.get(id), view.outbox, band.previous, view.me, view.groupEmoji)
+      : undefined;
+  const undo = async (previous: Restoration) => {
+    if (working.current) {
+      return;
+    }
+    working.current = true;
+    setUndoing(true);
+    const result = await restore(view, id, previous);
+    working.current = false;
+    if (mounted.current) {
+      setUndoing(false);
+      onChange(result.ok ? undefined : { ...band, error: result.error });
+    }
+  };
+  return (
+    <Band
+      nav={false}
+      {...(target !== undefined
+        ? {
+            action: {
+              text: undoing ? m.undo_cancelling() : m.undo_button(),
+              label: m.restored_undo_label(),
+              disabled: undoing,
+              onClick: () => void undo(target),
+            },
+          }
+        : {})}
+    >
+      <BandTitle>{m.restored_band({ number: String(band.number) })}</BandTitle>
+      {band.error === undefined ? undefined : <BandDetail alert>{queueErrorMessage(band.error)}</BandDetail>}
+    </Band>
+  );
 }
 
 /** A version I added, deleted or restored, said in the first person like the rest of the app (« J'ai remboursé »). */
@@ -118,7 +187,9 @@ function whatIDid(kind: 'added' | 'deleted' | 'undeleted', operationKind: Kind):
   }
 }
 
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+/** The fields a version changed, in the order of the summary, or « aucun changement ». */
+const changedFields = (entry: HistoryEntry, kind: Kind) =>
+  entry.diff.changes.length === 0 ? m.history_no_change() : entry.diff.changes.map((change) => fieldWord(change.field, kind)).join(', ');
 
 /** What the version did, after its author: added, deleted or restored the operation, or the fields it changed. */
 function whatItDid(entry: HistoryEntry, kind: Kind): string {
@@ -131,7 +202,7 @@ function whatItDid(entry: HistoryEntry, kind: Kind): string {
     case 'undeleted':
       return ` ${(expense ? m.history_undeleted_expense : m.history_undeleted_reimbursement)()}`;
     case 'changed':
-      return ` · ${entry.diff.changes.length === 0 ? m.history_no_change() : entry.diff.changes.map((change) => fieldWord(change.field, kind)).join(', ')}`;
+      return ` · ${changedFields(entry, kind)}`;
   }
 }
 
@@ -142,6 +213,7 @@ function Version({
   today,
   unfolded,
   onToggle,
+  onRestore,
 }: {
   readonly view: GroupView;
   readonly entry: HistoryEntry;
@@ -150,31 +222,50 @@ function Version({
   readonly today: string;
   readonly unfolded: boolean;
   readonly onToggle: () => void;
+  readonly onRestore: () => void;
 }) {
   const { author, recordedAt, diff, total, kind } = entry;
+  // A restoration says which version it restored, the fields it changed going under it; one that follows a deletion restores the operation.
+  const restoredFrom = diff.kind === 'changed' ? entry.restoredFrom : undefined;
   const meta = [
     m.history_version({ number: String(entry.number) }),
     ...(recordedAt === undefined ? [] : [formatRecorded(recordedAt, today)]),
     ...(diff.kind === 'added' && total !== undefined ? [formatCents(total)] : []),
+    ...(restoredFrom === undefined ? [] : [changedFields(entry, kind)]),
     ...(entry.pending ? [m.history_pending()] : []),
   ].join(' · ');
+  const name = <strong>{author === undefined ? m.history_tricount() : shortName(view, author)}</strong>;
+  let words: ReactNode;
+  if (restoredFrom !== undefined) {
+    words =
+      author === view.me ? (
+        m.history_i_restored_from({ number: String(restoredFrom) })
+      ) : (
+        <>
+          {name} {m.history_restored_from({ number: String(restoredFrom) })}
+        </>
+      );
+  } else if (author === view.me && diff.kind !== 'changed') {
+    words = whatIDid(diff.kind, kind);
+  } else {
+    words = (
+      <>
+        {name}
+        {whatItDid(entry, kind)}
+      </>
+    );
+  }
   const summary = (
     <>
       {author === undefined ? <img className={styles.mascot} src="/icon.svg" alt="" /> : <Avatar member={memberOf(view, author)} view={view} />}
       <span className={styles.text}>
-        {author === view.me && diff.kind !== 'changed' ? (
-          whatIDid(diff.kind, kind)
-        ) : (
-          <>
-            <strong>{author === undefined ? m.history_tricount() : shortName(view, author)}</strong>
-            {whatItDid(entry, kind)}
-          </>
-        )}
+        {words}
         <span className={styles.meta}>{meta}</span>
       </span>
     </>
   );
-  const dot = unfolded ? styles.dotUnfolded : diff.kind === 'added' ? styles.dotAdded : undefined;
+  // Green on the version that added the operation and on a restoration, as the mock-ups of the history.
+  const dot = unfolded ? styles.dotUnfolded : diff.kind === 'added' || entry.restoredFrom !== undefined ? styles.dotAdded : undefined;
   return (
     <li className={styles.version}>
       <span className={`${styles.dot ?? ''} ${dot ?? ''}`} aria-hidden="true" />
@@ -190,13 +281,7 @@ function Version({
         ) : (
           <div className={styles.summary}>{summary}</div>
         )}
-        {shareBadges(diff, kind).map((badge) => (
-          <p key={badge.kind} className={styles.badge}>
-            {{ share: m.history_my_share, received: m.history_received, sent: m.history_sent }[badge.kind]()}{' '}
-            {badge.before === undefined ? null : <Becomes before={formatCents(badge.before)} />}
-            {formatCents(badge.after)}
-          </p>
-        ))}
+        <ShareBadges diff={diff} kind={kind} />
         {unfolded ? (
           <>
             {diff.changes.map((change) => (
@@ -207,6 +292,18 @@ function Version({
                 <EyeIcon />
                 {m.history_see()}
               </Link>
+              {entry.restorable ? (
+                <button
+                  className={`${styles.action ?? ''} ${styles.restore ?? ''}`}
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={m.history_restore_label({ number: String(entry.number) })}
+                  onClick={onRestore}
+                >
+                  <RestoreIcon />
+                  {m.history_restore()}
+                </button>
+              ) : null}
             </div>
           </>
         ) : null}
@@ -224,113 +321,12 @@ function EyeIcon() {
   );
 }
 
-/** A former value and the arrow to the new one, read as « X devient ». */
-function Becomes({ before, struck = false }: { readonly before: ReactNode; readonly struck?: boolean }) {
+/** An arrow turning back, on the ways to restore a version. */
+export function RestoreIcon(): ReactNode {
   return (
-    <>
-      {struck ? <s className={styles.before}>{before}</s> : before}{' '}
-      <span aria-hidden="true" className={styles.arrow}>
-        →
-      </span>
-      <span className={layout.visuallyHidden}>{m.history_becomes()}</span>{' '}
-    </>
-  );
-}
-
-/** One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts. */
-function FieldDiff({ view, change, kind }: { readonly view: GroupView; readonly change: FieldChange; readonly kind: Kind }) {
-  const label = capitalized(fieldWord(change.field, kind));
-  const shift = (before: ReactNode, after: ReactNode) => (
-    <div className={styles.field}>
-      <span className={styles.fieldLabel}>{label}</span>
-      <span className={styles.shift}>
-        <Becomes before={before} struck />
-        <strong>{after}</strong>
-      </span>
-    </div>
-  );
-  switch (change.field) {
-    case 'title':
-      return shift(change.before, change.after);
-    case 'date':
-      return shift(formatDayShort(change.before), formatDayShort(change.after));
-    case 'amount':
-      return shift(formatCents(change.before), formatCents(change.after));
-    case 'emoji': {
-      const icon = iconOf(view.icon, view.groupEmoji);
-      // The glyphs are not read: the emoji itself, or the name of an emoji of the group, is.
-      const shown = (emoji: Emoji | undefined) => (
-        <span className={styles.emoji}>
-          <OperationEmoji operation={{ kind: 'expense', emoji }} view={view} icon={icon} />
-          <span className={layout.visuallyHidden}>
-            {emoji === undefined ? m.history_default_emoji() : emojiName(emoji, view.groupEmoji, undefined)}
-          </span>
-        </span>
-      );
-      return shift(shown(change.before), shown(change.after));
-    }
-    case 'payers':
-      return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;
-    case 'split':
-      return <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} />;
-  }
-}
-
-/** The members whose amount moved, who I am first, then the separate amounts added and removed. */
-function Members({
-  view,
-  label,
-  members,
-  added,
-  removed,
-}: {
-  readonly view: GroupView;
-  readonly label: string;
-  readonly members: readonly MemberAmounts[];
-  readonly added: readonly EntryItem[];
-  readonly removed: readonly EntryItem[];
-}) {
-  return (
-    <div className={styles.members}>
-      <span className={`${styles.fieldLabel ?? ''} ${styles.membersLabel ?? ''}`}>{label}</span>
-      {members.length === 0 ? null : (
-        <ul className={styles.list}>
-          {meFirst(view, members, (amounts) => amounts.member).map((amounts) => (
-            <li key={amounts.member} className={amounts.member === view.me ? `${styles.member ?? ''} ${styles.mine ?? ''}` : styles.member}>
-              <Avatar member={memberOf(view, amounts.member)} view={view} />
-              <span className={styles.memberName}>{shortName(view, amounts.member)}</span>
-              <Becomes before={formatCents(amounts.before)} struck />
-              <strong className={styles.after}>{formatCents(amounts.after)}</strong>
-            </li>
-          ))}
-        </ul>
-      )}
-      {added.length + removed.length === 0 ? null : (
-        <ul className={styles.list}>
-          {[...added.map((item) => ({ item, sign: '+' as const })), ...removed.map((item) => ({ item, sign: '−' as const }))].map(
-            ({ item, sign }, index) => {
-              const people = meFirst(view, item.members, (member) => member);
-              return (
-                // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
-                <li key={index} className={styles.item}>
-                  <span className={styles.sign} aria-hidden="true">
-                    {sign}
-                  </span>
-                  <span className={styles.itemText}>
-                    <span className={layout.visuallyHidden}>{(sign === '+' ? m.history_item_added : m.history_item_removed)()} </span>
-                    {m.history_item({ label: item.label ?? m.operation_item_unnamed(), amount: formatCents(item.amount) })}
-                    <span className={layout.visuallyHidden}>
-                      {' '}
-                      {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}
-                    </span>
-                  </span>
-                  <AvatarStack members={people.map((member) => memberOf(view, member))} view={view} />
-                </li>
-              );
-            },
-          )}
-        </ul>
-      )}
-    </div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+    </svg>
   );
 }

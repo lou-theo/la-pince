@@ -38,6 +38,7 @@ import { OperationHistory } from './OperationHistory.tsx';
 import { OperationList } from './OperationList.tsx';
 import { OperationVersion } from './OperationVersion.tsx';
 import { RemoveGroup } from './RemoveGroup.tsx';
+import type { Restored } from './RestoreSheet.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
@@ -124,6 +125,9 @@ export function GroupHome({
   // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
   // asked again, the sheet is forgotten, so that it does not open again on coming back.
   const [groupsAt, setGroupsAt] = useState<string>();
+  // A restoration made on the screen of a version, said by the band of the history it leads back to. A ref and not the navigation state, which
+  // a reload or a return to the history would read again.
+  const restoredRef = useRef<Restored>(undefined);
   const [location] = useLocation();
   if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || screen !== undefined)) {
     setGroupsAt(undefined);
@@ -328,8 +332,10 @@ export function GroupHome({
           <NewReimbursement view={view} />
         </Route>
         <Route path="/operations/:id/modifier">{({ id }) => <EditOperation view={view} id={id} />}</Route>
-        <Route path="/operations/:id/historique">{({ id }) => <OperationHistory view={view} id={id} />}</Route>
-        <Route path="/operations/:id/versions/:number">{({ id, number }) => <OperationVersion view={view} id={id} number={number} />}</Route>
+        <Route path="/operations/:id/historique">{({ id }) => <OperationHistory view={view} id={id} handoffRef={restoredRef} />}</Route>
+        <Route path="/operations/:id/versions/:revision">
+          {({ id, revision }) => <OperationVersion view={view} id={id} revision={revision} handoffRef={restoredRef} />}
+        </Route>
         <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
         <Route path="/soldes">
           <Balances view={view} />

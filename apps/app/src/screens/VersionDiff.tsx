@@ -1,0 +1,157 @@
+import type { ChangedField, Emoji, EntryItem, FieldChange, Kind, MemberAmounts, RevisionDiff } from '@la-pince/core';
+import type { ReactNode } from 'react';
+
+import { m } from '../i18n/paraglide/messages.js';
+import { formatDayShort } from '../model/dates.ts';
+import { iconOf } from '../model/emojiDisplay.ts';
+import { emojiName } from '../model/emojiPicker.ts';
+import { shareBadges } from '../model/history.ts';
+import { formatCents } from '../model/money.ts';
+import { Avatar } from './Avatar.tsx';
+import { AvatarStack } from './AvatarStack.tsx';
+import { OperationEmoji } from './EmojiGlyph.tsx';
+import layout from './Layout.module.css';
+import styles from './OperationHistory.module.css';
+import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
+
+/** The word of each field in the summary of a version; a reimbursement says who reimburses and who receives. */
+export function fieldWord(field: ChangedField, kind: Kind): string {
+  switch (field) {
+    case 'title':
+      return m.history_field_title();
+    case 'emoji':
+      return m.history_field_emoji();
+    case 'date':
+      return m.history_field_date();
+    case 'amount':
+      return m.history_field_amount();
+    case 'payers':
+      return (kind === 'expense' ? m.history_field_payers : m.history_field_payers_reimbursement)();
+    case 'split':
+      return (kind === 'expense' ? m.history_field_split : m.history_field_split_reimbursement)();
+  }
+}
+
+const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** What a version did to my share, or on a reimbursement to what I sent and received, each on a line where it moved. */
+export function ShareBadges({ diff, kind }: { readonly diff: RevisionDiff; readonly kind: Kind }): ReactNode {
+  return shareBadges(diff, kind).map((badge) => (
+    <p key={badge.kind} className={styles.badge}>
+      {{ share: m.history_my_share, received: m.history_received, sent: m.history_sent }[badge.kind]()}{' '}
+      {badge.before === undefined ? null : <Becomes before={formatCents(badge.before)} />}
+      {formatCents(badge.after)}
+    </p>
+  ));
+}
+
+/** A former value and the arrow to the new one, read as « X devient ». */
+function Becomes({ before, struck = false }: { readonly before: ReactNode; readonly struck?: boolean }) {
+  return (
+    <>
+      {struck ? <s className={styles.before}>{before}</s> : before}{' '}
+      <span aria-hidden="true" className={styles.arrow}>
+        →
+      </span>
+      <span className={layout.visuallyHidden}>{m.history_becomes()}</span>{' '}
+    </>
+  );
+}
+
+/** One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts. */
+export function FieldDiff({ view, change, kind }: { readonly view: GroupView; readonly change: FieldChange; readonly kind: Kind }): ReactNode {
+  const label = capitalized(fieldWord(change.field, kind));
+  const shift = (before: ReactNode, after: ReactNode) => (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <span className={styles.shift}>
+        <Becomes before={before} struck />
+        <strong>{after}</strong>
+      </span>
+    </div>
+  );
+  switch (change.field) {
+    case 'title':
+      return shift(change.before, change.after);
+    case 'date':
+      return shift(formatDayShort(change.before), formatDayShort(change.after));
+    case 'amount':
+      return shift(formatCents(change.before), formatCents(change.after));
+    case 'emoji': {
+      const icon = iconOf(view.icon, view.groupEmoji);
+      // The glyphs are not read: the emoji itself, or the name of an emoji of the group, is.
+      const shown = (emoji: Emoji | undefined) => (
+        <span className={styles.emoji}>
+          <OperationEmoji operation={{ kind: 'expense', emoji }} view={view} icon={icon} />
+          <span className={layout.visuallyHidden}>
+            {emoji === undefined ? m.history_default_emoji() : emojiName(emoji, view.groupEmoji, undefined)}
+          </span>
+        </span>
+      );
+      return shift(shown(change.before), shown(change.after));
+    }
+    case 'payers':
+      return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;
+    case 'split':
+      return <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} />;
+  }
+}
+
+/** The members whose amount moved, who I am first, then the separate amounts added and removed. */
+function Members({
+  view,
+  label,
+  members,
+  added,
+  removed,
+}: {
+  readonly view: GroupView;
+  readonly label: string;
+  readonly members: readonly MemberAmounts[];
+  readonly added: readonly EntryItem[];
+  readonly removed: readonly EntryItem[];
+}) {
+  return (
+    <div className={styles.members}>
+      <span className={`${styles.fieldLabel ?? ''} ${styles.membersLabel ?? ''}`}>{label}</span>
+      {members.length === 0 ? null : (
+        <ul className={styles.list}>
+          {meFirst(view, members, (amounts) => amounts.member).map((amounts) => (
+            <li key={amounts.member} className={amounts.member === view.me ? `${styles.member ?? ''} ${styles.mine ?? ''}` : styles.member}>
+              <Avatar member={memberOf(view, amounts.member)} view={view} />
+              <span className={styles.memberName}>{shortName(view, amounts.member)}</span>
+              <Becomes before={formatCents(amounts.before)} struck />
+              <strong className={styles.after}>{formatCents(amounts.after)}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
+      {added.length + removed.length === 0 ? null : (
+        <ul className={styles.list}>
+          {[...added.map((item) => ({ item, sign: '+' as const })), ...removed.map((item) => ({ item, sign: '−' as const }))].map(
+            ({ item, sign }, index) => {
+              const people = meFirst(view, item.members, (member) => member);
+              return (
+                // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
+                <li key={index} className={styles.item}>
+                  <span className={styles.sign} aria-hidden="true">
+                    {sign}
+                  </span>
+                  <span className={styles.itemText}>
+                    <span className={layout.visuallyHidden}>{(sign === '+' ? m.history_item_added : m.history_item_removed)()} </span>
+                    {m.history_item({ label: item.label ?? m.operation_item_unnamed(), amount: formatCents(item.amount) })}
+                    <span className={layout.visuallyHidden}>
+                      {' '}
+                      {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}
+                    </span>
+                  </span>
+                  <AvatarStack members={people.map((member) => memberOf(view, member))} view={view} />
+                </li>
+              );
+            },
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}

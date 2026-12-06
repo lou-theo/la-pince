@@ -9,10 +9,11 @@ import {
   operationIdSchema,
   operationSchema,
   type RevisionDiff,
+  revisionIdSchema,
 } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { operationHistory, operationVersion, shareBadges, zip } from './history.ts';
+import { operationHistory, operationVersion, restoration, restorationOf, shareBadges, zip } from './history.ts';
 
 // Members of the mock-ups; Agathe is who I am.
 const agathe = memberIdSchema.parse('agathe');
@@ -57,6 +58,10 @@ const retitled = () =>
     title: 'Dîner du samedi',
     entry: dinnerEntry(9_001, [wine, { amount: 600, members: ['agathe', 'basile', 'capucine'] }]),
   });
+
+const never = (): never => {
+  throw new Error('missing in the test');
+};
 
 const kindsOf = (diffs: readonly { readonly diff: RevisionDiff }[]) => diffs.map(({ diff }) => diff.kind);
 
@@ -197,47 +202,163 @@ describe('history of an operation', () => {
 });
 
 describe('one version of an operation', () => {
-  it('gives each version of the mock-up as it was, numbered as the history numbers it, with its author and time', () => {
+  it('gives each version of the mock-up as it was, by its id, numbered as the history numbers it, with its author, time and neighbours', () => {
     const versions = [added(), moreItems(), retitled()];
-    const first = operationVersion(dinner, versions, [], 1);
-    expect(first).toMatchObject({ number: 1, count: 3, first: 1, author: basile, recordedAt: '2026-11-21T22:12:00Z', deleted: false });
+    const [v1, v2, v3] = versions.map(({ revisionId }) => revisionId);
+    const first = operationVersion(dinner, versions, [], v1 ?? '', []);
+    expect(first).toMatchObject({ number: 1, count: 3, previous: undefined, next: v2, author: basile, recordedAt: '2026-11-21T22:12:00Z' });
+    expect(first).toMatchObject({ deleted: false, restorable: true });
     expect(first?.operation).toMatchObject({ id: dinner, title: 'Dîner', date: '2026-11-21', kind: 'expense', edited: false, pending: false });
     expect(first?.operation.effect.total).toBe(8_401);
     // Its effect is the one the core computes, share by share.
     expect(first?.operation.effect.shares.find((share) => share.member === agathe)?.amount).toBe(3_772);
-    const last = operationVersion(dinner, versions, [], 3);
-    expect(last).toMatchObject({ number: 3, count: 3, author: agathe, deleted: false });
+    const last = operationVersion(dinner, versions, [], v3 ?? '', []);
+    expect(last).toMatchObject({ number: 3, count: 3, previous: v2, next: undefined, author: agathe, deleted: false, restorable: false });
     expect(last?.operation).toMatchObject({ title: 'Dîner du samedi', edited: true, createdSeq: 1 });
     expect(last?.operation.effect.total).toBe(9_001);
   });
 
-  it('shows a deletion as what it deleted, with the author and time of the deletion', () => {
+  it('shows a deletion as what it deleted, with the author and time of the deletion, never restorable', () => {
     const versions = [added(), change({ author: 'capucine', recordedAt: '2026-11-29T17:40:00Z', deleted: true }), retitled()];
-    const deletion = operationVersion(dinner, versions, [], 2);
-    expect(deletion).toMatchObject({ number: 2, count: 3, author: capucine, recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+    const deletion = operationVersion(dinner, versions, [], versions[1]?.revisionId ?? '', []);
+    expect(deletion).toMatchObject({ number: 2, count: 3, author: capucine, recordedAt: '2026-11-29T17:40:00Z', deleted: true, restorable: false });
     expect(deletion?.operation).toMatchObject({ title: 'Dîner', author: capucine, recordedAt: '2026-11-29T17:40:00Z' });
     expect(deletion?.operation.effect.total).toBe(8_401);
   });
 
   it('numbers the versions of the outbox after the server’s, pending, and an operation of the outbox alone', () => {
     const waiting = queued({ author: 'agathe', title: 'Dîner du dimanche', entry: dinnerEntry(8_401, [wine]) });
-    const version = operationVersion(dinner, [added()], [waiting], 2);
+    const version = operationVersion(dinner, [added()], [waiting], waiting.revisionId, []);
     expect(version).toMatchObject({ number: 2, count: 2, author: agathe });
     expect(version?.operation).toMatchObject({ title: 'Dîner du dimanche', pending: true });
-    const alone = operationVersion(dinner, undefined, [waiting], 1);
+    const alone = operationVersion(dinner, undefined, [waiting], waiting.revisionId, []);
     expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER });
   });
 
-  it('knows no version out of range, nor one of an unknown operation or before any entry', () => {
+  it('keeps showing the version it names when a version of another phone arrives before one of the outbox is sent', () => {
+    const first = added();
+    const waiting = queued({ author: 'agathe', title: 'Dîner du dimanche', entry: dinnerEntry(8_401, [wine]) });
+    expect(operationVersion(dinner, [first], [waiting], waiting.revisionId, [])).toMatchObject({ number: 2, count: 2 });
+    // The other phone's version is read first: the one of the outbox becomes the third, and is still the one shown.
+    const version = operationVersion(dinner, [first, moreItems()], [waiting], waiting.revisionId, []);
+    expect(version).toMatchObject({ number: 3, count: 3, author: agathe });
+    expect(version?.operation.title).toBe('Dîner du dimanche');
+  });
+
+  it('knows no version it does not have, nor one of an unknown operation or before any entry', () => {
     const versions = [added(), moreItems()];
-    expect(operationVersion(dinner, versions, [], 0)).toBeUndefined();
-    expect(operationVersion(dinner, versions, [], 3)).toBeUndefined();
-    expect(operationVersion(dinner, versions, [], 1.5)).toBeUndefined();
-    expect(operationVersion(dinner, undefined, [], 1)).toBeUndefined();
-    // A deletion before any entry has nothing to show: the next version is the first one shown.
+    expect(operationVersion(dinner, versions, [], 'rev-unknown', [])).toBeUndefined();
+    expect(operationVersion(dinner, undefined, [], versions[0]?.revisionId ?? '', [])).toBeUndefined();
+    // A deletion before any entry has nothing to show: the next version is the first one shown, without a previous one.
     const lateEntry = [change({ deleted: true }), added()];
-    expect(operationVersion(dinner, lateEntry, [], 1)).toBeUndefined();
-    expect(operationVersion(dinner, lateEntry, [], 2)).toMatchObject({ number: 2, count: 2, first: 2 });
+    expect(operationVersion(dinner, lateEntry, [], lateEntry[0]?.revisionId ?? '', [])).toBeUndefined();
+    expect(operationVersion(dinner, lateEntry, [], lateEntry[1]?.revisionId ?? '', [])).toMatchObject({ number: 2, count: 2, previous: undefined });
+  });
+});
+
+describe('restoring a version', () => {
+  it('offers to restore every earlier version with an entry that differs from the current one', () => {
+    const versions = [added(), moreItems(), retitled()];
+    const history = operationHistory(dinner, versions, [], agathe, []);
+    expect(history?.entries.map(({ number, restorable }) => ({ number, restorable }))).toStrictEqual([
+      { number: 3, restorable: false },
+      { number: 2, restorable: true },
+      { number: 1, restorable: true },
+    ]);
+    // A version equal to the current one, whoever wrote it, would change nothing; a deletion is never restored here.
+    const same = change({
+      author: 'basile',
+      title: 'Dîner du samedi',
+      entry: dinnerEntry(9_001, [wine, { amount: 600, members: ['agathe', 'basile', 'capucine'] }]),
+    });
+    const withDeletion = [added(), change({ deleted: true }), retitled(), same];
+    expect(operationHistory(dinner, withDeletion, [], agathe, [])?.entries.map(({ restorable }) => restorable)).toStrictEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    // An operation deleted is restored as such, not from one of its versions.
+    const deleted = operationHistory(dinner, [added(), retitled(), change({ deleted: true })], [], agathe, []);
+    expect(deleted?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, false, false]);
+  });
+
+  it('compares the emoji as shown: an emoji of the group deleted for its replacement is the same emoji', () => {
+    const groupEmoji: GroupEmoji[] = [groupEmojiSchema.parse({ id: 'canard', name: 'canard', keywords: [], deleted: true, replacement: '🦆' })];
+    const entry = dinnerEntry(8_401, [wine]);
+    const versions = [change({ emoji: { group: 'canard' }, entry }), change({ emoji: '🦆', entry })];
+    expect(operationHistory(dinner, versions, [], agathe, groupEmoji)?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, false]);
+    expect(restoration(dinner, versions, [], versions[0]?.revisionId ?? never(), agathe, groupEmoji)).toBeUndefined();
+  });
+
+  it('says what restoring the first version of the mock-up changes to the current one, and my share', () => {
+    const versions = [added(), moreItems(), retitled()];
+    const first = versions[0] ?? never();
+    const restored = restoration(dinner, versions, [], first.revisionId, agathe, []);
+    expect(restored).toMatchObject({
+      number: 1,
+      author: basile,
+      recordedAt: '2026-11-21T22:12:00Z',
+      kind: 'expense',
+      current: versions[2]?.revisionId,
+    });
+    expect(restored?.source).toBe(first);
+    expect(restored?.diff.kind).toBe('changed');
+    expect(restored?.diff.changes.map(({ field }) => field)).toStrictEqual(['title', 'amount', 'split']);
+    expect(restored?.diff.myShare).toStrictEqual({ before: 3_972, after: 3_772 });
+    expect(restored?.diff.changes.find((fieldChange) => fieldChange.field === 'split')).toMatchObject({
+      members: [
+        { member: agathe, before: 3_972, after: 3_772 },
+        { member: basile, before: 1_915, after: 1_715 },
+        { member: capucine, before: 3_114, after: 2_914 },
+      ],
+      addedItems: [],
+      removedItems: [{ amount: 600, members: [agathe, basile, capucine] }],
+    });
+  });
+
+  it('restores against the current version of the outbox, and knows no version it cannot restore', () => {
+    const versions = [added(), moreItems()];
+    const waiting = queued({ author: 'agathe', title: 'Dîner du dimanche', entry: dinnerEntry(9_001, [wine]) });
+    expect(restoration(dinner, versions, [waiting], versions[1]?.revisionId ?? never(), agathe, [])?.current).toBe(waiting.revisionId);
+    expect(restoration(dinner, versions, [], versions[1]?.revisionId ?? never(), agathe, [])).toBeUndefined();
+    expect(restoration(dinner, versions, [], revisionIdSchema.parse('rev-unknown'), agathe, [])).toBeUndefined();
+    const deletion = [added(), change({ deleted: true }), moreItems()];
+    expect(restoration(dinner, deletion, [], deletion[1]?.revisionId ?? never(), agathe, [])).toBeUndefined();
+  });
+
+  it('writes a copy of the version restored, its emoji as written, by who I am, naming it', () => {
+    const source = change({
+      author: 'basile',
+      recordedAt: '2026-11-21T22:12:00Z',
+      emoji: { group: 'canard' },
+      restoredFrom: 'rev-0',
+      entry: dinnerEntry(8_401, [wine]),
+    });
+    if (!('entry' in source)) {
+      throw new Error('a version with an entry');
+    }
+    const revisionId = revisionIdSchema.parse('rev-restoring');
+    expect(restorationOf(source, { revisionId, author: agathe })).toStrictEqual({
+      id: dinner,
+      revisionId,
+      title: 'Dîner',
+      date: '2026-11-21',
+      author: agathe,
+      emoji: { group: 'canard' },
+      restoredFrom: source.revisionId,
+      entry: source.entry,
+    });
+    const withoutEmoji = { ...source, emoji: undefined };
+    expect(restorationOf(withoutEmoji, { revisionId, author: agathe })).not.toHaveProperty('emoji');
+  });
+
+  it('numbers the version a restoration restores, none for a version the phone does not know', () => {
+    const versions = [added(), moreItems()];
+    const restoring = change({ author: 'agathe', restoredFrom: versions[0]?.revisionId, entry: dinnerEntry(8_401, [wine]) });
+    const stranger = change({ author: 'agathe', restoredFrom: 'rev-elsewhere', entry: dinnerEntry(9_001, [wine]) });
+    const history = operationHistory(dinner, [...versions, restoring, stranger], [], agathe, []);
+    expect(history?.entries.map(({ restoredFrom }) => restoredFrom)).toStrictEqual([undefined, 1, undefined, undefined]);
   });
 });
 
