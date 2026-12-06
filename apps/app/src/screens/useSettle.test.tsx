@@ -46,7 +46,7 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
       renameGroup: unused,
       setIcon: unused,
       addMember: unused,
-      renameMember: unused,
+      updateMember: unused,
       photos: false,
       setPhoto: unused,
       removePhoto: unused,

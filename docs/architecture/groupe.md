@@ -84,6 +84,36 @@ Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par 
 
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
+### Moyens de remboursement
+
+Repères : `src/screens/MemberMethods.tsx`, `MethodSheet.tsx`, `PayerMethods.tsx`, `PaymentLogo.tsx`, `useMethodsEdit.ts` ; `src/model/paymentMethods.ts`.
+
+La fiche de tout membre du groupe porte, sous ses remboursements, « Pour me rembourser » sur la mienne et « Pour rembourser Gaspard » sur celle d'un autre : la mienne toujours en liste à modifier, celle d'un autre dans la vue du payeur, que « Modifier » passe en liste à modifier et « Terminé » ramène (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 8 et 16).
+
+La liste à modifier montre chaque moyen avec son logo, « Préféré » sur le premier, et l'IBAN en groupes de quatre sur la fiche de son titulaire seulement, un autre membre ne le lisant que dans le formulaire qui le modifie ; toucher un moyen ouvre son formulaire, sa poignée le déplace au doigt (une seule requête au lâcher) ou par les flèches du clavier (une requête par déplacement, la position dite à un lecteur d'écran).
+
+Chaque changement envoie toute la liste par `updateMember`, que le serveur remplace : en ligne seulement, comme le nom, sans passer par la file d'envoi ; les ordres demandés pendant un envoi n'envoient ensuite que le dernier.
+
+Pendant un envoi, l'ajout et l'ouverture d'un moyen sont grisés, un glisser ne commence pas, et un déplacement au clavier demandé pendant un autre changement est ignoré, son aperçu retiré et sa position tue : la liste envoyée ensuite, bâtie sur l'ancienne, déferait celui en cours.
+
+Le formulaire retrouve le moyen modifié ou retiré par sa valeur (`findMethod`), un autre téléphone ayant pu le déplacer depuis l'ouverture ; disparu, « Enregistrer » ou « Retirer » ne change rien et dit le message du refus du serveur.
+
+Le formulaire relit la saisie par `paymentMethodSchema` du cœur (`readDraft`) et montre l'erreur de chaque champ après le premier « Ajouter », puis à la frappe ; le serveur ne disant que `invalid_request`, ce contrôle dans l'app est le seul à nommer le champ fautif.
+
+Un type déjà donné est grisé à l'ajout, sauf « Autre » ; l'ajout s'arrête à 10 moyens, `MAX_PAYMENT_METHODS` du cœur.
+
+Retirer un moyen ouvre le bandeau « PayPal retiré » avec « Annuler », qui remet le moyen à sa place dans la liste du moment, sans défaire ce qui a changé depuis ; sur la fiche, il prend la place du bandeau d'un paiement ou d'une photo, le dernier posé restant devant.
+
+Le payeur ne lit jamais l'IBAN : un virement donne trois boutons de copie, Nom, IBAN et BIC ; les autres moyens donnent leur identifiant et « Copier », un numéro copié sans ses espaces, et un presse-papiers refusé laisse le texte sélectionné dans un champ.
+
+PayPal.Me, quand je dois au membre un remboursement suggéré, devient « Payer 91,31 € avec PayPal », lien `https://paypal.me/<nom>/91.31EUR` ouvert dans un nouvel onglet (`paypalMeLink`, montant en centimes entiers) ; un lien Lydia ou Revolut ne s'ouvre que vers un hôte des listes du cœur.
+
+Les logos sont dessinés dans la page, pour s'afficher hors ligne : badge officiel de Wero, monogramme officiel de PayPal, Revolut en noir, Lydia par simple-icons (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 18).
+
+La table des pays d'`ibantools`, que le cœur appelle pour contrôler l'IBAN et le BIC, pèse environ 3,5 Ko gzip de la coquille.
+
+Tests : `paymentMethods.test.ts` (couverture 100 %), `MemberMethods.test.tsx` (ajout avec erreur puis correction, types grisés, IBAN et BIC refusés, modification, déplacement au clavier et au doigt, retrait annulé, hors ligne, vue du payeur, copie et son repli, fiche d'un autre modifiée) ; bout en bout `payment-methods.spec.ts` (moyens saisis par leur titulaire, lus et corrigés dans un autre navigateur, lien PayPal.Me au montant dû, lecture hors ligne après redémarrage) ; captures `moi-moyens-vide`, `moyens-ajout`, `moyens-wero`, `moyens-paypal`, `moyens-virement-erreur`, `moi-moyens`, `moi-moyens-sombre`, `fiche-crediteur-moyens`, `fiche-crediteur-moyens-modifier`.
+
 ### Arrivée
 
 Repères : `src/screens/Arrival.tsx`, `src/screens/JoinProfile.tsx`, `src/screens/Steps.tsx`.
