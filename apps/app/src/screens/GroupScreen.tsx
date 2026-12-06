@@ -52,7 +52,9 @@ function GroupLoader({ token }: { readonly token: string }) {
   // The group left before the sheet is closed: the hold on a new version of the app ends with it.
   useEffect(() => () => arrival?.release(), [arrival]);
   // Whether an arrival asks for the notifications: where they work and are not refused, checked from the opening of the screen, while the group is
-  // read, so that the answer is there once who I am is chosen; fixed once known, activating them on its screen not taking it away.
+  // read, so that the answer is there once who I am is chosen; fixed once known, activating them on its screen not taking it away. What the phone
+  // knows at once (context, Push API, a refusal) settles it before the first screen, whose points then leave the step out. Checked at each opening:
+  // whether it is an arrival is known only once the group is read.
   const [mayAsk] = useState(() => {
     const push = pushPlatform();
     return (

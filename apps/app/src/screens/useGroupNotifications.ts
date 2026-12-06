@@ -168,11 +168,13 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       let subscription: PushSubscription;
       try {
         const current = await platform.getSubscription();
-        if (current !== null && otherKeys(current, publicKey)) {
-          // The other groups on these old keys get the new subscription at their next opening.
-          await current.unsubscribe();
+        if (current !== null && !otherKeys(current, publicKey)) {
+          subscription = current;
+        } else {
+          // The other groups on old keys get the new subscription at their next opening.
+          await current?.unsubscribe();
+          subscription = await platform.subscribe(publicKey);
         }
-        subscription = current !== null && !otherKeys(current, publicKey) ? current : await platform.subscribe(publicKey);
       } catch {
         setMessage(m.notifications_subscribe_failed());
         return 'off';
