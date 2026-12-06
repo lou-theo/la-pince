@@ -1,4 +1,4 @@
-export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS } from './amount.ts';
+export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 export { type Emoji, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
@@ -30,6 +30,7 @@ export {
   kindSchema,
   MAX_WEIGHT,
   MAX_WEIGHT_HUNDREDTHS,
+  paidOf,
 } from './entry.ts';
 export {
   type AdminGroup,
@@ -160,6 +161,20 @@ export {
   type PhotoVersion,
   photoVersionSchema,
 } from './photo.ts';
+export {
+  MAX_RECEIPT_TEXT_LENGTH,
+  readReceiptCapture,
+  type ReceiptCaptureRead,
+  receiptCaptureReadSchema,
+  type ReceiptPlatform,
+  receiptPlatformSchema,
+  type ReceiptRow,
+  type ReceiptRowRole,
+  receiptRowRoleSchema,
+  receiptRowSchema,
+  splitLinePrice,
+} from './receiptCapture.ts';
+export { type OcrBox, type OcrLine, type OcrPass, type OcrWord, type ReceiptCaptureOcr, receiptCaptureOcrSchema } from './receiptOcr.ts';
 export {
   type ChangedField,
   compareRevisions,

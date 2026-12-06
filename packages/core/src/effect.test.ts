@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { MAX_CENTS } from './amount.ts';
 import { computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
-import { type Entry, entrySchema, entryV1Schema, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
-import { type OperationId, operationIdSchema } from './ids.ts';
+import { type Entry, entrySchema, entryV1Schema, type EntryV2, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
+import { compareIds, type MemberId, type OperationId, operationIdSchema } from './ids.ts';
 import { suggestTransfers } from './transfers.ts';
 
 type Line = { member: string; amount: number } | { member: string; weight: number };
@@ -401,6 +401,116 @@ describe('computeEffect of a version 2', () => {
     expect(sharesOf(effect)).toStrictEqual({ bob: 1, carol: 1, dave: 100 });
   });
 
+  // 20,00 of pizzas for four, a promo code of 15,00, 5,00 paid by moi.
+  const pizzas = (discountMembers: string[], coPayers?: CoPayer[]): Entry =>
+    entryV2(
+      'moi',
+      2000,
+      everyoneAt(100, ['moi', 'basile', 'firmin', 'isidore']),
+      [{ label: 'Code promo', amount: -1500, members: discountMembers }],
+      coPayers,
+    );
+
+  it('takes a discount for everyone off each share and off what the payer paid', () => {
+    const effect = computeEffect(id('r8'), pizzas(['moi', 'basile', 'firmin', 'isidore']));
+    expect(effect).toStrictEqual({
+      payments: [{ member: 'moi', amount: 500 }],
+      countsAsSpending: true,
+      total: 500,
+      shares: [
+        { member: 'basile', amount: 125 },
+        { member: 'firmin', amount: 125 },
+        { member: 'isidore', amount: 125 },
+        { member: 'moi', amount: 125 },
+      ],
+    });
+    expect(balancesOf(effect)).toStrictEqual({ moi: 375, basile: -125, firmin: -125, isidore: -125 });
+  });
+
+  it('gives a member a share below zero when their discount outweighs their share, the expense owing them the difference', () => {
+    const effect = computeEffect(id('r9'), pizzas(['isidore']));
+    expect(effect).toStrictEqual({
+      payments: [{ member: 'moi', amount: 500 }],
+      countsAsSpending: true,
+      total: 500,
+      shares: [
+        { member: 'basile', amount: 500 },
+        { member: 'firmin', amount: 500 },
+        { member: 'isidore', amount: -1000 },
+        { member: 'moi', amount: 500 },
+      ],
+    });
+    expect(balancesOf(effect)).toStrictEqual({ moi: 0, basile: -500, firmin: -500, isidore: 1000 });
+  });
+
+  it('leaves out a member whose discount brings their share to zero exactly', () => {
+    const effect = computeEffect(
+      id('r10'),
+      entryV2('moi', 2000, everyoneAt(100, ['moi', 'basile', 'firmin', 'isidore']), [{ amount: -500, members: ['isidore'] }]),
+    );
+    expect(effect.shares).toStrictEqual([
+      { member: 'basile', amount: 500 },
+      { member: 'firmin', amount: 500 },
+      { member: 'moi', amount: 500 },
+    ]);
+    expect(effect.payments).toStrictEqual([{ member: 'moi', amount: 1500 }]);
+  });
+
+  it('takes the discounts off what the payer pays, never off what the co-payers paid', () => {
+    const effect = computeEffect(id('r11'), pizzas(['moi', 'basile', 'firmin', 'isidore'], [{ member: 'basile', amount: 300 }]));
+    expect(effect.payments).toStrictEqual([
+      { member: 'basile', amount: 300 },
+      { member: 'moi', amount: 200 },
+    ]);
+    expect(effect.total).toBe(500);
+    expect(balancesOf(effect)).toStrictEqual({ moi: 75, basile: 175, firmin: -125, isidore: -125 });
+  });
+
+  it('rounds a share below zero down, the cent left going to a remainder in [0, 1)', () => {
+    // Exact shares 3,00 for moi, -0,6667 for the three others: each gets -0,67 rounded down with a remainder of a third, and the cent left goes to
+    // one of them by the rotation, as their remainders are equal. Rounded towards zero, the three would get -0,66 and the shares 1,02.
+    const effect = computeEffect(
+      id('r12'),
+      entryV2('moi', 300, [{ member: 'moi', weightHundredths: 100 }], [{ amount: -200, members: ['basile', 'firmin', 'isidore'] }]),
+    );
+    expect(sorted(effect)).toStrictEqual([-67, -67, -66, 300]);
+    expect(effect.total).toBe(100);
+  });
+
+  it('shares a separate amount and a discount on the same members as their difference', () => {
+    // A bottle of 25,00 and 10,00 off for alice, bob and carol: 5,00 each, as a bottle of 15,00 would give them, the rest of 75,00 shared by four.
+    const effect = computeEffect(
+      id('e1'),
+      entryV2('dave', 10000, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [
+        { amount: 2500, members: ['alice', 'bob', 'carol'] },
+        { amount: -1000, members: ['alice', 'bob', 'carol'] },
+      ]),
+    );
+    expect(sharesOf(effect)).toStrictEqual({ alice: 2375, bob: 2375, carol: 2375, dave: 1875 });
+    expect(effect.total).toBe(9000);
+  });
+
+  it('stays exact with a discount leaving a cent paid on a total at the cap', () => {
+    // Exact shares in cents 0,33 for alice, 3 333 333 333,33 for bob and -3 333 333 332,67 for carol: equal remainders, the cent paid goes to bob by the rotation, alice's 0 leaving her out.
+    const effect = computeEffect(
+      id('b3'),
+      entryV2(
+        'alice',
+        MAX_CENTS,
+        [
+          { member: 'alice', weightHundredths: 100 },
+          { member: 'bob', weightHundredths: 200 },
+        ],
+        [{ amount: -(MAX_CENTS - 1), members: ['alice', 'bob', 'carol'] }],
+      ),
+    );
+    expect(effect.total).toBe(1);
+    expect(effect.shares).toStrictEqual([
+      { member: 'bob', amount: 3_333_333_334 },
+      { member: 'carol', amount: -3_333_333_333 },
+    ]);
+  });
+
   it('stays exact at the caps of the total and of the weights', () => {
     const effect = computeEffect(id('b1'), entryV2('alice', MAX_CENTS, everyoneAt(MAX_WEIGHT_HUNDREDTHS, ['alice', 'bob', 'carol'])));
     expect(sharesOf(effect)).toStrictEqual({ alice: 3_333_333_333, bob: 3_333_333_333, carol: 3_333_333_333 });
@@ -462,6 +572,37 @@ describe('computeEffect of a version 2', () => {
         };
       });
   const entriesV2 = fc.oneof(entriesV2UpTo(1_000_000, MAX_WEIGHT_HUNDREDTHS), entriesV2UpTo(10, 300));
+  // One to three discounts, each a part of the total out of 1 000 × their number so that something is always paid, often enough to bring a share
+  // below zero; the co-payers scaled down to stay below what is paid.
+  const withDiscounts = (generated: fc.Arbitrary<{ lines: LineV2[]; items: Item[]; coPayers: CoPayer[]; total: number; entry: Entry }>) =>
+    fc
+      .tuple(
+        generated,
+        fc.array(fc.record({ part: fc.integer({ min: 1, max: 1_000 }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }), {
+          minLength: 1,
+          maxLength: 3,
+        }),
+      )
+      .map(([{ lines, items: separate, coPayers: drawnCoPayers, total, entry: drawn }, parts]) => {
+        const discounts = parts
+          .map(({ part, members }) => ({ amount: -Math.floor(((total - 1) * part) / (1_000 * parts.length)), members }))
+          .filter((discount) => discount.amount < 0);
+        const paid = total + discounts.reduce((sum, discount) => sum + discount.amount, 0);
+        const coPayers = drawnCoPayers
+          .map((coPayer) => ({ ...coPayer, amount: Math.floor((coPayer.amount * (paid - 1)) / Math.max(total - 1, 1)) }))
+          .filter((coPayer) => coPayer.amount > 0);
+        const items = [...separate, ...discounts];
+        return {
+          lines,
+          items,
+          coPayers,
+          total,
+          paid,
+          entry: entryV2(drawn.payer, total, lines, items.length > 0 ? items : undefined, coPayers.length > 0 ? coPayers : undefined),
+        };
+      });
+  const entriesWithDiscounts = fc.oneof(withDiscounts(entriesV2UpTo(1_000_000, MAX_WEIGHT_HUNDREDTHS)), withDiscounts(entriesV2UpTo(10, 300)));
+  const entriesV2AndDiscounts = fc.oneof(entriesV2, entriesWithDiscounts);
   const items = fc.array(
     fc.record({ amount: fc.integer({ min: 1, max: 1_000_000 }), members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1 }) }),
     { maxLength: 5 },
@@ -469,18 +610,21 @@ describe('computeEffect of a version 2', () => {
 
   it('keeps each share strictly within a cent of the exact share, in every case', () => {
     const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
-    // Fractions kept reduced, added one by one: a computation apart from the code's single denominator.
+    // Fractions kept reduced, their denominator above zero, added one by one: a computation apart from the code's single denominator.
     const plus = ([n1, d1]: [bigint, bigint], [n2, d2]: [bigint, bigint]): [bigint, bigint] => {
       const n = n1 * d2 + n2 * d1;
       const d = d1 * d2;
-      const divisor = gcd(n, d);
+      const common = gcd(n, d);
+      const divisor = common < 0n ? -common : common;
       return [n / divisor, d / divisor];
     };
     fc.assert(
-      fc.property(operationIds, entriesV2, (operationId, generated) => {
+      fc.property(operationIds, entriesV2AndDiscounts, (operationId, generated) => {
         const total = generated.total;
         const totalWeight = generated.lines.reduce((sum, line) => sum + ('weightHundredths' in line ? line.weightHundredths : 0), 0);
-        const rest = total - [...generated.items, ...generated.lines].reduce((sum, part) => sum + ('amount' in part ? part.amount : 0), 0);
+        // The weights share what the fixed and separate amounts leave of the total; a discount comes off its members' shares only.
+        const rest =
+          total - [...generated.items, ...generated.lines].reduce((sum, part) => sum + ('amount' in part ? Math.max(part.amount, 0) : 0), 0);
         const exact = new Map<string, [bigint, bigint]>();
         const add = (member: string, fraction: [bigint, bigint]) => exact.set(member, plus(exact.get(member) ?? [0n, 1n], fraction));
         for (const line of generated.lines) {
@@ -548,7 +692,7 @@ describe('computeEffect of a version 2', () => {
             operationIds,
             fc.oneof(
               entries.map((generated) => generated.entry),
-              entriesV2.map((generated) => generated.entry),
+              entriesV2AndDiscounts.map((generated) => generated.entry),
             ),
           ),
           {
@@ -581,11 +725,38 @@ describe('computeEffect of a version 2', () => {
     );
   });
 
+  it('splits what was paid, the total less the discounts, into whole non-zero shares, each payer paying something', () => {
+    fc.assert(
+      fc.property(operationIds, entriesWithDiscounts, (operationId, generated) => {
+        const effect = computeEffect(operationId, generated.entry);
+        expect(effect.total).toBe(generated.paid);
+        expect(effect.payments.reduce((sum, payment) => sum + payment.amount, 0)).toBe(generated.paid);
+        expect(effect.payments.every((payment) => Number.isInteger(payment.amount) && payment.amount > 0)).toBe(true);
+        const payerIds = effect.payments.map((payment) => payment.member);
+        expect(payerIds).toStrictEqual([...new Set(payerIds)].toSorted(compareIds));
+        expect(effect.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(generated.paid);
+        expect(effect.shares.every((share) => Number.isInteger(share.amount) && share.amount !== 0)).toBe(true);
+        const ids = effect.shares.map((share) => share.member);
+        expect(ids).toStrictEqual([...new Set(ids)].toSorted(compareIds));
+      }),
+      { numRuns: 1_000 },
+    );
+  });
+
+  it('gives an entry without discounts the same effect as the rule before discounts, to the cent', () => {
+    fc.assert(
+      fc.property(operationIds, entriesV2, (operationId, generated) => {
+        expect(computeEffect(operationId, generated.entry)).toStrictEqual(frozenEffectV2(operationId, generated.entry as EntryV2));
+      }),
+      { numRuns: 1_000 },
+    );
+  });
+
   it('gives the same effect whatever the order of the lines, of the co-payers, of the separate amounts and of the members of each', () => {
     fc.assert(
       fc.property(
         operationIds,
-        entriesV2.chain((generated) =>
+        entriesV2AndDiscounts.chain((generated) =>
           fc.tuple(
             fc.constant(generated),
             fc.shuffledSubarray(generated.lines, { minLength: generated.lines.length }),
@@ -625,3 +796,73 @@ describe('computeEffect of a version 2', () => {
     );
   });
 });
+
+// The version 2 effect as it stood before discounts, copied as is and never to change: an entry without discount keeps this effect to the cent.
+function frozenEffectV2(operationId: OperationId, frozen: EntryV2): Effect {
+  const hash = (value: string): number => {
+    let result = 0x811c9dc5;
+    for (let index = 0; index < value.length; index++) {
+      result ^= value.charCodeAt(index);
+      result = Math.imul(result, 0x01000193);
+    }
+    return result >>> 0;
+  };
+  const rotation = (seed: string, count: number): ((index: number) => number) => {
+    const offset = hash(seed) % count;
+    return (index) => (index - offset + count) % count;
+  };
+  const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
+  const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
+  const items = frozen.items ?? [];
+  const weighted = frozen.lines.flatMap((line) => ('weightHundredths' in line ? [line] : []));
+  const fixedTotal = frozen.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+  const rest = BigInt(frozen.total - items.reduce((sum, item) => sum + item.amount, 0) - fixedTotal);
+  const totalWeight = BigInt(weighted.reduce((sum, line) => sum + line.weightHundredths, 0));
+  const denominator = items.reduce(
+    (lcm, item) => {
+      const count = BigInt(item.members.length);
+      return (lcm * count) / gcd(lcm, count);
+    },
+    weighted.length > 0 ? totalWeight : 1n,
+  );
+  const exact = new Map<MemberId, bigint>();
+  const add = (member: MemberId, numerator: bigint): void => {
+    exact.set(member, (exact.get(member) ?? 0n) + numerator);
+  };
+  for (const line of frozen.lines) {
+    add(line.member, 'amount' in line ? BigInt(line.amount) * denominator : rest * BigInt(line.weightHundredths) * (denominator / totalWeight));
+  }
+  for (const item of items) {
+    const part = BigInt(item.amount) * (denominator / BigInt(item.members.length));
+    for (const member of item.members) {
+      add(member, part);
+    }
+  }
+  const inRotation = new Set([...weighted.map((line) => line.member), ...items.flatMap((item) => item.members)]);
+  const candidates = [...exact].filter(([member]) => inRotation.has(member)).toSorted(([a], [b]) => compareIds(a, b));
+  const place = rotation(operationId, Math.max(candidates.length, 1));
+  const floors = new Map([...exact].map(([member, numerator]) => [member, numerator / denominator]));
+  const left = BigInt(frozen.total) - [...floors.values()].reduce((sum, floor) => sum + floor, 0n);
+  const extra = new Set(
+    candidates
+      .map(([member, numerator], index) => ({ member, remainder: numerator % denominator, rotated: place(index) }))
+      .toSorted((a, b) => (a.remainder === b.remainder ? a.rotated - b.rotated : a.remainder < b.remainder ? 1 : -1))
+      .slice(0, Number(left))
+      .map((part) => part.member),
+  );
+  const coPayers = frozen.coPayers ?? [];
+  const paidByPayer = frozen.total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0);
+  const sums = new Map<MemberId, number>();
+  for (const [member, floor] of floors) {
+    sums.set(member, (sums.get(member) ?? 0) + Number(floor + (extra.has(member) ? 1n : 0n)));
+  }
+  return {
+    payments: [{ member: frozen.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
+    countsAsSpending: true,
+    total: frozen.total,
+    shares: [...sums]
+      .filter(([, amount]) => amount > 0)
+      .map(([member, amount]) => ({ member, amount }))
+      .toSorted(byMember),
+  } as unknown as Effect;
+}

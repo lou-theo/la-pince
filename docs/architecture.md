@@ -57,3 +57,4 @@ Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonct
 - [saisie.md](architecture/saisie.md) : écran de saisie d'une dépense en deux étapes, modèle du formulaire.
 - [soldes.md](architecture/soldes.md) : routes des soldes, « C'est payé », remboursement libre.
 - [statistiques.md](architecture/statistiques.md) : onglet Stats.
+- [ticket.md](architecture/ticket.md) : dépense avec ticket, lecture des captures d'une commande Deliveroo ou Uber Eats.

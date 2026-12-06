@@ -4,8 +4,12 @@ import { z } from 'zod';
 export const MAX_CENTS = 9_999_999_999;
 
 /** Amount in whole cents: the only unit of computation in the project, never a floating-point number. */
-export const centsSchema = z.int().nonnegative().max(MAX_CENTS).brand('Cents');
+// Branded `SignedCents` too, so that an amount goes wherever a signed amount is expected, never the other way round.
+export const centsSchema = z.int().nonnegative().max(MAX_CENTS).brand<'Cents' | 'SignedCents'>();
 export type Cents = z.infer<typeof centsSchema>;
+
+/** Whole cents that may be below zero: a discount, or a share that a discount brings under zero; uncapped, a computed share being a sum of amounts. */
+export type SignedCents = number & z.core.$brand<'SignedCents'>;
 
 // Accepted thousands separators: space, no-break space and narrow no-break space (the one Intl produces in French).
 const SPACES = /[ \u00A0\u202F]/g;
