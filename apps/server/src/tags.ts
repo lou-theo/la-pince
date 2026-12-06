@@ -16,6 +16,7 @@ import {
   type TagUpdate,
 } from '@la-pince/core';
 
+import { readJson } from './json.ts';
 import { log } from './notifications.ts';
 
 interface TypeRow {
@@ -56,7 +57,7 @@ export async function ensureDefaultTagType(db: D1Database, groupId: GroupId): Pr
 /**
  * The types of tag of the group alive, in the order they were created, and its tags alive, archived or not, in the order of their ids, read back
  * through the schemas of the contract; the type every group receives is created first when the group never had it. A line this version cannot
- * read (written by a newer one, then reverted) is left out and logged rather than making the whole group unreadable.
+ * read through the schemas (written by a newer one, then reverted) is left out and logged rather than making the whole group unreadable.
  */
 export async function readTags(db: D1Database, groupId: GroupId): Promise<{ tagTypes: TagType[]; tags: Tag[] }> {
   let typeRows = await readTypeRows(db, groupId);
@@ -84,7 +85,7 @@ export async function readTags(db: D1Database, groupId: GroupId): Promise<{ tagT
       id: row.id,
       type: row.type_id,
       name: row.name,
-      keywords: JSON.parse(row.keywords) as unknown,
+      keywords: readJson(row.keywords),
       archived: row.archived === 1,
     });
     if (!read.success) {
@@ -99,9 +100,13 @@ export async function readTags(db: D1Database, groupId: GroupId): Promise<{ tagT
 const deletedOf = async (db: D1Database, table: 'tag_types' | 'tags', groupId: GroupId, id: string): Promise<number | null> =>
   db.prepare(`SELECT deleted FROM ${table} WHERE group_id = ? AND id = ?`).bind(groupId, id).first<number>('deleted');
 
-const isFull = async (db: D1Database, table: 'tag_types' | 'tags', groupId: GroupId, most: number): Promise<boolean> =>
-  (await db.prepare(`SELECT count(*) >= ?2 AS full FROM ${table} WHERE group_id = ?1 AND deleted = 0`).bind(groupId, most).first<number>('full')) ===
-  1;
+// Read in the batch of an insert, so that the reason of a refusal is told from the state the insert met, not from one another request changed since.
+const lineOf = (db: D1Database, table: 'tag_types' | 'tags', groupId: GroupId, id: string) =>
+  db.prepare(`SELECT deleted FROM ${table} WHERE group_id = ? AND id = ?`).bind(groupId, id);
+const fullnessOf = (db: D1Database, table: 'tag_types' | 'tags', groupId: GroupId, most: number) =>
+  db.prepare(`SELECT count(*) >= ?2 AS full FROM ${table} WHERE group_id = ?1 AND deleted = 0`).bind(groupId, most);
+const deletedIn = (result: D1Result | undefined) => (result?.results[0] as { deleted: number } | undefined)?.deleted;
+const isFullIn = (result: D1Result | undefined) => (result?.results[0] as { full: number } | undefined)?.full === 1;
 
 /**
  * Creates a type of tag after the others. An id already in the group, alive or deleted, is a replay, answered without a change, whatever its
@@ -115,21 +120,24 @@ export async function createTagType(
 ): Promise<'created' | 'replayed' | 'tag_type_name_taken' | 'too_many_tag_types'> {
   await ensureDefaultTagType(db, groupId);
   // `OR IGNORE`: a line under the same id, or a type alive under the same name (partial unique index), leaves the table as it is.
-  const inserted = await db
-    .prepare(
-      `INSERT OR IGNORE INTO tag_types (group_id, id, name, name_key, hue, position)
-       SELECT ?1, ?2, ?3, ?4, ?5, (SELECT coalesce(max(position), 0) + 1 FROM tag_types WHERE group_id = ?1)
-       WHERE (SELECT count(*) FROM tag_types WHERE group_id = ?1 AND deleted = 0) < ?6`,
-    )
-    .bind(groupId, type.id, type.name, memberNameKey(type.name), type.hue, MAX_TAG_TYPES)
-    .run();
-  if (inserted.meta.changes === 1) {
+  const [inserted, line, fullness] = await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO tag_types (group_id, id, name, name_key, hue, position)
+         SELECT ?1, ?2, ?3, ?4, ?5, (SELECT coalesce(max(position), 0) + 1 FROM tag_types WHERE group_id = ?1)
+         WHERE (SELECT count(*) FROM tag_types WHERE group_id = ?1 AND deleted = 0) < ?6`,
+      )
+      .bind(groupId, type.id, type.name, memberNameKey(type.name), type.hue, MAX_TAG_TYPES),
+    lineOf(db, 'tag_types', groupId, type.id),
+    fullnessOf(db, 'tag_types', groupId, MAX_TAG_TYPES),
+  ]);
+  if (inserted?.meta.changes === 1) {
     return 'created';
   }
-  if ((await deletedOf(db, 'tag_types', groupId, type.id)) !== null) {
+  if (deletedIn(line) !== undefined) {
     return 'replayed';
   }
-  return (await isFull(db, 'tag_types', groupId, MAX_TAG_TYPES)) ? 'too_many_tag_types' : 'tag_type_name_taken';
+  return isFullIn(fullness) ? 'too_many_tag_types' : 'tag_type_name_taken';
 }
 
 /** Renames a type alive or changes its hue; a name taken by another type alive leaves it as it is. */
@@ -180,25 +188,29 @@ export async function createTag(
   tag: NewTag,
 ): Promise<'created' | 'replayed' | 'tag_type_unavailable' | 'tag_name_taken' | 'too_many_tags'> {
   await ensureDefaultTagType(db, groupId);
-  const inserted = await db
-    .prepare(
-      `INSERT OR IGNORE INTO tags (group_id, id, type_id, name, name_key, keywords)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6
-       WHERE EXISTS (SELECT 1 FROM tag_types WHERE group_id = ?1 AND id = ?3 AND deleted = 0)
-         AND (SELECT count(*) FROM tags WHERE group_id = ?1 AND deleted = 0) < ?7`,
-    )
-    .bind(groupId, tag.id, tag.type, tag.name, memberNameKey(tag.name), JSON.stringify(tag.keywords ?? []), MAX_TAGS)
-    .run();
-  if (inserted.meta.changes === 1) {
+  const [inserted, line, typeLine, fullness] = await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO tags (group_id, id, type_id, name, name_key, keywords)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6
+         WHERE EXISTS (SELECT 1 FROM tag_types WHERE group_id = ?1 AND id = ?3 AND deleted = 0)
+           AND (SELECT count(*) FROM tags WHERE group_id = ?1 AND deleted = 0) < ?7`,
+      )
+      .bind(groupId, tag.id, tag.type, tag.name, memberNameKey(tag.name), JSON.stringify(tag.keywords ?? []), MAX_TAGS),
+    lineOf(db, 'tags', groupId, tag.id),
+    lineOf(db, 'tag_types', groupId, tag.type),
+    fullnessOf(db, 'tags', groupId, MAX_TAGS),
+  ]);
+  if (inserted?.meta.changes === 1) {
     return 'created';
   }
-  if ((await deletedOf(db, 'tags', groupId, tag.id)) !== null) {
+  if (deletedIn(line) !== undefined) {
     return 'replayed';
   }
-  if ((await deletedOf(db, 'tag_types', groupId, tag.type)) !== 0) {
+  if (deletedIn(typeLine) !== 0) {
     return 'tag_type_unavailable';
   }
-  return (await isFull(db, 'tags', groupId, MAX_TAGS)) ? 'too_many_tags' : 'tag_name_taken';
+  return isFullIn(fullness) ? 'too_many_tags' : 'tag_name_taken';
 }
 
 /** Renames a tag alive, replaces its keywords, archives it or brings it back; a name taken by another tag alive of its type leaves it as it is. */

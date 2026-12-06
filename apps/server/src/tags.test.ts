@@ -98,6 +98,11 @@ describe('readTags and ensureDefaultTagType', () => {
       db
         .prepare("INSERT INTO tags (group_id, id, type_id, name, name_key, keywords) VALUES (?, 'long', 'category', ?, 'long', '[]')")
         .bind(groupId, 'a'.repeat(51)),
+      db
+        .prepare(
+          "INSERT INTO tags (group_id, id, type_id, name, name_key, keywords) VALUES (?, 'garbled', 'category', 'Garbled', 'garbled', 'not json')",
+        )
+        .bind(groupId),
       db.prepare("INSERT INTO tags (group_id, id, type_id, name, name_key, keywords) VALUES (?, 'ok', 'category', 'Ok', 'ok', '[]')").bind(groupId),
     ]);
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

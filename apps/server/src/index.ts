@@ -57,6 +57,7 @@ import { z } from 'zod';
 import { readCapture, storeCapture } from './captures.ts';
 import { createEmoji, deleteEmoji, dropImages, type EmojiChanged, readGroupEmoji, readImage, replaceImage, updateEmoji } from './emoji.ts';
 import { createGroup } from './groups.ts';
+import { readJson } from './json.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
@@ -391,14 +392,6 @@ async function answerEmojiChange(
     context.header(EMOJI_IMAGE_VERSION_HEADER, written);
   }
   return context.json(await readGroup(context.env, groupId), outcome === 'created' ? 201 : 200);
-}
-
-function readJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 // Room for the fields beside the image; an image is refused on its own size below.
