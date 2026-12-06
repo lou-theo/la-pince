@@ -113,7 +113,8 @@ export function tagSuggester(sources: TagSources): (draft: ExpenseDraft) => TagS
       let carrying = 0;
       const votes = new Map<TagId, { count: number; weight: number }>();
       for (const expense of past) {
-        const tag = expense.tags[type];
+        // Own fields only: a type may be named after a field every object inherits (`constructor`).
+        const tag = Object.hasOwn(expense.tags, type) ? expense.tags[type] : undefined;
         if (tag !== undefined) {
           carrying += 1;
           const known = votes.get(tag) ?? { count: 0, weight: 0 };

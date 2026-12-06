@@ -87,6 +87,15 @@ describe('tagSuggester, threshold', () => {
   });
 });
 
+describe('tagSuggester, inherited names', () => {
+  it('counts only the expenses that carry a tag of a type named after an inherited field', () => {
+    const named = type('constructor');
+    const tags = [tag('a', { type: named.id })];
+    const history = [...times(2, past('Péage', { constructor: 'a' })), past('Péage')];
+    expect(suggest(history, 'Péage', tags, [named])).toStrictEqual([preselected('a', 'constructor')]);
+  });
+});
+
 describe('tagSuggester, score', () => {
   it('suggests a tag whose keyword is in the title, without preselecting it', () => {
     const tags = [...baseTags, tag('transport', { keywords: ['péage', 'essence'] })];
