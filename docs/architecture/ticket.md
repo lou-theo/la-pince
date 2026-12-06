@@ -164,13 +164,17 @@ Tests : format, plafonds et version dans `storedCapture.test.ts` ; rejeu et KV q
 
 ## App : moteur de lecture et capture gardée
 
-Repères : `src/ocr/engine.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
+Repères : `src/ocr/engine.ts`, `src/ocr/captureReading.ts`, `browserReaderHost` et `loadTicketReader` de `src/ocr/ticketReader.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
 
-`readCapture` lit une capture choisie par la personne et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
+Le lecteur de `createCaptureReader` lit une capture choisie par la personne (`read`) et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
 
-Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `closeCaptureReader` l'arrête une fois finies les lectures en cours, pour ne pas en relancer une sur un nouveau worker ; les captures ne vivent que dans la mémoire de la page.
+Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `close` l'arrête une fois finies les lectures en cours, pour ne pas en relancer une sur un nouveau worker ; les captures ne vivent que dans la mémoire de la page.
 
 La bibliothèque s'importe à son adresse sous `/lecteur/<empreinte>/`, jamais depuis la coquille, qui ne grossit pas du lecteur.
+
+La lecture des captures (`captureReading.ts` : moteur, `readReceipt` du cœur) suit la même règle : `pnpm generate` la construit à part en un module, `lecture.js`, rangé et compté dans l'empreinte avec la bibliothèque ; `loadTicketReader` l'importe à son adresse et lui passe ce qui tient à l'app (`browserReaderHost` : adresse du lecteur, cœur choisi, cache), que le module ne connaît pas, son empreinte devant couvrir ses propres octets.
+
+Le module ne garde du cœur que ce que la lecture appelle : ses schémas zod, construits au chargement, sont déclarés sans effet de bord à sa construction, d'après leur nom en `…Schema`, et la construction échoue si zod y entre quand même ; environ 8 Ko compressés, contre 45 Ko sans ce réglage.
 
 Le navigateur décode la capture (`createImageBitmap`, sinon un élément image), orientation EXIF appliquée : une capture HEIC se lit là où il la décode (Safari) ; ailleurs elle est `unreadable`, comme un fichier qui n'est pas une image.
 
@@ -192,7 +196,7 @@ Limites de temps, fixées au jugé, contre une attente que rien d'autre n'arrêt
 
 Une lecture en échec (démarrage, page, limite de temps) arrête le worker et reprend une fois avec un nouveau, sans rien dire ; au second échec, `failed`.
 
-Hors ligne, sans les quatre fichiers du lecteur gardés (`readerReady`), la lecture rend `offline` aussitôt, sans attendre la limite de temps.
+Hors ligne, sans les cinq fichiers du lecteur gardés (`readerReady`), la lecture rend `offline` aussitôt, sans attendre la limite de temps.
 
 Une bande en échec laisse la page lue, `prices` à `null` ; une bande lue reste même si le retour aux caractères ordinaires échoue ; dans les deux cas, la capture suivante démarre un nouveau worker, celui-ci pouvant être resté aux seuls chiffres.
 
@@ -310,7 +314,7 @@ Repères : `src/model/ticketCaptures.ts` (`capturesReducer`, `nextToRead`, `tick
 
 « Dépense avec ticket » de la feuille des types ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée laisse « Nouvelle dépense ».
 
-Le lecteur de la page (`ticketReader.ts` : moteur, `readReceipt` du cœur) s'importe à la première capture choisie, en morceau à part, hors de la coquille.
+Le lecteur de la page (`loadTicketReader`) s'importe à la première capture choisie, depuis le lecteur des tickets, hors de la coquille.
 
 `useTicketReading` lit les captures une à une, dans l'ordre de la galerie, puis celles ajoutées par « + Ajouter » ; il garde les fichiers en mémoire de la page et arrête le worker et libère leurs adresses quand le formulaire se ferme.
 
@@ -322,9 +326,9 @@ Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes 
 
 Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans elles ; seule une capture non valide est dite « pas gardée ».
 
-Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
+Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas ou le moteur qui rende `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
-Un lecteur en échec (`failed`), ou dont le morceau ne se charge pas, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
+Un lecteur en échec (`failed`), ou dont la lecture des captures ne se charge pas en ligne, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
 
 L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vaut ni pour les captures restantes ni pour un nouvel import : `trouble` et `prepare` portent la clé de leur capture.
 
