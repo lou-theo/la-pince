@@ -88,7 +88,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
   const payers = payersOf(state);
   const payer = payers.length === 0 ? undefined : payerNames(view, payers, 'object');
-  // Beside discounts, what was paid: the amount entered less the discounts, which the title of the reminder gives.
+  // Beside discounts, the reminder says what was paid, the amount entered of its title less the discounts.
   const paidAmount = discountsSum(state) > 0 ? payersTotal(state) : undefined;
   const over = heading?.kind === 'over';
   const discountsOver = heading?.kind === 'discounts';
