@@ -103,12 +103,20 @@
   color: var(--color-muted);
 }
 
-/* « Restaurer » in the bar of a deleted operation, a button dressed as « Modifier ». */
+/* « Restaurer » in the bar of a deleted operation, a button dressed as « Modifier », narrower so that « Dépense supprimée » fits a 390 px phone. */
 .restore {
+  gap: 0.375rem;
+  padding: var(--space-2) 0.875rem;
   border: 0;
   font: inherit;
+  font-size: 0.9375rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+.restore svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 /* Who deleted the operation, red, under its struck top; on its detail, a link to its history. */
