@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { listPhoneGroups } from '../storage/phoneGroups.ts';
 import { fakeInstance, json } from '../testing/fake-server.ts';
+import { cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const create = () => screen.getByRole('button', { name: /^(Créer le groupe|Création…)$/ });
@@ -228,7 +229,7 @@ describe('creating a group', () => {
 
   it('greys the button without network, keeps what was typed, and gives it back with the network', async () => {
     const user = userEvent.setup();
-    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    cutNetwork();
     const { creations, fetch } = recording();
     renderApp('/nouveau-groupe', fetch);
     await fill(user);
@@ -239,10 +240,7 @@ describe('creating a group', () => {
     await user.click(create());
     expect(creations).toHaveLength(0);
 
-    offline.mockReturnValue(true);
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
+    restoreNetwork();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByLabelText('Nom du groupe')).toHaveProperty('value', 'Ski à Morzine');
     expect(disabled()).toBe(false);

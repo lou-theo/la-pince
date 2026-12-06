@@ -7,6 +7,7 @@ import type { Fetch } from '../sync/client.ts';
 import { change, fakeServer } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-method-tests-012345678';
@@ -342,8 +343,8 @@ describe('my payment methods', () => {
   });
 
   it('greys every change offline', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/moi');
+    cutNetwork();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un moyen' }).disabled).toBe(true);
   });
 });
