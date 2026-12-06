@@ -8,34 +8,56 @@ Le cœur lit une capture sans rien savoir du moteur de lecture : il reçoit `Rec
 
 Chaque capture arrive lue deux fois : la page entière (`page`), puis la bande des prix au bord droit, agrandie et lue en chiffres seuls (`prices`, `null` si cette lecture a échoué), toutes deux ramenées au repère de l'original par l'app.
 
+`modifiedAt`, l'instant de la capture, s'écrit avec le décalage du téléphone (`2026-12-04T20:41:00+01:00`) : ses dix premiers caractères donnent le jour local, qu'un instant en UTC décalerait d'un jour après minuit ; le schéma refuse un instant en `Z`.
+
 Toute distance se compte en hauteurs médianes de mot, jamais en pixels : les mots se regroupent en rangées quand ils partagent au moins la moitié de la plus petite hauteur, quelles que soient les lignes qu'en a faites le moteur (une ligne par rangée chez Uber Eats, libellé et prix séparés ailleurs).
 
 La colonne des prix est le bord droit du prix le plus à droite ; un prix qui finit à plus de trois hauteurs de mot de ce bord n'est pas un prix de ligne : c'est le supplément d'une option d'Uber Eats, écrit à sa gauche et déjà compté dans le plat, comme un prix entre parenthèses.
 
-Un prix se lit strictement en fin de rangée : « 12,90 € », « 12.90€ », « 2,49 E » (euro lu E), « 12 90 € », et sans séparateur trois à six chiffres suivis de l'euro, les deux derniers étant les centimes (« 1290 € ») ; un prix mal formé (« 16,250 € ») ou collé à une lettre est refusé, pas deviné, et la lecture de la bande décide.
+Un prix se lit strictement en fin de rangée : « 12,90 € », « 12.90€ », « 2,49 E » (euro lu E), « 12 90 € », et sans séparateur trois à six chiffres suivis de l'euro, les deux derniers étant les centimes (« 1290 € ») ; un prix mal formé (« 16,250 € », « 16, 250 € ») ou collé à une lettre est refusé, pas deviné, et la lecture de la bande décide.
 
-Les deux lectures s'apparient par rangée : celle de la bande est retenue quand elle a lu un prix, faite pour les chiffres ; l'autre, si elle diffère, reste dans `otherReading` pour que le total de la commande tranche (décision 28 de l'import).
+Un supplément d'option écrit dans la colonne des prix (« +1,00 € ») reste une option : il est déjà dans le prix du plat.
+
+Les deux lectures s'apparient par rangée : celle de la bande est retenue quand elle a lu un prix, faite pour les chiffres ; l'autre, si elle diffère, reste dans `otherReading` pour que le total de la commande tranche (point « Prix mal lu corrigé par la seconde lecture » de la décision).
+
+Une rangée de la bande qui chevauche deux rangées de la page ne donne le prix d'aucune.
+
+Un 0 lu par la bande face à un prix lu par la page est un chiffre perdu : la page est retenue, pour ne pas effacer la rangée.
+
+Le signe vient de la page : la bande, lue pour ses chiffres, perd un moins ou en lit un de trop ; elle ne le décide que si la page n'a lu aucun prix.
 
 Deux prix en fin de rangée (prix barré puis prix payé) donnent le plus petit.
 
-Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement), remise (prix précédé d'un moins, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, économie), frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration, et toute rangée à prix sous le premier frais ou le sous-total), sinon plat.
+Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement), remise (prix précédé d'un moins), plat (rangée qui s'ouvre sur une quantité, quel que soit son nom : « 1 x Offre duo »), remise (libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction), frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration, et toute rangée à prix sous le premier frais ou le sous-total), sinon plat.
+
+« Économies avec … » d'Uber Eats n'est pas une remise : ces économies sont déjà dans les prix des plats.
 
 Les mots-clés se comparent sans casse ni accents, après le retrait d'un premier mot court mêlé de signes (« C3) »), reste d'une icône lue comme du texte.
 
 Un montant de 0 (« 0,00 € », « Offert ») ne donne aucune rangée : un montant à part est toujours positif.
 
-Une remise garde un montant positif, marquée par son rôle ; le total lu est celui du ticket, déjà après remise, et la lecture le rend tel quel, la dépense prenant le montant avant remise (décision 38 de l'import) : la conversion revient à la saisie.
+Une remise garde un montant positif, marquée par son rôle.
+
+Le total lu est celui du ticket, déjà après remise, et la lecture le rend tel quel : la saisie, dont le montant est celui avant remise, fait la conversion.
 
 Un plat porte sa quantité (« 2 x », « 2x », ou le seul nombre chez Uber Eats, 1 sans nombre lu) et le prix de toute sa rangée ; `splitLinePrice` le répartit en autant de lignes égales, les centimes restants aux premières.
 
 Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au plat ou au frais suivant ; une rangée qui commence au même bord que le nom, juste dessous et en lettres de même taille, continue le nom.
 
-Avant le premier plat : le numéro (« Commande n° »), la date (avec ou sans année, la plus récente qui ne dépasse pas `today` quand l'année manque, « Hier » et « Aujourd'hui » comptés depuis le jour de la capture, `modifiedAt`) et le restaurant, rangée juste au-dessus de la date chez Deliveroo ; la barre d'état du téléphone (heure en tête) est ignorée.
+Le numéro (« Commande n° », 30 caractères au plus) se lit sur toute rangée sans prix.
 
-La plateforme se reconnaît à ses mots (« Votre commande (N produits) », « Livrée », « Pourboire livreur », « Payé avec » pour Deliveroo ; « Reçu », « Uber », « Économies avec » pour Uber Eats) ; une capture d'une autre application se lit par les mêmes règles, plateforme `unknown`.
+La date se lit avant le premier plat, celle de la livraison (« Livrée … ») de préférence à une autre ; sans année, c'est la plus récente qui ne dépasse ni le jour de la capture ni `today` ; « Hier » et « Aujourd'hui » se comptent depuis le jour de la capture, et sans `modifiedAt` ne donnent aucune date.
+
+Le restaurant est la rangée sans prix juste au-dessus de la date chez Deliveroo, jamais le numéro, la barre d'état ni l'en-tête « Reçu » d'Uber Eats.
+
+La barre d'état du téléphone (heure en tête), que la bande peut lire comme un prix, est ignorée.
+
+La plateforme se reconnaît à ses mots (« Votre commande (N produits) », « Livrée » suivi du jour, « Pourboire livreur », « Payé avec » pour Deliveroo ; « Reçu », « Uber », « Économies avec » pour Uber Eats) ; une capture d'une autre application se lit par les mêmes règles, plateforme `unknown`.
 
 Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 
-`receiptCaptureReadSchema` valide la lecture d'une capture, gardée avec elle pour fusionner plus tard une capture ajoutée sans relire les anciennes : 200 rangées au plus, textes de 100 caractères, montants positifs ; `receiptCaptureOcrSchema` borne de même ce que le moteur a lu.
+`receiptCaptureReadSchema` valide la lecture d'une capture, gardée avec elle pour fusionner plus tard une capture ajoutée sans relire les anciennes : 200 rangées au plus, textes de 100 caractères bien formés (jamais un caractère coupé en deux), 50 options par plat, montants positifs ; il ne contrôle pas la cohérence entre champs d'une rangée (un plat sans montant passe).
+
+`receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères, confiance de 0 à 100, coordonnées positives.
 
 Tests : `receiptText.test.ts` (prix, quantité, date, libellés), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
