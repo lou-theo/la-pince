@@ -132,6 +132,8 @@ describe('withReading', () => {
     const { state } = imported(apply(expense(), { type: 'amount', value: '57,18' }));
     expect(state.amount).toBe('65,18');
     expect(paidLine(state)).toStrictEqual({ paid: 5718, discounts: 800 });
+    // An amount the discounts reach pays nothing: no line, the split's step says it.
+    expect(paidLine(apply(state, { type: 'amount', value: '8,00' }))).toBeUndefined();
   });
 
   it('corrects, from a later reading, the fields an earlier one filled, never one typed since', () => {

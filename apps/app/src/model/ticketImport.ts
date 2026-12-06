@@ -352,7 +352,7 @@ export function totalBanner(state: FormState): TotalBanner | undefined {
 export function paidLine(state: FormState): { readonly paid: number; readonly discounts: number } | undefined {
   const total = typedTotal(state);
   const discounts = discountsSum(state);
-  return total === undefined || discounts === 0 ? undefined : { paid: total - discounts, discounts };
+  return total === undefined || discounts === 0 || discounts >= total ? undefined : { paid: total - discounts, discounts };
 }
 
 /**

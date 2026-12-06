@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useRef } from 'react';
 
-import { useMounted } from './useMounted.ts';
 import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
 import type * as TicketReaderModule from '../ocr/ticketReader.ts';
+import { useMounted } from './useMounted.ts';
 
 type TicketReader = typeof TicketReaderModule;
 
@@ -77,7 +77,7 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
         dispatch({ type: 'trouble', trouble: result.error });
       }
     })();
-  }, [state]);
+  }, [state, mounted]);
 
   // After each capture read or taken out, the order read on those read so far; a capture nothing was recognized on leaves first.
   const { captures } = state;

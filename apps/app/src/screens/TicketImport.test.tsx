@@ -239,6 +239,17 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.queryByText(/^Montant tapé/)).toBeNull();
   });
 
+  it('says on the split an amount typed apart from the receipt’s as the amount typed, never as the receipt’s', async () => {
+    const { user } = await openGroup(token, '/nouvelle-depense');
+    await user.type(field('Montant'), '60');
+    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: /^Dépense avec ticket/ }));
+    await user.upload(gallery(), picture('paulette.png'));
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    expect(screen.getByText(shown(`les montants à part font 65,18${nbsp}€, le montant saisi est 60,00${nbsp}€`))).toBeDefined();
+  });
+
   it('says what was paid under the amount when the receipt has a discount', async () => {
     await importing('promo.png');
     expect(await screen.findByText(shown(`57,18${nbsp}€ payés, 8,00${nbsp}€ de remise`))).toBeDefined();
@@ -247,7 +258,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
 
   it('says before saving an order of more separate amounts than an expense holds', async () => {
     await importing('enorme.png');
-    expect(await screen.findByText('Cette commande donne 101 lignes : 100 au plus par dépense.')).toBeDefined();
+    expect(await screen.findByText('Cette dépense compte 101 lignes : 100 au plus.')).toBeDefined();
   });
 
   it('asks before going back to a plain expense with read lines, then keeps what was typed', async () => {

@@ -974,7 +974,7 @@
   "ticket_amount_differs": "Montant tapé {typed}, le ticket dit {read}.",
   "ticket_amount_missing": "Aucun montant tapé, le ticket dit {read}.",
   "ticket_take": "Prendre {amount}",
-  "ticket_too_many": "Cette commande donne {count} lignes : {max} au plus par dépense.",
+  "ticket_too_many": "Cette dépense compte {count} lignes : {max} au plus.",
   "ticket_back_confirm": "Retirer {captures} et {lines} ?",
   "ticket_back_captures_one": "la capture",
   "ticket_back_captures": "les {count} captures",

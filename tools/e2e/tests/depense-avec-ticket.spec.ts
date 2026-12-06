@@ -98,5 +98,9 @@ test('an expense with a receipt: the order read on an invented capture fills the
   );
   const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
   expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  // Counted apart from the core: each one's dish, and a third of the 21,88 € shared (wrap, fries and the fees), 7,29 € or 7,30 €.
+  for (const [index, dish] of [1_390, 1_390, 1_550].entries()) {
+    expect([729, 730]).toContain((totals[index] ?? 0) - dish);
+  }
   expect(totals.reduce((sum, share) => sum + share, 0)).toBe(6_518);
 });

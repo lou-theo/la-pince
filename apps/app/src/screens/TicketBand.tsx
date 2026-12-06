@@ -5,7 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import type { FormState } from '../model/operationForm.ts';
 import { type OrderName, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
-import { readLines, totalBanner } from '../model/ticketImport.ts';
+import { totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import styles from './TicketBand.module.css';
@@ -162,7 +162,8 @@ function ExpenseHint({
       ? []
       : [captures.removedLines === 1 ? m.ticket_removed_one() : m.ticket_removed({ count: String(captures.removedLines) })]),
   ];
-  const lines = readLines(state);
+  // Every line counts against the ceiling, those typed by hand and kept by the reading too, as at the saving.
+  const lines = state.items.length;
   const amount = totalBanner(state)?.amount;
   return (
     <>
@@ -226,7 +227,7 @@ export function SplitBand({ captures, picture, state, gapError, errorId }: Split
   const count = captures.captures.length;
   const label = count === 1 ? m.ticket_captures_one() : m.ticket_captures({ count: String(count) });
   const { check, toPay, typed } = banner;
-  const gap = (banner.amount.kind === 'entered' ? m.ticket_split_gap_entered : m.ticket_split_gap_receipt)({
+  const gap = (banner.amount.kind === 'receipt' ? m.ticket_split_gap_receipt : m.ticket_split_gap_entered)({
     sum: formatCents(toPay),
     amount: formatCents(typed ?? 0),
   });
