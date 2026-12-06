@@ -33,6 +33,7 @@ interface Browser {
   prompt: Promise<void> | undefined;
   current: PushSubscription | null;
   subscribeFails: boolean;
+  readFails: boolean;
   asked: number;
 }
 let shown: Browser;
@@ -40,7 +41,7 @@ let shown: Browser;
 // The browser's notification and push APIs, which the test environment lacks, answering from `shown`.
 beforeAll(() => {
   const pushManager = {
-    getSubscription: () => Promise.resolve(shown.current),
+    getSubscription: () => (shown.readFails ? Promise.reject(new Error('push service unreachable')) : Promise.resolve(shown.current)),
     subscribe: () => (shown.subscribeFails ? Promise.reject(new Error('push service refused')) : Promise.resolve((shown.current = subscription))),
   };
   const registration = { pushManager };
@@ -87,7 +88,7 @@ function phone({
   subscribeFails?: boolean;
 } = {}): Browser {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
-  shown = { permission, answer, prompt, current: null, subscribeFails, asked: 0 };
+  shown = { permission, answer, prompt, current: null, subscribeFails, readFails: false, asked: 0 };
   return shown;
 }
 
@@ -244,6 +245,17 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     await arriveAsAlice(server());
     expect(await screen.findByText('Je suis Alice')).toBeDefined();
     expect(screen.queryByRole('heading', { name: title })).toBeNull();
+  });
+
+  it('opens the group when the check fails, rather than holding the arrival', async () => {
+    const state = phone({ permission: 'granted' });
+    state.current = subscription;
+    state.readFails = true;
+    await (
+      await openNotificationDb()
+    ).put({ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint, member: memberIdSchema.parse('m2') });
+    await arriveAsAlice(server());
+    expect(await screen.findByText('Je suis Alice')).toBeDefined();
   });
 
   it('keeps the grid while the phone still checks, then comes, its point counted all along', async () => {

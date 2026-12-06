@@ -134,7 +134,12 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
         setStatus(next.status);
         setMessage(next.error === undefined ? undefined : notificationErrorMessage(next.error));
       }
-    })();
+    })().catch(() => {
+      // The phone's base or the browser failing to answer: nothing to offer, rather than a check that never ends and holds an arrival.
+      if (isLive()) {
+        setStatus('hidden');
+      }
+    });
     return () => {
       live = false;
     };
