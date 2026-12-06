@@ -203,3 +203,57 @@ La lecture se fait sur l'original, jamais sur la capture gardée : la version r�
 Le moteur rend donc ses boîtes en pixels de l'original ; la lecture gardée les attend en pixels du JPEG réduit, et leur conversion, par le rapport des deux largeurs, revient à l'envoi des captures (file d'envoi de l'app).
 
 Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
+
+## App : modèle de l'import
+
+Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
+
+Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et une dépense rouverte n'en a pas.
+
+`withReading(state, reading, { captures, today })` applique une lecture (`ReceiptReading` du cœur) : `captures` donne une clé stable à chaque capture de la lecture, dans son ordre, pour qu'une ligne se retrouve d'une lecture à la suivante quand une capture est ajoutée ou retirée, les rangs des captures changeant.
+
+Un plat commandé N fois donne N montants à part au même libellé, aux montants découpés par le cœur, sans membre (« à attribuer ») ; un frais donne un montant à part pour les cochés de l'étape 1 ; une remise, un montant à part `discount` pour les cochés ; le formulaire passe en répartition par montants.
+
+Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque article d'une ligne de la commande un des montants à part du formulaire qui ont une rangée en commun avec elle : celui de son rang parmi les articles de la ligne (`unit`), le plus précieux quand plusieurs l'ont (retouché, puis attribué, puis jamais touché, puis retiré à la main), à défaut le meilleur des autres : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
+
+Une ligne jamais retouchée prend le libellé et le montant lus (un prix corrigé par une seconde capture), un plat garde ses membres, un frais ou une remise prend les cochés ; une ligne retouchée reste telle quelle.
+
+Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée) ou relit une quantité plus basse, la ligne retouchée ou attribuée reste, à la place d'une ligne jamais touchée ou retirée à la main.
+
+Seuls les plats sans montant à part déjà là arrivent à attribuer (`addedDishes`) ; une ligne que la lecture n'a plus s'en va, attribuée ou retouchée ; `removedDishes` et `removedCharges` ne comptent, pour le bandeau, que celles dont aucune rangée n'est plus lue (capture retirée), pas celles jointes à une autre ni d'une quantité relue plus basse.
+
+Une ligne lue retirée à la main, ou toutes par « Remettre à parts égales », est gardée dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; elle est oubliée quand plus aucune ligne lue ne la recoupe.
+
+Les lignes lues viennent en tête, dans l'ordre de la commande (plats, frais, remises), puis celles tapées à la main, dans leur ordre.
+
+Une lecture de plusieurs commandes mêlées ne change rien au formulaire ; une lecture où rien n'est reconnu retire toutes les lignes lues.
+
+Les actions de la feuille désignent une ligne par son rang, qu'une lecture change en remettant les lignes lues en tête : l'écran applique une lecture feuille fermée.
+
+Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lecture y a écrit (`receipt.title`, `receipt.date`), la date aussi quand elle est encore `today` avant toute lecture : une lecture progressive peut corriger ce qu'elle a rempli, jamais ce que la personne a tapé ou choisi, aujourd'hui compris ; seule une date changée avant toute lecture puis remise à aujourd'hui passe pour la date par défaut.
+
+Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise (point 42 de la décision) ; un autre montant tapé reste.
+
+Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, et reste hors du montant d'une lecture suivante.
+
+Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui du ticket ; un montant tapé ne bouge pas.
+
+`ticketReducer` est `formReducer` avec trois actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu.
+
+Après chaque action, un frais ou une remise lus et jamais retouchés suivent les cochés, à l'ajout comme au retrait (point 40 de la décision) ; une ligne lue remplacée par l'action `item` est retouchée ; décocher un membre le retire de toute ligne, retouchée ou non, comme dans toute saisie.
+
+`dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
+
+`totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants, contre le montant tapé, par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
+
+`paidLine` donne la ligne « X payés, Y de remise » sous le montant (point 41 de la décision) dès que le formulaire porte une remise attribuée.
+
+`capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total pour « 10 captures sur 12 gardées ».
+
+`withoutReceipt` ramène à une dépense ordinaire (point 44 de la décision) : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation.
+
+« Remettre à parts égales » (`equalize`) vide aussi les lignes tapées : sa confirmation compte toutes les lignes, pas les seules lignes lues.
+
+Le plafond de 100 montants à part n'est pas contrôlé ici : une commande qui le dépasse est refusée à l'enregistrement (`too_large`).
+
+Tests : `ticketImport.test.ts` (couverture 100 %), sur une commande inventée de 65,18 € avant une remise de 8,00 € (montant payé gardé quand la remise part, lignes jointes, centimes d'un plat de deux articles), avec trois propriétés : une commande importée puis partagée retombe sur son montant et ses parts sur le montant payé, au centime ; une même lecture appliquée deux fois ne change rien de plus ; frais et remises jamais retouchés restent pour les seuls cochés, quels que soient les membres cochés et décochés.
