@@ -10,13 +10,17 @@ Elle rend la sorte de la version (`added` pour la première, `changed`, `deleted
 
 Une version vivante qui suit une suppression ne rend ici aucun libellé, faute de version vivante juste avant elle : `revisionHistory` la compare à la dernière.
 
-Titre et date se comparent comme textes, l'emoji par son JSON aux clés triées (`canonicalJson`), le montant par le total de l'effet. L'emoji se compare tel que la version le porte : remplacer l'emoji d'un emoji du groupe supprimé par son remplaçant revient à l'appelant (l'écran le fait, section Écran).
+Titre et date se comparent comme textes, l'emoji par son JSON aux clés triées (`canonicalJson`), le montant par le montant saisi, avant remise (le total de la saisie en version 2, celui de l'effet en version 1). L'emoji se compare tel que la version le porte : remplacer l'emoji d'un emoji du groupe supprimé par son remplaçant revient à l'appelant (l'écran le fait, section Écran).
 
 Qui a payé et la répartition se comparent sur les montants calculés par membre, jamais sur la forme de la saisie : passer de parts égales aux montants qu'elles donnaient, de poids entiers aux mêmes poids en centièmes, ou de poids 1, 1 à 2, 2 ne change rien. La rotation du centime restant ne fait pas de fausse différence, sa graine étant l'identifiant de l'opération, le même dans toutes ses versions.
 
-Un montant changé seul ne dit que « le montant » : la version d'avant est d'abord remise au nouveau total, sa façon de répartir gardée, puis comparée à la nouvelle. Une saisie en montants seuls, sans montant à part, qu'un partage égal de son total redonne au centime (une dépense importée, ou une seule ligne, comme un remboursement) est remise au nouveau total à parts égales : c'est la forme sous laquelle le formulaire de modification rouvre une telle dépense (`editForm`), et donc celle qu'il écrit quand seul le montant change ; pour une seule ligne, cela revient à lui donner tout le nouveau total, ce que le formulaire écrit pour un remboursement. Toute autre saisie ne change que son total, les poids se partageant le reste ; le payeur paie ce que les co-payeurs laissent du nouveau total.
+Un montant changé seul ne dit que « le montant » : la version d'avant est d'abord remise au nouveau total, sa façon de répartir gardée, puis comparée à la nouvelle. Une saisie en montants seuls, sans montant à part, qu'un partage égal de son total redonne au centime (une dépense importée, ou une seule ligne, comme un remboursement) est remise au nouveau total à parts égales : c'est la forme sous laquelle le formulaire de modification rouvre une telle dépense (`editForm`), et donc celle qu'il écrit quand seul le montant change ; pour une seule ligne, cela revient à lui donner tout le nouveau total, ce que le formulaire écrit pour un remboursement.
 
-Une saisie que le nouveau total rendrait invalide (des montants qui ne s'additionnent plus au total, des poids à qui il ne reste rien) se compare telle quelle, et la répartition change alors .
+Toute autre saisie ne change que son total, ses remises gardées, les poids se partageant le reste ; le payeur paie ce que les co-payeurs laissent du nouveau montant payé.
+
+Une remise ajoutée ou retirée seule ne dit que « la répartition » : le paiement du payeur suit le montant payé comme il suit un nouveau montant, sans changer qui a payé.
+
+Une saisie que le nouveau total rendrait invalide (des montants qui ne s'additionnent plus au total, des poids à qui il ne reste rien, des remises qui l'atteignent) se compare telle quelle, et la répartition change alors .
 
 Limite connue : quand seul le montant change et qu'un reste à partager apparaît ou disparaît à côté des montants à part (montant porté au-delà des montants à part qui le couvraient, ou ramené à leur somme), le formulaire ajoute ou retire des lignes à poids et l'historique dit « la répartition » en plus du montant ; aucun montant n'est faux, et la fréquence de ce cas n'est pas mesurée.
 

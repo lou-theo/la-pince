@@ -15,6 +15,7 @@ import {
   type RevisionId,
   sameContent,
   type Shift,
+  type SignedCents,
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
@@ -410,8 +411,8 @@ export function zip<A, B>(first: readonly A[], second: readonly B[]): [A, B][] {
  */
 export interface ShareBadge {
   readonly kind: 'share' | 'received' | 'sent';
-  readonly before: Cents | undefined;
-  readonly after: Cents;
+  readonly before: SignedCents | undefined;
+  readonly after: SignedCents;
 }
 
 export function shareBadges(diff: RevisionDiff, kind: Kind): ShareBadge[] {
