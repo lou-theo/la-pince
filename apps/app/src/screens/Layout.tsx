@@ -44,24 +44,7 @@ export function Layout({ children, title, icon, actions, below, nav, onTitle, sc
               <span className={styles.name}>{m.app_name()}</span>
             ) : (
               <h1 className={onTitle === undefined ? styles.name : `${styles.name ?? ''} ${styles.nameButton ?? ''}`} title={title}>
-                {onTitle === undefined ? (
-                  title
-                ) : (
-                  <button className={styles.titleButton} type="button" aria-haspopup="dialog" aria-label={m.groups_open({ title })} onClick={onTitle}>
-                    <span className={styles.titleText}>{title}</span>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M6 9l6 6 6-6" />
-                    </svg>
-                  </button>
-                )}
+                {onTitle === undefined ? title : <TitleButton title={title} label={m.groups_open({ title })} onClick={onTitle} />}
               </h1>
             )}
             {actions}
@@ -74,6 +57,18 @@ export function Layout({ children, title, icon, actions, below, nav, onTitle, sc
       </div>
       {nav}
     </BarContext>
+  );
+}
+
+/** A title that opens a sheet, a chevron after it, cut in its heading as the title is (`name` and `nameButton` on the heading). */
+export function TitleButton({ title, label, onClick }: { readonly title: string; readonly label: string; readonly onClick: () => void }): ReactNode {
+  return (
+    <button className={styles.titleButton} type="button" aria-haspopup="dialog" aria-label={label} onClick={onClick}>
+      <span className={styles.titleText}>{title}</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
   );
 }
 

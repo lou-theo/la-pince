@@ -2091,6 +2091,16 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'type-feuille',
+    label: 'Nouvelle dépense : feuille des types, ouverte du titre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openNewExpense(page, demo);
+      // The title that opens the sheet, which the form before did not have: absent there.
+      await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator('dialog[open] ul button').first().waitFor();
+    },
+  },
+  {
     name: 'nouvelle-depense-sombre',
     label: 'Nouvelle dépense, thème sombre',
     reach: async (page: Page, demo: Demo): Promise<void> => {
