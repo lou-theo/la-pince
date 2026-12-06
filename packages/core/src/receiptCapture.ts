@@ -258,8 +258,8 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
     }
     if (row.price !== undefined) {
       closeDish();
-      const role = rowRole(keywords(row.label), row.price, footer);
       const key = keywords(row.label);
+      const role = rowRole(key, row.price, footer);
       footer ||= role === 'subtotal' || (role === 'fee' && FOOTER.test(readQuantity(key)?.rest ?? key));
       const amount = amountOf(row.price);
       // A payment is no line of the order; nor is a free dish or fee (“0,00 €”), as a separate amount is never 0.
