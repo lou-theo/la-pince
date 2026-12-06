@@ -19,8 +19,8 @@ import type {
   ReceiptReading,
   ReceiptReadingRow,
   ReceiptSource,
-  TotalCheck,
 } from './receiptReading.ts';
+import { totalCheck } from './receiptReading.ts';
 import { cutText, keyText } from './receiptText.ts';
 
 type LineRole = Extract<ReceiptRowRole, 'dish' | 'fee' | 'discount' | 'subtotal' | 'total'>;
@@ -233,20 +233,6 @@ function joinSums(lines: readonly Line[]): Line[] {
     }
   }
   return joined;
-}
-
-/**
- * Compares the sum of the lines to pay with the amount of the expense, before discounts: on reading the captures, the dishes and fees against the
- * total plus the discounts; made to be called again after each edit, with the lines to pay and the amount typed.
- */
-export function totalCheck(sum: number, amount: Cents | undefined): TotalCheck {
-  if (amount === undefined) {
-    return { state: 'unchecked' };
-  }
-  if (sum === amount) {
-    return { state: 'checked' };
-  }
-  return sum > amount ? { state: 'excess', cents: (sum - amount) as Cents } : { state: 'missing', cents: (amount - sum) as Cents };
 }
 
 /** Each choice of one index under each of `sizes`. */

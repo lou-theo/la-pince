@@ -5,8 +5,9 @@ import type { Cents } from './amount.ts';
 import type { ReceiptCaptureRead, ReceiptRow } from './receiptCapture.ts';
 import { deliverooDish, fixtureCapture, type FixtureOptions, type FixtureRow, uberEatsDish } from './receiptFixtures.ts';
 import type { ReceiptCaptureOcr } from './receiptOcr.ts';
-import { readReceipt, readReceiptOrder, totalCheck } from './receiptOrder.ts';
+import { readReceipt, readReceiptOrder } from './receiptOrder.ts';
 import type { ReceiptOrder, ReceiptReading } from './receiptReading.ts';
+import { totalCheck } from './receiptReading.ts';
 
 const today = { today: '2026-12-06' };
 const cents = (amount: number) => amount as Cents;

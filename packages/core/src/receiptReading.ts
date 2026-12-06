@@ -38,6 +38,21 @@ export type TotalCheck =
   | { readonly state: 'missing'; readonly cents: Cents }
   | { readonly state: 'unchecked' };
 
+/**
+ * Compares the sum of the lines to pay with the amount of the expense, before discounts: on reading the captures, the dishes and fees against the
+ * total plus the discounts; made to be called again after each edit, with the lines to pay and the amount typed. Here, beside its type, and not with the reading of
+ * the captures: the form calls it without loading the reader.
+ */
+export function totalCheck(sum: number, amount: Cents | undefined): TotalCheck {
+  if (amount === undefined) {
+    return { state: 'unchecked' };
+  }
+  if (sum === amount) {
+    return { state: 'checked' };
+  }
+  return sum > amount ? { state: 'excess', cents: (sum - amount) as Cents } : { state: 'missing', cents: (amount - sum) as Cents };
+}
+
 export interface ReceiptOrder {
   /** `unknown` when no capture showed the marks of a platform. */
   readonly platform: ReceiptPlatform;
