@@ -272,18 +272,16 @@ function ItemLine({
           onOpen(event.currentTarget);
         }}
       >
-        <AvatarStack members={sharing} view={view} />
-        <span className={styles.itemText}>
-          <span className={styles.itemNameRow}>
-            <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
-            {item.discount === true ? (
-              <>
-                {' '}
-                <span className={styles.discountTag}>{m.operation_discount()}</span>
-              </>
-            ) : null}
-          </span>
+        <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+        <span className={styles.itemWho}>
+          <AvatarStack members={sharing} view={view} />
           {each === undefined ? null : <span className={styles.itemEach}>{each}</span>}
+          {item.discount === true ? (
+            <>
+              {' '}
+              <span className={styles.discountTag}>{m.operation_discount()}</span>
+            </>
+          ) : null}
         </span>
         <span className={styles.itemAmount} data-discount={item.discount === true} data-over={over} data-invalid={error !== undefined}>
           {cents === undefined ? item.amount : centsToInput(cents)}

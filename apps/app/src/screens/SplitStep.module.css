@@ -180,22 +180,23 @@
 .item {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border-radius: var(--radius);
   background: var(--color-surface);
 }
 
-/* The whole separate amount but its cross, a touch away from its sheet. */
+/* The whole separate amount but its cross, a touch away from its sheet: its label beside its amount, who shares it on the whole width below, under the amount too, for « 3,75 € de moins chacun » to stay on one line. */
 .itemOpen {
-  display: flex;
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(2.75rem, auto) auto;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-width: 0;
-  min-height: 3.25rem;
-  padding: 0;
+  padding: 0 0 var(--space-1);
   border: none;
   background: transparent;
   color: inherit;
@@ -204,14 +205,18 @@
   cursor: pointer;
 }
 
-.itemText {
+/* Smaller avatars than elsewhere, for the share and the word « remise » to stand beside them. */
+.itemWho {
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
+  --stack-avatar-size: 1.375rem;
 }
 
-/* On two lines at most: four avatars and the word « remise » leave a label a few letters on one. */
+/* On two lines at most, a long label beside its amount. */
 .itemName,
 .itemUnnamed {
   display: -webkit-box;
@@ -233,9 +238,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Its amount, fixed as a typed amount is. */
+/* Its amount, fixed as a typed amount is, beside the label though read after who shares it. */
 .itemAmount {
   display: inline-flex;
+  grid-row: 1;
+  grid-column: 2;
   align-items: center;
   justify-content: flex-end;
   width: 6rem;
@@ -454,14 +461,7 @@
   flex-direction: column;
 }
 
-/* A separate amount's name, and the word « remise » after a discount's. */
-.itemNameRow {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
+/* After who shares a discount, the word « remise ». */
 .discountTag {
   flex: none;
   padding: 0 0.3rem;

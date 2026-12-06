@@ -32,6 +32,8 @@ Une remise se saisit et se rouvre en montant à part marqué remise (`ItemDraft.
 
 Le montant d'une remise s'affiche en couleur d'accent, dans sa feuille comme sur sa ligne, qui porte le mot « remise » et « 5,00 € de moins chacun », ou « 15,00 € de moins pour Isidore » (« pour moi ») quand elle n'a qu'un membre, rien quand chaque part s'arrondit à 0 (`eachText`) ; sa croix se lit « Retirer la remise … ».
 
+La ligne d'un montant à part met son libellé, sur deux lignes au plus, à côté de son montant, et dessous, sur toute la largeur, montant compris, les avatars de ses membres, son « chacun » et le mot « remise » : sur un téléphone de 390 px, « 3,75 € de moins chacun » y tient sur une ligne ; son montant se lit en dernier, après ses membres.
+
 Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés par moi »), sous le montant saisi.
 
 La carte « Répartition précisée » dit une remise seule « Code promo 15,00 de remise pour 4 », et plusieurs « 2 remises » ou « 3 montants à part et remises ».

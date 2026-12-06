@@ -570,8 +570,8 @@ describe('separate amounts and shares with decimals', () => {
     expect(posted).toStrictEqual([]);
 
     const items = within(screen.getByRole('list', { name: 'Montants à part' }));
-    // After the initials of the avatars, hidden from screen readers.
-    expect(items.getByRole('button', { name: /^Vin/ }).textContent).toMatch(/Vin14,00\s€ chacun28,00$/);
+    // The initials of the avatars, hidden from screen readers, between the label and the share.
+    expect(items.getByRole('button', { name: /^Vin/ }).textContent).toMatch(/^Vin[A-Z]+14,00\s€ chacun28,00$/);
     // 62,00 left to the three, each line's whole share beside it.
     expect(screen.getByText(shown(`Reste ${euros('62,00')} à 3`))).toBeDefined();
     expect(field('Montant de Alice').getAttribute('placeholder')).toBe('');
@@ -736,7 +736,7 @@ describe('separate amounts and shares with decimals', () => {
     });
     expect(value('Montant')).toBe('30,00');
     await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
-    expect(screen.getByRole('button', { name: /^Code promo remise/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Code promo .* remise /u })).toBeDefined();
     expect(screen.getByLabelText('Part de Chloé').textContent).toBe('\u22125,00');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
@@ -781,7 +781,7 @@ describe('separate amounts and shares with decimals', () => {
     await user.click(sheet.getByRole('button', { name: 'OK' }));
 
     const line = screen.getByRole('button', { name: /^Code promo/ });
-    expect(shown(line.textContent)).toMatch(new RegExp(`Code promo remise${shown(euros('9,00'))} de moins pour moi9,00$`));
+    expect(shown(line.textContent)).toMatch(new RegExp(`^Code promo[A-Z]+${shown(euros('9,00'))} de moins pour moi remise9,00$`));
     expect(line.querySelector('[data-discount="true"]')?.textContent).toBe('9,00');
     // What was paid, under the title of the reminder.
     expect(screen.getByText(shown(`${euros('21,00')} payés par moi · aujourd’hui`))).toBeDefined();
