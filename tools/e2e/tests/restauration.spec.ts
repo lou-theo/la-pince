@@ -94,19 +94,20 @@ test('a version restored offline reaches the server once the network is back: an
   await third.close();
 });
 
-/** What an expense pays and owes by member name, in cents, written by hand from its entry: the reference the app's balances are checked against. */
+/** What an expense pays and owes by member name, in cents: the reference the app's balances are checked against. */
 interface Figures {
   readonly total: number;
   readonly payments: Readonly<Record<string, number>>;
   readonly shares: Readonly<Record<string, number>>;
 }
 
-// 90,01 € paid by Agathe and Basile (30,00), a bottle of 25,00 € for the two of them apart, the rest equally between three: 12,50 each for the
-// bottle, 65,01 / 3 = 21,67 each for the rest.
-const ORIGINAL: Figures = {
-  total: 9_001,
-  payments: { Agathe: 6_001, Basile: 3_000 },
-  shares: { Agathe: 3_417, Basile: 3_417, Capucine: 2_167 },
+// 90,02 € paid by Agathe and Basile (30,00), a bottle of 25,00 € for the two of them apart, the rest equally between three: 12,50 each for the
+// bottle, 65,02 / 3 = 21,67 each for the rest and a cent left over, which the core gives as the operation's id draws it. A restoration that
+// moved this cent would shift the balances by 0,01 €.
+const ORIGINAL = {
+  total: 9_002,
+  payments: { Agathe: 6_002, Basile: 3_000 },
+  sharesWithoutCent: { Agathe: 3_417, Basile: 3_417, Capucine: 2_167 },
 };
 // Modified to 120,00 €, one more share for Capucine: the bottle as before, 95,00 / 4 = 23,75 a share for the rest, Agathe paying the 90,00 left.
 const MODIFIED: Figures = {
@@ -149,7 +150,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     const paid = expense?.payments[me] ?? 0;
     await openTab(phone, 'Dépenses');
     await expect(async () => {
-      // « hors supprimées » only while a deleted expense is among the lines: the expense itself here, the corpus having none.
+      // Live, the expense adds to the figures under a plain « Total »; deleted, it is listed struck and the label says « , hors supprimées ».
       expect(await readHeading(phone)).toStrictEqual(
         expense === undefined
           ? listed
@@ -188,7 +189,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   const latest = async () => {
     const revision = (await revisionsOf(token, new RegExp(`^${title}$`))).at(-1);
     if (revision === undefined || !('entry' in revision)) {
-      throw new Error('the expense is live on the server');
+      throw new Error('the expense is not live on the server');
     }
     return revision;
   };
@@ -198,7 +199,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, title);
-  await page.getByLabel('Montant', { exact: true }).fill('90,01');
+  await page.getByLabel('Montant', { exact: true }).fill('90,02');
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
@@ -229,11 +230,15 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     kind: 'expense',
     payer: idOf('Agathe'),
     coPayers: [{ member: idOf('Basile'), amount: 3_000 }],
-    total: 9_001,
+    total: 9_002,
     lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
     items: [{ label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
   });
-  expect(figuresOf(computeEffect(added.id, added.entry))).toStrictEqual(ORIGINAL);
+  const original = figuresOf(computeEffect(added.id, added.entry));
+  expect(original.total).toBe(ORIGINAL.total);
+  expect(original.payments).toStrictEqual(ORIGINAL.payments);
+  const leftOver = Object.entries(ORIGINAL.sharesWithoutCent).map(([name, share]) => (original.shares[name] ?? 0) - share);
+  expect(leftOver.toSorted()).toStrictEqual([0, 0, 1]);
 
   // 1. The reference: both phones, the expense as added.
   const other = await browser.newContext();
@@ -241,8 +246,8 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await openAs(second, token, 'Basile');
   await showDeleted(second);
   await showDeleted(page);
-  await check(second, 'Basile', ORIGINAL);
-  await check(page, 'Agathe', ORIGINAL);
+  await check(second, 'Basile', original);
+  await check(page, 'Agathe', original);
 
   // 2. Phone A offline modifies the amount and the split; the network back, phone B reads the new version.
   await context.setOffline(true);
@@ -262,7 +267,6 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   const modified = await latest();
   expect(modified.entry).toStrictEqual({
     ...added.entry,
-    coPayers: [{ member: idOf('Basile'), amount: 3_000 }],
     total: 12_000,
     lines: [
       { member: idOf('Agathe'), weightHundredths: 100 },
@@ -278,7 +282,8 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await second.getByRole('link', { name: /^Modifiée par Agathe .*Historique$/ }).click();
   const secondVersions = second.locator('main ol > li');
   await expect(secondVersions.nth(0)).toContainText('Agathe · le montant, la répartition');
-  await expect(secondVersions.nth(0)).toContainText(/Version 2 · .*Ma part 34,17\s€ →devient 36,25\s€$/);
+  const basile = String(original.shares.Basile ?? 0).replace(/(\d\d)$/, ',$1');
+  await expect(secondVersions.nth(0)).toContainText(new RegExp(`Version 2 · .*Ma part ${basile}\\s€ →devient 36,25\\s€$`));
   await second.getByRole('link', { name: 'Retour à la dépense' }).click();
   await check(page, 'Agathe', MODIFIED);
 
@@ -293,20 +298,22 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await restore.getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(restore).toBeHidden();
   await expect(page.getByRole('status').getByText('Version 1 restaurée')).toBeVisible();
+  await expect(page.locator('main ol > li').nth(0)).toContainText(/Version 3 · .* · en attente d'envoi/);
   await context.setOffline(false);
   await wake(page);
   await page.getByRole('link', { name: 'Retour à la dépense' }).click();
   await synced(page);
   const restored = await latest();
-  expect(restored).toMatchObject({ restoredFrom: added.revisionId, entry: added.entry });
+  expect(restored.restoredFrom).toBe(added.revisionId);
+  expect(restored.entry).toStrictEqual(added.entry);
   await wake(second);
-  await check(second, 'Basile', ORIGINAL);
+  await check(second, 'Basile', original);
   await openTab(second, 'Dépenses');
   await second.getByRole('link', { name: new RegExp(`^${title}`) }).click();
   await second.getByRole('link', { name: /Historique$/ }).click();
   await expect(secondVersions.nth(0)).toContainText('Agathe a restauré la version 1');
   await second.getByRole('link', { name: 'Retour à la dépense' }).click();
-  await check(page, 'Agathe', ORIGINAL);
+  await check(page, 'Agathe', original);
 
   // 4. Phone B deletes it: out of every figure, shown struck in the list.
   await second.getByRole('button', { name: 'Supprimer la dépense' }).click();
@@ -333,9 +340,11 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await context.setOffline(false);
   await wake(page);
   await synced(page);
-  expect(await latest()).toMatchObject({ restoredFrom: restored.revisionId, entry: added.entry });
+  const undeleted = await latest();
+  expect(undeleted.restoredFrom).toBe(restored.revisionId);
+  expect(undeleted.entry).toStrictEqual(added.entry);
   await wake(second);
-  await check(second, 'Basile', ORIGINAL);
+  await check(second, 'Basile', original);
   await openTab(second, 'Dépenses');
   await second.getByRole('link', { name: new RegExp(`^${title}`) }).click();
   await expect(second.getByRole('heading', { level: 1, name: 'Dépense', exact: true })).toBeVisible();
@@ -343,6 +352,6 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await second.getByRole('link', { name: /Historique$/ }).click();
   await expect(secondVersions.nth(0)).toContainText('Agathe a restauré la dépense');
   await second.getByRole('link', { name: 'Retour à la dépense' }).click();
-  await check(page, 'Agathe', ORIGINAL);
+  await check(page, 'Agathe', original);
   await other.close();
 });
