@@ -11,6 +11,11 @@ const CONTROL_CHARACTER = /\p{Cc}/u;
 // only looks empty, and two names that differ by them only look the same.
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 
+/** Whether the text has no lone surrogate, so that storage in UTF-8 keeps it intact. */
+export function isWellFormed(text: string): boolean {
+  return !LONE_SURROGATE.test(text);
+}
+
 /** The text without the characters a screen does not draw. */
 export function withoutInvisible(text: string): string {
   return text.replace(INVISIBLE, '');
@@ -26,11 +31,7 @@ export function withoutAccents(text: string): string {
 
 /** Text typed by a person (title, name): not empty, at most `maxLength` UTF-16 code units, and well formed, so that storage in UTF-8 keeps it intact. */
 export function textSchema(maxLength: number): z.ZodString {
-  return z
-    .string()
-    .min(1)
-    .max(maxLength)
-    .refine((text) => !LONE_SURROGATE.test(text), 'malformed_text');
+  return z.string().min(1).max(maxLength).refine(isWellFormed, 'malformed_text');
 }
 
 /**
