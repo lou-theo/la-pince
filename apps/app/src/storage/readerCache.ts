@@ -49,3 +49,17 @@ export async function preloadReader(support: WasmSupport, fetchFn: FetchFn): Pro
     await loadInTurn(readerUrls(READER_DIGEST, support), (request) => serveReaderFile(request, cache, fetchFn, CURRENT_READER_DIRECTORY));
   }
 }
+
+/** Whether the four files this phone needs to read a capture are kept, so that it reads offline. */
+export async function readerReady(support: WasmSupport): Promise<boolean> {
+  const cache = await openCache(READER_CACHE);
+  if (cache === undefined) {
+    return false;
+  }
+  for (const url of readerUrls(READER_DIGEST, support)) {
+    if ((await cache.match(new Request(new URL(url, location.href)))) === undefined) {
+      return false;
+    }
+  }
+  return true;
+}

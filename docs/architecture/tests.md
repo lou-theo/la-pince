@@ -4,8 +4,14 @@ Tests par l'interface publique ; simulations seulement hors de notre code. Cinq 
 
 - **Cœur** : [calcul.md](calcul.md).
 - **Serveur, base et import** : [synchronisation.md](synchronisation.md) et [import-tricount.md](import-tricount.md).
-- **App** : [interface.md](interface.md) et [telephone.md](telephone.md).
+- **App** : [interface.md](interface.md) et [telephone.md](telephone.md) ; dans un vrai navigateur, ci-dessous.
 - **Bout en bout** et **performance** : ci-dessous ; les scénarios d'une fonction sont décrits dans son fichier.
+
+## Dans un navigateur
+
+Repères : `apps/app/vitest.browser.config.ts`, Vitest en mode navigateur, Chromium et WebKit par Playwright.
+
+Les tests de l'app qui demandent un vrai navigateur (`*.browser.test.ts`) : décoder, dessiner ou lire une image, ce que happy-dom ne fait pas ; écartés de `pnpm verifier`, ils passent au début de `pnpm e2e`, après l'installation des navigateurs par la CI, sur le serveur de développement de Vite, qui sert `public/` comme l'instance.
 
 ## Bout en bout
 

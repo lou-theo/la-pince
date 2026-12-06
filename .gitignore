@@ -9,6 +9,7 @@ vapid.json
 coverage/
 dist/
 test-results/
+.vitest/
 playwright-report/
 wrangler.production.jsonc
 packages/core/generated/

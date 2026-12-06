@@ -60,7 +60,7 @@ Vite sert ce dossier en développement et le copie tel quel dans le build, hors 
 
 La page choisit le cœur, par `wasm-feature-detect` et `coreFileFor`, qui reprend la règle que le worker de Tesseract.js appliquerait seul.
 
-Le cœur gardé n'est celui que le worker demande que si la page lui passe ce fichier (`corePath`), avec `workerBlobURL: false` (le worker chargé à son adresse, sous le service worker) et `cacheMethod: 'none'` (sans seconde copie des données françaises dans IndexedDB), comme le fait le test de bout en bout.
+Le cœur gardé n'est celui que le worker demande que si la page lui passe ce fichier (`corePath`), avec `workerBlobURL: false` (le worker chargé à son adresse, sous le service worker) et `cacheMethod: 'none'` (sans seconde copie des données françaises dans IndexedDB), comme le font le moteur de lecture ([ticket.md](ticket.md)) et le test de bout en bout.
 
 Le cache `la-pince-lecteur` est propre au téléphone, sans groupe : le service worker y sert les fichiers du lecteur d'abord, à la page comme au worker du lecteur, qu'il contrôle aussi.
 

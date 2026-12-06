@@ -1,4 +1,4 @@
-import type { OcrBox, OcrLine, OcrWord, ReceiptCaptureOcr } from './receiptOcr.ts';
+import { type OcrBox, type OcrLine, type OcrWord, PRICE_BAND_START, type ReceiptCaptureOcr } from './receiptOcr.ts';
 
 // Invented captures for the tests of the receipt reader, laid out like the receipts of the delivery apps: one row per line of text, the label at
 // the left, the price aligned at the right, the options smaller and set in. Every content is invented.
@@ -35,7 +35,6 @@ export interface FixtureOptions {
 const WORD_HEIGHT = 30;
 const WIDTH = 36;
 const CHARACTER = 0.5;
-const BAND_START = 0.55;
 
 function laidOut(text: string, start: number, top: number, size: number, scale: number): OcrWord[] {
   const unit = WORD_HEIGHT * scale;
@@ -100,7 +99,7 @@ export function fixtureCapture(rows: readonly FixtureRow[], options: FixtureOpti
     width,
     height,
     page: { area: { x0: 0, y0: 0, x1: width, y1: height }, lines: page },
-    prices: options.band === false ? null : { area: { x0: BAND_START * width, y0: 0, x1: width, y1: height }, lines: band },
+    prices: options.band === false ? null : { area: { x0: PRICE_BAND_START * width, y0: 0, x1: width, y1: height }, lines: band },
   };
   return options.modifiedAt === undefined ? ocr : { ...ocr, modifiedAt: options.modifiedAt };
 }

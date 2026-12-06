@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   addDays,
@@ -13,6 +13,7 @@ import {
   formatRecordedShort,
   fullDay,
   localDay,
+  localInstant,
   momentOf,
   monthDay,
   monthName,
@@ -57,6 +58,24 @@ describe('localDay', () => {
     // Tests run at UTC-10: 05:00 UTC on 6 November is still 5 November here.
     expect(localDay(new Date('2026-11-06T05:00:00Z'))).toBe('2026-11-05');
     expect(localDay(new Date(2026, 0, 9))).toBe('2026-01-09');
+  });
+});
+
+describe('localInstant', () => {
+  it("writes the moment on the phone's clock with its offset, never in UTC", () => {
+    // Tests run at UTC-10.
+    expect(localInstant(new Date('2026-12-05T07:41:09Z'))).toBe('2026-12-04T21:41:09-10:00');
+  });
+
+  it('writes an offset east of Greenwich with its minutes', () => {
+    const india = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-330);
+    expect(localInstant(new Date(2026, 11, 4, 20, 41))).toBe('2026-12-04T20:41:00+05:30');
+    india.mockRestore();
+  });
+
+  it('gives nothing for a year ISO cannot write in four digits, or an invalid date', () => {
+    expect(localInstant(new Date(-62_198_755_200_000))).toBeUndefined();
+    expect(localInstant(new Date(Number.NaN))).toBeUndefined();
   });
 });
 

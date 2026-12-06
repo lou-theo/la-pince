@@ -174,7 +174,18 @@ export {
   receiptRowSchema,
   splitLinePrice,
 } from './receiptCapture.ts';
-export { type OcrBox, type OcrLine, type OcrPass, type OcrWord, type ReceiptCaptureOcr, receiptCaptureOcrSchema } from './receiptOcr.ts';
+export {
+  MAX_OCR_LINES,
+  MAX_OCR_TEXT_LENGTH,
+  MAX_OCR_WORDS,
+  type OcrBox,
+  type OcrLine,
+  type OcrPass,
+  type OcrWord,
+  PRICE_BAND_START,
+  type ReceiptCaptureOcr,
+  receiptCaptureOcrSchema,
+} from './receiptOcr.ts';
 export { readReceipt, readReceiptOrder, totalCheck } from './receiptOrder.ts';
 export type {
   ReceiptCaptureReading,
