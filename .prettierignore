@@ -7,3 +7,6 @@ apps/server/drizzle/
 apps/app/src/i18n/paraglide/
 # Written from emojibase by `packages/core/scripts/emoji-catalog.ts`.
 packages/core/generated/
+# Written from node_modules by `apps/app/scripts/reader-files.ts`.
+apps/app/public/lecteur/
+apps/app/src/ocr/readerDigest.generated.ts

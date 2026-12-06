@@ -21,6 +21,9 @@ const budgets = {
   shellGrowthKb: 10,
   // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
   emojiCatalogKb: 100,
+  // Measured at 2,158 Ko: a size, which does not vary from one run to the next; a core with the legacy engine (2,455 Ko) or the full French model
+  // (7,600 Ko) crosses it.
+  readerKb: 2_300,
 };
 
 // Measured on one browser: the budgets watch the app, not the engines; the computation of the core runs in the Node of the test runner, V8 as in Chromium.
@@ -86,6 +89,27 @@ test('catalog of emoji, compressed', async () => {
   expect(catalogs).toHaveLength(1);
   const bytes = gzipSync(await readFile(join(assets, catalogs[0] ?? ''))).length;
   report('catalogue des emoji (gzip)', bytes / 1024, 'Ko', budgets.emojiCatalogKb);
+});
+
+test('reader of tickets preloaded, compressed', async () => {
+  const root = join(process.env.E2E_DIST ?? '', 'lecteur');
+  const directories = await readdir(root);
+  expect(directories).toHaveLength(1);
+  const directory = join(root, directories[0] ?? '');
+  const files = (await readdir(directory)).filter((file) => file.endsWith('.js') || file.endsWith('.gz'));
+  // As transferred: the French data is already compressed, the scripts compressed by the host. A phone keeps one core, the heaviest counted.
+  const size = async (file: string) => {
+    const bytes = await readFile(join(directory, file));
+    return file.endsWith('.gz') ? bytes.length : gzipSync(bytes).length;
+  };
+  const cores = files.filter((file) => file.startsWith('tesseract-core-'));
+  expect(cores).toHaveLength(3);
+  let bytes = Math.max(...(await Promise.all(cores.map(size))));
+  for (const file of files.filter((other) => !cores.includes(other))) {
+    bytes += await size(file);
+  }
+  expect(files).toHaveLength(6);
+  report('lecteur précaché (gzip, cœur le plus lourd)', bytes / 1024, 'Ko', budgets.readerKb);
 });
 
 type Painted = WeakMap<Node, Promise<number>>;

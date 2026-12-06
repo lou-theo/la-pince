@@ -12,3 +12,5 @@ test-results/
 playwright-report/
 wrangler.production.jsonc
 packages/core/generated/
+apps/app/public/lecteur/
+apps/app/src/ocr/readerDigest.generated.ts

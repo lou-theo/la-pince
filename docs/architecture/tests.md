@@ -17,7 +17,7 @@ L'app construite comme à la livraison, service worker compris, servie depuis le
 
 Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.
 
-Sur le corpus répété 10 fois (environ 2 700 opérations, chacune à deux versions : importée d'abord sous un autre titre, comme la plupart des opérations du groupe de démo), soldes et remboursements suggérés, JS de la coquille compressé, catalogue des emoji compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; l'ouverture hors ligne jusqu'à la liste est mesurée sans budget ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
+Sur le corpus répété 10 fois (environ 2 700 opérations, chacune à deux versions : importée d'abord sous un autre titre, comme la plupart des opérations du groupe de démo), soldes et remboursements suggérés, JS de la coquille compressé, catalogue des emoji compressé, lecteur des tickets précaché compressé, rattrapage depuis 0, ouverture hors ligne jusqu'aux soldes, saisie visible ; l'ouverture hors ligne jusqu'à la liste est mesurée sans budget ; en échec au-delà de leur budget, mesures écrites dans le journal de la CI (lignes `MESURE`), limites et mesures qui les fondent dans la PR #14.
 
 Les temps d'écran se lisent dans la page, pas dans le pilote de test : `toBeVisible` revérifie l'écran à 0, 20, 70, 170 et 270 ms puis toutes les 500 ms (Playwright 1.65), et une mesure prise autour de lui tombe sur ces paliers, allers-retours du pilote en plus.
 
@@ -36,3 +36,9 @@ Chaque limite vaut environ deux fois la mesure de la CI sans dépasser sa cible,
 Le rattrapage depuis 0, première ouverture d'un groupe sur un téléphone, fait seul exception à cette règle avec les soldes et remboursements suggérés : sa limite vaut 3 000 ms, environ 1,5 fois le maximum de la CI (2 002 ms), sa mesure variant de 630 à 2 002 ms d'un passage à l'autre sur le même code.
 
 Le JS de la coquille compressé n'a pas de plafond mais un écart : il ne grossit pas de plus de 10 Ko par rapport à sa base, l'app du premier parent du commit vérifié, que la CI construit à part avant `pnpm e2e` (`E2E_BASE_DIST`), un passage local sans elle mesurant sans comparer (décision [Budget du JS de la coquille](../decisions/budget-de-la-coquille.md)).
+
+Le lecteur des tickets précaché ([installation.md](installation.md), Lecteur des tickets) se mesure tel qu'il est transféré, scripts compressés, données françaises comptées telles quelles, avec le plus lourd des trois cœurs : limite 2 300 Ko, pour 2 158 Ko mesurés ; il protège le téléchargement fait sans que la personne le demande, une fois par version de ces fichiers, et la première lecture d'un téléphone qui ne l'a pas encore, et arrête un passage au modèle français complet (7 600 Ko) ou à un cœur avec l'ancien moteur (2 455 Ko).
+
+Sa limite, environ 1,07 fois la mesure, ne suit pas la règle des deux fois, faite pour des temps : un poids ne varie pas d'un passage à l'autre, et une limite plus haute laisserait passer l'ancien moteur.
+
+La bibliothèque du lecteur, servie sous `/lecteur/` et non dans `assets/`, n'entre pas dans l'écart du JS de la coquille : ni précachée avec elle ni chargée au démarrage, elle fait partie du lecteur, chargé à part.

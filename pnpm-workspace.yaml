@@ -5,9 +5,11 @@ packages:
 
 # Les hooks git sont installés par le script prepare de la racine, pas par le script d'installation de lefthook.
 # esbuild et workerd trouvent leur binaire dans leur paquet de plateforme ; leur script d'installation ne fait que le vérifier.
+# tesseract.js n'y affiche qu'un appel aux dons (opencollective-postinstall).
 allowBuilds:
   esbuild: false
   lefthook: false
+  tesseract.js: false
   workerd: false
 
 catalog:
@@ -18,6 +20,8 @@ catalog:
   '@inlang/plugin-message-format': 4.6.0
   # Same version as `playwright`, which it pins exactly: both move together.
   '@playwright/test': 1.65.1
+  # French data of Tesseract (tessdata best_int), read by the reader of tickets.
+  '@tesseract.js-data/fra': 1.0.0
   '@testing-library/dom': 10.4.2
   '@testing-library/react': 16.3.3
   '@testing-library/user-event': 14.6.12
@@ -48,11 +52,15 @@ catalog:
   prettier: 3.10.1
   react: 19.3.1
   react-dom: 19.3.1
+  tesseract.js: 7.0.0
+  # Same major as the one tesseract.js asks for: the reader serves its cores, which the library's worker loads.
+  tesseract.js-core: 7.0.0
   typescript: 6.0.3
   typescript-eslint: 8.73.0
   vite: 8.3.8
   vite-plugin-pwa: 2.0.0
   vitest: 5.1.0
+  wasm-feature-detect: 1.10.1
   # Same version as the workbox-build of vite-plugin-pwa, which injects the precache manifest into the service worker.
   workbox-precaching: 7.4.1
   workbox-routing: 7.4.1

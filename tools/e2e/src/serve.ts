@@ -10,6 +10,8 @@ const types: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  // The French data of the reader of tickets, served compressed as they are.
+  '.gz': 'application/gzip',
 };
 
 /** The file a request path names inside the build, or `index.html` for a route of the app. */
