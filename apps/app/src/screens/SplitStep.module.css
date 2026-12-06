@@ -458,6 +458,8 @@
 /* Under a name whose share discounts bring below zero: what the expense owes them. */
 .owed {
   display: block;
+  /* The name above stays on one line; what is owed wraps rather than being cut beside the steppers of a split by shares. */
+  white-space: normal;
   color: var(--color-muted);
   font-size: 0.8125rem;
 }

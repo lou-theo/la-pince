@@ -1,6 +1,6 @@
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 
-/** The minus of an amount below zero, the same on every engine: `Intl` writes a hyphen in French on some, a true minus on others. */
+/** The true minus of an amount below zero, as the history writes a removed separate amount: `Intl` writes a hyphen-minus in French. */
 const MINUS = '−';
 
 /**

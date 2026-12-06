@@ -1141,7 +1141,7 @@ const dinnerHistory = ({
  * Pizzas of 30,00 € for the first three members, paid by the second, then a promo code of 15,00 € for the first alone, who I am, added by the second
  * a day later: 15,00 € paid, my share -5,00 €, the expense owing me 5,00 €. Sent through the API under a new id at each shot, the latest
  * expense of the list, and deleted after the shot. `target` reaches its detail, the list, its history with the second version unfolded, or the
- * split's step of its form. The version before cannot open the detail or the form of a discount: those screens are absent there.
+ * split's step of its form. The build of `--avant`, before discounts were read, cannot open their detail or form: those shots are absent there.
  */
 const discountExpense = (target: 'detail' | 'list' | 'history' | 'split'): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string } | undefined;

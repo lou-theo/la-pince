@@ -32,15 +32,12 @@ const pizzas = (id: string, payer: string, discounted: readonly string[]) =>
 
 describe('myPart', () => {
   it('says what an expense with a discount owes me when the discount outweighs my share, rather than not involved', () => {
-    // Shares 11,66 / 11,67 / 11,67 less 15,00 for me alone: -8,33 or so for me.
-    const owed = pizzas('a', 'm1', ['m2']);
-    const share = owed.effect.shares.find((candidate) => candidate.member === me)?.amount ?? 0;
-    expect(share).toBeLessThan(0);
-    expect(myPart(owed, me)).toStrictEqual({ kind: 'owed', amount: Math.abs(share) });
+    // Shares of 6,67 € or so each, less 15,00 € for me alone: -8,33 € for me.
+    expect(myPart(pizzas('a', 'm1', ['m2']), me)).toStrictEqual({ kind: 'owed', amount: 833 });
     // Paid by me, the 5,00 € and my discount: I advanced both to the others.
-    expect(myPart(pizzas('b', 'm2', ['m2']), me)).toStrictEqual({ kind: 'advanced', amount: 500 + Math.abs(share) });
+    expect(myPart(pizzas('b', 'm2', ['m2']), me)).toStrictEqual({ kind: 'advanced', amount: 500 + 833 });
     // A discount for all three: my share of what was paid.
-    expect(myPart(pizzas('c', 'm1', ['m1', 'm2', 'm3']), me)).toMatchObject({ kind: 'owe' });
+    expect(myPart(pizzas('c', 'm1', ['m1', 'm2', 'm3']), me)).toStrictEqual({ kind: 'owe', amount: 166 });
   });
 
   it('says what an expense puts on me: my share when another paid, what the others owe when I paid', () => {

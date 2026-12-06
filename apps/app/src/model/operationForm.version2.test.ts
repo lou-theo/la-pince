@@ -518,7 +518,7 @@ describe('a discount', () => {
     item: { label, amount, members, discount: true },
   });
 
-  it('R8: opens a discount for everyone above zero, the amount entered before it, and saves back the same entry', () => {
+  it('opens a discount for everyone above zero, the amount entered before it, and saves back the same entry', () => {
     const operation = pizzas(four);
     expect(operation.effect.shares.map((share) => share.amount)).toStrictEqual([125, 125, 125, 125]);
     expect(editForm(operation)).toMatchObject({
@@ -533,7 +533,7 @@ describe('a discount', () => {
     keepsShares(operation);
   });
 
-  it('R9: opens a discount that outweighs a share, the expense owing its member 10,00 €', () => {
+  it('opens a discount that outweighs a share, the expense owing its member 10,00 €', () => {
     const operation = pizzas([carol]);
     expect(Object.fromEntries(operation.effect.shares.map((share) => [share.member, share.amount]))).toStrictEqual({
       alice: 500,
