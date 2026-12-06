@@ -844,7 +844,7 @@ const dinnerHistory = ({
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
       const shown = restore === undefined ? version : 1;
       if (shown !== undefined) {
-        // Its card, the latest first, unfolded on its way to its screen: named by its number before, by its id since.
+        // Its card, the latest first, unfolded on its way to its screen.
         const card = `main ol > li:nth-child(${String((deleted ? 4 : 3) - shown + 1)})`;
         await page.locator(`${card} button`).first().click();
         await page.locator(`${card} a[href*="/versions/"]`).click();

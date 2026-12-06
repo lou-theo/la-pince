@@ -98,7 +98,8 @@ export function GroupHome({
   // Where the sheet of my groups was opened. A dialog taken out of the page tells no `close`: once its screen is left (back gesture) or « who I am »
   // asked again, the sheet is forgotten, so that it does not open again on coming back.
   const [groupsAt, setGroupsAt] = useState<string>();
-  // A restoration made on the screen of a version, said by the band of the history it leads back to.
+  // A restoration made on the screen of a version, said by the band of the history it leads back to. A ref and not the navigation state, which
+  // a reload or a return to the history would read again.
   const restoredRef = useRef<Restored>(undefined);
   const [location] = useLocation();
   if (groupsAt !== undefined && (groupsAt !== location || currentMember === undefined || screen !== undefined)) {

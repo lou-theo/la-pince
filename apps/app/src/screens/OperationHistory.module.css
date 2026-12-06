@@ -301,7 +301,7 @@ button.action {
   cursor: pointer;
 }
 
-/* « Restaurer » beside « Voir », in the color of the actions. */
+/* « Restaurer » beside « Voir », in the accent: it writes a version, « Voir » only opens one. */
 .restore {
   border-color: var(--color-accent);
   color: var(--color-accent);
