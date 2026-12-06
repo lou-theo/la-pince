@@ -73,7 +73,7 @@ describe('serveCapture', () => {
     for (let index = 1; index < MAX_CAPTURES; index += 1) {
       await serveCapture(new Request(reading(`v${String(index)}`)), cache, answer);
     }
-    // The reading of the first capture comes last: the capture is still one of the newest, and stays whole.
+    // Its reading put last does not make the capture newer: it keeps the rank of its first answer, and leaves first, whole.
     await serveCapture(new Request(reading('v0')), cache, answer);
     expect(cache.urls()).toHaveLength(MAX_CAPTURES + 1);
     await serveCapture(new Request(image(`v${String(MAX_CAPTURES)}`)), cache, answer);
@@ -157,6 +157,43 @@ describe('preloadCaptures', () => {
       return Promise.resolve(jpeg());
     });
     expect(asked).toBe(0);
+  });
+});
+
+describe('a group of 100 captures beside another group', () => {
+  it('loads again the one capture another group pushed out, the other group’s leaving rather than another of its own', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    const urls = Array.from({ length: MAX_CAPTURES }, (_, index) => path(`v${String(index)}`));
+    await preloadCaptures('token', urls, answer);
+    // Another group's capture, put since, pushed out the oldest of this group.
+    const other = `${origin}${path('v9', 'other')}`;
+    await serveCapture(new Request(other), cache, answer);
+    expect(cache.urls()).not.toContain(image('v0'));
+    const asked: string[] = [];
+    const fetchFn = (request: Request) => {
+      asked.push(new URL(request.url).pathname);
+      return answer(request);
+    };
+    await preloadCaptures('token', urls, fetchFn);
+    await preloadCaptures('token', urls, fetchFn);
+    expect(asked).toStrictEqual([path('v0')]);
+    expect(cache.urls()).not.toContain(other);
+  });
+
+  it('keeps a capture queued over the other groups’ captures', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    for (let index = 0; index < MAX_CAPTURES; index += 1) {
+      await cache.put(path(`v${String(index)}`), jpeg());
+    }
+    await cache.put(`${origin}${path('v0', 'other')}`, jpeg());
+    await keepSentCapture(path('queued'), encodeStoredCapture({ reading: readingOf(1), jpeg: syntheticJpeg(1, 720) }));
+    expect(cache.urls().filter((url) => url.includes('/groups/other/'))).toStrictEqual([]);
+    expect(cache.urls()).toContain(image('queued'));
+    expect(cache.urls()).toContain(reading('queued'));
+    // Its own group past the most kept: the oldest of its own leaves.
+    expect(cache.urls()).not.toContain(image('v0'));
   });
 });
 

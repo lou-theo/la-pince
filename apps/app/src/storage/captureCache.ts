@@ -6,7 +6,7 @@ import { type FetchFn, isGetOf, isOkOfType, loadInTurn, openCache, type Response
 export const CAPTURE_CACHE = 'la-pince-captures';
 
 /**
- * Captures kept at most, the oldest dropped first (« ne garder que les 100 plus récentes », decision 50 of the import of a receipt); a capture is its
+ * Captures kept at most on the phone, every group together, the oldest dropped first (the maintainer's choice: the newest 100); a capture is its
  * image and its reading, which leave together, whichever of the two came first.
  */
 export const MAX_CAPTURES = 100;
@@ -27,12 +27,26 @@ function captureOf(url: string): string {
   return pathname.endsWith(READING_SUFFIX) ? pathname.slice(0, -READING_SUFFIX.length) : pathname;
 }
 
-/** Keeps an answer, then drops the captures put first, image and reading together, past `MAX_CAPTURES` (the keys come in the order they were put). */
-async function keepNewestCaptures(cache: ResponseCache, request: Request | string, response: Response): Promise<void> {
+const OPERATIONS = '/operations/';
+
+/** The path every capture of the group of `token` starts with. */
+const groupPrefix = (token: string) => `/api/groups/${encodeURIComponent(token)}${OPERATIONS}`;
+
+/** The path every capture of the group of a capture starts with. */
+const groupOf = (capture: string) => capture.slice(0, capture.indexOf(OPERATIONS) + OPERATIONS.length);
+
+/**
+ * Keeps an answer, then drops the captures put first, image and reading together, past `MAX_CAPTURES` (the keys come in the order they were put).
+ * Those of the group whose path starts with `own` go last: otherwise, once another group has a capture kept, each load of a group of 100 captures
+ * would drop one of its own, which its next read would load again, and so on.
+ */
+async function keepNewestCaptures(cache: ResponseCache, request: Request | string, response: Response, own?: string): Promise<void> {
   await cache.put(request, response);
   const keys = await cache.keys();
   const captures = [...new Set(keys.map((key) => captureOf(key.url)))];
-  const dropped = new Set(captures.slice(0, Math.max(0, captures.length - MAX_CAPTURES)));
+  const others = own === undefined ? captures : captures.filter((capture) => !capture.startsWith(own));
+  const ordered = [...others, ...captures.filter((capture) => !others.includes(capture))];
+  const dropped = new Set(ordered.slice(0, Math.max(0, captures.length - MAX_CAPTURES)));
   for (const key of keys) {
     if (dropped.has(captureOf(key.url))) {
       await cache.delete(key);
@@ -45,14 +59,14 @@ async function keepNewestCaptures(cache: ResponseCache, request: Request | strin
  * just sent from another phone being possibly missing a minute from the server's store, nor a 503. Without network and without a copy, a network
  * error, which the loader of a capture tells as offline.
  */
-export async function serveCapture(request: Request, cache: ResponseCache, fetchFn: FetchFn): Promise<Response> {
+export async function serveCapture(request: Request, cache: ResponseCache, fetchFn: FetchFn, own?: string): Promise<Response> {
   const type = new URL(request.url).pathname.endsWith(READING_SUFFIX) ? JSON_TYPE : JPEG;
   return serveCached(
     request,
     cache,
     fetchFn,
     (response) => isOkOfType(response, type),
-    (copy) => keepNewestCaptures(cache, request, copy),
+    (copy) => keepNewestCaptures(cache, request, copy, own),
   );
 }
 
@@ -70,14 +84,15 @@ export async function keepSentCapture(url: string, value: Uint8Array<ArrayBuffer
   if (parts === undefined || cache === undefined) {
     return;
   }
-  queuedNotListed.add(captureOf(url));
+  const capture = captureOf(url);
+  queuedNotListed.add(capture);
   // Copied out of the value, so that each answer holds its own part alone.
   for (const [address, bytes, type] of [
     [`${url}${READING_SUFFIX}`, parts.reading.slice(), JSON_TYPE],
     [url, parts.jpeg.slice(), JPEG],
   ] as const) {
     if ((await cache.match(address)) === undefined) {
-      await keepNewestCaptures(cache, address, new Response(bytes, { headers: { 'Content-Type': type } }));
+      await keepNewestCaptures(cache, address, new Response(bytes, { headers: { 'Content-Type': type } }), groupOf(capture));
     }
   }
 }
@@ -85,14 +100,15 @@ export async function keepSentCapture(url: string, value: Uint8Array<ArrayBuffer
 /**
  * Drops the captures of the group of `token` that `urls` no longer names (expense changed or deleted, capture past the newest of the group), leaving
  * the other groups' and those just queued alone, then loads those the cache lacks, one after the other, so that they show offline. Dropping them
- * first keeps a group of more than `MAX_CAPTURES` captures from loading again, at every read, the captures its own load evicted.
+ * first keeps a group of more than `MAX_CAPTURES` captures from loading again, at every read, the captures its own load evicted; those of the other
+ * groups leave before its own.
  */
 export async function preloadCaptures(token: string, urls: readonly string[], fetchFn: FetchFn): Promise<void> {
   const cache = await openCache(CAPTURE_CACHE);
   if (cache === undefined) {
     return;
   }
-  const prefix = `/api/groups/${encodeURIComponent(token)}/operations/`;
+  const prefix = groupPrefix(token);
   const listed = new Set(urls.map(captureOf));
   const kept = new Set<string>();
   for (const key of await cache.keys()) {
@@ -107,7 +123,7 @@ export async function preloadCaptures(token: string, urls: readonly string[], fe
     queuedNotListed.delete(capture);
   }
   const missing = urls.filter((url) => !kept.has(new URL(url, location.href).href));
-  await loadInTurn(missing, (request) => serveCapture(request, cache, fetchFn));
+  await loadInTurn(missing, (request) => serveCapture(request, cache, fetchFn, prefix));
 }
 
 /** Preloads the captures of a group after each of its reads, one preload at a time, the latest list only. */
