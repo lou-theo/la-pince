@@ -150,7 +150,8 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     const paid = expense?.payments[me] ?? 0;
     await openTab(phone, 'Dépenses');
     await expect(async () => {
-      // Live, the expense adds to the figures under a plain « Total »; deleted, it is listed struck and the label says « , hors supprimées ».
+      // Live, the expense adds to the figures under a plain « Total », the corpus having no deleted expense; deleted, it is listed struck and the
+      // label says « , hors supprimées ».
       expect(await readHeading(phone)).toStrictEqual(
         expense === undefined
           ? listed
