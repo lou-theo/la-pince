@@ -4,6 +4,7 @@ import { memoryLocation } from 'wouter/memory-location';
 
 import { App } from '../App.tsx';
 import { createApiClient, type Fetch } from '../sync/client.ts';
+import { throughNetwork } from './network.ts';
 
 /** Renders the app at a path with a fake transport; the location records where the app went. */
 export function renderApp(path: string, fetchFn: Fetch): ReturnType<typeof memoryLocation> {
@@ -23,7 +24,7 @@ export function renderApp(path: string, fetchFn: Fetch): ReturnType<typeof memor
   });
   render(
     <Router hook={location.hook}>
-      <App client={createApiClient(fetchFn)} />
+      <App client={createApiClient(throughNetwork(fetchFn))} />
     </Router>,
   );
   return location;

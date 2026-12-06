@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach } from 'vitest';
 
 import { simulateDialogEscape } from './testing/dialog.ts';
+import { resetNetwork } from './testing/network.ts';
 
 simulateDialogEscape();
 
@@ -15,6 +16,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetNetwork();
   localStorage.clear();
   sessionStorage.clear();
 });

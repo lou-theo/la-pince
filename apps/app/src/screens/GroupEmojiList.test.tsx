@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { change, fakeServer } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-group-emoji-list-tests';
@@ -115,8 +116,8 @@ describe('the screen of the emoji of the group', () => {
   });
 
   it('greys the + without network, the list still shown', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/moi/groupe/emoji');
+    cutNetwork();
     expect(screen.getByRole('button', { name: 'Importer un emoji' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('status').textContent).toMatch(/^Pas de réseau\./);
     expect(lines()).toHaveLength(4);
