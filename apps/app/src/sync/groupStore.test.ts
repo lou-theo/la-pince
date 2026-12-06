@@ -671,8 +671,14 @@ describe('the captures of a receipt', () => {
   ) {
     const captures = Array.from({ length: count }, (_, index) => captureToKeep(index));
     const versions = (await encodeCaptures(captures)).map((capture) => capture.version);
-    const rank = (version: string) => versions.indexOf(version as (typeof versions)[number]);
-    const network = { up: true, refused: new Map<number, ApiError['error']>(), lost: new Set<number>() };
+    const rank = (version: string) => versions.findIndex((candidate) => candidate === version);
+    const network: {
+      up: boolean;
+      refused: Map<number, ApiError['error']>;
+      lost: Set<number>;
+      // An answer to each capture sent, in turn, over `refused`.
+      refusedAfter?: () => ApiError['error'] | undefined;
+    } = { up: true, refused: new Map(), lost: new Set() };
     const requests: string[] = [];
     const fetchFn: Fetch = async (url, init) => {
       if (!network.up) {
@@ -684,7 +690,7 @@ describe('the captures of a receipt', () => {
         if (network.lost.has(index)) {
           return failed();
         }
-        const refusal = network.refused.get(index);
+        const refusal = network.refusedAfter?.() ?? network.refused.get(index);
         requests.push(`capture ${String(index)}${refusal === undefined ? '' : ` ${refusal}`}`);
         if (refusal !== undefined) {
           return json({ error: refusal } satisfies ApiError, refusal === 'photos_unavailable' ? 503 : 400);
@@ -722,7 +728,7 @@ describe('the captures of a receipt', () => {
     await store.sync();
     expect(requests).toStrictEqual(['capture 0', 'capture 1 photos_unavailable', 'capture 2', 'batch delivery-1 [0,2]']);
     const reports = store.capturesNotKept();
-    expect(reports).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 3 }]);
+    expect(reports).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 1, total: 3 }]);
     // The same array while nothing changes, as `useSyncExternalStore` asks.
     expect(store.capturesNotKept()).toBe(reports);
     const listener = vi.fn();
@@ -738,7 +744,7 @@ describe('the captures of a receipt', () => {
     await store.enqueue(expense('delivery-1'), captures);
     await store.sync();
     expect(requests).toStrictEqual(['capture 0', 'capture 1', 'batch delivery-1 []']);
-    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 2 }]);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 2, total: 2 }]);
   });
 
   it('keeps every answer across a reload, sending afterwards only the captures not answered, then the same revision', async () => {
@@ -751,13 +757,13 @@ describe('the captures of a receipt', () => {
     await first.store.sync();
     expect(first.requests).toStrictEqual(['capture 0 invalid_request']);
     expect(first.store.getSnapshot()).toMatchObject({ outbox: [expect.objectContaining({ revisionId: 'delivery-1' })] });
-    // Told once every capture of the revision is answered.
-    expect(first.store.capturesNotKept()).toStrictEqual([]);
+    // Told at once, though the next capture waits for the network.
+    expect(first.store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 1, total: 3 }]);
 
     const reloaded = await captureWatch(3, { server });
     await reloaded.store.sync();
     expect(reloaded.requests).toStrictEqual(['capture 1', 'capture 2', 'batch delivery-1 [1,2]']);
-    expect(reloaded.store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 3 }]);
+    expect(reloaded.store.capturesNotKept()).toStrictEqual([]);
     expect(changes.map((written) => capturesOf(written))).toStrictEqual([reloaded.versions.slice(1)]);
   });
 
@@ -782,6 +788,37 @@ describe('the captures of a receipt', () => {
     expect(one.store.getSnapshot()).toMatchObject({ outbox: [] });
   });
 
+  it('keeps a capture for an expense when the same bytes are refused for another, each stored under its own operation', async () => {
+    const { store, captures, network, requests } = await captureWatch(1);
+    network.up = false;
+    await store.enqueue(expense('delivery-1'), captures);
+    await store.enqueue({ ...expense('other-1'), id: operationIdSchema.parse('other') }, captures);
+    await store.sync();
+    network.up = true;
+    let sent = 0;
+    // The second send of the capture, for the other expense, finds the daily quota spent.
+    network.refusedAfter = () => (++sent === 2 ? 'photos_unavailable' : undefined);
+    await store.sync();
+    expect(requests).toStrictEqual(['capture 0', 'capture 0 photos_unavailable', 'batch delivery-1 [0] other-1 []']);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'other', revision: 'other-1', notKept: 1, total: 1 }]);
+  });
+
+  it('tells each revision of an expense apart, out of the captures each was given', async () => {
+    const { store, captures, network } = await captureWatch(2);
+    network.up = false;
+    await store.enqueue(expense('delivery-1'), captures.slice(0, 1));
+    await store.enqueue(expense('delivery-2'), captures.slice(1));
+    await store.sync();
+    network.up = true;
+    network.refused.set(0, 'photos_unavailable');
+    network.refused.set(1, 'photos_unavailable');
+    await store.sync();
+    expect(store.capturesNotKept()).toStrictEqual([
+      { operation: 'delivery', revision: 'delivery-1', notKept: 1, total: 1 },
+      { operation: 'delivery', revision: 'delivery-2', notKept: 1, total: 1 },
+    ]);
+  });
+
   it('queues the expense without its captures when the phone has no room for them, told as not kept', async () => {
     const real = await openGroupDb(token);
     const full: GroupDb = {
@@ -791,7 +828,7 @@ describe('the captures of a receipt', () => {
     };
     const { store, captures, requests } = await captureWatch(2, { openDb: () => Promise.resolve(full) });
     expect(await store.enqueue(expense('delivery-1'), captures)).toStrictEqual({ ok: true });
-    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 2 }]);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 2, total: 2 }]);
     await store.sync();
     expect(requests).toStrictEqual(['batch delivery-1 []']);
 
@@ -802,12 +839,15 @@ describe('the captures of a receipt', () => {
     expect(noRoom.store.capturesNotKept()).toStrictEqual([]);
   });
 
-  it('leaves out the captures past the most a revision cites, told as not kept', async () => {
-    const { store, captures, requests } = await captureWatch(12);
+  it('leaves out the captures past the most a revision cites, told with those refused later in one report', async () => {
+    const { store, captures, network, requests } = await captureWatch(12);
     await store.enqueue(expense('delivery-1'), captures);
-    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 12 }]);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 2, total: 12 }]);
+    network.refused.set(3, 'photos_unavailable');
     await store.sync();
-    expect(requests.at(-1)).toBe('batch delivery-1 [0,1,2,3,4,5,6,7,8,9]');
+    expect(requests.at(-1)).toBe('batch delivery-1 [0,1,2,4,5,6,7,8,9]');
+    // One report for the expense, out of every capture it brought.
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 3, total: 12 }]);
   });
 
   it('works in memory when the phone keeps nothing, a capture refused leaving the revisions that cite it', async () => {
@@ -824,7 +864,7 @@ describe('the captures of a receipt', () => {
     network.refused.set(0, 'photos_disabled');
     await store.sync();
     expect(requests).toStrictEqual(['capture 0 photos_disabled', 'capture 1', 'batch delivery-1 [1] delivery-2 [1]']);
-    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 2 }]);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 1, total: 2 }]);
   });
 
   it('queues the expense without captures when they cannot be encoded, told as not kept', async () => {
@@ -833,7 +873,7 @@ describe('the captures of a receipt', () => {
     const digest = vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new DOMException('no digest', 'NotSupportedError'));
     expect(await store.enqueue(expense('delivery-1'), [captureToKeep(0)])).toStrictEqual({ ok: true });
     digest.mockRestore();
-    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 1 }]);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 1, total: 1 }]);
     await store.sync();
     expect(requests).toStrictEqual(['batch delivery-1 []']);
   });

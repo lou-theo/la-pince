@@ -8,6 +8,7 @@ import {
   type Operation,
   type OperationId,
   operationSchema,
+  type RevisionId,
   unknownMembers,
 } from '@la-pince/core';
 
@@ -60,11 +61,12 @@ export type QueueError = 'unknown_member' | 'not_stored';
 export type QueueResult = { readonly ok: true } | { readonly ok: false; readonly error: QueueError };
 
 /**
- * Captures of a revision that were not kept, out of those it brought (« 2 captures sur 3 non gardées »): refused by the server (no images on the
- * instance, daily quota spent, value refused), left out past `MAX_RECEIPT_CAPTURES`, or all of them when the phone could not store them.
+ * Captures of a revision of an expense that were not kept, out of those it was given (« 2 captures sur 3 non gardées »): refused by the server (no images on the
+ * instance, daily quota spent, value refused), left out past `MAX_RECEIPT_CAPTURES`, or all of them when the phone could not encode or store them.
  */
 export interface CapturesNotKept {
   readonly operation: OperationId;
+  readonly revision: RevisionId;
   readonly notKept: number;
   readonly total: number;
 }
@@ -83,7 +85,10 @@ export interface GroupStore {
    * room for them, the revision is queued without them.
    */
   readonly enqueue: (operation: Operation, captures?: readonly CaptureToKeep[]) => Promise<QueueResult>;
-  /** Captures not kept since the last `dismissCapturesNotKept`, by revision in the order they were found, for the screen to tell; the same array until it changes. */
+  /**
+   * Captures not kept since the last `dismissCapturesNotKept`, one report per revision in the order they were found, for the screen to tell and then
+   * dismiss; the same array until it changes.
+   */
   readonly capturesNotKept: () => readonly CapturesNotKept[];
   readonly dismissCapturesNotKept: () => void;
   /** Sends the outbox, then reads what changed. */
@@ -162,8 +167,13 @@ export function createGroupStore(
     state = next;
     notify();
   };
+  // One report per revision not yet dismissed: captures left out when queued and others refused when sent add up, out of all those it was given,
+  // the most of the totals told (those left out count only when queued).
   const reportNotKept = (report: CapturesNotKept) => {
-    notKept = [...notKept, report];
+    const earlier = notKept.find((kept) => kept.revision === report.revision);
+    const merged =
+      earlier === undefined ? report : { ...report, notKept: earlier.notKept + report.notKept, total: Math.max(earlier.total, report.total) };
+    notKept = [...notKept.filter((kept) => kept !== earlier), merged];
     notify();
   };
   const queued = () => outbox.map((entry) => entry.operation);
@@ -335,19 +345,21 @@ export function createGroupStore(
     return opened === undefined ? (memoryCaptures.get(key) ?? []) : opened.loadCaptures(key);
   }
 
-  async function settleCapture(opened: GroupDb | undefined, key: number, capture: QueuedCapture, kept: boolean): Promise<void> {
+  async function settleCapture(opened: GroupDb | undefined, operation: OperationId, capture: QueuedCapture, kept: boolean): Promise<void> {
+    const { entry, position, version } = capture;
     if (opened !== undefined) {
-      await opened.settleCapture(key, capture.position, kept);
+      await opened.settleCapture(entry, position, kept);
       return;
     }
-    const { entry, position, version } = capture;
     const status = kept ? 'sent' : 'dropped';
     memoryCaptures.set(
-      key,
-      (memoryCaptures.get(key) ?? []).map((other) => (other.position === position ? { entry, position, version, status } : other)),
+      entry,
+      (memoryCaptures.get(entry) ?? []).map((other) => (other.position === position ? { entry, position, version, status } : other)),
     );
     if (!kept) {
-      outbox = outbox.map((waiting) => ({ key: waiting.key, operation: withoutCapture(waiting.operation, version) }));
+      outbox = outbox.map((waiting) =>
+        waiting.operation.id === operation ? { key: waiting.key, operation: withoutCapture(waiting.operation, version) } : waiting,
+      );
     }
   }
 
@@ -364,22 +376,18 @@ export function createGroupStore(
         if (capturesOf(operation).length === 0) {
           continue;
         }
-        const pending = (await loadCaptures(opened, key)).filter((capture) => capture.status === 'pending');
-        if (pending.length === 0) {
-          continue;
-        }
-        for (const capture of pending) {
+        const brought = await loadCaptures(opened, key);
+        for (const capture of brought.filter((answered) => answered.status === 'pending')) {
           const answer = await client.sendCapture(token, operation.id, capture.version, capture.value);
           if (!answer.ok && !NOT_KEPT.has(answer.error)) {
             return false;
           }
-          await settleCapture(opened, key, capture, answer.ok);
-          dropped ||= !answer.ok;
-        }
-        const settled = await loadCaptures(opened, key);
-        const refused = settled.filter((capture) => capture.status === 'dropped').length;
-        if (refused > 0) {
-          reportNotKept({ operation: operation.id, notKept: refused, total: settled.length });
+          await settleCapture(opened, operation.id, capture, answer.ok);
+          if (!answer.ok) {
+            dropped = true;
+            // Told at once, a later capture of the revision possibly waiting for the network.
+            reportNotKept({ operation: operation.id, revision: operation.revisionId, notKept: 1, total: brought.length });
+          }
         }
       }
       return true;
@@ -585,7 +593,7 @@ export function createGroupStore(
       // Not kept: those past the most a revision cites, and those the phone could not encode or store; one the revision cites already is kept.
       const lost = encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length;
       if (lost > 0) {
-        reportNotKept({ operation: operation.id, notKept: lost, total: encoded?.length ?? captures.length });
+        reportNotKept({ operation: operation.id, revision: operation.revisionId, notKept: lost, total: encoded?.length ?? captures.length });
       }
       // A pass may have read the outbox again since the revision was stored.
       if (!outbox.some((entry) => entry.key === key)) {

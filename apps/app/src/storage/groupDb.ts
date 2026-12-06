@@ -88,7 +88,7 @@ export interface GroupDb {
   readonly loadCaptures: (key: number) => Promise<QueuedCapture[]>;
   /**
    * Marks a capture of the revision under `key` as answered, its value given up; one the server did not keep leaves every revision of the outbox
-   * that cites it, in the same transaction, before any of them is sent: a resend is then the same revision.
+   * of the same operation that cites it, in the same transaction, before any of them is sent: a resend is then the same revision.
    */
   readonly settleCapture: (key: number, position: number, kept: boolean) => Promise<void>;
   /**
@@ -382,12 +382,14 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
       if (parsed.success && parsed.data.status === 'pending') {
         const { entry, version } = parsed.data;
         await captures.put({ entry, position, version, status: kept ? 'sent' : 'dropped' });
-        if (!kept) {
-          // A revision queued after this one may cite the capture too (a change made before the send copies it): it leaves them all.
-          const outbox = transaction.objectStore('outbox');
+        const outbox = transaction.objectStore('outbox');
+        const owner = operationSchema.safeParse(await outbox.get(key));
+        if (!kept && owner.success) {
+          // A revision of the same operation queued after this one may cite the capture too (a change made before the send copies it): it leaves them
+          // all. Another operation citing the same bytes keeps them, its capture being stored under its own operation.
           for (let cursor = await outbox.openCursor(); cursor !== null; cursor = await cursor.continue()) {
             const operation = operationSchema.safeParse(cursor.value);
-            if (operation.success) {
+            if (operation.success && operation.data.id === owner.data.id) {
               const without = withoutCapture(operation.data, version);
               if (without !== operation.data) {
                 await cursor.update(without);

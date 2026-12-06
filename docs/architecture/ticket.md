@@ -210,29 +210,43 @@ Repères : `src/sync/captures.ts`, `enqueue` et `capturesNotKept` de `src/sync/g
 
 `enqueue(operation, captures)` met en file une dépense avec ses captures (`CaptureToKeep`) : pour chacune, sa lecture (`readReceiptCapture`), la largeur de l'original lu (`ReceiptCaptureOcr.width`) et le JPEG de `reduceCapture` ; sans captures, la mise en file ne change pas.
 
+Une capture à la lecture `unrecognized` est refusée par le serveur (`400`) et comptée non gardée : l'écran n'en passe pas, `capturesToKeep` les laissant de côté.
+
 Chaque capture est encodée une seule fois (`encodeCaptures`) : ses boîtes ramenées aux pixels du JPEG par le rapport des deux largeurs et arrondies au pixel (`readingInKeptPixels`), puis `encodeStoredCapture` et `captureVersion` ; la valeur encodée est gardée et renvoyée telle quelle, un JPEG réencodé n'ayant pas d'octets garantis ; une capture donnée deux fois ne vient qu'une fois.
 
 La version cite les captures après celles qu'elle cite déjà (une modification recopie celles de la version modifiée), chacune une fois, 10 au plus (`withCaptures`) ; celles au-delà ne sont pas gardées.
 
-Sans Web Crypto (page servie sans HTTPS), aucune version ne se tire : la dépense part sans ses captures, toutes comptées non gardées.
+Sans Web Crypto (page servie sans HTTPS), ou sur tout échec de l'encodage, aucune version ne se tire : la dépense part sans ses captures, toutes comptées non gardées.
 
-La version et ses captures s'écrivent dans une seule transaction (`addToOutbox`), dans le magasin `captures` de la base du groupe, sous la clé `[entrée de la file, rang]` : `pending` avec la valeur, puis `sent` ou `dropped` sans elle ; la file des captures est donc par groupe, comme la base, et une version qui sort de la file emporte ses captures.
+La version et ses captures s'écrivent dans une seule transaction (`addToOutbox`), dans le magasin `captures` de la base du groupe : la file des captures est donc par groupe, comme la base.
+
+Une capture y est rangée sous la clé `[entrée de la file, rang]`, `pending` avec sa valeur, puis `sent` ou `dropped` sans elle ; une version qui sort de la file emporte ses captures.
 
 Stockage plein (la transaction échoue) : la dépense est mise en file sans ses captures, toutes comptées non gardées ; sans place pour la dépense seule, `not_stored` comme toute saisie. Sans stockage, versions et captures vivent en mémoire.
 
 Avant chaque lot, la passe envoie sous le verrou de la file les captures encore `pending` de ses versions (`sendCapture`, `PUT …/captures/:version`), une à la fois, puis le lot.
 
-Une capture gardée (`204`) passe à `sent` ; une capture refusée (`400 invalid_request`, `404 photos_disabled`, `503 photos_unavailable`) passe à `dropped` et sort, dans la même transaction (`settleCapture`), de toutes les versions de la file qui la citent (une modification faite avant l'envoi la recopie), avant le premier envoi de chacune : un renvoi est la même version, jamais refusé comme identifiant déjà reçu avec un autre contenu.
+Une capture gardée (`204`) passe à `sent`.
+
+Une capture refusée (`400 invalid_request`, `404 photos_disabled`, `503 photos_unavailable`) passe à `dropped` et sort, dans la même transaction (`settleCapture`), de toutes les versions de la même dépense en file qui la citent (une modification faite avant l'envoi la recopie), avant le premier envoi de chacune : un renvoi est la même version, jamais refusé comme identifiant déjà reçu avec un autre contenu.
 
 Toute autre erreur (réseau, groupe inconnu, réponse hors contrat) arrête la passe avant le lot : la version attend, et une capture déjà répondue ne repart pas ; après un rechargement, la passe reprend aux captures `pending`, avec les mêmes octets.
 
+Une autre dépense qui cite les mêmes octets la garde : sa capture est rangée sous sa propre opération (clé KV `capture/<groupe>/<opération>/<version>`).
+
 Une fenêtre qui a lu la file avant qu'une autre n'en retire une capture refusée la relit sous le verrou : une entrée de même clé qui cite moins de captures n'est plus la même (`sameEntry`), et la file relue remplace la sienne.
 
-Compte rendu pour l'écran (`capturesNotKept`, vidé par `dismissCapturesNotKept`) : un `{ operation, notKept, total }` par version, publié par `subscribe` comme le groupe, dès que le téléphone sait : à la mise en file pour les captures au-delà de 10 et celles qu'il n'a pas pu garder, à la passe une fois répondues toutes les captures de la version ; le même tableau tant qu'il ne change pas, comme le veut `useSyncExternalStore`. L'écran du groupe en fait le bandeau éphémère « 2 captures sur 3 non gardées », au parcours d'import.
+Compte rendu pour l'écran (`capturesNotKept`) : un `{ operation, revision, notKept, total }` par version, dès que le téléphone sait : à la mise en file pour les captures au-delà de 10 et celles qu'il n'a pas pu garder, à la passe dès chaque refus, une capture suivante pouvant attendre le réseau ; les comptes d'une même version s'additionnent, sur toutes les captures qu'elle a reçues, tant que l'écran ne l'a pas vidé.
 
-Limites, déduites du code : seule la fenêtre qui envoie a le compte rendu ; une version qui laisse des captures au-delà de 10 puis en perd à l'envoi en donne deux.
+L'écran le vide (`dismissCapturesNotKept`) une fois le bandeau montré : sans quoi la liste grandit à chaque dépense qui perd des captures.
 
-Tests : `keptCaptures.test.ts` (couverture 100 %) ; `captures.test.ts` (valeur relue par `decodeStoredCapture`, version, doublon) ; `groupDb.test.ts` (captures gardées et retirées avec leur version, transaction annulée en entier, capture refusée retirée de toutes les versions qui la citent, base de version 3 rouverte) ; `client.test.ts` ; `groupStore.test.ts`, contre le faux serveur, qui garde les captures comme le serveur : ordre des envois et octets envoyés, capture refusée, instance sans KV, rechargement entre deux captures, deux fenêtres, stockage plein, plus de 10 captures, file en mémoire, Web Crypto absent.
+Il est notifié par `subscribe`, comme le groupe, et rend le même tableau tant qu'il ne change pas, comme le veut `useSyncExternalStore` ; l'écran du groupe en fait le bandeau éphémère « 2 captures sur 3 non gardées », au parcours d'import.
+
+Limites, déduites du code : seule la fenêtre qui envoie a le compte rendu, gardé en mémoire et perdu au rechargement de la page ; une capture refusée à une passe qui suit un rechargement est dite par la fenêtre qui fait cette passe.
+
+Limite, déduite du code : une modification dont le formulaire s'est ouvert avant le refus d'une capture et s'enregistre après cite encore la capture refusée, que le serveur accepte sans l'avoir (point g de la décision) : une case vide dans la visionneuse, aucun montant changé.
+
+Tests : `keptCaptures.test.ts` (couverture 100 %) ; `captures.test.ts` (valeur relue par `decodeStoredCapture`, version, doublon) ; `groupDb.test.ts` (captures gardées et retirées avec leur version, transaction annulée en entier, capture refusée retirée des versions de sa dépense qui la citent, base de version 3 rouverte) ; `client.test.ts` ; `groupStore.test.ts`, contre le faux serveur, qui garde les captures comme le serveur : ordre des envois et octets envoyés, capture refusée, instance sans KV, rechargement entre deux captures, deux fenêtres, mêmes octets sur deux dépenses, deux versions d'une dépense, stockage plein, plus de 10 captures, file en mémoire, Web Crypto absent.
 
 ## App : modèle de l'import
 

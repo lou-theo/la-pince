@@ -34,6 +34,8 @@ Un membre inconnu est refusé avant la file, un échec d'écriture dans IndexedD
 
 La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie, une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
 
+Les captures d'un ticket qu'une version apporte partent avant elle, et une capture refusée sort de la file sans la version ([ticket.md](ticket.md), App : file d'envoi des captures).
+
 Une version refusée sort aussitôt de la file, sans avis (décision [Conflits et refus hors ligne](../decisions/conflits-hors-ligne.md)).
 
 Une version écrite n'en sort qu'après une lecture réussie, commencée après l'envoi et enregistrée sur le téléphone, pour que l'opération ne quitte jamais l'écran ni la copie, et repart sinon, le serveur répondant `duplicate`.

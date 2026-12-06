@@ -433,7 +433,7 @@ describe('the outbox of a group', () => {
     expect((await db.loadOutbox()).map((entry) => entry.operation)).toStrictEqual([cited]);
   });
 
-  it('takes a capture refused out of every revision that cites it, in one transaction, and answers it only once', async () => {
+  it('takes a capture refused out of every revision of its operation that cites it, in one transaction, and answers it only once', async () => {
     const db = await openGroupDb(token);
     const captures = await encodeCaptures([captureToKeep(1), captureToKeep(2)]);
     const [first, second] = versionsOf(captures);
@@ -442,11 +442,14 @@ describe('the outbox of a group', () => {
     // A change made before the send copies the captures of the revision it changes.
     await db.addToOutbox(withCaptures(expense('a', 'a-2'), versionsOf(captures)).operation);
     await db.addToOutbox(expense('b', 'b-1'));
+    // Another expense with the same bytes, kept under its own operation.
+    await db.addToOutbox(withCaptures(expense('c', 'c-1'), versionsOf(captures).slice(0, 1)).operation);
     await db.settleCapture(key, 0, false);
     expect((await db.loadOutbox()).map((entry) => [entry.operation.revisionId, capturesOf(entry.operation)])).toStrictEqual([
       ['a-1', [second]],
       ['a-2', [second]],
       ['b-1', []],
+      ['c-1', [first]],
     ]);
     // Answered already: a second answer changes nothing.
     await db.settleCapture(key, 0, true);
@@ -455,7 +458,7 @@ describe('the outbox of a group', () => {
       [first, 'dropped'],
       [second, 'dropped'],
     ]);
-    expect((await db.loadOutbox()).map((entry) => 'captures' in entry.operation)).toStrictEqual([false, false, false]);
+    expect((await db.loadOutbox()).map((entry) => 'captures' in entry.operation)).toStrictEqual([false, false, false, true]);
   });
 
   it('counts an operation once whatever its revisions waiting, as the screens do', async () => {
