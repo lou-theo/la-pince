@@ -18,6 +18,7 @@ export const scenarios = [
   'version2',
   'separate',
   'reopen',
+  'discount',
   'payers',
   'emoji',
   'group-emoji',
