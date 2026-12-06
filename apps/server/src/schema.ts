@@ -58,6 +58,57 @@ export const groupEmoji = sqliteTable(
   ],
 );
 
+// Types of tag of a group (`tags.ts`), alive and deleted: a deleted type keeps its line, so that the type every group receives (`category`) is never
+// created again once deleted.
+export const tagTypes = sqliteTable(
+  'tag_types',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    // `memberNameKey` of the name: two types alive of a group never share it, which the partial index below guards.
+    nameKey: text('name_key').notNull(),
+    hue: integer('hue').notNull(),
+    // Order of creation, which the group's answer follows: 0 for `category`, from 1 for the others.
+    position: integer('position').notNull(),
+    deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.id] }),
+    uniqueIndex('tag_types_names')
+      .on(table.groupId, table.nameKey)
+      .where(sql`${table.deleted} = 0`),
+  ],
+);
+
+// Tags of a group, alive (archived or not) and deleted, each in a type that never changes. Revisions name them without a foreign key: a revision
+// entered offline may name a tag deleted since.
+export const tags = sqliteTable(
+  'tags',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    id: text('id').notNull(),
+    typeId: text('type_id').notNull(),
+    name: text('name').notNull(),
+    // `memberNameKey` of the name: two tags alive of a type never share it, an archived one keeping its name, which the partial index below guards.
+    nameKey: text('name_key').notNull(),
+    // JSON array of the keywords.
+    keywords: text('keywords').notNull(),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.id] }),
+    uniqueIndex('tags_names')
+      .on(table.groupId, table.typeId, table.nameKey)
+      .where(sql`${table.deleted} = 0`),
+  ],
+);
+
 // Every revision received, kept to recover an overwritten change; `seq` is the counter of the sync, shared by all groups, given again only after
 // the database is restored to an earlier point, which the read of the changes detects (`unknown_cursor`). The read of the changes sends them all.
 export const revisions = sqliteTable(

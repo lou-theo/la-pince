@@ -42,6 +42,8 @@ Version restaurée facultative (`restoredFrom`), sur une saisie seulement : l'id
 
 Captures facultatives (`captures`), sur une dépense seulement : les références des captures d'un ticket gardées avec la version, envoyées avant elle ([ticket.md](ticket.md), section « Contrat et serveur : captures gardées »).
 
+Étiquettes facultatives (`tags`), sur une dépense seulement : l'identifiant de chaque type vers celui de son étiquette, une par type, jamais contrôlées contre le groupe ([etiquettes.md](etiquettes.md), section « Étiquettes d'une dépense »).
+
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
 ### Envoi
@@ -101,7 +103,7 @@ Le serveur garde dans D1 (`apps/server/src/schema.ts`, migrations dans `apps/ser
 
 La lecture des changements lit `revisions` par son index `revisions_changes` (groupe, `seq`), jointe à `operations` pour le `createdSeq`. L'index `operations_changes` n'est lu par aucune requête ; il est gardé pour que revenir à la seule version courante ne change que la requête.
 
-Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `subscriptions` dans [notifications.md](notifications.md).
+Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `tag_types` et `tags` dans [etiquettes.md](etiquettes.md), `subscriptions` dans [notifications.md](notifications.md).
 
 Une version et l'état courant de son opération s'écrivent dans un seul lot D1, qui est une transaction (`apps/server/src/store.ts`). Les gardes vivent dans les instructions, pas dans la lecture qui les précède : la version n'est insérée que si son identifiant est nouveau et son opération n'appartient pas à un autre groupe, et l'état courant ne bouge que si la version vient d'être insérée (`changes()`).
 
