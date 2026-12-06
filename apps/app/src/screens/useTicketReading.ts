@@ -1,10 +1,8 @@
 import { useEffect, useReducer, useRef } from 'react';
 
 import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
-import type * as TicketReaderModule from '../ocr/ticketReader.ts';
+import { loadTicketReader, type TicketReader } from '../ocr/ticketReader.ts';
 import { useMounted } from './useMounted.ts';
-
-type TicketReader = typeof TicketReaderModule;
 
 interface TicketReadingOptions {
   /** The day a capture without a year is read against. */
@@ -74,7 +72,7 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     // Read again after each wait, the form may have gone meanwhile.
     const gone = () => !mounted.current;
     void (async () => {
-      const module = (reader.current ??= await import('../ocr/ticketReader.ts'));
+      const module = (reader.current ??= await loadTicketReader());
       // The form gone while the reader came: no worker started that nothing would stop.
       if (gone()) {
         return;
@@ -99,10 +97,11 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
         dispatch({ type: 'trouble', key, trouble: result.error });
       }
     })().catch(() => {
-      // The reader's chunk not loaded (a version gone from the server): said as a reader that failed, with its way out.
+      // The reading of the captures not loaded: offline before the phone kept it, read again with the network; online, a version gone from the
+      // server, said as a reader that failed, with its way out.
       busy.current = false;
       if (!gone()) {
-        dispatch({ type: 'trouble', key, trouble: 'failed' });
+        dispatch({ type: 'trouble', key, trouble: navigator.onLine ? 'failed' : 'offline' });
       }
     });
   }, [state, mounted]);

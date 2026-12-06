@@ -16,6 +16,8 @@ import { openAsBruno as openGroup } from '../testing/group.ts';
 // restaurant, dish and amount below is invented, those of the mock-ups of the import.
 const reader = vi.hoisted(() => ({
   kept: true,
+  /** Whether the reading of the captures fails to load, as from a server without it or offline before the phone kept it. */
+  unloadable: false,
   /** File names whose reading waits until released. */
   held: new Map<string, () => void>(),
   failures: new Map<string, 'unreadable' | 'offline' | 'failed'>(),
@@ -29,7 +31,7 @@ const ocrOf = (name: string): ReceiptCaptureOcr => {
   return { width, height: 2000, page: { area: { x0: 0, y0: 0, x1: width, y1: 2000 }, lines: [] }, prices: null };
 };
 
-vi.mock('../ocr/ticketReader.ts', () => ({
+const fakeReader = {
   readerKept: () => Promise.resolve(reader.kept),
   readCapture: async (file: File) => {
     await new Promise<void>((release) => {
@@ -47,6 +49,9 @@ vi.mock('../ocr/ticketReader.ts', () => ({
     reader.closed += 1;
     return Promise.resolve();
   },
+};
+vi.mock('../ocr/ticketReader.ts', () => ({
+  loadTicketReader: () => (reader.unloadable ? Promise.reject(new Error('not loaded')) : Promise.resolve(fakeReader)),
 }));
 
 const captureRead = (name: string | undefined): ReceiptCaptureReading => ({
@@ -122,7 +127,9 @@ const gallery = () => {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   reader.kept = true;
+  reader.unloadable = false;
   reader.held.clear();
   reader.failures.clear();
 });
@@ -180,6 +187,19 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
     expect(field('Quoi').value).toBe('Burgers');
     expect(screen.getByRole('button', { name: 'Ajouter à parts égales' })).toBeDefined();
+  });
+
+  it('offline before the phone kept the reading of the captures, waits for the network', async () => {
+    reader.unloadable = true;
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await importing('paulette.png');
+    expect(await screen.findByText('1 capture en attente')).toBeDefined();
+  });
+
+  it('online, says a reading of the captures the server no longer has as a reader that failed', async () => {
+    reader.unloadable = true;
+    await importing('paulette.png');
+    expect(await screen.findByText('Lecture impossible sur ce téléphone')).toBeDefined();
   });
 
   it('says a reader that failed twice', async () => {

@@ -108,7 +108,7 @@ test('reader of tickets preloaded, compressed', async () => {
   for (const file of files.filter((other) => !cores.includes(other))) {
     bytes += await size(file);
   }
-  expect(files).toHaveLength(6);
+  expect(files).toHaveLength(7);
   report('lecteur précaché (gzip, cœur le plus lourd)', bytes / 1024, 'Ko', budgets.readerKb);
 });
 

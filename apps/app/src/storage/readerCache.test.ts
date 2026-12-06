@@ -92,7 +92,7 @@ describe('serveReaderFile', () => {
 });
 
 describe('preloadReader', () => {
-  it('asks for the four files of this phone, only those the cache lacks, and again next time for one that failed', async () => {
+  it('asks for the five files of this phone, only those the cache lacks, and again next time for one that failed', async () => {
     const cache = memoryCache();
     vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
     const support = { relaxedSimd: false, simd: true };
@@ -101,13 +101,13 @@ describe('preloadReader', () => {
     const fetchFn = (request: Request) => {
       const path = new URL(request.url).pathname;
       asked.push(path);
-      // The core fails at the first round only (four files asked, then the core again).
+      // The core fails at the first round only (five files asked, then the core again).
       return Promise.resolve(path === urls[2] && asked.length <= urls.length ? appPage() : script(path));
     };
     await preloadReader(support, fetchFn);
     await preloadReader(support, fetchFn);
     expect(asked).toStrictEqual([...urls, urls[2]]);
-    expect(cache.urls()).toHaveLength(4);
+    expect(cache.urls()).toHaveLength(5);
   });
 
   it('asks for files the service worker leaves to the network, the page keeping them itself', async () => {
@@ -117,10 +117,10 @@ describe('preloadReader', () => {
       sent.push(request);
       return Promise.resolve(script(''));
     });
-    expect(sent).toHaveLength(4);
+    expect(sent).toHaveLength(5);
     expect(sent.filter((request) => isReaderRequest(request, location.origin))).toStrictEqual([]);
     // The same address asked by the reader's worker stays the service worker's.
-    expect(sent.filter((request) => isReaderRequest(new Request(request.url), location.origin))).toHaveLength(4);
+    expect(sent.filter((request) => isReaderRequest(new Request(request.url), location.origin))).toHaveLength(5);
   });
 
   it('does nothing where the browser has no cache', async () => {
@@ -132,12 +132,13 @@ describe('preloadReader', () => {
 });
 
 describe('readerReady', () => {
-  it('says the reader is ready once the four files of this phone are kept, those of another core not counting', async () => {
+  it('says the reader is ready once the five files of this phone are kept, those of another core not counting', async () => {
     const cache = memoryCache();
     vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
     const support = { relaxedSimd: false, simd: true };
     const urls = readerUrls(READER_DIGEST, support);
-    for (const url of urls.slice(0, 3)) {
+    // Every file but the language.
+    for (const url of urls.filter((_, index) => index !== 3)) {
       await cache.put(url, script(url));
     }
     await cache.put(readerUrls(READER_DIGEST, { relaxedSimd: true, simd: true })[2] ?? '', script('other core'));

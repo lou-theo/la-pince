@@ -1,6 +1,8 @@
 /** The library the page loads, then hands the worker, the core and the language below (Tesseract.js, Apache-2.0). */
 export const READER_LIBRARY = 'tesseract.esm.min.js';
 export const READER_WORKER = 'worker.min.js';
+/** The reading of the captures, built apart beside the library (`src/ocr/captureReading.ts`), out of the shell. */
+export const READER_READING = 'lecture.js';
 /** French data of Tesseract, its compact model (`4.0.0_best_int`), served compressed as it comes: the worker unzips it by its magic bytes. */
 export const READER_LANGUAGE = 'fra.traineddata.gz';
 
@@ -33,7 +35,7 @@ export function readerDirectory(digest: string): string {
   return `/lecteur/${digest}/`;
 }
 
-/** The addresses of the four files this phone needs to read a capture, offline once kept. */
+/** The addresses of the five files this phone needs to read a capture, offline once kept. */
 export function readerUrls(digest: string, support: WasmSupport): readonly string[] {
-  return [READER_LIBRARY, READER_WORKER, coreFileFor(support), READER_LANGUAGE].map((file) => `${readerDirectory(digest)}${file}`);
+  return [READER_LIBRARY, READER_WORKER, coreFileFor(support), READER_LANGUAGE, READER_READING].map((file) => `${readerDirectory(digest)}${file}`);
 }
