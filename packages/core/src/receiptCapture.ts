@@ -166,9 +166,10 @@ function amountOf(price: ReadPrice | undefined): Cents | undefined {
 }
 
 /**
- * What a priced row is. A minus glued to the price makes a discount. A row that opens with a quantity is a dish, whatever its name (“1 x Offre
- * duo”) or a dash set apart before its price (“1 x Burger - 12,90 €”), unless “frais” or “pourboire” follows the number (“2 Frais de service”,
- * an icon read as a number): dishes come above the fees, but a dish misread as a fee must not turn the dishes under it into fees.
+ * What a priced row is. Under the subtotal or a row of « frais » or « pourboire », where no dish comes, a discount or a fee. Above, a minus
+ * glued to the price makes a discount; a row that opens with a quantity is a dish, whatever its name (“1 x Offre duo”) or a dash set apart
+ * before its price (“1 x Burger - 12,90 €”), unless « frais » or « pourboire » follows the number (“2 Frais de service”, an icon read as a
+ * number). Another fee word (“Supplément frites”) does not open the fees, so that a dish misread as a fee leaves the dishes under it dishes.
  */
 function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRole | undefined {
   if (TOTAL.test(label)) {
@@ -181,6 +182,9 @@ function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRo
   if (PAYMENT.test(label) || SAVINGS.test(label)) {
     return undefined;
   }
+  if (footer) {
+    return price.negative || DISCOUNT.test(label) ? 'discount' : 'fee';
+  }
   if (price.negative && !price.apart) {
     return 'discount';
   }
@@ -192,7 +196,7 @@ function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRo
   if (price.negative || DISCOUNT.test(name)) {
     return 'discount';
   }
-  return footer || FEE.test(name) ? 'fee' : 'dish';
+  return FEE.test(name) ? 'fee' : 'dish';
 }
 
 function platformOf(keys: readonly string[]): ReceiptPlatform {
@@ -255,7 +259,8 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
     if (row.price !== undefined) {
       closeDish();
       const role = rowRole(keywords(row.label), row.price, footer);
-      footer ||= role === 'subtotal' || role === 'fee';
+      const key = keywords(row.label);
+      footer ||= role === 'subtotal' || (role === 'fee' && FOOTER.test(readQuantity(key)?.rest ?? key));
       const amount = amountOf(row.price);
       // A payment is no line of the order; nor is a free dish or fee (“0,00 €”), as a separate amount is never 0.
       if (role === undefined || amount === undefined) {

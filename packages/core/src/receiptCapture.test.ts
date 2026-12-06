@@ -136,8 +136,10 @@ describe('readReceiptCapture on Deliveroo', () => {
       { text: 'Sous-total', price: '9,00 €' },
       { text: '2 Frais de service', price: '1,50 €' },
       { text: '10 % de réduction', price: '-1,00 €' },
+      { text: '2 € offerts', price: '- 2,00 €' },
+      { text: '1 Service', price: '1,00 €' },
     ]);
-    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'subtotal', 'fee', 'discount']);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'subtotal', 'fee', 'discount', 'discount', 'fee']);
   });
 
   it('reads a discount above the fees by the minus glued to its price, though it opens with a number', () => {
