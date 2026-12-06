@@ -347,7 +347,7 @@ test('deleted expenses shown in the list leave the heading and the statistics of
   await expect(deletedLine).toContainText('Supprimée par Basile');
   await expect(page.getByRole('link', { name: /^Facture effacée/ })).toHaveCount(0);
   await sheet.getByRole('button', { name: /^Voir / }).click();
-  await checkHeading(page, { withDeleted: true }, 'Agathe');
+  await checkHeading(page, { deletedShown: true }, 'Agathe');
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées', exact: true })).toBeVisible();
 
   // The statistics ignore the setting, which they do not show: the whole group, as without it.

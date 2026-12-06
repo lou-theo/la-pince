@@ -86,8 +86,11 @@ export interface ReferenceFilter {
   readonly search?: string;
   readonly from?: string;
   readonly to?: string;
-  /** Deleted operations shown among the others: the corpus has none a member deleted, so the heading only says it counts none of them. */
-  readonly withDeleted?: boolean;
+  /**
+   * A deleted operation shown among those the filter keeps, which the scenario adds to the demo group, the corpus having none a member deleted: the
+   * heading counts none of them and says so.
+   */
+  readonly deletedShown?: boolean;
 }
 
 /** Without accents, in lower case, trimmed: a title as the search compares it, any case and accents. */
@@ -140,11 +143,11 @@ export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
     filter.search !== undefined ||
     filter.from !== undefined ||
     filter.to !== undefined ||
-    filter.withDeleted === true;
+    filter.deletedShown === true;
   if (!active) {
     return { kind: 'balance', balance: balanceOf(me) };
   }
-  const aside = (label: string) => (filter.withDeleted === true ? `${label}, hors supprimées` : label);
+  const aside = (label: string) => (filter.deletedShown === true ? `${label}, hors supprimées` : label);
   const kept = reference.operations.filter((operation) => operation.spending && keeps(operation, filter, me));
   if (kept.length === 0) {
     throw new Error('a scenario whose filter keeps no expense: the heading has no figure');
