@@ -139,6 +139,22 @@ export function localDay(now: Date): string {
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/**
+ * `moment` on this phone's clock, in ISO 8601 with its offset (`2026-12-04T20:41:00+01:00`), whose first ten characters give the local day; or
+ * `undefined` outside the years 1000 to 9999, which ISO writes otherwise (a file whose date the browser does not know).
+ */
+export function localInstant(moment: Date): string | undefined {
+  const year = moment.getFullYear();
+  if (!(year >= 1000 && year <= 9999)) {
+    return undefined;
+  }
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const offset = -moment.getTimezoneOffset();
+  const sign = offset < 0 ? '-' : '+';
+  const time = `${pad(moment.getHours())}:${pad(moment.getMinutes())}:${pad(moment.getSeconds())}`;
+  return `${localDay(moment)}T${time}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+}
+
 const times = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const shortDays = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 

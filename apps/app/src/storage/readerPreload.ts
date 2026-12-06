@@ -1,6 +1,13 @@
 import { relaxedSimd, simd } from 'wasm-feature-detect';
 
+import type { WasmSupport } from '../model/readerFiles.ts';
 import { preloadReader } from './readerCache.ts';
+
+/** What this browser's WebAssembly supports, which chooses the core of the reader. */
+export async function wasmSupport(): Promise<WasmSupport> {
+  const [relaxed, plain] = await Promise.all([relaxedSimd(), simd()]);
+  return { relaxedSimd: relaxed, simd: plain };
+}
 
 /** The browser's APIs that start the preloading, so that tests hand fake ones. */
 export interface PreloadHost {
@@ -66,8 +73,7 @@ export function followReaderPreload(): void {
       window.addEventListener('online', task);
     },
     preload: async () => {
-      const [relaxed, plain] = await Promise.all([relaxedSimd(), simd()]);
-      await preloadReader({ relaxedSimd: relaxed, simd: plain }, (request) => fetch(request));
+      await preloadReader(await wasmSupport(), (request) => fetch(request));
     },
   });
 }

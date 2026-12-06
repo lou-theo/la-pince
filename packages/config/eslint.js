@@ -41,6 +41,7 @@ export default defineConfig(
             '**/test-setup.ts',
             '**/src/testing/**',
             '**/vitest.config.ts',
+            '**/vitest.browser.config.ts',
             '**/vite.config.ts',
             '**/drizzle.config.ts',
             'eslint.config.js',

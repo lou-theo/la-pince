@@ -51,10 +51,14 @@ export interface ReceiptCaptureOcr {
   readonly modifiedAt?: string;
 }
 
-// Far above what a screenshot holds (about a hundred lines of a few words), low enough to keep a reading sent to the server small.
-const MAX_OCR_LINES = 500;
-const MAX_OCR_WORDS = 100;
-const MAX_OCR_TEXT_LENGTH = 500;
+// Far above what a screenshot holds (about a hundred lines of a few words), low enough to keep a reading sent to the server small; the app's
+// adapter cuts what the engine read to them.
+export const MAX_OCR_LINES = 500;
+export const MAX_OCR_WORDS = 100;
+export const MAX_OCR_TEXT_LENGTH = 500;
+
+/** Where the band of the prices starts, as a share of the capture's width: the app reads it from there, the core's fixtures lay it out so. */
+export const PRICE_BAND_START = 0.55;
 
 const coordinateSchema = z.number().nonnegative();
 const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });

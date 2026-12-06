@@ -9,7 +9,8 @@ import { centeredSquare, JPEG_QUALITIES, reductionSides } from '../model/photo.t
 export type ReduceError = 'unreadable' | 'not_encoded';
 export type ReduceResult = { readonly ok: true; readonly photo: Blob } | { readonly ok: false; readonly error: ReduceError };
 
-interface Decoded {
+/** A picture decoded by the browser, to draw on a canvas, then to close. */
+export interface Decoded {
   readonly source: CanvasImageSource;
   readonly width: number;
   readonly height: number;
@@ -44,7 +45,8 @@ export async function decode(file: Blob): Promise<Decoded | undefined> {
   }
 }
 
-const toBlob = (canvas: HTMLCanvasElement, quality: number) =>
+/** The canvas encoded as JPEG at `quality`, or `null`; a browser that cannot encode JPEG gives PNG without a word. */
+export const toBlob = (canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> =>
   new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, 'image/jpeg', quality);
   });
