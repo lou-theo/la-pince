@@ -1236,6 +1236,55 @@ const discountExpense = (target: 'detail' | 'list' | 'history' | 'split'): Pick<
 };
 
 /**
+ * Crêpes of 24,00 € for the first three members, paid by the second, then two captures of the receipt added by the third a day later, their bytes
+ * never sent: the history reads the references alone. Sent through the API under a new id at each shot, deleted after it. `target` reaches the
+ * history with both versions unfolded, or the sheet that restores the first one; the build of `--avant`, which cannot restore a version that differs only by its captures, lacks that shot.
+ */
+const capturesExpense = (target: 'history' | 'restore'): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-tickets-${crypto.randomUUID()}`, title: 'Crêpes livrées', date: '2026-11-30' };
+      const entry = {
+        version: 1,
+        kind: 'expense',
+        payer: second,
+        total: 2_400,
+        lines: [first, second, third].map((member) => ({ member, weight: 1 })),
+      };
+      await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-30T19:10:00Z', entry });
+      written = operation;
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: third,
+        recordedAt: '2026-12-01T08:20:00Z',
+        captures: [{ version: 'A'.repeat(22) }, { version: 'B'.repeat(22) }],
+        entry,
+      });
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+      for (const card of ['first-child', 'nth-child(2)']) {
+        await page.locator(`main ol > li:${card} button`).first().click();
+        await page.locator(`main ol > li:${card} button[aria-expanded="true"]`).waitFor();
+      }
+      if (target === 'restore') {
+        await page.locator('main ol > li:nth-child(2) button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+        await page.locator('dialog[open]').waitFor();
+      }
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/**
  * The pizzas of the mock-ups, deleted: added by the first member, who I am (35,50 €), modified by the second (38,50 €, paid by them, drinks of 6,00 €
  * apart for the second and third), then deleted by the second; sent through the API under a new id at each shot, its detail reached. `dark` shows
  * it in the dark theme; `restore` asks to restore it from the bar of its detail (`ask`), or restores it and shows the detail after, with its band
@@ -2491,6 +2540,8 @@ export const screens: readonly Screen[] = [
   { name: 'liste-remise', label: 'Liste : une remise qui dépasse ma part', ...discountExpense('list') },
   { name: 'historique-remise', label: "Historique d'une dépense : une remise ajoutée", ...discountExpense('history') },
   { name: 'repartition-remise', label: "Répartition d'une dépense avec une remise, rouverte", ...discountExpense('split') },
+  { name: 'historique-captures', label: "Historique d'une dépense : une version qui n'ajoute que des captures", ...capturesExpense('history') },
+  { name: 'restaurer-captures', label: 'Restaurer la version 1 ? sans ses captures, depuis l’historique', ...capturesExpense('restore') },
   {
     name: 'liste-deux-payeurs',
     label: 'Dépense à deux payeurs : liste',
