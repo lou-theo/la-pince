@@ -127,7 +127,7 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   // A discount takes nothing out of what the weights share: it is taken off the shares of its members, below.
   const rest = BigInt(entry.total - items.reduce((sum, item) => sum + Math.max(item.amount, 0), 0) - fixedTotal);
   const totalWeight = BigInt(weighted.reduce((sum, line) => sum + line.weightHundredths, 0));
-  // Exact shares as numerators over one denominator, in BigInt, so that no float rounds them. MAX_ITEMS separate amounts of at most MAX_LINES members
+  // Exact shares as numerators over one denominator, in BigInt, so that no float rounds them. MAX_ENTRY_ITEMS separate amounts of at most MAX_LINES members
   // keep the denominator at most lcm(1..100) × the sum of the weights, about 1e48, and the work to some ten thousand additions.
   const denominator = items.reduce(
     (lcm, item) => {

@@ -11,7 +11,7 @@ export const MAX_WEIGHT_HUNDREDTHS = 100 * MAX_WEIGHT;
 // Far above a group's size; keeps the sum of fixed amounts and of weights exact.
 const MAX_LINES = 100;
 // Far above the separate amounts of a receipt; with MAX_CENTS each, their sum stays an exact integer.
-const MAX_ITEMS = 100;
+export const MAX_ENTRY_ITEMS = 100;
 // Same bound as an operation's title.
 const MAX_ITEM_LABEL_LENGTH = 100;
 
@@ -115,7 +115,7 @@ export const entryV2Schema = z
     // Empty when the separate amounts above zero cover the whole total.
     lines: z.array(entryLineV2Schema).max(MAX_LINES),
     // At least one when present: “none” has a single spelling.
-    items: z.array(entryItemSchema).min(1).max(MAX_ITEMS).optional(),
+    items: z.array(entryItemSchema).min(1).max(MAX_ENTRY_ITEMS).optional(),
   })
   .superRefine((entry, context) => {
     if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
