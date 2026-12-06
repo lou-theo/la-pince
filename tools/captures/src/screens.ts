@@ -35,11 +35,26 @@ const saveButton = 'button[type="submit"]';
 // The last step of an arrival on a phone, before the group.
 const notificationsStep = (page: Page) => page.getByRole('heading', { name: 'Recevoir les notifications ?' });
 
-/** Opens the group as the first member of the grid; on a phone, the step of the notifications that follows is passed by « Plus tard ». */
+// The blank profile, « Salut <prénom> ! », that follows the choice of a member without a photo.
+const blankProfile = (page: Page) => page.getByRole('heading', { name: /^Salut .+ !$/ });
+
+/**
+ * Opens the group as the first member of the grid; the blank profile of a member without a photo (the other groups of « Mes groupes ») and, on a
+ * phone, the step of the notifications are passed by their « Plus tard ».
+ */
 const chooseFirstMember = async (page: Page, demo: Demo): Promise<void> => {
   await page.goto(`${demo.appUrl}/g/${demo.token}`);
   await page.getByRole('list').getByRole('button').first().click();
-  await notificationsStep(page).or(page.locator('header a[href$="/moi"]')).first().waitFor();
+  const group = page.locator('header a[href$="/moi"]');
+  await blankProfile(page).or(notificationsStep(page)).or(group).first().waitFor();
+  if (await blankProfile(page).isVisible()) {
+    await page
+      .locator('form')
+      .filter({ has: blankProfile(page) })
+      .getByRole('button', { name: 'Plus tard', exact: true })
+      .click();
+    await notificationsStep(page).or(group).first().waitFor();
+  }
   if (await notificationsStep(page).isVisible()) {
     await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
   }
