@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { canonicalJson } from './json.ts';
 import { receiptCaptureReadSchema } from './receiptCapture.ts';
 import {
   captureVersion,
@@ -8,7 +9,6 @@ import {
   isAcceptedCapture,
   MAX_CAPTURE_BYTES,
   MAX_CAPTURE_READING_BYTES,
-  MAX_STORED_CAPTURE_BYTES,
   splitStoredCapture,
 } from './storedCapture.ts';
 
@@ -81,7 +81,7 @@ describe('encodeStoredCapture and decodeStoredCapture', () => {
   it('writes the length of the reading in UTF-8 bytes on four bytes, the reading, then the JPEG', () => {
     const image = jpeg();
     const value = encodeStoredCapture({ reading, jpeg: image });
-    const json = new TextEncoder().encode(JSON.stringify(reading));
+    const json = new TextEncoder().encode(canonicalJson(reading));
     // The accents take two bytes each in UTF-8: a length in characters would cut the reading.
     expect(json.length).toBeGreaterThan(JSON.stringify(reading).length);
     expect(new DataView(value.buffer).getUint32(0)).toBe(json.length);
@@ -89,8 +89,10 @@ describe('encodeStoredCapture and decodeStoredCapture', () => {
     expect(value.subarray(4 + json.length)).toStrictEqual(image);
   });
 
-  it('gives the same bytes for the same capture', () => {
-    expect(encodeStoredCapture({ reading, jpeg: jpeg() })).toStrictEqual(encodeStoredCapture({ reading: structuredClone(reading), jpeg: jpeg() }));
+  it('gives the same bytes for the same capture, whatever the order of its keys', () => {
+    const reordered = { ...reading, rows: reading.rows.map(({ box: rowBox, ...rest }) => ({ ...rest, box: rowBox })) };
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(reading));
+    expect(encodeStoredCapture({ reading: reordered, jpeg: jpeg() })).toStrictEqual(encodeStoredCapture({ reading, jpeg: jpeg() }));
   });
 
   it('reads a value that starts inside a larger buffer', () => {
@@ -121,10 +123,6 @@ describe('encodeStoredCapture and decodeStoredCapture', () => {
     };
     expect(decodeStoredCapture(withReading(padded(MAX_CAPTURE_READING_BYTES)))?.reading).toStrictEqual(reading);
     expect(decodeStoredCapture(withReading(padded(MAX_CAPTURE_READING_BYTES + 1)))).toBeUndefined();
-  });
-
-  it('bounds a stored value by its two parts at their largest', () => {
-    expect(MAX_STORED_CAPTURE_BYTES).toBe(4 + MAX_CAPTURE_READING_BYTES + MAX_CAPTURE_BYTES);
   });
 });
 

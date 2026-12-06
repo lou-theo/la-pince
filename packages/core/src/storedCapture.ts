@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { toBase64Url } from './base64url.ts';
+import { canonicalJson } from './json.ts';
 import { jpegSize } from './photo.ts';
 import { type ReceiptCaptureRead, receiptCaptureReadSchema } from './receiptCapture.ts';
 
@@ -68,10 +69,11 @@ export interface StoredCapture {
 /**
  * The value of a stored capture: the length of the reading's JSON in UTF-8 on four bytes (big-endian), that JSON, then the JPEG; one value, so
  * that a capture costs one write and its image never exists without its reading. Its bytes are what the phone sends and what the version is drawn
- * from: the same capture always gives the same bytes.
+ * from: the reading's keys are sorted, so that the same capture gives the same bytes whatever the order its fields came in (the reader's own
+ * output, or a copy read back through the schema).
  */
 export function encodeStoredCapture({ reading, jpeg }: StoredCapture): Uint8Array {
-  const json = new web.TextEncoder().encode(JSON.stringify(reading));
+  const json = new web.TextEncoder().encode(canonicalJson(reading));
   const value = new Uint8Array(LENGTH_BYTES + json.length + jpeg.length);
   new DataView(value.buffer).setUint32(0, json.length);
   value.set(json, LENGTH_BYTES);
