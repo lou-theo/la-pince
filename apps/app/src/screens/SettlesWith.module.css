@@ -1,0 +1,96 @@
+/* « Règle avec » on a member's sheet, and its grid « Isidore règle avec », whose layout is the grid of members' (MemberGrid.module.css). */
+.row {
+  --avatar-size: 2.75rem;
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-3) 0.875rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.open {
+  cursor: pointer;
+}
+
+/* The fixed section of a member others settle with: « Le groupe », then who, rows of one card. */
+.fixed {
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.fixed .row {
+  background: none;
+}
+
+.fixed .row + .row {
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+/* The avatars of who settles with the member, overlapping when several. */
+.guests {
+  display: flex;
+  flex: none;
+}
+
+.guests > * + * {
+  margin-left: -0.75rem;
+}
+
+.open:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* « Le groupe », a dashed circle where a member has an avatar. */
+.group {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--avatar-size, 2.75rem);
+  height: var(--avatar-size, 2.75rem);
+  border: 1px dashed var(--color-muted);
+  border-radius: 50%;
+  background: var(--color-background);
+  color: var(--color-muted);
+}
+
+.group svg {
+  width: 55%;
+  height: 55%;
+}
+
+.cell {
+  color: inherit;
+  font: inherit;
+}
+
+/* A member who cannot be chosen, a guest: greyed, still there to say why. */
+.unavailable {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.cell[aria-checked='true'] {
+  font-weight: 700;
+}
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+}
+
+.guest {
+  margin-top: -0.25rem;
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+}

@@ -5,6 +5,7 @@ import {
   type Effect,
   type Emoji,
   type Entry,
+  honouredReferents,
   type Kind,
   type Member,
   type MemberId,
@@ -146,9 +147,14 @@ export function sortedBalances(members: readonly Member[], operations: readonly 
     .map(({ member, balance }) => ({ member, balance }));
 }
 
-/** Transfers that bring the balances back to zero (core's stable greedy algorithm). */
-export function transfers(balances: readonly BalanceLine[]): SuggestedTransfer[] {
-  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])));
+/**
+ * Transfers that bring the balances back to zero (core's stable greedy algorithm), each guest settling with the member they chose as the core honours
+ * it (docs/decisions/remboursements-suggeres.md, section Invités).
+ */
+export function transfers(balances: readonly BalanceLine[], members: readonly Member[]): SuggestedTransfer[] {
+  // The group's own list: a member kept only for an operation naming them is no referent, as on their sheet.
+  const referents = honouredReferents(members);
+  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])), referents);
 }
 
 /** What the group's screens and its summary read of its operations: the server's copy overlaid with the outbox. */
@@ -165,5 +171,5 @@ export function groupTotals(members: readonly Member[], changes: ReadonlyMap<Ope
   const { revisions, pending } = overlay(changes, outbox);
   const operations = liveOperations(revisions, pending);
   const balances = sortedBalances(members, operations);
-  return { operations, balances, transfers: transfers(balances), pendingCount: pending.size };
+  return { operations, balances, transfers: transfers(balances, members), pendingCount: pending.size };
 }

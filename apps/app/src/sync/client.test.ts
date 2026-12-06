@@ -334,6 +334,13 @@ describe('editing the group', () => {
     });
     expect(await client.updateMember(token, memberIdSchema.parse('m2'), { name: 'ALICE' })).toStrictEqual({ ok: false, error: 'member_name_taken' });
     expect(await client.updateMember(token, memberIdSchema.parse('nobody'), { name: 'Zoé' })).toStrictEqual({ ok: false, error: 'member_not_found' });
+    const settlesWith = { settlesWith: memberIdSchema.parse('m1') };
+    expect(
+      await answering(json({ error: 'settles_with_refused' } satisfies ApiError, 409)).updateMember(token, memberIdSchema.parse('m2'), settlesWith),
+    ).toStrictEqual({
+      ok: false,
+      error: 'settles_with_refused',
+    });
     expect(await client.renameGroup(token, ' ')).toStrictEqual({ ok: false, error: 'invalid_request' });
     expect(await client.renameGroup('another-token-of-the-client-tests-0123', 'Mer')).toStrictEqual({ ok: false, error: 'group_not_found' });
     const member = newMemberSchema.parse({ id: 'm9', name: 'Zoé' });

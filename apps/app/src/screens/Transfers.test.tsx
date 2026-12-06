@@ -1,7 +1,8 @@
+import { groupResponseSchema } from '@la-pince/core';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { openAsBruno } from '../testing/group.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
 
 const token = 'demo-token-of-the-transfer-tests-01234567';
 const euros = (amount: string) => `${amount}\u00a0€`;
@@ -130,5 +131,54 @@ describe("“C'est payé” on a member's sheet", () => {
     await waitFor(() => {
       expect(batches.flat()).toHaveLength(2);
     });
+  });
+});
+
+describe('transfers with guests', () => {
+  // Alice is ahead by 35,00 €, Bruno owes 20,00 €, Chloé 15,00 €.
+  const withGuest = (guest: string, referent: string) =>
+    groupResponseSchema.parse({
+      ...testGroup,
+      members: testGroup.members.map((member) => (member.id === guest ? { ...member, settlesWith: referent } : member)),
+    });
+  const cards = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('li')?.textContent);
+
+  it("heads my card at the sum of my lines, my guest's included, their card following mine, tagged, and no sentence", async () => {
+    const { user, batches } = await openAsBruno(token, '/soldes/virements', { group: withGuest('m3', 'm2') });
+    expect(heads()).toStrictEqual([`Je dois ${euros('35,00')} au groupe.`, `Chloé, invité, doit, ${euros('15,00')}`]);
+    expect(cards()).toStrictEqual([
+      `BJe dois${euros('35,00')}à Alice${euros('35,00')}C'est payé`,
+      `CChloéinvitédoit${euros('15,00')}à moi${euros('15,00')}C'est payé`,
+    ]);
+    expect(document.querySelectorAll('li > p')).toHaveLength(0);
+    // Chloé pays me: my card is unchanged, carried by the same line to Alice.
+    await user.click(pay(`Chloé doit ${euros('15,00')} à Bruno (moi)`));
+    await waitFor(() => {
+      expect(batches).toHaveLength(1);
+    });
+    expect(heads()[0]).toBe(`Je dois ${euros('35,00')} au groupe.`);
+    expect(pay(`Je dois ${euros('35,00')} à Alice`)).toBeDefined();
+  });
+
+  it('tags a guest the group owes on the line of the member who reimburses them, the card at the sum of its lines', async () => {
+    await openAsBruno(token, '/soldes/virements', { group: withGuest('m1', 'm3') });
+    // Chloé owes 15,00 € by herself and Alice, ahead by 35,00 €, settles with her: her only line goes to Alice, the group (me) paying her 20,00 €.
+    expect(heads()).toStrictEqual([`Chloé, doit, ${euros('35,00')}`, `Je dois ${euros('20,00')} au groupe.`]);
+    expect(cards()[0]).toBe(`CChloédoit${euros('35,00')}à Aliceinvité${euros('35,00')}C'est payé`);
+  });
+
+  it('heads my card without « au groupe » when my line goes to my guest', async () => {
+    await openAsBruno(token, '/soldes/virements', { group: withGuest('m1', 'm2') });
+    expect(heads()).toStrictEqual([`Je dois ${euros('35,00')}.`, `Chloé, doit, ${euros('15,00')}`]);
+  });
+
+  it('heads my card without « au groupe » when I settle with a member, and leaves it untagged once paid', async () => {
+    const { user } = await openAsBruno(token, '/soldes/virements', { group: withGuest('m2', 'm1') });
+    expect(heads()[0]).toBe(`Je dois ${euros('20,00')}.`);
+    await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
+    await waitFor(() => {
+      expect(cards()[0]).toContain('à jour');
+    });
+    expect(cards()[0]).toBe(`BMoià jourà Alice${euros('20,00')}Payé`);
   });
 });

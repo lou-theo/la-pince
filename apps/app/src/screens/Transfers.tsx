@@ -39,24 +39,27 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
         <p className={layout.muted}>{m.transfers_none()}</p>
       ) : (
         <ul className={styles.debtors}>
-          {cards.map(({ debtor, total, rows }) => {
+          {cards.map(({ debtor, total, rows, guest, toGroup }) => {
             // My card reads as a sentence, « Je dois 3,40 € », then « à » each member to pay.
             const iOwe = debtor === view.me && total !== 0;
+            const name = guest && debtor !== view.me ? m.guest_name({ name: view.nameOf(debtor) }) : view.nameOf(debtor);
             return (
               <li key={debtor} className={styles.card}>
                 <h2
                   className={styles.cardHead}
                   aria-label={
                     total === 0
-                      ? m.balances_line_settled({ name: view.nameOf(debtor) })
+                      ? m.balances_line_settled({ name })
                       : iOwe
-                        ? m.reimbursement_owes_me({ amount: formatCents(total) })
-                        : m.balances_line({ name: view.nameOf(debtor), standing: m.balances_owes(), amount: formatCents(total) })
+                        ? toGroup
+                          ? m.reimbursement_owes_me({ amount: formatCents(total) })
+                          : m.transfers_owes_me({ amount: formatCents(total) })
+                        : m.balances_line({ name, standing: m.balances_owes(), amount: formatCents(total) })
                   }
                 >
                   <Avatar member={memberOf(view, debtor)} view={view} />
                   <span className={styles.name} title={view.nameOf(debtor)}>
-                    {iOwe ? m.part_owe() : shortName(view, debtor)}
+                    <Tagged text={iOwe ? m.part_owe() : shortName(view, debtor)} tag={guest && debtor !== view.me} />
                   </span>
                   {total === 0 ? (
                     <span className={styles.word}>{m.balances_settled()}</span>
@@ -75,6 +78,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                       row={row}
                       settle={settle}
                       text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
+                      tag={row.transfer.guest === row.transfer.to && row.transfer.to !== view.me}
                       payable
                     />
                   ))}
@@ -106,6 +110,7 @@ export function TransferLine({
   settle,
   text,
   avatar,
+  tag = false,
   payable = false,
 }: {
   readonly view: GroupView;
@@ -113,6 +118,8 @@ export function TransferLine({
   readonly settle: Settle;
   readonly text: string;
   readonly avatar?: MemberId;
+  /** The member on the other side is a guest the debtor settles with: « invité » under their name, which stays whole. */
+  readonly tag?: boolean;
   readonly payable?: boolean;
 }): ReactNode {
   const [paying, setPaying] = useState(false);
@@ -149,9 +156,18 @@ export function TransferLine({
       {methods.length === 0 ? (
         <>
           {other}
-          <span className={styles.name} title={line}>
-            {text}
-          </span>
+          {tag ? (
+            <span className={styles.lineMain}>
+              <span className={styles.name} title={line}>
+                {text}
+              </span>
+              <GuestTag />
+            </span>
+          ) : (
+            <span className={styles.name} title={line}>
+              {text}
+            </span>
+          )}
           <span className={styles.transferAmount}>{amount}</span>
         </>
       ) : (
@@ -168,6 +184,7 @@ export function TransferLine({
             <span className={styles.name} title={line}>
               {text}
             </span>
+            {tag ? <GuestTag /> : null}
             <Badges methods={methods} />
           </span>
           <span className={styles.transferAmount}>{amount}</span>
@@ -198,6 +215,23 @@ export function TransferLine({
         </button>
       ) : null}
     </li>
+  );
+}
+
+/** « invité » beside the name of a member who settles with another rather than with the group. */
+export function GuestTag(): ReactNode {
+  return <span className={styles.tag}>{m.guest()}</span>;
+}
+
+/** A name, with « invité » after it kept whole when a long name is cut. */
+function Tagged({ text, tag }: { readonly text: string; readonly tag: boolean }): ReactNode {
+  return tag ? (
+    <span className={styles.tagged}>
+      <span className={styles.taggedName}>{text}</span>
+      <GuestTag />
+    </span>
+  ) : (
+    text
   );
 }
 

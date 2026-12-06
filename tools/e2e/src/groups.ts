@@ -44,6 +44,8 @@ export const scenarios = [
   'creation-other',
   'methods',
   'pay-sheet',
+  'guests',
+  'guests-refusal',
   'arrival',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
