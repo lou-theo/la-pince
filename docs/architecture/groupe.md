@@ -126,6 +126,30 @@ Tests : `paymentMethods.test.ts` (couverture 100 %), `MemberMethods.test.tsx` (a
 
 Tests des pastilles et de la feuille : `PaySheet.test.tsx` (pastilles sous mes seules lignes, « +2 », feuille ouverte et fermée, copie du montant et son repli, « C'est payé » depuis la feuille, hors ligne, créancier sans moyen, ma fiche) ; bout en bout `payment-methods.spec.ts` (feuille ouverte depuis ma ligne, lien PayPal.Me au montant de la ligne, « C'est payé » relu au centime dans un autre navigateur) ; captures `remboursements-suggeres-moyens`, `rembourser-feuille`, `rembourser-feuille-sombre`, `moi-a-rembourser-moyens`.
 
+### « Règle avec »
+
+Repères : `src/screens/SettlesWith.tsx` ; `src/model/guests.ts`.
+
+La fiche de tout membre du groupe porte, après ses moyens de remboursement, la section « Règle avec » : « Le groupe » ou l'avatar du membre choisi, qui ouvre la feuille « Isidore règle avec » (« Je règle avec » sur la mienne), en ligne seulement comme le nom (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 16 et 17).
+
+La fiche d'un invité, un membre qui règle avec un autre tel que `honouredReferents` le retient, porte « invité » à côté de son nom.
+
+La feuille est une grille à choix unique (`radiogroup`) : « Le groupe », puis les autres membres, moi en tête ; un membre que le serveur refuserait (`settlesWithChoices`, jugé par `settlesWithRefusal` du cœur) reste grisé et sans effet, « invité » sous l'avatar quand il règle lui-même avec un autre.
+
+Le choix part au toucher, sans « Valider », et ferme la feuille ; toucher le choix déjà fait la ferme sans requête ; un échec la garde ouverte avec son message.
+
+L'envoi vit dans la section, pas dans la feuille : fermée puis rouvrue avant la réponse, la grille reste grisée (`aria-disabled`) jusqu'à elle, au lieu de prendre l'ancien choix pour l'actuel ; il retient la mise à jour de l'app (`holdUpdate`) jusqu'à la réponse du serveur.
+
+Au clavier, les flèches déplacent le focus d'une case à l'autre sans choisir, un choix partant aussitôt au serveur ; Espace ou Entrée choisit.
+
+Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée : une carte de deux rangées, « Le groupe » puis les avatars de ceux qui règlent avec lui et qui ils sont, « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier, « moi » avec un verbe à moi (« Joséphine et moi réglons avec Agathe »), jamais « Agathe (moi) », de même dans les refus (« Je règle déjà avec Denis »).
+
+Un refus `409 settles_with_refused`, venu d'une édition concurrente, relit le groupe avant de répondre (`updateMember` de `GroupScreen.tsx`), et la feuille dit pourquoi d'après le groupe relu (`settlesWithConflict`) : « Basile règle déjà avec Capucine : choisis quelqu'un d'autre » ou « Joséphine règle déjà avec Isidore : Isidore reste avec le groupe », la grille à jour ; le message d'`editErrorMessage` quand le groupe relu ne dit plus pourquoi.
+
+Le faux serveur des tests (`fake-server.ts`) juge le « Règle avec » par `settlesWithRefusal`, comme le serveur.
+
+Tests : `guests.test.ts` (couverture 100 %), `SettlesWith.test.tsx` (choix au toucher et retour au groupe, invité grisé sans effet, flèches et Entrée, fiche figée sur la mienne et celle d'un autre, deux refus 409 et leur message, refus que le groupe relu n'explique plus, échec réseau, feuille rouverte pendant l'envoi, hors ligne) ; bout en bout `invites.spec.ts` (« Règle avec » posé depuis la fiche, deux refus 409 joués par deux navigateurs, grille relue) ; captures `fiche-regle-avec`, `regle-avec-feuille`, `fiche-invite`, `moi-regle-avec-designe`.
+
 ### Arrivée
 
 Repères : `src/screens/Arrival.tsx`, `src/screens/JoinProfile.tsx`, `src/screens/NotificationsStep.tsx`, `src/screens/Steps.tsx`.

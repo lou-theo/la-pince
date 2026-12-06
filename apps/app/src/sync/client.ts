@@ -56,9 +56,10 @@ export type NotificationError = LoadError | 'notifications_disabled' | 'too_many
 
 /**
  * Why an edit of the group failed: `invalid_request`, the server refused the text; `member_not_found`, no such member in the group;
- * `too_many_members`, the group is full; `member_name_taken`, another member already has the name.
+ * `too_many_members`, the group is full; `member_name_taken`, another member already has the name; `settles_with_refused`, the member to settle with
+ * is a guest, or another member already settles with the one edited (`settlesWithRefusal`).
  */
-export type GroupEditError = LoadError | 'invalid_request' | 'member_not_found' | 'too_many_members' | 'member_name_taken';
+export type GroupEditError = LoadError | 'invalid_request' | 'member_not_found' | 'too_many_members' | 'member_name_taken' | 'settles_with_refused';
 
 /**
  * Why the creation of a group failed: `invalid_request`, the server refused the fields; `token_in_use`, another group has the token, which only a bug
@@ -168,7 +169,14 @@ interface Schema<T> {
 // Answers without a body (204, 202).
 const noBody: Schema<undefined> = { safeParse: () => ({ success: true, data: undefined }) };
 
-const EDIT_ERRORS = ['group_not_found', 'invalid_request', 'member_not_found', 'too_many_members', 'member_name_taken'] as const;
+const EDIT_ERRORS = [
+  'group_not_found',
+  'invalid_request',
+  'member_not_found',
+  'too_many_members',
+  'member_name_taken',
+  'settles_with_refused',
+] as const;
 
 const PHOTO_ERRORS = ['group_not_found', 'photos_disabled', 'photo_changed', 'photos_unavailable', 'invalid_request', 'member_not_found'] as const;
 

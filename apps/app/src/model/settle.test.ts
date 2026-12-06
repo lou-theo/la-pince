@@ -90,9 +90,9 @@ describe('debtorCards', () => {
     const now = [transfer('m2', 'm3', 900), transfer('m4', 'm3', 50)];
     const paid = [paidOf(transfer('m1', 'm3', 1_000), 'op-a')];
     expect(debtorCards(now, members, paid, live, [id('m1'), id('m2')])).toStrictEqual([
-      { debtor: 'm1', total: 0, rows: [{ kind: 'paid', ...paid[0] }] },
-      { debtor: 'm2', total: 900, rows: [{ kind: 'due', transfer: now[0] }] },
-      { debtor: 'm4', total: 50, rows: [{ kind: 'due', transfer: now[1] }] },
+      { debtor: 'm1', total: 0, rows: [{ kind: 'paid', ...paid[0] }], guest: false, toGroup: true },
+      { debtor: 'm2', total: 900, rows: [{ kind: 'due', transfer: now[0] }], guest: false, toGroup: true },
+      { debtor: 'm4', total: 50, rows: [{ kind: 'due', transfer: now[1] }], guest: false, toGroup: true },
     ]);
   });
 
@@ -107,6 +107,33 @@ describe('debtorCards', () => {
     const cards = debtorCards([transfer('m2', 'm4', 300)], members, paid, live, [id('m2')]);
     expect(cards).toHaveLength(1);
     expect(cards[0]?.rows.map((row) => row.kind)).toStrictEqual(['paid', 'due']);
+  });
+
+  describe('with guests', () => {
+    // m3 settles with m1, m4 with m2.
+    const withGuests = members.map((member) =>
+      member.id === 'm3' ? { ...member, settlesWith: id('m1') } : member.id === 'm4' ? { ...member, settlesWith: id('m2') } : member,
+    );
+    const guestOwes = { ...transfer('m3', 'm1', 384), guest: id('m3') };
+    const owedToGuest = { ...transfer('m2', 'm4', 3_548), guest: id('m4') };
+
+    it("heads a member's card at the sum of their lines, what they pass on for their guest included, the guest's card tagged", () => {
+      // m1 owes 99,10 € by themselves and 3,84 € for m3, all to m2.
+      const cards = debtorCards([guestOwes, transfer('m1', 'm2', 10_294)], withGuests, [], live, []);
+      expect(cards.map(({ debtor, total, guest, toGroup }) => ({ debtor, total, guest, toGroup }))).toStrictEqual([
+        { debtor: 'm1', total: 10_294, guest: false, toGroup: true },
+        { debtor: 'm3', total: 384, guest: true, toGroup: false },
+      ]);
+    });
+
+    it('heads at the sum of their lines the card of a member who owes their guest, the line to the guest not to the group', () => {
+      // m2 owes 10,00 € by themselves, m4 is ahead by 35,48 €: m2 pays m4 35,48 € and m1 pays m2 25,48 €.
+      const cards = debtorCards([owedToGuest, transfer('m1', 'm2', 2_548)], withGuests, [], live, []);
+      expect(cards.map(({ debtor, total, toGroup }) => ({ debtor, total, toGroup }))).toStrictEqual([
+        { debtor: 'm2', total: 3_548, toGroup: false },
+        { debtor: 'm1', total: 2_548, toGroup: true },
+      ]);
+    });
   });
 });
 

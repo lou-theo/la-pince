@@ -1,4 +1,4 @@
-import { type Change, memberSchema, type Operation, type OperationId, operationSchema } from '@la-pince/core';
+import { type Change, memberIdSchema, memberSchema, type Operation, type OperationId, operationSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -133,7 +133,7 @@ describe('overlay', () => {
       ['a', false],
     ]);
     expect(totals.balances).toStrictEqual(balances);
-    expect(totals.transfers).toStrictEqual(transfers(balances));
+    expect(totals.transfers).toStrictEqual(transfers(balances, members));
     expect(totals.pendingCount).toBe(2);
   });
 });
@@ -194,7 +194,21 @@ describe('sortedBalances and transfers', () => {
   });
 
   it('suggests the transfers that bring the balances to zero, none for an empty group', () => {
-    expect(transfers(sortedBalances(members, operations))).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
-    expect(transfers(sortedBalances(members, []))).toStrictEqual([]);
+    expect(transfers(sortedBalances(members, operations), members)).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
+    expect(transfers(sortedBalances(members, []), members)).toStrictEqual([]);
+  });
+
+  it('lets a guest settle with the member they chose, who carries their balance, and ignores a choice the core does not honour', () => {
+    const withGuest = members.map((member) => (member.id === 'm3' ? { ...member, settlesWith: memberIdSchema.parse('m2') } : member));
+    expect(transfers(sortedBalances(withGuest, operations), withGuest)).toStrictEqual([
+      { from: 'm3', to: 'm2', amount: 6_000, guest: 'm3' },
+      { from: 'm2', to: 'm1', amount: 6_000 },
+    ]);
+    // Chained to a guest: Chloé settles with the group, Bruno keeps her.
+    const chained = withGuest.map((member) => (member.id === 'm2' ? { ...member, settlesWith: memberIdSchema.parse('m3') } : member));
+    expect(transfers(sortedBalances(chained, operations), chained)).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
+    // Settling with a member missing from the list, kept for an operation naming them: Alice settles with the group.
+    const listed = members.slice(0, 2).map((member) => (member.id === 'm1' ? { ...member, settlesWith: memberIdSchema.parse('m3') } : member));
+    expect(transfers(sortedBalances(listed, operations), listed)).toStrictEqual([{ from: 'm3', to: 'm1', amount: 6_000 }]);
   });
 });
