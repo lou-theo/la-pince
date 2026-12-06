@@ -71,3 +71,41 @@ Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 `receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères bien formés, confiance de 0 à 100, coordonnées positives.
 
 Tests : `receiptText.test.ts` (prix, quantité, date, libellés), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
+
+## App : moteur de lecture et capture gardée
+
+Repères : `src/ocr/engine.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
+
+`readCapture` lit une capture choisie par la personne et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
+
+Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `closeCaptureReader` l'arrête ; les captures ne vivent que dans la mémoire de la page.
+
+La bibliothèque s'importe à son adresse sous `/lecteur/<empreinte>/`, jamais depuis la coquille, qui ne grossit pas du lecteur.
+
+Le navigateur décode la capture (`createImageBitmap`, sinon un élément image), orientation EXIF appliquée : une capture HEIC se lit là où il la décode (Safari) ; ailleurs elle est `unreadable`, comme un fichier qui n'est pas une image.
+
+Deux lectures : la page entière à son échelle, puis la bande des prix, à partir de 55 % de la largeur, dessinée seule et agrandie deux fois, lue avec les seuls caractères `0123456789,.€- ` ; le worker revient aux caractères ordinaires après la bande, pour la page de la capture suivante.
+
+Chaque zone se dessine sur un canvas à part, l'option `rectangle` de Tesseract.js ne recadrant ni n'agrandissant, sur fond blanc (une capture transparente se lirait noire) ; le canvas est vidé dès la zone lue, l'iPhone plafonnant la mémoire des canvas d'une page.
+
+Un canvas ne dépasse pas 16 millions de pixels, sous les 16,7 millions au-delà desquels Safari sur iPhone ne dessine rien : une photo de plusieurs dizaines de mégapixels se dessine plus petite.
+
+Une capture de plus de 3 000 px de haut se lit en tranches de 3 000 px qui se chevauchent de 150 px, pour les deux lectures ; une ligne revient à la tranche où tombe son milieu, chaque chevauchement partagé en son milieu, si bien qu'une ligne coupée par le bord d'une tranche est entière sur l'autre tant qu'elle fait moins de 150 px de haut.
+
+Les boîtes reviennent aux pixels de la capture d'origine (décalage de la zone, division par son agrandissement), bornées à la zone ; textes coupés à 500 caractères sans couper un caractère en deux, confiance ramenée entre 0 et 100, 100 mots par ligne et 500 lignes par lecture : les bornes de `receiptCaptureOcrSchema`.
+
+`modifiedAt` est la date de modification du fichier (`File.lastModified`) sur l'horloge du téléphone, avec son décalage (`localInstant`), absente hors des années 1000 à 9999.
+
+Limites de temps, fixées au jugé : 30 s pour démarrer le worker, qui sans les données françaises ne démarre jamais, et 30 s par zone lue ; un worker qui démarre trop tard est arrêté.
+
+Une lecture en échec (démarrage, page, limite de temps) arrête le worker et reprend une fois avec un nouveau, sans rien dire ; au second échec, `failed`.
+
+Hors ligne, sans les quatre fichiers du lecteur gardés (`readerReady`), la lecture rend `offline` aussitôt, sans attendre la limite de temps.
+
+Une bande en échec laisse la page lue, `prices` à `null`, et la capture suivante démarre un nouveau worker, celui-ci pouvant être resté aux seuls chiffres.
+
+`reduceCapture` fait la capture gardée avec la dépense (décision, points 18 et 21) : 720 px de large au plus, hauteur en proportion, jamais agrandie, réduite par moitiés comme une photo, sur fond blanc, en JPEG de qualité 60, puis 45 et 30 tant qu'elle pèse plus de 400 Ko, sans EXIF ; elle rend les octets, la largeur et la hauteur.
+
+La lecture se fait sur l'original, jamais sur la capture gardée : la version réduite changeait la lecture d'une commande sur cinq du banc.
+
+Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
