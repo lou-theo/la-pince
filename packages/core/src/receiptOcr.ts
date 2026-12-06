@@ -62,7 +62,7 @@ export const PRICE_BAND_START = 0.55;
 
 /**
  * Bounds of a capture kept with an expense, once read (docs/decisions/import-de-ticket.md, point 21): the phone reduces it to this width, height in
- * proportion, and encodes it under this weight, which the server checks.
+ * proportion, and encodes it under this weight, for the server to check.
  */
 export const MAX_KEPT_CAPTURE_WIDTH = 720;
 export const MAX_KEPT_CAPTURE_BYTES = 400 * 1024;

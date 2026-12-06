@@ -49,6 +49,21 @@ describe('reduceCapture', () => {
     expect(await reduceCapture(capture)).toStrictEqual({ ok: false, error: 'not_encoded' });
   });
 
+  it('empties the canvases already drawn when a later one gets no context', async () => {
+    stubPicture({ width: 2340, height: 5064 });
+    const created: HTMLCanvasElement[] = [];
+    const context = document.createElement('canvas').getContext('2d');
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      created.push(this);
+      return created.length === 1 ? context : null;
+    });
+    expect(await reduceCapture(capture)).toStrictEqual({ ok: false, error: 'not_encoded' });
+    expect(created.map((canvas) => [canvas.width, canvas.height])).toStrictEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+  });
+
   it('says a capture the browser cannot decode, or of no pixel, is unreadable', async () => {
     stubPicture({ decodes: false });
     expect(await reduceCapture(capture)).toStrictEqual({ ok: false, error: 'unreadable' });

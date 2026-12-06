@@ -218,7 +218,7 @@ export function browserReaderHost(): ReaderHost {
     createWorker: async (support) => {
       const library = (await import(/* @vite-ignore */ `${directory}${READER_LIBRARY}`)) as { readonly default: ReaderLibrary };
       // The library leaves its start waiting forever when the French data fails to load, and only tells `errorHandler`, which ends the wait at
-      // once. shortcut: the web worker it spawned stays alive, with its core, out of reach until the page reloads; a rare case (online, the data
+      // once. shortcut: the web worker it spawned (two for a reading that fails, with its second try) stays alive, with its core, out of reach until the page reloads; a rare case (online, the data
       // failing); to stop it, the library would have to hand it over before its start ends.
       let failed: (error: Error) => void = () => undefined;
       const failure = new Promise<never>((_, reject) => {

@@ -96,7 +96,7 @@ Les boîtes reviennent aux pixels de la capture d'origine (décalage de la zone,
 
 `modifiedAt` est la date de modification du fichier (`File.lastModified`) sur l'horloge du téléphone, avec son décalage (`localInstant`), absente hors des années 1000 à 9999.
 
-Sans les données françaises, Tesseract.js laisse le démarrage en attente pour toujours et ne le dit qu'à son `errorHandler`, que le moteur lui passe pour échouer aussitôt (essayé : moins d'une demi-seconde) ; le worker web déjà lancé reste alors vivant jusqu'au rechargement de la page, la bibliothèque ne le rendant qu'au démarrage fini.
+Sans les données françaises, Tesseract.js laisse le démarrage en attente pour toujours et ne le dit qu'à son `errorHandler`, que le moteur lui passe pour échouer aussitôt (essayé : moins d'une demi-seconde) ; le worker web déjà lancé reste alors vivant jusqu'au rechargement de la page, la bibliothèque ne le rendant qu'au démarrage fini : deux par lecture en échec, avec le nouvel essai.
 
 Limites de temps, fixées au jugé, contre une attente que rien d'autre n'arrêterait : 30 s pour démarrer le worker, 30 s par zone lue ou par changement de caractères ; un worker qui démarre trop tard est arrêté.
 
