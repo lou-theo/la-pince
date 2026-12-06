@@ -294,6 +294,53 @@ const openPaySheet = withMethods(async (page: Page, demo: Demo): Promise<void> =
   await page.locator('dialog[open] h2').waitFor();
 });
 
+/**
+ * Makes members of the demo group settle with others in its reads, never written (`guest` → member, by first name): the server's answer to the read
+ * of the group is changed on its way to the app, before `then`.
+ */
+const withSettlesWith =
+  (pairs: Readonly<Record<string, string>>, then: (page: Page, demo: Demo) => Promise<void>) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await page.route(`**/api/groups/${demo.token}`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      const group = (await response.json()) as { members: { id: string; name: string }[] };
+      const idOf = (name: string | undefined) => group.members.find((member) => member.name === name)?.id;
+      const members = group.members.map((member) => {
+        const referent = idOf(pairs[member.name]);
+        return referent === undefined ? member : { ...member, settlesWith: referent };
+      });
+      await route.fulfill({ response, json: { ...group, members } });
+    });
+    await then(page, demo);
+  };
+
+/** The sheet of a member of the demo group by first name, from the group's tab, its section « Règle avec » in the middle of the screen. */
+const openSettlesWith =
+  (name: string) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await openGroupTab(page, demo);
+    await page.locator('main li a[href*="membres/"]').filter({ hasText: name }).click();
+    await page.locator('main a[href*="/nouveau-remboursement?"]').first().waitFor();
+    await showMethods(page);
+  };
+
+/** The grid « Isidore règle avec », opened from the section of his sheet, by its button (the selectors avoid the interface's texts). */
+const openSettlesWithSheet = async (page: Page, demo: Demo): Promise<void> => {
+  await openSettlesWith('Isidore')(page, demo);
+  await page.locator(lastSheetSection).last().locator('> button').click();
+  await page.locator('dialog[open] [role="radiogroup"]').waitFor();
+};
+
+/** My page, its section « Règle avec » in the middle of the screen. */
+const openMySettlesWith = async (page: Page, demo: Demo): Promise<void> => {
+  await openMe(page, demo);
+  await showMethods(page);
+};
+
 /** My page, on « Mes remboursements à faire », each line with the badges of its creditor. */
 const openMyLinesToPay = withMethods(async (page: Page, demo: Demo): Promise<void> => {
   await openMe(page, demo);
@@ -1851,6 +1898,24 @@ export const screens: readonly Screen[] = [
   },
   { name: 'moi-a-rembourser-moyens', label: 'Ma fiche : mes remboursements à faire, avec pastilles', reach: openMyLinesToPay },
   { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
+  { name: 'fiche-regle-avec', label: 'Fiche d’Isidore : « Règle avec » le groupe', reach: openSettlesWith('Isidore') },
+  {
+    name: 'regle-avec-feuille',
+    label: '« Isidore règle avec » : grille à choix unique, Joséphine invitée grisée',
+    reach: withSettlesWith({ Joséphine: 'Gaspard' }, openSettlesWithSheet),
+  },
+  { name: 'fiche-invite', label: 'Fiche d’Isidore, invité : règle avec moi', reach: withSettlesWith({ Isidore: 'Agathe' }, openSettlesWith('Isidore')) },
+  { name: 'moi-regle-avec-designe', label: 'Ma fiche : Isidore règle avec moi', reach: withSettlesWith({ Isidore: 'Agathe' }, openMySettlesWith) },
+  {
+    name: 'remboursements-suggeres-invite',
+    label: 'Remboursements suggérés : Isidore règle avec moi, sa carte après la mienne',
+    reach: withSettlesWith({ Isidore: 'Agathe' }, openTransfers),
+  },
+  {
+    name: 'remboursements-suggeres-invite-creancier',
+    label: 'Remboursements suggérés : Joséphine, créancière, règle avec moi',
+    reach: withSettlesWith({ Joséphine: 'Agathe' }, openTransfers),
+  },
   {
     name: 'nouvelle-depense',
     label: 'Nouvelle dépense',
