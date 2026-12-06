@@ -84,12 +84,12 @@ function paymentsAt(entry: Entry, effect: Effect, paid: Cents): readonly Payment
 }
 
 /**
- * The shares `entry` would give at the entered amount `total`, the way of splitting and the discounts unchanged. Amounts alone that an equal split of their total gives back (a single
- * line, as in a reimbursement, or an imported expense) stay an equal split, the form in which the entry form reopens them (`editForm` in the app);
- * any other entry only gets the new total, the weights sharing what is left. Its own shares when the entry would not be valid (amounts that no
- * longer add up to the total), which then makes the split a change.
+ * The shares `entry` would give at the amount `entered`, before discounts, the way of splitting and the discounts unchanged. Amounts alone that an
+ * equal split of their total gives back (a single line, as in a reimbursement, or an imported expense) stay an equal split, the form in which the
+ * entry form reopens them (`editForm` in the app); any other entry only gets the new total, the weights sharing what is left. Its own shares when
+ * the entry would not be valid (amounts that no longer add up to the total, discounts that reach it), which then makes the split a change.
  */
-function sharesAt(revision: LiveRevision, effect: Effect, total: Cents): readonly Share[] {
+function sharesAt(revision: LiveRevision, effect: Effect, entered: Cents): readonly Share[] {
   const { entry } = revision;
   // Without separate amounts, nor discounts, what was paid is the amount entered.
   if (itemsOf(entry).length === 0 && entry.lines.every((line) => 'amount' in line)) {
@@ -105,12 +105,12 @@ function sharesAt(revision: LiveRevision, effect: Effect, total: Cents): readonl
         }),
       ).shares;
     if (memberShifts(equalAt(effect.total), effect.shares).length === 0) {
-      return equalAt(total);
+      return equalAt(entered);
     }
   }
   // The shares do not depend on the payers: dropped, the co-payers cannot make the entry at a smaller total invalid.
   const splitOnly = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'coPayers'));
-  const parsed = entrySchema.safeParse({ ...splitOnly, total });
+  const parsed = entrySchema.safeParse({ ...splitOnly, total: entered });
   return parsed.success ? computeEffect(revision.id, parsed.data).shares : effect.shares;
 }
 

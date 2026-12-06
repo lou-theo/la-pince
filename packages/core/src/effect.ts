@@ -175,7 +175,7 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
     payments: [{ member: entry.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
     countsAsSpending: true,
     total: paid,
-    // Whole and summing to what was paid; below zero only through a discount, each above minus the total.
+    // Whole and summing to what was paid; below zero only through a discount.
     shares: sharesOf(rounded.map(({ member, floor }) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as SignedCents }))),
   };
 }

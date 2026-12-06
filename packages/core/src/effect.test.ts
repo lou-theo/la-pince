@@ -401,7 +401,7 @@ describe('computeEffect of a version 2', () => {
     expect(sharesOf(effect)).toStrictEqual({ bob: 1, carol: 1, dave: 100 });
   });
 
-  // Mockups R8 and R9: 20,00 of pizzas for four, a promo code of 15,00, 5,00 paid by moi.
+  // 20,00 of pizzas for four, a promo code of 15,00, 5,00 paid by moi.
   const pizzas = (discountMembers: string[], coPayers?: CoPayer[]): Entry =>
     entryV2(
       'moi',
@@ -411,7 +411,7 @@ describe('computeEffect of a version 2', () => {
       coPayers,
     );
 
-  it('takes a discount for everyone off each share and off what the payer paid (R8)', () => {
+  it('takes a discount for everyone off each share and off what the payer paid', () => {
     const effect = computeEffect(id('r8'), pizzas(['moi', 'basile', 'firmin', 'isidore']));
     expect(effect).toStrictEqual({
       payments: [{ member: 'moi', amount: 500 }],
@@ -427,7 +427,7 @@ describe('computeEffect of a version 2', () => {
     expect(balancesOf(effect)).toStrictEqual({ moi: 375, basile: -125, firmin: -125, isidore: -125 });
   });
 
-  it('gives a member a share below zero when their discount outweighs their share, the expense owing them the difference (R9)', () => {
+  it('gives a member a share below zero when their discount outweighs their share, the expense owing them the difference', () => {
     const effect = computeEffect(id('r9'), pizzas(['isidore']));
     expect(effect).toStrictEqual({
       payments: [{ member: 'moi', amount: 500 }],
@@ -488,6 +488,27 @@ describe('computeEffect of a version 2', () => {
     );
     expect(sharesOf(effect)).toStrictEqual({ alice: 2375, bob: 2375, carol: 2375, dave: 1875 });
     expect(effect.total).toBe(9000);
+  });
+
+  it('stays exact with a discount leaving a cent paid on a total at the cap', () => {
+    // Exact shares in cents 0,33 for alice, 3 333 333 333,33 for bob and -3 333 333 332,67 for carol: equal remainders, the cent paid goes to bob by the rotation, alice's 0 leaving her out.
+    const effect = computeEffect(
+      id('b3'),
+      entryV2(
+        'alice',
+        MAX_CENTS,
+        [
+          { member: 'alice', weightHundredths: 100 },
+          { member: 'bob', weightHundredths: 200 },
+        ],
+        [{ amount: -(MAX_CENTS - 1), members: ['alice', 'bob', 'carol'] }],
+      ),
+    );
+    expect(effect.total).toBe(1);
+    expect(effect.shares).toStrictEqual([
+      { member: 'bob', amount: 3_333_333_334 },
+      { member: 'carol', amount: -3_333_333_333 },
+    ]);
   });
 
   it('stays exact at the caps of the total and of the weights', () => {

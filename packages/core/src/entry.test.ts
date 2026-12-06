@@ -169,7 +169,7 @@ describe('entryV2Schema', () => {
       '100 co-payers',
       { total: 101, coPayers: Array.from({ length: 100 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })), lines: everyone },
     ],
-    // R8: 15,00 off 20,00 of pizzas for the four of them, 5,00 paid.
+    // 15,00 off 20,00 of pizzas for the three of them, 5,00 paid.
     [
       'a discount for everyone',
       { total: 2000, lines: everyone, items: [{ label: 'Code promo', amount: -1500, members: ['alice', 'bob', 'carol'] }] },
@@ -290,6 +290,12 @@ describe('entryV2Schema', () => {
       items: [discount(2000)],
     });
     expect(result.error?.issues).toStrictEqual([expect.objectContaining({ message: 'discounts_reach_total', path: ['items'] })]);
+  });
+
+  it('does not report a zero total without discounts as discounts reaching it', () => {
+    const result = entryV2Schema.safeParse({ ...v2, total: 0, lines: [] });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain('zero_amount');
+    expect(result.error?.issues.map((issue) => issue.message)).not.toContain('discounts_reach_total');
   });
 
   it('reports a duplicate member under its separate amount', () => {

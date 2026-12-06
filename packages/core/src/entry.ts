@@ -121,24 +121,26 @@ export const entryV2Schema = z
     if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
       context.addIssue({ code: 'custom', message: 'duplicate_member', path: ['lines'] });
     }
+    const paid = paidOf(entry);
+    // Discounts that leave nothing paid are an error of their own; a zero total without discounts is the total's.
+    const discountsReachTotal = paid <= 0 && paid !== entry.total;
+    const coPayers = entry.coPayers ?? [];
+    if (new Set([entry.payer, ...coPayers.map((coPayer) => coPayer.member)]).size !== coPayers.length + 1) {
+      context.addIssue({ code: 'custom', message: 'duplicate_payer', path: ['coPayers'] });
+    }
+    // `payer` pays what the co-payers leave of what was paid, more than nothing.
+    if (!discountsReachTotal && coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= paid) {
+      context.addIssue({ code: 'custom', message: 'copayers_reach_total', path: ['coPayers'] });
+    }
     const items = entry.items ?? [];
     for (const [index, item] of items.entries()) {
       if (new Set(item.members).size !== item.members.length) {
         context.addIssue({ code: 'custom', message: 'duplicate_item_member', path: ['items', index, 'members'] });
       }
     }
-    const paid = paidOf(entry);
-    // Something is still paid: a discount is taken off what was paid, never more.
-    if (paid <= 0) {
+    // Something is still paid: a discount comes off what was paid, never more.
+    if (discountsReachTotal) {
       context.addIssue({ code: 'custom', message: 'discounts_reach_total', path: ['items'] });
-    }
-    const coPayers = entry.coPayers ?? [];
-    if (new Set([entry.payer, ...coPayers.map((coPayer) => coPayer.member)]).size !== coPayers.length + 1) {
-      context.addIssue({ code: 'custom', message: 'duplicate_payer', path: ['coPayers'] });
-    }
-    // `payer` pays what the co-payers leave of what was paid, more than nothing.
-    if (paid > 0 && coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= paid) {
-      context.addIssue({ code: 'custom', message: 'copayers_reach_total', path: ['coPayers'] });
     }
     // The discounts take nothing out of the total that the lines share: they are taken off the shares of their members instead.
     const taken =
