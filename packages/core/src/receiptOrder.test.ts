@@ -156,8 +156,8 @@ describe('readReceipt on an order cut in two captures', () => {
   });
 
   it('places a capture showing one of two identical dishes on the lower one, which it adds nothing to', () => {
-    const kebab = deliverooDish(1, 'Kebab', '9,00 €');
-    const reading = read(capture([...kebab, ...kebab]), capture(kebab));
+    const tart = deliverooDish(1, 'Tarte au citron', '5,00 €');
+    const reading = read(capture([...tart, ...tart]), capture(tart));
     expect(orderOf(reading).dishes.map((dish) => dish.sources)).toStrictEqual([
       [{ capture: 0, row: 0 }],
       [
@@ -355,27 +355,27 @@ describe('readReceipt on a single capture', () => {
     const order = orderOf(
       read(
         capture([
-          ...deliverooDish(1, 'Kebab', '9,00 €', ['Sauce blanche']),
-          ...deliverooDish(1, 'Kebab', '9,00 €', ['Sauce blanche']),
-          ...deliverooDish(1, 'Kebab', '9,00 €'),
+          ...deliverooDish(1, 'Crêpe', '6,00 €', ['Chantilly']),
+          ...deliverooDish(1, 'Crêpe', '6,00 €', ['Chantilly']),
+          ...deliverooDish(1, 'Crêpe', '6,00 €'),
         ]),
       ),
     );
-    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Kebab (sauce blanche)', 'Kebab (sauce blanche)', 'Kebab']);
+    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Crêpe (chantilly)', 'Crêpe (chantilly)', 'Crêpe']);
   });
 
   it('tells dishes apart by the fewest options, the one most others lack first', () => {
-    const options = (sauce: string, size: string) => ['Taille', size, 'Sauce', sauce];
+    const options = (base: string, size: string) => ['Taille', size, 'Base', base];
     const order = orderOf(
       read(
         capture([
-          ...deliverooDish(1, 'Kebab', '9,00 €', options('Blanche', 'Maxi')),
-          ...deliverooDish(1, 'Kebab', '9,00 €', options('Blanche', 'Normal')),
-          ...deliverooDish(1, 'Kebab', '9,00 €', options('Samouraï', 'Normal')),
+          ...deliverooDish(1, 'Pizza', '12,00 €', options('Tomate', 'Grande')),
+          ...deliverooDish(1, 'Pizza', '12,00 €', options('Tomate', 'Moyenne')),
+          ...deliverooDish(1, 'Pizza', '12,00 €', options('Crème', 'Moyenne')),
         ]),
       ),
     );
-    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Kebab (maxi)', 'Kebab (normal, blanche)', 'Kebab (samouraï)']);
+    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Pizza (grande)', 'Pizza (moyenne, tomate)', 'Pizza (crème)']);
   });
 
   it('reads nothing when no capture was recognized, and names no platform without one', () => {
