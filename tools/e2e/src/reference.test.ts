@@ -52,6 +52,14 @@ describe('the reference figures of the demo corpus', () => {
     expect([all.median, all.mean]).toStrictEqual([3_000, 4_091]);
     expect(heading({ paidByMe: true }, 'Agathe')).toStrictEqual({ label: "J'ai payé", amount: 294_501, count: 67, detail: 226_425 });
     expect(heading({ involvesMe: true }, 'Agathe')).toStrictEqual({ label: 'Ma part', amount: 216_491, count: 162, detail: 700_953 });
+    // A deleted operation shown beside them: the same figures, named as leaving it out.
+    expect(heading({ involvesMe: true, deletedShown: true }, 'Agathe')).toStrictEqual({
+      label: 'Ma part, hors supprimées',
+      amount: 216_491,
+      count: 162,
+      detail: 700_953,
+    });
+    expect(heading({ deletedShown: true }, 'Agathe')).toMatchObject({ label: 'Total, hors supprimées', count: 250, amount: 1_022_689 });
   });
 
   it('keeps by the filter: both pills either, the search any case and accents, the days bounds included', () => {

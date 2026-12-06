@@ -4,7 +4,7 @@ import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { fullDay, monthDay, monthName } from '../model/dates.ts';
 import { spendingFigures } from '../model/figures.ts';
-import { filterOperations, isActive, type ListFilter } from '../model/listFilter.ts';
+import { filterOperations, isActive, type ListFilter, withoutDeleted } from '../model/listFilter.ts';
 import { selectionOrder } from '../model/members.ts';
 import { formatCents, formatWholeEuros } from '../model/money.ts';
 import {
@@ -40,8 +40,10 @@ interface StatisticsProps {
  * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
  * paid for what share, who `person` shares the most with, and the sizes of the expenses.
  */
-export function Statistics({ view, filter, person }: StatisticsProps): ReactNode {
+export function Statistics({ view, filter: listFilter, person }: StatisticsProps): ReactNode {
   const today = useToday();
+  // Deleted operations never count, whatever the list shows (decision `docs/decisions/detail-et-historique.md`, point 10).
+  const filter = useMemo(() => withoutDeleted(listFilter), [listFilter]);
   const kept = useMemo(() => filterOperations(view.operations, filter, view.me, today), [view.operations, filter, view.me, today]);
   const figures = useMemo(() => spendingFigures(kept, person), [kept, person]);
   const span = useMemo(() => statsSpan(kept, filter.period, today), [kept, filter.period, today]);

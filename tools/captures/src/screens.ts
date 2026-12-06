@@ -392,6 +392,55 @@ const filteredList = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
 };
 
+/**
+ * Two expenses of the mock-up deleted by members, the import never writing a deletion with an author: pizzas the second member paid for the first
+ * three and deleted, a parking I paid (the first member) and deleted. Sent through the API under fixed ids, so that every shot lists each once;
+ * left deleted, as no other screen shows them.
+ */
+const sendDeletedExpenses = async (demo: Demo): Promise<void> => {
+  const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+  const [first, second, third] = group.members.map((member) => member.id);
+  const deleted = [
+    { id: 'captures-liste-pizzas', title: 'Pizzas', date: '2026-11-22', emoji: '🍕', payer: second, members: [first, second, third], by: second },
+    { id: 'captures-liste-parking', title: 'Parking', date: '2026-11-21', emoji: '🅿️', payer: first, members: [first, second], by: first },
+  ];
+  for (const { id, title, date, emoji, payer, members, by } of deleted) {
+    const operation = { id, title, date };
+    const lines = members.map((member) => ({ member, amount: 1_200 }));
+    await sendOperation(demo, {
+      ...operation,
+      emoji,
+      revisionId: crypto.randomUUID(),
+      author: payer,
+      entry: { version: 1, kind: 'expense', payer, lines },
+    });
+    await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), author: by, recordedAt: `${date}T17:40:00Z`, deleted: true });
+  }
+};
+
+// The setting of deletions in the sheet, after the kind: « Cachées », « Avec », « Seules ».
+const deletedSetting = 'dialog[open] [role="group"]';
+
+/**
+ * The sheet of the filters with deleted operations shown (`setting`, 1 « Avec », 2 « Seules »), left open with `sheet`, else closed by its last
+ * button, the deleted lines in the list.
+ */
+const deletedList =
+  (setting: 1 | 2, { sheet = false, dark = false }: { sheet?: boolean; dark?: boolean } = {}) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await sendDeletedExpenses(demo);
+    if (dark) {
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
+    await openFilterSheet(page, demo);
+    await page.locator(deletedSetting).nth(1).locator('button').nth(setting).click();
+    await page.locator('main a[href$="/operations/captures-liste-pizzas"]').waitFor();
+    if (!sheet) {
+      await page.locator('dialog[open] > div > button:last-child').click();
+      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+    }
+  };
+
 // The choices of the period in the sheet, « 30 jours », « Cette année » then « Dates », absent before them; the days of the calendar over it.
 const periodChoices = 'dialog[open] section > div > span > button[aria-pressed]';
 const calendarDays = `${memberGrid} button[data-place]`;
@@ -461,6 +510,15 @@ const openStatsFiltered = async (page: Page, demo: Demo): Promise<void> => {
   await openStats(page, demo, async () => {
     await page.locator(filterPills).first().click();
     await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+    // Deleted operations shown in the list too, where the sheet offers them: the statistics show no tag of it.
+    await page.locator(filterPills).last().click();
+    await page.locator('dialog[open]').waitFor();
+    const settings = page.locator(deletedSetting);
+    if ((await settings.count()) > 1) {
+      await settings.nth(1).locator('button').nth(1).click();
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
   });
 };
 
@@ -1621,6 +1679,14 @@ export const screens: readonly Screen[] = [
       await filteredList(page, demo);
     },
   },
+  { name: 'filtres-supprimees-feuille', label: 'Feuille des filtres : supprimées « Avec »', reach: deletedList(1, { sheet: true }) },
+  {
+    name: 'liste-avec-supprimees',
+    label: 'Liste avec les supprimées : barrées parmi les autres, en-tête « hors supprimées »',
+    reach: deletedList(1),
+  },
+  { name: 'liste-seules-supprimees', label: 'Liste des seules supprimées : sans en-tête', reach: deletedList(2) },
+  { name: 'liste-avec-supprimees-sombre', label: 'Liste avec les supprimées, thème sombre', reach: deletedList(1, { dark: true }) },
   { name: 'moi', label: 'Moi : ma fiche et ce téléphone', reach: openMe },
   { name: 'moi-fin', label: 'Moi, en bas : Sur ce téléphone', reach: openMeEnd },
   { name: 'groupe-archive', label: 'Groupe archivé ouvert : son bandeau', reach: openArchived },
