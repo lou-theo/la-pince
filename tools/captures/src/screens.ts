@@ -335,6 +335,14 @@ const openSettlesWithSheet = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] [role="radiogroup"]').waitFor();
 };
 
+/** The suggested transfers from their top, where my card is. */
+const openTransfersTop = async (page: Page, demo: Demo): Promise<void> => {
+  await openTransfers(page, demo);
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+};
+
 /** My page, its section « Règle avec » in the middle of the screen. */
 const openMySettlesWith = async (page: Page, demo: Demo): Promise<void> => {
   await openMe(page, demo);
@@ -1904,17 +1912,21 @@ export const screens: readonly Screen[] = [
     label: '« Isidore règle avec » : grille à choix unique, Joséphine invitée grisée',
     reach: withSettlesWith({ Joséphine: 'Gaspard' }, openSettlesWithSheet),
   },
-  { name: 'fiche-invite', label: 'Fiche d’Isidore, invité : règle avec moi', reach: withSettlesWith({ Isidore: 'Agathe' }, openSettlesWith('Isidore')) },
+  {
+    name: 'fiche-invite',
+    label: 'Fiche d’Isidore, invité : règle avec moi',
+    reach: withSettlesWith({ Isidore: 'Agathe' }, openSettlesWith('Isidore')),
+  },
   { name: 'moi-regle-avec-designe', label: 'Ma fiche : Isidore règle avec moi', reach: withSettlesWith({ Isidore: 'Agathe' }, openMySettlesWith) },
   {
     name: 'remboursements-suggeres-invite',
     label: 'Remboursements suggérés : Isidore règle avec moi, sa carte après la mienne',
-    reach: withSettlesWith({ Isidore: 'Agathe' }, openTransfers),
+    reach: withSettlesWith({ Isidore: 'Agathe' }, openTransfersTop),
   },
   {
     name: 'remboursements-suggeres-invite-creancier',
     label: 'Remboursements suggérés : Joséphine, créancière, règle avec moi',
-    reach: withSettlesWith({ Joséphine: 'Agathe' }, openTransfers),
+    reach: withSettlesWith({ Joséphine: 'Agathe' }, openTransfersTop),
   },
   {
     name: 'nouvelle-depense',
