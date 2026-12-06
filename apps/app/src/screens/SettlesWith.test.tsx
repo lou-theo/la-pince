@@ -228,7 +228,7 @@ describe('« Règle avec » on a sheet', () => {
   });
 
   it('closed and opened again before the answer, waits for the choice on its way rather than taking the group as current', async () => {
-    let answer = () => undefined as void;
+    let answer: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       answer = resolve;
     });
