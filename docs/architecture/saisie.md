@@ -18,7 +18,7 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 Un montant à part se saisit dans une feuille (`<dialog>` modal rendu par un portail dans `document.body`, hors du formulaire de la dépense) : React faisant remonter les événements d'un portail à ses ancêtres de composants, son envoi est arrêté (`stopPropagation`), sans quoi « OK » enregistrerait la dépense.
 
-Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part.
+Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part, et cocher un membre ne l'ajoute à aucun, remises comprises.
 
 La part grisée d'une ligne est toujours le centime enregistré : sans montant à part, le champ d'une ligne libre l'affiche en placeholder ; avec, sa part du reste tombe en fractions de centime et le champ reste vide, une colonne « total » donnant la part enregistrée de chacun et le bandeau le reste et un « chacun » arrondi, simple indice.
 
@@ -26,7 +26,19 @@ Les poids se tapent en décimales (centièmes, `weightHundredths`), les boutons 
 
 Une dépense s'ouvre sous la première forme candidate dont `previewEffect` redonne les mêmes parts au centime (parts égales, puis montants à part avec poids égaux, puis parts sans montant fixé), sinon en saisie de chaque part en montants fixés, les montants à part perdus : enregistrer sans rien changer redonne toujours les mêmes parts (propriété vérifiée par fast-check sur des versions 2 tirées au hasard, remises comprises).
 
-Une remise se rouvre en montant à part marqué remise (`ItemDraft.discount`), son montant tapé sans signe, le signe posé à l'écriture (`itemOf`) ; sa feuille s'intitule « Remise », et sa ligne porte le mot « remise » et « 5,00 € de moins chacun ».
+« + Montant à part ou remise » ouvre la feuille d'un montant à part, dont la bascule « À payer / Remise » fait une remise ; pour un montant à part nouveau, tant qu'aucun membre n'y a été touché, une remise est pour tous les cochés, un montant à payer pour personne, et la bascule les change avec elle ; un montant à part rouvert garde ses membres, même aucun (`isNew`).
+
+Une remise se saisit et se rouvre en montant à part marqué remise (`ItemDraft.discount`), son montant tapé sans signe, le signe posé à l'écriture (`itemOf`) ; sa feuille s'intitule « Remise » et rappelle que le reste se partage comme sans elle.
+
+Le montant d'une remise s'affiche en couleur d'accent, dans sa feuille comme sur sa ligne, qui porte le mot « remise » et « 5,00 € de moins chacun », ou « 15,00 € de moins pour Isidore » (« pour moi ») quand elle n'a qu'un membre, rien quand chaque part s'arrondit à 0 (`eachText`) ; sa croix se lit « Retirer la remise … ».
+
+Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés par moi »), sous le montant saisi.
+
+La carte « Répartition précisée » dit une remise seule « Code promo 15,00 de remise pour 4 », et plusieurs « 2 remises » ou « 3 montants à part et remises ».
+
+Quand les co-payeurs couvrent ce qui a été payé après les remises, la case « Payé par » le dit (« Les autres payeurs font les 5,00 € payés après remise »), une remise saisie à la répartition pouvant faire tomber le payé sous leurs montants ; des remises qui atteignent le montant ne s'y disent pas, l'étape de la répartition le disant.
+
+Des remises qui atteignent le montant saisi ne laisseraient rien à payer, ce que le cœur refuse (`discounts_reach_total`) : l'app les arrête avant tout envoi (`reachedByDiscounts`), la feuille grisant « OK » et le disant sous le montant, l'étape de la répartition au-dessus des lignes quand le montant baisse après coup (erreur `discounts_reach_total` du formulaire, qui y ramène).
 
 Le montant de l'étape 1 est le montant saisi, avant remise : les payeurs paient ce montant moins les remises (`payersTotal`), une remise ne compte pas dans ce que les montants à part prennent au total (`takenOf`), et « rien ne reste » se juge sur le montant moins les remises (`nothing_left`).
 
