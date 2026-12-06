@@ -175,6 +175,8 @@ export {
   splitLinePrice,
 } from './receiptCapture.ts';
 export {
+  MAX_KEPT_CAPTURE_BYTES,
+  MAX_KEPT_CAPTURE_WIDTH,
   MAX_OCR_LINES,
   MAX_OCR_TEXT_LENGTH,
   MAX_OCR_WORDS,
@@ -182,6 +184,7 @@ export {
   type OcrLine,
   type OcrPass,
   type OcrWord,
+  PRICE_BAND_START,
   type ReceiptCaptureOcr,
   receiptCaptureOcrSchema,
 } from './receiptOcr.ts';

@@ -1,4 +1,13 @@
-import { MAX_OCR_LINES, MAX_OCR_TEXT_LENGTH, MAX_OCR_WORDS, type OcrBox, type OcrLine, type OcrWord } from '@la-pince/core';
+import {
+  MAX_KEPT_CAPTURE_WIDTH,
+  MAX_OCR_LINES,
+  MAX_OCR_TEXT_LENGTH,
+  MAX_OCR_WORDS,
+  type OcrBox,
+  type OcrLine,
+  type OcrWord,
+  PRICE_BAND_START,
+} from '@la-pince/core';
 
 import { reductionSides } from './photo.ts';
 
@@ -6,17 +15,17 @@ import { reductionSides } from './photo.ts';
 export const SLICE_HEIGHT = 3_000;
 export const SLICE_OVERLAP = 150;
 
-/** Where the band of the prices starts, as a share of the capture's width, and how much it is enlarged to be read (docs/architecture/ticket.md). */
-export const PRICE_BAND_START = 0.55;
+/** How much the band of the prices is enlarged to be read (docs/architecture/ticket.md). */
 export const PRICE_BAND_SCALE = 2;
 
 /** Pixels of a canvas drawn to be read, under the 16 777 216 of Safari on iPhone, past which it draws nothing. */
 export const MAX_CANVAS_PIXELS = 16_000_000;
 
-/** Width of a capture kept with an expense, and the JPEG quality it is encoded at first (docs/decisions/import-de-ticket.md, points 18 and 21). */
-export const KEPT_CAPTURE_WIDTH = 720;
+/**
+ * Qualities a kept capture is encoded at, one after the other, until it weighs what the server keeps: 60 (docs/decisions/import-de-ticket.md, point
+ * 18), under 125 KB for every capture tried; the lower ones for a very long capture only.
+ */
 export const KEPT_CAPTURE_QUALITIES = [0.6, 0.45, 0.3] as const;
-export const MAX_KEPT_CAPTURE_BYTES = 400 * 1024;
 
 /**
  * A slice of a capture, read on its own: from `top` to `bottom`. A line read on it is kept when its middle lies between `keepFrom` and `keepTo`,
@@ -149,7 +158,7 @@ export function joinSlices(slices: readonly (readonly OcrLine[])[]): OcrLine[] {
   return slices.flat().slice(0, MAX_OCR_LINES);
 }
 
-/** The sizes a capture goes through on its way to `KEPT_CAPTURE_WIDTH` wide, halved as a photo is (`reductionSides`), the last being the kept one. */
+/** The sizes a capture goes through on its way to `MAX_KEPT_CAPTURE_WIDTH` wide, halved as a photo is (`reductionSides`), the last being the kept one. */
 export function keptCaptureSizes(width: number, height: number): { readonly width: number; readonly height: number }[] {
-  return reductionSides(width, KEPT_CAPTURE_WIDTH).map((side) => ({ width: side, height: Math.max(1, Math.round((height * side) / width)) }));
+  return reductionSides(width, MAX_KEPT_CAPTURE_WIDTH).map((side) => ({ width: side, height: Math.max(1, Math.round((height * side) / width)) }));
 }

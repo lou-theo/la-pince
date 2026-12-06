@@ -45,7 +45,8 @@ export async function decode(file: Blob): Promise<Decoded | undefined> {
   }
 }
 
-const toBlob = (canvas: HTMLCanvasElement, quality: number) =>
+/** The canvas encoded as JPEG at `quality`, or `null`; a browser that cannot encode JPEG gives PNG without a word. */
+export const toBlob = (canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> =>
   new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, 'image/jpeg', quality);
   });

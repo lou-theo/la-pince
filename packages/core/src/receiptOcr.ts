@@ -57,6 +57,16 @@ export const MAX_OCR_LINES = 500;
 export const MAX_OCR_WORDS = 100;
 export const MAX_OCR_TEXT_LENGTH = 500;
 
+/** Where the band of the prices starts, as a share of the capture's width: the app reads it from there, the core's fixtures lay it out so. */
+export const PRICE_BAND_START = 0.55;
+
+/**
+ * Bounds of a capture kept with an expense, once read (docs/decisions/import-de-ticket.md, point 21): the phone reduces it to this width, height in
+ * proportion, and encodes it under this weight, which the server checks.
+ */
+export const MAX_KEPT_CAPTURE_WIDTH = 720;
+export const MAX_KEPT_CAPTURE_BYTES = 400 * 1024;
+
 const coordinateSchema = z.number().nonnegative();
 const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
 const ocrTextSchema = z.string().max(MAX_OCR_TEXT_LENGTH).refine(isWellFormed, 'malformed_text');

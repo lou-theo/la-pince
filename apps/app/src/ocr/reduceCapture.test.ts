@@ -1,6 +1,6 @@
+import { MAX_KEPT_CAPTURE_BYTES } from '@la-pince/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_KEPT_CAPTURE_BYTES } from '../model/ocrGeometry.ts';
 import { stubPicture, syntheticJpeg } from '../testing/photo.ts';
 import { decodeCapture, reduceCapture } from './reduceCapture.ts';
 

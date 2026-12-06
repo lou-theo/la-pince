@@ -53,7 +53,7 @@ describe('drawingOf and canvasSize', () => {
   it('draws smaller an area whose canvas would pass what Safari draws', () => {
     const drawing = drawingOf(pageArea(6000, 0, 3000), 1);
     const size = canvasSize(drawing);
-    expect(drawing.scale).toBeLessThan(1);
+    expect(drawing.scale).toBeCloseTo(Math.sqrt(MAX_CANVAS_PIXELS / (6000 * 3000)), 9);
     expect(size.width * size.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS + size.width + size.height);
   });
 
@@ -92,8 +92,16 @@ describe('adaptLines', () => {
   it('keeps a line of a slice only when its middle is in the share of that slice', () => {
     const slice = { top: 2850, bottom: 5850, keepFrom: 2925, keepTo: 5775 };
     const drawing = drawingOf(pageArea(1170, 2850, 5850), 1);
-    const read = blocks(line('above', box(0, 0, 100, 60)), line('kept', box(0, 60, 100, 120)), line('below', box(0, 2900, 100, 2960)));
-    expect(adaptLines(read, drawing, slice).map((kept) => kept.text)).toStrictEqual(['kept']);
+    const read = blocks(
+      line('above', box(0, 0, 100, 60)),
+      // Middle at 2 925 in the capture, the edge of the share: this slice's, the one above stopping before it.
+      line('on the upper edge', box(0, 55, 100, 95)),
+      line('kept', box(0, 100, 100, 160)),
+      // Middle at 5 775, the share of the slice below.
+      line('on the lower edge', box(0, 2905, 100, 2945)),
+      line('below', box(0, 2930, 100, 2990)),
+    );
+    expect(adaptLines(read, drawing, slice).map((kept) => kept.text)).toStrictEqual(['on the upper edge', 'kept']);
   });
 
   it('bounds what it gives as the core takes it: confidence, length of a text, number of words', () => {

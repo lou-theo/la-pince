@@ -16,8 +16,8 @@ export function syntheticJpeg(seed: number, side = 256): Uint8Array<ArrayBuffer>
 /**
  * The browser's decoding and canvas, which happy-dom has not: a picture decodes as `width` × `height` (or fails, `decodes: false`), the canvas
  * reads its pixels as `alpha` gives each one's opacity, and encodes to the bytes `encode` gives for each quality, as `type`. Gives the widths of
- * the canvases drawn, where each drawing went (`x`, `y`, width and height on its canvas) and the qualities asked; undone by `vi.restoreAllMocks`
- * and `vi.unstubAllGlobals`.
+ * the canvases drawn, where each drawing went (`x`, `y`, width and height on its canvas) and the qualities asked, and how many decoded pictures were closed;
+ * undone by `vi.restoreAllMocks` and `vi.unstubAllGlobals`.
  */
 export function stubPicture({
   width = 1200,
@@ -33,13 +33,24 @@ export function stubPicture({
   encode?: (quality: number) => Uint8Array<ArrayBuffer>;
   type?: string;
   alpha?: (x: number, y: number) => number;
-} = {}): { readonly drawn: number[]; readonly placed: number[][]; readonly qualities: number[] } {
+} = {}): { readonly drawn: number[]; readonly placed: number[][]; readonly qualities: number[]; readonly closed: () => number } {
+  let closed = 0;
   const drawn: number[] = [];
   const placed: number[][] = [];
   const qualities: number[] = [];
   vi.stubGlobal(
     'createImageBitmap',
-    vi.fn(() => (decodes ? Promise.resolve({ width, height, close: () => undefined }) : Promise.reject(new DOMException('', 'InvalidStateError')))),
+    vi.fn(() =>
+      decodes
+        ? Promise.resolve({
+            width,
+            height,
+            close: () => {
+              closed += 1;
+            },
+          })
+        : Promise.reject(new DOMException('', 'InvalidStateError')),
+    ),
   );
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new DOMException('', 'EncodingError'));
   const context = {
@@ -67,7 +78,7 @@ export function stubPicture({
     qualities.push(quality ?? 1);
     callback(new Blob([encode(quality ?? 1)], { type }));
   });
-  return { drawn, placed, qualities };
+  return { drawn, placed, qualities, closed: () => closed };
 }
 
 /** A cache in memory, keys in the order they were put, as the Cache API keeps them; a relative address resolves against the page's. */
