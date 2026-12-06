@@ -432,9 +432,9 @@ describe('readReceipt on a single capture', () => {
 
 describe('readReceiptOrder on readings kept with their captures', () => {
   const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
-  const kept = (rows: readonly Omit<ReceiptRow, 'box'>[]): ReceiptCaptureRead => ({
+  const kept = (rows: readonly Omit<ReceiptRow, 'box'>[], platform: ReceiptCaptureRead['platform'] = 'unknown'): ReceiptCaptureRead => ({
     status: 'read',
-    platform: 'unknown',
+    platform,
     rows: rows.map((row) => ({ ...row, box })),
   });
 
@@ -454,8 +454,48 @@ describe('readReceiptOrder on readings kept with their captures', () => {
       kept([{ role: 'dish', text: 'Pizza', quantity: 1, amount: cents(1650), otherReading: cents(1550) }]),
     ]);
     expect(dishes(orderOf(reading))).toStrictEqual([{ label: 'Pizza', quantity: 1, amounts: [cents(1550)] }]);
-    // Each reading settles the price the other got wrong: both are kept, so that reading them again gives the same order.
-    expect(reading.captures.map((one) => one.useless)).toStrictEqual([false, false]);
+    // The first one could read the price retained, among its two readings: the second brings nothing.
+    expect(reading.captures.map((one) => one.useless)).toStrictEqual([false, true]);
+  });
+
+  it('marks useless the second of two identical captures whose price the total settled', () => {
+    const rows = [
+      { role: 'dish', text: 'Burger', quantity: 1, amount: cents(1250), otherReading: cents(1200) },
+      { role: 'total', text: 'Total', amount: cents(1500) },
+      { role: 'fee', text: 'Livraison', amount: cents(300) },
+    ] as const;
+    const reading = readReceiptOrder([kept(rows), kept(rows)]);
+    expect(dishes(orderOf(reading))).toStrictEqual([{ label: 'Burger', quantity: 1, amounts: [cents(1200)] }]);
+    expect(reading.captures.map((one) => one.useless)).toStrictEqual([false, true]);
+  });
+
+  it('marks useless the second of two identical captures showing a dish priced for one item of several, outside Deliveroo', () => {
+    const rows = [
+      { role: 'dish', text: 'Burger', quantity: 2, amount: cents(600) },
+      { role: 'fee', text: 'Livraison', amount: cents(300) },
+      { role: 'total', text: 'Total', amount: cents(1500) },
+    ] as const;
+    const reading = readReceiptOrder([kept(rows, 'uberEats'), kept(rows, 'uberEats')]);
+    expect(orderOf(reading).check).toStrictEqual({ state: 'checked' });
+    expect(reading.captures.map((one) => one.useless)).toStrictEqual([false, true]);
+  });
+
+  it('settles a price on the subtotal though a fee it does not sum was seen on two captures', () => {
+    const order = orderOf(
+      readReceiptOrder([
+        kept([
+          { role: 'dish', text: 'Burger', quantity: 1, amount: cents(1250), otherReading: cents(1200) },
+          { role: 'dish', text: 'Frites', quantity: 1, amount: cents(300) },
+          { role: 'fee', text: 'Livraison', amount: cents(199) },
+        ]),
+        kept([
+          { role: 'fee', text: 'Livraisom', amount: cents(199) },
+          { role: 'dish', text: 'Salade', quantity: 1, amount: cents(900) },
+          { role: 'subtotal', text: 'Sous-total', amount: cents(2400) },
+        ]),
+      ]),
+    );
+    expect(order.dishes[0]?.amounts).toStrictEqual([cents(1200)]);
   });
 
   it('settles a price though a line the target does not sum was read two ways', () => {

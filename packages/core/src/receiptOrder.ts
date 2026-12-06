@@ -119,29 +119,34 @@ function mergeLines(upper: Line, lower: Line): Line {
   };
 }
 
-const isLineRow = (row: ReceiptRow): row is ReceiptRow & { readonly role: LineRole; readonly amount: Cents } =>
-  LINE_ROLES.has(row.role) && row.amount !== undefined;
+type LineRow = ReceiptRow & { readonly role: LineRole; readonly amount: Cents };
+
+const isLineRow = (row: ReceiptRow): row is LineRow => LINE_ROLES.has(row.role) && row.amount !== undefined;
 
 /**
  * The lines a capture shows. A dish ordered several times is priced for its whole row; outside Deliveroo, where this was checked, its price may
  * also be the price of one, which the total settles.
  */
+/** The amounts a row may stand for: its reading, its other one, and outside Deliveroo, for a dish of several items, each times their number. */
+function amountsOf(row: LineRow, platform: ReceiptCaptureRead['platform']): Cents[] {
+  const quantity = row.quantity ?? 1;
+  const readings = row.otherReading === undefined ? [row.amount] : [row.amount, row.otherReading];
+  const perItem = row.role === 'dish' && quantity > 1 && platform !== 'deliveroo' ? readings.map((amount) => (amount * quantity) as Cents) : [];
+  return [...new Set([...readings, ...perItem])];
+}
+
 function linesOf(read: ReceiptCaptureRead, capture: number): Line[] {
   return read.rows.flatMap((row, index) => {
     if (!isLineRow(row)) {
       return [];
     }
-    const quantity = row.quantity ?? 1;
-    const readings = row.otherReading === undefined ? [row.amount] : [row.amount, row.otherReading];
-    const perItem =
-      row.role === 'dish' && quantity > 1 && read.platform !== 'deliveroo' ? readings.map((amount) => (amount * quantity) as Cents) : [];
     return [
       {
         role: row.role,
         text: row.text,
-        quantity,
+        quantity: row.quantity ?? 1,
         options: row.options ?? [],
-        amounts: [...new Set([...readings, ...perItem])],
+        amounts: amountsOf(row, read.platform),
         sources: [{ capture, row: index }],
       },
     ];
@@ -167,7 +172,7 @@ function overlap(lines: readonly Line[], next: readonly Line[]): { readonly offs
 interface Run {
   readonly captures: readonly number[];
   readonly lines: readonly Line[];
-  /** Where it goes when no line places it: 0 with the header or a total above the dishes, 1 ending on a dish, 2 ending on a fee or a sum. */
+  /** Where it goes when no line places it: 0 with the header or a total above the dishes, 1 ending on a dish, 2 ending on any other line. */
   readonly rank: number;
 }
 
@@ -299,9 +304,10 @@ function settle(lines: readonly Line[]): Line[] {
   // ambiguous and leaves the order uncorrected.
   const counts = (line: Line) => line === target || (total === undefined ? line.role === 'dish' : !isSum(line.role));
   const sizes = lines.map((line) => (counts(line) ? line.amounts.length : 1));
+  // A line the target does not sum lands the same whether taken off or not: only those it sums are candidates.
   const twice = lines.flatMap((lower, index) => {
     const upper = lines.slice(0, index).find((line) => seenTwice(line, lower));
-    return upper === undefined ? [] : [{ upper, lower }];
+    return upper === undefined || !counts(lower) ? [] : [{ upper, lower }];
   });
   const drops = [undefined, ...twice];
   // Counted before listing them, so that a capture read badly enough to have dozens of lines read two ways costs nothing.
@@ -370,12 +376,14 @@ function uselessCaptures(reads: readonly ReceiptCaptureRead[], lines: readonly L
     // Fewer lines first, then the later one, so that of two identical captures the first is kept; one key, the second term below `reads.length`.
     .sort((left, right) => (linesOn(left).length - linesOn(right).length) * reads.length + right - left);
   for (const capture of candidates) {
-    // Elsewhere means read there at the amount retained: a capture whose reading settled a price stays, so that the readings kept give the same
-    // order when read again with a capture added later.
+    // Elsewhere means read there as one of its amounts, the one retained among them: a capture whose reading alone gave the price retained stays.
     const readThere = (source: ReceiptSource, amount: Cents) =>
-      reads
-        .slice(source.capture, source.capture + 1)
-        .some((read) => read.rows.slice(source.row, source.row + 1).some((row) => row.amount === amount));
+      reads.slice(source.capture, source.capture + 1).some((read) =>
+        read.rows
+          .slice(source.row, source.row + 1)
+          .filter(isLineRow)
+          .some((row) => amountsOf(row, read.platform).includes(amount)),
+      );
     const elsewhere = linesOn(capture).every((line) =>
       line.sources.some((source) => source.capture !== capture && !useless.has(source.capture) && readThere(source, first(line.amounts))),
     );
