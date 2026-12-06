@@ -192,9 +192,7 @@ function Summary({ lead, view, filter, today, opener, onOpen, onClear }: Summary
           {tags.map((tag, index) => (
             <span
               key={tag.key}
-              className={[styles.tag, tag.strong ? styles.strong : undefined, tag.deleted === true ? styles.deletedTag : undefined]
-                .filter((name) => name !== undefined)
-                .join(' ')}
+              className={`${styles.tag ?? ''} ${tag.strong ? (styles.strong ?? '') : ''} ${tag.deleted ? (styles.deletedTag ?? '') : ''}`}
               style={index >= tags.length - hidden ? { visibility: 'hidden' } : undefined}
             >
               {tag.content}
@@ -218,21 +216,21 @@ interface Tag {
   /** A value said alone (an amount, a day), bolder than a label followed by faces. */
   readonly strong: boolean;
   /** The setting of deletions, in the color of danger. */
-  readonly deleted?: boolean;
+  readonly deleted: boolean;
 }
 
 /** One tag per filter set, in the order of the sheet, « Me concerne » first since it has no place there. */
 function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] {
   const tags: Tag[] = [];
   const value = (key: string, text: string) => {
-    tags.push({ key, content: <span className={styles.tagText}>{text}</span>, text, strong: true });
+    tags.push({ key, content: <span className={styles.tagText}>{text}</span>, text, strong: true, deleted: false });
   };
   const people = (key: string, label: string, members: readonly MemberId[]) => {
     // Only the sentence names me last: the faces keep the order of the group.
     const names = meLast(view, members)
       .map((id) => shortName(view, id, 'object'))
       .join(', ');
-    tags.push({ key, content: <Faces view={view} label={label} members={members} />, text: `${label} ${names}`, strong: false });
+    tags.push({ key, content: <Faces view={view} label={label} members={members} />, text: `${label} ${names}`, strong: false, deleted: false });
   };
   if (filter.involvesMe) {
     value('me', m.filters_involves_me());

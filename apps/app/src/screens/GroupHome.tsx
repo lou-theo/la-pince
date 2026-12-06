@@ -143,7 +143,7 @@ export function GroupHome({
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
   const groupEmoji = group.emoji ?? NO_EMOJI;
   // Read through every operation's versions only when the list shows deleted operations.
-  const showsDeleted = filter.deleted !== 'hidden';
+  const showsDeleted = filter.deleted !== 'hidden' && chrome.filters === 'list';
   const deleted = useMemo(
     () => (showsDeleted ? deletedOperations(history, outbox, groupEmoji) : NO_DELETED),
     [showsDeleted, history, outbox, groupEmoji],
