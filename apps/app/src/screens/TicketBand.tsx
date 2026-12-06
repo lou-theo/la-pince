@@ -1,0 +1,292 @@
+import { MAX_ENTRY_ITEMS, type TotalCheck } from '@la-pince/core';
+import type { ReactNode } from 'react';
+
+import { m } from '../i18n/paraglide/messages.js';
+import { formatCents } from '../model/money.ts';
+import type { FormState } from '../model/operationForm.ts';
+import { type OrderName, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
+import { readLines, totalBanner } from '../model/ticketImport.ts';
+import { CloseIcon } from './FormFrame.tsx';
+import layout from './Layout.module.css';
+import styles from './TicketBand.module.css';
+
+/** What both bands show of the captures: their pictures, in their order. */
+interface Pictures {
+  readonly captures: TicketCaptures;
+  readonly picture: (key: string) => string | undefined;
+}
+
+interface ExpenseBandProps extends Pictures {
+  readonly state: FormState;
+  /** Opens the gallery for one more capture. */
+  readonly onAdd: () => void;
+  readonly onRemove: (key: string) => void;
+  /** Closes the message of a capture nothing was recognized on. */
+  readonly onAcknowledge: () => void;
+  /** « Continuer sans le ticket »: back to a plain expense, what was typed kept. */
+  readonly onWithout: () => void;
+  /** « Prendre Y »: the amount read in place of the one typed. */
+  readonly onTakeAmount: () => void;
+}
+
+/**
+ * The band of the captures at the top of the expense's step (decision of the import, points 34, 35, 42 and 43): the reading under way, the
+ * reader waiting for the network or failing, two orders mixed, or the captures read with what to check; nothing recognized, the band is its
+ * message alone.
+ */
+export function ExpenseBand({ captures, picture, state, onAdd, onRemove, onAcknowledge, onWithout, onTakeAmount }: ExpenseBandProps): ReactNode {
+  const band = ticketBand(captures);
+  if (band.kind === 'invalid') {
+    return (
+      <section className={`${styles.band ?? ''} ${styles.warning ?? ''}`} role="alert">
+        <WarningIcon />
+        <p className={styles.text}>
+          <strong className={styles.title}>{m.ticket_invalid()}</strong>
+          <span className={styles.hint}>{m.ticket_invalid_kept()}</span>
+        </p>
+        <button className={styles.ok} type="button" onClick={onAcknowledge}>
+          {m.ticket_invalid_ok()}
+        </button>
+      </section>
+    );
+  }
+  if (band.kind === 'severalOrders') {
+    return (
+      <>
+        <section className={styles.band} aria-label={m.ticket_paused()}>
+          <ul className={styles.large}>
+            {captures.captures.map((capture, index) => (
+              <li key={capture.key} className={styles.largeItem}>
+                <Thumbnail url={picture(capture.key)} rank={index + 1} />
+                <button
+                  className={styles.remove}
+                  type="button"
+                  aria-label={m.ticket_remove({ rank: String(index + 1) })}
+                  onClick={() => {
+                    onRemove(capture.key);
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </li>
+            ))}
+            <li>
+              <button className={styles.addTile} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
+                <span aria-hidden="true">+</span>
+              </button>
+            </li>
+          </ul>
+          <p className={styles.text}>
+            <strong className={styles.title}>{m.ticket_paused()}</strong>
+            <span className={styles.hint}>
+              {m.ticket_paused_count({ captures: String(captures.captures.length), orders: String(band.orders.length) })}
+            </span>
+          </p>
+        </section>
+        <section className={styles.several} role="alert">
+          <p className={styles.severalTitle}>
+            <WarningIcon />
+            {m.ticket_several({ count: String(band.orders.length) })}
+          </p>
+          <p className={styles.severalText}>{m.ticket_several_text({ orders: ordersText(band.orders) })}</p>
+        </section>
+      </>
+    );
+  }
+  const stopped = band.kind === 'offline' || band.kind === 'failed';
+  return (
+    <section className={`${styles.band ?? ''} ${stopped ? (styles.warning ?? '') : ''}`} aria-live="polite" aria-label={headline(band)}>
+      <Thumbnails captures={captures} picture={picture} />
+      <div className={styles.text}>
+        <strong className={styles.title}>{headline(band)}</strong>
+        <ExpenseHint band={band} captures={captures} state={state} onWithout={onWithout} onTakeAmount={onTakeAmount} />
+      </div>
+      {band.kind === 'read' ? (
+        <button className={styles.add} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
+          <span aria-hidden="true">+ </span>
+          {m.ticket_add()}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+function headline(band: Exclude<Band, { kind: 'invalid' | 'severalOrders' }>): string {
+  switch (band.kind) {
+    case 'offline':
+      return band.count === 1 ? m.ticket_offline_one() : m.ticket_offline({ count: String(band.count) });
+    case 'failed':
+      return m.ticket_failed();
+    case 'preparing':
+      return m.ticket_preparing();
+    case 'reading':
+      return m.ticket_reading({ current: String(band.current), total: String(band.total) });
+    case 'read':
+      return band.count === 1 ? m.ticket_read_one() : m.ticket_read({ count: String(band.count) });
+  }
+}
+
+/** Under the headline: what to do, or why the reading stopped and the way out; a capture taken out, invalid or with lines, said once. */
+function ExpenseHint({
+  band,
+  captures,
+  state,
+  onWithout,
+  onTakeAmount,
+}: {
+  readonly band: Exclude<Band, { kind: 'invalid' | 'severalOrders' }>;
+  readonly captures: TicketCaptures;
+  readonly state: FormState;
+  readonly onWithout: () => void;
+  readonly onTakeAmount: () => void;
+}) {
+  if (band.kind === 'offline' || band.kind === 'failed') {
+    return (
+      <>
+        <span className={styles.hint}>{band.kind === 'offline' ? m.ticket_offline_reason() : m.ticket_failed_reason()}</span>
+        <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
+          {m.ticket_without()}
+        </button>
+      </>
+    );
+  }
+  if (band.kind === 'preparing' || band.kind === 'reading') {
+    const done = band.kind === 'reading' ? (band.current - 1) / band.total : 0;
+    return <progress className={styles.progress} max={1} value={done} aria-hidden="true" />;
+  }
+  const notes = [
+    ...(captures.invalid === 0
+      ? []
+      : [captures.invalid === 1 ? m.ticket_invalid_some_one() : m.ticket_invalid_some({ count: String(captures.invalid) })]),
+    ...(captures.removedLines === 0
+      ? []
+      : [captures.removedLines === 1 ? m.ticket_removed_one() : m.ticket_removed({ count: String(captures.removedLines) })]),
+  ];
+  const lines = readLines(state);
+  const amount = totalBanner(state)?.amount;
+  return (
+    <>
+      <span className={styles.hint}>
+        {lines > MAX_ENTRY_ITEMS ? m.ticket_too_many({ count: String(lines), max: String(MAX_ENTRY_ITEMS) }) : m.ticket_check()}
+      </span>
+      {notes.map((note) => (
+        <span key={note} className={styles.hint}>
+          {note}
+        </span>
+      ))}
+      {amount?.kind === 'differs' ? (
+        <span className={styles.differs}>
+          {amount.typed === undefined
+            ? m.ticket_amount_missing({ read: formatCents(amount.read) })
+            : m.ticket_amount_differs({ typed: formatCents(amount.typed), read: formatCents(amount.read) })}{' '}
+          <button className={layout.link} type="button" onClick={onTakeAmount}>
+            {m.ticket_take({ amount: formatCents(amount.read) })}
+          </button>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Several orders by their names: « A et B », « A, B et C ». */
+function ordersText(orders: readonly OrderName[]): string {
+  const names = orders.map((order) => {
+    switch (order.kind) {
+      case 'title':
+        return order.title;
+      case 'number':
+        return m.ticket_order_number({ number: order.number });
+      case 'total':
+        return m.ticket_order_total({ amount: formatCents(order.total) });
+      case 'unnamed':
+        return m.ticket_order_unnamed();
+    }
+  });
+  const last = names.pop() ?? '';
+  const text = names.length === 0 ? last : m.ticket_and({ first: names.join(', '), last });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+interface SplitBandProps extends Pictures {
+  readonly state: FormState;
+  /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
+  readonly gapError: boolean;
+  readonly errorId: string;
+}
+
+/**
+ * The band of the captures at the top of the split's step (decision of the import, point 24): the state of the total, the lines to pay against
+ * the amount of the expense, which an excess forbids to save.
+ */
+export function SplitBand({ captures, picture, state, gapError, errorId }: SplitBandProps): ReactNode {
+  const banner = totalBanner(state);
+  if (banner === undefined) {
+    return null;
+  }
+  const count = captures.captures.length;
+  const label = count === 1 ? m.ticket_captures_one() : m.ticket_captures({ count: String(count) });
+  const { check, toPay, typed } = banner;
+  const gap = (banner.amount.kind === 'entered' ? m.ticket_split_gap_entered : m.ticket_split_gap_receipt)({
+    sum: formatCents(toPay),
+    amount: formatCents(typed ?? 0),
+  });
+  const [title, hint] = splitTexts(check, label, typed ?? 0, gap);
+  return (
+    <div className={styles.split}>
+      <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
+        <Thumbnails captures={captures} picture={picture} />
+        <p className={styles.text}>
+          <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
+          <span className={styles.hint}>{hint}</span>
+        </p>
+      </section>
+      {gapError ? (
+        <p id={errorId} className={`${layout.error ?? ''} ${styles.gapError ?? ''}`}>
+          {m.ticket_fix_gap()}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function splitTexts(check: TotalCheck, label: string, typed: number, gap: string): readonly [string, string] {
+  switch (check.state) {
+    case 'checked':
+      return [m.ticket_split_checked({ captures: label }), m.ticket_split_checked_hint({ amount: formatCents(typed) })];
+    case 'excess':
+      return [m.ticket_split_excess({ captures: label, amount: formatCents(check.cents) }), gap];
+    case 'missing':
+      return [m.ticket_split_missing({ captures: label, amount: formatCents(check.cents) }), gap];
+    case 'unchecked':
+      return [m.ticket_split_unchecked({ captures: label }), m.ticket_split_unchecked_hint()];
+  }
+}
+
+function Thumbnails({ captures, picture }: Pictures) {
+  return (
+    <ul className={styles.thumbnails} aria-hidden="true">
+      {captures.captures.map((capture, index) => (
+        <li key={capture.key}>
+          <Thumbnail url={picture(capture.key)} rank={index + 1} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Thumbnail({ url, rank }: { readonly url: string | undefined; readonly rank: number }) {
+  return url === undefined ? (
+    <span className={styles.thumbnail} />
+  ) : (
+    <img className={styles.thumbnail} src={url} alt={m.ticket_capture({ rank: String(rank) })} />
+  );
+}
+
+function WarningIcon() {
+  return (
+    <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 4l9 16H3z" />
+      <path d="M12 10v4M12 17v.5" />
+    </svg>
+  );
+}

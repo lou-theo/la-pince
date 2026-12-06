@@ -1,4 +1,4 @@
-import type { Member, MemberId } from '@la-pince/core';
+import { MAX_ENTRY_ITEMS, type Member, type MemberId } from '@la-pince/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -29,12 +29,15 @@ import {
   weightOf,
 } from '../model/operationForm.ts';
 import { type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
+import type { TicketCaptures } from '../model/ticketCaptures.ts';
+import { type DishesHeading, dishesHeading, type TicketAction } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { AvatarStack } from './AvatarStack.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
 import { eachText, ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
 import styles from './SplitStep.module.css';
+import { SplitBand } from './TicketBand.tsx';
 import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
@@ -43,12 +46,14 @@ interface SplitStepProps {
   readonly members: readonly Member[];
   readonly state: FormState;
   readonly errors: FormErrors;
-  readonly dispatch: (action: FormAction) => void;
+  readonly dispatch: (action: TicketAction) => void;
   readonly shortName: (id: MemberId) => string;
   /** The day against which the reminder says « aujourd’hui ». */
   readonly today: string;
   /** Back to the expense's step, as the arrow of the band. */
   readonly onBack: () => void;
+  /** The captures of an expense with a receipt, whose split has neither tabs nor lines typed by hand (decision of the import, point 20). */
+  readonly receipt?: { readonly captures: TicketCaptures; readonly picture: (key: string) => string | undefined };
 }
 
 /** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
@@ -65,8 +70,8 @@ interface OpenItem {
  * common to both tabs, come first; beside them each line shows the member's whole share, the cents saved, a line's own part of it not being a
  * whole number of cents.
  */
-export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack }: SplitStepProps): ReactNode {
-  const ids = { panel: useId(), heading: useId() };
+export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack, receipt }: SplitStepProps): ReactNode {
+  const ids = { panel: useId(), heading: useId(), gap: useId(), tooMany: useId() };
   const [openItem, setOpenItem] = useState<OpenItem>();
   const addButton = useRef<HTMLButtonElement>(null);
   const chosen = members.filter((member) => state.checked.includes(member.id));
@@ -80,8 +85,11 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const itemErrors = errors.items ?? {};
   // A whole-split error, or a separate amount in error, is told above the lines or on its own line, which the focus reaches through the panel.
   const itemErrorIds = state.items.flatMap((_, index) => (itemErrors[index] === undefined ? [] : [`${ids.panel}-item-${String(index)}-error`]));
+  const gapError = receipt !== undefined && errors.split === 'over';
   const describedBy = [
     ...(errors.split === 'over' || errors.split === 'unassigned' || errors.split === 'discounts_reach_total' ? [ids.heading] : []),
+    ...(gapError ? [ids.gap] : []),
+    ...(errors.split === 'too_many_items' ? [ids.tooMany] : []),
     ...itemErrorIds,
   ];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
@@ -111,27 +119,32 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
         </span>
         <AvatarStack members={chosen} view={view} />
       </button>
-      <div className={styles.tabs} role="tablist">
-        {(['amounts', 'weights'] as const).map((mode) => (
-          <button
-            key={mode}
-            className={styles.tab}
-            type="button"
-            role="tab"
-            aria-selected={state.mode === mode}
-            aria-controls={ids.panel}
-            onClick={() => {
-              dispatch({ type: 'tab', mode });
-            }}
-          >
-            {mode === 'amounts' ? m.form_tab_amounts() : m.form_tab_weights()}
-          </button>
-        ))}
-      </div>
+      {receipt === undefined ? null : (
+        <SplitBand captures={receipt.captures} picture={receipt.picture} state={state} gapError={gapError} errorId={ids.gap} />
+      )}
+      {receipt === undefined ? (
+        <div className={styles.tabs} role="tablist">
+          {(['amounts', 'weights'] as const).map((mode) => (
+            <button
+              key={mode}
+              className={styles.tab}
+              type="button"
+              role="tab"
+              aria-selected={state.mode === mode}
+              aria-controls={ids.panel}
+              onClick={() => {
+                dispatch({ type: 'tab', mode });
+              }}
+            >
+              {mode === 'amounts' ? m.form_tab_amounts() : m.form_tab_weights()}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <fieldset
         id={ids.panel}
         className={styles.panel}
-        role="tabpanel"
+        {...(receipt === undefined ? { role: 'tabpanel' } : {})}
         {...(describedBy.length > 0 ? { 'aria-describedby': describedBy.join(' '), tabIndex: -1 } : {})}
       >
         <legend className={layout.visuallyHidden}>{m.form_split_title()}</legend>
@@ -146,6 +159,12 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           <span aria-hidden="true">+ </span>
           {m.form_add_item()}
         </button>
+        {errors.split === 'too_many_items' ? (
+          <p id={ids.tooMany} className={layout.error}>
+            {m.form_error_too_many_items({ max: String(MAX_ENTRY_ITEMS), count: String(state.items.length - MAX_ENTRY_ITEMS) })}
+          </p>
+        ) : null}
+        <Dishes heading={dishesHeading(state)} dispatch={dispatch} />
         {withItems ? (
           <ul className={styles.items} aria-label={m.operation_items()}>
             {state.items.map((item, index) => (
@@ -159,6 +178,10 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 errorId={`${ids.panel}-item-${String(index)}-error`}
                 error={itemErrors[index]}
                 onOpen={(opener) => {
+                  // A read line opened is retouched: a later reading keeps it as it is.
+                  if (item.read !== undefined) {
+                    dispatch({ type: 'openItem', index });
+                  }
                   setOpenItem({ index, draft: item, opener });
                 }}
                 onRemove={() => {
@@ -262,6 +285,8 @@ function ItemLine({
   const cents = typedCents(item.amount);
   const each = eachText(view, item);
   const sharing = members.filter((member) => item.members.includes(member.id));
+  // A dish read on a receipt that nobody shares yet: to assign, rather than a separate amount left without anyone.
+  const toAssign = item.read?.list === 'dishes' && item.members.length === 0;
   return (
     <li className={styles.item}>
       <button
@@ -274,7 +299,16 @@ function ItemLine({
       >
         <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
         <span className={styles.itemWho}>
-          <AvatarStack members={sharing} view={view} />
+          {toAssign ? (
+            <>
+              <span className={styles.unknown} aria-hidden="true">
+                ?
+              </span>
+              <span className={styles.toAssign}>{m.ticket_to_assign()}</span>
+            </>
+          ) : (
+            <AvatarStack members={sharing} view={view} />
+          )}
           {each === undefined ? null : <span className={styles.itemEach}>{each}</span>}
           {item.discount === true ? (
             <>
@@ -297,7 +331,7 @@ function ItemLine({
       </button>
       {error === undefined ? null : (
         <p id={errorId} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
-          {itemMessage(error)}
+          {toAssign && error === 'empty' ? m.form_error_item_to_assign() : itemMessage(error)}
         </p>
       )}
     </li>
@@ -536,6 +570,39 @@ function Heading({
     <p id={id} className={`${styles.heading ?? ''} ${spread ? (styles.spread ?? '') : ''} ${tone ?? ''}`} aria-live="polite">
       <strong>{strong}</strong> {rest === '' ? null : <span className={styles.headingRest}>{rest}</span>}
     </p>
+  );
+}
+
+/**
+ * Above the lines of an import: « N plats à attribuer », with « Partager les N à M » once a dish has someone, or « Tout est attribué » (decision of
+ * the import, point 25); nothing without a dish read.
+ */
+function Dishes({ heading, dispatch }: { readonly heading: DishesHeading | undefined; readonly dispatch: (action: TicketAction) => void }) {
+  if (heading === undefined) {
+    return null;
+  }
+  if (heading.kind === 'allAssigned') {
+    return <p className={styles.dishes}>{m.ticket_all_assigned()}</p>;
+  }
+  return (
+    <div className={styles.dishesRow}>
+      <p className={`${styles.dishes ?? ''} ${styles.toAssign ?? ''}`} aria-live="polite">
+        {heading.count === 1 ? m.ticket_dishes_one() : m.ticket_dishes({ count: String(heading.count) })}
+      </p>
+      {heading.shareWith === undefined ? null : (
+        <button
+          className={styles.shareAll}
+          type="button"
+          onClick={() => {
+            dispatch({ type: 'assignAll' });
+          }}
+        >
+          {heading.count === 1
+            ? m.ticket_share_one({ members: String(heading.shareWith) })
+            : m.ticket_share({ count: String(heading.count), members: String(heading.shareWith) })}
+        </button>
+      )}
+    </div>
   );
 }
 

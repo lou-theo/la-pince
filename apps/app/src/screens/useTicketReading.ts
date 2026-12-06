@@ -1,0 +1,147 @@
+import { useEffect, useReducer, useRef } from 'react';
+
+import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
+import type * as TicketReaderModule from '../ocr/ticketReader.ts';
+
+type TicketReader = typeof TicketReaderModule;
+
+interface TicketReadingOptions {
+  /** The day a capture without a year is read against. */
+  readonly today: string;
+  /** Whether the app has a network: a reading stopped offline starts again with it. */
+  readonly online: boolean;
+}
+
+export interface TicketReading {
+  readonly state: TicketCaptures;
+  /** The address of a capture's picture, for its thumbnail. */
+  readonly picture: (key: string) => string | undefined;
+  readonly add: (files: readonly File[]) => void;
+  /** Takes out a capture by its cross, with the read lines that go with it, which the band says. */
+  readonly remove: (key: string, removedLines: number) => void;
+  /** Closes the message of the captures nothing was recognized on. */
+  readonly acknowledge: () => void;
+  /** Takes out every capture: the expense goes back to a plain one. */
+  readonly clear: () => void;
+}
+
+/**
+ * The reading of the captures of an expense with a receipt (decision of the import, points 34 and 43): one capture at a time by the reader of the
+ * page, imported at the first capture; after each, the order read on all those read so far (`state.reading`), for the form, whose fields fill as
+ * the reading goes. Offline without the reader kept, the reading waits for the network; the reader is stopped when the form goes. The captures live in the
+ * memory of the page only.
+ */
+export function useTicketReading({ today, online }: TicketReadingOptions): TicketReading {
+  const [state, dispatch] = useReducer(capturesReducer, noCaptures);
+  const files = useRef(new Map<string, { readonly file: File; readonly url: string }>());
+  const reader = useRef<TicketReader>(undefined);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    const pictures = files.current;
+    return () => {
+      mounted.current = false;
+      for (const { url } of pictures.values()) {
+        URL.revokeObjectURL(url);
+      }
+      pictures.clear();
+      void reader.current?.closeCaptureReader();
+    };
+  }, []);
+
+  // One capture at a time: the next one once the last is read.
+  useEffect(() => {
+    const next = nextToRead(state);
+    const entry = next === undefined ? undefined : files.current.get(next.key);
+    if (busy.current || next === undefined || entry === undefined) {
+      return;
+    }
+    busy.current = true;
+    const first = state.captures.every((capture) => capture.ocr === undefined);
+    void (async () => {
+      const module = (reader.current ??= await import('../ocr/ticketReader.ts'));
+      if (first && !(await module.readerKept())) {
+        dispatch({ type: 'prepare' });
+      }
+      const result = await module.readCapture(entry.file);
+      busy.current = false;
+      if (!mounted.current) {
+        return;
+      }
+      if (result.ok) {
+        dispatch({ type: 'read', key: next.key, ocr: result.ocr });
+      } else if (result.error === 'unreadable') {
+        dispatch({ type: 'invalid', keys: [next.key] });
+      } else {
+        dispatch({ type: 'trouble', trouble: result.error });
+      }
+    })();
+  }, [state]);
+
+  // After each capture read or taken out, the order read on those read so far; a capture nothing was recognized on leaves first.
+  const { captures } = state;
+  const hadReading = state.reading !== undefined;
+  useEffect(() => {
+    const module = reader.current;
+    const read = captures.flatMap((capture) => (capture.ocr === undefined ? [] : [{ key: capture.key, ocr: capture.ocr }]));
+    if (module === undefined || (read.length === 0 && !hadReading)) {
+      return;
+    }
+    const reading = module.readTicket(
+      read.map((capture) => capture.ocr),
+      today,
+    );
+    const unrecognized = read.filter((_, index) => reading.captures[index]?.status === 'unrecognized').map((capture) => capture.key);
+    if (unrecognized.length > 0) {
+      dispatch({ type: 'invalid', keys: unrecognized });
+      return;
+    }
+    dispatch({ type: 'reading', reading, keys: read.map((capture) => capture.key) });
+  }, [captures, hadReading, today]);
+
+  // The network back: a reading stopped offline starts again. On the way back only, the reader having said offline while the app thought it online
+  // (a browser that says offline with the server answering) would otherwise be asked again and again.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) {
+      dispatch({ type: 'retry' });
+    }
+    wasOnline.current = online;
+  }, [online]);
+
+  const forget = (key: string) => {
+    const entry = files.current.get(key);
+    if (entry !== undefined) {
+      URL.revokeObjectURL(entry.url);
+      files.current.delete(key);
+    }
+  };
+
+  return {
+    state,
+    picture: (key) => files.current.get(key)?.url,
+    add: (chosen) => {
+      const keys = chosen.map((file) => {
+        const key = crypto.randomUUID();
+        files.current.set(key, { file, url: URL.createObjectURL(file) });
+        return key;
+      });
+      dispatch({ type: 'add', keys });
+    },
+    remove: (key, removedLines) => {
+      forget(key);
+      dispatch({ type: 'remove', key, removedLines });
+    },
+    acknowledge: () => {
+      dispatch({ type: 'acknowledge' });
+    },
+    clear: () => {
+      for (const key of [...files.current.keys()]) {
+        forget(key);
+      }
+      dispatch({ type: 'clear' });
+    },
+  };
+}

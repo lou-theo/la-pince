@@ -1,0 +1,352 @@
+import {
+  centsSchema,
+  type ReceiptCaptureOcr,
+  type ReceiptCaptureReading,
+  type ReceiptCharge,
+  type ReceiptDish,
+  type ReceiptOrder,
+  type ReceiptReading,
+} from '@la-pince/core';
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { openAsBruno as openGroup } from '../testing/group.ts';
+
+// The reader of the page, replaced: each capture is told by its file name, and the core's reading by the captures it is given. Every
+// restaurant, dish and amount below is invented, those of the mock-ups of the import.
+const reader = vi.hoisted(() => ({
+  kept: true,
+  /** File names whose reading waits until released. */
+  held: new Map<string, () => void>(),
+  failures: new Map<string, 'unreadable' | 'offline' | 'failed'>(),
+  closed: 0,
+}));
+
+/** Each capture's file name, as the width of what was read on it, so that the fake reading of the core tells them apart. */
+const CAPTURES = ['paulette.png', 'comptoir.png', 'chat.png', 'promo.png', 'enorme.png'] as const;
+const ocrOf = (name: string): ReceiptCaptureOcr => {
+  const width = CAPTURES.indexOf(name as (typeof CAPTURES)[number]) + 1;
+  return { width, height: 2000, page: { area: { x0: 0, y0: 0, x1: width, y1: 2000 }, lines: [] }, prices: null };
+};
+
+vi.mock('../ocr/ticketReader.ts', () => ({
+  readerKept: () => Promise.resolve(reader.kept),
+  readCapture: async (file: File) => {
+    await new Promise<void>((release) => {
+      if (reader.held.has(file.name)) {
+        reader.held.set(file.name, release);
+      } else {
+        release();
+      }
+    });
+    const error = reader.failures.get(file.name);
+    return error === undefined ? { ok: true, ocr: ocrOf(file.name) } : { ok: false, error };
+  },
+  readTicket: (captures: readonly ReceiptCaptureOcr[]) => readingOf(captures.map((capture) => CAPTURES[capture.width - 1])),
+  closeCaptureReader: () => {
+    reader.closed += 1;
+    return Promise.resolve();
+  },
+}));
+
+const captureRead = (name: string | undefined): ReceiptCaptureReading => ({
+  status: name === 'chat.png' ? 'unrecognized' : 'read',
+  platform: 'deliveroo',
+  rows: [],
+  useless: name === 'chat.png',
+});
+const cents = (amount: number) => centsSchema.parse(amount);
+const dish = (label: string, amount: number, row: number): ReceiptDish => ({
+  label,
+  quantity: 1,
+  amounts: [cents(amount)],
+  sources: [{ capture: 0, row }],
+});
+const charge = (label: string, amount: number, row: number): ReceiptCharge => ({ label, amount: cents(amount), sources: [{ capture: 0, row }] });
+const paulette: ReceiptOrder = {
+  platform: 'deliveroo',
+  title: 'Chez Paulette Burgers',
+  date: '2026-12-04',
+  orderNumber: '4821',
+  dishes: [
+    dish('Burger classique (cheddar)', 1390, 0),
+    dish('Burger classique (bacon)', 1390, 1),
+    dish('Menu poulet croustillant', 1550, 2),
+    dish('Wrap végétarien', 1190, 3),
+    dish('Frites patates douces', 450, 4),
+  ],
+  fees: [charge('Frais de service', 249, 6), charge('Frais de livraison', 299, 7)],
+  discounts: [],
+  subtotal: cents(5970),
+  total: cents(6518),
+  amount: cents(6518),
+  check: { state: 'checked' },
+};
+
+function readingOf(names: readonly (string | undefined)[]): ReceiptReading {
+  const captures = names.map(captureRead);
+  if (names.includes('chat.png') || names.length === 0) {
+    return { kind: 'nothing', captures };
+  }
+  if (names.includes('comptoir.png')) {
+    return {
+      kind: 'severalOrders',
+      orders: [
+        { title: 'Chez Paulette Burgers', orderNumber: '4821', total: cents(6518) },
+        { title: 'Le Comptoir à Nouilles', orderNumber: '7315', total: cents(2949) },
+      ],
+      captures,
+    };
+  }
+  if (names.includes('promo.png')) {
+    return { kind: 'order', order: { ...paulette, discounts: [charge('Code promo', 800, 8)], total: cents(5718) }, captures };
+  }
+  if (names.includes('enorme.png')) {
+    const dishes = Array.from({ length: 101 }, (_, row) => dish(`Plat ${String(row + 1)}`, 100, row));
+    return { kind: 'order', order: { ...paulette, dishes, fees: [], total: cents(10_100), amount: cents(10_100) }, captures };
+  }
+  return { kind: 'order', order: paulette, captures };
+}
+
+const token = 'demo-token-of-the-ticket-import-tests-01';
+const nbsp = '\u00a0';
+const shown = (text: string) => text.replace(/\s+/g, ' ');
+const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+const picture = (name: string) => new File([new Uint8Array([1])], name, { type: 'image/png' });
+const gallery = () => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]');
+  if (input === null) {
+    throw new Error('no gallery');
+  }
+  return input;
+};
+
+afterEach(() => {
+  reader.kept = true;
+  reader.held.clear();
+  reader.failures.clear();
+});
+
+/** A new expense, its type chosen in the sheet of the title, the captures given to the gallery it opens. */
+async function importing(...names: readonly string[]) {
+  const opened = await openGroup(token, '/nouvelle-depense');
+  const { user } = opened;
+  await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
+  const click = vi.spyOn(gallery(), 'click');
+  await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: /^Dépense avec ticket/ }));
+  // The gallery opens in the touch on the type.
+  expect(click).toHaveBeenCalledOnce();
+  await user.upload(gallery(), names.map(picture));
+  return opened;
+}
+
+describe('an expense with a receipt, on the expense’s step', () => {
+  it('reads the captures, fills the title, the amount and the day, and opens the split once read', async () => {
+    reader.held.set('paulette.png', () => undefined);
+    await importing('paulette.png');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dépense avec ticket');
+    expect(screen.getByText('Lecture… capture 1 sur 1')).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(true);
+    // The fields stay to type while the reading goes.
+    expect(field('Quoi').disabled).toBe(false);
+    reader.held.get('paulette.png')?.();
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+    expect(screen.getByText('Vérifie le titre, le montant et la date.')).toBeDefined();
+    expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '65,18']);
+    expect(screen.getByText('4 déc.')).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(false);
+    // Nothing to save on this step: the lines read are assigned on the next.
+    expect(screen.queryByRole('button', { name: 'Ajouter à parts égales' })).toBeNull();
+  });
+
+  it('says the download of the reader on a first use, then the reading', async () => {
+    reader.kept = false;
+    reader.held.set('paulette.png', () => undefined);
+    await importing('paulette.png');
+    expect(await screen.findByText('Préparation de la lecture (2 Mo)…')).toBeDefined();
+    reader.held.get('paulette.png')?.();
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+  });
+
+  it('offline without the reader, says why and goes on without the receipt, what was typed kept', async () => {
+    reader.failures.set('paulette.png', 'offline');
+    const { user } = await importing('paulette.png');
+    expect(await screen.findByText('1 capture en attente')).toBeDefined();
+    expect(screen.getByText("Hors ligne, et le lecteur n'est pas encore sur le téléphone : lues dès que le réseau revient.")).toBeDefined();
+    await user.type(field('Quoi'), 'Burgers');
+    await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
+    expect(field('Quoi').value).toBe('Burgers');
+    expect(screen.getByRole('button', { name: 'Ajouter à parts égales' })).toBeDefined();
+  });
+
+  it('says a reader that failed twice', async () => {
+    reader.failures.set('paulette.png', 'failed');
+    await importing('paulette.png');
+    expect(await screen.findByText('Lecture impossible sur ce téléphone')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Continuer sans le ticket' })).toBeDefined();
+  });
+
+  it('says a capture nothing was recognized on, not kept, and back to a plain expense once the message is closed', async () => {
+    // A file the browser cannot draw is said the same.
+    reader.failures.set('enorme.png', 'unreadable');
+    const { user } = await importing('enorme.png');
+    expect(await screen.findByText('Capture non valide')).toBeDefined();
+    expect(screen.getByText("Elle n'a pas été gardée.")).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
+  });
+
+  it('reads on without a capture nothing was recognized on, and says it', async () => {
+    await importing('paulette.png', 'chat.png');
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+    expect(screen.getByText('1 capture non valide, pas gardée.')).toBeDefined();
+    expect(field('Quoi').value).toBe('Chez Paulette Burgers');
+  });
+
+  it('pauses on two orders mixed, names them, and reads on once the capture of too many is taken out by its cross', async () => {
+    const { user } = await importing('paulette.png', 'comptoir.png');
+    expect(await screen.findByText('Ces captures viennent de 2 commandes')).toBeDefined();
+    expect(screen.getByText('Chez Paulette Burgers et Le Comptoir à Nouilles. Retire celles qui ne vont pas avec ta dépense.')).toBeDefined();
+    expect(screen.getByText('2 captures, 2 commandes')).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Retirer la capture 2' }));
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+    expect(screen.queryByText('Ces captures viennent de 2 commandes')).toBeNull();
+  });
+
+  it('keeps an amount typed before, says the receipt’s and takes it on a touch', async () => {
+    const { user } = await openGroup(token, '/nouvelle-depense');
+    await user.type(field('Montant'), '60');
+    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: /^Dépense avec ticket/ }));
+    await user.upload(gallery(), picture('paulette.png'));
+    expect(await screen.findByText(shown(`Montant tapé 60,00${nbsp}€, le ticket dit 65,18${nbsp}€.`))).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /^Prendre 65,18\s€$/ }));
+    expect(field('Montant').value).toBe('65,18');
+    expect(screen.queryByText(/^Montant tapé/)).toBeNull();
+  });
+
+  it('says what was paid under the amount when the receipt has a discount', async () => {
+    await importing('promo.png');
+    expect(await screen.findByText(shown(`57,18${nbsp}€ payés, 8,00${nbsp}€ de remise`))).toBeDefined();
+    expect(field('Montant').value).toBe('65,18');
+  });
+
+  it('says before saving an order of more separate amounts than an expense holds', async () => {
+    await importing('enorme.png');
+    expect(await screen.findByText('Cette commande donne 101 lignes : 100 au plus par dépense.')).toBeDefined();
+  });
+
+  it('asks before going back to a plain expense with read lines, then keeps what was typed', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Dépense avec ticket, changer de type' }));
+    const sheet = screen.getByRole('dialog', { name: 'Type' });
+    expect(
+      within(sheet)
+        .getByRole('button', { name: /^Dépense avec ticket/ })
+        .getAttribute('aria-current'),
+    ).toBe('true');
+    await user.click(within(sheet).getByRole('button', { name: 'Dépense' }));
+    expect(screen.getByText('Retirer la capture et les 7 lignes lues ?')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Garder le ticket' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dépense avec ticket');
+    await user.click(screen.getByRole('button', { name: 'Dépense avec ticket, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Dépense' }));
+    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
+    expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '65,18']);
+  });
+
+  it('counts the captures as a change: the cross asks first, and the reader stops with the form', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    const closed = reader.closed;
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.getByText('Abandonner ? Les captures lues seront perdues.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await waitFor(() => {
+      expect(reader.closed).toBe(closed + 1);
+    });
+  });
+
+  it('leaves a gallery closed without a capture on a new expense', async () => {
+    const { user } = await openGroup(token, '/nouvelle-depense');
+    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: /^Dépense avec ticket/ }));
+    await user.upload(gallery(), []);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
+  });
+});
+
+describe('an expense with a receipt, on the split’s step', () => {
+  it('has no tabs, says the dishes to assign, refuses to save them without anyone, then saves every line read', async () => {
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByText('1 capture · total contrôlé')).toBeDefined();
+    expect(screen.getByText(shown(`plats et frais retombent sur 65,18${nbsp}€`))).toBeDefined();
+    expect(screen.getByText('5 plats à attribuer')).toBeDefined();
+    expect(screen.getAllByText('à attribuer')).toHaveLength(5);
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(screen.getAllByText("À attribuer avant d'ajouter")).toHaveLength(5);
+    expect(posted).toHaveLength(0);
+
+    // A dish given to someone in its sheet, the others to the members checked in one touch.
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    expect(screen.getByText('4 plats à attribuer')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 2' }));
+    expect(screen.getByText('Tout est attribué')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toMatchObject({
+      title: 'Chez Paulette Burgers',
+      date: '2026-12-04',
+      entry: {
+        version: 2,
+        total: 6518,
+        items: [
+          { label: 'Burger classique (cheddar)', amount: 1390, members: ['m1'] },
+          { label: 'Burger classique (bacon)', amount: 1390, members: ['m2', 'm1'] },
+          { label: 'Menu poulet croustillant', amount: 1550, members: ['m2', 'm1'] },
+          { label: 'Wrap végétarien', amount: 1190, members: ['m2', 'm1'] },
+          { label: 'Frites patates douces', amount: 450, members: ['m2', 'm1'] },
+          { label: 'Frais de service', amount: 249, members: ['m2', 'm1'] },
+          { label: 'Frais de livraison', amount: 299, members: ['m2', 'm1'] },
+        ],
+      },
+    });
+    // Nothing of the captures is saved with it in this version.
+    expect(posted[0]).not.toHaveProperty('captures');
+  });
+
+  it('says an excess over the receipt in its band and refuses to save it', async () => {
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Menu poulet croustillant/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    const amount = within(sheet).getByLabelText<HTMLInputElement>('Montant');
+    await user.clear(amount);
+    await user.type(amount, '21,50');
+    await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 1' }));
+    expect(screen.getByText(shown(`1 capture · 6,00${nbsp}€ de trop`))).toBeDefined();
+    expect(screen.getByText(shown(`les montants à part font 71,18${nbsp}€, le ticket dit 65,18${nbsp}€`))).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(screen.getByText("Corrige l'écart avant d'ajouter")).toBeDefined();
+    expect(posted).toHaveLength(0);
+  });
+});
