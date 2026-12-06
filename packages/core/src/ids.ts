@@ -35,7 +35,8 @@ export type GroupEmojiId = z.infer<typeof groupEmojiIdSchema>;
 export const groupIdSchema = idSchema.brand('GroupId');
 export type GroupId = z.infer<typeof groupIdSchema>;
 
-// `__proto__` refused: a version files its tags under the type's id as a key, which an object built from JSON would turn into its prototype.
+// `__proto__` refused: a version files its tags under the type's id as a key, and counts by tag will key objects by the tag's id, which an object
+// built from JSON or by assignment would turn into its prototype.
 const tagKeySchema = idSchema.refine((id) => id !== '__proto__', 'reserved_id');
 
 /** Identifier of a type of tag of the group, drawn by the phone that creates it (`category` for the type every group receives). */
@@ -43,5 +44,5 @@ export const tagTypeIdSchema = tagKeySchema.brand('TagTypeId');
 export type TagTypeId = z.infer<typeof tagTypeIdSchema>;
 
 /** Identifier of a tag of the group, drawn by the phone that creates it. */
-export const tagIdSchema = idSchema.brand('TagId');
+export const tagIdSchema = tagKeySchema.brand('TagId');
 export type TagId = z.infer<typeof tagIdSchema>;

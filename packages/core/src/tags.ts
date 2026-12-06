@@ -27,7 +27,7 @@ export type TagType = z.infer<typeof tagTypeSchema>;
 
 /**
  * The type every group receives, created by the server on the first read of a group that never had it, and never again once deleted. Its hue is
- * the blue of the screens' designs (`#2960ae`).
+ * a blue, about `#2960ae`.
  */
 export const DEFAULT_TAG_TYPE: TagType = { id: tagTypeIdSchema.parse('category'), name: 'Catégorie', hue: 215 };
 

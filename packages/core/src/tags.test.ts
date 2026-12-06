@@ -26,7 +26,7 @@ const tag = (id: string, typeId: string, archived = false): Tag => ({
 const tags = (entries: Record<string, string>) => revisionTagsSchema.parse(entries);
 
 describe('DEFAULT_TAG_TYPE', () => {
-  it('is the type “Catégorie”, under a fixed id, in the blue of the designs', () => {
+  it('is the type “Catégorie”, under a fixed id, in blue', () => {
     expect(DEFAULT_TAG_TYPE).toStrictEqual({ id: 'category', name: 'Catégorie', hue: 215 });
   });
 });
@@ -109,10 +109,11 @@ describe('newTagSchema and tagUpdateSchema', () => {
     });
   });
 
-  it('refuse 21 keywords, a keyword of 31 characters, or no type', () => {
+  it('refuse 21 keywords, a keyword of 31 characters, no type, or an id `__proto__`', () => {
     expect(newTagSchema.safeParse({ id: 'g', type: 'category', name: 'C', keywords: Array.from({ length: 21 }, () => 'k') }).success).toBe(false);
     expect(newTagSchema.safeParse({ id: 'g', type: 'category', name: 'C', keywords: ['k'.repeat(31)] }).success).toBe(false);
     expect(newTagSchema.safeParse({ id: 'g', name: 'C' }).success).toBe(false);
+    expect(newTagSchema.safeParse({ id: '__proto__', type: 'category', name: 'C' }).success).toBe(false);
   });
 
   it('change the name, the keywords or the archive, never the type', () => {

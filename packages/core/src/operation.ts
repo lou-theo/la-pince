@@ -76,7 +76,7 @@ const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 const readRecordedAtSchema = revisionFields.recordedAt.catch(undefined);
 const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(undefined);
 const readCapturesSchema = entryRevisionSchema.shape.captures.catch(undefined);
-const readTagsSchema = entryRevisionSchema.shape.tags.catch(undefined);
+const readRevisionTagsSchema = entryRevisionSchema.shape.tags.catch(undefined);
 
 /**
  * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
@@ -99,7 +99,7 @@ export const changeSchema = z
           recordedAt: readRecordedAtSchema,
           restoredFrom: readRestoredFromSchema,
           captures: readCapturesSchema,
-          tags: readTagsSchema,
+          tags: readRevisionTagsSchema,
           ...changeFields,
         })
         // The copy of the shape leaves out the refinements: captures and tags on a reimbursement are dropped here, so that a change or a
