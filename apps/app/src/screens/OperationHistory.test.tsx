@@ -139,6 +139,41 @@ describe('history of an operation', () => {
     expect(spokenText(items ?? document.body)).toBe('Remise ajoutée : « Code promo », remise de 15,00 € pour Alice, Chloé et moi');
   });
 
+  it('says a version that changed only the captures, unfolds the captures added and removed, and restores it', async () => {
+    const [added] = dinner();
+    if (added === undefined) {
+      throw new Error('the dinner has a first version');
+    }
+    const capture = (letter: string) => ({ version: letter.repeat(22) });
+    const base = { id: 'op-dinner', date: '2026-11-21', title: 'Dîner', entry: dinnerEntry(8_401, [wine]), createdSeq: added.createdSeq };
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', {
+      more: [
+        added,
+        change({ ...base, author: 'm3', captures: [capture('a'), capture('b')] }),
+        change({ ...base, author: 'm1', captures: [capture('b')] }),
+      ],
+    });
+    expect(await versions()).toStrictEqual([
+      ['Alice · les capturesVersion 3'],
+      ['Chloé · les capturesVersion 2'],
+      ['Alice a ajouté la dépenseVersion 1 · sam. 21 nov. à 23:12 · 84,01 €', 'Ma part 37,72 €'],
+    ]);
+    const third = screen.getByRole('button', { name: /^Alice · les captures/ });
+    await user.click(third);
+    expect(spokenText(within(third.parentElement ?? document.body).getByText('Les captures').parentElement ?? document.body)).toBe(
+      'Les captures1 capture retirée',
+    );
+    const second = screen.getByRole('button', { name: /^Chloé · les captures/ });
+    await user.click(second);
+    expect(spokenText(within(second.parentElement ?? document.body).getByText('Les captures').parentElement ?? document.body)).toBe(
+      'Les captures2 captures ajoutées',
+    );
+    // The same dinner but for its captures: restorable, the sheet saying the capture it brings back.
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 2' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
+    expect(spokenText(within(sheet).getByText('Les captures').parentElement ?? document.body)).toBe('Les captures1 capture ajoutée');
+  });
+
   it('unfolds the version that added the operation on the way to its screen, named by its id', async () => {
     const thread = dinner();
     const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: thread });

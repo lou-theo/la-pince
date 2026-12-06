@@ -509,6 +509,7 @@ export function change(fields: {
   deleted?: boolean;
   entry?: object;
   emoji?: unknown;
+  captures?: readonly object[];
 }): Change {
   seq += 1;
   const base = {
@@ -521,6 +522,7 @@ export function change(fields: {
     ...(fields.author === undefined ? {} : { author: fields.author }),
     ...(fields.recordedAt === undefined ? {} : { recordedAt: fields.recordedAt }),
     ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
+    ...(fields.captures === undefined ? {} : { captures: fields.captures }),
   };
   if (fields.deleted === true) {
     return changeSchema.parse({ ...base, deleted: true });
