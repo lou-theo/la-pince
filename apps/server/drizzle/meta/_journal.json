@@ -50,6 +50,13 @@
       "when": 1796499376906,
       "tag": "0006_payment_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796576974688,
+      "tag": "0007_tags",
+      "breakpoints": true
     }
   ]
 }

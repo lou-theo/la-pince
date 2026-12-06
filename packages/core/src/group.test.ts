@@ -106,6 +106,18 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse({ ...group, emoji: [...unreadable, alive] })).toStrictEqual({ ...group, emoji: [alive] });
   });
 
+  it('keeps the types of tag and the tags of the group, leaves out one it cannot read, and reads a copy saved before them', () => {
+    const tagTypes = [{ id: 'category', name: 'Catégorie', hue: 215 }];
+    const tags = [{ id: 'groceries', type: 'category', name: 'Courses', keywords: ['market'], archived: false }];
+    expect(groupResponseSchema.parse({ ...group, tagTypes, tags })).toStrictEqual({ ...group, tagTypes, tags });
+    expect(groupResponseSchema.parse({ ...group, tagTypes: [...tagTypes, { id: 'event', name: 'Event', hue: 400 }], tags: [] })).toStrictEqual({
+      ...group,
+      tagTypes,
+      tags: [],
+    });
+    expect(groupResponseSchema.parse(group)).toStrictEqual(group);
+  });
+
   it('keeps the icon of the group, and leaves out one of a kind it does not know rather than refusing the group', () => {
     expect(groupResponseSchema.parse({ ...group, icon: '🏔️' })).toStrictEqual({ ...group, icon: '🏔️' });
     expect(groupResponseSchema.parse({ ...group, icon: { group: 'chalet' } })).toStrictEqual({ ...group, icon: { group: 'chalet' } });
