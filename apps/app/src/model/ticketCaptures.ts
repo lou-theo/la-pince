@@ -31,10 +31,10 @@ export const noCaptures: TicketCaptures = { captures: [], preparing: false, trou
 
 export type CapturesAction =
   | { readonly type: 'add'; readonly keys: readonly string[] }
-  | { readonly type: 'prepare' }
+  | { readonly type: 'prepare'; readonly key: string }
   | { readonly type: 'read'; readonly key: string; readonly ocr: ReceiptCaptureOcr }
   | { readonly type: 'invalid'; readonly keys: readonly string[] }
-  | { readonly type: 'trouble'; readonly trouble: ReaderTrouble }
+  | { readonly type: 'trouble'; readonly key: string; readonly trouble: ReaderTrouble }
   | { readonly type: 'retry' }
   | { readonly type: 'remove'; readonly key: string; readonly removedLines: number }
   | { readonly type: 'reading'; readonly reading: ReceiptReading; readonly keys: readonly string[] }
@@ -45,7 +45,7 @@ export function capturesReducer(state: TicketCaptures, action: CapturesAction): 
     case 'add':
       return { ...state, captures: [...state.captures, ...action.keys.map((key) => ({ key }))], removedLines: 0 };
     case 'prepare':
-      return { ...state, preparing: true };
+      return has(state, action.key) ? { ...state, preparing: true } : state;
     case 'read':
       // A capture taken out while it was read: what was read on it goes.
       return {
@@ -58,7 +58,9 @@ export function capturesReducer(state: TicketCaptures, action: CapturesAction): 
       return { ...state, preparing: false, captures, invalid: state.invalid + state.captures.length - captures.length };
     }
     case 'trouble':
-      return { ...state, trouble: action.trouble };
+      // A capture taken out while it was read, the expense maybe gone back to a plain one and a new import begun: its failure is not theirs. A new
+      // state all the same, for the capture waiting behind it to start.
+      return has(state, action.key) ? { ...state, trouble: action.trouble } : { ...state };
     case 'retry':
       return { ...state, trouble: undefined };
     case 'remove':
@@ -72,9 +74,13 @@ export function capturesReducer(state: TicketCaptures, action: CapturesAction): 
   }
 }
 
-/** The capture the reader reads next: the first not read yet, none while the reader is stopped. */
+const has = (state: TicketCaptures, key: string) => state.captures.some((capture) => capture.key === key);
+
+/** The capture the reader reads next: the first not read yet, none while the reader is stopped or while several orders are mixed. */
 export function nextToRead(state: TicketCaptures): TicketCapture | undefined {
-  return state.trouble === undefined ? state.captures.find((capture) => capture.ocr === undefined) : undefined;
+  return state.trouble === undefined && state.reading?.kind !== 'severalOrders'
+    ? state.captures.find((capture) => capture.ocr === undefined)
+    : undefined;
 }
 
 /** How one of several orders mixed is named (decision of the import, point 12): `title` its restaurant, else its number, else its total. */
@@ -129,6 +135,10 @@ export function ticketBand(state: TicketCaptures): TicketBand {
   if (captures.length === 0) {
     return { kind: 'invalid' };
   }
+  // Paused before the captures left to read, so that the crosses are there to keep one order.
+  if (reading?.kind === 'severalOrders') {
+    return { kind: 'severalOrders', orders: orderNames(reading.orders) };
+  }
   if (trouble === 'offline') {
     return { kind: 'offline', count: captures.filter((capture) => capture.ocr === undefined).length };
   }
@@ -139,9 +149,6 @@ export function ticketBand(state: TicketCaptures): TicketBand {
   // Read, a capture is under way until the order read on all of them reaches the form.
   if (read < captures.length || state.readingKeys.length !== captures.length) {
     return state.preparing ? { kind: 'preparing' } : { kind: 'reading', current: Math.min(read + 1, captures.length), total: captures.length };
-  }
-  if (reading?.kind === 'severalOrders') {
-    return { kind: 'severalOrders', orders: orderNames(reading.orders) };
   }
   return { kind: 'read', count: captures.length };
 }

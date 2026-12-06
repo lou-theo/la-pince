@@ -28,7 +28,7 @@ describe('capturesReducer and ticketBand', () => {
     const added = apply({ type: 'add', keys: ['a', 'b'] });
     expect(nextToRead(added)?.key).toBe('a');
     expect(ticketBand(added)).toStrictEqual({ kind: 'reading', current: 1, total: 2 });
-    const preparing = capturesReducer(added, { type: 'prepare' });
+    const preparing = capturesReducer(added, { type: 'prepare', key: 'a' });
     expect(ticketBand(preparing)).toStrictEqual({ kind: 'preparing' });
     const first = capturesReducer(preparing, { type: 'read', key: 'a', ocr: ocr(1) });
     expect([nextToRead(first)?.key, ticketBand(first)]).toStrictEqual(['b', { kind: 'reading', current: 2, total: 2 }]);
@@ -51,7 +51,7 @@ describe('capturesReducer and ticketBand', () => {
   });
 
   it('takes out the captures nothing was recognized on, said until the message is closed', () => {
-    const one = apply({ type: 'add', keys: ['a'] }, { type: 'prepare' }, { type: 'invalid', keys: ['a'] });
+    const one = apply({ type: 'add', keys: ['a'] }, { type: 'prepare', key: 'a' }, { type: 'invalid', keys: ['a'] });
     expect([one.captures, one.invalid, one.preparing, ticketBand(one)]).toStrictEqual([[], 1, false, { kind: 'invalid' }]);
     expect(capturesReducer(one, { type: 'acknowledge' }).invalid).toBe(0);
     const among = apply({ type: 'add', keys: ['a', 'b', 'c'] }, { type: 'invalid', keys: ['b', 'c', 'z'] });
@@ -60,11 +60,29 @@ describe('capturesReducer and ticketBand', () => {
   });
 
   it('stops offline or on a failed reader, the captures waiting said, and starts again once the network is back', () => {
-    const offline = apply({ type: 'add', keys: ['a', 'b'] }, { type: 'read', key: 'a', ocr: ocr(1) }, { type: 'trouble', trouble: 'offline' });
+    const offline = apply(
+      { type: 'add', keys: ['a', 'b'] },
+      { type: 'read', key: 'a', ocr: ocr(1) },
+      { type: 'trouble', key: 'b', trouble: 'offline' },
+    );
     expect([nextToRead(offline), ticketBand(offline), readyToSplit(offline)]).toStrictEqual([undefined, { kind: 'offline', count: 1 }, false]);
     const back = capturesReducer(offline, { type: 'retry' });
     expect(nextToRead(back)?.key).toBe('b');
-    expect(ticketBand(capturesReducer(back, { type: 'trouble', trouble: 'failed' }))).toStrictEqual({ kind: 'failed' });
+    expect(ticketBand(capturesReducer(back, { type: 'trouble', key: 'b', trouble: 'failed' }))).toStrictEqual({ kind: 'failed' });
+  });
+
+  it('leaves to a new import the failure or the download of a capture let go while it was read', () => {
+    const left = apply({ type: 'add', keys: ['a'] }, { type: 'clear' });
+    const late = apply(
+      { type: 'add', keys: ['a'] },
+      { type: 'clear' },
+      { type: 'prepare', key: 'a' },
+      { type: 'trouble', key: 'a', trouble: 'failed' },
+    );
+    // A new state all the same, for the capture waiting behind it.
+    expect(capturesReducer(left, { type: 'trouble', key: 'a', trouble: 'offline' })).not.toBe(left);
+    const again = capturesReducer(late, { type: 'add', keys: ['b'] });
+    expect([nextToRead(again)?.key, ticketBand(again)]).toStrictEqual(['b', { kind: 'reading', current: 1, total: 1 }]);
   });
 
   it('pauses on several orders mixed, named, and does not open the split', () => {
@@ -82,6 +100,9 @@ describe('capturesReducer and ticketBand', () => {
       ],
     });
     expect(readyToSplit(mixed)).toBe(false);
+    // A capture still to read waits, the crosses shown before it.
+    const waiting = capturesReducer(capturesReducer(mixed, { type: 'add', keys: ['c'] }), { type: 'reading', reading: several, keys: ['a', 'b'] });
+    expect([nextToRead(waiting), ticketBand(waiting).kind]).toStrictEqual([undefined, 'severalOrders']);
   });
 });
 

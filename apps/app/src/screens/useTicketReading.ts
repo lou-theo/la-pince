@@ -26,6 +26,17 @@ export interface TicketReading {
   readonly clear: () => void;
 }
 
+type Files = Map<string, { readonly file: File; readonly url: string }>;
+
+/** A capture let go: its picture's address freed. */
+function forget(files: Files, key: string): void {
+  const entry = files.get(key);
+  if (entry !== undefined) {
+    URL.revokeObjectURL(entry.url);
+    files.delete(key);
+  }
+}
+
 /**
  * The reading of the captures of an expense with a receipt (decision of the import, point 3): one capture at a time by the reader of the
  * page, imported at the first capture; after each, the order read on all those read so far (`state.reading`), for the form, whose fields fill as
@@ -34,7 +45,7 @@ export interface TicketReading {
  */
 export function useTicketReading({ today, online }: TicketReadingOptions): TicketReading {
   const [state, dispatch] = useReducer(capturesReducer, noCaptures);
-  const files = useRef(new Map<string, { readonly file: File; readonly url: string }>());
+  const files = useRef<Files>(new Map());
   const reader = useRef<TicketReader>(undefined);
   const busy = useRef(false);
   const mounted = useMounted();
@@ -59,24 +70,41 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     }
     busy.current = true;
     const first = state.captures.every((capture) => capture.ocr === undefined);
+    const { key } = next;
+    // Read again after each wait, the form may have gone meanwhile.
+    const gone = () => !mounted.current;
     void (async () => {
       const module = (reader.current ??= await import('../ocr/ticketReader.ts'));
-      if (first && !(await module.readerKept())) {
-        dispatch({ type: 'prepare' });
-      }
-      const result = await module.readCapture(entry.file);
-      busy.current = false;
-      if (!mounted.current) {
+      // The form gone while the reader came: no worker started that nothing would stop.
+      if (gone()) {
         return;
       }
-      if (result.ok) {
-        dispatch({ type: 'read', key: next.key, ocr: result.ocr });
-      } else if (result.error === 'unreadable') {
-        dispatch({ type: 'invalid', keys: [next.key] });
-      } else {
-        dispatch({ type: 'trouble', trouble: result.error });
+      if (first && !(await module.readerKept())) {
+        if (gone()) {
+          return;
+        }
+        dispatch({ type: 'prepare', key });
       }
-    })();
+      const result = await module.readCapture(entry.file);
+      if (gone()) {
+        return;
+      }
+      busy.current = false;
+      if (result.ok) {
+        dispatch({ type: 'read', key, ocr: result.ocr });
+      } else if (result.error === 'unreadable') {
+        forget(files.current, key);
+        dispatch({ type: 'invalid', keys: [key] });
+      } else {
+        dispatch({ type: 'trouble', key, trouble: result.error });
+      }
+    })().catch(() => {
+      // The reader's chunk not loaded (a version gone from the server): said as a reader that failed, with its way out.
+      busy.current = false;
+      if (!gone()) {
+        dispatch({ type: 'trouble', key, trouble: 'failed' });
+      }
+    });
   }, [state, mounted]);
 
   // After each capture read or taken out, the order read on those read so far; a capture nothing was recognized on leaves first.
@@ -94,6 +122,9 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     );
     const unrecognized = read.filter((_, index) => reading.captures[index]?.status === 'unrecognized').map((capture) => capture.key);
     if (unrecognized.length > 0) {
+      for (const key of unrecognized) {
+        forget(files.current, key);
+      }
       dispatch({ type: 'invalid', keys: unrecognized });
       return;
     }
@@ -110,14 +141,6 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     wasOnline.current = online;
   }, [online]);
 
-  const forget = (key: string) => {
-    const entry = files.current.get(key);
-    if (entry !== undefined) {
-      URL.revokeObjectURL(entry.url);
-      files.current.delete(key);
-    }
-  };
-
   return {
     state,
     picture: (key) => files.current.get(key)?.url,
@@ -130,7 +153,7 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
       dispatch({ type: 'add', keys });
     },
     remove: (key, removedLines) => {
-      forget(key);
+      forget(files.current, key);
       dispatch({ type: 'remove', key, removedLines });
     },
     acknowledge: () => {
@@ -138,7 +161,7 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     },
     clear: () => {
       for (const key of [...files.current.keys()]) {
-        forget(key);
+        forget(files.current, key);
       }
       dispatch({ type: 'clear' });
     },

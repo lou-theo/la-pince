@@ -278,11 +278,13 @@ Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans 
 
 Hors ligne sans le lecteur gardé, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
-Un lecteur en échec (`failed`) arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
+Un lecteur en échec (`failed`), ou dont le morceau ne se charge pas, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
+
+L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vaut plus pour les captures restantes ni pour un nouvel import (`trouble` et `prepare` portent la clé de leur capture).
 
 Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à « Nouvelle dépense » s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
 
-Des captures de plusieurs commandes mettent la lecture en pause : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
+Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
 
 Retirer une capture compte les lignes lues sur elle seule (`readLinesOn`), que le bandeau dit une fois la commande relue ; retirer la dernière ramène à une dépense ordinaire.
 
