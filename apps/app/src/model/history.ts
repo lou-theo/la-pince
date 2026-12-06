@@ -18,7 +18,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import type { OperationView } from './group.ts';
+import { listOrder, type OperationView } from './group.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -240,6 +240,46 @@ export function deletedOperation(
 ): OperationVersion | undefined {
   const current = versionsOf(id, revisions, outbox).versions.at(-1);
   return current === undefined || isLive(current) ? undefined : operationVersion(id, revisions, outbox, current.revisionId, groupEmoji);
+}
+
+/** Who deleted an operation, and when. */
+export interface Deletion {
+  readonly author: MemberId;
+  /** When the phone that deleted it recorded it (ISO, UTC), if known. */
+  readonly recordedAt: string | undefined;
+}
+
+/** A line of the list: an operation, live or, with who deleted it, as its last version before the deletion left it. */
+export interface ListLine {
+  readonly operation: OperationView;
+  readonly deletion: Deletion | undefined;
+}
+
+export type DeletedOperation = ListLine & { readonly deletion: Deletion };
+
+/**
+ * The operations a member deleted, as the list shows them among the others (decision `docs/decisions/detail-et-historique.md`, point 10), in the
+ * order of the list: those the import deleted, without author, never show, and neither does one whose versions before its deletion the phone has not
+ * read yet.
+ */
+export function deletedOperations(
+  history: ReadonlyMap<OperationId, readonly Change[]>,
+  outbox: readonly Operation[],
+  groupEmoji: readonly GroupEmoji[],
+): DeletedOperation[] {
+  const ids = new Set([...history.keys(), ...outbox.map((revision) => revision.id)]);
+  const deleted: DeletedOperation[] = [];
+  for (const id of ids) {
+    const revisions = history.get(id);
+    const current = versionsOf(id, revisions, outbox).versions.at(-1);
+    if (current !== undefined && !isLive(current) && current.author !== undefined) {
+      const version = operationVersion(id, revisions, outbox, current.revisionId, groupEmoji);
+      if (version !== undefined) {
+        deleted.push({ operation: version.operation, deletion: { author: current.author, recordedAt: current.recordedAt } });
+      }
+    }
+  }
+  return deleted.sort((a, b) => listOrder(a.operation, b.operation));
 }
 
 /** What restoring a version would do, as the sheet that asks for it says (decision `docs/decisions/detail-et-historique.md`, point 7). */

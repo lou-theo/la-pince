@@ -98,8 +98,13 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
       });
     }
   }
+  return operations.sort(listOrder);
+}
+
+/** The order of the list, as a comparator: the latest day first and, within a day, the latest entered first. */
+export function listOrder(a: Pick<OperationView, 'date' | 'createdSeq'>, b: Pick<OperationView, 'date' | 'createdSeq'>): number {
   // ISO days compare as strings.
-  return operations.sort((a, b) => (a.date === b.date ? b.createdSeq - a.createdSeq : a.date < b.date ? 1 : -1));
+  return a.date === b.date ? b.createdSeq - a.createdSeq : a.date < b.date ? 1 : -1;
 }
 
 /** “My share”: what the operation puts on that member, 0 when they are not involved. */

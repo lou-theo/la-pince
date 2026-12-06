@@ -76,9 +76,9 @@ describe('myPart', () => {
 describe('byDay', () => {
   it('cuts the list into runs of the same day, keeping its order', () => {
     const days = byDay([
-      { id: 'a', date: '2026-11-03' },
-      { id: 'b', date: '2026-11-03' },
-      { id: 'c', date: '2026-11-01' },
+      { id: 'a', operation: { date: '2026-11-03' } },
+      { id: 'b', operation: { date: '2026-11-03' } },
+      { id: 'c', operation: { date: '2026-11-01' } },
     ]);
     expect(days.map(({ day, operations }) => [day, operations.map((one) => one.id)])).toStrictEqual([
       ['2026-11-03', ['a', 'b']],

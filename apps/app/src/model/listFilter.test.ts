@@ -1,8 +1,9 @@
-import { memberIdSchema } from '@la-pince/core';
+import { memberIdSchema, operationIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { liveOperations } from './group.ts';
+import { deletedOperations } from './history.ts';
 import {
   amountBound,
   filterOperations,
@@ -11,10 +12,12 @@ import {
   isActive,
   type ListFilter,
   listHeading,
+  listing,
   NO_FILTER,
   normalized,
   paidByMe,
   togglePaidByMe,
+  withoutDeleted,
 } from './listFilter.ts';
 
 const m1 = memberIdSchema.parse('m1');
@@ -231,7 +234,7 @@ describe('headlineFocus', () => {
 describe('listHeading', () => {
   const heading = (filter: Partial<ListFilter>, balance = 0) => {
     const full = { ...NO_FILTER, ...filter };
-    return listHeading(full, filterOperations(operations, full, me, today), me, balance);
+    return listHeading(full, listing(operations, [], full, me, today), me, balance);
   };
 
   it('says my balance without a filter, owing or ahead from the cent, settled at zero exactly', () => {
@@ -242,21 +245,127 @@ describe('listHeading', () => {
   });
 
   it('says nothing over an empty list, filtered or not', () => {
-    expect(listHeading(NO_FILTER, [], me, -1)).toStrictEqual({ kind: 'none' });
+    expect(listHeading(NO_FILTER, listing([], [], NO_FILTER, me, today), me, -1)).toStrictEqual({ kind: 'none' });
     expect(heading({ period: { kind: 'days', from: '2027-01-01' } })).toStrictEqual({ kind: 'none' });
   });
 
   it('counts the expenses shown, to the cent, the figure the filter chooses first, the reimbursements left out', () => {
     // The shopping and the coffee, the reimbursement shown but not counted.
-    expect(heading({ involvesMe: true })).toStrictEqual({ kind: 'share', share: 2_000 + 250, count: 2, total: 4_500 + 250 });
+    expect(heading({ involvesMe: true })).toStrictEqual({ kind: 'share', share: 2_000 + 250, count: 2, total: 4_500 + 250, deletedAside: false });
     // The cinema I advanced for Chloé and my coffee.
-    expect(heading({ payers: [me] })).toStrictEqual({ kind: 'paid', paid: 1_200 + 250, count: 2, forOthers: 1_200 });
-    expect(heading({ involvesMe: true, payers: [me] })).toStrictEqual({ kind: 'total', total: 4_500 + 1_200 + 250, count: 3, share: 2_000 + 250 });
-    expect(heading({ search: 'a' })).toStrictEqual({ kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 });
+    expect(heading({ payers: [me] })).toStrictEqual({ kind: 'paid', paid: 1_200 + 250, count: 2, forOthers: 1_200, deletedAside: false });
+    expect(heading({ involvesMe: true, payers: [me] })).toStrictEqual({
+      kind: 'total',
+      total: 4_500 + 1_200 + 250,
+      count: 3,
+      share: 2_000 + 250,
+      deletedAside: false,
+    });
+    expect(heading({ search: 'a' })).toStrictEqual({
+      kind: 'total',
+      total: 4_500 + 1_200 + 250 + 2_000,
+      count: 4,
+      share: 2_000 + 250,
+      deletedAside: false,
+    });
   });
 
   it('counts the reimbursements when nothing shown is spending', () => {
-    expect(heading({ kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1 });
-    expect(heading({ involvesMe: true, kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1 });
+    expect(heading({ kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1, deletedAside: false });
+    expect(heading({ involvesMe: true, kind: 'reimbursement' })).toStrictEqual({
+      kind: 'reimbursements',
+      total: 1_200,
+      count: 1,
+      deletedAside: false,
+    });
+  });
+});
+
+describe('deleted operations in the list', () => {
+  // A concert Alice paid, 30,00 € on me, renamed then deleted by Chloé; a dinner I paid with Alice, deleted by me; a bill the import deleted.
+  const concertAdded = change({ id: 'concert', date: '2026-11-04', title: 'Avant', payer: 'm1', lines: [['m2', 3_000]] });
+  const concert = [
+    concertAdded,
+    change({ id: 'concert', date: '2026-11-04', title: 'Concert', payer: 'm1', lines: [['m2', 3_000]], createdSeq: concertAdded.createdSeq }),
+    change({ id: 'concert', date: '2026-11-04', title: 'Concert', author: 'm3', recordedAt: '2026-11-05T10:00:00Z', deleted: true }),
+  ];
+  const dinnerAdded = change({
+    id: 'dinner',
+    date: '2026-11-01',
+    title: 'Dîner',
+    payer: 'm2',
+    lines: [
+      ['m1', 500],
+      ['m2', 500],
+    ],
+  });
+  const dinner = [
+    dinnerAdded,
+    change({ id: 'dinner', date: '2026-11-01', title: 'Dîner', author: 'm2', deleted: true, createdSeq: dinnerAdded.createdSeq }),
+  ];
+  const billAdded = change({ id: 'bill', date: '2026-11-03', title: 'Facture', payer: 'm1', lines: [['m2', 9_900]] });
+  const bill = [billAdded, change({ id: 'bill', date: '2026-11-03', title: 'Facture', deleted: true, createdSeq: billAdded.createdSeq })];
+  const deleted = deletedOperations(
+    new Map([
+      [operationIdSchema.parse('concert'), concert],
+      [operationIdSchema.parse('dinner'), dinner],
+      [operationIdSchema.parse('bill'), bill],
+    ]),
+    [],
+    [],
+  );
+  const shown = (filter: Partial<ListFilter>) => listing(operations, deleted, { ...NO_FILTER, ...filter }, me, today);
+  const lines = (filter: Partial<ListFilter>) =>
+    shown(filter).lines.map(({ operation, deletion }) => (deletion === undefined ? operation.id : `${operation.id} by ${deletion.author}`));
+  const all = { kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 } as const;
+
+  it('hides them, shows them among the others by day then order of entry, or alone; never those the import deleted', () => {
+    expect(lines({})).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
+    expect(lines({ deleted: 'with' })).toStrictEqual(['shopping', 'concert by m3', 'cinema', 'coffee', 'pizza', 'dinner by m2', 'back']);
+    expect(lines({ deleted: 'only' })).toStrictEqual(['concert by m3', 'dinner by m2']);
+    expect(shown({ deleted: 'only' }).live).toStrictEqual([]);
+    expect(deleted.map(({ deletion }) => deletion)).toStrictEqual([
+      { author: 'm3', recordedAt: '2026-11-05T10:00:00Z' },
+      { author: 'm2', recordedAt: undefined },
+    ]);
+  });
+
+  it('judges a deleted operation on its last version before the deletion', () => {
+    expect(lines({ deleted: 'only', search: 'concert' })).toStrictEqual(['concert by m3']);
+    expect(lines({ deleted: 'only', search: 'avant' })).toStrictEqual([]);
+    expect(lines({ deleted: 'with', involvesMe: true })).toStrictEqual(['shopping', 'concert by m3', 'coffee', 'dinner by m2', 'back']);
+    expect(lines({ deleted: 'with', payers: [m3] })).toStrictEqual(['pizza', 'back']);
+    expect(lines({ deleted: 'only', minAmount: '20' })).toStrictEqual(['concert by m3']);
+    expect(shown({ deleted: 'only' }).lines[0]?.operation).toMatchObject({ title: 'Concert', effect: { total: 3_000 } });
+  });
+
+  it('counts none in the heading, said « hors supprimées » while some show, nothing over deleted ones alone', () => {
+    const heading = (filter: Partial<ListFilter>) => {
+      const full = { ...NO_FILTER, ...filter };
+      return listHeading(full, listing(operations, deleted, full, me, today), me, 0);
+    };
+    expect(heading({ deleted: 'with' })).toStrictEqual({ ...all, deletedAside: true });
+    // The concert and the dinner would add 30,00 € and 5,00 € to my share: none of it.
+    expect(heading({ deleted: 'with', involvesMe: true })).toStrictEqual({ kind: 'share', share: 2_250, count: 2, total: 4_750, deletedAside: true });
+    expect(heading({ deleted: 'with', payers: [me] })).toStrictEqual({ kind: 'paid', paid: 1_450, count: 2, forOthers: 1_200, deletedAside: true });
+    expect(heading({ deleted: 'with', kind: 'reimbursement' })).toStrictEqual({
+      kind: 'reimbursements',
+      total: 1_200,
+      count: 1,
+      deletedAside: false,
+    });
+    // No deleted operation kept: the figure says nothing of them.
+    expect(heading({ deleted: 'with', search: 'pizza' })).toStrictEqual({ kind: 'total', total: 2_000, count: 1, share: 0, deletedAside: false });
+    expect(heading({ deleted: 'only' })).toStrictEqual({ kind: 'none' });
+  });
+
+  it('sets a criterion of the sheet, cleared by « Tout effacer », and leaves the statistics without', () => {
+    expect(hasAdvanced({ ...NO_FILTER, deleted: 'with' }, me)).toBe(true);
+    expect(hasAdvanced({ ...NO_FILTER, deleted: 'only' }, me)).toBe(true);
+    expect(NO_FILTER.deleted).toBe('hidden');
+    const filter: ListFilter = { ...NO_FILTER, involvesMe: true, deleted: 'only' };
+    expect(withoutDeleted(filter)).toStrictEqual({ ...filter, deleted: 'hidden' });
+    expect(withoutDeleted(NO_FILTER)).toBe(NO_FILTER);
+    expect(isActive(withoutDeleted({ ...NO_FILTER, deleted: 'with' }), me)).toBe(false);
   });
 });
