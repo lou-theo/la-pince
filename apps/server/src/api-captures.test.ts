@@ -175,7 +175,7 @@ describe('PUT /api/groups/:token/operations/:id/captures/:version', () => {
       },
     ],
     [
-      'a body over the largest stored capture',
+      'a body over the largest stored capture, refused unread by the body limit or by the decoding',
       async () => {
         const body = new Uint8Array(4 + 64 * 1024 + MAX_CAPTURE_BYTES + 1);
         return { version: await captureVersion(body), body };
