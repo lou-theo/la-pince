@@ -354,6 +354,57 @@ describe('compareRevisions', () => {
     });
   });
 
+  describe('discounts', () => {
+    // 20,00 € shared by Agathe and Basile, paid by Basile, with a promo code taken off for its members.
+    const pizzas = (total: number, discounts: readonly object[]) => ({
+      version: 2,
+      kind: 'expense',
+      payer: 'basile',
+      total,
+      ...(discounts.length > 0 ? { items: discounts } : {}),
+      lines: [
+        { member: 'agathe', weightHundredths: 100 },
+        { member: 'basile', weightHundredths: 100 },
+      ],
+    });
+    const promo = { label: 'Code promo', amount: -1500, members: ['agathe', 'basile'] };
+
+    it('tells a discount added as a split change alone, neither the amount entered nor the payer following what is paid', () => {
+      const diff = compareRevisions(revision({ entry: pizzas(2000, []) }), revision({ entry: pizzas(2000, [promo]) }), agathe);
+      expect(diff.changes).toStrictEqual([
+        {
+          field: 'split',
+          members: [
+            { member: agathe, before: 1000, after: 250 },
+            { member: basile, before: 1000, after: 250 },
+          ],
+          addedItems: [promo],
+          removedItems: [],
+        },
+      ]);
+      expect(diff.myShare).toStrictEqual({ before: 1000, after: 250 });
+    });
+
+    it('tells the amount entered, before the discounts, as the amount alone when the discounts stay', () => {
+      const diff = compareRevisions(revision({ entry: pizzas(2000, [promo]) }), revision({ entry: pizzas(2400, [promo]) }), agathe);
+      expect(diff.changes).toStrictEqual([{ field: 'amount', before: 2000, after: 2400 }]);
+    });
+
+    it('tells my share brought below zero by a discount for me alone', () => {
+      const forAgathe = { amount: -1500, members: ['agathe'] };
+      const diff = compareRevisions(revision({ entry: pizzas(2000, []) }), revision({ entry: pizzas(2000, [forAgathe]) }), agathe);
+      expect(diff.myShare).toStrictEqual({ before: 1000, after: -500 });
+      // Basile keeps his 10,00, paying 5,00 now: only Agathe's share moves.
+      expect(diff.changes).toStrictEqual([
+        { field: 'split', members: [{ member: agathe, before: 1000, after: -500 }], addedItems: [forAgathe], removedItems: [] },
+      ]);
+    });
+
+    it('compares the raw shares when the discounts would reach the new amount', () => {
+      expect(fields(revision({ entry: pizzas(2000, [promo]) }), revision({ entry: pizzas(1000, []) }))).toStrictEqual(['amount', 'split']);
+    });
+  });
+
   describe('who paid', () => {
     it('tells a new payer of the same amount, the share of each unchanged', () => {
       const diff = compareRevisions(

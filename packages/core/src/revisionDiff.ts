@@ -1,4 +1,4 @@
-import type { Cents } from './amount.ts';
+import type { Cents, SignedCents } from './amount.ts';
 import { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 import type { Emoji } from './emoji.ts';
 import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.ts';
@@ -9,8 +9,8 @@ import { type Operation, operationEffect } from './operation.ts';
 /** A member's amount in two versions, 0 where they have none; listed only when the two differ. */
 export interface MemberAmounts {
   readonly member: MemberId;
-  readonly before: Cents;
-  readonly after: Cents;
+  readonly before: SignedCents;
+  readonly after: SignedCents;
 }
 
 /** One field of the summary of a version, with what it was and what it became. */
@@ -18,6 +18,7 @@ export type FieldChange =
   | { readonly field: 'title'; readonly before: string; readonly after: string }
   | { readonly field: 'emoji'; readonly before: Emoji | undefined; readonly after: Emoji | undefined }
   | { readonly field: 'date'; readonly before: string; readonly after: string }
+  /** The amount entered, before the discounts. */
   | { readonly field: 'amount'; readonly before: Cents; readonly after: Cents }
   /** `members`: the raw payments of the two versions, only the members whose payment moved. */
   | { readonly field: 'payers'; readonly members: readonly MemberAmounts[] }
@@ -38,8 +39,8 @@ export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date',
 
 /** An amount of the member in two versions, 0 where they have none. */
 export interface Shift {
-  readonly before: Cents;
-  readonly after: Cents;
+  readonly before: SignedCents;
+  readonly after: SignedCents;
 }
 
 /** What a version changed, from the point of view of one member. */
@@ -58,8 +59,11 @@ type LiveRevision = Extract<Operation, { entry: Entry }>;
 
 const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
 
-const amountOf = (list: readonly (Share | Payment)[] | undefined, member: MemberId): Cents =>
-  list?.find((amount) => amount.member === member)?.amount ?? (0 as Cents);
+const amountOf = (list: readonly (Share | Payment)[] | undefined, member: MemberId): SignedCents =>
+  list?.find((amount) => amount.member === member)?.amount ?? (0 as SignedCents);
+
+/** The amount of an expense as entered, before its discounts: what was paid for a version 1, which has none. */
+const enteredAmount = (entry: Entry, effect: Effect): Cents => (entry.version === 2 ? entry.total : effect.total);
 
 /** The members whose amount differs between two lists, 0 where absent, ordered by member. */
 function memberShifts(before: readonly (Share | Payment)[], after: readonly (Share | Payment)[]): MemberAmounts[] {
@@ -70,23 +74,24 @@ function memberShifts(before: readonly (Share | Payment)[], after: readonly (Sha
 }
 
 /**
- * The payments `entry` would give at `total`, `payer` paying what the co-payers leave, so that a payer alone whose payment follows the amount is
- * no change of who paid; its own payments when the co-payers would leave nothing.
+ * The payments `entry` would give when `paid` is paid, `payer` paying what the co-payers leave, so that a payer alone whose payment follows the
+ * amount or the discounts is no change of who paid; its own payments when the co-payers would leave nothing.
  */
-function paymentsAt(entry: Entry, effect: Effect, total: Cents): readonly Payment[] {
+function paymentsAt(entry: Entry, effect: Effect, paid: Cents): readonly Payment[] {
   const coPayers = entry.version === 2 ? (entry.coPayers ?? []) : [];
-  const left = total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0);
+  const left = paid - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0);
   return left > 0 ? [{ member: entry.payer, amount: left as Cents }, ...coPayers] : effect.payments;
 }
 
 /**
- * The shares `entry` would give at `total`, the way of splitting unchanged. Amounts alone that an equal split of their total gives back (a single
+ * The shares `entry` would give at the entered amount `total`, the way of splitting and the discounts unchanged. Amounts alone that an equal split of their total gives back (a single
  * line, as in a reimbursement, or an imported expense) stay an equal split, the form in which the entry form reopens them (`editForm` in the app);
  * any other entry only gets the new total, the weights sharing what is left. Its own shares when the entry would not be valid (amounts that no
  * longer add up to the total), which then makes the split a change.
  */
 function sharesAt(revision: LiveRevision, effect: Effect, total: Cents): readonly Share[] {
   const { entry } = revision;
+  // Without separate amounts, nor discounts, what was paid is the amount entered.
   if (itemsOf(entry).length === 0 && entry.lines.every((line) => 'amount' in line)) {
     const equalAt = (at: Cents) =>
       computeEffect(
@@ -128,7 +133,8 @@ function unmatched(items: readonly EntryItem[], others: readonly EntryItem[]): E
 
 /**
  * The fields that differ between two live versions, compared on the amounts computed per member and not on the way they were entered. Who paid and
- * the split are compared to the version before brought to the new amount, so that a new amount alone changes only the amount. The kind of the
+ * the split are compared to the version before brought to the new amount, and who paid to what is now paid, so that a new amount alone changes only
+ * the amount, and a discount alone only the split. The kind of the
  * operation is not compared: only an import can change it.
  */
 function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] {
@@ -144,15 +150,16 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   if (before.date !== after.date) {
     changes.push({ field: 'date', before: before.date, after: after.date });
   }
-  if (was.total !== is.total) {
-    changes.push({ field: 'amount', before: was.total, after: is.total });
+  const amount = enteredAmount(after.entry, is);
+  if (enteredAmount(before.entry, was) !== amount) {
+    changes.push({ field: 'amount', before: enteredAmount(before.entry, was), after: amount });
   }
   if (memberShifts(paymentsAt(before.entry, was, is.total), is.payments).length > 0) {
     changes.push({ field: 'payers', members: memberShifts(was.payments, is.payments) });
   }
   const addedItems = unmatched(itemsOf(after.entry), itemsOf(before.entry));
   const removedItems = unmatched(itemsOf(before.entry), itemsOf(after.entry));
-  if (memberShifts(sharesAt(before, was, is.total), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
+  if (memberShifts(sharesAt(before, was, amount), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
     changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
   }
   // Pushed in SUMMARY_ORDER, which a test pins.

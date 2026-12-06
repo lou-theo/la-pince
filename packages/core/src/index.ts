@@ -1,4 +1,4 @@
-export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS } from './amount.ts';
+export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 export { type Emoji, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
@@ -30,6 +30,7 @@ export {
   kindSchema,
   MAX_WEIGHT,
   MAX_WEIGHT_HUNDREDTHS,
+  paidOf,
 } from './entry.ts';
 export {
   type AdminGroup,

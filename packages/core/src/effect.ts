@@ -1,10 +1,11 @@
-import type { Cents } from './amount.ts';
-import type { Entry, EntryV1, EntryV2 } from './entry.ts';
+import type { Cents, SignedCents } from './amount.ts';
+import { type Entry, type EntryV1, type EntryV2, paidOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 
 export interface Share {
   readonly member: MemberId;
-  readonly amount: Cents;
+  /** Below zero when a discount gives the member more than their share: the expense owes them the difference. */
+  readonly amount: SignedCents;
 }
 
 /** What a member paid of an operation's total. */
@@ -18,10 +19,11 @@ export interface Payment {
  * summing to the total.
  */
 export interface Effect {
-  /** One payment at least, each non-zero; a single one for a version 1. */
+  /** One payment at least, each above zero; a single one for a version 1. */
   readonly payments: readonly Payment[];
   /** Whether the operation counts in the total spent; each entry version decides, so that statistics never read the entry. */
   readonly countsAsSpending: boolean;
+  /** What was paid: the total of the entry less its discounts, above zero. */
   readonly total: Cents;
   readonly shares: readonly Share[];
 }
@@ -73,15 +75,18 @@ function apportion(seed: string, amount: number, lines: readonly Weight[]): Shar
 
 const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
 
-/** The non-zero shares, one per member (the sum of its parts), ordered by member: a zero share does not make a member involved. */
+/**
+ * The non-zero shares, one per member (the sum of its parts), ordered by member: a zero share does not make a member involved, a share below zero
+ * does.
+ */
 function sharesOf(parts: readonly Share[]): Share[] {
   const sums = new Map<MemberId, number>();
   for (const part of parts) {
     sums.set(part.member, (sums.get(part.member) ?? 0) + part.amount);
   }
   return [...sums]
-    .filter(([, amount]) => amount > 0)
-    .map(([member, amount]) => ({ member, amount: amount as Cents }))
+    .filter(([, amount]) => amount !== 0)
+    .map(([member, amount]) => ({ member, amount: amount as SignedCents }))
     .toSorted(byMember);
 }
 
@@ -103,19 +108,24 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
 
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
 
+// Rounded down, also below zero, where BigInt division rounds towards zero; the denominator is always above zero.
+const floorDiv = (numerator: bigint, denominator: bigint): bigint => numerator / denominator - (numerator % denominator < 0n ? 1n : 0n);
+
 /**
- * Version 2, rounded once on each member's exact share (docs/decisions/saisie-version-2.md): their fixed amount, plus each separate amount they are a
- * member of divided by its number of members, plus what the fixed and separate amounts leave times their weight over the sum of the weights. Each
- * member gets the floor of this exact share in cents, then the cents left go to the largest remainders, ties broken by the rotation seeded by the
- * operation id, as in `apportion`, over the members with a weight or in a separate amount, ordered by member. Each share is thus strictly within a
- * cent of the exact share, whatever the order of the lines, of the separate amounts and of their members; without separate amounts, a weight `w` in
- * version 1 and `100 × w` here give the same cents.
+ * Version 2, rounded once on each member's exact share (docs/decisions/saisie-version-2.md): their fixed amount, plus each separate amount or
+ * discount they are a member of divided by its number of members, plus what the fixed and separate amounts leave of the total times their weight
+ * over the sum of the weights. Each member gets the floor of this exact share in cents, below zero too, then the cents left go to the largest
+ * remainders, each in [0, 1) cent, ties broken by the rotation seeded by the operation id, as in `apportion`, over the members with a weight or in a
+ * separate amount, ordered by member. Each share is thus strictly within a cent of the exact share, whatever the order of the lines, of the separate
+ * amounts and of their members; without separate amounts, a weight `w` in version 1 and `100 × w` here give the same cents. The shares sum to what
+ * was paid, the total less the discounts.
  */
 function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   const items = entry.items ?? [];
   const weighted = entry.lines.flatMap((line) => ('weightHundredths' in line ? [line] : []));
   const fixedTotal = entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
-  const rest = BigInt(entry.total - items.reduce((sum, item) => sum + item.amount, 0) - fixedTotal);
+  // A discount takes nothing out of what the weights share: it is taken off the shares of its members, below.
+  const rest = BigInt(entry.total - items.reduce((sum, item) => sum + Math.max(item.amount, 0), 0) - fixedTotal);
   const totalWeight = BigInt(weighted.reduce((sum, line) => sum + line.weightHundredths, 0));
   // Exact shares as numerators over one denominator, in BigInt, so that no float rounds them. MAX_ITEMS separate amounts of at most MAX_LINES members
   // keep the denominator at most lcm(1..100) × the sum of the weights, about 1e48, and the work to some ten thousand additions.
@@ -141,27 +151,32 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   }
   // A member with a fixed amount alone has no remainder; leaving them out of the rotation keeps it the one of version 1.
   const inRotation = new Set([...weighted.map((line) => line.member), ...items.flatMap((item) => item.members)]);
-  const candidates = [...exact].filter(([member]) => inRotation.has(member)).toSorted(([a], [b]) => compareIds(a, b));
+  const rounded = [...exact].map(([member, numerator]) => {
+    const floor = floorDiv(numerator, denominator);
+    return { member, floor, remainder: numerator - floor * denominator };
+  });
+  const candidates = rounded.filter((part) => inRotation.has(part.member)).toSorted(byMember);
   // Fixed amounts alone leave no candidate and no cent to give: any count above zero does.
   const place = rotation(operationId, Math.max(candidates.length, 1));
-  const floors = new Map([...exact].map(([member, numerator]) => [member, numerator / denominator]));
-  const left = BigInt(entry.total) - [...floors.values()].reduce((sum, floor) => sum + floor, 0n);
+  // The entry schema keeps what was paid above zero.
+  const paid = paidOf(entry) as Cents;
+  const left = BigInt(paid) - rounded.reduce((sum, part) => sum + part.floor, 0n);
   const extra = new Set(
     candidates
-      .map(([member, numerator], index) => ({ member, remainder: numerator % denominator, rotated: place(index) }))
+      .map((part, index) => ({ ...part, rotated: place(index) }))
       .toSorted((a, b) => (a.remainder === b.remainder ? a.rotated - b.rotated : a.remainder < b.remainder ? 1 : -1))
       .slice(0, Number(left))
       .map((part) => part.member),
   );
   const coPayers = entry.coPayers ?? [];
-  // The entry schema keeps what the co-payers leave above zero.
-  const paidByPayer = (entry.total - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
+  // The entry schema keeps what the co-payers leave of what was paid above zero.
+  const paidByPayer = (paid - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
   return {
     payments: [{ member: entry.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
     countsAsSpending: true,
-    total: entry.total,
-    // Whole, non-negative and summing to the total, a validated sum of cents.
-    shares: sharesOf([...floors].map(([member, floor]) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as Cents }))),
+    total: paid,
+    // Whole and summing to what was paid; below zero only through a discount, each above minus the total.
+    shares: sharesOf(rounded.map(({ member, floor }) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as SignedCents }))),
   };
 }
 

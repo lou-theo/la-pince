@@ -126,6 +126,7 @@ describe('entryV1Schema', () => {
 const v2 = { version: 2, kind: 'expense', payer: 'alice' };
 const bottle = { label: 'Bouteille', amount: 2500, members: ['alice', 'bob', 'carol'] };
 const everyone = ['alice', 'bob', 'carol'].map((member) => ({ member, weightHundredths: 100 }));
+const discount = (amount: number) => ({ amount: -amount, members: ['alice', 'bob', 'carol'] });
 
 describe('entryV2Schema', () => {
   it.each([
@@ -168,6 +169,20 @@ describe('entryV2Schema', () => {
       '100 co-payers',
       { total: 101, coPayers: Array.from({ length: 100 }, (_, index) => ({ member: `m${String(index)}`, amount: 1 })), lines: everyone },
     ],
+    // R8: 15,00 off 20,00 of pizzas for the four of them, 5,00 paid.
+    [
+      'a discount for everyone',
+      { total: 2000, lines: everyone, items: [{ label: 'Code promo', amount: -1500, members: ['alice', 'bob', 'carol'] }] },
+    ],
+    ['a discount for a member who has no line', { total: 2000, lines: everyone, items: [{ amount: -1500, members: ['dave'] }] }],
+    ['discounts leaving a cent paid', { total: 2000, lines: everyone, items: [discount(1000), discount(999)] }],
+    // Fixed amounts and separate amounts cover the total, the discount coming off on top.
+    ['a discount beside amounts covering the total', { total: 3000, lines: [{ member: 'dave', amount: 500 }], items: [bottle, discount(2999)] }],
+    [
+      'a co-payer below what the discounts leave paid',
+      { total: 2000, coPayers: [{ member: 'bob', amount: 499 }], lines: everyone, items: [discount(1500)] },
+    ],
+    ['a discount at the cap', { total: MAX_CENTS, lines: everyone, items: [discount(MAX_CENTS - 1)] }],
   ])('accepts %s', (_, fields) => {
     expect(entryV2Schema.safeParse({ ...v2, ...fields }).success).toBe(true);
   });
@@ -250,9 +265,31 @@ describe('entryV2Schema', () => {
         lines: everyone,
       },
     ],
+    // A discount as large as the amount, or larger, leaves nothing paid.
+    ['discounts_reach_total', { total: 2000, lines: everyone, items: [discount(2000)] }],
+    ['discounts_reach_total', { total: 2000, lines: everyone, items: [discount(2500)] }],
+    ['discounts_reach_total', { total: 2000, lines: everyone, items: [discount(1000), discount(1000)] }],
+    // 15,00 off 20,00 leave 5,00 paid, all of which bob paid.
+    ['copayers_reach_total', { total: 2000, coPayers: [{ member: 'bob', amount: 500 }], lines: everyone, items: [discount(1500)] }],
+    // A discount is no amount to share: 20,00 apart still exceed 15,00.
+    ['amounts_exceed_total', { total: 1500, lines: [], items: [{ amount: 2000, members: ['alice'] }, discount(500)] }],
+    // Without weights, the discount covers none of what nobody's share covers.
+    ['unassigned_rest', { total: 2000, lines: [], items: [{ amount: 1500, members: ['alice'] }, discount(500)] }],
+    ['nothing_left_for_weights', { total: 2000, lines: everyone, items: [{ amount: 2000, members: ['alice'] }, discount(500)] }],
   ])('rejects with %s', (message, fields) => {
     const result = entryV2Schema.safeParse({ ...v2, ...fields });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(message);
+  });
+
+  it('reports discounts that reach the amount alone, not as co-payers reaching what was paid', () => {
+    const result = entryV2Schema.safeParse({
+      ...v2,
+      total: 2000,
+      coPayers: [{ member: 'bob', amount: 100 }],
+      lines: everyone,
+      items: [discount(2000)],
+    });
+    expect(result.error?.issues).toStrictEqual([expect.objectContaining({ message: 'discounts_reach_total', path: ['items'] })]);
   });
 
   it('reports a duplicate member under its separate amount', () => {
@@ -271,6 +308,8 @@ describe('entryV2Schema', () => {
     ['a separate amount without members', { total: 100, lines: [], items: [{ amount: 100, members: [] }] }],
     ['an empty label', { total: 100, lines: [], items: [{ label: '', amount: 100, members: ['bob'] }] }],
     ['a label longer than 100', { total: 100, lines: [], items: [{ label: 'a'.repeat(101), amount: 100, members: ['bob'] }] }],
+    ['a discount below the cap', { total: MAX_CENTS, lines: everyone, items: [discount(MAX_CENTS + 1)] }],
+    ['a discount in euros', { total: 2000, lines: everyone, items: [discount(12.5)] }],
     ['an unknown field in a separate amount', { total: 100, lines: [], items: [{ amount: 100, members: ['bob'], weight: 1 }] }],
     ['an empty list of co-payers', { total: 100, coPayers: [], lines: everyone }],
     [
