@@ -4,6 +4,7 @@ import { computeEffect, type Effect } from './effect.ts';
 import { emojiSchema, readEmojiSchema } from './emoji.ts';
 import { entrySchema } from './entry.ts';
 import { type MemberId, memberIdSchema, operationIdSchema, revisionIdSchema } from './ids.ts';
+import { capturesSchema } from './storedCapture.ts';
 import { textSchema } from './text.ts';
 
 // Far above the longest title of the group's history (41 characters); bounds what a sent operation makes the server store.
@@ -30,17 +31,28 @@ const revisionFields = {
 
 // The emoji sits next to the title, out of the entry: a phone on an older app leaves out a field it does not know only at the root of a revision,
 // the entry staying strict. Never on a deletion.
-const entryRevisionSchema = z.strictObject({
-  ...revisionFields,
-  emoji: emojiSchema.optional(),
-  /**
-   * Revision that a restoration copies, set by the phone on the new revision it writes, so that the history tells a restoration from a change
-   * made by hand that comes back to an earlier state. Never on a deletion, which a restoration never writes. The server does not check that it
-   * names a revision of the same operation: a wrong one changes no amount.
-   */
-  restoredFrom: revisionIdSchema.optional(),
-  entry: entrySchema,
-});
+const entryRevisionSchema = z
+  .strictObject({
+    ...revisionFields,
+    emoji: emojiSchema.optional(),
+    /**
+     * Revision that a restoration copies, set by the phone on the new revision it writes, so that the history tells a restoration from a change
+     * made by hand that comes back to an earlier state. Never on a deletion, which a restoration never writes. The server does not check that it
+     * names a revision of the same operation: a wrong one changes no amount.
+     */
+    restoredFrom: revisionIdSchema.optional(),
+    /**
+     * Captures of the receipt the expense was entered from, kept with the revision: a change or a restoration copies them, and a deletion has
+     * none, so that restoring the expense brings them back. On an expense only. The server does not check that their bytes are stored: they are
+     * sent before the revision, and a missing one changes no amount.
+     */
+    captures: capturesSchema.optional(),
+    entry: entrySchema,
+  })
+  .refine((revision) => revision.captures === undefined || revision.entry.kind === 'expense', {
+    message: 'captures_not_on_expense',
+    path: ['captures'],
+  });
 const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(true) });
 
 /**
@@ -59,13 +71,15 @@ const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 // Read leniently, like the emoji: no computation reads them, and a malformed one must not make the phone refuse the whole page.
 const readRecordedAtSchema = revisionFields.recordedAt.catch(undefined);
 const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(undefined);
+const readCapturesSchema = entryRevisionSchema.shape.captures.catch(undefined);
 
 /**
  * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
  * the changes sends every revision, an operation's last one being its current revision.
  * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision does not make a phone still on an
  * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema.
- * So are the emoji (`readEmojiSchema`), the time it was recorded and the revision it restores: a malformed one is left out.
+ * So are the emoji (`readEmojiSchema`), the time it was recorded, the revision it restores and the captures: a malformed one is left out, as are
+ * captures on a reimbursement.
  * A revision with both an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
  */
 export const changeSchema = z
@@ -73,13 +87,18 @@ export const changeSchema = z
   .refine((raw) => !(typeof raw === 'object' && raw !== null && 'entry' in raw && 'deleted' in raw), 'entry_and_deleted')
   .pipe(
     z.union([
-      z.object({
-        ...entryRevisionSchema.shape,
-        emoji: readEmojiSchema,
-        recordedAt: readRecordedAtSchema,
-        restoredFrom: readRestoredFromSchema,
-        ...changeFields,
-      }),
+      z
+        .object({
+          ...entryRevisionSchema.shape,
+          emoji: readEmojiSchema,
+          recordedAt: readRecordedAtSchema,
+          restoredFrom: readRestoredFromSchema,
+          captures: readCapturesSchema,
+          ...changeFields,
+        })
+        // The copy of the shape leaves out the refinement of the captures: captures on a reimbursement are dropped here, so that a change or a
+        // restoration of it never copies them into a revision `operationSchema` refuses.
+        .transform((change) => (change.captures === undefined || change.entry.kind === 'expense' ? change : { ...change, captures: undefined })),
       z.object({ ...deletionSchema.shape, recordedAt: readRecordedAtSchema, ...changeFields }),
     ]),
   )

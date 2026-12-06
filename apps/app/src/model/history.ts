@@ -198,7 +198,7 @@ export function operationVersion(
     return undefined;
   }
   const { author, recordedAt } = revision;
-  const { title, date, emoji, entry } = content;
+  const { title, date, emoji, captures, entry } = content;
   const number = index + 1;
   return {
     revisionId: revision.revisionId,
@@ -220,6 +220,7 @@ export function operationVersion(
       recordedAt,
       edited: number > 1,
       emoji,
+      captures,
       // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
       // `recordedAt`.
       createdSeq:
@@ -380,11 +381,11 @@ export function undoOf(
 }
 
 /**
- * The version that restores `source`: a copy of its title, day, emoji (as written) and entry, by `author`, naming the version it restores; the
+ * The version that restores `source`: a copy of its title, day, emoji (as written), captures and entry, by `author`, naming the version it restores; the
  * phone sets its time as it queues it. A change like any other for the balances and the notifications.
  */
 export function restorationOf(source: LiveRevision, { revisionId, author }: { revisionId: RevisionId; author: MemberId }): Operation {
-  const { id, title, date, emoji, entry } = source;
+  const { id, title, date, emoji, captures, entry } = source;
   return operationSchema.parse({
     id,
     revisionId,
@@ -392,6 +393,7 @@ export function restorationOf(source: LiveRevision, { revisionId, author }: { re
     date,
     author,
     ...(emoji === undefined ? {} : { emoji }),
+    ...(captures === undefined ? {} : { captures }),
     restoredFrom: source.revisionId,
     entry,
   });

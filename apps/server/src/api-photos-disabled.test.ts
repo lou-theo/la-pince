@@ -1,4 +1,4 @@
-import { apiErrorSchema } from '@la-pince/core';
+import { apiErrorSchema, operationBatchResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -71,5 +71,29 @@ describe('an instance without photos', () => {
     expect(response.status).toBe(404);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(apiErrorSchema.parse(await response.json()).error).toBe('photos_disabled');
+  });
+
+  it.each([
+    ['PUT', ''],
+    ['GET', ''],
+    ['GET', '/reading'],
+  ])('answers photos_disabled to %s of a capture of a receipt %s', async (method, path) => {
+    const response = await server.fetch(`/api/groups/${token}/operations/op1/captures/${version}${path}`, { method });
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(apiErrorSchema.parse(await response.json()).error).toBe('photos_disabled');
+  });
+
+  it('writes a revision that names captures, so that an expense is never lost for a setting of the instance', async () => {
+    const operation = {
+      id: 'op1',
+      revisionId: 'rev1',
+      title: 'Dîner livré',
+      date: '2026-12-06',
+      captures: [{ version }],
+      entry: { version: 1, kind: 'expense', payer: 'alice', lines: [{ member: 'alice', amount: 1150 }] },
+    };
+    const response = await server.fetch(`/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
+    expect(operationBatchResponseSchema.parse(await response.json()).results.map((result) => result.status)).toStrictEqual(['written']);
   });
 });

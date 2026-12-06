@@ -1,8 +1,11 @@
 import {
   adminGroupSchema,
   type ApiError,
+  captureVersion,
+  captureVersionSchema,
   changesQuerySchema,
   type ChangesResponse,
+  decodeStoredCapture,
   EMOJI_IMAGE_VERSION_HEADER,
   emojiImageVersionSchema,
   endpointRequestSchema,
@@ -20,6 +23,7 @@ import {
   MAX_BATCH_REVISIONS,
   MAX_EMOJI_IMAGE_BYTES,
   MAX_PHOTO_BYTES,
+  MAX_STORED_CAPTURE_BYTES,
   type MemberId,
   memberIdSchema,
   memberUpdateSchema,
@@ -27,6 +31,7 @@ import {
   newGroupSchema,
   newMemberSchema,
   type OperationBatchResponse,
+  operationIdSchema,
   type PhotoChangeResponse,
   photoUndoSchema,
   photoVersionSchema,
@@ -43,6 +48,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
+import { readCapture, storeCapture } from './captures.ts';
 import { createEmoji, deleteEmoji, dropImages, type EmojiChanged, readGroupEmoji, readImage, replaceImage, updateEmoji } from './emoji.ts';
 import { createGroup } from './groups.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
@@ -478,6 +484,56 @@ app.get('/api/groups/:token/emoji/:id/images/:version', async (context) => {
     'X-Content-Type-Options': 'nosniff',
   });
 });
+
+// Captures of a receipt: values in the same KV as the photos (`captures.ts`), named by the revisions of the expense, under the same rules as the
+// photos' routes. Sent before the revision that names them, so that the operation may not exist yet: the server checks only the group.
+app.use('/api/groups/:token/operations/:id/captures/*', photoRoutes);
+
+// The phone sends the value it encoded (`encodeStoredCapture`) as is, under the version it drew from it: a value the server would not keep, or
+// another version, only comes from a bug or a forged client.
+app.put('/api/groups/:token/operations/:id/captures/:version', bodyLimit({ maxSize: MAX_STORED_CAPTURE_BYTES, ...invalidBody }), async (context) => {
+  const operationId = operationIdSchema.safeParse(context.req.param('id'));
+  const version = captureVersionSchema.safeParse(context.req.param('version'));
+  const type = context.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (!operationId.success || !version.success || type !== 'application/octet-stream') {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const value = new Uint8Array(await context.req.arrayBuffer());
+  if (decodeStoredCapture(value) === undefined || (await captureVersion(value)) !== version.data) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const outcome = await storeCapture(photosOf(context.env), groupId, operationId.data, version.data, value);
+  return outcome === 'photos_unavailable' ? apiError(context, outcome, 503) : context.body(null, 204);
+});
+
+// As a photo: the address names the version, whose bytes never change. The image and the reading have each their address, the screens showing
+// the image alone, and a capture added later reading the readings alone.
+const servedCapture = async (context: AppContext, part: 'jpeg' | 'reading'): Promise<Response> => {
+  const operationId = operationIdSchema.safeParse(context.req.param('id'));
+  const version = captureVersionSchema.safeParse(context.req.param('version'));
+  if (!operationId.success || !version.success) {
+    return apiError(context, 'capture_not_found', 404);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const capture = await readCapture(photosOf(context.env), groupId, operationId.data, version.data);
+  if (capture === null) {
+    return apiError(context, 'capture_not_found', 404);
+  }
+  return context.body(capture[part], 200, {
+    'Content-Type': part === 'jpeg' ? 'image/jpeg' : 'application/json',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+};
+app.get('/api/groups/:token/operations/:id/captures/:version', (context) => servedCapture(context, 'jpeg'));
+app.get('/api/groups/:token/operations/:id/captures/:version/reading', (context) => servedCapture(context, 'reading'));
 
 app.get('/api/groups/:token/changes', async (context) => {
   const query = changesQuerySchema.safeParse(context.req.query());

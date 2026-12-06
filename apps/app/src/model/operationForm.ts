@@ -1,4 +1,5 @@
 import {
+  type Captures,
   computeEffect,
   type Effect,
   type Emoji,
@@ -68,6 +69,8 @@ export interface FormState {
   readonly items: readonly ItemDraft[];
   /** The emoji chosen, or that of the operation opened; without one, the form saves the first emoji its title suggests (`emojiRows`). */
   readonly emoji?: Emoji;
+  /** Captures of the receipt of the operation opened, saved again as they are: a change by anyone keeps them, without their bytes. */
+  readonly captures?: Captures;
 }
 
 export type FormAction =
@@ -302,6 +305,7 @@ export function editForm(operation: OperationView): FormState {
     title: operation.title,
     date: operation.date,
     ...(operation.emoji === undefined ? {} : { emoji: operation.emoji }),
+    ...(operation.captures === undefined ? {} : { captures: operation.captures }),
     payer: entry.payer,
     coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
     amount: centsToInput(effect.total),
@@ -794,6 +798,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     date: state.date,
     author,
     ...(state.emoji === undefined ? {} : { emoji: state.emoji }),
+    ...(state.captures === undefined ? {} : { captures: state.captures }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {
