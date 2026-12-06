@@ -873,5 +873,6 @@
   "transfer_advances_me": "J'avance aussi {amount} pour {guest}, qui me les rend.",
   "transfer_advances": "{name} avance aussi {amount} pour {guest}, qui les lui rend.",
   "transfer_owes_guest_me": "Je dois aussi {amount} à {guest}, que le groupe me rend.",
-  "transfer_owes_guest": "{name} doit aussi {amount} à {guest}, que le groupe lui rend."
+  "transfer_owes_guest": "{name} doit aussi {amount} à {guest}, que le groupe lui rend.",
+  "transfers_owes_me": "Je dois {amount}."
 }

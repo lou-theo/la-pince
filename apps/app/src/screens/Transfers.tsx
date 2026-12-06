@@ -39,7 +39,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
         <p className={layout.muted}>{m.transfers_none()}</p>
       ) : (
         <ul className={styles.debtors}>
-          {cards.map(({ debtor, total, rows, guest, notes }) => {
+          {cards.map(({ debtor, total, rows, guest, notes, toGroup }) => {
             // My card reads as a sentence, « Je dois 3,40 € », then « à » each member to pay.
             const iOwe = debtor === view.me && total !== 0;
             const name = guest ? m.guest_name({ name: view.nameOf(debtor) }) : view.nameOf(debtor);
@@ -51,13 +51,15 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                     total === 0
                       ? m.balances_line_settled({ name })
                       : iOwe
-                        ? m.reimbursement_owes_me({ amount: formatCents(total) })
+                        ? toGroup
+                          ? m.reimbursement_owes_me({ amount: formatCents(total) })
+                          : m.transfers_owes_me({ amount: formatCents(total) })
                         : m.balances_line({ name, standing: m.balances_owes(), amount: formatCents(total) })
                   }
                 >
                   <Avatar member={memberOf(view, debtor)} view={view} />
                   <span className={styles.name} title={view.nameOf(debtor)}>
-                    <Tagged text={iOwe ? m.part_owe() : shortName(view, debtor)} tag={guest && !iOwe} />
+                    <Tagged text={iOwe ? m.part_owe() : shortName(view, debtor)} tag={guest && debtor !== view.me} />
                   </span>
                   {total === 0 ? (
                     <span className={styles.word}>{m.balances_settled()}</span>

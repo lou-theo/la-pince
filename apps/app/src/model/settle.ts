@@ -70,6 +70,8 @@ export interface DebtorCard {
   /** The debtor settles with a member rather than with the group. */
   readonly guest: boolean;
   readonly notes: readonly GuestNote[];
+  /** The heading is owed to the group: neither a guest's debt nor lines that all go to the debtor's guests. */
+  readonly toGroup: boolean;
 }
 
 /**
@@ -106,9 +108,10 @@ export function debtorCards(
       const own = balanceOf(balances, debtor);
       // Own balance as heading only beside a line to the group: a guest owed more than the member's debt leaves no line it would sum.
       const paysGroup = due.some((transfer) => transfer.guest === undefined);
+      const ownHeading = notes.length > 0 && own < 0 && paysGroup;
       return {
         debtor,
-        total: notes.length > 0 && own < 0 && paysGroup ? -own : lines,
+        total: ownHeading ? -own : lines,
         rows: transferRows(
           due,
           paid.filter((line) => line.transfer.from === debtor),
@@ -116,6 +119,7 @@ export function debtorCards(
         ),
         guest: referents.has(debtor),
         notes,
+        toGroup: !referents.has(debtor) && (ownHeading || due.every((transfer) => transfer.guest === undefined)),
       };
     });
 }
