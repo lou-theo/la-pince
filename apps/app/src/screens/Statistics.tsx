@@ -9,6 +9,7 @@ import { selectionOrder } from '../model/members.ts';
 import { formatCents, formatWholeEuros } from '../model/money.ts';
 import {
   blockFigures,
+  chartShare,
   chartTicks,
   type MonthFigures,
   monthLabels,
@@ -197,8 +198,9 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
         })}
         {months.map((month, index) => {
           const x = AXIS + step * index + (step - bar) / 2;
-          const share = month.share === 0 ? 0 : Math.max(height(month.share), 1);
-          const rest = month.total === month.share ? 0 : Math.max(height(month.total - month.share) - (share > 0 ? GAP : 0), 1);
+          const mine = chartShare(month);
+          const share = mine === 0 ? 0 : Math.max(height(mine), 1);
+          const rest = month.total === mine ? 0 : Math.max(height(month.total - mine) - (share > 0 ? GAP : 0), 1);
           const label = labels[index];
           return (
             <g key={month.month}>

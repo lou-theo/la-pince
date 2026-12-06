@@ -106,7 +106,8 @@ const folded = (text: string) =>
  * either; the search a part of the title; the days, bounds included.
  */
 export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me: string): boolean {
-  const involved = shareOf(operation, me) > 0;
+  // Concerned: a share other than 0, below zero when a discount outweighs it.
+  const involved = shareOf(operation, me) !== 0;
   const paid = operation.payer === me;
   const people =
     filter.involvesMe === true && filter.paidByMe === true
@@ -257,13 +258,13 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
       paid: sum(kept.filter((operation) => operation.payer === name).map((operation) => operation.total)),
       share: sum(kept.map((operation) => shareOf(operation, name))),
     }))
-    .filter((row) => row.name === person || row.paid > 0 || row.share > 0)
+    .filter((row) => row.name === person || row.paid > 0 || row.share !== 0)
     .toSorted((a, b) => firstOf(b.paid - a.paid, b.share - a.share, rank(a.name) - rank(b.name)));
   const partners = reference.members
     .filter((name) => name !== person)
     .map((name) => ({
       name,
-      common: kept.filter((operation) => shareOf(operation, person) > 0 && shareOf(operation, name) > 0).length,
+      common: kept.filter((operation) => shareOf(operation, person) !== 0 && shareOf(operation, name) !== 0).length,
       paidFor: sum(kept.filter((operation) => operation.payer === person).map((operation) => shareOf(operation, name))),
       paidBy: sum(kept.filter((operation) => operation.payer === name).map((operation) => shareOf(operation, person))),
     }))
@@ -289,7 +290,7 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
     months,
     members: members.map((row) => [label(row.name), row.paid, row.share]),
     partners: partners.map((row) => [label(row.name), row.common, row.paidFor, row.paidBy]),
-    involved: kept.filter((operation) => shareOf(operation, person) > 0).length,
+    involved: kept.filter((operation) => shareOf(operation, person) !== 0).length,
     sizes: counts.map((count, index) => [count, percents[index] ?? 0]),
     median,
     mean: Math.floor((2 * total + totals.length) / (2 * totals.length)),

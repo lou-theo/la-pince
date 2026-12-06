@@ -1138,6 +1138,70 @@ const dinnerHistory = ({
 };
 
 /**
+ * Pizzas of 30,00 € for the first three members, paid by the second, then a promo code of 15,00 € for the first alone, who I am, added by the second
+ * a day later: 15,00 € paid, my share -5,00 €, the expense owing me 5,00 €. Sent through the API under a new id at each shot, the latest
+ * expense of the list, and deleted after the shot. `target` reaches its detail, the list, its history with the second version unfolded, or the
+ * split's step of its form. The build of `--avant`, before discounts were read, cannot open their detail or form: those shots are absent there.
+ */
+const discountExpense = (target: 'detail' | 'list' | 'history' | 'split'): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-remise-${crypto.randomUUID()}`, title: 'Pizzas en promo', date: '2026-11-30' };
+      const entry = (items: readonly object[]) => ({
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        total: 3_000,
+        lines: [first, second, third].map((member) => ({ member, weightHundredths: 100 })),
+        ...(items.length === 0 ? {} : { items }),
+      });
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-11-30T19:10:00Z',
+        entry: entry([]),
+      });
+      written = operation;
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-12-01T08:20:00Z',
+        entry: entry([{ label: 'Code promo', amount: -1_500, members: [first] }]),
+      });
+      await chooseFirstMember(page, demo);
+      if (target === 'list') {
+        await page.locator(`main a[href$="/operations/${operation.id}"]`).waitFor();
+        return;
+      }
+      if (target === 'history') {
+        await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+        await page.locator('main ol > li:first-child button').click();
+        await page.locator('main ol > li:first-child button[aria-expanded="true"]').waitFor();
+        return;
+      }
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}${target === 'split' ? '/modifier' : ''}`);
+      if (target === 'split') {
+        await page.getByRole('button', { name: 'Modifier la répartition' }).click();
+        await page.locator('[role="tablist"]').waitFor({ timeout: 2000 });
+        return;
+      }
+      await page.locator('article').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/**
  * The pizzas of the mock-ups, deleted: added by the first member, who I am (35,50 €), modified by the second (38,50 €, paid by them, drinks of 6,00 €
  * apart for the second and third), then deleted by the second; sent through the API under a new id at each shot, its detail reached. `dark` shows
  * it in the dark theme; `restore` asks to restore it from the bar of its detail (`ask`), or restores it and shows the detail after, with its band
@@ -2354,6 +2418,10 @@ export const screens: readonly Screen[] = [
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
+  { name: 'depense-remise', label: 'Dépense avec une remise pour moi seul : détail', ...discountExpense('detail') },
+  { name: 'liste-remise', label: 'Liste : une remise qui dépasse ma part', ...discountExpense('list') },
+  { name: 'historique-remise', label: "Historique d'une dépense : une remise ajoutée", ...discountExpense('history') },
+  { name: 'repartition-remise', label: "Répartition d'une dépense avec une remise, rouverte", ...discountExpense('split') },
   {
     name: 'liste-deux-payeurs',
     label: 'Dépense à deux payeurs : liste',

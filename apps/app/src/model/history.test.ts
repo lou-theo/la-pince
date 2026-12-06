@@ -211,6 +211,20 @@ describe('history of an operation', () => {
   });
 });
 
+describe('history of an expense with a discount', () => {
+  it('says the amount entered, before the discount, in its header and on each version, as its diff compares it', () => {
+    const code = { label: 'Code promo', amount: -1_500, members: ['agathe', 'basile', 'capucine'] };
+    const versions = [added(), change({ author: 'agathe', recordedAt: '2026-11-23T10:00:00Z', entry: dinnerEntry(8_401, [wine, code]) })];
+    const history = operationHistory(dinner, versions, [], agathe, []);
+    expect(history?.total).toBe(8_401);
+    expect(history?.entries.map(({ total }) => total)).toStrictEqual([8_401, 8_401]);
+    // The discount alone changes the split, never the amount.
+    expect(history?.entries[0]?.diff.changes.map(({ field }) => field)).toStrictEqual(['split']);
+    const first = versions[0] ?? never();
+    expect(restoration(dinner, versions, [], first.revisionId, agathe, [])?.total).toBe(8_401);
+  });
+});
+
 describe('one version of an operation', () => {
   it('gives each version of the mock-up as it was, by its id, numbered as the history numbers it, with its author, time and neighbours', () => {
     const versions = [added(), moreItems(), retitled()];

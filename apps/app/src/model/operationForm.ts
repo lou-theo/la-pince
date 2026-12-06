@@ -1,5 +1,6 @@
 import {
   type Captures,
+  type Cents,
   computeEffect,
   type Effect,
   type Emoji,
@@ -17,7 +18,7 @@ import {
   type RevisionId,
 } from '@la-pince/core';
 
-import type { OperationView } from './group.ts';
+import { enteredAmount, type OperationView } from './group.ts';
 import { centsToInput } from './money.ts';
 
 /**
@@ -27,13 +28,48 @@ import { centsToInput } from './money.ts';
  */
 export type SplitMode = 'equal' | 'amounts' | 'weights';
 
-/** A separate amount as typed in its sheet (a bottle for three): taken out of the total and shared equally between its members. */
+/**
+ * A separate amount as typed in its sheet (a bottle for three): taken out of the total and shared equally between its members. A discount (a promo
+ * code) is typed above zero too: saved below zero, it comes off its members' shares and off what was paid, never off the total.
+ */
 export interface ItemDraft {
   /** What it is, optional: empty or spaces only, it is saved without a label. */
   readonly label: string;
   readonly amount: string;
   /** Among the members checked: unchecking a member takes them out of every separate amount. */
   readonly members: readonly MemberId[];
+  /** A discount rather than an amount to pay; absent, an amount to pay. */
+  readonly discount?: boolean;
+  /** Read on the captures of a receipt (`ticketImport.ts`), never saved; absent, typed by hand. */
+  readonly read?: ReadMark;
+}
+
+/** Where a line of a receipt was read: a capture, by the key the import gives it, and a row of that capture's reading. */
+export interface ReadSource {
+  readonly capture: string;
+  readonly row: number;
+}
+
+/** What tells a separate amount read on a receipt: the list of the order it comes from, where it was read, and whether it was retouched. */
+export interface ReadMark {
+  readonly list: 'dishes' | 'fees' | 'discounts';
+  readonly sources: readonly ReadSource[];
+  /** Its rank among the separate amounts of its line, a dish ordered N times giving N whose cents may differ by one. */
+  readonly unit: number;
+  /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
+  readonly touched: boolean;
+}
+
+/** What the reading of a receipt put in the form (`ticketImport.ts`), never saved. */
+export interface ReceiptFill {
+  /** The title, day and amount as a reading wrote them: a field that still says so takes what a later reading reads. */
+  readonly title?: string;
+  readonly date?: string;
+  readonly amount?: string;
+  /** The amount of the order read, before discounts; absent without a total read. */
+  readonly orderAmount?: number;
+  /** Read lines taken out by hand: a later reading does not bring them back. */
+  readonly dismissed: readonly ReadMark[];
 }
 
 /** A payer beside the first, with the amount typed for them; the first payer pays what they leave of the total. */
@@ -71,6 +107,8 @@ export interface FormState {
   readonly emoji?: Emoji;
   /** Captures of the receipt of the operation opened, saved again as they are: a change by anyone keeps them, without their bytes. */
   readonly captures?: Captures;
+  /** During an import of a receipt, what its reading filled. */
+  readonly receipt?: ReceiptFill;
 }
 
 export type FormAction =
@@ -295,7 +333,8 @@ interface NeutralItem {
  * - unequal weights alone, with or without separate amounts: a split by shares, as they are;
  * - fixed amounts, alone or with equal weights, with or without separate amounts: the amounts typed, the other members sharing what is left;
  * - always: every member's share typed, which an entry written by the API alone may need (fixed amounts mixed with unequal weights, a member of a
- *   separate amount without a line while something is left, a share at 0); its separate amounts are then folded into those typed shares.
+ *   separate amount without a line while something is left, a share at 0); its separate amounts are then folded into those typed shares, and a
+ *   share below zero becomes a discount for that member alone.
  */
 export function editForm(operation: OperationView): FormState {
   const { entry, effect } = operation;
@@ -308,7 +347,8 @@ export function editForm(operation: OperationView): FormState {
     ...(operation.captures === undefined ? {} : { captures: operation.captures }),
     payer: entry.payer,
     coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
-    amount: centsToInput(effect.total),
+    // The amount entered, before the discounts: the effect's total is what was paid.
+    amount: centsToInput(enteredAmount(operation)),
     amounts: {},
     weights: {},
     items: [],
@@ -316,12 +356,16 @@ export function editForm(operation: OperationView): FormState {
   if (entry.kind === 'reimbursement') {
     return { ...base, mode: 'amounts', checked: effect.shares.map((share) => share.member) };
   }
-  // The share of each member typed, version 1 fixed amounts making the total: the same shares, whatever the entry.
+  // The share of each member typed, fixed amounts making the total, and a share below zero a discount of its member's own: whole cents everywhere,
+  // which no rounding moves, so the same shares whatever the entry.
+  const owed = effect.shares.filter((share) => share.amount < 0);
   const typed: FormState = {
     ...base,
+    amount: centsToInput(effect.total - owed.reduce((sum, share) => sum + share.amount, 0)),
     mode: 'amounts',
     checked: effect.shares.map((share) => share.member),
-    amounts: Object.fromEntries(effect.shares.map((share) => [share.member, centsToInput(share.amount)])),
+    amounts: Object.fromEntries(effect.shares.flatMap((share) => (share.amount > 0 ? [[share.member, centsToInput(share.amount)]] : []))),
+    items: owed.map((share) => ({ label: '', amount: centsToInput(Math.abs(share.amount)), members: [share.member], discount: true })),
   };
   const shares = JSON.stringify(effect.shares);
   return candidateForms(entry, base).find((form) => JSON.stringify(previewEffect(form)?.shares) === shares) ?? typed;
@@ -344,7 +388,12 @@ function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>)
   const checked = [...lineMembers, ...itemOnly];
   const withItems = {
     ...base,
-    items: items.map((item) => ({ label: item.label ?? '', amount: centsToInput(item.amount), members: [...item.members] })),
+    items: items.map((item) => ({
+      label: item.label ?? '',
+      amount: centsToInput(Math.abs(item.amount)),
+      members: [...item.members],
+      ...(item.amount < 0 ? { discount: true } : {}),
+    })),
   };
   const equalWeights = new Set(weighted.map((line) => line.hundredths)).size <= 1;
   const amountsForm: FormState = {
@@ -377,7 +426,7 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
         : mode === 'amounts'
           ? checked.map((member) => typedOf(form, member))
           : [];
-    const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted()]);
+    const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted(), item.discount ?? false]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
     return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null]);
   };
@@ -427,7 +476,7 @@ export function onlySplitErrors(errors: FormErrors): boolean {
 type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: FormErrors };
 
 /** Cents of a typed amount, none when it is empty or cannot be read. */
-export function typedCents(typed: string): number | undefined {
+export function typedCents(typed: string): Cents | undefined {
   const parsed = enteredAmountSchema.safeParse(typed);
   return parsed.success ? parsed.data : undefined;
 }
@@ -438,13 +487,16 @@ export function payersOf(state: FormState): MemberId[] {
 }
 
 /**
- * The total the payers share: the one typed, or left empty the sum of the amounts once every line of a split by amounts and every separate amount
- * reads, as `readEntry` takes it; none while unknown.
+ * What the payers paid together: the total typed, or left empty the sum of the amounts once every line of a split by amounts and every separate
+ * amount reads, as `readEntry` takes it, less the discounts; none while unknown.
  */
 export function payersTotal(state: FormState): number | undefined {
-  if (state.amount.trim() !== '') {
-    return typedTotal(state);
-  }
+  const total = state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
+  return total === undefined ? undefined : total - discountsSum(state);
+}
+
+/** The total of a form left without one: the sum of the amounts once every line of a split by amounts and every separate amount reads. */
+function summedTotal(state: FormState): number | undefined {
   const reads = (typed: string) => (typedCents(typed) ?? 0) > 0;
   const complete =
     savedMode(state) === 'amounts' &&
@@ -460,9 +512,14 @@ export function payerRest(state: FormState): number | undefined {
   return total === undefined ? undefined : total - state.coPayers.reduce((sum, coPayer) => sum + (typedCents(coPayer.amount.trim()) ?? 0), 0);
 }
 
-/** Sum of the separate amounts that can be read and are for someone, those the shares shown count. */
+/** Sum of the separate amounts to pay that can be read and are for someone, those the shares shown count: what they take of the total. */
 export function itemsSum(state: FormState): number {
-  return state.items.reduce((sum, item) => sum + (item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0), 0);
+  return state.items.reduce((sum, item) => sum + (item.discount !== true && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0), 0);
+}
+
+/** Sum of the discounts that can be read and are for someone: what they take off what was paid, never off the total. */
+export function discountsSum(state: FormState): number {
+  return state.items.reduce((sum, item) => sum + (item.discount === true && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0), 0);
 }
 
 /** Sum of the amounts typed for the members checked and of the separate amounts, those that can be read: the total when it is left empty. */
@@ -471,7 +528,7 @@ export function typedSum(state: FormState): number {
 }
 
 /** The total typed, when it reads as more than 0. */
-export function typedTotal(state: FormState): number | undefined {
+export function typedTotal(state: FormState): Cents | undefined {
   const total = typedCents(state.amount);
   return total === undefined || total === 0 ? undefined : total;
 }
@@ -497,13 +554,16 @@ export function unassignedRest(state: FormState): number | undefined {
 /** Whether a member has a part in a separate amount, which makes them concerned whatever their line. */
 const inItems = (items: readonly NeutralItem[], member: MemberId) => items.some((item) => item.members.includes(member));
 
+/** What the separate amounts to pay and the fixed amounts take of the total, which the weights share the rest of; a discount takes nothing of it. */
+const takenOf = (lines: readonly NeutralLine[], items: readonly NeutralItem[]) =>
+  items.reduce((sum, item) => sum + Math.max(0, item.amount), 0) + lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+
 /**
  * The lines to write once the separate amounts and fixed amounts take the whole total: a weight has nothing left to share, which the entry refuses,
  * so that the line of a member of a separate amount is not written; those of other members stay, and the reader says their share is 0.
  */
 function withoutIdleLines(lines: readonly NeutralLine[], items: readonly NeutralItem[], total: number | undefined): NeutralLine[] {
-  const taken = items.reduce((sum, item) => sum + item.amount, 0) + lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
-  return total === taken ? lines.filter((line) => 'amount' in line || !inItems(items, line.member)) : [...lines];
+  return total === takenOf(lines, items) ? lines.filter((line) => 'amount' in line || !inItems(items, line.member)) : [...lines];
 }
 
 /**
@@ -530,24 +590,22 @@ function writeEntry(
     });
     return entry.success ? entry.data : undefined;
   }
-  const sum =
-    items.reduce((result, item) => result + item.amount, 0) + lines.reduce((result, line) => result + ('amount' in line ? line.amount : 0), 0);
   const entry = entryV2Schema.safeParse({
     version: 2,
     kind: state.kind,
     payer,
     ...(coPayers.length === 0 ? {} : { coPayers }),
-    total: total ?? sum,
+    total: total ?? takenOf(lines, items),
     lines: lines.map((line) => ('amount' in line ? line : { member: line.member, weightHundredths: line.hundredths })),
     ...(items.length === 0 ? {} : { items }),
   });
   return entry.success ? entry.data : undefined;
 }
 
-/** A separate amount as saved: its label trimmed, absent when empty. */
-function itemOf(item: ItemDraft, amount: number): NeutralItem {
+/** A separate amount as saved from the cents typed: its label trimmed, absent when empty; below zero for a discount. */
+function itemOf(item: ItemDraft, cents: number): NeutralItem {
   const label = item.label.trim();
-  return { ...(label === '' ? {} : { label }), amount, members: item.members };
+  return { ...(label === '' ? {} : { label }), amount: item.discount === true ? -cents : cents, members: item.members };
 }
 
 /**
@@ -686,7 +744,7 @@ export function readEntry(state: FormState): Read<Entry> {
     }
   }
   const open = lines.flatMap((line) => ('hundredths' in line ? [line.member] : []));
-  const taken = items.reduce((sum, item) => sum + item.amount, 0) + lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+  const taken = takenOf(lines, items);
   const allRead = Object.keys(lineErrors).length === 0 && Object.keys(itemErrors).length === 0;
   // A total typed but in error says nothing yet of what the lines leave to share.
   const sharedTotal = errors.amount === undefined && total !== undefined ? total : undefined;
@@ -724,12 +782,14 @@ export function readEntry(state: FormState): Read<Entry> {
       coPayers.push({ member, amount });
     }
   }
-  const paidTotal = sharedTotal ?? (typedTotalText === '' && mode === 'amounts' && open.length === 0 && allRead && taken > 0 ? taken : undefined);
+  const enteredTotal = sharedTotal ?? (typedTotalText === '' && mode === 'amounts' && open.length === 0 && allRead && taken > 0 ? taken : undefined);
+  // The co-payers share what was paid, the total less the discounts.
+  const discounts = items.reduce((sum, item) => sum - Math.min(0, item.amount), 0);
   if (
     Object.keys(coPayerErrors).length === 0 &&
-    paidTotal !== undefined &&
+    enteredTotal !== undefined &&
     coPayers.length > 0 &&
-    coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= paidTotal
+    coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= enteredTotal - discounts
   ) {
     errors.payer = 'nothing_left';
   }
@@ -752,9 +812,10 @@ export function readEntry(state: FormState): Read<Entry> {
     return written(entry);
   }
   // A member checked whose whole share (line and separate amounts) comes out at 0 would be silently left out of a customized split; an equal split
-  // says it beside « Pour qui » (`eachShare`).
+  // says it beside « Pour qui » (`eachShare`). A discount that brings a share to 0 says why, and is no error.
   const effect = computeEffect(state.id, entry);
-  const zero = mode === 'equal' ? [] : open.filter((member) => shareOf(effect, member) === 0);
+  const discounted = (member: MemberId) => items.some((item) => item.amount < 0 && item.members.includes(member));
+  const zero = mode === 'equal' ? [] : open.filter((member) => shareOf(effect, member) === 0 && !discounted(member));
   if (zero.length > 0) {
     return { ok: false, errors: { lines: Object.fromEntries(zero.map((member) => [member, 'zero' as const])) } };
   }

@@ -44,7 +44,7 @@ Route `/operations/:id/historique` sous `/g/:token`, ouverte par la ligne « Ajo
 
 Les emoji se comparent tels qu'affichés (`shownEmoji`) : avant `revisionHistory`, l'emoji d'un emoji du groupe supprimé devient son remplaçant, ou rien quand il a été supprimé pour l'emoji par défaut, et un remboursement porte toujours 🤝 ; un emoji du groupe remplacé par le même emoji de Unicode, ou le 🤝 qu'un ré-import pose sur un remboursement, ne fait pas de différence.
 
-En tête, « titre · montant · version N » : le titre de la dernière version (celui qu'une suppression a gardé), le montant de la dernière version qui a une saisie, le numéro de la dernière version.
+En tête, « titre · montant · version N » : le titre de la dernière version (celui qu'une suppression a gardé), le montant saisi, avant remise, de la dernière version qui a une saisie, le numéro de la dernière version.
 
 Le fil va de la plus récente à la plus ancienne. Chaque carte porte l'avatar de l'auteur, ou la mascotte de l'app (`public/icon.svg`) pour une version sans auteur, de l'import Tricount ; puis « Moi » ou le prénom de l'auteur, ou « Tricount », suivi de ce que la version a fait : « a ajouté la dépense », « a supprimé la dépense », « a restauré la dépense » (version vivante qui suit une suppression), ou « · » et les libellés du résumé dans l'ordre du cœur, « aucun changement » quand il n'y en a pas ; au masculin pour un remboursement.
 
@@ -52,7 +52,7 @@ Une version que j'ai ajoutée, supprimée ou restaurée se dit à la première p
 
 Une restauration (`restoredFrom`, `HistoryEntry.restoredFrom` donnant le numéro de la version qu'elle recopie) se dit « J'ai restauré la version 1 », ou « Basile a restauré la version 1 », ses libellés passant sur la ligne du dessous, après l'heure ; une restauration qui nomme une version que le téléphone n'a pas se dit comme une modification, et une version vivante qui suit une suppression garde « a restauré la dépense ».
 
-Sous ce texte, « Version N », l'heure d'enregistrement quand la version en a une (`formatRecorded`, « dim. 22 nov. à 18:30 »), le montant sur la version qui a ajouté l'opération, et « en attente d'envoi » pour une version de la file.
+Sous ce texte, « Version N », l'heure d'enregistrement quand la version en a une (`formatRecorded`, « dim. 22 nov. à 18:30 »), le montant saisi sur la version qui a ajouté l'opération, et « en attente d'envoi » pour une version de la file.
 
 Un remboursement dit « qui rembourse » pour qui a payé et « qui reçoit » pour la répartition.
 
@@ -67,6 +67,8 @@ Dépliée, une carte finit par « Voir » (« Voir la version N » pour un lecte
 Une suppression écrite avant toute version vivante, que le serveur accepte, n'a rien à montrer : sa carte ne se déplie pas (`HistoryEntry.viewable`).
 
 Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
+
+Une remise ajoutée ou retirée s'y lit « « Code promo », remise de 5,00 € », sans signe moins, et un lecteur d'écran entend « Remise ajoutée » ou « Remise retirée » avant elle.
 
 Les pastilles du fil sont grises, vertes sur la version qui a ajouté l'opération et sur une restauration, brunes sur une carte dépliée, comme la maquette de l'historique.
 

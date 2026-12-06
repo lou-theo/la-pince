@@ -61,7 +61,7 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
         <span className={sheet.handle} aria-hidden="true" />
         <div className={sheet.sheetHead}>
           <h2 id={ids.title} className={sheet.sheetTitle}>
-            {m.form_item_title()}
+            {(draft.discount === true ? m.form_discount_title : m.form_item_title)()}
           </h2>
           <button className={formStyles.sheetDone} type="submit" aria-disabled={!ready}>
             {m.form_payer_done()}

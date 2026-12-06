@@ -182,6 +182,8 @@ function partLabel(part: MyPart): string {
   switch (part.kind) {
     case 'owe':
       return m.part_owe();
+    case 'owed':
+      return m.part_owed();
     case 'advanced':
       return m.part_advanced();
     case 'own':

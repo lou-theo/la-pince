@@ -15,7 +15,31 @@ const operation = (fields: Parameters<typeof change>[0]) => {
   return live;
 };
 
+// 20,00 € of pizzas for m1, m2 and m3, a promo code of 15,00 € for `discounted`: 5,00 € paid by `payer`.
+const pizzas = (id: string, payer: string, discounted: readonly string[]) =>
+  operation({
+    id,
+    date: '2026-11-01',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer,
+      total: 2_000,
+      lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ amount: -1_500, members: discounted }],
+    },
+  });
+
 describe('myPart', () => {
+  it('says what an expense with a discount owes me when the discount outweighs my share, rather than not involved', () => {
+    // Shares of 6,67 € or so each, less 15,00 € for me alone: -8,33 € for me.
+    expect(myPart(pizzas('a', 'm1', ['m2']), me)).toStrictEqual({ kind: 'owed', amount: 833 });
+    // Paid by me, the 5,00 € and my discount: I advanced both to the others.
+    expect(myPart(pizzas('b', 'm2', ['m2']), me)).toStrictEqual({ kind: 'advanced', amount: 500 + 833 });
+    // A discount for all three: my share of what was paid.
+    expect(myPart(pizzas('c', 'm1', ['m1', 'm2', 'm3']), me)).toStrictEqual({ kind: 'owe', amount: 166 });
+  });
+
   it('says what an expense puts on me: my share when another paid, what the others owe when I paid', () => {
     const lines = [
       ['m1', 1_000],

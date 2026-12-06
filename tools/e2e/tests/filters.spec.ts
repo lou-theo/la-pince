@@ -9,7 +9,8 @@ const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
 const me = idOf('Agathe');
 const effects = group.operations.map((operation) => ({ effect: computeEffect(operation.id, operation.entry), day: operation.date }));
-const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount > 0);
+// Concerned: a share other than 0, below zero when a discount outweighs it.
+const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount !== 0);
 const shareOf = (effect: Effect) => effect.shares.find((share) => share.member === me)?.amount ?? 0;
 const paymentOf = (effect: Effect, member = me) => effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
 const paidBy = (effect: Effect, member = me) => paymentOf(effect, member) > 0;

@@ -35,9 +35,9 @@ describe('the split of the detail', () => {
       items: [],
       heading: { kind: 'equal', low: 1_500, high: 1_500 },
       lines: [
-        { member: 'agathe', hundredths: undefined, typed: undefined, total: 1_500, separate: 0 },
-        { member: 'basile', hundredths: undefined, typed: undefined, total: 1_500, separate: 0 },
-        { member: 'capucine', hundredths: undefined, typed: undefined, total: 1_500, separate: 0 },
+        { member: 'agathe', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
+        { member: 'basile', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
+        { member: 'capucine', hundredths: undefined, typed: undefined, total: 1_500, separate: 0, discount: 0, owed: 0 },
       ],
     });
     const fixed = detailSplit(
@@ -106,8 +106,8 @@ describe('the split of the detail', () => {
     });
     const split = detailSplit(operation);
     expect(split.items).toStrictEqual([
-      { label: 'Vin', amount: 2_400, members: ['capucine', 'agathe'], each: 1_200 },
-      { label: undefined, amount: 600, members: ['agathe', 'basile', 'capucine'], each: 200 },
+      { label: 'Vin', amount: 2_400, members: ['capucine', 'agathe'], each: 1_200, discount: false },
+      { label: undefined, amount: 600, members: ['agathe', 'basile', 'capucine'], each: 200, discount: false },
     ]);
     expect(split.heading).toStrictEqual({ kind: 'weights', weights: '3,5', perShare: 1_715, rest: 6_001 });
     expect(split.lines.map((line) => [line.member, line.hundredths, line.typed, line.separate])).toStrictEqual([
@@ -246,7 +246,7 @@ describe('the split of the detail', () => {
         items: [{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'] }],
       }),
     );
-    expect(split.items).toStrictEqual([{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'], each: 500 }]);
+    expect(split.items).toStrictEqual([{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'], each: 500, discount: false }]);
     expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 5_000 });
     expect(split.lines.map((line) => [line.member, line.typed, line.total, line.separate])).toStrictEqual([
       ['agathe', undefined, 3_000, 500],
@@ -277,6 +277,118 @@ describe('the split of the detail', () => {
     expect(totalsOf(split)).toStrictEqual({ agathe: 1_000, basile: 2_000, capucine: 1_000 });
   });
 
+  // 20,00 € of pizzas for four, a promo code of 15,00 €, 5,00 € paid by Basile (docs/decisions/import-de-ticket.md, points 13 and 14).
+  const pizzas = (discountMembers: string[]) =>
+    v2({
+      total: 2_000,
+      lines: ['agathe', 'basile', 'capucine', 'dorian'].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: discountMembers }],
+    });
+
+  it('says a discount for everyone above zero, with what was left before it and each one’s part of it', () => {
+    const operation = pizzas(['agathe', 'basile', 'capucine', 'dorian']);
+    const split = detailSplit(operation);
+    expect(split.items).toStrictEqual([
+      { label: 'Code promo', amount: 1_500, members: ['agathe', 'basile', 'capucine', 'dorian'], each: 375, discount: true },
+    ]);
+    expect(split.heading).toStrictEqual({ kind: 'left', amount: 2_000, count: 4, each: 500 });
+    expect(split.lines.map((line) => [line.member, line.total, line.separate, line.discount])).toStrictEqual([
+      ['agathe', 125, 0, 375],
+      ['basile', 125, 0, 375],
+      ['capucine', 125, 0, 375],
+      ['dorian', 125, 0, 375],
+    ]);
+  });
+
+  it('says a share below zero when a discount outweighs it, and a share brought to zero exactly on its line', () => {
+    const owed = detailSplit(pizzas(['dorian']));
+    expect(owed.lines.map((line) => [line.member, line.total, line.separate, line.discount])).toStrictEqual([
+      ['agathe', 500, 0, 0],
+      ['basile', 500, 0, 0],
+      ['capucine', 500, 0, 0],
+      ['dorian', -1_000, 0, 1_500],
+    ]);
+    // What the expense owes Dorian is his share below zero; to Basile, whose code it is, also the 5,00 € he paid: 15,00 €.
+    expect(owed.lines.find((line) => line.member === 'dorian')?.owed).toBe(1_000);
+    const payer = detailSplit(pizzas(['basile']));
+    expect(payer.lines.find((line) => line.member === 'basile')).toMatchObject({ total: -1_000, owed: 1_500 });
+    const zero = detailSplit(
+      v2({
+        total: 2_000,
+        lines: ['agathe', 'basile', 'capucine', 'dorian'].map((member) => ({ member, weightHundredths: 100 })),
+        items: [{ amount: -500, members: ['dorian'] }],
+      }),
+    );
+    expect(zero.lines.find((line) => line.member === 'dorian')).toStrictEqual({
+      member: 'dorian',
+      hundredths: undefined,
+      typed: undefined,
+      total: 0,
+      separate: 0,
+      discount: 500,
+      owed: 0,
+    });
+  });
+
+  it('says the amounts typed in the entry, never the shares of the form that folds it, beside a discount the API wrote', () => {
+    // A fixed amount and unequal weights, which no form of the split says: the form types each share, a share below zero a discount of its own.
+    const split = detailSplit(
+      v2({
+        total: 3_000,
+        lines: [
+          { member: 'agathe', amount: 1_000 },
+          { member: 'basile', weightHundredths: 100 },
+          { member: 'capucine', weightHundredths: 200 },
+        ],
+        items: [{ amount: -1_500, members: ['agathe', 'basile'] }],
+      }),
+    );
+    expect(split.lines.map((line) => [line.member, line.typed, line.total])).toStrictEqual([
+      ['agathe', 1_000, 250],
+      ['basile', undefined, -83],
+      ['capucine', undefined, 1_333],
+    ]);
+  });
+
+  it('says a bottle and a discount on the same members apart, the bottle never more than the share before the discount', () => {
+    // A bottle of 25,00 € and 10,00 € off for three, 75,00 € left for four: 23,75 € each for the three.
+    const split = detailSplit(
+      v2({
+        total: 10_000,
+        lines: ['agathe', 'basile', 'capucine', 'dorian'].map((member) => ({ member, weightHundredths: 100 })),
+        items: [
+          { label: 'Vin', amount: 2_500, members: ['agathe', 'basile', 'capucine'] },
+          { label: 'Code', amount: -1_000, members: ['agathe', 'basile', 'capucine'] },
+        ],
+      }),
+    );
+    expect(split.heading).toStrictEqual({ kind: 'left', amount: 7_500, count: 4, each: 1_875 });
+    expect(split.lines.map((line) => [line.member, line.total, line.separate, line.discount])).toStrictEqual([
+      ['agathe', 2_375, 833, 333],
+      ['basile', 2_375, 833, 333],
+      ['capucine', 2_375, 833, 333],
+      ['dorian', 1_875, 0, 0],
+    ]);
+  });
+
+  it('says what fixed amounts make beside a discount: the amount entered less the separate amounts to pay', () => {
+    const split = detailSplit(
+      v2({
+        total: 3_000,
+        lines: [
+          { member: 'agathe', amount: 1_000 },
+          { member: 'basile', amount: 1_500 },
+        ],
+        items: [
+          { amount: 500, members: ['capucine'] },
+          { amount: -400, members: ['agathe', 'basile'] },
+        ],
+      }),
+    );
+    expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 2_500 });
+    expect(totalsOf(split)).toStrictEqual({ agathe: 800, basile: 1_300, capucine: 500 });
+  });
+
   it('leaves a reimbursement without heading, the members who received it on their lines', () => {
     const operation = operationOf({
       version: 1,
@@ -291,8 +403,8 @@ describe('the split of the detail', () => {
       items: [],
       heading: undefined,
       lines: [
-        { member: 'agathe', hundredths: undefined, typed: undefined, total: 500, separate: 0 },
-        { member: 'capucine', hundredths: undefined, typed: undefined, total: 700, separate: 0 },
+        { member: 'agathe', hundredths: undefined, typed: undefined, total: 500, separate: 0, discount: 0, owed: 0 },
+        { member: 'capucine', hundredths: undefined, typed: undefined, total: 700, separate: 0, discount: 0, owed: 0 },
       ],
     });
   });
@@ -311,11 +423,19 @@ const randomEntry = fc
       }),
       { maxLength: 3 },
     ),
+    // Discounts, in thousandths of what the total leaves paid at least.
+    discounts: fc.array(
+      fc.record({
+        part: fc.integer({ min: 1, max: 499 }),
+        members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1, maxLength: 5 }),
+      }),
+      { maxLength: 2 },
+    ),
     extra: fc.integer({ min: 0, max: 5_000 }),
     version: fc.constantFrom(1, 2),
     id: fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f', 'g'),
   })
-  .map(({ lines, items, extra, version, id }) => {
+  .map(({ lines, items, discounts, extra, version, id }) => {
     const weighted = lines.some((line) => 'weightHundredths' in line.share);
     if (version === 1) {
       const written = lines.map(({ member, share }) =>
@@ -326,22 +446,19 @@ const randomEntry = fc
     }
     const written = lines.map(({ member, share }) => ({ member, ...share }));
     const taken = items.reduce((sum, drawn) => sum + drawn.amount, 0) + written.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+    const total = weighted ? taken + extra + 1 : taken;
+    const all = [...items, ...discounts.map(({ part, members }) => ({ amount: -Math.floor((total * part) / 1_000), members }))].filter(
+      (item) => item.amount !== 0,
+    );
     return {
       id,
-      entry: {
-        version: 2,
-        kind: 'expense',
-        payer: 'basile',
-        total: weighted ? taken + extra + 1 : taken,
-        lines: written,
-        ...(items.length === 0 ? {} : { items }),
-      },
+      entry: { version: 2, kind: 'expense', payer: 'basile', total, lines: written, ...(all.length === 0 ? {} : { items: all }) },
     };
   })
   .filter(({ entry }) => entrySchema.safeParse(entry).success);
 
 describe('the totals of the detail', () => {
-  it('are the shares of the effect to the cent, each member concerned on one line, and add up to the total', () => {
+  it('are the shares of the effect to the cent, each member concerned on one line, and add up to what was paid', () => {
     fc.assert(
       fc.property(randomEntry, ({ id, entry }) => {
         const operation = operationOf(entry, id);
@@ -356,9 +473,9 @@ describe('the totals of the detail', () => {
           expect(line.total).toBe(operation.effect.shares.find((share) => share.member === line.member)?.amount ?? 0);
         }
         expect(split.lines.reduce((sum, line) => sum + line.total, 0)).toBe(operation.effect.total);
-        // What the header and the hints say never goes past what the lines show.
+        // What the header and the hints say never goes past what the lines show, before their discounts.
         for (const line of split.lines) {
-          expect(line.separate).toBeLessThanOrEqual(line.total);
+          expect(line.separate).toBeLessThanOrEqual(Math.max(0, line.total + line.discount));
         }
         const said = split.heading?.kind === 'left' || split.heading?.kind === 'amounts' ? split.heading.amount : 1;
         expect(said).toBeGreaterThan(0);

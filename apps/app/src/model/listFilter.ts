@@ -102,7 +102,8 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
   const min = amountBound(filter.minAmount);
   const max = amountBound(filter.maxAmount);
   const { from, to } = periodBounds(filter.period, today);
-  const involves = (operation: OperationView, member: MemberId) => myShare(operation.effect, member) > 0;
+  // Concerned: a share other than 0, below zero too when a discount outweighs it.
+  const involves = (operation: OperationView, member: MemberId) => myShare(operation.effect, member) !== 0;
   // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
   // « Me concerne » narrows them like any other criterion.
   const either = filter.involvesMe && paidByMe(filter, me);
