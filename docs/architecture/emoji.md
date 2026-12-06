@@ -6,7 +6,7 @@ Un emoji (`emojiSchema`, emoji de Unicode ou emoji du groupe par son identifiant
 
 ## Suggestion d'emoji
 
-Repères : `suggestEmoji`, `packages/core/src/emojiSuggestion.ts`.
+Repères : `suggestEmoji`, `packages/core/src/emojiSuggestion.ts`, `packages/core/src/titleMatch.ts` (comparaison des titres, partagée avec la [proposition des étiquettes](etiquettes.md#moteur-de-proposition)).
 
 Depuis le titre d'une opération, les emoji à proposer, meilleur d'abord, chacun une fois : ceux des opérations passées du groupe dont le titre contient tous les mots tapés (le plus utilisé d'abord, puis le plus récent), puis les emoji vivants du groupe par leur nom et leurs mots-clés, puis une liste maison de mots de dépense que Unicode rate ou trompe (« resto », « loyer », « courses »), puis les noms et mots-clés de Unicode en français et en anglais ; à rang égal, d'abord ce qui rencontre le plus de mots entiers.
 
