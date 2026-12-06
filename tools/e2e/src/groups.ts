@@ -14,6 +14,7 @@ export const scenarios = [
   'filters',
   'stats',
   'photos',
+  'captures',
   'split',
   'version2',
   'separate',
