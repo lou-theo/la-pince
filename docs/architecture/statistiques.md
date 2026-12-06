@@ -44,10 +44,10 @@ Couleurs des graphiques en variables (`--chart-paid` bleu, ce qu'un membre a pay
 
 ### Bout en bout
 
-Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`.
+Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`, `tools/e2e/tests/figures.ts` (lecture de l'en-tête et de l'onglet).
 
 En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
 
 Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », « Payé par moi », les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
 
-Le corpus n'a qu'un payeur par opération : la répartition entre co-payeurs n'est couverte que par les tests de l'app.
+Le corpus n'a qu'un payeur par opération : dans l'en-tête et les Stats, la répartition entre co-payeurs n'est couverte de bout en bout que par l'aller et retour de [historique.md](historique.md) (en-tête et chiffres clés), le reste par les tests de l'app.
