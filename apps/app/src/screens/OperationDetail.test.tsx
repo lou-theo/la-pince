@@ -196,6 +196,34 @@ describe('split of an operation opened', () => {
     expect(split.lines).toStrictEqual(['Moi12,00 €12,00 €', 'Alice11,50 €11,50 €', 'Chloédont 6,00 € à part9,00 €15,00 €']);
   });
 
+  // 30,00 € for the three paid by Alice, a promo code of 15,00 € for Chloé alone: 15,00 € paid, Chloé's share -5,00 € (decision 14).
+  const discounted = (members: readonly string[]) => ({
+    version: 2,
+    kind: 'expense',
+    payer: 'm1',
+    total: 3_000,
+    lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+    items: [{ label: 'Code promo', amount: -1_500, members }],
+  });
+
+  it('says the amount entered and what was paid, a discount without a minus, and what the expense owes a member whose share it outweighs', async () => {
+    const split = await splitOf(discounted(['m3']));
+    expect(spokenText(screen.getByRole('heading', { level: 2, name: 'Repas' }).closest('header') ?? document.body)).toBe(
+      'RepasMontant 30,00 €ven. 6 novembre 202615,00 € payés',
+    );
+    expect(split.heading).toBe('Reste 30,00 € à 3 · 10,00 € chacun');
+    expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe('Code promo remisepour Chloé15,00 €');
+    expect(split.lines).toStrictEqual(['Moi10,00 €', 'Alice10,00 €', 'Chloéon lui doit 5,00 €−5,00 €']);
+  });
+
+  it('says each one’s part of a discount for everyone', async () => {
+    const split = await splitOf(discounted(['m1', 'm2', 'm3']), 'op-all');
+    expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe(
+      'Code promo remisepour Alice, Chloé et moi 5,00 € de moins chacun15,00 €',
+    );
+    expect(split.lines).toStrictEqual(['Moidont 5,00 € de remise5,00 €', 'Alicedont 5,00 € de remise5,00 €', 'Chloédont 5,00 € de remise5,00 €']);
+  });
+
   it('names the one member an expense is for', async () => {
     const split = await splitOf({ version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 2_000 }] });
     expect(split.heading).toBe('Pour moi');

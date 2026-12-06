@@ -2,7 +2,7 @@
 
 Routes sous `/g/:token` : `/operations/:id/modifier` et `/nouvelle-depense`.
 
-L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie sans remise (sur une saisie à remise, qu'aucun écran n'écrit encore, le formulaire de modification échoue) ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
+L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie, remises comprises ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
 
 ## Deux étapes
 
@@ -24,7 +24,15 @@ La part grisée d'une ligne est toujours le centime enregistré : sans montant �
 
 Les poids se tapent en décimales (centièmes, `weightHundredths`), les boutons − et + allant d'une part entière.
 
-Une dépense s'ouvre sous la première forme candidate dont `previewEffect` redonne les mêmes parts au centime (parts égales, puis montants à part avec poids égaux, puis parts sans montant fixé), sinon en saisie de chaque part en montants fixés, les montants à part perdus : enregistrer sans rien changer redonne toujours les mêmes parts (propriété vérifiée par fast-check sur des versions 2 tirées au hasard).
+Une dépense s'ouvre sous la première forme candidate dont `previewEffect` redonne les mêmes parts au centime (parts égales, puis montants à part avec poids égaux, puis parts sans montant fixé), sinon en saisie de chaque part en montants fixés, les montants à part perdus : enregistrer sans rien changer redonne toujours les mêmes parts (propriété vérifiée par fast-check sur des versions 2 tirées au hasard, remises comprises).
+
+Une remise se rouvre en montant à part marqué remise (`ItemDraft.discount`), son montant tapé sans signe, le signe posé à l'écriture (`itemOf`) ; sa feuille s'intitule « Remise », et sa ligne porte le mot « remise » et « 5,00 € de moins chacun ».
+
+Le montant de l'étape 1 est le montant saisi, avant remise : les payeurs paient ce montant moins les remises (`payersTotal`), une remise ne compte pas dans ce que les montants à part prennent au total (`takenOf`), et « rien ne reste » se juge sur le montant moins les remises (`nothing_left`).
+
+Un membre d'une remise n'a pas d'erreur « Part à 0 » ; une part en dessous de zéro s'affiche « −5,00 » à côté de sa ligne (`signedCentsText`), « on lui doit » (« on me doit » pour moi) sous son prénom, avec ce qu'il a payé en plus (`owedTo`, [detail.md](detail.md)).
+
+Le repli en montants fixés garde les parts en dessous de zéro : chacune devient une remise de son seul membre, à son montant exact, et le montant saisi devient le montant payé plus ces remises.
 
 ## Plusieurs payeurs
 

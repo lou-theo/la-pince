@@ -12,7 +12,11 @@ export interface SpendingFigures {
   /** Those the member paid, alone or with others, and what they paid of them. */
   readonly paidCount: number;
   readonly paid: number;
-  /** What the member paid beyond their own share, operation by operation: what they advanced for the others; a co-payer who paid less than their share advanced nothing. */
+  /**
+   * What the member paid beyond their own share, operation by operation: what they advanced for the others, as the line of the list says it; a
+   * discount that brings their share below zero counts as advanced too, beyond what they paid (decision Import de ticket); a co-payer who paid less
+   * than their share advanced nothing.
+   */
   readonly paidForOthers: number;
 }
 

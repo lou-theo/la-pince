@@ -108,7 +108,8 @@ export async function balances(page: Page): Promise<Map<string, number>> {
 
 /** `+1 234,56 €` or `-0,01 €` in cents. */
 export function cents(text: string): number {
-  const digits = text.replace(/[^\d,-]/g, '');
+  // The app writes a share below zero with a true minus (`formatCents`), a field with a hyphen.
+  const digits = text.replace(/\u2212/g, '-').replace(/[^\d,-]/g, '');
   const [units = '0', decimals = '00'] = digits.replace('-', '').split(',');
   const value = Number(units) * 100 + Number(decimals.padEnd(2, '0'));
   return digits.startsWith('-') ? -value : value;

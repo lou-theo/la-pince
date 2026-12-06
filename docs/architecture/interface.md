@@ -34,6 +34,8 @@ Fonctions pures de `src/model/`, couvertes à 100 % ; celles d'une fonction sont
 
 Opérations vivantes et leur ordre, ma part (pour un payeur ou un co-payeur, ce qu'il a payé moins sa part), soldes triés et remboursements suggérés, tous calculés par le cœur à partir de la saisie.
 
+Une part en dessous de zéro, qu'une remise donne à un membre qui n'a pas payé, se dit « On me doit » sur la ligne de la liste (`MyPart` de sorte `owed`), dans la couleur de « J'ai avancé ».
+
 Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des centimes entiers, jours formatés en UTC pour ne jamais glisser selon le fuseau du téléphone.
 
 ## Mise en page

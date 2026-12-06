@@ -1,6 +1,7 @@
 import {
   type Balance,
   type Captures,
+  type Cents,
   type Change,
   computeBalances,
   type Effect,
@@ -122,9 +123,26 @@ export function myShare(effect: Effect, member: MemberId): number {
   return effect.shares.find((share) => share.member === member)?.amount ?? 0;
 }
 
+/**
+ * The amount of an operation as entered, before its discounts (20,00 € of pizzas): its effect's total is what was paid (5,00 € with a code of
+ * 15,00 €), which a version 1, without discounts, always says.
+ */
+export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
+  return operation.entry.version === 2 ? operation.entry.total : operation.effect.total;
+}
+
 /** What that member paid of the operation, 0 when they are none of its payers. */
 export function myPayment(effect: Effect, member: MemberId): number {
   return effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
+}
+
+/**
+ * What the expense owes a member its discounts bring below zero: what they paid less their share (a payer with a code of 15,00 € on 20,00 € of
+ * pizzas for three paid 5,00 €, their share is -8,33 €: 13,33 € owed); 0 for a share at or above zero, which the line of the list says otherwise.
+ */
+export function owedTo(effect: Effect, member: MemberId): number {
+  const share = myShare(effect, member);
+  return share < 0 ? myPayment(effect, member) - share : 0;
 }
 
 /** Whether that member is one of the operation's payers, co-payers included. */

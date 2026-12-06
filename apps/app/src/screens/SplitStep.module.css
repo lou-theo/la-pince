@@ -436,3 +436,30 @@
   display: flex;
   flex-direction: column;
 }
+
+/* A separate amount's name, and the word « remise » after a discount's. */
+.itemNameRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.discountTag {
+  flex: none;
+  padding: 0 0.3rem;
+  border-radius: 0.375rem;
+  background: var(--color-paid);
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* Under a name whose share discounts bring below zero: what the expense owes them. */
+.owed {
+  display: block;
+  /* The name above stays on one line; what is owed wraps rather than being cut beside the steppers of a split by shares. */
+  white-space: normal;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}

@@ -114,6 +114,31 @@ describe('history of an operation', () => {
     expect(within(card).queryByRole('link', { name: 'Voir la version 2' })).toBeNull();
   });
 
+  it('says the amount entered in its header and a discount added by its word, never a minus', async () => {
+    const [added] = dinner();
+    if (added === undefined) {
+      throw new Error('the dinner has a first version');
+    }
+    const code = { label: 'Code promo', amount: -1_500, members: ['m1', 'm2', 'm3'] };
+    const discounted = change({
+      id: 'op-dinner',
+      date: '2026-11-21',
+      title: 'Dîner',
+      author: 'm3',
+      recordedAt: '2026-11-22T20:05:00Z',
+      entry: dinnerEntry(8_401, [wine, code]),
+      createdSeq: added.createdSeq,
+    });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', {
+      more: [added, discounted],
+    });
+    expect(screen.getByText(spoken('Dîner · 84,01 € · version 2'))).toBeDefined();
+    const second = await screen.findByRole('button', { name: /^Chloé · la répartition/ });
+    await user.click(second);
+    const [, items] = within(second.parentElement ?? document.body).getAllByRole('list');
+    expect(spokenText(items ?? document.body)).toBe('Remise ajoutée : « Code promo », remise de 15,00 € pour Alice, Chloé et moi');
+  });
+
   it('unfolds the version that added the operation on the way to its screen, named by its id', async () => {
     const thread = dinner();
     const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: thread });

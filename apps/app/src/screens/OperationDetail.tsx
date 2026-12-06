@@ -6,7 +6,7 @@ import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { myPayment, type OperationView } from '../model/group.ts';
+import { enteredAmount, myPayment, type OperationView } from '../model/group.ts';
 import { deletedOperation, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
@@ -161,6 +161,7 @@ export function OperationBody({
   const expense = operation.kind === 'expense';
   const payers = payersInOrder(view, operation);
   const struck = (text: ReactNode) => (deletion === undefined ? text : <s>{text}</s>);
+  const entered = enteredAmount(operation);
   return (
     <>
       <header className={deletion === undefined ? styles.detailHeader : `${styles.detailHeader ?? ''} ${styles.deletedHeader ?? ''}`}>
@@ -173,10 +174,16 @@ export function OperationBody({
             <h2 className={styles.title}>{struck(operation.title)}</h2>
             <p className={styles.bigAmount}>
               <span className={layout.visuallyHidden}>{m.operation_total()} </span>
-              {struck(formatCents(operation.effect.total))}
+              {struck(formatCents(entered))}
             </p>
           </div>
-          <p className={styles.day}>{formatDayShort(operation.date)}</p>
+          <div className={styles.dayRow}>
+            <p className={styles.day}>{formatDayShort(operation.date)}</p>
+            {/* An expense with discounts: the amount entered above, what was paid under it (« 20,00 €, 5,00 € payés »). */}
+            {entered === operation.effect.total ? null : (
+              <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(operation.effect.total) }))}</p>
+            )}
+          </div>
         </div>
       </header>
       {deletion}

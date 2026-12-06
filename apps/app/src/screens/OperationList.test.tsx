@@ -40,6 +40,23 @@ describe('balance over the list', () => {
   });
 });
 
+describe('my part on a line', () => {
+  it('says what an expense owes me when a discount outweighs my share, and the amount paid', async () => {
+    // 30,00 € for the three paid by Alice, a promo code of 15,00 € for me alone: 15,00 € paid, my share -5,00 €.
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total: 3_000,
+      lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: ['m2'] }],
+    };
+    await openAsBruno(token, '/', { more: [change({ id: 'op-promo', date: '2026-11-07', title: 'Pizzas', entry })] });
+    const line = screen.getByRole('link', { name: /^Pizzas / });
+    expect(line.textContent.replace(/\s/g, ' ')).toBe('PizzasAAlice a payé 15,00 €On me doit5,00 €');
+  });
+});
+
 describe('emoji of the lines', () => {
   const image = 'AAAAAAAAAAAAAAAAAAAAAA';
   const more = [

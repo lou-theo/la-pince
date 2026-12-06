@@ -3,11 +3,13 @@ import type { MemberId } from '@la-pince/core';
 import { isPayer, myPayment, myShare, type OperationView } from './group.ts';
 
 /**
- * What an operation means for “who I am”, as its line in the list says it in words: an expense someone else paid puts my share on me (`owe`); one I
- * paid, alone or with others, says what I paid minus my share: what I advanced (`advanced`), what I still owe (`owe`), or my own share when the two
- * are equal (`own`); a reimbursement is `received` or `sent`; anything else does not involve me.
+ * What an operation means for “who I am”, as its line in the list says it in words: an expense someone else paid puts my share on me (`owe`), or
+ * when a discount brings my share below zero, the expense owes me the difference (`owed`); one I paid, alone or with others, says what I paid minus
+ * my share: what I advanced (`advanced`), what I still owe (`owe`), or my own share when the two are equal (`own`); a reimbursement is `received`
+ * or `sent`; anything else does not involve me.
  */
-export type MyPart = { readonly kind: 'owe' | 'advanced' | 'own' | 'received' | 'sent'; readonly amount: number } | { readonly kind: 'not_involved' };
+export type MyPart =
+  { readonly kind: 'owe' | 'owed' | 'advanced' | 'own' | 'received' | 'sent'; readonly amount: number } | { readonly kind: 'not_involved' };
 
 export function myPart(operation: Pick<OperationView, 'kind' | 'effect'>, me: MemberId): MyPart {
   const { effect } = operation;
@@ -24,6 +26,9 @@ export function myPart(operation: Pick<OperationView, 'kind' | 'effect'>, me: Me
       return { kind: 'advanced', amount: net };
     }
     return net < 0 ? { kind: 'owe', amount: -net } : { kind: 'own', amount: share };
+  }
+  if (share < 0) {
+    return { kind: 'owed', amount: -share };
   }
   return share > 0 ? { kind: 'owe', amount: share } : { kind: 'not_involved' };
 }

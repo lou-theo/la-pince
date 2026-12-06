@@ -55,6 +55,31 @@ const ids = (filter: Partial<ListFilter>, on = today) =>
   filterOperations(operations, { ...NO_FILTER, ...filter }, me, on).map((operation) => operation.id);
 
 describe('filterOperations', () => {
+  it('keeps under « Me concerne » an expense whose discount brings my share below zero, and filters it by what was paid', () => {
+    const [owed] = liveOperations([
+      change({
+        id: 'owed',
+        date: '2026-11-05',
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: 'm1',
+          total: 2_000,
+          lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+          items: [{ amount: -1_500, members: ['m2'] }],
+        },
+      }),
+    ]);
+    if (owed === undefined) {
+      throw new Error('a live operation');
+    }
+    const kept = (filter: Partial<ListFilter>) => filterOperations([owed], { ...NO_FILTER, ...filter }, me, today).map((operation) => operation.id);
+    expect(kept({ involvesMe: true })).toStrictEqual(['owed']);
+    expect(kept({ involved: [me] })).toStrictEqual(['owed']);
+    expect(kept({ minAmount: '5', maxAmount: '5' })).toStrictEqual(['owed']);
+    expect(kept({ minAmount: '20' })).toStrictEqual([]);
+  });
+
   it('keeps the whole list, in its order, without a filter', () => {
     expect(ids({})).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
   });

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, fillTitle, openAs, synced } from './app.ts';
+import { appUrl, balances, cents, fillTitle, openAs, openTab, synced } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -145,4 +145,78 @@ test('an expense in version 2 with a single payer opens in the form, and saved w
   }
   expect(saved.title).toBe('Courses à virgule du samedi');
   expect(computeEffect(saved.id, saved.entry).shares).toStrictEqual(computeEffect(operation.id, operation.entry).shares);
+});
+
+test('an expense with a discount written through the API shows the amount entered and what was paid, a share below zero in the detail and the list to the cent, and opens in the form unchanged', async ({
+  page,
+}, info) => {
+  const token = tokenFor(info.project.name, 'discount');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id;
+  const nameOf = new Map(members.map((member) => [member.id, member.name]));
+  // 30,00 € for three paid by Basile, a promo code of 15,00 € for Agathe alone: 15,00 € paid, her share -5,00 €, the expense owing her 5,00 €.
+  const operation = operationSchema.parse({
+    id: `e2e-discount-${info.project.name}`,
+    revisionId: `e2e-discount-${info.project.name}-r1`,
+    title: 'Pizzas en promo',
+    date: '2026-11-22',
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: idOf('Basile'),
+      total: 3_000,
+      lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: [idOf('Agathe')] }],
+    },
+  });
+  if (!('entry' in operation)) {
+    throw new Error('the operation sent has an entry');
+  }
+  const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
+  expect(operationBatchResponseSchema.parse(await response.json()).results).toMatchObject([{ status: 'written' }]);
+  const effect = computeEffect(operation.id, operation.entry);
+  const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
+  expect([effect.total, shareOf('Agathe')]).toStrictEqual([1_500, -500]);
+
+  const expected = balancesByName(demoGroup(token));
+  for (const { member, amount } of effect.payments) {
+    const name = nameOf.get(member) ?? member;
+    expected.set(name, (expected.get(name) ?? 0) + amount);
+  }
+  for (const { member, amount } of effect.shares) {
+    const name = nameOf.get(member) ?? member;
+    expected.set(name, (expected.get(name) ?? 0) - amount);
+  }
+  await openAs(page, token, 'Agathe');
+  expect(await balances(page)).toStrictEqual(expected);
+
+  // In the list, what the expense owes me rather than « Pas concerné ».
+  await openTab(page, 'Dépenses');
+  await expect(page.getByRole('link', { name: /^Pizzas en promo / })).toContainText(/On me doit\s*5,00\s€$/u);
+
+  await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}`);
+  await expect(page.locator('header').filter({ hasText: 'Pizzas en promo' })).toContainText(/30,00\s€.*15,00\s€ payés/u);
+  const split = page.getByRole('region', { name: 'Répartition' });
+  await expect(split.getByRole('list', { name: 'Montants à part' }).getByRole('listitem')).toHaveText([/Code promo remisepour moi\s*15,00\s€$/u]);
+  const lines = split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem');
+  const totals = (await lines.allTextContents()).map((line) => cents(/(−?\d[\d\s]*,\d\d)\s€$/u.exec(line)?.[1] ?? ''));
+  expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  await expect(lines.nth(0)).toContainText(/Moi\s*on me doit 5,00\s€/u);
+
+  // Opened in the form and saved with only its title changed: the same entry, discount included.
+  await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('30,00');
+  await fillTitle(page, 'Pizzas en promo du dimanche');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pizzas en promo du dimanche' })).toBeVisible();
+  await synced(page);
+  const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+  const saved = changesResponseSchema
+    .parse(await changes.json())
+    .changes.filter((change) => change.id === operation.id)
+    .at(-1);
+  if (saved === undefined || !('entry' in saved)) {
+    throw new Error('the expense saved again is on the server');
+  }
+  expect(saved.entry).toStrictEqual(operation.entry);
 });
