@@ -34,7 +34,7 @@ export function pathOf(data: unknown): string {
 
 /**
  * The notification of a push message: titled with the group, one line per notice and how many more there were. A touch opens the operation when
- * the message tells about one that still exists, the group otherwise. A message it cannot read, or from a group this phone no longer knows, still
+ * the message tells about one, deleted or not (its detail offers to restore a deleted one), the group otherwise. A message it cannot read, or from a group this phone no longer knows, still
  * shows a notification, which browsers require of every push, and opens the app.
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
@@ -48,6 +48,6 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
   const lines = message.notices.map(line);
   const more = message.count - message.notices.length;
   const [only] = message.notices;
-  const path = message.count === 1 && only !== undefined && only.kind !== 'deleted' ? `${home}/operations/${only.operationId}` : home;
+  const path = message.count === 1 && only !== undefined ? `${home}/operations/${only.operationId}` : home;
   return { title: group.title, body: [...lines, ...(more > 0 ? [m.notification_more({ count: more })] : [])].join('\n'), path };
 }

@@ -322,7 +322,7 @@ describe('a group as one of its members', () => {
     await rememberMember(token, 'm2');
     const location = renderApp(path, fakeServer({ token, group: { ...group, members }, changes, pageSize: 2 }).fetch);
     // The band says who I am, or the kind of the operation opened.
-    await screen.findAllByText(/^(Je suis Bruno|Dépense|Remboursement)$/);
+    await screen.findAllByText(/^(Je suis Bruno|Dépense|Dépense supprimée|Remboursement)$/);
     return { user, location };
   }
 
@@ -449,12 +449,13 @@ describe('a group as one of its members', () => {
     expect(lines.getAllByRole('listitem').map(spokenText)).toStrictEqual(['Chloé2,00\u00a0€', 'Alice3,00\u00a0€']);
   });
 
-  it('says so for a deleted or unknown operation', async () => {
+  it('shows a deleted operation as such, and says so for an unknown one', async () => {
     await openAsBruno(`/g/${token}/operations/op-gone`);
-    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Restaurer' })).toBeDefined();
     cleanup();
     await openAsBruno(`/g/${token}/operations/op-nowhere`);
-    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(await screen.findByText("Cette dépense n'existe pas.")).toBeDefined();
   });
 
   it('ranks the balances, the largest first, each line naming the member, where they stand and the amount', async () => {

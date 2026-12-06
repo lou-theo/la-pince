@@ -92,6 +92,8 @@ Une app d'avant restée ouverte, ou son service worker, n'ouvre plus la base pas
 
 Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
 
+Le toucher d'une notification d'une seule opération ouvre son détail, suppression comprise : le détail d'une supprimée propose de la restaurer ([detail.md](detail.md)) ; une notification de plusieurs opérations ouvre le groupe.
+
 Le téléphone apprend l'identifiant du groupe par la réponse à l'abonnement plutôt que par celle du groupe, que le contrat ne change pas.
 
 Limites assumées : `pushsubscriptionchange` n'est pas traité (un abonnement renouvelé par le navigateur ne reçoit plus rien jusqu'à la prochaine ouverture du groupe), un groupe renommé garde son ancien titre dans la notification jusque-là, et après un nouveau lien du groupe le toucher ouvre l'ancien lien, invalide, l'écran du nouveau lien proposant de réactiver, ce qui répare.

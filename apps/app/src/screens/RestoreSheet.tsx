@@ -5,9 +5,12 @@ import { createPortal } from 'react-dom';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { type Restoration, restoration, restorationOf } from '../model/history.ts';
+import { type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
+import { formatCents } from '../model/money.ts';
+import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
+import { Band, BandDetail, BandTitle } from './Band.tsx';
 import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import styles from './RestoreSheet.module.css';
@@ -26,6 +29,8 @@ export interface Restored {
   readonly revisionId: RevisionId;
   /** The version it followed, which « Annuler » restores. */
   readonly previous: RevisionId;
+  /** It brought back a deleted operation. */
+  readonly undeleted: boolean;
   /** Why the last try to undo it failed, « Annuler » staying. */
   readonly error?: QueueError;
 }
@@ -46,7 +51,80 @@ export async function restore(
   const operation = restorationOf(target.source, { revisionId, author: view.me });
   const release = holdUpdate();
   const result = await view.enqueue(operation).finally(release);
-  return result.ok ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current } } : result;
+  return result.ok
+    ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current, undeleted: target.deletion !== undefined } }
+    : result;
+}
+
+/**
+ * Undoes a restoration: restores the version it followed, a new version again, or deletes again the operation it brought back; why the phone did not
+ * take it otherwise.
+ */
+async function undo(
+  view: GroupView,
+  id: OperationId,
+  how: Undo,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: QueueError }> {
+  if (how.kind === 'restore') {
+    return restore(view, id, how.target);
+  }
+  const release = holdUpdate();
+  return view.enqueue(deletionOf(how.operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me })).finally(release);
+}
+
+/**
+ * The band at the bottom of a screen after a restoration, `title` saying it, with « Annuler » while the restoration is the current version and still
+ * follows the version it was made on (decision d5): another version arrived since, after it or ranked before it while it waited to be sent, undoing
+ * it would undo that one too. « Annuler » restores in turn the version the restoration followed, or deletes again an operation brought back.
+ */
+export function RestoredBand({
+  view,
+  band,
+  title,
+  onChange,
+}: {
+  readonly view: GroupView;
+  readonly band: Restored;
+  readonly title: string;
+  readonly onChange: (band: Restored | undefined) => void;
+}): ReactNode {
+  const [undoing, setUndoing] = useState(false);
+  // A state is read at the next render: a second touch in the same frame would get through it.
+  const working = useRef(false);
+  const mounted = useMounted();
+  const id = band.operation;
+  const how = undoOf(id, view.history.get(id), view.outbox, { restored: band.revisionId, previous: band.previous }, view.me, view.groupEmoji);
+  const onUndo = async (chosen: Undo) => {
+    if (working.current) {
+      return;
+    }
+    working.current = true;
+    setUndoing(true);
+    const result = await undo(view, id, chosen);
+    working.current = false;
+    if (mounted.current) {
+      setUndoing(false);
+      onChange(result.ok ? undefined : { ...band, error: result.error });
+    }
+  };
+  return (
+    <Band
+      nav={false}
+      {...(how !== undefined
+        ? {
+            action: {
+              text: undoing ? m.undo_cancelling() : m.undo_button(),
+              label: m.restored_undo_label(),
+              disabled: undoing,
+              onClick: () => void onUndo(how),
+            },
+          }
+        : {})}
+    >
+      <BandTitle>{title}</BandTitle>
+      {band.error === undefined ? undefined : <BandDetail alert>{queueErrorMessage(band.error)}</BandDetail>}
+    </Band>
+  );
 }
 
 interface RestoreSheetProps {
@@ -62,8 +140,9 @@ interface RestoreSheetProps {
 
 /**
  * « Restaurer la version N ? », a modal sheet opened as it mounts: who wrote the version and when, what restoring it changes to the current version,
- * what it does to my share, then Restaurer and Annuler; the queue's refusal said in it. It follows the versions as they arrive, and closes when the
- * version cannot be restored any more (the current one become equal to it, or the operation deleted).
+ * what it does to my share, then Restaurer and Annuler; the queue's refusal said in it. On a deleted operation, its last version before the deletion
+ * asks « Restaurer « titre » ? », with who left it so and my share, without fields (decision `docs/decisions/detail-et-historique.md`, point 11).
+ * It follows the versions as they arrive, and closes when the version cannot be restored any more (the current one become equal to it).
  */
 export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: RestoreSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -163,24 +242,26 @@ function Content({
   readonly onConfirm: () => Promise<void>;
   readonly onCancel: () => void;
 }) {
-  const { author, recordedAt, kind, diff } = target;
-  const when = recordedAt === undefined ? '' : m.restore_when({ moment: formatRecorded(recordedAt, today) });
+  const { kind, diff, deletion } = target;
   const expense = kind === 'expense';
-  const text =
-    author === undefined
-      ? (expense ? m.restore_text_expense_tricount : m.restore_text_reimbursement_tricount)({ when })
-      : author === view.me
-        ? (expense ? m.restore_text_expense_mine : m.restore_text_reimbursement_mine)({ when })
-        : (expense ? m.restore_text_expense_by : m.restore_text_reimbursement_by)({ name: shortName(view, author), when });
+  // The deleted operation brought back as it was: no field changes, what it was and who left it so said instead.
+  const back = deletion !== undefined && target.latest;
+  let text: string;
+  if (back) {
+    text = undeleteText(view, target);
+  } else {
+    const changes = diff.changes.length === 0 ? '' : ` ${m.restore_changes()}`;
+    // Amounts computed alike, entered otherwise, change no field: the sentence then stands alone.
+    text = `${restoreText(view, target, today)}${changes}`;
+  }
   return (
     <div className={sheet.sheetContent}>
       <span className={sheet.handle} aria-hidden="true" />
       <h2 id={titleId} className={sheet.sheetTitle}>
-        {m.restore_title({ number: String(target.number) })}
+        {back ? m.undelete_title({ title: target.source.title }) : m.restore_title({ number: String(target.number) })}
       </h2>
-      {/* Amounts computed alike, entered otherwise, change no field: the sentence then stands alone. */}
-      <p className={styles.text}>{diff.changes.length === 0 ? text : `${text} ${m.restore_changes()}`}</p>
-      {diff.changes.length === 0 ? null : (
+      <p className={styles.text}>{text}</p>
+      {back || diff.changes.length === 0 ? null : (
         <div className={styles.changes}>
           {diff.changes.map((change) => (
             <FieldDiff key={change.field} view={view} change={change} kind={kind} />
@@ -190,7 +271,9 @@ function Content({
       <div className={styles.badges}>
         <ShareBadges diff={diff} kind={kind} />
       </div>
-      <p className={styles.notice}>{m.restore_notice()}</p>
+      <p className={styles.notice}>
+        {deletion === undefined ? m.restore_notice() : (expense ? m.undelete_notice_expense : m.undelete_notice_reimbursement)()}
+      </p>
       {error === undefined ? null : (
         <p className={layout.error} role="alert">
           {queueErrorMessage(error)}
@@ -206,4 +289,41 @@ function Content({
       </div>
     </div>
   );
+}
+
+/** « La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. »: who wrote the version restored, and when. */
+function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration, today: string): string {
+  const when = recordedAt === undefined ? '' : m.restore_when({ moment: formatRecorded(recordedAt, today) });
+  const expense = kind === 'expense';
+  if (author === undefined) {
+    return (expense ? m.restore_text_expense_tricount : m.restore_text_reimbursement_tricount)({ when });
+  }
+  if (author === view.me) {
+    return (expense ? m.restore_text_expense_mine : m.restore_text_reimbursement_mine)({ when });
+  }
+  return (expense ? m.restore_text_expense_by : m.restore_text_reimbursement_by)({ name: shortName(view, author), when });
+}
+
+/**
+ * « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. »: who
+ * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too.
+ */
+function undeleteText(view: GroupView, { author, kind, number, total, deletion }: Restoration): string {
+  const expense = kind === 'expense';
+  const version = m.undelete_version({ number: String(number), amount: formatCents(total) });
+  if (author === undefined) {
+    return (expense ? m.undelete_text_expense_tricount : m.undelete_text_reimbursement_tricount)({ version });
+  }
+  const before = deletion?.author === author ? (expense ? m.undelete_before_expense : m.undelete_before_reimbursement)() : '';
+  if (author === view.me) {
+    return (expense ? m.undelete_text_expense_mine : m.undelete_text_reimbursement_mine)({ before, version });
+  }
+  const name = shortName(view, author);
+  return (expense ? m.undelete_text_expense_by : m.undelete_text_reimbursement_by)({ that: that(name), name, before, version });
+}
+
+/** « que », elided before a vowel: « qu'Agathe », « que Basile »; not before an « h », mute in « Hélène » but aspirated in « Hugues ». */
+function that(name: string): string {
+  const first = name.normalize('NFD').charAt(0).toLowerCase();
+  return first !== '' && 'aeiouy'.includes(first) ? m.undelete_that_elided() : m.undelete_that();
 }

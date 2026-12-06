@@ -256,7 +256,7 @@ describe('history of an operation', () => {
 
   it('says so for an operation it does not know', async () => {
     await openAsBruno(nextToken(), '/operations/op-nowhere/historique', { group: groupResponseSchema.parse(testGroup) });
-    expect(screen.getByText("Cette dépense n'existe pas, ou elle a été supprimée.")).toBeDefined();
+    expect(await screen.findByText("Cette dépense n'existe pas.")).toBeDefined();
     expect(screen.getByRole('link', { name: 'Retour à la dépense' })).toBeDefined();
   });
 });

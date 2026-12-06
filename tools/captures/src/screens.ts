@@ -1009,6 +1009,78 @@ const dinnerHistory = ({
   };
 };
 
+/**
+ * The pizzas of the mock-ups, deleted: added by the first member, who I am (35,50 €), modified by the second (38,50 €, paid by them, drinks of 6,00 €
+ * apart for the second and third), then deleted by the second; sent through the API under a new id at each shot, its detail reached. `dark` shows
+ * it in the dark theme; `restore` asks to restore it from the bar of its detail (`ask`), or restores it and shows the detail after, with its band
+ * (`done`), deleted again after the shot.
+ */
+const deletedPizzas = ({ dark = false, restore }: { dark?: boolean; restore?: 'ask' | 'done' } = {}): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const deletion = { id: `captures-supprimee-${crypto.randomUUID()}`, title: 'Pizzas', date: '2026-11-28' };
+      const operation = { ...deletion, emoji: '🍕' };
+      const entry = (total: number) => ({
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        total,
+        lines: [
+          { member: first, amount: 1_200 },
+          { member: second, amount: total - 2_700 },
+          { member: third, amount: 900 },
+        ],
+        items: [{ label: 'Boissons', amount: 600, members: [second, third] }],
+      });
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: first,
+        recordedAt: '2026-11-28T19:00:00Z',
+        entry: entry(3_550),
+      });
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-11-28T20:15:00Z',
+        entry: entry(3_850),
+      });
+      await sendOperation(demo, { ...deletion, revisionId: crypto.randomUUID(), author: second, recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+      if (dark) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
+      await page.locator('main article').waitFor();
+      if (restore === undefined) {
+        return;
+      }
+      await page.locator('header button[aria-haspopup="dialog"]').click();
+      await page.locator('dialog[open]').waitFor();
+      if (restore === 'done') {
+        await page.locator('dialog[open] button').first().click();
+        await page.locator('[role="status"]').waitFor();
+        // Sent before the shot: `leave` deletes the pizzas again after it.
+        written = deletion;
+        await page
+          .locator('main article p')
+          .filter({ hasText: /attente/ })
+          .waitFor({ state: 'detached' });
+      }
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
 /** The history of an operation of the demo group, imported once: a single version, of Tricount, without time. */
 async function openImportedHistory(page: Page, demo: Demo): Promise<void> {
   await chooseFirstMember(page, demo);
@@ -2097,6 +2169,10 @@ export const screens: readonly Screen[] = [
   { name: 'restaurer-confirmer-sombre', label: 'Restaurer la version 1 ?, thème sombre', ...dinnerHistory({ dark: true, restore: 'ask' }) },
   { name: 'restauree', label: 'Historique après la restauration de la version 1, bandeau « Annuler »', ...dinnerHistory({ restore: 'done' }) },
   { name: 'restauree-sombre', label: 'Historique après la restauration, thème sombre', ...dinnerHistory({ dark: true, restore: 'done' }) },
+  { name: 'supprimee-ouverte', label: "Détail d'une dépense supprimée", ...deletedPizzas() },
+  { name: 'supprimee-ouverte-sombre', label: "Détail d'une dépense supprimée, thème sombre", ...deletedPizzas({ dark: true }) },
+  { name: 'restaurer-supprimee', label: 'Restaurer « Pizzas » ? sur le détail de la supprimée', ...deletedPizzas({ restore: 'ask' }) },
+  { name: 'supprimee-restauree', label: 'Détail après la restauration de la supprimée, bandeau « Annuler »', ...deletedPizzas({ restore: 'done' }) },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
