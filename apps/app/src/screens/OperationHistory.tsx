@@ -5,7 +5,7 @@ import { Link } from 'wouter';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { type HistoryEntry, operationHistory, restoration } from '../model/history.ts';
+import { type HistoryEntry, operationHistory, type Restoration, restoration } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
@@ -103,7 +103,9 @@ export function OperationHistory({
               onRestored={setBand}
             />
           )}
-          {band === undefined ? null : <RestoredBand view={view} id={parsed.data} band={band} current={latest.revisionId} onChange={setBand} />}
+          {band === undefined ? null : (
+            <RestoredBand view={view} id={parsed.data} band={band} current={latest.revisionId} before={entries[1]?.revisionId} onChange={setBand} />
+          )}
         </div>
       )}
     </>
@@ -111,34 +113,41 @@ export function OperationHistory({
 }
 
 /**
- * « Version N restaurée » at the bottom of the history, with « Annuler » while the restoration is the current version (decision d5): another version
- * arrived since, undoing it would undo that one too. « Annuler » restores in turn the version the restoration followed, a new version again.
+ * « Version N restaurée » at the bottom of the history, with « Annuler » while the restoration is the current version and still follows the version
+ * it was made on (decision d5): another version arrived since, after it or ranked before it while it waited to be sent, undoing it would undo that one
+ * too. « Annuler » restores in turn the version the restoration followed, a new version again.
  */
 function RestoredBand({
   view,
   id,
   band,
   current,
+  before,
   onChange,
 }: {
   readonly view: GroupView;
   readonly id: OperationId;
   readonly band: Restored;
   readonly current: RevisionId;
+  /** The version before the current one, if any. */
+  readonly before: RevisionId | undefined;
   readonly onChange: (band: Restored | undefined) => void;
 }) {
   const [undoing, setUndoing] = useState(false);
   // A state is read at the next render: a second touch in the same frame would get through it.
   const working = useRef(false);
   const mounted = useMounted();
-  const undo = async () => {
-    const target = restoration(id, view.history.get(id), view.outbox, band.previous, view.me, view.groupEmoji);
-    if (working.current || target === undefined) {
+  const target =
+    current === band.revisionId && before === band.previous
+      ? restoration(id, view.history.get(id), view.outbox, band.previous, view.me, view.groupEmoji)
+      : undefined;
+  const undo = async (previous: Restoration) => {
+    if (working.current) {
       return;
     }
     working.current = true;
     setUndoing(true);
-    const result = await restore(view, id, target);
+    const result = await restore(view, id, previous);
     working.current = false;
     if (mounted.current) {
       setUndoing(false);
@@ -148,13 +157,13 @@ function RestoredBand({
   return (
     <Band
       nav={false}
-      {...(current === band.revisionId
+      {...(target !== undefined
         ? {
             action: {
               text: undoing ? m.undo_cancelling() : m.undo_button(),
               label: m.restored_undo_label(),
               disabled: undoing,
-              onClick: () => void undo(),
+              onClick: () => void undo(target),
             },
           }
         : {})}

@@ -326,6 +326,20 @@ describe('the band after a restoration', () => {
     expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
   });
 
+  it('hides « Annuler » once another version comes in before the restoration still waiting, which undoing would undo too', () => {
+    const versions = dinner();
+    // Another phone's version reached the server while the restoration waited in the outbox: the server ranks it before.
+    const meanwhile = change({ id: 'op-dinner', date: '2026-11-21', title: 'Dîner tardif', author: 'm3', entry: dinnerEntry(8_401, [wine]) });
+    show([...versions, meanwhile], [restoring(versions)], {
+      operation: id,
+      number: 1,
+      revisionId: revisionIdSchema.parse('rev-restoring'),
+      previous: versions[2].revisionId,
+    });
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
+  });
+
   it('shows no band handed for another operation', () => {
     const versions = dinner();
     show(versions, [], {
