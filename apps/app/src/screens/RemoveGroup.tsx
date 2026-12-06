@@ -1,4 +1,5 @@
 import { type ReactNode, use, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -43,9 +44,13 @@ export function RemoveGroup({ token, pending, online }: RemoveGroupProps): React
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Called once the checks have answered, outside of any event: rendered at once, so that the sheet opens on what it says and not on the last one.
   const show = (next: Sheet) => {
-    setSheet(next);
-    setFailed(false);
+    flushSync(() => {
+      setSheet(next);
+      setFailed(false);
+      setBusy(false);
+    });
     if (dialog.current?.open !== true) {
       dialog.current?.showModal();
     }
