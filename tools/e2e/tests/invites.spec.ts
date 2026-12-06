@@ -1,9 +1,9 @@
-import { type MemberId, suggestTransfers } from '@la-pince/core';
+import { computeBalances, computeEffect, convertTricount, honouredReferents, suggestTransfers } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
 
-import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { cents, openAs, openTab, withoutMark } from './app.ts';
+import { appUrl, cents, openAs, withoutMark } from './app.ts';
 
 /** Opens the sheet of a member from the grid of the group, from my page. */
 async function openSheetOf(page: Page, me: string, member: string): Promise<void> {
@@ -15,7 +15,10 @@ async function openSheetOf(page: Page, me: string, member: string): Promise<void
 
 /** Opens the grid « X règle avec » from the sheet open. */
 async function openChoice(page: Page, member: string) {
-  await page.getByRole('region', { name: 'Règle avec' }).getByRole('button', { name: /^Règle avec : / }).click();
+  await page
+    .getByRole('region', { name: 'Règle avec' })
+    .getByRole('button', { name: /^Règle avec : / })
+    .click();
   const sheet = page.getByRole('dialog', { name: `${member} règle avec` });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -23,7 +26,9 @@ async function openChoice(page: Page, member: string) {
 
 /** The transfers still to pay on the screen, by their « C'est payé » (« Isidore doit 3,84 € à Agathe (moi) »), as `from>to:cents` by name. */
 async function dueTransfers(page: Page, me: string): Promise<string[]> {
-  const labels = await page.getByRole('button', { name: /^C'est payé : / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''));
+  const labels = await page
+    .getByRole('button', { name: /^C'est payé : / })
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''));
   return labels
     .map((label) => {
       const match = /^C'est payé : (?:Je dois|(.+) doit) (.+) à (.+)$/.exec(label);
@@ -36,11 +41,23 @@ async function dueTransfers(page: Page, me: string): Promise<string[]> {
     .sort();
 }
 
+/**
+ * The core's suggested transfers on the corpus of the group, outside the app, `guest` settling with `referent`, as `from>to:cents` by name: the
+ * greedy part orders members by their ids, drawn again for each group.
+ */
+function transfersByName(data: unknown, guest: string, referent: string): string[] {
+  const group = convertTricount(data);
+  const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
+  const nameOf = (id: string) => group.members.find((member) => member.id === id)?.name ?? id;
+  const members = group.members.map((member) => (member.id === idOf(guest) ? { ...member, settlesWith: idOf(referent) } : member));
+  const balances = computeBalances(group.operations.map((operation) => computeEffect(operation.id, operation.entry)));
+  return suggestTransfers(balances, honouredReferents(members)).map(({ from, to, amount }) => `${nameOf(from)}>${nameOf(to)}:${String(amount)}`);
+}
+
 test("Isidore settles with Agathe from his sheet: the suggested transfers are the core's to the cent, and his reimbursement paid leaves the others unchanged", async ({
   page,
 }, info) => {
   const token = tokenFor(info.project.name, 'guests');
-  const before = balancesByName(demoGroup(token));
   await openAs(page, token, 'Agathe');
   await openSheetOf(page, 'Agathe', 'Isidore');
   await (await openChoice(page, 'Isidore')).getByRole('radio', { name: 'Agathe (moi)' }).click();
@@ -48,14 +65,9 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
   await expect(page.getByRole('region', { name: 'Règle avec' }).getByRole('button', { name: 'Règle avec : Moi. Changer' })).toBeVisible();
   await expect(page.getByText('invité', { exact: true })).toBeVisible();
 
-  // The core's suggestion, computed outside the app on the corpus, names standing for ids.
-  const expected = suggestTransfers(
-    new Map([...before].map(([name, balance]) => [name as MemberId, balance])),
-    new Map([['Isidore' as MemberId, 'Agathe' as MemberId]]),
-  ).map(({ from, to, amount }) => `${from}>${to}:${String(amount)}`);
+  const expected = transfersByName(demoGroup(token), 'Isidore', 'Agathe');
   expect(expected).toContain('Isidore>Agathe:384');
-  await openTab(page, 'Soldes');
-  await page.getByRole('link', { name: /^Pour tout solder/ }).click();
+  await page.goto(`${appUrl()}/g/${token}/soldes/virements`);
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
   expect(await dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
   // As the mock-up I: my own debt in my card's head, what I advance for Isidore under it, his card right after mine.
@@ -67,7 +79,7 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
   // Isidore pays me back: his line is paid, the others stay as they were, and my card says my debt, the sum of its lines.
   await page.getByRole('button', { name: "C'est payé : Isidore doit 3,84 € à Agathe (moi)" }).click();
   await expect(page.getByRole('listitem', { name: /^Payé : Isidore → Moi/ })).toBeVisible();
-  expect(await dueTransfers(page, 'Agathe')).toStrictEqual(expected.filter((transfer) => !transfer.startsWith('Isidore>')).toSorted());
+  await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.filter((transfer) => !transfer.startsWith('Isidore>')).toSorted());
   await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 102,94 € au groupe.');
   await expect(page.getByText(/^J'avance aussi/)).toBeHidden();
 });
