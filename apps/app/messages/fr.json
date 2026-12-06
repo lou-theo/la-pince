@@ -264,6 +264,8 @@
   "form_error_payer_required": "Choisis qui a payé.",
   "form_error_copayers_total": "Les autres payeurs font le total.",
   "form_error_copayers_over": "Les autres payeurs dépassent le total de {amount}.",
+  "form_error_copayers_paid": "Les autres payeurs font les {paid} payés après remise.",
+  "form_error_copayers_over_paid": "Les autres payeurs dépassent de {amount} les {paid} payés après remise.",
   "form_error_copayer_missing": "Montant manquant pour {name}.",
   "form_error_copayer_invalid": "Montant illisible pour {name}.",
   "form_error_copayer_zero": "Montant à 0,00 € pour {name}.",

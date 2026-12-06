@@ -22,6 +22,8 @@ interface ItemSheetProps {
   readonly shortName: (id: MemberId) => string;
   /** What the sheet opens with: empty and for nobody for a new separate amount, as saved for one touched again. */
   readonly initial: ItemDraft;
+  /** A new separate amount, whose members follow the switch until one is chosen; one touched again keeps its own, even none. */
+  readonly isNew: boolean;
   /** The amount entered when the discounts, this one as the sheet holds it included, reach it (`reachedByDiscounts`); none otherwise. */
   readonly reached: (item: ItemDraft) => number | undefined;
   readonly onDone: (item: ItemDraft) => void;
@@ -35,13 +37,13 @@ interface ItemSheetProps {
  * discounts stay under the amount entered; Escape or the backdrop leave it as it was. Rendered outside the form of the expense, so that Enter in its
  * fields validates the sheet, not the expense.
  */
-export function ItemSheet({ view, members, shortName, initial, reached, onDone, onClosed }: ItemSheetProps): ReactNode {
+export function ItemSheet({ view, members, shortName, initial, isNew, reached, onDone, onClosed }: ItemSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), label: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
   const [draft, setDraft] = useState(initial);
   // Until a member is chosen by hand, a new discount is for every member checked and a new amount to pay for nobody (decision Import de ticket).
-  const [chosen, setChosen] = useState(initial.members.length > 0);
+  const [chosen, setChosen] = useState(!isNew);
   const discount = draft.discount === true;
   // What the sheet holds reaches the form only at « OK »: a new version must not reload the page meanwhile.
   useHoldUpdate(true);
@@ -49,7 +51,7 @@ export function ItemSheet({ view, members, shortName, initial, reached, onDone, 
     dialog.current?.showModal();
   }, []);
   const cents = typedCents(draft.amount);
-  // Only a discount is told: an amount to pay changes neither the discounts nor the amount typed.
+  // Only a discount is told here: an amount to pay changes the amount entered only when it is left empty, and the split's step tells it then.
   const total = discount ? reached(draft) : undefined;
   const ready = cents !== undefined && cents > 0 && draft.members.length > 0 && total === undefined;
   const amountError =
@@ -58,7 +60,7 @@ export function ItemSheet({ view, members, shortName, initial, reached, onDone, 
       : total === undefined
         ? undefined
         : m.form_error_discounts({ amount: formatCents(total) });
-  const each = cents === 0 ? undefined : eachText(view, draft);
+  const each = eachText(view, draft);
   const choose = (picked: readonly MemberId[]) => {
     setChosen(true);
     setDraft({ ...draft, members: picked });
@@ -185,11 +187,12 @@ export function ItemSheet({ view, members, shortName, initial, reached, onDone, 
 
 /**
  * What a separate amount says of each member's part, a hint rounded to the cent: « 9,33 € chacun », « 2,50 € de moins chacun » for a discount, and
- * « 10,00 € de moins pour Isidore » (« pour moi ») for a discount of a single member. None until its amount reads and someone shares it.
+ * « 10,00 € de moins pour Isidore » (« pour moi ») for a discount of a single member. None until its amount reads and someone shares it, nor
+ * while each part rounds to 0.
  */
 export function eachText(view: GroupView, item: ItemDraft): string | undefined {
   const each = itemEach(item.amount, item.members.length);
-  if (each === undefined) {
+  if (each === undefined || each === 0) {
     return undefined;
   }
   const amount = formatCents(each);

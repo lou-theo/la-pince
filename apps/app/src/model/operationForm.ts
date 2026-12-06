@@ -401,8 +401,10 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
 }
 
 export type AmountError = 'required' | 'invalid' | 'zero';
-/** What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed and separate amounts above or under the total. */
-/** `discounts_reach_total`: the discounts take the whole amount entered, leaving nothing to pay; the split's step says it above the lines too. */
+/**
+ * What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed and separate amounts above or under the
+ * total, and so is `discounts_reach_total`, discounts that take the whole amount entered and leave nothing to pay.
+ */
 export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned' | 'discounts_reach_total';
 
 /**

@@ -9,6 +9,7 @@ import { selectionOrder } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
 import {
   type CoPayerError,
+  discountsSum,
   eachShare,
   type FormAction,
   type FormErrors,
@@ -496,7 +497,7 @@ function PayerLines({
   const rest = payerRest(state);
   // The others pay the whole total or more: the first would pay nothing, which an entry refuses; said at once, as an amount above the total is.
   const over = state.coPayers.length > 0 && rest !== undefined && rest <= 0;
-  const restMessage = over ? othersMessage(rest) : undefined;
+  const restMessage = over ? othersMessage(rest, state) : undefined;
   return (
     <>
       <div className={styles.payersHead}>
@@ -595,8 +596,17 @@ function CoPayerLine({
   );
 }
 
-/** What the others' amounts do to the first payer's: they make the total, or go over it by `-rest`. */
-function othersMessage(rest: number): string {
+/**
+ * What the others' amounts do to the first payer's: they make the total, or go over it by `-rest`; beside discounts, what was paid, which a discount
+ * typed on the split's step may have brought under the co-payers' amounts.
+ */
+function othersMessage(rest: number, state: FormState): string {
+  const paid = discountsSum(state) > 0 ? payersTotal(state) : undefined;
+  if (paid !== undefined) {
+    return rest < 0
+      ? m.form_error_copayers_over_paid({ amount: formatCents(-rest), paid: formatCents(paid) })
+      : m.form_error_copayers_paid({ paid: formatCents(paid) });
+  }
   return rest < 0 ? m.form_error_copayers_over({ amount: formatCents(-rest) }) : m.form_error_copayers_total();
 }
 
@@ -624,7 +634,7 @@ function payerError(errors: FormErrors, state: FormState, view: GroupView): stri
     }
   }
   const rest = payerRest(state);
-  return errors.payer === 'nothing_left' && rest !== undefined ? othersMessage(rest) : undefined;
+  return errors.payer === 'nothing_left' && rest !== undefined ? othersMessage(rest, state) : undefined;
 }
 
 // Records keyed by every error code: a new code cannot go without its message.

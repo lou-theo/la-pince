@@ -155,7 +155,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 view={view}
                 members={members}
                 item={item}
-                over={item.discount === true ? discountsOver : over}
+                over={item.discount === true ? discountsOver && item.members.length > 0 : over}
                 errorId={`${ids.panel}-item-${String(index)}-error`}
                 error={itemErrors[index]}
                 onOpen={(opener) => {
@@ -219,6 +219,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           members={chosen}
           shortName={shortName}
           initial={openItem.draft}
+          isNew={openItem.index === undefined}
           reached={(item) => reachedByDiscounts(formReducer(state, { type: 'item', index: openItem.index, item }))}
           onDone={(item) => {
             dispatch({ type: 'item', index: openItem.index, item });

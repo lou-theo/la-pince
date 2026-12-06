@@ -266,6 +266,7 @@ test('a discount typed on the screen for one member is saved below zero, shows w
   expect([effect.total, effect.shares.find((share) => share.member === idOf('Capucine'))?.amount]).toStrictEqual([1_500, -500]);
 
   // Its detail: the amount entered and what was paid, the share below zero.
+  await page.goto(`${appUrl()}/g/${token}/operations/${saved.id}`);
   await expect(page.locator('header').filter({ hasText: 'Pizzas du code promo' })).toContainText(/30,00\s€.*15,00\s€ payés/u);
   await expect(page.getByRole('region', { name: 'Répartition' })).toContainText(/on lui doit 5,00\s€/u);
 
