@@ -140,6 +140,10 @@ export function TransferLine({
   const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
   const inGroup = isMember(view, transfer.from) && isMember(view, transfer.to);
   const methods = payable && inGroup && transfer.from === view.me ? (memberOf(view, transfer.to).paymentMethods ?? []) : [];
+  // A sheet whose creditor lost every method closes without its `onClosed`: it must not open again by itself if they give one back.
+  if (paying && methods.length === 0) {
+    setPaying(false);
+  }
   return (
     <li className={classes}>
       {methods.length === 0 ? (

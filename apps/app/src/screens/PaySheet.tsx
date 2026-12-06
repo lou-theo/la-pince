@@ -1,8 +1,9 @@
 import type { PaymentMethod, SuggestedTransfer } from '@la-pince/core';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { centsToInput, formatCents } from '../model/money.ts';
+import { useHoldUpdate } from '../update/appUpdate.ts';
 import sheet from './Me.module.css';
 import { SheetHead } from './MethodSheet.tsx';
 import { CopyButton, CopyFallback, PayerMethods, useCopy } from './PayerMethods.tsx';
@@ -11,7 +12,7 @@ import { useBackdropClose } from './useBackdropClose.ts';
 import type { Settle } from './useSettle.ts';
 
 interface PaySheetProps {
-  /** My suggested transfer to the creditor, as the group computes it now. */
+  /** My suggested transfer to the creditor, as the group computed it when the sheet opened. */
   readonly transfer: SuggestedTransfer;
   /** The creditor's name, in the title. */
   readonly name: string;
@@ -27,11 +28,16 @@ interface PaySheetProps {
  * as the payer reads them, the PayPal.Me link filled with that amount, then « C'est payé », which closes the sheet and records the transfer as the
  * line does (docs/decisions/moyens-de-remboursement.md, point 14). It reads the group's copy on the phone only, offline too.
  */
-export function PaySheet({ transfer, name, methods, settle, onClosed }: PaySheetProps): ReactNode {
+export function PaySheet({ transfer: given, name, methods, settle, onClosed }: PaySheetProps): ReactNode {
+  // The amount of the opening, which may have been paid elsewhere meanwhile: a sync that changes the suggestion must not change what « C'est payé »
+  // records, what is left showing on the line once it is.
+  const [transfer] = useState(given);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const copy = useCopy();
+  // Back from the app of the payment, a new version must not reload the page under the sheet.
+  useHoldUpdate(true);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);

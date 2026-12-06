@@ -1,8 +1,13 @@
-import { groupResponseSchema } from '@la-pince/core';
+import { groupResponseSchema, type Operation, operationBatchSchema } from '@la-pince/core';
 import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Fetch } from '../sync/client.ts';
+import { change, type FakeServer, fakeServer } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup } from '../testing/group.ts';
+import { rememberMember } from '../testing/groupDb.ts';
+import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-pay-sheet-tests-0123456';
 const euros = (amount: string) => `${amount}\u00a0€`;
@@ -152,6 +157,89 @@ describe('my line to pay, on the transfers', () => {
   });
 });
 
+/** Alice's expense: 45,00 € of which Bruno owes her 20,00 €. */
+const shopping = () =>
+  change({
+    id: 'op-shopping',
+    date: '2026-11-05',
+    title: 'Courses',
+    payer: 'm1',
+    lines: [
+      ['m1', 1_000],
+      ['m2', 2_000],
+      ['m3', 1_500],
+    ],
+  });
+
+/** Opens the transfers as Bruno on the first server, then serves the next one at each `switchTo()`, which the app reads at its next sync; records the batches sent. */
+async function openChanging(...servers: [FakeServer, ...FakeServer[]]) {
+  let at = 0;
+  let server = servers[0];
+  const batches: Operation[][] = [];
+  const fetchFn: Fetch = (url, init) => {
+    if (init?.method === 'POST' && typeof init.body === 'string') {
+      batches.push(operationBatchSchema.parse(JSON.parse(init.body)).operations);
+    }
+    return server.fetch(url, init);
+  };
+  await rememberMember(token, 'm2');
+  renderApp(`/g/${token}/soldes/virements`, fetchFn);
+  await screen.findByText('Remboursements suggérés');
+  return {
+    user: userEvent.setup(),
+    batches,
+    switchTo: () => {
+      at += 1;
+      server = servers[at] ?? server;
+      window.dispatchEvent(new Event('online'));
+    },
+  };
+}
+
+describe('the sheet while the group changes', () => {
+  it('keeps the amount it opened with, which may be paid already, and records it: what is left shows on the line', async () => {
+    const shared = shopping();
+    // Alice adds a bread of 1,00 € for Bruno on another phone: he owes her 21,00 €.
+    const bread = change({ id: 'op-bread', date: '2026-11-06', title: 'Pain', payer: 'm1', lines: [['m2', 100]] });
+    const { user, batches, switchTo } = await openChanging(
+      fakeServer({ token, group: withMethods, changes: [shared] }),
+      fakeServer({ token, group: withMethods, changes: [shared, bread] }),
+    );
+    await user.click(openLine(myLine));
+    switchTo();
+    await screen.findByRole('button', { name: `C'est payé : Je dois ${euros('21,00')} à Alice` });
+    const dialog = within(sheet());
+    expect(dialog.getByText('Je dois').parentElement?.textContent).toBe(`Je dois${euros('20,00')}`);
+    expect(dialog.getByRole('link', { name: /^Payer/ }).getAttribute('href')).toBe('https://paypal.me/alice-demo/20.00EUR');
+
+    await user.click(dialog.getByRole('button', { name: "C'est payé" }));
+    await waitFor(() => {
+      expect(batches).toHaveLength(1);
+    });
+    expect(batches[0]).toMatchObject([{ entry: { kind: 'reimbursement', payer: 'm2', lines: [{ member: 'm1', amount: 2_000 }] } }]);
+    expect(await screen.findByRole('button', { name: `Rembourser Alice, ${euros('1,00')}, PayPal, Wero, Virement` })).toBeDefined();
+  });
+
+  it('closes when the creditor removes every method, and does not open again by itself when they give one back', async () => {
+    const shared = shopping();
+    const { user, switchTo } = await openChanging(
+      fakeServer({ token, group: withMethods, changes: [shared] }),
+      fakeServer({ token, group: testGroup, changes: [shared] }),
+      fakeServer({ token, group: withMethods, changes: [shared] }),
+    );
+    await user.click(openLine(myLine));
+    switchTo();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getByRole('button', { name: `C'est payé : Je dois ${euros('20,00')} à Alice` })).toBeDefined();
+    // The methods come back: the line opens again, the sheet stays closed.
+    switchTo();
+    expect(await screen.findByRole('button', { name: myLine })).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe("my line to pay, on a member's sheet", () => {
   it('opens the sheet from « Mes remboursements à faire » on my page', async () => {
     const { user } = await openAsBruno(token, '/moi', { group: withMethods });
@@ -166,6 +254,7 @@ describe("my line to pay, on a member's sheet", () => {
 
   it("shows no badges on the creditor's own sheet, whose methods follow", async () => {
     await openAsBruno(token, '/membres/m1?retour=%2Fsoldes', { group: withMethods });
+    expect(screen.getByRole('button', { name: `C'est payé : Je dois ${euros('20,00')} à Alice` })).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Rembourser/ })).toBeNull();
   });
 });
