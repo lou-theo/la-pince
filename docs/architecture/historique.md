@@ -6,7 +6,7 @@ Historique des modifications d'une opération : ce que chaque version a changé,
 
 `compareRevisions` (`packages/core/src/revisionDiff.ts`) compare deux versions d'une opération pour un membre ; pure, couverte à 100 %.
 
-Elle rend la sorte de la version (`added` pour la première, `changed`, `deleted` pour une suppression, `undeleted` pour une version vivante qui suit une suppression), les libellés qui ont changé, dans l'ordre du résumé (`SUMMARY_ORDER` : titre, emoji, date, montant, qui a payé, répartition), la part du membre (`myShare`) et ce qu'il a payé (`myPayment`), chacun avant et après, 0 sans version, sans part ou sur une suppression.
+Elle rend la sorte de la version (`added` pour la première, `changed`, `deleted` pour une suppression, `undeleted` pour une version vivante qui suit une suppression), les libellés qui ont changé, dans l'ordre du résumé (`SUMMARY_ORDER` : titre, emoji, date, montant, qui a payé, répartition, captures), la part du membre (`myShare`) et ce qu'il a payé (`myPayment`), chacun avant et après, 0 sans version, sans part ou sur une suppression.
 
 Une version vivante qui suit une suppression ne rend ici aucun libellé, faute de version vivante juste avant elle : `revisionHistory` la compare à la dernière.
 
@@ -28,11 +28,15 @@ La répartition change aussi quand un montant à part est ajouté, retiré, reno
 
 Le détail de chaque libellé reste brut : paiements ou parts de la version d'avant contre ceux de la nouvelle, seulement les membres dont le montant bouge, triés par identifiant ; pour la répartition, les montants à part ajoutés et retirés, dans l'ordre de leur saisie, un montant à part modifié comptant pour un retiré et un ajouté.
 
+Les captures du ticket se comparent par leur version, sans lire leurs octets : le libellé `captures` donne celles que la nouvelle version cite et pas l'ancienne (`added`), puis l'inverse (`removed`), chacune dans l'ordre de sa version ; les mêmes captures dans un autre ordre ne changent rien, l'app n'en réordonnant aucune sans en retirer une.
+
+Une version qui ne change que ses captures ne change ni la part ni le paiement de personne, et sa notification est celle de toute modification (`notifications.md`).
+
 La nature de l'opération (dépense ou remboursement) ne se compare pas : seul un import peut la changer. Deux versions sans aucune différence rendent une liste vide, ce qu'un enregistrement sans modification produit.
 
 `revisionHistory` rend la différence de chaque version d'une opération à la précédente ; une version vivante qui suit une suppression compare ses libellés à la dernière version vivante d'avant la suppression, sa part et son paiement partant de 0. Comparer une version à restaurer à la version courante, supprimée ou non, revient à prendre la dernière différence de l'historique suivi de cette version.
 
-`sameContent` dit si deux versions ont le même contenu (titre, jour, emoji et saisie, ou deux suppressions de même titre et de même jour), quels qu'en soient l'auteur, l'identifiant, l'heure et la version restaurée : restaurer une version égale à la courante ne changerait rien. Une restauration se reconnaît à son champ `restoredFrom`, jamais à l'égalité de contenu, qu'une modification faite à la main peut aussi retrouver.
+`sameContent` dit si deux versions ont le même contenu (titre, jour, emoji, saisie et captures prises comme un ensemble, ou deux suppressions de même titre et de même jour), quels qu'en soient l'auteur, l'identifiant, l'heure et la version restaurée : restaurer une version égale à la courante ne changerait rien. Une restauration se reconnaît à son champ `restoredFrom`, jamais à l'égalité de contenu, qu'une modification faite à la main peut aussi retrouver.
 
 ## Écran
 
@@ -66,7 +70,7 @@ Dépliée, une carte finit par « Voir » (« Voir la version N » pour un lecte
 
 Une suppression écrite avant toute version vivante, que le serveur accepte, n'a rien à montrer : sa carte ne se déplie pas (`HistoryEntry.viewable`).
 
-Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
+Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres ; pour les captures, « 2 captures ajoutées », puis « 1 capture retirée », chacune sur sa ligne. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
 
 Une remise ajoutée ou retirée s'y lit « « Code promo », remise de 5,00 € », sans signe moins, et un lecteur d'écran entend « Remise ajoutée » ou « Remise retirée » avant elle.
 
@@ -126,19 +130,21 @@ Une restauration est notifiée comme une modification, par le serveur, sans rien
 
 ## Tests
 
-`revisionDiff.test.ts` : un cas par règle, le dîner des maquettes au centime, le corpus anonymisé (chaque opération comparée à elle-même, puis réécrite à parts égales, sans libellé quand elle redonne ses parts et avec la seule répartition sinon, et réécrite à parts égales à un autre montant, avec le seul montant dans le premier cas), et des propriétés (fast-check) sur des saisies tirées au hasard.
+`revisionDiff.test.ts` : un cas par règle (captures ajoutées, retirées, remplacées ou réordonnées comprises), le dîner des maquettes au centime, le corpus anonymisé (chaque opération comparée à elle-même, puis réécrite à parts égales, sans libellé quand elle redonne ses parts et avec la seule répartition sinon, et réécrite à parts égales à un autre montant, avec le seul montant dans le premier cas), et des propriétés (fast-check) sur des saisies tirées au hasard.
 
 `history.test.ts` : le dîner des maquettes (numéros, auteurs, heures, libellés, Ma part), la file d'envoi après le serveur et sans double, une opération de la file seule, une suppression puis une restauration, une opération sans version vivante, les emoji comparés tels qu'affichés (remboursement compris), la nature de chaque version et si elle a de quoi se voir ; les puces d'une dépense et d'un remboursement ; la vue d'une version par son identifiant : chaque version du dîner et ses voisines, une suppression, la file d'envoi, la même version quand une version d'un autre téléphone lui prend son numéro, un identifiant inconnu.
 
 `history.test.ts`, la restauration : les versions qui se restaurent, les emoji tels qu'affichés, la différence au dîner des maquettes, la version courante de la file, la version écrite, le numéro de la version restaurée ; une supprimée vue par sa dernière version vivante, ramenée par elle ou par une plus ancienne ; l'annulation d'une restauration, qui restaure ou supprime de nouveau, et rien quand une autre version est arrivée.
 
-`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles, « Voir »), la version d'ajout, une suppression et « aucun changement » dépliées sur « Voir », une suppression d'avant toute saisie qui ne se déplie pas, les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue (« Cette dépense n'existe pas. »).
+`OperationHistory.test.tsx` : le fil du dîner des maquettes, la carte dépliée (montant barré, parts de chacun, montant à part ajouté, pastilles, « Voir »), la version d'ajout, une suppression et « aucun changement » dépliées sur « Voir », une suppression d'avant toute saisie qui ne se déplie pas, une version qui ne change que ses captures (carte, dépli, feuille de restauration), les versions de l'import, un remboursement, l'aller et retour depuis le détail, l'historique pas encore lu, une opération inconnue (« Cette dépense n'existe pas. »).
 
 `OperationVersion.test.tsx` : la version 1 et la version courante du dîner, flèches grisées aux bouts et passage de l'une à l'autre, croix vers l'historique, une suppression barrée, l'import et un remboursement supprimé, un emoji du groupe supprimé, une ancienne adresse par numéro, l'historique pas encore lu.
 
 `RestoreSheet.test.tsx` : la feuille sur les chiffres de la maquette, ce qui est envoyé à la restauration et à l'annulation, la carte et le bandeau après, la restauration hors ligne, le refus de la file dans la feuille et dans le bandeau, la restauration depuis l'écran d'une version et le retour à l'historique, aucune restauration sur la version courante, une suppression ou une version égale à la courante, un remboursement de l'import ; le bandeau avec et sans « Annuler » selon la version courante et celle d'avant ; une supprimée restaurée depuis son historique, par sa version la plus ancienne (libellés, Ma part de 0, suppression envoyée par « Annuler ») ou sa dernière (« Restaurer « Pizzas » ? »).
 
 Bout en bout (`historique.spec.ts`) : une dépense modifiée dans un second navigateur ; le premier, passé hors ligne après sa lecture, lit son historique (« Basile · le titre », « Version 2 », la puce Ma part de la version 1, le titre d'avant dans la carte dépliée), puis modifie la dépense hors ligne et voit la version 3 « en attente d'envoi ».
+
+Bout en bout aussi (`historique.spec.ts`) : une dépense dont la seconde version, posée par l'API, ne cite que deux captures dont les octets n'ont jamais été envoyés, le serveur gardant les références seules ; l'historique dit « Basile · les captures », la déplie en « 2 captures ajoutées », et la version 1 se restaure, sa feuille disant « 2 captures retirées ».
 
 Bout en bout (`version.spec.ts`) : une dépense modifiée (titre et montant) dans un second navigateur ; le premier, hors ligne, voit la version 1 depuis l'historique, ancien titre et ancien montant, puis la version 2 par la flèche.
 
@@ -148,4 +154,4 @@ Bout en bout (`restauration.spec.ts`, aller et retour entre deux téléphones) :
 
 À chaque retour du réseau, le second téléphone lit la nouvelle version (« Modifiée par Agathe », « Agathe a restauré la version 1 », « Agathe a restauré la dépense »), et sur les deux, les soldes, l'en-tête de la liste (« Total, hors supprimées » pendant la suppression) et les chiffres clés des Stats (hors pourcentage) égalent au centime une référence tenue hors de l'app : pour les soldes, ceux du corpus calculés par le cœur (`balancesByName`), pour l'en-tête et les Stats, le calcul indépendant de `reference.ts`, chacun avec les paiements et les parts de la dépense, écrits à la main pour la version modifiée, lus dans le cœur pour celle d'origine et contrôlés contre ses parts écrites sans le centime restant ; après chaque restauration, ceux d'avant la modification.
 
-Captures : `historique` (trois versions, la deuxième dépliée), `historique-sombre`, `historique-import`, `version` (version 1 / 3 du dîner), `version-sombre`, `version-supprimee` (suppression du dîner, version 4 / 4), `restaurer-confirmer` et `restaurer-confirmer-sombre` (la feuille sur la version 1), `restauree` et `restauree-sombre` (l'historique après la restauration, avec son bandeau).
+Captures : `historique` (trois versions, la deuxième dépliée), `historique-sombre`, `historique-import`, `version` (version 1 / 3 du dîner), `version-sombre`, `version-supprimee` (suppression du dîner, version 4 / 4), `restaurer-confirmer` et `restaurer-confirmer-sombre` (la feuille sur la version 1), `restauree` et `restauree-sombre` (l'historique après la restauration, avec son bandeau), `historique-captures` (une version qui n'ajoute que deux captures, dépliée, la version 1 restaurable) et `restaurer-captures` (sa feuille de restauration).
