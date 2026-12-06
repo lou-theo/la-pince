@@ -7,7 +7,7 @@ import { formatCents } from '../model/money.ts';
 import { type ItemDraft, typedCents } from '../model/operationForm.ts';
 import { itemEach } from '../model/split.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
-import { Box } from './FormFrame.tsx';
+import { Box, FieldError } from './FormFrame.tsx';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import formStyles from './OperationForm.module.css';
@@ -54,12 +54,10 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
   // Only a discount is told here: an amount to pay changes the amount entered only when it is left empty, and the split's step tells it then.
   const total = discount ? reached(draft) : undefined;
   const ready = cents !== undefined && cents > 0 && draft.members.length > 0 && total === undefined;
-  const amountError =
-    draft.amount.trim() !== '' && cents === undefined
-      ? m.form_error_amount_invalid()
-      : total === undefined
-        ? undefined
-        : m.form_error_discounts({ amount: formatCents(total) });
+  const unreadable = draft.amount.trim() !== '' && cents === undefined ? m.form_error_amount_invalid() : undefined;
+  // Told under both fields, wider than the amount's own box.
+  const reachError = unreadable !== undefined || total === undefined ? undefined : m.form_error_discounts({ amount: formatCents(total) });
+  const amountError = unreadable ?? reachError;
   const each = eachText(view, draft);
   const choose = (picked: readonly MemberId[]) => {
     setChosen(true);
@@ -121,7 +119,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
               }}
             />
           </Box>
-          <Box id={ids.amount} label={m.form_amount()} error={amountError} money>
+          <Box id={ids.amount} label={m.form_amount()} error={unreadable} money>
             <input
               id={ids.amount}
               className={`${formStyles.input ?? ''} ${formStyles.money ?? ''} ${discount ? (styles.discountAmount ?? '') : ''}`}
@@ -138,6 +136,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
             />
           </Box>
         </div>
+        <FieldError id={ids.amount} error={reachError} />
         {discount ? <p className={styles.discountHint}>{m.form_discount_hint()}</p> : null}
         <div className={formStyles.splitHead}>
           <span className={formStyles.forWhom}>{m.form_item_for_whom({ count: String(draft.members.length) })}</span>
