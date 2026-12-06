@@ -44,6 +44,7 @@ import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
+import { TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
@@ -182,6 +183,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       row={rowOf(state.title, state.emoji)}
       catalogLoad={catalogLoad}
       heading={editing ? m.form_edit_expense() : m.form_new_expense()}
+      chooseType={!editing}
       submit={customized || editing ? action : m.form_add_equal()}
       onSplit={openSplitStep}
     />
@@ -201,6 +203,8 @@ interface ExpenseStepProps {
   readonly row: EmojiRow;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
+  /** Whether the title opens the sheet of the types, on a new expense only. */
+  readonly chooseType: boolean;
   /** The label of the button that saves the expense. */
   readonly submit: string;
   /** Opens the split's step. */
@@ -211,7 +215,21 @@ interface ExpenseStepProps {
  * The expense's step: what, how much, its emoji, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the
  * bottom.
  */
-function ExpenseStep({ view, frame, formRef, members, shortName, today, sources, row, catalogLoad, heading, submit, onSplit }: ExpenseStepProps) {
+function ExpenseStep({
+  view,
+  frame,
+  formRef,
+  members,
+  shortName,
+  today,
+  sources,
+  row,
+  catalogLoad,
+  heading,
+  chooseType,
+  submit,
+  onSplit,
+}: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
   const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
@@ -222,10 +240,24 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, sources,
   const [multiple, setMultiple] = useState(false);
   const payers = payersOf(state);
   const payerMessage = payerError(errors, state, view);
+  const [types, setTypes] = useState(false);
 
   return (
     <>
-      <FormBar frame={frame} heading={heading} />
+      <FormBar
+        frame={frame}
+        heading={heading}
+        {...(chooseType
+          ? {
+              onHeading: {
+                label: m.form_type_open({ title: heading }),
+                onClick: () => {
+                  setTypes(true);
+                },
+              },
+            }
+          : {})}
+      />
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
@@ -320,6 +352,13 @@ function ExpenseStep({ view, frame, formRef, members, shortName, today, sources,
           setMultiple(true);
         }}
       />
+      {types ? (
+        <TypeSheet
+          onClosed={() => {
+            setTypes(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

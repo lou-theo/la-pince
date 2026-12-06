@@ -110,6 +110,19 @@ describe('preloadReader', () => {
     expect(cache.urls()).toHaveLength(4);
   });
 
+  it('asks for files the service worker leaves to the network, the page keeping them itself', async () => {
+    vi.stubGlobal('caches', { open: () => Promise.resolve(memoryCache()) });
+    const sent: Request[] = [];
+    await preloadReader({ relaxedSimd: true, simd: true }, (request) => {
+      sent.push(request);
+      return Promise.resolve(script(''));
+    });
+    expect(sent).toHaveLength(4);
+    expect(sent.filter((request) => isReaderRequest(request, location.origin))).toStrictEqual([]);
+    // The same address asked by the reader's worker stays the service worker's.
+    expect(sent.filter((request) => isReaderRequest(new Request(request.url), location.origin))).toHaveLength(4);
+  });
+
   it('does nothing where the browser has no cache', async () => {
     vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('', 'SecurityError')) });
     const fetchFn = vi.fn(() => Promise.resolve(script('')));

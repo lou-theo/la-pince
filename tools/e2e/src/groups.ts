@@ -21,6 +21,7 @@ export const scenarios = [
   'discount',
   'discount-typed',
   'payers',
+  'expense-type',
   'emoji',
   'group-emoji',
   'group-icon',
