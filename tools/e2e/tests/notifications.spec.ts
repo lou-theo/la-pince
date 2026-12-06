@@ -82,6 +82,68 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
   expect(badge.headers()['content-type']).toBe('image/png');
 });
 
+// A touch on a notification cannot be simulated (the DevTools protocol has no click on a notification): the service worker's choice of window is
+// covered by the app's unit tests, the window it learns of here.
+test('the tab the app is installed from, then a window of the app, tell the service worker; a tab of the browser is not noted', async ({
+  context,
+}) => {
+  const tab = await context.newPage();
+  await tab.goto(`${appUrl()}/nouveau-groupe`);
+  await tab.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const app = await context.newPage();
+  await app.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      const list = real(query);
+      return query === '(display-mode: standalone)' ? Object.defineProperty(list, 'matches', { value: true }) : list;
+    };
+  });
+
+  // Read by the service worker itself, which alone knows the windows by client id.
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const noted = () =>
+    worker.evaluate(async () => {
+      // The types of a worker are not those of this project, the DOM's.
+      const scope = self as unknown as {
+        readonly clients: { readonly matchAll: (options: { type: 'window' }) => Promise<{ id: string; url: string }[]> };
+      };
+      if (!(await indexedDB.databases()).some((database) => database.name === 'la-pince-app-windows')) {
+        return undefined;
+      }
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('la-pince-app-windows');
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error('IndexedDB refused'));
+        };
+      });
+      const stored = await new Promise<unknown>((resolve, reject) => {
+        const request = db.transaction('windows').objectStore('windows').get('app');
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error('IndexedDB refused'));
+        };
+      });
+      db.close();
+      const ids = (stored as { ids?: string[] } | undefined)?.ids ?? [];
+      const windows = await scope.clients.matchAll({ type: 'window' });
+      return ids.map((id) => new URL(windows.find((client) => client.id === id)?.url ?? 'about:blank').pathname);
+    });
+  expect(await noted()).toBeUndefined();
+  // The install ends in the tab, the app's window not opened yet: noted as installed, without a window.
+  await tab.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await expect.poll(noted).toStrictEqual([]);
+  await app.goto(`${appUrl()}/`);
+  await expect.poll(noted).toStrictEqual(['/']);
+  await tab.reload();
+  await tab.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  expect(await noted()).toStrictEqual(['/']);
+});
+
 test.describe('on an Android phone', () => {
   const phone = devices['Pixel 7'];
   test.use({ userAgent: phone.userAgent, viewport: phone.viewport, deviceScaleFactor: phone.deviceScaleFactor, isMobile: true, hasTouch: true });

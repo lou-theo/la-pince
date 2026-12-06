@@ -51,3 +51,53 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
   const path = message.count === 1 && only !== undefined ? `${home}/operations/${only.operationId}` : home;
   return { title: group.title, body: [...lines, ...(more > 0 ? [m.notification_more({ count: more })] : [])].join('\n'), path };
 }
+
+/** What a window of the installed app sends the service worker when it starts, so that a touched notification opens there. */
+export const appWindowMessage = { type: 'la-pince:app-window' } as const;
+
+/** What a tab of the browser sends the service worker once the app is installed from it, the app's window not opened yet. */
+export const appInstalledMessage = { type: 'la-pince:app-installed' } as const;
+
+/** What a message to the service worker tells of the installed app: a window of it, its install, or nothing. */
+export function appMessageOf(data: unknown): 'window' | 'installed' | undefined {
+  if (typeof data !== 'object' || data === null || !('type' in data)) {
+    return undefined;
+  }
+  if (data.type === appWindowMessage.type) {
+    return 'window';
+  }
+  return data.type === appInstalledMessage.type ? 'installed' : undefined;
+}
+
+/**
+ * Whether the browser of this user agent opens a new window within the scope of the installed app in the app: Chrome on Android, which launches
+ * the WebAPK (`ServiceTabLauncher.java` of Chromium). Other browsers built on Chromium share its user agent, unverified; Firefox opens a tab.
+ */
+export function opensInstalledApp(userAgent: string): boolean {
+  return userAgent.includes('Android') && userAgent.includes('Chrome/');
+}
+
+/** The windows of the installed app this browser has seen, by client id, kept by the service worker (`src/storage/appWindows.ts`). */
+export interface AppWindows {
+  readonly ids: readonly string[];
+  /** Whether the app was installed in this browser: one of its windows told the service worker, or the tab it was installed from. */
+  readonly seen: boolean;
+}
+
+/** Where a touched notification opens: an open window, by client id, moved to its page, or a new window. */
+export type NotificationWindow = { readonly navigate: string } | 'open';
+
+/**
+ * Where a touched notification opens, from the open windows of the site, by client id, most recently focused first. A window of the installed app
+ * comes before any tab of the browser, which says nothing of its display mode to the service worker. In Chrome on Android, with the app installed
+ * but none of its windows open, a new window opens, which Chrome opens in the installed app when the address is within its scope, where moving a
+ * tab would leave the page there; `opensInApp` says the browser is one that does. Otherwise the most recently focused window.
+ */
+export function notificationWindow(windows: readonly string[], appWindows: AppWindows, opensInApp: boolean): NotificationWindow {
+  const app = windows.find((id) => appWindows.ids.includes(id));
+  if (app !== undefined) {
+    return { navigate: app };
+  }
+  const [first] = windows;
+  return first === undefined || (opensInApp && appWindows.seen) ? 'open' : { navigate: first };
+}

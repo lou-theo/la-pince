@@ -60,6 +60,15 @@ export function captureInstallPrompt(): void {
   }, promptWait);
 }
 
+/** Whether the page runs as the installed app, opened from the home screen or the computer's apps, rather than in a tab of the browser. */
+export function isStandalone(): boolean {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    // Safari's own flag, for an app opened from the iPhone's home screen.
+    (navigator as Navigator & { readonly standalone?: boolean }).standalone === true
+  );
+}
+
 /** The browser's own APIs; the install window is held from the first call of `captureInstallPrompt`, made at the start of the app. */
 export function browserInstallPlatform(): InstallPlatform {
   captureInstallPrompt();
@@ -67,10 +76,7 @@ export function browserInstallPlatform(): InstallPlatform {
     environment: () => ({
       userAgent: navigator.userAgent,
       maxTouchPoints: navigator.maxTouchPoints,
-      standalone:
-        window.matchMedia('(display-mode: standalone)').matches ||
-        // Safari's own flag, for an app opened from the iPhone's home screen.
-        (navigator as Navigator & { readonly standalone?: boolean }).standalone === true,
+      standalone: isStandalone(),
     }),
     prompt: () => state,
     onPromptChange(listener) {
