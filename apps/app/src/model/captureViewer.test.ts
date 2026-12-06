@@ -1,0 +1,384 @@
+import {
+  changeSchema,
+  memberIdSchema,
+  operationEffect,
+  operationIdSchema,
+  readReceiptOrder,
+  type ReceiptCaptureRead,
+  receiptCaptureReadSchema,
+  type ReceiptReading,
+  type ReceiptRow,
+  revisionIdSchema,
+} from '@la-pince/core';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { captureAbsence, captureAdding, captureRemoval, capturesKept, captureView, reopened, withSavedReading } from './captureViewer.ts';
+import { liveOperations } from './group.ts';
+import { editForm, type FormState, hasChanged, type ItemDraft, newExpense, readForm } from './operationForm.ts';
+import { type TicketAction, ticketReducer, withReading } from './ticketImport.ts';
+
+// Every restaurant, dish and amount below is invented.
+
+const alice = memberIdSchema.parse('alice');
+const bob = memberIdSchema.parse('bob');
+const carol = memberIdSchema.parse('carol');
+const dave = memberIdSchema.parse('dave');
+const four = [alice, bob, carol, dave] as const;
+const TODAY = '2026-12-06';
+
+type Row = Omit<ReceiptRow, 'box' | 'amount'> & { readonly amount?: number };
+/** A capture as the reader gives it and as it is kept, its rows one under the other. */
+const capture = (...rows: Row[]): ReceiptCaptureRead =>
+  receiptCaptureReadSchema.parse({
+    status: 'read',
+    platform: 'deliveroo',
+    rows: rows.map((row, index) => ({ ...row, box: { x0: 10, y0: 40 * index, x1: 700, y1: 40 * index + 30 } })),
+  });
+const dish = (text: string, amount: number, more: Partial<Row> = {}): Row => ({ role: 'dish', text, amount, ...more });
+const number: Row = { role: 'orderNumber', text: '4821' };
+
+/** The top of an order of 65,18 € before a promo of 5,00 €: the header and four dishes, the last one seen again at the top of `B`. */
+const A = capture(
+  number,
+  { role: 'title', text: 'Le Comptoir Inventé' },
+  { role: 'date', text: 'Livrée le 4 déc. à 20:41', day: '2026-12-04' },
+  dish('Burger maison', 1390, { options: ['Cheddar'] }),
+  dish('Burger maison', 1390, { options: ['Bacon'] }),
+  dish('Poulet croustillant', 1550),
+  dish('Wrap du jardin', 1190),
+);
+/** The bottom of the same order, under the fixed header that repeats its number. */
+const B = capture(
+  number,
+  dish('Wrap du jardin', 1190),
+  dish('Tarte fine', 450),
+  { role: 'subtotal', text: 'Sous-total', amount: 5970 },
+  { role: 'fee', text: 'Frais de service', amount: 249 },
+  { role: 'fee', text: 'Frais de livraison', amount: 299 },
+  { role: 'discount', text: 'Code promo', amount: 500 },
+  { role: 'total', text: 'Total', amount: 6018 },
+);
+/** Another order on one capture: a dish ordered twice, at 6,50 € each. */
+const G = capture(
+  { role: 'title', text: 'Nouilles Inventées' },
+  dish('Ramen miso', 1450),
+  dish('Gyoza', 1300, { quantity: 2 }),
+  { role: 'fee', text: 'Frais de livraison', amount: 199 },
+  { role: 'total', text: 'Total', amount: 2949 },
+);
+
+const expense = (): FormState =>
+  apply(newExpense({ id: operationIdSchema.parse('op-1'), me: dave, today: TODAY }), { type: 'checkAll', members: four });
+const apply = (state: FormState, ...actions: TicketAction[]) => actions.reduce(ticketReducer, state);
+const lineAt = (state: FormState, index: number): ItemDraft => {
+  const item = state.items[index];
+  if (item === undefined) {
+    throw new RangeError(`no line ${String(index)}`);
+  }
+  return item;
+};
+const retype = (state: FormState, index: number, change: Partial<ItemDraft>) =>
+  apply(state, { type: 'item', index, item: { ...lineAt(state, index), ...change } });
+const labels = (state: FormState) => state.items.map((item) => item.label);
+
+const AB = readReceiptOrder([A, B]);
+/** The order of `A` and `B` read during an import, every dish given to all four. */
+const imported = (reading: ReceiptReading = AB, captures = ['a', 'b']) =>
+  apply(withReading(expense(), reading, { captures, today: TODAY }).state, { type: 'assignAll' });
+
+/** The form saved, then opened again as « Modifier la dépense » opens it. */
+function reopen(state: FormState): FormState {
+  const read = readForm(state, { revisionId: revisionIdSchema.parse('rev-1'), author: dave });
+  if (!read.ok) {
+    throw new Error(JSON.stringify(read.errors));
+  }
+  const [operation] = liveOperations([changeSchema.parse({ ...read.value, seq: 1, createdSeq: 1 })]);
+  if (operation === undefined) {
+    throw new Error('not saved');
+  }
+  return editForm(operation);
+}
+const shares = (state: FormState) => {
+  const read = readForm(state, { revisionId: revisionIdSchema.parse('rev-2'), author: dave });
+  return read.ok ? operationEffect(read.value)?.shares : undefined;
+};
+
+describe('captureView', () => {
+  it('frames the header and the dishes of a capture, and lists the restaurant, the number and the day first (« 7 lignes »)', () => {
+    const state = imported();
+    const view = captureView(state, AB, { captures: ['a', 'b'], capture: 0 });
+    expect(view.frames.map((frame) => frame.kind)).toStrictEqual(['info', 'info', 'info', 'dish', 'dish', 'dish', 'dish']);
+    expect(view.frames[3]?.box).toStrictEqual({ x0: 10, y0: 120, x1: 700, y1: 150 });
+    expect(view.lines.map(({ role, label, amount, items }) => [role, label, amount, items])).toStrictEqual([
+      ['title', 'Le Comptoir Inventé', undefined, []],
+      ['orderNumber', '4821', undefined, []],
+      ['date', 'Livrée le 4 déc. à 20:41', undefined, []],
+      ['dish', 'Burger maison (cheddar)', 1390, [0]],
+      ['dish', 'Burger maison (bacon)', 1390, [1]],
+      ['dish', 'Poulet croustillant', 1550, [2]],
+      ['dish', 'Wrap du jardin', 1190, [3]],
+    ]);
+    expect(view.lines[2]?.day).toBe('2026-12-04');
+    expect(view.check).toStrictEqual({ state: 'checked' });
+  });
+
+  it('frames « Déjà lu » the line counted on the capture before and the header it repeats, leaving that header out of the list', () => {
+    const view = captureView(imported(), AB, { captures: ['a', 'b'], capture: 1 });
+    expect(view.frames.map((frame) => frame.kind)).toStrictEqual(['alreadyRead', 'alreadyRead', 'dish', 'sum', 'fee', 'fee', 'discount', 'sum']);
+    expect(view.lines.map(({ label, alreadyRead, amount, items }) => [label, alreadyRead, amount, items])).toStrictEqual([
+      ['Wrap du jardin', true, 1190, [3]],
+      ['Tarte fine', false, 450, [4]],
+      ['Sous-total', false, 5970, []],
+      ['Frais de service', false, 249, [5]],
+      ['Frais de livraison', false, 299, [6]],
+      ['Code promo', false, 500, [7]],
+      ['Total', false, 6018, []],
+    ]);
+  });
+
+  it('lists what the form says of a line, a price corrected by hand included, and the gap with the total (« 6,00 € de trop »)', () => {
+    const state = retype(imported(), 2, { label: 'Poulet frit', amount: '21,50' });
+    const [, , poulet] = captureView(state, AB, { captures: ['a', 'b'], capture: 0 }).lines.slice(3);
+    expect(poulet).toMatchObject({ label: 'Poulet frit', amount: 2150, items: [2] });
+    expect(captureView(state, AB, { captures: ['a', 'b'], capture: 0 }).check).toStrictEqual({ state: 'excess', cents: 600 });
+  });
+
+  it('gives a dish ordered twice once, with its two separate amounts (« Gyoza 2 × 6,50 € »), and their sum once one is retouched', () => {
+    const reading = readReceiptOrder([G]);
+    const state = imported(reading, ['g']);
+    const gyoza = (form: FormState) => captureView(form, reading, { captures: ['g'], capture: 0 }).lines.find((line) => line.label === 'Gyoza');
+    expect(gyoza(state)).toMatchObject({ amount: 1300, units: { count: 2, each: 650 }, items: [1, 2] });
+    expect(gyoza(retype(state, 2, { amount: '6,00' }))).toMatchObject({ amount: 1250, units: { count: 2, each: undefined } });
+    // An amount cleared in its sheet counts for nothing, as in the total.
+    expect(gyoza(retype(state, 2, { amount: '' }))).toMatchObject({ amount: 650, units: { count: 2, each: undefined } });
+  });
+
+  it('keeps a line taken out by hand in the list, at its label read, without an amount nor a separate amount', () => {
+    const state = apply(imported(), { type: 'removeItem', index: 4 });
+    const tarte = captureView(state, AB, { captures: ['a', 'b'], capture: 1 }).lines[1];
+    expect(tarte).toStrictEqual({ row: 2, role: 'dish', label: 'Tarte fine', alreadyRead: false, items: [] });
+  });
+
+  it('shows the rows of a capture outside an order read, and nothing of a capture the reading lacks', () => {
+    const box = { x0: 0, y0: 0, x1: 10, y1: 10 };
+    const reading: ReceiptReading = {
+      kind: 'nothing',
+      captures: [{ status: 'read', platform: 'unknown', useless: true, rows: [{ role: 'total', text: 'Total', box, alreadyRead: false }] }],
+    };
+    expect(captureView(expense(), reading, { captures: ['x', 'y'], capture: 0 })).toStrictEqual({
+      frames: [{ row: 0, box, kind: 'sum' }],
+      lines: [{ row: 0, role: 'total', label: 'Total', alreadyRead: false, items: [] }],
+      check: undefined,
+    });
+    expect(captureView(expense(), reading, { captures: ['x', 'y'], capture: 1 })).toStrictEqual({ frames: [], lines: [], check: undefined });
+    expect(() => captureView(expense(), reading, { captures: ['x'], capture: 2 })).toThrow(RangeError);
+  });
+});
+
+describe('captureRemoval', () => {
+  it('lists the lines read on that capture alone, each once, the amounts that go to the rest and the discounts apart', () => {
+    const removal = captureRemoval(retype(imported(), 5, { amount: '3,00' }), 'b');
+    expect(removal.lines.map(({ list, label, amount, items }) => [list, label, amount, items])).toStrictEqual([
+      ['dishes', 'Tarte fine', 450, [4]],
+      ['fees', 'Frais de service', 300, [5]],
+      ['fees', 'Frais de livraison', 299, [6]],
+      ['discounts', 'Code promo', 500, [7]],
+    ]);
+    expect([removal.toRest, removal.discounts]).toStrictEqual([1049, 500]);
+    expect(captureRemoval(imported(), 'a').lines.map((line) => line.label)).toStrictEqual([
+      'Burger maison (cheddar)',
+      'Burger maison (bacon)',
+      'Poulet croustillant',
+    ]);
+  });
+
+  it('gives a dish ordered twice as one line, at the sum of its two separate amounts', () => {
+    const state = apply(imported(readReceiptOrder([G]), ['g']), {
+      type: 'item',
+      index: undefined,
+      item: { label: 'Bière', amount: '4,00', members: [bob] },
+    });
+    expect(captureRemoval(state, 'g')).toStrictEqual({
+      lines: [
+        { list: 'dishes', label: 'Ramen miso', amount: 1450, items: [0] },
+        { list: 'dishes', label: 'Gyoza', amount: 1300, items: [1, 2] },
+        { list: 'fees', label: 'Frais de livraison', amount: 199, items: [3] },
+      ],
+      toRest: 2949,
+      discounts: 0,
+    });
+  });
+});
+
+describe('reopened', () => {
+  it('matches every separate amount of an expense saved after an import with its line read, retouched, the form unchanged', () => {
+    const saved = reopen(imported());
+    const state = reopened(saved, AB, ['a', 'b']);
+    expect(state.items.map((item) => item.read)).toStrictEqual(imported().items.map((item) => item.read && { ...item.read, touched: true }));
+    expect(state.receipt).toStrictEqual({ orderAmount: 6518, dismissed: [] });
+    expect(hasChanged(saved, state)).toBe(false);
+    // Retouched, a fee no longer follows the members checked.
+    expect(apply(state, { type: 'toggle', member: alice }).items[5]?.members).toStrictEqual([bob, carol, dave]);
+    expect(apply(state, { type: 'toggle', member: alice }, { type: 'toggle', member: alice }).items[5]?.members).toStrictEqual([bob, carol, dave]);
+  });
+
+  it('takes a line read and not found as taken out by hand, the promo out of the amount read, and leaves a label retyped as typed', () => {
+    const removed = apply(imported(), { type: 'removeItem', index: 7 }, { type: 'amount', value: '65,18' });
+    const state = reopened(reopen(retype(removed, 2, { label: 'Poulet frit' })), AB, ['a', 'b']);
+    expect(state.items[2]).toStrictEqual({ label: 'Poulet frit', amount: '15,50', members: [...four] });
+    expect(state.receipt?.dismissed.map((mark) => [mark.list, mark.sources, mark.touched])).toStrictEqual([
+      ['dishes', [{ capture: 'a', row: 5 }], false],
+      ['discounts', [{ capture: 'b', row: 6 }], false],
+    ]);
+    expect(state.receipt?.orderAmount).toBe(6018);
+  });
+
+  it('tells two separate amounts of the same label apart by their amount, the one of each article', () => {
+    const reading = readReceiptOrder([capture(dish('Gyoza', 1001, { quantity: 2 }), { role: 'total', text: 'Total', amount: 1001 })]);
+    const saved = { ...expense(), mode: 'amounts' as const, amount: '10,01' };
+    const typed = apply(
+      saved,
+      { type: 'item', index: undefined, item: { label: 'Gyoza', amount: '5,00', members: [alice] } },
+      { type: 'item', index: undefined, item: { label: 'Gyoza ', amount: '5,01', members: [bob] } },
+    );
+    expect(reopened(typed, reading, ['g']).items.map((item) => item.read?.unit)).toStrictEqual([1, 0]);
+  });
+
+  it('matches a discount with a discount only, and reads nothing outside an order', () => {
+    const reading = readReceiptOrder([capture(dish('Code promo', 500), { role: 'discount', text: 'Code promo', amount: 500 })]);
+    const typed = apply(expense(), { type: 'item', index: undefined, item: { label: 'Code promo', amount: '5,00', members: [alice] } });
+    const state = reopened(typed, reading, ['p']);
+    expect(state.items[0]?.read?.list).toBe('dishes');
+    expect(state.receipt?.dismissed.map((mark) => mark.list)).toStrictEqual(['discounts']);
+    expect(state.receipt?.orderAmount).toBeUndefined();
+    expect(reopened(typed, { kind: 'nothing', captures: [] }, [])).toStrictEqual({ ...typed, receipt: { dismissed: [] } });
+  });
+});
+
+describe('withSavedReading', () => {
+  /** Saved with capture `A` alone, on a day chosen, then reopened. */
+  const savedOnA = (state = imported(readReceiptOrder([A]), ['a'])) =>
+    reopened(reopen(apply(state, { type: 'date', value: TODAY }, { type: 'amount', value: '59,70' })), readReceiptOrder([A]), ['a']);
+
+  it('brings, from a capture added, its new lines only, keeps the lines saved and the day chosen, and counts the new ones', () => {
+    const saved = savedOnA();
+    const { state, addedLines, addedDishes, removedDishes } = withSavedReading(saved, AB, ['a', 'b']);
+    expect(state.items.map(({ label, members }) => [label, members.length])).toStrictEqual([
+      ['Burger maison (cheddar)', 4],
+      ['Burger maison (bacon)', 4],
+      ['Poulet croustillant', 4],
+      ['Wrap du jardin', 4],
+      ['Tarte fine', 0],
+      ['Frais de service', 4],
+      ['Frais de livraison', 4],
+      ['Code promo', 4],
+    ]);
+    expect([addedLines, addedDishes, removedDishes]).toStrictEqual([4, 1, 0]);
+    expect([state.date, state.title, state.amount]).toStrictEqual([TODAY, 'Le Comptoir Inventé', '59,70']);
+    expect(state.receipt?.orderAmount).toBe(6518);
+  });
+
+  it('takes a line typed by hand of the same label and amount as a new one, and brings a new one beside a typed line of another amount', () => {
+    const typed = (amount: string) =>
+      apply(imported(readReceiptOrder([A]), ['a']), { type: 'item', index: undefined, item: { label: 'Tarte fine', amount, members: [carol] } });
+    const same = withSavedReading(savedOnA(typed('4,50')), AB, ['a', 'b']);
+    expect(labels(same.state).filter((label) => label === 'Tarte fine')).toHaveLength(1);
+    expect(same.state.items.find((item) => item.label === 'Tarte fine')).toMatchObject({ members: [carol], read: { touched: true } });
+    expect(same.addedLines).toBe(3);
+    const other = withSavedReading(savedOnA(typed('4,00')), AB, ['a', 'b']);
+    expect(other.state.items.filter((item) => item.label === 'Tarte fine').map((item) => item.amount)).toStrictEqual(['4,50', '4,00']);
+    expect(other.addedLines).toBe(4);
+  });
+
+  it('takes out the lines read on a capture taken out, their amount going to the rest, and brings back none taken out by hand', () => {
+    const saved = reopened(reopen(apply(imported(), { type: 'removeItem', index: 4 })), AB, ['a', 'b']);
+    expect(withSavedReading(saved, AB, ['a', 'b'])).toMatchObject({ addedLines: 0, removedDishes: 0, removedCharges: 0 });
+    const { state, removedDishes, removedCharges, addedLines } = withSavedReading(saved, readReceiptOrder([A]), ['a']);
+    expect(labels(state)).toStrictEqual(['Burger maison (cheddar)', 'Burger maison (bacon)', 'Poulet croustillant', 'Wrap du jardin']);
+    expect([removedDishes, removedCharges, addedLines]).toStrictEqual([0, 3, 0]);
+  });
+
+  it('reads nothing new outside an order, on a form never matched with a reading', () => {
+    const plain = expense();
+    expect(withSavedReading(plain, { kind: 'nothing', captures: [] }, [])).toMatchObject({ addedLines: 0, addedDishes: 0 });
+  });
+
+  it('keeps every share to the cent when the captures are read again unchanged, whoever the dishes were given to', () => {
+    const subset = fc.subarray([...four], { minLength: 1 });
+    fc.assert(
+      fc.property(fc.array(subset, { minLength: 5, maxLength: 5 }), fc.subarray([...four], { minLength: 1 }), (given, checked) => {
+        const assigned = given.reduce(
+          (state, members, index) => {
+            const kept = members.filter((member) => checked.includes(member));
+            return retype(state, index, { members: kept.length === 0 ? checked : kept });
+          },
+          apply(
+            withReading(expense(), AB, { captures: ['a', 'b'], today: TODAY }).state,
+            ...four.filter((member) => !checked.includes(member)).map((member): TicketAction => ({ type: 'toggle', member })),
+            { type: 'assignAll' },
+          ),
+        );
+        const before = shares(assigned);
+        const again = withSavedReading(reopened(reopen(assigned), AB, ['a', 'b']), AB, ['a', 'b']);
+        expect(again.addedLines).toBe(0);
+        expect(shares(again.state)).toStrictEqual(before);
+        expect(before?.reduce((sum, share) => sum + share.amount, 0)).toBe(6018);
+      }),
+    );
+  });
+});
+
+describe('capturesKept', () => {
+  it('keeps the captures that bring a line, those kept before first, and drops one that brings nothing (C6.3)', () => {
+    const again = capture(number, dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
+    expect(capturesKept({ stored: ['a', 'b'], reading: readReceiptOrder([A, B, again]), captures: ['a', 'b', 'c'] })).toStrictEqual({
+      kept: ['a', 'b'],
+      leaving: [],
+      useful: 2,
+    });
+  });
+
+  it('drops a capture kept before that a capture added makes useless, and keeps one whose reading is missing', () => {
+    const top = capture(dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
+    expect(capturesKept({ stored: ['lost', 't'], reading: readReceiptOrder([top, A]), captures: ['t', 'a'] })).toStrictEqual({
+      kept: ['lost', 'a'],
+      leaving: ['t'],
+      useful: 2,
+    });
+  });
+
+  it('keeps ten captures at most, those kept before first', () => {
+    const many: ReceiptReading = {
+      kind: 'nothing',
+      captures: Array.from({ length: 12 }, () => ({ status: 'read' as const, platform: 'unknown' as const, rows: [], useless: false })),
+    };
+    const keys = Array.from({ length: 12 }, (_, index) => `k${String(index)}`);
+    const kept = capturesKept({ stored: ['k11'], reading: many, captures: keys });
+    expect(kept.kept).toStrictEqual(['k11', ...keys.slice(0, 9)]);
+    expect([kept.leaving, kept.useful]).toStrictEqual([[], 12]);
+  });
+});
+
+describe('captureAbsence and captureAdding', () => {
+  const recordedAt = '2026-12-06T10:00:00.000Z';
+  const at = (minutes: number) => Date.parse(recordedAt) + minutes * 60_000;
+
+  it('says a capture missing offline, or not found within ten minutes of its version, missing for a while', () => {
+    expect(captureAbsence('offline', { recordedAt: undefined, now: at(60) })).toBe('passing');
+    expect(captureAbsence('notFound', { recordedAt, now: at(9) })).toBe('passing');
+    expect(captureAbsence('notFound', { recordedAt, now: at(-9) })).toBe('passing');
+  });
+
+  it('says a capture not found later or without a moment recorded, or unreadable, missing for good', () => {
+    expect(captureAbsence('notFound', { recordedAt, now: at(10) })).toBe('lasting');
+    expect(captureAbsence('notFound', { recordedAt: undefined, now: at(1) })).toBe('lasting');
+    expect(captureAbsence('unreadable', { recordedAt, now: at(1) })).toBe('lasting');
+  });
+
+  it('refuses an addition while a capture is missing for a while, and allows it otherwise, naming those lost for good', () => {
+    expect(captureAdding([undefined, 'lasting', 'passing'])).toStrictEqual({ kind: 'refused' });
+    expect(captureAdding([undefined, 'lasting', undefined, 'lasting'])).toStrictEqual({ kind: 'allowed', lost: [1, 3] });
+    expect(captureAdding([])).toStrictEqual({ kind: 'allowed', lost: [] });
+  });
+});

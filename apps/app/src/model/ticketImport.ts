@@ -20,7 +20,7 @@ import {
 // for the members checked; a later reading (a capture added or taken out before saving) keeps what the person did with the lines already there.
 
 /** A line of the order, in the form's terms: one amount per separate amount it gives (a dish ordered N times gives N). */
-interface OrderLine {
+export interface OrderLine {
   readonly list: ReadMark['list'];
   readonly label: string;
   readonly amounts: readonly number[];
@@ -35,7 +35,7 @@ export interface Reading {
   readonly removedCharges: number;
 }
 
-const sharesSource = (left: readonly ReadSource[], right: readonly ReadSource[]) =>
+export const sharesSource = (left: readonly ReadSource[], right: readonly ReadSource[]): boolean =>
   left.some((source) => right.some((other) => source.capture === other.capture && source.row === other.row));
 
 const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
@@ -43,7 +43,7 @@ const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 /** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 40). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
 
-function linesOf(order: ReceiptOrder, captures: readonly string[]): OrderLine[] {
+export function linesOf(order: ReceiptOrder, captures: readonly string[]): OrderLine[] {
   const sources = (read: readonly ReceiptSource[]) =>
     read.map((source) => {
       const capture = captures[source.capture];
