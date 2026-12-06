@@ -731,7 +731,9 @@ describe('the captures of a receipt', () => {
       await store.enqueue(expense('delivery-1'), captures);
       const path = `/api/groups/${token}/operations/delivery/captures`;
       const urls = versions.flatMap((version) => [`${path}/${version}`, `${path}/${version}/reading`]);
-      expect([...cache.urls()].sort()).toStrictEqual(urls.map((url) => `${location.origin}${url}`).sort());
+      await vi.waitFor(() => {
+        expect([...cache.urls()].sort()).toStrictEqual(urls.map((url) => `${location.origin}${url}`).sort());
+      });
       // The very answers the server gives once the captures are sent.
       network.up = true;
       await store.sync();

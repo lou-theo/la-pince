@@ -591,10 +591,6 @@ export function createGroupStore(
           stored.map(({ version, value }, position) => ({ entry: key, position, version, status: 'pending', value })),
         );
       }
-      // Kept on this phone at once, under the addresses the server will serve them at, so that their author sees them offline (decision 50).
-      for (const { version, value } of stored) {
-        await keepSentCapture(captureUrl(token, operation.id, version), value).catch(() => undefined);
-      }
       // Not kept: those past the most a revision cites, and those the phone could not encode or store; one the revision cites already is kept.
       const lost = encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length;
       if (lost > 0) {
@@ -606,6 +602,11 @@ export function createGroupStore(
       }
       publishOutbox();
       void flush();
+      // Kept on this phone, under the addresses the server will serve them at, so that their author sees them offline; not waited for, the entry
+      // showing first.
+      for (const { version, value } of stored) {
+        void keepSentCapture(captureUrl(token, operation.id, version), value).catch(() => undefined);
+      }
       return { ok: true };
     },
     start() {
