@@ -63,7 +63,9 @@ Banc du 05/12 sur les captures réelles du groupe, gardées hors du repo : 23 ca
 
 18. **Captures gardées dans La Pince** (« enregistrer les images dans la pince aussi pour permettre de les revisualiser, en les compressant/optimisant ») : réglage de l'assistant, JPEG de 720 px de large, qualité 60, réduit sur le téléphone après la lecture, qui se fait sur l'original (la version réduite changeait la lecture de 20 % des commandes du banc) ; mesuré sur les 23 captures : 101 Ko en moyenne, 125 Ko au plus, texte lisible à l'œil (non contre-vérifié). Stockage sur le modèle des photos des membres (décision [Photos des membres : stockage et contrat](photos-stockage.md)) : KV, clé par empreinte, captures rattachées à la version de la dépense, envoi hors ligne par la file.
 
-19. **Seules les captures utiles sont gardées, jugées sur l'ensemble** (« la 3eme rend la 2nde inutile tout en apportant plus d'info. aucune raison de garder la 2eme ») : à l'enregistrement, pas à chaque ajout, une capture dont toutes les lignes lues (plats, frais, total) figurent sur les autres captures gardées n'est ni envoyée ni gardée ; de deux identiques, celle qui a le plus de lignes, à égalité la première. Une capture où rien n'a été lu n'est pas gardée (« pour le moment ne garder que les photos utiles, on verra plus tard si on change ça »).
+19. **Seules les captures utiles sont gardées, jugées sur l'ensemble** (« la 3eme rend la 2nde inutile tout en apportant plus d'info. aucune raison de garder la 2eme », étendu aux captures déjà gardées par « oui avec reco » le 06/12) : la règle s'applique à toutes les captures de la dépense, gardées comprises, à chaque ajout comme à l'enregistrement : une capture dont toutes les lignes lues (plats, frais, total) figurent sur les autres captures n'est ni envoyée ni gardée ; de deux identiques, celle qui a le plus de lignes, à égalité la première.
+
+Une capture déjà gardée devenue inutile quitte la version et les suivantes se renumérotent ; ses octets restent gardés et la version d'avant la cite, donc restaurable. Une capture où rien n'a été lu n'est pas gardée (« pour le moment ne garder que les photos utiles, on verra plus tard si on change ça »).
 
 20. **Capture ajoutée à une dépense enregistrée** (validé par le mainteneur sur maquettes) : elle est lue et fusionnée avec les lectures précédentes, le recouvrement retiré ; seuls les plats nouveaux arrivent « à attribuer », les plats attribués et les retouches restent ; le total est recontrôlé s'il apparaît.
 
@@ -78,6 +80,32 @@ Banc du 05/12 sur les captures réelles du groupe, gardées hors du repo : 23 ca
 ### Tests et données
 
 24. **Aucune vraie capture dans le repo, les maquettes ou les tests** (reco de l'assistant, « go reco ») : les maquettes redessinent les captures comme de vrais écrans, mise en page tirée des vraies, contenus inventés, sans logo ni marque ; les cas de test du lecteur sont inventés à la forme des vraies captures. Écartées : les vraies captures masquées, qui feraient sortir des données réelles de la machine.
+
+### Cas limites et captures d'une dépense enregistrée
+
+25. **Frais et remise lus suivent les cochés** (« ok reco », 06/12) : une ligne de frais ou de remise lue suit les cochés de l'étape 1, à l'ajout comme au retrait, tant qu'elle n'a été ni ouverte ni modifiée ; retouchée, elle ne bouge plus. Exception, pour les seules lignes lues, à la règle voulant qu'un montant à part ne suive jamais les cochés.
+
+26. **Montant de l'étape 1 avec une remise lue** (« ok pour la reco, partons sur p2 a », 06/12, sur maquettes) : le champ « Montant » porte le montant avant remise (65,18 € dans la maquette) et, dessous, alignée à droite, la ligne « 57,18 € payés, 8,00 € de remise » ; la répartition rappelle « 65,18 €, 57,18 € payés ». Écartés : le libellé « Avant remise » à la place de « Montant » (le chiffre du ticket n'apparaît pas, et « Montant avant remise » ne tient pas dans le champ) ; rien de plus (écart inexpliqué avec le ticket).
+
+27. **Montant tapé avant l'import** (« ok reco », 06/12) : le montant tapé est gardé ; s'il vaut exactement le total imprimé après remise (le payé), l'app le remplace par le montant avant remise et le dit par la ligne du point 26 ; sinon, quand un total est lu et diffère, le bandeau dit « Montant tapé 60,00 €, le ticket dit 65,18 € » avec « Prendre 65,18 € » ; sans total lu, il parle du « montant saisi », jamais du ticket.
+
+28. **Lecture lente, impossible ou hors ligne** (« ok reco, dans b préciser la raison hors ligne », 06/12) : au premier usage sans lecteur gardé, « Préparation de la lecture (2 Mo)… » puis la progression ; hors ligne sans lecteur, le bandeau dit la raison (hors ligne, le lecteur n'est pas encore sur le téléphone) et propose « Continuer sans le ticket » ; moteur en échec après son nouvel essai, « Lecture impossible sur ce téléphone » et le même lien. « Continuer sans le ticket » repasse en dépense ordinaire en gardant titre, montant, date, payeur et cochés ; les champs de l'étape 1 restent modifiables pendant la lecture.
+
+29. **Changer de type après un import, galerie annulée** (« ok reco », 06/12) : repasser en « Dépense » garde titre, montant, date, payeur et cochés, retire captures et lignes lues, après confirmation s'il y a des lignes (« Retirer les 2 captures et les 7 lignes lues ? ») ; une galerie annulée sans aucune capture ramène à « Nouvelle dépense ».
+
+30. **Quitter l'écran pendant un import** (« ok reco », 06/12) : les captures comptent comme un changement (la croix demande « Abandonner ? Les captures lues seront perdues », une mise à jour de l'app attend) ; le retour arrière n'est pas retenu, comme pour toute saisie ; pas de reprise après un rechargement dans cette version, l'étape 8 mesurant si le téléphone ferme l'app quand on va chercher une capture.
+
+31. **Dépense rouverte rapprochée de ses lectures** (« ok reco », 06/12) : à la réouverture, chaque montant à part est rapproché d'une ligne lue de même rubrique (plat, frais, remise) et de même libellé, le montant départageant ; retrouvée, la ligne est « lue, retouchée » (valeur saisie dans la visionneuse, touchable, ne suit plus les cochés) ; une ligne lue non retrouvée a été retirée à la main et ne revient pas ; une ligne tapée de même libellé et montant qu'une ligne nouvellement lue est reprise, pas doublée. Écartés : aucun rapprochement ; un lien enregistré dans la version (contrat changé).
+
+32. **Retrait d'une capture d'une dépense enregistrée** (« ok avec la reco », 06/12) : permis comme pendant l'import ; les lignes lues seulement sur elle partent, leur montant allant au reste ; octets gardés, version d'avant restaurable.
+
+33. **Version qui ne change que les captures** (« ok reco mais notif part, la granularité des notifs est un chantier à venir », 06/12) : l'historique dit « a modifié les captures », le dépli « 1 capture ajoutée » ou « retirée » ; la version est restaurable (`sameContent` compte les captures) ; les notifications ne changent pas (« a modifié » part).
+
+34. **Captures sur le téléphone** (« plutôt pour c mais avec un téléchargement en arrière plan non prioritaire, les données sont plus prio », « ne garder que les 100 plus récentes », 06/12) : lectures et images sont préchargées en arrière-plan, après les données du groupe ; un cache à part est plafonné aux 100 captures les plus récentes et vidé au retrait du groupe.
+
+35. **Capture gardée absente ou illisible** (« ok mais si absence définitive il faut inciter à nettoyer l'ancienne photo », 06/12) : la visionneuse donne la raison à la place de l'image (« Visible une fois en ligne », « Capture introuvable ») et garde la liste si la lecture est là ; un ajout est refusé pendant une absence passagère (hors ligne, ou introuvable moins de 10 minutes après l'enregistrement) et permis si l'absence est définitive, avec un avertissement qui propose de retirer la capture perdue (point 32) ; sur une instance sans KV, pas de bande.
+
+36. **Ajout par tout membre** (« oui », 06/12) : tout membre ajoute une capture, avec les mêmes blocages qu'à l'import : la dépense ne s'enregistre pas tant qu'un plat lu n'a personne (point 16), et l'ajout est refusé pendant une absence passagère (point 35) ; l'auteur d'une capture n'est pas noté.
 
 ## Question ouverte
 
