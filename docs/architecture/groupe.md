@@ -78,7 +78,11 @@ Repères : `src/screens/Me.tsx`, `RenameField.tsx`, `AddMember.tsx`.
 
 En ligne seulement, hors de la file d'envoi : renommer le groupe ou un membre, ajouter un membre, chacun par une requête à l'API dont la réponse est le groupe à jour.
 
-Les commandes sont grisées, avec un message, quand le navigateur se dit hors ligne (`useOnline`) ou que la dernière lecture a échoué faute de réseau ; une erreur réseau à l'envoi garde la saisie.
+Les commandes sont grisées, avec un message, quand l'app n'a pas de réseau (`useOnline`) ou que la dernière lecture a échoué faute de réseau ; une erreur réseau à l'envoi garde la saisie.
+
+`useOnline` ne croit pas seul un navigateur qui se dit hors ligne, ce que Chrome sur macOS peut dire avec le réseau qui marche : il demande alors au serveur (`reachable`, sur `/api/notifications/key`, route sans base), et toute réponse, une erreur comprise, rend les commandes.
+
+Tant que le navigateur se dit hors ligne, `useOnline` redemande au serveur toutes les 30 s ; une réponse arrivée après le retour en ligne du navigateur est ignorée, et chaque nouvelle annonce hors ligne repart de « hors ligne » jusqu'à la réponse suivante.
 
 Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par le serveur sinon. Une édition refusée ou restée sans réponse relance une lecture du groupe.
 

@@ -7,6 +7,7 @@ import type { Fetch } from '../sync/client.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
 import { memoryCache, stubPicture, syntheticPng } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
 
@@ -258,8 +259,8 @@ describe('an emoji of the group opened', () => {
   });
 
   it('greys its commands without network', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/moi/groupe/emoji/e-chef');
+    cutNetwork();
     expect(screen.getByRole('status').textContent).toMatch(/^Pas de réseau\./);
     for (const name of ['Renommer « Tête de chef »', "Remplacer l'image", "Supprimer l'emoji"]) {
       expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);

@@ -44,7 +44,7 @@ Un montant de 0 (« 0,00 € », « Offert ») ne donne aucune rangée : un mont
 
 Une remise garde un montant positif, marquée par son rôle.
 
-Le total lu est celui du ticket, déjà après remise, et la lecture le rend tel quel : la saisie, dont le montant est celui avant remise, fait la conversion.
+Le total lu est celui du ticket, déjà après remise, et la lecture d'une capture le rend tel quel ; la lecture de la commande y ajoute les remises pour donner le montant de la dépense (section suivante).
 
 Un plat porte sa quantité (« 2 x », « 2x », ou le seul nombre chez Uber Eats, 1 sans nombre lu) et le prix de toute sa rangée ; `splitLinePrice` le répartit en autant de lignes égales, les centimes restants aux premières.
 
@@ -71,6 +71,8 @@ Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 `receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères bien formés, confiance de 0 à 100, coordonnées positives.
 
 Tests : `receiptText.test.ts` (prix, quantité, date, libellés), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
+
+<<<<<<< HEAD
 
 ## App : moteur de lecture et capture gardée
 
@@ -111,3 +113,60 @@ Une bande en échec laisse la page lue, `prices` à `null` ; une bande lue reste
 La lecture se fait sur l'original, jamais sur la capture gardée : la version réduite changeait la lecture d'une commande sur cinq du banc.
 
 Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
+=======
+
+## Cœur : lecture d'une commande sur plusieurs captures
+
+Repères : `packages/core/src/receiptOrder.ts` (`readReceipt`, `readReceiptOrder`, `totalCheck`), `receiptReading.ts` (types de la sortie), décision [Import de ticket](../decisions/import-de-ticket.md).
+
+`readReceipt(captures, { today })` lit chaque capture par `readReceiptCapture`, puis l'ensemble par `readReceiptOrder`, qui part des seules lectures `ReceiptCaptureRead` : gardée avec sa capture, une lecture se fusionne avec une capture ajoutée après coup sans relire l'image.
+
+La sortie est une commande (`order`), plusieurs commandes mêlées (`severalOrders`, chacune nommée par son restaurant, son numéro et son total, sans plats) ou rien (`nothing`, aucune capture reconnue), avec pour chaque capture, dans l'ordre où elles ont été données, ses rangées lues.
+
+Les lignes d'une capture sont ses rangées à montant : plats, frais, remises, sous-total et total ; une rangée de titre, de numéro ou de date n'en est pas une, l'en-tête fixe d'Uber Eats se répétant sur chaque capture.
+
+Deux lignes de deux captures sont la même quand elles ont le même rôle, un montant en commun parmi leurs deux lectures, et pour un plat, un frais ou une remise la même quantité, un libellé de même début (une lettre ou un chiffre d'écart sur dix, accents et casse ignorés) et des options dont la liste la plus courte commence l'autre : un plat coupé au bas d'une capture se poursuit en haut de la suivante.
+
+Fusion : les captures se joignent deux à deux là où elles se recouvrent le plus longtemps, la fin de l'une sur le début de l'autre ou l'une entière dans l'autre, dans les deux sens, quel que soit l'ordre où elles ont été données ; le recouvrement le plus long d'abord, jusqu'à ce qu'aucune ne recouvre plus une autre.
+
+Une ligne vue sur deux captures garde le libellé et la liste d'options les plus longs, et les seuls montants que ses deux lectures permettent : une seconde capture tranche un prix mal lu sur la première.
+
+Des captures qui ne partagent aucune ligne se mettent bout à bout : celle qui porte l'en-tête (restaurant, date, numéro) ou un total au-dessus des plats d'abord, celle qui ne finit pas sur un plat en dernier, les autres entre les deux, dans l'ordre où elles ont été données à rang égal.
+
+Deux totaux, ou deux sous-totaux, lus sur des captures qui ne se recouvrent pas et qui ont un montant en commun parmi leurs lectures sont le même, compté une fois.
+
+Contrôle : la cible est le total, ou à défaut le sous-total pour les seuls plats ; si les lignes n'y retombent pas, la lecture cherche les combinaisons qui y retombent, parmi l'autre lecture de chaque ligne que la cible somme (la cible comprise ; un sous-total ou un frais lu de deux façons ne varie pas quand il ne compte pas, sans quoi chaque combinaison compterait double), le prix d'un seul article pour un plat commandé plusieurs fois hors Deliveroo (qui donne toujours le prix de la rangée), et le retrait d'une ligne que la cible somme, de même rôle, quantité et montant qu'une ligne d'une autre capture (doublon que la fusion n'a pas joint, son libellé mal lu sur l'une ; une ligne que la cible ne somme pas y retombe pareil, retirée ou non).
+
+Une seule combinaison qui retombe est appliquée sans rien demander ; plusieurs, ou aucune, laissent la commande telle que lue, et l'écart reste affiché.
+
+La recherche s'arrête à 64 combinaisons, comptées avant d'être énumérées : au-delà, aucune correction, plus il y en a, plus deux risquent de retomber par hasard.
+
+Une ligne retirée comme doublon garde sa première lecture : son autre lecture ne change rien et ne fait pas une seconde combinaison.
+
+Sans total ni sous-total, la fusion seule : le nombre de produits que Deliveroo imprime (« Votre commande (5 produits) ») ne retire aucun plat.
+
+Le montant de la commande (`amount`) est le total plus les remises, le ticket imprimant un total déjà après remise : c'est le montant de la dépense, avant remise.
+
+`check` compare les plats et frais à ce montant (`totalCheck`) : `checked`, `excess` ou `missing` avec l'écart en centimes, `unchecked` sans total ; `totalCheck(sum, amount)` est exporté pour être rappelé après chaque retouche, avec les lignes à payer et le montant tapé.
+
+Un plat porte son libellé, sa quantité, ses montants déjà découpés par `splitLinePrice` (une ligne par article, au même libellé) et ses `sources`, chaque capture et rangée où il a été lu, celles des captures gardées d'abord, dans l'ordre de la commande : un plat dont toutes les sources sont sur une capture ajoutée après coup est nouveau.
+
+Un prix de rangée inférieur à un centime par article est une quantité mal lue : la rangée donne une ligne.
+
+Deux plats de même nom aux options différentes se distinguent par le moins d'options possible, en minuscules entre parenthèses, celle qui manque au plus d'autres plats d'abord (« Burger classique (cheddar) », « Burger classique (bacon) ») ; deux plats de même nom et mêmes options gardent le même libellé, c'est le même produit.
+
+Frais et remises sont deux listes à part, à montant positif, une remise étant marquée par sa liste.
+
+Le titre est le restaurant lu, ou « Uber Eats » pour une commande Uber Eats, dont le ticket ne nomme pas le restaurant ; une commande Deliveroo sans restaurant lu n'a pas de titre ; la date et le numéro sont les premiers lus ; la plateforme est celle que reconnaît une capture, `unknown` si aucune.
+
+Deux commandes se reconnaissent à deux numéros (un caractère d'écart au plus est la même, une lecture fautive ne bloquant pas l'import), deux restaurants (un caractère d'écart sur dix au plus, au moins un, est le même), deux plateformes reconnues, ou deux totaux dont aucune lecture ne se recoupe ; une capture qui n'en dit rien va avec n'importe laquelle.
+
+Les totaux d'une commande se réduisent, capture après capture, à ceux que toutes ses captures permettent : une capture dont le total n'en est aucun est une autre commande, quel que soit l'ordre où elles ont été données.
+
+Chaque rangée d'une capture dit si elle était « Déjà lue » (sa ligne vue d'abord sur une capture gardée placée plus haut dans la commande, ou retirée comme doublon ; jamais à cause d'une capture inutile) et à quelle ligne de la commande elle se rattache (`line` : liste et rang).
+
+Une capture est inutile (`useless`, pas gardée avec la dépense) quand rien n'y a été reconnu, ou quand chacune de ses lignes figure sur une autre capture gardée, le montant retenu figurant parmi les montants que sa rangée y permet (ses deux lectures, et le prix de la rangée pour un plat de plusieurs articles hors Deliveroo ; une capture dont seule la lecture permettait le prix retenu reste), jugé sur l'ensemble, celle qui a le moins de lignes puis la plus tardive retirée d'abord ; une capture d'en-tête seul n'a aucune ligne et n'est pas gardée.
+
+Tests : `receiptOrder.test.ts` sur des captures inventées aux montants des maquettes (commande en deux captures dans les deux ordres, prix mal lu corrigé, écart en plus et en moins, capture inutile, deux commandes, quantité, doublon retiré par le total ou le sous-total, combinaisons ambiguës ou trop nombreuses, prix d'un article, remise), avec trois propriétés : une commande coupée en captures qui se recouvrent, données dans n'importe quel ordre, se lit comme la capture entière ; la lecture ne dépend pas de la taille ; un prix mal lu par une seule des deux lectures est corrigé quand le total est visible.
+
+> > > > > > > origin/main

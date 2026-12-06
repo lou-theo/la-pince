@@ -188,6 +188,19 @@ export {
   type ReceiptCaptureOcr,
   receiptCaptureOcrSchema,
 } from './receiptOcr.ts';
+export { readReceipt, readReceiptOrder, totalCheck } from './receiptOrder.ts';
+export type {
+  ReceiptCaptureReading,
+  ReceiptCharge,
+  ReceiptDish,
+  ReceiptLineRef,
+  ReceiptOrder,
+  ReceiptOrderName,
+  ReceiptReading,
+  ReceiptReadingRow,
+  ReceiptSource,
+  TotalCheck,
+} from './receiptReading.ts';
 export {
   type ChangedField,
   compareRevisions,
