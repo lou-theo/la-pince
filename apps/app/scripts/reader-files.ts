@@ -1,6 +1,6 @@
 // Copies the files of the reader of tickets from node_modules to `public/lecteur/<digest>/`, which Vite serves in development and copies into the
 // build as they are, out of `assets/` and of the shell's precache; writes their digest to `src/ocr/readerDigest.generated.ts`. Run by `pnpm generate`.
-// Tesseract.js and its cores: Apache-2.0, license copied with them; French data: tessdata (Apache-2.0), packaged by @tesseract.js-data/fra (MIT).
+// Tesseract.js and its cores: Apache-2.0, licenses copied with them; French data: tessdata (Apache-2.0), packaged by @tesseract.js-data/fra (MIT).
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,6 +22,7 @@ const sources: Record<string, string> = {
   'LICENSE.md': library('LICENSE.md'),
   'tesseract.min.js.LICENSE.txt': library('dist/tesseract.min.js.LICENSE.txt'),
   'worker.min.js.LICENSE.txt': library('dist/worker.min.js.LICENSE.txt'),
+  'tesseract.js-core.LICENSE': core('LICENSE'),
 };
 
 const contents = Object.entries(sources).map(([name, path]) => [name, readFileSync(path)] as const);
