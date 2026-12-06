@@ -126,7 +126,7 @@ Une fois accepté, le jeton entre au journal `la-pince:removals` (`localStorage`
 
 L'écran quitte alors la route du groupe, sans retour possible vers elle (`replace`), pour le groupe suivant (`nextGroup`) ou la page de base, et oublie les filtres de sa liste.
 
-Le reste se fait ensuite, sans réseau, étape par étape, chacune notée au journal une fois faite : notifications (entrée de la base des notifications mise en attente d'arrêt, abonnement du navigateur retiré s'il ne reste aucun groupe abonné), base du groupe supprimée (copie, « qui je suis », file d'envoi), puis réponses gardées pour le groupe dans `la-pince-photos` et `la-pince-group-emoji`, par le préfixe de leur adresse ; le cache du catalogue des emoji n'est pas touché.
+Le reste se fait ensuite, sans réseau, étape par étape, chacune notée au journal une fois faite : notifications (entrée de la base des notifications mise en attente d'arrêt, abonnement du navigateur retiré s'il ne reste aucun groupe abonné), base du groupe supprimée (copie, « qui je suis », file d'envoi), puis réponses gardées pour le groupe dans `la-pince-photos` et `la-pince-group-emoji`, par le préfixe de leur adresse ; le cache du catalogue des emoji et celui du lecteur des tickets ne sont pas touchés.
 
 Une app arrêtée en plein retrait le finit au démarrage suivant, au retour du réseau ou au retour au premier plan (`followRemovals`, lancé par `main.tsx`), chaque étape pouvant se rejouer sans dommage ; une étape qui échoue reste au journal pour l'essai suivant.
 
