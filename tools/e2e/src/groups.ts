@@ -32,6 +32,7 @@ export const scenarios = [
   'history',
   'version',
   'restoration',
+  'round-trip',
   'deleted',
   'deleted-list',
   'sheet',

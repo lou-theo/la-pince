@@ -1,7 +1,7 @@
 import { type PushMessage, pushMessageSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { notificationOf, pathOf } from './notification.ts';
+import { appMessageOf, notificationOf, notificationWindow, opensInstalledApp, pathOf } from './notification.ts';
 
 const group = { token: 'abcdefghijklmnopqrstuvwxyz_0123456789-AB', title: 'Week-end' };
 const notice = (kind: 'added' | 'changed' | 'deleted', title: string, operationId = 'op1') => ({
@@ -65,5 +65,48 @@ describe('pathOf', () => {
     expect(pathOf({})).toBe('/');
     expect(pathOf(null)).toBe('/');
     expect(pathOf(undefined)).toBe('/');
+  });
+});
+
+describe('notificationWindow', () => {
+  const none = { ids: [], seen: false };
+
+  it('moves the window of the installed app rather than a tab of the browser focused after it', () => {
+    expect(notificationWindow(['tab', 'app'], { ids: ['app'], seen: true }, true)).toStrictEqual({ navigate: 'app' });
+    expect(notificationWindow(['tab', 'app'], { ids: ['app'], seen: true }, false)).toStrictEqual({ navigate: 'app' });
+    expect(notificationWindow(['app', 'tab', 'other-app'], { ids: ['other-app', 'app'], seen: true }, false)).toStrictEqual({ navigate: 'app' });
+  });
+
+  it('opens a new window in Chrome on Android when the app was installed but none of its windows is open, for Chrome to open it in the app', () => {
+    expect(notificationWindow(['tab'], { ids: ['gone'], seen: true }, true)).toBe('open');
+    expect(notificationWindow([], { ids: [], seen: true }, true)).toBe('open');
+  });
+
+  it('moves the most recently focused window otherwise, and opens one when none is open', () => {
+    expect(notificationWindow(['tab', 'other-tab'], none, true)).toStrictEqual({ navigate: 'tab' });
+    expect(notificationWindow(['tab', 'other-tab'], { ids: ['gone'], seen: true }, false)).toStrictEqual({ navigate: 'tab' });
+    expect(notificationWindow([], none, false)).toBe('open');
+  });
+});
+
+describe('appMessageOf', () => {
+  it('reads what a page tells of the installed app, and nothing else', () => {
+    expect(appMessageOf({ type: 'la-pince:app-window' })).toBe('window');
+    expect(appMessageOf({ type: 'la-pince:app-installed' })).toBe('installed');
+    expect(appMessageOf({ type: 'other' })).toBeUndefined();
+    expect(appMessageOf('la-pince:app-window')).toBeUndefined();
+    expect(appMessageOf(null)).toBeUndefined();
+  });
+});
+
+describe('opensInstalledApp', () => {
+  it('is Chrome on Android, neither Firefox on Android nor a computer', () => {
+    expect(
+      opensInstalledApp('Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'),
+    ).toBe(true);
+    expect(opensInstalledApp('Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0')).toBe(false);
+    expect(
+      opensInstalledApp('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+    ).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App.tsx';
+import { followAppWindow } from './install/appWindow.ts';
 import { captureInstallPrompt } from './install/platform.ts';
 import { startTheme } from './screens/theme.ts';
 import { migratePhoneGroups } from './storage/migratePhoneGroups.ts';
@@ -14,6 +15,7 @@ import { followAppUpdates } from './update/appUpdate.ts';
 captureInstallPrompt();
 startTheme();
 followAppUpdates();
+followAppWindow();
 // Not fatal: what it did not take over, it takes over at the next start.
 void migratePhoneGroups().catch(() => undefined);
 const client = createApiClient(fetch);

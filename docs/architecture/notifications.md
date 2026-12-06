@@ -94,11 +94,37 @@ Une notification s'affiche même quand le téléphone ne peut pas lire sa base :
 
 Le toucher d'une notification d'une seule opération ouvre son détail, suppression comprise : le détail d'une supprimée propose de la restaurer ([detail.md](detail.md)) ; une notification de plusieurs opérations ouvre le groupe.
 
+Le toucher ouvre l'adresse dans une fenêtre de l'app installée plutôt que dans un onglet du navigateur resté ouvert sur le site (`notificationWindow`, `src/model/notification.ts`).
+
+Le service worker ne connaît pas le mode d'affichage d'une fenêtre, que `WindowClient` ne donne pas : chaque page de l'app installée (`display-mode: standalone`, ou `navigator.standalone` sur iPhone) l'annonce au service worker à son démarrage (`src/install/appWindow.ts`), qui note son identifiant de client et oublie les fenêtres fermées (`src/storage/appWindows.ts`).
+
+L'onglet d'où l'app est installée l'annonce aussi (`appinstalled`), l'app pouvant ne pas encore avoir été ouverte quand une notification arrive.
+
+Ces annonces sont notées dans une base, le service worker s'arrêtant entre deux événements, et une fenêtre en arrière-plan, gelée, ne répondant pas à une question posée au toucher.
+
+Cette base est à part de celle des notifications, dont une nouvelle version serait refusée par une app d'avant restée ouverte.
+
+Une fenêtre de l'app ouverte passe la première : focalisée, puis menée à l'adresse.
+
+Dans Chrome sur Android, l'app installée sans fenêtre ouverte, le toucher ouvre une nouvelle fenêtre (`clients.openWindow`), que Chrome ouvre dans l'app quand l'adresse est dans sa portée (`ServiceTabLauncher.java` de Chromium, qui lance la WebAPK) ; le navigateur est reconnu à son agent utilisateur (`opensInstalledApp`).
+
+Firefox sur Android ouvrant un onglet par `clients.openWindow`, le toucher y reprend l'onglet ouvert.
+
+Les autres navigateurs bâtis sur Chromium ont le même agent utilisateur que Chrome sans qu'on ait vérifié qu'ils ouvrent l'app : l'un d'eux qui ne le ferait pas ouvrirait un nouvel onglet à chaque toucher.
+
+Sinon, la fenêtre focalisée en dernier, première de `clients.matchAll`, ou une nouvelle fenêtre s'il n'y en a aucune.
+
+Une base illisible mène au même choix, sur toute plateforme.
+
+Sur iPhone, l'app de l'écran d'accueil a ses données à part de Safari : les fenêtres de son service worker sont en principe toutes celles de l'app (déduit, non vérifié sur un iPhone).
+
+Une app désinstallée d'Android, ou installée par Chrome en simple raccourci faute de WebAPK, reste notée comme installée : le toucher ouvre alors un nouvel onglet plutôt que de reprendre celui qui est ouvert.
+
 Le téléphone apprend l'identifiant du groupe par la réponse à l'abonnement plutôt que par celle du groupe, que le contrat ne change pas.
 
 Limites assumées : `pushsubscriptionchange` n'est pas traité (un abonnement renouvelé par le navigateur ne reçoit plus rien jusqu'à la prochaine ouverture du groupe), un groupe renommé garde son ancien titre dans la notification jusque-là, et après un nouveau lien du groupe le toucher ouvre l'ancien lien, invalide, l'écran du nouveau lien proposant de réactiver, ce qui répare.
 
-Le toucher d'une notification n'a pas de test automatique (le protocole DevTools n'offre pas de clic sur une notification) : il se vérifie sur un téléphone.
+Le toucher d'une notification n'a pas de test automatique (le protocole DevTools n'offre pas de clic sur une notification) : le choix de la fenêtre se teste seul (`notificationWindow`), le toucher lui-même se vérifie sur un téléphone.
 
 ### Petite icône de la barre d'état
 
@@ -112,7 +138,13 @@ Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Fir
 
 Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).
 
+Installation annoncée depuis un onglet, puis fenêtre de l'app installée (mode d'affichage simulé) notée par le service worker sous son identifiant de client, un onglet du navigateur non (même projet).
+
 Étape de l'arrivée sur un téléphone Android (même projet, agent utilisateur d'un Pixel) : « Plus tard » sur la proposition d'installation, choix du membre, « Plus tard » sur son profil vierge, « Activer », abonnement enregistré comme ce membre, puis un second groupe qui repose la question ; à la création, l'étape sans points puis « Invite les autres ». Sur ordinateur, l'arrivée s'arrête au choix du membre.
+
+### Unitaires
+
+`notification.test.ts` : choix de la fenêtre au toucher (fenêtre de l'app avant un onglet focalisé après elle, nouvelle fenêtre dans Chrome sur Android l'app installée mais fermée, fenêtre focalisée en dernier sinon) ; `appWindows.test.ts` : fenêtres notées et oubliées, deux annonces simultanées, installation notée sans fenêtre ; `appWindow.test.ts` : annonce de la fenêtre par l'app installée seule, de l'installation par l'onglet.
 
 ### Écrans
 
