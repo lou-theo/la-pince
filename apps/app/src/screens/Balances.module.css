@@ -400,7 +400,7 @@
   flex: none;
 }
 
-.cut {
+.taggedName {
   overflow: hidden;
   text-overflow: ellipsis;
 }

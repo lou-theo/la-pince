@@ -222,7 +222,7 @@ export function GuestTag(): ReactNode {
 function Tagged({ text, tag }: { readonly text: string; readonly tag: boolean }): ReactNode {
   return tag ? (
     <span className={styles.tagged}>
-      <span className={styles.cut}>{text}</span>
+      <span className={styles.taggedName}>{text}</span>
       <GuestTag />
     </span>
   ) : (
