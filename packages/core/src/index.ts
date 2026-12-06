@@ -200,6 +200,25 @@ export {
   SUMMARY_ORDER,
 } from './revisionDiff.ts';
 export {
+  type CaptureReference,
+  captureReferenceSchema,
+  type Captures,
+  capturesSchema,
+  type CaptureVersion,
+  captureVersion,
+  captureVersionSchema,
+  decodeStoredCapture,
+  encodeStoredCapture,
+  isAcceptedCapture,
+  MAX_CAPTURE_BYTES,
+  MAX_CAPTURE_READING_BYTES,
+  MAX_CAPTURE_WIDTH,
+  MAX_RECEIPT_CAPTURES,
+  MAX_STORED_CAPTURE_BYTES,
+  splitStoredCapture,
+  type StoredCapture,
+} from './storedCapture.ts';
+export {
   type ApiError,
   apiErrorSchema,
   type ChangesQuery,

@@ -399,6 +399,18 @@ describe('editForm', () => {
     expect(sent({})).not.toHaveProperty('emoji');
   });
 
+  it('saves back the captures of the operation it opened, in their order, and none when it had none', () => {
+    const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] };
+    const fields = { id: 'op-9', revisionId: 'r', title: 'Pizza', date: '2026-11-01', seq: 3, createdSeq: 1, entry };
+    const captures = [{ version: 'b'.repeat(22) }, { version: 'a'.repeat(22) }];
+    const sent = (more: object) => {
+      const read = readForm(apply(editForm(view(changeSchema.parse({ ...fields, ...more }))), { type: 'amount', value: '6' }), send);
+      return read.ok ? read.value : undefined;
+    };
+    expect(sent({ captures })).toMatchObject({ captures });
+    expect(sent({})).not.toHaveProperty('captures');
+  });
+
   it('opens an entry of equal weights as an equal split, which saves back unchanged', () => {
     const current = view(
       parse({
