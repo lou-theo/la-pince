@@ -113,6 +113,31 @@ describe('spendingFigures of an expense with several payers', () => {
   });
 });
 
+describe('spendingFigures of an expense with a discount', () => {
+  // 20,00 € of pizzas for the three paid by Alice, a promo code of 15,00 € for Alice alone: 5,00 € paid, her share -8,33 € or so.
+  const [pizzas] = liveOperations([
+    change({
+      id: 'pizzas',
+      date: '2026-11-01',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'm1',
+        total: 2_000,
+        lines: ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+        items: [{ amount: -1_500, members: ['m1'] }],
+      },
+    }),
+  ]);
+
+  it('counts what was paid, and never more for the others than the payer paid', () => {
+    const figures = spendingFigures(pizzas === undefined ? [] : [pizzas], alice);
+    expect(figures).toMatchObject({ count: 1, total: 500, paidCount: 1, paid: 500, paidForOthers: 500 });
+    expect(figures.share).toBeLessThan(0);
+    expect(spendingFigures(pizzas === undefined ? [] : [pizzas], bruno)).toMatchObject({ total: 500, paid: 0, paidForOthers: 0 });
+  });
+});
+
 describe('reimbursementFigures', () => {
   it('counts what is not spending and its total', () => {
     expect(reimbursementFigures(operations)).toStrictEqual({ count: 1, total: 1_199 });

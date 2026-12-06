@@ -140,12 +140,13 @@
   line-height: 1.3;
 }
 
-/* One color per meaning: what I owe in the color of debts, what I advanced in the color of credits, the rest neutral. */
+/* One color per meaning: what I owe in the color of debts, what I advanced or am owed in the color of credits, the rest neutral. */
 .owe {
   color: var(--color-danger);
 }
 
-.advanced {
+.advanced,
+.owed {
   color: var(--color-positive);
 }
 

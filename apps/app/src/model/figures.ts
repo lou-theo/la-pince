@@ -12,7 +12,10 @@ export interface SpendingFigures {
   /** Those the member paid, alone or with others, and what they paid of them. */
   readonly paidCount: number;
   readonly paid: number;
-  /** What the member paid beyond their own share, operation by operation: what they advanced for the others; a co-payer who paid less than their share advanced nothing. */
+  /**
+   * What the member paid beyond their own share, operation by operation: what they advanced for the others, never more than they paid, a share
+   * below zero (a discount) included; a co-payer who paid less than their share advanced nothing.
+   */
   readonly paidForOthers: number;
 }
 
@@ -36,7 +39,7 @@ export function spendingFigures(operations: readonly { readonly effect: Effect }
     if (payment > 0) {
       paidCount += 1;
       paid += payment;
-      paidForOthers += Math.max(0, payment - mine);
+      paidForOthers += Math.min(payment, Math.max(0, payment - mine));
     }
   }
   return { count, total, share, paidCount, paid, paidForOthers };

@@ -9,6 +9,7 @@ import { filterOperations, NO_FILTER } from './listFilter.ts';
 import {
   advances,
   blockFigures,
+  chartShare,
   chartTicks,
   countPercents,
   firstRows,
@@ -41,6 +42,22 @@ const small = liveOperations([
 ]);
 
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
+
+// 20,00 € of pizzas for Alice, Bruno, Chloé and Denis paid by Alice, a promo code of 15,00 € for Denis alone: 5,00 € paid, shares of 5,00 € and
+// -10,00 € for Denis, whom the expense owes 10,00 € (docs/decisions/import-de-ticket.md, point 14).
+const pizzas = (date = '2026-11-01') =>
+  change({
+    id: `pizzas-${date}`,
+    date,
+    entry: {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total: 2_000,
+      lines: ['m1', 'm2', 'm3', 'm4'].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: ['m4'] }],
+    },
+  });
 
 describe('statsSpan', () => {
   it('starts on the first expense kept without a period, a reimbursement before it left out, and says nothing without an expense', () => {
@@ -102,6 +119,19 @@ describe('monthlySpending', () => {
       '2026-03',
     ]);
     expect(monthlySpending([], bruno, { from: '2026-01-01' })).toStrictEqual([{ month: '2026-01', total: 0, share: 0 }]);
+  });
+});
+
+describe('the bar of a month', () => {
+  it('gives the share its part of the bar from 0 to the whole bar, a discount taking it below zero or over the total', () => {
+    const operations = liveOperations([pizzas()]);
+    const owed = monthlySpending(operations, denis, { from: '2026-11-01' });
+    const paid = monthlySpending(operations, alice, { from: '2026-11-01' });
+    expect(owed).toStrictEqual([{ month: '2026-11', total: 500, share: -1_000 }]);
+    expect(paid).toStrictEqual([{ month: '2026-11', total: 500, share: 500 }]);
+    expect([...owed, ...paid].map(chartShare)).toStrictEqual([0, 500]);
+    expect(chartShare({ month: '2026-11', total: 500, share: 1_500 })).toBe(500);
+    expect(sharePercent(-1_000, 500)).toBe(0);
   });
 });
 
@@ -318,6 +348,14 @@ describe('the statistics of the demo group', () => {
 
 describe('advances', () => {
   const effectOf = (fields: Parameters<typeof change>[0]) => liveOperations([change(fields)])[0]?.effect;
+
+  it('counts a discount that outweighs a share as an advance of its member to the others', () => {
+    const [operation] = liveOperations([pizzas()]);
+    expect(operation === undefined ? [] : advances(operation.effect)).toStrictEqual([
+      { from: denis, to: bruno, amount: 500 },
+      { from: denis, to: chloe, amount: 500 },
+    ]);
+  });
 
   it('has a single payer advance the share of each other member, and nothing to themselves', () => {
     const effect = effectOf({
@@ -626,6 +664,20 @@ describe('blockFigures', () => {
     const sized = liveOperations(totals.map((total) => change({ id: `t${String(total)}`, date: '2026-11-01', lines: [['m1', total]] })));
     expect(blockFigures(sized, alice, order).sizes).toStrictEqual([1, 2, 2, 2, 1]);
     expect(SIZE_BOUNDS).toStrictEqual([1_000, 2_500, 5_000, 10_000]);
+  });
+});
+
+describe('blockFigures of an expense with a discount', () => {
+  it('counts a share below zero as a share of the expense, and the discount as what its member advanced for the others', () => {
+    const figures = blockFigures(liveOperations([pizzas()]), denis, [alice, bruno, chloe, denis]);
+    expect(figures.involved).toBe(1);
+    expect(figures.members.find((row) => row.member === denis)).toStrictEqual({ member: denis, paid: 0, share: -1_000 });
+    expect(figures.partners).toStrictEqual([
+      { member: bruno, common: 1, paidFor: 500, paidBy: 0 },
+      { member: chloe, common: 1, paidFor: 500, paidBy: 0 },
+      { member: alice, common: 1, paidFor: 0, paidBy: 0 },
+    ]);
+    expect([figures.median, figures.mean]).toStrictEqual([500, 500]);
   });
 });
 

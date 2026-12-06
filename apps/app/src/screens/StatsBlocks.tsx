@@ -198,14 +198,15 @@ function longestAmount(amounts: readonly number[]): number {
 
 /**
  * Amounts in whole euros, each after a bar as long as its share of `scale`, out of the room the longest amount of the block (`room`, in characters)
- * leaves; a bar above zero at least 2 px, none at zero. The bars are hidden from screen readers, which read the block's table.
+ * leaves; a bar above zero at least 2 px, none at zero or below (a share that discounts outweigh). The bars are hidden from screen readers, which
+ * read the block's table.
  */
 function Bars({ bars, scale, room }: { readonly bars: readonly (readonly [ChartColor, number])[]; readonly scale: number; readonly room: number }) {
   return (
     <span className={styles.bars}>
       {bars.map(([color, amount]) => (
         <span key={color} className={styles.barLine}>
-          {amount === 0 ? null : (
+          {amount <= 0 ? null : (
             <span
               className={`${styles.bar ?? ''} ${styles[color] ?? ''}`}
               style={{ width: `calc((100% - ${String(room)}ch - 0.375rem) * ${String(Math.round((amount * 10_000) / scale) / 10_000)})` }}

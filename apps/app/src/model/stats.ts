@@ -37,12 +37,18 @@ export function statsSpan(operations: readonly Dated[], period: Period, today: s
   return { from, to: last > today ? last : today };
 }
 
-/** What a month adds up to, in whole cents: the expenses of the group, and the share of a member in them. */
+/** What a month adds up to, in whole cents: the expenses of the group, what was paid of them, and the share of a member in them. */
 export interface MonthFigures {
   /** `YYYY-MM`. */
   readonly month: string;
   readonly total: number;
+  /** Below zero when discounts outweigh the member's shares, above the total when they outweigh other members'. */
   readonly share: number;
+}
+
+/** The part of a month's bar that is the member's share: from 0 to the whole bar, a share outside them having no bar of its own. */
+export function chartShare(month: MonthFigures): number {
+  return Math.min(Math.max(month.share, 0), month.total);
 }
 
 /**
@@ -148,7 +154,7 @@ export const SIZE_BOUNDS = [1_000, 2_500, 5_000, 10_000] as const;
 export interface BlockFigures {
   /** Every member who paid or has a share, and the person shown even without: by what they paid, then their share, then the group's order. */
   readonly members: readonly MemberSpending[];
-  /** Expenses the person shown has a share of. */
+  /** Expenses the person shown has a share of, below zero included. */
   readonly involved: number;
   /** The others with an expense in common or an amount between them: by expenses in common, then the sum of both amounts, then the group's order. */
   readonly partners: readonly Partner[];
@@ -233,7 +239,7 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
     for (const { member, amount } of effect.shares) {
       spendingOf(member).share += amount;
     }
-    if (myShare(effect, person) > 0) {
+    if (myShare(effect, person) !== 0) {
       involved += 1;
       for (const { member } of effect.shares) {
         if (member !== person) {
