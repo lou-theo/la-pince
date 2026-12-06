@@ -242,7 +242,7 @@ describe('one version of an operation', () => {
     expect(version).toMatchObject({ number: 2, count: 2, author: agathe });
     expect(version?.operation).toMatchObject({ title: 'Dîner du dimanche', pending: true });
     const alone = operationVersion(dinner, undefined, [waiting], waiting.revisionId, []);
-    expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER });
+    expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER - 1 });
   });
 
   it('keeps showing the version it names when a version of another phone arrives before one of the outbox is sent', () => {
@@ -485,6 +485,8 @@ describe('deleted operations of the list', () => {
       [],
     );
     expect(lines.map(({ operation }) => operation.id)).toStrictEqual([dinner]);
+    // Ordered as `overlay` orders a live operation of the outbox: after every operation of the server, then by its first revision in the outbox.
+    expect(lines[0]?.operation.createdSeq).toBe(Number.MAX_SAFE_INTEGER - 2);
   });
 });
 

@@ -18,7 +18,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import { listOrder, type OperationView } from './group.ts';
+import { listOrder, type OperationView, queuedCreatedSeq } from './group.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -219,8 +219,14 @@ export function operationVersion(
       recordedAt,
       edited: number > 1,
       emoji,
-      // Required by `OperationView`, unused by the screen of a version, as are `edited`, `author` and `recordedAt`.
-      createdSeq: sent[0]?.createdSeq ?? Number.MAX_SAFE_INTEGER,
+      // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
+      // `recordedAt`.
+      createdSeq:
+        sent[0]?.createdSeq ??
+        queuedCreatedSeq(
+          outbox,
+          outbox.findIndex((queued) => queued.id === id),
+        ),
       entry,
       effect: computeEffect(id, entry),
       pending: index >= sent.length,

@@ -61,13 +61,18 @@ export function overlay(changes: ReadonlyMap<OperationId, Change>, outbox: reado
   const pending = new Set<OperationId>();
   outbox.forEach((operation, index) => {
     const before = revisions.get(operation.id);
-    const createdSeq = before?.createdSeq ?? Number.MAX_SAFE_INTEGER - outbox.length + index;
+    const createdSeq = before?.createdSeq ?? queuedCreatedSeq(outbox, index);
     // A revision already on the server and not yet out of the outbox (its read saved before the outbox emptied) is not a change of itself.
     const edited = before !== undefined && (before.revisionId !== operation.revisionId || isEdited(before));
     revisions.set(operation.id, { ...operation, createdSeq, edited });
     pending.add(operation.id);
   });
   return { revisions: [...revisions.values()], pending };
+}
+
+/** The order of entry of an operation the server does not have yet, whose first revision is at `index` in the outbox: after every one of the server. */
+export function queuedCreatedSeq(outbox: readonly Operation[], index: number): number {
+  return Number.MAX_SAFE_INTEGER - outbox.length + index;
 }
 
 /** Whether a revision follows an earlier one of its operation: the server's by its seq, which is not the first of the operation. */
