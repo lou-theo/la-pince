@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chromeIntentUrl, detectInstallContext, guideOf, type InstallContext, type PromptState } from './install.ts';
+import { asksNotificationsAtArrival, chromeIntentUrl, detectInstallContext, guideOf, type InstallContext, type PromptState } from './install.ts';
 
 const iosBase = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 const androidBase = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)';
@@ -162,5 +162,14 @@ describe('link to open the page in Chrome', () => {
     expect(chromeIntentUrl('http://localhost:5173/lien')).toBe(
       `intent://localhost:5173/lien#Intent;scheme=http;package=com.android.chrome;${playStore}`,
     );
+  });
+});
+
+describe('notifications at an arrival', () => {
+  it('are asked in the app installed and in the browsers of Android, nowhere else', () => {
+    const asked: readonly InstallContext[] = ['installed', 'android_chrome', 'android_chromium', 'android_firefox', 'android_other'];
+    const notAsked: readonly InstallContext[] = ['desktop', 'in_app', 'ios_safari', 'ios_safari_26', 'ios_chrome', 'ios_other'];
+    expect(asked.map(asksNotificationsAtArrival)).toStrictEqual(asked.map(() => true));
+    expect(notAsked.map(asksNotificationsAtArrival)).toStrictEqual(notAsked.map(() => false));
   });
 });

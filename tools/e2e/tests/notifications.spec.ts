@@ -1,5 +1,5 @@
 import { convertTricount } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { devices, expect, type Page, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
@@ -9,8 +9,7 @@ const memberId = (token: string, name: string) => convertTricount(demoGroup(toke
 
 // The push service of a headless browser cannot be reached: the subscription is the one a phone would give, and the push arrives through the
 // DevTools protocol, unencrypted, as the browser hands it to the service worker once decrypted (project `chromium-notifications`).
-test('a phone subscribes as who it is, and a push about an expense shows a notification titled with the group', async ({ page, context }) => {
-  await context.grantPermissions(['notifications'], { origin: appUrl() });
+async function fakePushService(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const endpoint = 'https://fcm.googleapis.com/fcm/send/e2e-phone';
     const subscription = {
@@ -22,6 +21,12 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
     PushManager.prototype.subscribe = () => Promise.resolve((current = subscription) as unknown as PushSubscription);
     PushManager.prototype.getSubscription = () => Promise.resolve(current as unknown as PushSubscription | null);
   });
+}
+
+// On a computer, the arrival ends at « who I am » (`openAs`): notifications are offered from my page only.
+test('a phone subscribes as who it is, and a push about an expense shows a notification titled with the group', async ({ page, context }) => {
+  await context.grantPermissions(['notifications'], { origin: appUrl() });
+  await fakePushService(page);
   const token = tokenFor('chromium', 'notifications');
   await openAs(page, token, 'Agathe');
   const title = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
@@ -75,4 +80,67 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
     ]);
   const badge = await page.request.get(`${appUrl()}/badge-96.png`);
   expect(badge.headers()['content-type']).toBe('image/png');
+});
+
+test.describe('on an Android phone', () => {
+  const phone = devices['Pixel 7'];
+  test.use({ userAgent: phone.userAgent, viewport: phone.viewport, deviceScaleFactor: phone.deviceScaleFactor, isMobile: true, hasTouch: true });
+
+  const step = (page: Page) => page.getByRole('heading', { level: 2, name: 'Recevoir les notifications ?' });
+
+  /** Opens a group of the corpus at its link and chooses Agathe, who has no photo: « Salut Agathe ! » passed by « Plus tard », up to the step. */
+  async function arriveAsAgathe(page: Page, token: string): Promise<void> {
+    await page.goto(`${appUrl()}/g/${token}`);
+    await page.getByRole('button', { name: 'Agathe', exact: true }).click();
+    const profile = page.getByRole('heading', { name: 'Salut Agathe !' });
+    await page.locator('form').filter({ has: profile }).getByRole('button', { name: 'Plus tard', exact: true }).click();
+    await expect(step(page)).toBeVisible();
+  }
+
+  test('asks for the notifications at the end of each arrival, and « Activer » subscribes as who the phone is', async ({ page, context }) => {
+    await context.grantPermissions(['notifications'], { origin: appUrl() });
+    await fakePushService(page);
+    const token = tokenFor('chromium', 'notifications-arrival');
+    await page.goto(`${appUrl()}/g/${token}`);
+    // The offer to install comes first, over « Qui es-tu ? », once per browser.
+    await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: 'Plus tard' }).click();
+    await arriveAsAgathe(page, token);
+    await expect(page.getByText('Étape 3 sur 3')).toBeAttached();
+
+    const subscribed = page.waitForResponse(`${appUrl()}/api/groups/${token}/subscription`);
+    await page.getByRole('button', { name: 'Activer', exact: true }).click();
+    const response = await subscribed;
+    expect(response.status()).toBe(200);
+    expect((response.request().postDataJSON() as { member: string }).member).toBe(memberId(token, 'Agathe'));
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
+    await page.getByRole('link', { name: 'Je suis Agathe' }).click();
+    await expect(page.getByText('Notifications activées sur cet appareil.')).toBeVisible();
+
+    // Another group asks again, the browser's permission already given.
+    const second = tokenFor('chromium', 'notifications-second');
+    await arriveAsAgathe(page, second);
+    await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  });
+
+  test('asks for them first at the creation of a group, without points, then « Invite les autres »', async ({ page, context }) => {
+    await context.grantPermissions(['notifications'], { origin: appUrl() });
+    await fakePushService(page);
+    // The offer to install made already: it would come once « Invite les autres » is closed.
+    await page.addInitScript(() => {
+      localStorage.setItem('la-pince:install-offered', new Date().toISOString());
+    });
+    await page.goto(`${appUrl()}/nouveau-groupe`);
+    await page.getByLabel('Nom du groupe').fill('Ski à Morzine');
+    await page.getByLabel('Ton prénom').fill('Agathe');
+    await page.getByRole('button', { name: 'Créer le groupe' }).click();
+    await expect(step(page)).toBeVisible();
+    await expect(page.getByText(/^Étape/)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
+    const invite = page.getByRole('dialog', { name: 'Invite les autres' });
+    await invite.getByRole('button', { name: 'Plus tard' }).click();
+    await expect(invite).toBeHidden();
+    await expect(page.getByText('Je suis Agathe')).toBeVisible();
+  });
 });

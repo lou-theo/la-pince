@@ -4,8 +4,10 @@ import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { browserInstallPlatform } from '../install/platform.ts';
 import { groupTotals } from '../model/group.ts';
 import { summaryOf } from '../model/groupSummary.ts';
+import { asksNotificationsAtArrival, detectInstallContext } from '../model/install.ts';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { listPhoneGroups, recordOpening, subscribePhoneGroups, updateSummary } from '../storage/phoneGroups.ts';
@@ -24,6 +26,7 @@ import layout from './Layout.module.css';
 import { Layout } from './Layout.tsx';
 import meStyles from './Me.module.css';
 import { RemoveGroup } from './RemoveGroup.tsx';
+import { pushPlatform, useGroupNotifications } from './useGroupNotifications.ts';
 import { useOnline } from './useOnline.ts';
 import type { GroupEdit, PhotoResult } from './view.ts';
 
@@ -42,12 +45,33 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
 
 function GroupLoader({ token }: { readonly token: string }) {
   const client = useApiClient();
-  // The group this phone just created: who I am is its creator before anything shows, then « Invite les autres » over the group (the place of the
-  // steps of an arrival, decision `docs/decisions/plusieurs-groupes.md`, points j and k).
+  // The group this phone just created: who I am is its creator before anything shows, then « Recevoir les notifications ? » where it asks, then
+  // « Invite les autres » over the group (the place of the steps of an arrival, decision `docs/decisions/plusieurs-groupes.md`, points j, k and m).
   const arrival = useArrival(token);
-  const [inviting, setInviting] = useState(arrival !== undefined);
-  // The group left with the sheet still open: the hold on a new version of the app ends with it.
+  const [creation, setCreation] = useState<'notifications' | 'inviting' | undefined>(arrival === undefined ? undefined : 'notifications');
+  // The group left before the sheet is closed: the hold on a new version of the app ends with it.
   useEffect(() => () => arrival?.release(), [arrival]);
+  // Whether an arrival asks for the notifications: where they work and are not refused, checked from the opening of the screen, while the group is
+  // read, so that the answer is there once who I am is chosen; fixed once known, activating them on its screen not taking it away. What the phone
+  // knows at once (context, Push API, a refusal) settles it before the first screen, whose points then leave the step out. Checked at each opening:
+  // whether it is an arrival is known only once the group is read.
+  const [mayAsk] = useState(() => {
+    const push = pushPlatform();
+    return (
+      asksNotificationsAtArrival(detectInstallContext(browserInstallPlatform().environment())) &&
+      push.support === 'ready' &&
+      push.permission() !== 'denied'
+    );
+  });
+  const notifications = useGroupNotifications({ token, active: mayAsk });
+  const [asks, setAsks] = useState<boolean | undefined>(mayAsk ? undefined : false);
+  if (asks === undefined && notifications.status !== 'checking') {
+    // Off: not subscribed yet. On, an instance without notifications or a permission refused: nothing to ask.
+    setAsks(notifications.status === 'off');
+  }
+  if (creation === 'notifications' && asks === false) {
+    setCreation('inviting');
+  }
   // A removal of this link left halfway ends first: the group opened again starts from an empty copy. Without one, the copy opens as it always did,
   // with no wait added before the first read.
   const [store] = useState(() => {
@@ -204,6 +228,16 @@ function GroupLoader({ token }: { readonly token: string }) {
         </Layout>
       );
     case 'ready':
+      // A group just created opens on « Recevoir les notifications ? » or on the group: the loading stays until the phone knows which.
+      if (creation === 'notifications' && asks === undefined) {
+        return (
+          <Layout>
+            <p className={layout.muted} role="status">
+              {m.group_loading()}
+            </p>
+          </Layout>
+        );
+      }
       // Always computed once ready; the check only tells the type so.
       return totals === undefined ? null : (
         <>
@@ -221,21 +255,26 @@ function GroupLoader({ token }: { readonly token: string }) {
             onRetry={() => void store.sync()}
             enqueue={store.enqueue}
             edits={edits}
+            notifications={{ asks, notifications }}
+            created={creation === 'notifications'}
+            onNotificationsDone={() => {
+              setCreation((step) => (step === 'notifications' ? 'inviting' : step));
+            }}
           />
-          {inviting ? (
+          {creation === 'inviting' ? (
             <InviteSheet
               token={token}
               title={state.group.title}
               onClosed={() => {
-                setInviting(false);
+                setCreation(undefined);
                 arrival?.release();
               }}
             />
-          ) : (
+          ) : creation === undefined ? (
             // First at an arrival, over « Qui es-tu ? » (decision `docs/decisions/plusieurs-groupes.md`, point k); after « Invite les autres » for
             // the group just created, never two sheets one over the other.
             <InstallOffer title={state.group.title} />
-          )}
+          ) : null}
         </>
       );
   }

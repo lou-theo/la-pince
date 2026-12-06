@@ -1,10 +1,13 @@
 import { type ApiError, groupIdSchema, memberIdSchema } from '@la-pince/core';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openNotificationDb } from '../storage/notificationDb.ts';
+import { addTakenOver, forget } from '../storage/phoneGroups.ts';
+import { updateJournal } from '../storage/removalJournal.ts';
 import { createApiClient } from '../sync/client.ts';
 import { ApiClientContext } from '../sync/context.ts';
+import { saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
 import type { PushPlatform, PushSupport } from '../sync/push.ts';
 import { json } from '../testing/fake-server.ts';
 import { Notifications } from './Notifications.tsx';
@@ -34,27 +37,38 @@ function subscription(name: string, key = publicKey): FakeSubscription {
   return fake as unknown as FakeSubscription;
 }
 
-/** A browser whose permission prompt answers `answer`, and whose push service gives a subscription named `phone`. */
+/**
+ * A browser whose permission prompt answers `answer`, once `prompt` settles when given, and whose push service gives a subscription named `phone`,
+ * its current one once `held` settles when given.
+ */
 function browser({
   support = 'ready',
   permission = 'default',
   answer = 'granted',
   current = null,
+  prompt,
+  held,
 }: {
   support?: PushSupport;
   permission?: NotificationPermission;
   answer?: NotificationPermission;
   current?: FakeSubscription | null;
+  prompt?: Promise<void>;
+  held?: Promise<void>;
 } = {}) {
   const state = { permission, current, subscribedWith: [] as string[] };
   const platform: PushPlatform = {
     support,
     permission: () => state.permission,
-    requestPermission: () => {
+    requestPermission: async () => {
+      await prompt;
       state.permission = answer;
-      return Promise.resolve(answer);
+      return answer;
     },
-    getSubscription: () => Promise.resolve(state.current),
+    getSubscription: async () => {
+      await held;
+      return state.current;
+    },
     subscribe: (key) => {
       state.subscribedWith.push(key);
       state.current = subscription('phone');
@@ -112,6 +126,11 @@ const remember = async (name: string, as = 'm1') => {
 };
 
 describe('notifications of a group', () => {
+  // The group on this phone's list, as once opened: a subscription is only saved for a group the phone still holds.
+  beforeEach(() => {
+    addTakenOver([{ token, archived: false, openedAt: 0 }]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -239,6 +258,82 @@ describe('notifications of a group', () => {
     expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
     expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE', 'PUT']);
     expect(await (await openNotificationDb()).leaving()).toStrictEqual([]);
+  });
+
+  it('stops in turn with a subscription being saved in another window, which does not come back after the stop', async () => {
+    const slow = Promise.withResolvers<undefined>();
+    const api = server({ hold: (as) => (as === 'm2' ? slow.promise : undefined) });
+    await remember('phone');
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    // Another window of the same phone saves the subscription as m2, its answer slow.
+    const other = saveSubscription(api.client, { token, title: 'Week-end', member: member('m2') }, subscription('phone'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes()).toHaveLength(2);
+    slow.resolve(undefined);
+    await other;
+    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT', 'PUT', 'DELETE']);
+    expect(await saved()).toStrictEqual([]);
+  });
+
+  it('does not save again at opening a subscription another window stopped while the browser was read', async () => {
+    const read = Promise.withResolvers<undefined>();
+    const api = server();
+    await remember('phone');
+    // Another group keeps the subscription of the browser alive after the stop.
+    await (
+      await openNotificationDb()
+    ).put({
+      groupId: groupIdSchema.parse('other'),
+      token: `other-token-${'x'.repeat(32)}`,
+      title: 'Coloc',
+      endpoint: endpoint('phone'),
+      member: member('m9'),
+    });
+    const current = subscription('phone');
+    show(api.client, browser({ current, permission: 'granted', held: read.promise }).platform);
+    await waitFor(() => {
+      expect(api.calls.map((call) => call.url)).toContain('/api/notifications/key');
+    });
+    // The stop of another window, while this one waits for the browser.
+    await stopNotifications(api.client, token, browser({ current, permission: 'granted' }).platform);
+    read.resolve(undefined);
+    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE']);
+    expect((await saved()).map((group) => group.groupId)).toStrictEqual(['other']);
+  });
+
+  it('subscribes no group removed from this phone while the browser asked for its permission', async () => {
+    const prompt = Promise.withResolvers<undefined>();
+    const api = server();
+    show(api.client, browser({ prompt: prompt.promise }).platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    // Removed by another window while the prompt is open, its removal ended.
+    forget(token);
+    prompt.resolve(undefined);
+    // The window still showing it offers them again rather than telling them on.
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Activer les notifications' }).disabled).toBe(false);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.writes()).toStrictEqual([]);
+    expect(await saved()).toStrictEqual([]);
+  });
+
+  it('subscribes a group opened again while its removal waited in the journal', async () => {
+    // A removal stopped at its database, the group opened again since: back in the list, it is no longer removed.
+    updateJournal(() => [{ token, step: 'database' }]);
+    const api = server();
+    show(api.client, browser().platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT']);
   });
 
   it('tells when the server could not take the subscription at opening, and stays on to try again at the next', async () => {

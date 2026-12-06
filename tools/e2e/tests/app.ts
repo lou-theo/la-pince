@@ -26,7 +26,8 @@ export async function chooseMember(page: Page, member: string): Promise<void> {
   const chosen = page.getByText(`Je suis ${member}`);
   await expect(profile.or(chosen)).toBeVisible();
   if (await profile.isVisible()) {
-    await page.getByRole('button', { name: 'Plus tard', exact: true }).click();
+    // Its own « Plus tard », in its form: the step of the notifications has one too.
+    await page.locator('form').filter({ has: profile }).getByRole('button', { name: 'Plus tard', exact: true }).click();
   }
   await expect(chosen).toBeVisible();
 }
