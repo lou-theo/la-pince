@@ -77,8 +77,8 @@ function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[]): Operat
 
 /**
  * Whether the version at `index` can be restored: it has an entry and differs, as shown, from the current version, restoring an equal one changing
- * nothing (decision `docs/decisions/detail-et-historique.md`, point 7). The current version is never restorable, nor a deletion; neither is any
- * version of a deleted operation, whose restoration is that of the deleted operation.
+ * nothing (decision `docs/decisions/detail-et-historique.md`, points 7 and 11). The current version is never restorable, nor a deletion; every
+ * version with an entry of a deleted operation is, restoring it bringing the operation back.
  */
 function restorable(versions: readonly Operation[], index: number, groupEmoji: readonly GroupEmoji[]): boolean {
   const revision = versions[index];
@@ -87,8 +87,7 @@ function restorable(versions: readonly Operation[], index: number, groupEmoji: r
     revision !== undefined &&
     current !== undefined &&
     isLive(revision) &&
-    isLive(current) &&
-    !sameContent(asShown(revision, groupEmoji), asShown(current, groupEmoji))
+    (!isLive(current) || !sameContent(asShown(revision, groupEmoji), asShown(current, groupEmoji)))
   );
 }
 
@@ -170,6 +169,8 @@ export interface OperationVersion {
   readonly recordedAt: string | undefined;
   /** It deletes the operation: `operation` is then the operation as the version before left it. */
   readonly deleted: boolean;
+  /** The version whose content it shows: itself, or for a deletion the last version with an entry before it, which restoring the operation copies. */
+  readonly content: RevisionId;
   /** It can be restored (`restoration`). */
   readonly restorable: boolean;
   /** The operation as this version left it, with this version's author, time and wait in the outbox. */
@@ -207,6 +208,7 @@ export function operationVersion(
     author,
     recordedAt,
     deleted: !isLive(revision),
+    content: content.revisionId,
     restorable: restorable(versions, index, groupEmoji),
     operation: {
       id,
@@ -226,6 +228,20 @@ export function operationVersion(
   };
 }
 
+/**
+ * A deleted operation as its detail shows it (decision `docs/decisions/detail-et-historique.md`, point 11): its deletion, the current version, shown
+ * as the version before left it; `undefined` for an operation not deleted, unknown, or whose versions the phone has not read yet.
+ */
+export function deletedOperation(
+  id: OperationId,
+  revisions: readonly Change[] | undefined,
+  outbox: readonly Operation[],
+  groupEmoji: readonly GroupEmoji[],
+): OperationVersion | undefined {
+  const current = versionsOf(id, revisions, outbox).versions.at(-1);
+  return current === undefined || isLive(current) ? undefined : operationVersion(id, revisions, outbox, current.revisionId, groupEmoji);
+}
+
 /** What restoring a version would do, as the sheet that asks for it says (decision `docs/decisions/detail-et-historique.md`, point 7). */
 export interface Restoration {
   /** The number of the version restored, as the history gives it. */
@@ -234,8 +250,17 @@ export interface Restoration {
   readonly author: MemberId | undefined;
   readonly recordedAt: string | undefined;
   readonly kind: Kind;
-  /** What restoring it changes to the current version, for who I am, the emoji compared as shown. */
+  /**
+   * What restoring it changes to the current version, for who I am, the emoji compared as shown; to an operation deleted, what it changes to the
+   * last version before the deletion, my share starting from 0.
+   */
   readonly diff: RevisionDiff;
+  /** Its amount. */
+  readonly total: Cents;
+  /** The deletion it undoes, when the operation is deleted: who deleted it. */
+  readonly deletion: { readonly author: MemberId | undefined } | undefined;
+  /** It is the last version before the deletion of a deleted operation: restoring it brings the operation back as it was. */
+  readonly latest: boolean;
   /** The version restored as it was written, its emoji as written: an emoji of the group deleted since stays itself. */
   readonly source: LiveRevision;
   /** The current version, which the restoration follows: undoing the restoration restores it. */
@@ -244,7 +269,7 @@ export interface Restoration {
 
 /**
  * Restoring the version `revisionId` of an operation, seen by `member`, against its current version; `undefined` when that version cannot be
- * restored (unknown, current, a deletion, equal to the current one, or an operation deleted).
+ * restored (unknown, current, a deletion, or equal to the current one).
  */
 export function restoration(
   id: OperationId,
@@ -261,15 +286,50 @@ export function restoration(
   if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji)) {
     return undefined;
   }
+  const lastLive = versions.slice(index + 1).findLast(isLive) ?? source;
+  const deleted = !isLive(current);
+  const diff = compareRevisions(asShown(current, groupEmoji), asShown(source, groupEmoji), member);
   return {
     number: index + 1,
     author: source.author,
     recordedAt: source.recordedAt,
     kind: source.entry.kind,
-    diff: compareRevisions(asShown(current, groupEmoji), asShown(source, groupEmoji), member),
+    // As the history says it (`revisionHistory`): the fields against the last version before the deletion, my share from 0.
+    diff: deleted ? { ...diff, changes: compareRevisions(asShown(lastLive, groupEmoji), asShown(source, groupEmoji), member).changes } : diff,
+    total: computeEffect(id, source.entry).total,
+    deletion: deleted ? { author: current.author } : undefined,
+    latest: deleted && lastLive.revisionId === source.revisionId,
     source,
     current: current.revisionId,
   };
+}
+
+/** How to undo a restoration: restore the version it followed, or delete the operation again when it brought a deleted operation back. */
+export type Undo = { readonly kind: 'restore'; readonly target: Restoration } | { readonly kind: 'delete'; readonly operation: LiveRevision };
+
+/**
+ * How to undo the restoration `restored`, made on the version `previous`, seen by `member`; `undefined` once another version arrived since, after it
+ * or ranked before it while it waited in the outbox, which undoing it would undo too (decision d5), or when undoing it would change nothing.
+ */
+export function undoOf(
+  id: OperationId,
+  revisions: readonly Change[] | undefined,
+  outbox: readonly Operation[],
+  { restored, previous }: { readonly restored: RevisionId; readonly previous: RevisionId },
+  member: MemberId,
+  groupEmoji: readonly GroupEmoji[],
+): Undo | undefined {
+  const { versions } = versionsOf(id, revisions, outbox);
+  const current = versions.at(-1);
+  const before = versions.at(-2);
+  if (current === undefined || before === undefined || current.revisionId !== restored || before.revisionId !== previous || !isLive(current)) {
+    return undefined;
+  }
+  if (!isLive(before)) {
+    return { kind: 'delete', operation: current };
+  }
+  const target = restoration(id, revisions, outbox, previous, member, groupEmoji);
+  return target === undefined ? undefined : { kind: 'restore', target };
 }
 
 /**

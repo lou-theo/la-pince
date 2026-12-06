@@ -1,6 +1,6 @@
 # Détail d'une opération
 
-Repères : `src/screens/OperationDetail.tsx`, `SplitView.tsx`, `src/model/detailSplit.ts`, `Operations.module.css`, décision [Détail d'une dépense et historique des modifications](../decisions/detail-et-historique.md).
+Repères : `src/screens/OperationDetail.tsx`, `SplitView.tsx`, `src/model/detailSplit.ts`, `deletedOperation` de `src/model/history.ts`, `Operations.module.css`, décision [Détail d'une dépense et historique des modifications](../decisions/detail-et-historique.md).
 
 ## Écran
 
@@ -54,11 +54,26 @@ L'heure est celle où le téléphone a enregistré la version (`recordedAt`), su
 
 « Supprimer la dépense » demande une confirmation en ligne, « Supprimer « titre » pour tout le groupe ? », puis met en file la version de suppression (`deletionOf`) et revient à la liste en remplaçant l'entrée de l'historique du navigateur, sauf si la personne a déjà quitté l'écran ; une erreur de mise en file s'affiche sous la confirmation.
 
-Une opération inconnue ou supprimée affiche « Cette dépense n'existe pas, ou elle a été supprimée. » sous la même barre, sans « Modifier ».
+Une opération inconnue affiche « Cette dépense n'existe pas. » sous la même barre, sans « Modifier » ; tant que le téléphone n'a pas lu les versions (`historyComplete` faux), il ne connaît d'une supprimée que sa suppression et dit « Cette dépense n'existe pas, ou elle a été supprimée. », comme le formulaire de modification d'une supprimée.
+
+## Une supprimée ouverte
+
+Une opération supprimée s'ouvre à la même route (décision [Détail et historique](../decisions/detail-et-historique.md), point 11) : la barre dit « Dépense supprimée » (« Remboursement supprimé ») et porte « Restaurer » à la place de « Modifier » ; le corps (`OperationBody`) montre sa dernière version vivante, titre et montant barrés et grisés, emoji estompé et grisé, sous la ligne rouge de la suppression, celle de l'écran d'une version (`DeletionLine`, [historique.md](historique.md)), qui mène ici à l'historique (« Supprimée par Basile · dim. 29 nov. à 18:40 · Historique › ») ; ni ligne « Modifiée par », ni « Supprimer ».
+
+`deletedOperation` (modèle, couvert à 100 %) la rend depuis les versions du téléphone : l'opération telle que sa dernière version vivante l'a laissée, l'auteur et l'heure de la suppression, et l'identifiant de cette version vivante, que « Restaurer » recopie ; elle marche donc hors ligne, et la page reste « En attente d'envoi » tant que la suppression attend dans la file.
+
+« Restaurer » ouvre la feuille « Restaurer « Pizzas » ? » ([historique.md](historique.md), section Restaurer une version) ; une fois la restauration en file, l'écran reste sur le détail redevenu vivant, avec en bas le bandeau « Dépense restaurée · Annuler » (« Remboursement restauré »), le temps des bandeaux de l'app ; « Annuler » met en file une nouvelle suppression, aux mêmes conditions que l'annulation d'une restauration, et l'écran redevient celui de la supprimée.
+
+Si un autre téléphone a ramené l'opération pendant que la feuille était ouverte, la feuille devient celle d'une version et le bandeau dit « Version N restaurée » ; s'il a ramené le même contenu, il n'y a plus rien à restaurer et la feuille se ferme.
+
+La feuille et le bandeau tiennent leur place dans l'écran quel que soit l'état de l'opération, pour que la feuille reste ouverte pendant que l'opération qu'elle restaure redevient vivante.
 
 ## Tests
 
 - Modèle : `edited` et `recordedAt` d'une opération (`group.test.ts`), formats des jours et de l'heure d'enregistrement (`dates.test.ts`), répartition du détail (`detailSplit.test.ts`), dont une propriété fast-check : sur des saisies tirées au hasard, versions 1 et 2, chaque total affiché est la part de l'effet au centime et leur somme le montant.
 - Écran (`OperationDetail.test.tsx`, `App.test.tsx`) : barre et retour, payeur seul ou plusieurs payeurs avec ma ligne, première et dernière version, moi, import avec et sans heure, remboursement, opération inconnue ; phrases de la répartition (parts égales et centime restant, reste en montants, en montants avec un montant à part d'un seul membre, un seul membre, parts, reste en parts à côté de montants à part).
 - Bout en bout (`detail.spec.ts`) : une dépense ajoutée dans un navigateur, modifiée dans un second, dit « Modifiée par Basile » et l'heure dans le premier. `version2.spec.ts` et `montant-a-part.spec.ts` : les totaux de la répartition sont les parts que le cœur calcule hors de l'app, au centime.
+- Écran, supprimée (`OperationDetail.test.tsx`, `RestoreSheet.test.tsx`) : sa barre, son haut barré, sa ligne de suppression et le lien vers l'historique, un remboursement supprimé dans Tricount ; la feuille sur les chiffres de la maquette, la version envoyée égale à la dernière version vivante, le bandeau et la suppression envoyée par « Annuler », la restauration hors ligne, les phrases de la feuille (élision, autre auteur que celui de la suppression, moi, Tricount).
+- Bout en bout (`supprimees.spec.ts`) : Agathe supprime une dépense ; Basile, hors ligne, l'ouvre par son adresse, la restaure, puis le réseau revient ; le serveur a la copie de la version supprimée, et Agathe revoit la dépense, ses soldes égaux au centime à ceux que le cœur calcule hors de l'app.
+- Captures : `supprimee-ouverte`, `supprimee-ouverte-sombre`, `restaurer-supprimee` (la feuille), `supprimee-restauree` (le détail après, avec son bandeau).
 - Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.

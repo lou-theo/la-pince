@@ -1,20 +1,18 @@
-import { type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type Kind, operationIdSchema, type RevisionId } from '@la-pince/core';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 
-import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { type HistoryEntry, operationHistory, type Restoration, restoration } from '../model/history.ts';
+import { type HistoryEntry, operationHistory } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
-import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
+import { useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import styles from './OperationHistory.module.css';
-import { restore, type Restored, type RestoredHandoff, RestoreSheet } from './RestoreSheet.tsx';
-import { useMounted } from './useMounted.ts';
+import { type Restored, RestoredBand, type RestoredHandoff, RestoreSheet } from './RestoreSheet.tsx';
 import { useToday } from './useToday.ts';
 import { FieldDiff, fieldWord, ShareBadges } from './VersionDiff.tsx';
 import { type GroupView, memberOf, shortName } from './view.ts';
@@ -53,7 +51,8 @@ export function OperationHistory({
     return (
       <>
         {back(m.history_back_expense())}
-        <p className={layout.muted}>{m.operation_not_found()}</p>
+        {/* Before its versions are read, the phone knows of a deleted operation its deletion alone. */}
+        <p className={layout.muted}>{view.historyComplete ? m.operation_unknown() : m.operation_not_found()}</p>
       </>
     );
   }
@@ -104,73 +103,11 @@ export function OperationHistory({
             />
           )}
           {band === undefined ? null : (
-            <RestoredBand view={view} id={parsed.data} band={band} current={latest.revisionId} before={entries[1]?.revisionId} onChange={setBand} />
+            <RestoredBand view={view} band={band} title={m.restored_band({ number: String(band.number) })} onChange={setBand} />
           )}
         </div>
       )}
     </>
-  );
-}
-
-/**
- * « Version N restaurée » at the bottom of the history, with « Annuler » while the restoration is the current version and still follows the version
- * it was made on (decision d5): another version arrived since, after it or ranked before it while it waited to be sent, undoing it would undo that one
- * too. « Annuler » restores in turn the version the restoration followed, a new version again.
- */
-function RestoredBand({
-  view,
-  id,
-  band,
-  current,
-  before,
-  onChange,
-}: {
-  readonly view: GroupView;
-  readonly id: OperationId;
-  readonly band: Restored;
-  readonly current: RevisionId;
-  /** The version before the current one, if any. */
-  readonly before: RevisionId | undefined;
-  readonly onChange: (band: Restored | undefined) => void;
-}) {
-  const [undoing, setUndoing] = useState(false);
-  // A state is read at the next render: a second touch in the same frame would get through it.
-  const working = useRef(false);
-  const mounted = useMounted();
-  const target =
-    current === band.revisionId && before === band.previous
-      ? restoration(id, view.history.get(id), view.outbox, band.previous, view.me, view.groupEmoji)
-      : undefined;
-  const undo = async (previous: Restoration) => {
-    if (working.current) {
-      return;
-    }
-    working.current = true;
-    setUndoing(true);
-    const result = await restore(view, id, previous);
-    working.current = false;
-    if (mounted.current) {
-      setUndoing(false);
-      onChange(result.ok ? undefined : { ...band, error: result.error });
-    }
-  };
-  return (
-    <Band
-      nav={false}
-      {...(target !== undefined
-        ? {
-            action: {
-              text: undoing ? m.undo_cancelling() : m.undo_button(),
-              label: m.restored_undo_label(),
-              disabled: undoing,
-              onClick: () => void undo(target),
-            },
-          }
-        : {})}
-    >
-      <BandTitle>{m.restored_band({ number: String(band.number) })}</BandTitle>
-      {band.error === undefined ? undefined : <BandDetail alert>{queueErrorMessage(band.error)}</BandDetail>}
-    </Band>
   );
 }
 

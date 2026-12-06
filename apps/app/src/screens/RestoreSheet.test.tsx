@@ -1,5 +1,5 @@
 import { type Change, memberIdSchema, type Operation, operationIdSchema, revisionIdSchema } from '@la-pince/core';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -276,6 +276,172 @@ describe('restoring a version', () => {
   });
 });
 
+describe('restoring a deleted operation', () => {
+  // The pizzas of the mock-ups, Bruno (who I am) in Agathe's place: added by him, modified by Alice (38,50 €, drinks apart for her and Chloé),
+  // deleted by `deleter`.
+  const pizzaEntry = (total: number) => ({
+    version: 2,
+    kind: 'expense',
+    payer: 'm1',
+    total,
+    lines: [
+      { member: 'm2', amount: 1_200 },
+      { member: 'm1', amount: total - 2_700 },
+      { member: 'm3', amount: 900 },
+    ],
+    items: [{ label: 'Boissons', amount: 600, members: ['m1', 'm3'] }],
+  });
+  const pizzas = ({ modifier = 'm1', deleter = 'm1' }: { modifier?: string; deleter?: string } = {}): [Change, Change, Change] => {
+    const base = { id: 'op-pizzas', date: '2026-11-28', title: 'Pizzas' };
+    const added = change({ ...base, author: 'm2', recordedAt: '2026-11-28T19:00:00Z', emoji: '🍕', entry: pizzaEntry(3_550) });
+    const { createdSeq } = added;
+    return [
+      added,
+      change({ ...base, author: modifier, recordedAt: '2026-11-29T06:15:00Z', emoji: '🍕', entry: pizzaEntry(3_850), createdSeq }),
+      change({ ...base, author: deleter, recordedAt: '2026-11-30T03:40:00Z', deleted: true, createdSeq }),
+    ];
+  };
+  /** What deleting the pizzas again sends: a deletion of the same title and day, by who I am, at the time of the phone. */
+  const deletionSent = {
+    id: 'op-pizzas',
+    revisionId: expect.any(String) as unknown,
+    title: 'Pizzas',
+    date: '2026-11-28',
+    author: 'm2',
+    recordedAt: '2026-12-05T20:00:00.000Z',
+    deleted: true,
+  };
+
+  it('asks from the bar of its detail, saying who left it so, its version and amount, and my share, as the mock-up', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas() });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer « Pizzas » ?' });
+    expect(within(sheet).getByText(/^La dépense revient/).textContent).toBe(
+      "La dépense revient telle qu'Alice l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes.",
+    );
+    // No field changes: the expense comes back as it was.
+    expect(within(sheet).queryAllByRole('list')).toStrictEqual([]);
+    expect(within(sheet).getByText(spoken('Ma part 0,00 € devient 12,00 €'))).toBeDefined();
+    expect(within(sheet).getByText("Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+  });
+
+  it('sends a copy of its last version, stays on its detail back alive with « Dépense restaurée », and « Annuler » deletes it again', async () => {
+    const versions = pizzas();
+    const [, kept] = versions;
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: versions });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toStrictEqual(restorationSent(kept));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Modifier' })).toBeDefined();
+    expect(bandTitle()).toBe('Dépense restaurée');
+    await user.click(within(band()).getByRole('button', { name: 'Annuler cette restauration' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(2);
+    });
+    expect(posted[1]).toStrictEqual(deletionSent);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('restores offline, the expense back alive and waiting in the outbox', async () => {
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-pizzas', {
+      more: pizzas(),
+      down: (_, init) => init?.method === 'POST',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    await screen.findByRole('status');
+    expect(bandTitle()).toBe('Dépense restaurée');
+    expect(screen.getByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
+    expect(screen.getByText("En attente d'envoi")).toBeDefined();
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('says who left it so without « avant de la supprimer » when another deleted it, and « je » for me', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas({ modifier: 'm3', deleter: 'm1' }) });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    expect(within(screen.getByRole('dialog')).getByText(/^La dépense revient/).textContent).toBe(
+      "La dépense revient telle que Chloé l'avait laissée (version 2, 38,50 €), et compte de nouveau dans les soldes.",
+    );
+    cleanup();
+    const mine = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas({ modifier: 'm2', deleter: 'm2' }) });
+    await mine.user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    expect(within(screen.getByRole('dialog')).getByText(/^La dépense revient/).textContent).toBe(
+      "La dépense revient telle que je l'avais laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes.",
+    );
+  });
+
+  it('brings back a reimbursement of the import, what I received from 0', async () => {
+    const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
+    const deleted = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', author: 'm1', deleted: true, createdSeq: imported.createdSeq });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-back', { more: [imported, deleted] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Remboursement supprimé' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Restaurer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer « Rendu » ?' });
+    expect(within(sheet).getByText(/^Le remboursement revient/).textContent).toBe(
+      'Le remboursement revient tel que saisi dans Tricount (version 1, 5,00 €), et compte de nouveau dans les soldes.',
+    );
+    expect(within(sheet).getByText(spoken('Reçu 0,00 € devient 5,00 €'))).toBeDefined();
+    expect(
+      within(sheet).getByText("Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé."),
+    ).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    await screen.findByRole('status');
+    expect(bandTitle()).toBe('Remboursement restauré');
+  });
+
+  it('keeps the band of a restored expense off the detail of another operation', async () => {
+    const token = nextToken();
+    const { user, location } = await openAsBruno(token, '/operations/op-pizzas', { more: pizzas() });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
+    expect(await screen.findByRole('status')).toBeDefined();
+    act(() => {
+      location.navigate(`/g/${token}/operations/op-shopping`);
+    });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Courses' })).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('restores an older version from its history, the fields against the last one before the deletion, and « Annuler » deletes it again', async () => {
+    const versions = pizzas();
+    const [first] = versions;
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-pizzas/historique', { more: versions });
+    await user.click(await screen.findByRole('button', { name: /^J'ai ajouté la dépense/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    expect(within(sheet).getByText(/^La dépense redevient/).textContent).toBe(
+      "La dépense redevient celle que j'ai saisie le sam. 28 nov. à 09:00. Ce qui change :",
+    );
+    expect(spokenText(within(sheet).getByText('Le montant').parentElement ?? document.body)).toBe('Le montant38,50 € devient 35,50 €');
+    expect(within(sheet).getByText(spoken('Ma part 0,00 € devient 12,00 €'))).toBeDefined();
+    expect(within(sheet).getByText("Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toStrictEqual(restorationSent(first));
+    expect(bandTitle()).toBe('Version 1 restaurée');
+    await user.click(within(band()).getByRole('button', { name: 'Annuler cette restauration' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(2);
+    });
+    expect(posted[1]).toStrictEqual(deletionSent);
+  });
+
+  it('asks « Restaurer « Pizzas » ? » from the history too, for its last version before the deletion', async () => {
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas/historique', { more: pizzas() });
+    await user.click(await screen.findByRole('button', { name: /^Alice · le montant/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 2' }));
+    expect(screen.getByRole('dialog', { name: 'Restaurer « Pizzas » ?' })).toBeDefined();
+  });
+});
+
 describe('the band after a restoration', () => {
   const id = operationIdSchema.parse('op-dinner');
   /** The history of the dinner as a phone holds it, a band handed by the screen of a version. */
@@ -306,6 +472,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.getByRole('button', { name: 'Annuler cette restauration' })).toBeDefined();
@@ -321,6 +488,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
@@ -335,6 +503,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(bandTitle()).toBe('Version 1 restaurée');
     expect(screen.queryByRole('button', { name: 'Annuler cette restauration' })).toBeNull();
@@ -347,6 +516,7 @@ describe('the band after a restoration', () => {
       number: 1,
       revisionId: revisionIdSchema.parse('rev-restoring'),
       previous: versions[2].revisionId,
+      undeleted: false,
     });
     expect(screen.queryByRole('status')).toBeNull();
   });

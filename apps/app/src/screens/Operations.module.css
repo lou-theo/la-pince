@@ -92,14 +92,59 @@
   white-space: nowrap;
 }
 
-/* A deleted operation: its emoji faded, its title and amount struck and grey. */
+/* A deleted operation: its emoji faded and grey (a colored emoji at half opacity still reads as alive), its title and amount struck and grey. */
 .deletedHeader .tile {
   opacity: 0.5;
+  filter: grayscale(1);
 }
 
 .deletedHeader .title,
 .deletedHeader .bigAmount {
   color: var(--color-muted);
+}
+
+/* « Restaurer » in the bar of a deleted operation, a button dressed as « Modifier », narrower so that « Dépense supprimée » fits a 390 px phone. */
+.restore {
+  gap: 0.375rem;
+  padding: var(--space-2) 0.875rem;
+  border: 0;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.restore svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Who deleted the operation, red, under its struck top; on its detail, a link to its history. */
+.deletion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.deletion strong {
+  font-weight: 700;
+}
+
+.deletion > svg:first-child {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.deletionHistory {
+  flex: none;
 }
 
 .sectionTitle {

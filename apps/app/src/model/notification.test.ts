@@ -24,11 +24,11 @@ describe('notificationOf', () => {
     expect(notificationOf(operations(1, [notice('changed', 'Pizza')]), group).body).toBe('Bruno a modifié « Pizza »');
   });
 
-  it('opens the group for a deletion, whose operation no longer shows', () => {
+  it('opens the deleted operation for a deletion, whose detail offers to restore it', () => {
     expect(notificationOf(operations(1, [notice('deleted', 'Pizza')]), group)).toStrictEqual({
       title: 'Week-end',
       body: 'Bruno a supprimé « Pizza »',
-      path: `/g/${group.token}`,
+      path: `/g/${group.token}/operations/op1`,
     });
   });
 
