@@ -71,18 +71,16 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
   // The page opens on the copy this phone saved, possibly from before the choice, then catches up with the server.
   await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
-  // As the mock-up I: my own debt in my card's head, what I advance for Isidore under it, his card right after mine.
+  // My card at the sum of its lines, what Isidore owes me included, his card right after mine.
   const heads = page.getByRole('heading', { level: 2 });
-  await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 99,10 € au groupe.');
+  await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 102,94 € au groupe.');
   await expect(heads.nth(1)).toHaveAttribute('aria-label', 'Isidore, invité, doit, 3,84 €');
-  await expect(page.getByText(/^J'avance aussi 3,84.€ pour Isidore, qui me les rend\.$/)).toBeVisible();
 
-  // Isidore pays me back: his line is paid, the others stay as they were, and my card says my debt, the sum of its lines.
+  // Isidore pays me back: his line is paid, the others stay as they were, and so does my card.
   await page.getByRole('button', { name: "C'est payé : Isidore doit 3,84 € à Agathe (moi)" }).click();
   await expect(page.getByRole('listitem', { name: /^Payé : Isidore → Moi/ })).toBeVisible();
   await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.filter((transfer) => !transfer.startsWith('Isidore>')).toSorted());
   await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 102,94 € au groupe.');
-  await expect(page.getByText(/^J'avance aussi/)).toBeHidden();
 });
 
 test('a choice made stale by another browser is refused, read again and said, the grid up to date', async ({ page, browser }, info) => {

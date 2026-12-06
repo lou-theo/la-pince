@@ -89,22 +89,22 @@ describe('debtorCards', () => {
     // m1 owed the most when the screen opened, then paid m3 all of it: m2 now owes more, m4 owes for the first time.
     const now = [transfer('m2', 'm3', 900), transfer('m4', 'm3', 50)];
     const paid = [paidOf(transfer('m1', 'm3', 1_000), 'op-a')];
-    expect(debtorCards(now, members, [], paid, live, [id('m1'), id('m2')])).toStrictEqual([
-      { debtor: 'm1', total: 0, rows: [{ kind: 'paid', ...paid[0] }], guest: false, notes: [], toGroup: true },
-      { debtor: 'm2', total: 900, rows: [{ kind: 'due', transfer: now[0] }], guest: false, notes: [], toGroup: true },
-      { debtor: 'm4', total: 50, rows: [{ kind: 'due', transfer: now[1] }], guest: false, notes: [], toGroup: true },
+    expect(debtorCards(now, members, paid, live, [id('m1'), id('m2')])).toStrictEqual([
+      { debtor: 'm1', total: 0, rows: [{ kind: 'paid', ...paid[0] }], guest: false, toGroup: true },
+      { debtor: 'm2', total: 900, rows: [{ kind: 'due', transfer: now[0] }], guest: false, toGroup: true },
+      { debtor: 'm4', total: 50, rows: [{ kind: 'due', transfer: now[1] }], guest: false, toGroup: true },
     ]);
   });
 
   it('drops the card of a debtor whose only line was undone, and orders like transfersByDebtor without an order', () => {
     const paid = [paidOf(transfer('m1', 'm3', 1_000), 'op-undone')];
     const now = [transfer('m4', 'm3', 50), transfer('m2', 'm3', 900)];
-    expect(debtorCards(now, members, [], paid, live, []).map((card) => card.debtor)).toStrictEqual(['m2', 'm4']);
+    expect(debtorCards(now, members, paid, live, []).map((card) => card.debtor)).toStrictEqual(['m2', 'm4']);
   });
 
   it('does not add the card twice of a debtor who still owes after a payment', () => {
     const paid = [paidOf(transfer('m2', 'm3', 100), 'op-a')];
-    const cards = debtorCards([transfer('m2', 'm4', 300)], members, [], paid, live, [id('m2')]);
+    const cards = debtorCards([transfer('m2', 'm4', 300)], members, paid, live, [id('m2')]);
     expect(cards).toHaveLength(1);
     expect(cards[0]?.rows.map((row) => row.kind)).toStrictEqual(['paid', 'due']);
   });
@@ -114,47 +114,24 @@ describe('debtorCards', () => {
     const withGuests = members.map((member) =>
       member.id === 'm3' ? { ...member, settlesWith: id('m1') } : member.id === 'm4' ? { ...member, settlesWith: id('m2') } : member,
     );
-    const balancesOf = (amounts: readonly number[]): BalanceLine[] => withGuests.map((member, index) => ({ member, balance: amounts[index] ?? 0 }));
     const guestOwes = { ...transfer('m3', 'm1', 384), guest: id('m3') };
     const owedToGuest = { ...transfer('m2', 'm4', 3_548), guest: id('m4') };
 
-    it("heads the card of a member who owes by themselves at their own balance, says what they advance for their guest, and tags the guest's card", () => {
+    it("heads a member's card at the sum of their lines, what they pass on for their guest included, the guest's card tagged", () => {
       // m1 owes 99,10 € by themselves and 3,84 € for m3, all to m2.
-      const now = [guestOwes, transfer('m1', 'm2', 10_294)];
-      const cards = debtorCards(now, withGuests, balancesOf([-9_910, 10_294, -384]), [], live, []);
-      expect(cards.map(({ debtor, total, guest, notes, toGroup }) => ({ debtor, total, guest, notes, toGroup }))).toStrictEqual([
-        { debtor: 'm1', total: 9_910, guest: false, notes: [{ guest: 'm3', amount: 384, kind: 'advances' }], toGroup: true },
-        { debtor: 'm3', total: 384, guest: true, notes: [], toGroup: false },
+      const cards = debtorCards([guestOwes, transfer('m1', 'm2', 10_294)], withGuests, [], live, []);
+      expect(cards.map(({ debtor, total, guest, toGroup }) => ({ debtor, total, guest, toGroup }))).toStrictEqual([
+        { debtor: 'm1', total: 10_294, guest: false, toGroup: true },
+        { debtor: 'm3', total: 384, guest: true, toGroup: false },
       ]);
     });
 
-    it('heads the card of a member who owes nothing by themselves at the sum of their lines, and says what they owe their guest', () => {
-      // m2 is ahead by 1,00 € and owes 35,48 € to m4, ahead by as much: the group gives back 36,48 € to m2.
-      const now = [owedToGuest, transfer('m1', 'm2', 3_648)];
-      const cards = debtorCards(now, withGuests, balancesOf([-3_648, 100, 0, 3_548]), [], live, []);
-      expect(cards.map(({ debtor, total, notes, toGroup }) => ({ debtor, total, notes, toGroup }))).toStrictEqual([
-        { debtor: 'm1', total: 3_648, notes: [], toGroup: true },
-        { debtor: 'm2', total: 3_548, notes: [{ guest: 'm4', amount: 3_548, kind: 'owes' }], toGroup: false },
-      ]);
-    });
-
-    it('heads at the sum of their lines the card of a member who owes their guest more than their own debt, the group paying them the rest', () => {
-      // m2 owes 10,00 € by themselves, m4 is ahead by 35,48 €: m2 pays m4 35,48 € and m1 pays m2 25,48 €, no line of m2 to the group.
-      const now = [owedToGuest, transfer('m1', 'm2', 2_548)];
-      const cards = debtorCards(now, withGuests, balancesOf([-2_548, -1_000, 0, 3_548]), [], live, []);
+    it('heads at the sum of their lines the card of a member who owes their guest, the line to the guest not to the group', () => {
+      // m2 owes 10,00 € by themselves, m4 is ahead by 35,48 €: m2 pays m4 35,48 € and m1 pays m2 25,48 €.
+      const cards = debtorCards([owedToGuest, transfer('m1', 'm2', 2_548)], withGuests, [], live, []);
       expect(cards.map(({ debtor, total, toGroup }) => ({ debtor, total, toGroup }))).toStrictEqual([
         { debtor: 'm2', total: 3_548, toGroup: false },
         { debtor: 'm1', total: 2_548, toGroup: true },
-      ]);
-    });
-
-    it('heads at the sum of their lines the card of a member even by themselves', () => {
-      // m1 is at 0 and passes on to m2 the 3,84 € m3 owes.
-      const now = [guestOwes, transfer('m1', 'm2', 384)];
-      const cards = debtorCards(now, withGuests, balancesOf([0, 384, -384]), [], live, []);
-      expect(cards.map(({ debtor, total, toGroup }) => ({ debtor, total, toGroup }))).toStrictEqual([
-        { debtor: 'm1', total: 384, toGroup: true },
-        { debtor: 'm3', total: 384, toGroup: false },
       ]);
     });
   });

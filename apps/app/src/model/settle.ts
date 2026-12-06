@@ -8,7 +8,7 @@ import {
   type SuggestedTransfer,
 } from '@la-pince/core';
 
-import { balanceOf, transfersByDebtor } from './balances.ts';
+import { transfersByDebtor } from './balances.ts';
 import type { BalanceLine } from './group.ts';
 import { newReimbursement, readForm } from './operationForm.ts';
 
@@ -48,29 +48,14 @@ export function transferRows(due: readonly SuggestedTransfer[], paid: readonly P
   ];
 }
 
-/**
- * A transfer of a member with one of their guests, said under the member's card: `advances`, the guest owes them (« J'avance aussi 3,84 € pour
- * Isidore, qui me les rend ») ; `owes`, they owe the guest what the group owed them (« Je dois aussi 35,48 € à Joséphine, que le groupe me rend »).
- */
-export interface GuestNote {
-  readonly guest: MemberId;
-  readonly amount: number;
-  readonly kind: 'advances' | 'owes';
-}
-
-/**
- * A card of the transfers screen: who owes, what they owe, and their lines. A member with guests who still pays the group owes by their own balance,
- * what they advance for a guest being said apart; otherwise the sum of their lines, which then all go to their guests
- * (docs/decisions/moyens-de-remboursement.md, point 16).
- */
+/** A card of the transfers screen: who owes, what they still owe, and their lines. */
 export interface DebtorCard {
   readonly debtor: MemberId;
   readonly total: number;
   readonly rows: readonly TransferRow[];
   /** The debtor settles with a member rather than with the group. */
   readonly guest: boolean;
-  readonly notes: readonly GuestNote[];
-  /** The heading is owed to the group: neither a guest's debt nor lines that all go to the debtor's guests. */
+  /** Every line goes to the group: none to a guest, for or from them. */
   readonly toGroup: boolean;
 }
 
@@ -82,7 +67,6 @@ export interface DebtorCard {
 export function debtorCards(
   transfers: readonly SuggestedTransfer[],
   members: readonly Member[],
-  balances: readonly BalanceLine[],
   paid: readonly PaidTransfer[],
   live: ReadonlySet<OperationId>,
   order: readonly MemberId[],
@@ -102,36 +86,19 @@ export function debtorCards(
   return debtors
     .toSorted((a, b) => rank(a) - rank(b))
     .map((debtor) => {
-      const notes = guestNotes(transfers, debtor);
       const due = owed.get(debtor)?.transfers ?? [];
-      const lines = owed.get(debtor)?.total ?? 0;
-      const own = balanceOf(balances, debtor);
-      // Own balance as heading only beside a line to the group: a guest owed more than the member's debt leaves no line it would sum.
-      const paysGroup = due.some((transfer) => transfer.guest === undefined);
-      const ownHeading = notes.length > 0 && own < 0 && paysGroup;
       return {
         debtor,
-        total: ownHeading ? -own : lines,
+        total: owed.get(debtor)?.total ?? 0,
         rows: transferRows(
           due,
           paid.filter((line) => line.transfer.from === debtor),
           live,
         ),
         guest: referents.has(debtor),
-        notes,
-        toGroup: !referents.has(debtor) && (ownHeading || due.every((transfer) => transfer.guest === undefined)),
+        toGroup: due.every((transfer) => transfer.guest === undefined),
       };
     });
-}
-
-/** The transfers of a member with their guests, in the order of the transfers (the core's, guests ordered by id). */
-function guestNotes(transfers: readonly SuggestedTransfer[], member: MemberId): GuestNote[] {
-  return transfers.flatMap(({ from, to, amount, guest }): GuestNote[] => {
-    if (guest === from && to === member) {
-      return [{ guest, amount, kind: 'advances' }];
-    }
-    return guest === to && from === member ? [{ guest, amount, kind: 'owes' }] : [];
-  });
 }
 
 /** The balance said under the fields of a reimbursement: of who gives it, or of who receives it while the giver is not chosen. */

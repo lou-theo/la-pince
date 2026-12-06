@@ -6,7 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { transfersByDebtor } from '../model/balances.ts';
 import { formatCents } from '../model/money.ts';
 import { badgesOf } from '../model/paymentMethods.ts';
-import { debtorCards, type GuestNote, type TransferRow } from '../model/settle.ts';
+import { debtorCards, type TransferRow } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
 import { reimbursementHref } from './Forms.tsx';
@@ -27,7 +27,7 @@ import { type GroupView, isMember, memberOf, shortName, syncLine } from './view.
 export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
   const settle = useSettle(view);
   const [order] = useState(() => transfersByDebtor(view.transfers, view.members).map((debtor) => debtor.debtor));
-  const cards = debtorCards(view.transfers, view.members, view.balances, settle.paid, settle.live, order);
+  const cards = debtorCards(view.transfers, view.members, settle.paid, settle.live, order);
   return (
     <>
       <BackBar href="/soldes" label={m.transfers_back()} title={m.transfers_title()} />
@@ -39,10 +39,10 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
         <p className={layout.muted}>{m.transfers_none()}</p>
       ) : (
         <ul className={styles.debtors}>
-          {cards.map(({ debtor, total, rows, guest, notes, toGroup }) => {
+          {cards.map(({ debtor, total, rows, guest, toGroup }) => {
             // My card reads as a sentence, « Je dois 3,40 € », then « à » each member to pay.
             const iOwe = debtor === view.me && total !== 0;
-            const name = guest ? m.guest_name({ name: view.nameOf(debtor) }) : view.nameOf(debtor);
+            const name = guest && debtor !== view.me ? m.guest_name({ name: view.nameOf(debtor) }) : view.nameOf(debtor);
             return (
               <li key={debtor} className={styles.card}>
                 <h2
@@ -83,11 +83,6 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                     />
                   ))}
                 </ul>
-                {notes.map((note) => (
-                  <p key={note.guest} className={styles.note}>
-                    {noteText(view, debtor, note)}
-                  </p>
-                ))}
               </li>
             );
           })}
@@ -123,7 +118,7 @@ export function TransferLine({
   readonly settle: Settle;
   readonly text: string;
   readonly avatar?: MemberId;
-  /** The member on the other side is a guest the debtor settles with: « invité » after their name. */
+  /** The member on the other side is a guest the debtor settles with: « invité » under their name, which stays whole. */
   readonly tag?: boolean;
   readonly payable?: boolean;
 }): ReactNode {
@@ -161,9 +156,18 @@ export function TransferLine({
       {methods.length === 0 ? (
         <>
           {other}
-          <span className={styles.name} title={line}>
-            <Tagged text={text} tag={tag} />
-          </span>
+          {tag ? (
+            <span className={styles.lineMain}>
+              <span className={styles.name} title={line}>
+                {text}
+              </span>
+              <GuestTag />
+            </span>
+          ) : (
+            <span className={styles.name} title={line}>
+              {text}
+            </span>
+          )}
           <span className={styles.transferAmount}>{amount}</span>
         </>
       ) : (
@@ -178,8 +182,9 @@ export function TransferLine({
           {other}
           <span className={styles.lineMain}>
             <span className={styles.name} title={line}>
-              <Tagged text={text} tag={tag} />
+              {text}
             </span>
+            {tag ? <GuestTag /> : null}
             <Badges methods={methods} />
           </span>
           <span className={styles.transferAmount}>{amount}</span>
@@ -228,19 +233,6 @@ function Tagged({ text, tag }: { readonly text: string; readonly tag: boolean })
   ) : (
     text
   );
-}
-
-/**
- * What a member with guests does for them, under their card: « J'avance aussi 3,84 € pour Isidore, qui me les rend », « Je dois aussi 35,48 € à
- * Joséphine, que le groupe me rend », in the third person on another's card.
- */
-function noteText(view: GroupView, debtor: MemberId, { guest, amount, kind }: GuestNote): string {
-  const values = { amount: formatCents(amount), guest: view.nameOf(guest) };
-  if (debtor === view.me) {
-    return kind === 'advances' ? m.transfer_advances_me(values) : m.transfer_owes_guest_me(values);
-  }
-  const name = view.nameOf(debtor);
-  return kind === 'advances' ? m.transfer_advances({ ...values, name }) : m.transfer_owes_guest({ ...values, name });
 }
 
 /** The badges of the creditor's methods, three at most, then « +2 »; the line's name says them all. */

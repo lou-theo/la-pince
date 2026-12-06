@@ -12,11 +12,11 @@ Les remboursements suggérés de l'app tiennent compte des invités : `transfers
 
 La carte d'un invité qui doit suit celle du membre avec qui il règle quand ce membre doit aussi (`transfersByDebtor`), à sa place selon son total sinon.
 
-La carte d'un membre qui règle pour des invités (`debtorCards`) a pour en-tête son propre solde quand il doit par lui-même et qu'une de ses lignes va au groupe, la somme de ses lignes sinon (invité créancier de plus que sa dette : toutes ses lignes vont à l'invité), et sous ses lignes une phrase par invité : « J'avance aussi 3,84 € pour Isidore, qui me les rend » pour un invité qui doit, « Je dois aussi 35,48 € à Joséphine, que le groupe me rend » pour un invité créancier, à la troisième personne sur la carte d'un autre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 16).
+La carte d'un membre avec qui des invités règlent (`debtorCards`) a pour en-tête la somme de ses lignes, comme toute carte : ce qu'il passe au groupe pour un invité qui doit y est compris, ce qu'il doit à un invité créancier aussi ; aucune phrase ne le redit (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 16).
 
-La phrase part avec le remboursement de l'invité, payé ou réglé ailleurs : l'en-tête redevient la somme des lignes, les autres virements restant inchangés.
+L'étiquette accessible de ma carte dit « au groupe » seulement quand toutes mes lignes vont au groupe (`toGroup`), « Je dois 35,48 € » sinon : invité, ou ligne vers un invité créancier.
 
-« invité » suit le nom sur la carte d'un invité et sur la ligne vers un invité créancier, sauf quand l'invité est moi, dit « Je dois » ou « à moi » ; un nom trop long est coupé avant l'étiquette, qui reste entière.
+« invité » suit le nom sur la carte d'un invité, et se place sous le nom, entier, sur la ligne vers un invité créancier, comme les pastilles ; sauf quand l'invité est moi, dit « Je dois » ou « à moi ».
 
 ## Tests
 
@@ -24,8 +24,8 @@ La phrase part avec le remboursement de l'invité, payé ou réglé ailleurs : l
 
 « C'est payé » hors ligne, puis soldes d'un second navigateur égaux au centime, « Annuler » d'un paiement déjà envoyé qui les ramène, et remboursement saisi par la page libre.
 
-`invites.spec.ts` : Isidore règle avec Agathe, posé depuis sa fiche ; remboursements suggérés égaux à ceux du cœur au centime, carte d'Agathe à 99,10 € avec « J'avance aussi 3,84 € », carte d'Isidore ensuite ; son remboursement payé, les autres virements inchangés.
+`invites.spec.ts` : Isidore règle avec Agathe, posé depuis sa fiche ; remboursements suggérés égaux à ceux du cœur au centime, carte d'Agathe à 102,94 €, carte d'Isidore ensuite ; son remboursement payé, les autres virements inchangés.
 
 ### Écrans
 
-`Transfers.test.tsx` (invités : en-tête au solde propre ou à la somme des lignes, phrases à la première et à la troisième personne, carte de l'invité après celle de son membre, étiquette sur la ligne d'un invité créancier) ; captures `remboursements-suggeres-invite`, `remboursements-suggeres-invite-creancier`.
+`Transfers.test.tsx` (invités : en-tête à la somme des lignes, « au groupe » seulement pour des lignes au groupe, carte de l'invité après celle de son membre, étiquette sur la ligne d'un invité créancier) ; captures `remboursements-suggeres-invite`, `remboursements-suggeres-invite-creancier`.
