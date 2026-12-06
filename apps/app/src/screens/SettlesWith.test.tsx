@@ -23,11 +23,18 @@ const groupOf = (settlesWith: Readonly<Record<string, string>> = {}): GroupRespo
 
 /**
  * Opens the group as Bruno at a path, on a fake server holding Alice's expense (Bruno owes her 20,00 €, Chloé 15,00 €); records the changes of
- * members sent. `meanwhile` runs on the server before it answers the first change, as another phone would; `down` fails every change.
+ * members sent. `meanwhile` runs on the server before it answers the first change, as another phone would; `down` fails every change; `refused`
+ * answers each change 409 without changing the group; `gate` holds each answer until it resolves.
  */
 async function open(
   path: string,
-  options: { group?: GroupResponse; meanwhile?: { readonly id: string; readonly settlesWith: string }; down?: boolean } = {},
+  options: {
+    group?: GroupResponse;
+    meanwhile?: { readonly id: string; readonly settlesWith: string };
+    down?: boolean;
+    refused?: boolean;
+    gate?: Promise<void>;
+  } = {},
 ) {
   const server = fakeServer({
     token,
@@ -53,6 +60,10 @@ async function open(
       sent.push(memberUpdateSchema.parse(JSON.parse(init.body)));
       if (options.down === true) {
         throw new TypeError('Failed to fetch');
+      }
+      await options.gate;
+      if (options.refused === true) {
+        return Response.json({ error: 'settles_with_refused' }, { status: 409 });
       }
       if (meanwhile !== undefined) {
         const { id, ...update } = meanwhile;
@@ -157,6 +168,11 @@ describe('« Règle avec » on a sheet', () => {
     expect(within(section()).getByText('Chloé et Denis règlent avec Alice')).toBeDefined();
   });
 
+  it('names me last among those who settle with a member', async () => {
+    await open('/membres/m1', { group: groupOf({ m2: 'm1', m4: 'm1' }) });
+    expect(within(section()).getByText('Denis et Bruno (moi) règlent avec Alice')).toBeDefined();
+  });
+
   it('says « Je règle avec Alice » on her sheet when I settle with her', async () => {
     await open('/membres/m1', { group: groupOf({ m2: 'm1' }) });
     expect(within(section()).getByText('Je règle avec Alice')).toBeDefined();
@@ -200,8 +216,35 @@ describe('« Règle avec » on a sheet', () => {
     const { user } = await open('/membres/m3', { down: true });
     await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
     await user.click(cell('Alice'));
-    expect((await within(sheet()).findByRole('alert')).textContent).not.toBe('');
+    expect((await within(sheet()).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     expect(cell('Le groupe').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it("says the server's reason when the group read again no longer tells why the choice was refused", async () => {
+    const { user } = await open('/membres/m3', { refused: true });
+    await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
+    await user.click(cell('Alice'));
+    expect((await within(sheet()).findByRole('alert')).textContent).toBe("Ce choix n'est plus possible : choisis quelqu'un d'autre.");
+  });
+
+  it('closed and opened again before the answer, waits for the choice on its way rather than taking the group as current', async () => {
+    let answer = () => undefined as void;
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { user, sent } = await open('/membres/m3', { gate });
+    await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
+    await user.click(cell('Alice'));
+    await user.click(within(sheet()).getByRole('button', { name: 'Fermer' }));
+    await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
+    expect(cell('Le groupe').getAttribute('aria-disabled')).toBe('true');
+    await user.click(cell('Le groupe'));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    answer();
+    await waitFor(() => {
+      expect(cell('Alice').getAttribute('aria-checked')).toBe('true');
+    });
+    expect(sent).toStrictEqual([{ settlesWith: 'm1' }]);
   });
 
   it('greys the choice offline', async () => {

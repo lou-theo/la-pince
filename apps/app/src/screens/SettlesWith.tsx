@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { guestsOf, referentOf, settlesWithChoices, type SettlesWithConflict, settlesWithConflict } from '../model/guests.ts';
+import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
 import balances from './Balances.module.css';
 import { Chevron } from './Chevron.tsx';
@@ -14,16 +15,31 @@ import methods from './PaymentMethods.module.css';
 import styles from './SettlesWith.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
-import { type GroupView, joinNames, meFirst, memberOf, shortName } from './view.ts';
+import { type EditResult, type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
 /**
- * « Règle avec » on a member's sheet: « Le groupe », or the member they settle with, which opens the grid to change it. On the sheet of a member
- * others settle with, the section stays, fixed, and says who (docs/decisions/moyens-de-remboursement.md, points 16 and 17). Changes need the
- * network, as the name.
+ * « Règle avec » on a member's sheet, fixed on the sheet of a member others settle with (docs/decisions/moyens-de-remboursement.md, points 16 and
+ * 17). Changes need the network, as the name.
  */
 export function SettlesWith({ view, id }: { readonly view: GroupView; readonly id: MemberId }): ReactNode {
   const title = useId();
   const [open, setOpen] = useState(false);
+  // Busy here rather than in the grid: closed and opened again before the answer, the grid waits for it instead of taking the old choice as current.
+  const [busy, setBusy] = useState(false);
+  const mounted = useMounted();
+  const send = async (chosen: MemberId | null): Promise<EditResult> => {
+    setBusy(true);
+    // Held until the server answers, which goes on once the sheet is left.
+    const release = holdUpdate();
+    try {
+      return await view.edit.updateMember(id, { settlesWith: chosen });
+    } finally {
+      release();
+      if (mounted.current) {
+        setBusy(false);
+      }
+    }
+  };
   const guests = guestsOf(view.members, id);
   const referent = referentOf(view.members, id);
   const choice = referent === undefined ? m.settles_group() : shortName(view, referent);
@@ -62,6 +78,8 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
         <SettlesWithSheet
           view={view}
           id={id}
+          busy={busy}
+          send={send}
           onClosed={() => {
             setOpen(false);
           }}
@@ -79,21 +97,28 @@ function settledWithText(view: GroupView, id: MemberId, guests: readonly MemberI
     return m.settles_me({ name });
   }
   // Me among several is said by my name, « Agathe (moi) », a verb in the first person plural not fitting the others.
-  const names = joinNames(guests.map((guest) => view.nameOf(guest)));
+  const names = joinNames(meLast(view, guests).map((guest) => view.nameOf(guest)));
   return guests.length === 1 ? m.settles_one({ guests: names, name }) : m.settles_many({ guests: names, name });
 }
 
-/**
- * « Isidore règle avec », a native modal dialog opened as it mounts: « Le groupe », then the other members, who I am first, in a grid with a single
- * choice; a guest greyed, « invité » under their avatar, does nothing. The choice is sent as it is touched, without « Valider », and closes the
- * sheet; refused after an edit on another phone, the group read again says why and the grid shows it.
- */
-function SettlesWithSheet({ view, id, onClosed }: { readonly view: GroupView; readonly id: MemberId; readonly onClosed: () => void }): ReactNode {
+/** « Isidore règle avec », a grid with a single choice, sent as it is touched; refused, the group read again says why. */
+function SettlesWithSheet({
+  view,
+  id,
+  busy,
+  send,
+  onClosed,
+}: {
+  readonly view: GroupView;
+  readonly id: MemberId;
+  readonly busy: boolean;
+  readonly send: (chosen: MemberId | null) => Promise<EditResult>;
+  readonly onClosed: () => void;
+}): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const mounted = useMounted();
-  const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<
     { readonly kind: 'refused'; readonly chosen: MemberId } | { readonly kind: 'error'; readonly message: string }
   >();
@@ -108,17 +133,18 @@ function SettlesWithSheet({ view, id, onClosed }: { readonly view: GroupView; re
   const choices = meFirst(view, settlesWithChoices(view.members, id), (choice) => choice.member.id);
 
   const choose = async (chosen: MemberId | null) => {
+    if (busy) {
+      return;
+    }
     if (chosen === referent) {
       close();
       return;
     }
-    setBusy(true);
     setFailure(undefined);
-    const result = await view.edit.updateMember(id, { settlesWith: chosen });
+    const result = await send(chosen);
     if (!mounted.current) {
       return;
     }
-    setBusy(false);
     if (result.ok) {
       close();
     } else if (result.error === 'settles_with_refused' && chosen !== null) {
@@ -162,7 +188,7 @@ function SettlesWithSheet({ view, id, onClosed }: { readonly view: GroupView; re
               role="radio"
               aria-checked={referent === null}
               tabIndex={referent === null ? 0 : -1}
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() => void choose(null)}
             >
               <span className={styles.avatar}>
@@ -187,7 +213,7 @@ function SettlesWithSheet({ view, id, onClosed }: { readonly view: GroupView; re
                   title={view.nameOf(member.id)}
                   tabIndex={checked ? 0 : -1}
                   onClick={() => {
-                    if (allowed && !busy) {
+                    if (allowed) {
                       void choose(member.id);
                     }
                   }}
@@ -225,7 +251,7 @@ function conflictText(view: GroupView, id: MemberId, conflict: SettlesWithConfli
   if (conflict.kind === 'guest') {
     return m.settles_refused_guest({ chosen: view.nameOf(conflict.chosen), referent: shortName(view, conflict.referent, 'object') });
   }
-  const guests = joinNames(conflict.guests.map((guest) => view.nameOf(guest)));
+  const guests = joinNames(meLast(view, conflict.guests).map((guest) => view.nameOf(guest)));
   const one = conflict.guests.length === 1;
   if (id === view.me) {
     return one ? m.settles_refused_one_me({ guests }) : m.settles_refused_many_me({ guests });

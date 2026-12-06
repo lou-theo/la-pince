@@ -138,15 +138,17 @@ La feuille est une grille à choix unique (`radiogroup`) : « Le groupe », puis
 
 Le choix part au toucher, sans « Valider », et ferme la feuille ; toucher le choix déjà fait la ferme sans requête ; un échec la garde ouverte avec son message.
 
+L'envoi vit dans la section, pas dans la feuille : fermée puis rouvrue avant la réponse, la grille reste grisée (`aria-disabled`) jusqu'à elle, au lieu de prendre l'ancien choix pour l'actuel ; il retient la mise à jour de l'app (`holdUpdate`) jusqu'à la réponse du serveur.
+
 Au clavier, les flèches déplacent le focus d'une case à l'autre sans choisir, un choix partant aussitôt au serveur ; Espace ou Entrée choisit.
 
-Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée sur « Le groupe », et dit qui : « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe ».
+Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée sur « Le groupe », et dit qui : « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier et par mon nom (« Joséphine et Isidore (moi) »).
 
 Un refus `409 settles_with_refused`, venu d'une édition concurrente, relit le groupe avant de répondre (`updateMember` de `GroupScreen.tsx`), et la feuille dit pourquoi d'après le groupe relu (`settlesWithConflict`) : « Basile règle déjà avec Capucine : choisis quelqu'un d'autre » ou « Joséphine règle déjà avec Isidore : Isidore reste avec le groupe », la grille à jour ; le message d'`editErrorMessage` quand le groupe relu ne dit plus pourquoi.
 
 Le faux serveur des tests (`fake-server.ts`) juge le « Règle avec » par `settlesWithRefusal`, comme le serveur.
 
-Tests : `guests.test.ts` (couverture 100 %), `SettlesWith.test.tsx` (choix au toucher et retour au groupe, invité grisé sans effet, flèches et Entrée, fiche figée sur la mienne et celle d'un autre, deux refus 409 et leur message, échec réseau, hors ligne) ; bout en bout `invites.spec.ts` (« Règle avec » posé depuis la fiche, deux refus 409 joués par deux navigateurs, grille relue) ; captures `fiche-regle-avec`, `regle-avec-feuille`, `fiche-invite`, `moi-regle-avec-designe`.
+Tests : `guests.test.ts` (couverture 100 %), `SettlesWith.test.tsx` (choix au toucher et retour au groupe, invité grisé sans effet, flèches et Entrée, fiche figée sur la mienne et celle d'un autre, deux refus 409 et leur message, refus que le groupe relu n'explique plus, échec réseau, feuille rouverte pendant l'envoi, hors ligne) ; bout en bout `invites.spec.ts` (« Règle avec » posé depuis la fiche, deux refus 409 joués par deux navigateurs, grille relue) ; captures `fiche-regle-avec`, `regle-avec-feuille`, `fiche-invite`, `moi-regle-avec-designe`.
 
 ### Arrivée
 
