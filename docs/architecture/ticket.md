@@ -28,7 +28,13 @@ Le signe vient de la page : la bande, lue pour ses chiffres, perd un moins ou en
 
 Deux prix en fin de rangée (prix barré puis prix payé) donnent le plus petit.
 
-Rôles d'une rangée à prix, dans l'ordre : total, sous-total, paiement (« Payé avec bon », ignoré, c'est un moyen de paiement) ; remise si un moins est collé au prix ; plat si la rangée s'ouvre sur une quantité, quel que soit son nom (« 1 x Offre duo ») ou un tiret détaché devant son prix (« 1 x Burger - 12,90 € »), sauf si « frais » ou « pourboire » suit le nombre (icône lue comme un chiffre) ; remise (moins détaché, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction) ; frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration, et toute autre rangée sous le premier frais ou le sous-total) ; sinon plat.
+Rôles d'une rangée à prix : total, sous-total et paiement (« Payé avec bon », ignoré, c'est un moyen de paiement) d'abord, à leur mot.
+
+Sous le sous-total ou une rangée de « frais » ou de « pourboire », où aucun plat ne vient, une rangée à prix est une remise (moins, ou mot de remise), sinon un frais.
+
+Au-dessus : remise si un moins est collé au prix ; plat si la rangée s'ouvre sur une quantité, quel que soit son nom (« 1 x Offre duo ») ou un tiret détaché devant son prix (« 1 x Burger - 12,90 € »), sauf si « frais » ou « pourboire » suit le nombre (icône lue comme un chiffre) ; remise (moins détaché, ou libellé qui commence par promo, réduction, remise, code, offre, coupon, bon de réduction) ; frais (libellé qui commence par frais, pourboire, supplément, service, livraison, emballage, taxe, commission, majoration) ; sinon plat.
+
+Un autre mot de frais (« Supplément frites ») ne fait pas entrer dans le pied : un plat lu en frais laisse en plats ceux qui le suivent.
 
 Les économies qu'Uber Eats imprime (« Économies avec … ») ne sont jamais comptées, même avec un montant : elles peuvent être déjà dans les prix des plats, et une remise manquée se voit en excédent sur le total, quand une remise comptée deux fois passerait en silence.
 
