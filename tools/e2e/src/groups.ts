@@ -19,6 +19,7 @@ export const scenarios = [
   'separate',
   'reopen',
   'discount',
+  'discount-typed',
   'payers',
   'emoji',
   'group-emoji',

@@ -704,6 +704,40 @@ const restoWithBottle = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
 };
 
+/**
+ * Opens the sheet of a new separate amount, turns it to a discount by the switch above its fields, which the sheet before had not (absent there),
+ * and fills it: for every member checked, as a new discount is, or for those at the given places of its grid only.
+ */
+const fillDiscountSheet = async (
+  page: Page,
+  { label, amount, members }: { label: string; amount: string; members?: readonly number[] },
+): Promise<void> => {
+  await page.locator(addItemButton).click({ timeout: 2000 });
+  await page.locator('dialog[open] [role="group"] button').nth(1).click({ timeout: 2000 });
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill(label);
+  await page.locator('dialog[open] input[inputmode="decimal"]').fill(amount);
+  if (members !== undefined) {
+    const grid = page.locator('dialog[open] ul button');
+    for (let place = 0; place < (await grid.count()); place += 1) {
+      if (!members.includes(place)) {
+        await grid.nth(place).click();
+      }
+    }
+  }
+};
+
+/** The pizzas of the mock-ups: 20,00 € for four, a promo code of 15,00 € for all of them, or for the fourth alone, kept by « OK ». */
+const pizzasWithDiscount = async (page: Page, demo: Demo, members?: readonly number[]): Promise<void> => {
+  await splitOf(page, demo, { title: 'Pizza du lundi', total: '20,00' });
+  await fillDiscountSheet(page, {
+    label: members === undefined ? 'Code promo' : 'Code 15 € offerts',
+    amount: '15,00',
+    ...(members === undefined ? {} : { members }),
+  });
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+};
+
 /** The shopping of the mock-ups: 90,00 € for three, by 1, 2 and 1,5 shares typed, with a separate amount of wine for the first two when `wine` is set. */
 const shoppingByShares = async (page: Page, demo: Demo, wine = false): Promise<void> => {
   await splitOf(page, demo, { title: 'Courses du week-end', total: '90,00', count: 3 });
@@ -2297,6 +2331,41 @@ export const screens: readonly Screen[] = [
       // Greyed by `aria-disabled`, which Playwright waits on: a person can still touch it.
       await page.locator(saveButton).click({ force: true });
       await page.locator('[role="tablist"]').waitFor();
+    },
+  },
+  {
+    name: 'remise-feuille',
+    label: 'Feuille d’un montant à part basculée sur « Remise » : les quatre cochés par défaut, « 2,50 € de moins chacun »',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo);
+      await fillDiscountSheet(page, { label: 'Réduction étudiant', amount: '10,00' });
+    },
+  },
+  {
+    name: 'remise-pour-tous',
+    label: 'Étape « Répartition » : 20,00 €, un code promo de 15,00 € pour les quatre, 5,00 € payés',
+    reach: (page, demo) => pizzasWithDiscount(page, demo),
+  },
+  {
+    name: 'remise-un-membre',
+    label: 'Étape « Répartition » : 20,00 €, un code de 15,00 € pour le quatrième seul, à qui la dépense doit 10,00 €',
+    reach: (page, demo) => pizzasWithDiscount(page, demo, [3]),
+  },
+  {
+    name: 'remise-atteint-montant',
+    label: 'Feuille « Remise » : une remise qui atteint le montant de la dépense, refusée',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await splitOf(page, demo, { title: 'Apéro', total: '20,00' });
+      await fillDiscountSheet(page, { label: 'Bon d’achat', amount: '20,00' });
+    },
+  },
+  {
+    name: 'repartition-precisee-remise',
+    label: 'Retour à la dépense : carte « Répartition précisée » avec le code promo',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await pizzasWithDiscount(page, demo);
+      await page.goBack();
+      await page.locator('form section').waitFor();
     },
   },
   {
