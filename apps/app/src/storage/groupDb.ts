@@ -128,7 +128,7 @@ interface Schema extends DBSchema {
 
 /**
  * A capture the revision under the key `entry` of the outbox brought, at its rank among them: `pending` with its value until the server answers,
- * then `sent` (kept by the server) or `dropped` (refused, taken out of every revision of the outbox that cites it), its value given up.
+ * then `sent` (kept by the server) or `dropped` (refused, taken out of every revision of its operation in the outbox that cites it), its value given up.
  */
 const storedCaptureSchema = z.discriminatedUnion('status', [
   z.strictObject({

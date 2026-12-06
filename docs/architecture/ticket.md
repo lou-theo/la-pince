@@ -236,7 +236,9 @@ Une autre dépense qui cite les mêmes octets la garde : sa capture est rangée 
 
 Une fenêtre qui a lu la file avant qu'une autre n'en retire une capture refusée la relit sous le verrou : une entrée de même clé qui cite moins de captures n'est plus la même (`sameEntry`), et la file relue remplace la sienne.
 
-Compte rendu pour l'écran (`capturesNotKept`) : un `{ operation, revision, notKept, total }` par version, dès que le téléphone sait : à la mise en file pour les captures au-delà de 10 et celles qu'il n'a pas pu garder, à la passe dès chaque refus, une capture suivante pouvant attendre le réseau ; les comptes d'une même version s'additionnent, sur toutes les captures qu'elle a reçues, tant que l'écran ne l'a pas vidé.
+Compte rendu pour l'écran (`capturesNotKept`) : un `{ operation, revision, notKept, total }` par version, dès que le téléphone sait : à la mise en file pour les captures au-delà de 10 et celles qu'il n'a pas pu garder, à la passe dès chaque refus, une capture suivante pouvant attendre le réseau.
+
+Les comptes d'une même version s'additionnent, sur toutes les captures qu'elle a reçues, tant que l'écran ne l'a pas vidé.
 
 L'écran le vide (`dismissCapturesNotKept`) une fois le bandeau montré : sans quoi la liste grandit à chaque dépense qui perd des captures.
 
