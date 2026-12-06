@@ -71,7 +71,10 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
   // The page opens on the copy this phone saved, possibly from before the choice, then catches up with the server.
   await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
-  // My card at the sum of its lines, what Isidore owes me included, his card right after mine.
+  // The cards keep the order the screen opened with, from that copy: opened again on the server's, his card comes right after mine.
+  await page.reload();
+  await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());
+  // My card at the sum of its lines, what Isidore owes me included.
   const heads = page.getByRole('heading', { level: 2 });
   await expect(heads.nth(0)).toHaveAttribute('aria-label', 'Je dois 102,94 € au groupe.');
   await expect(heads.nth(1)).toHaveAttribute('aria-label', 'Isidore, invité, doit, 3,84 €');
