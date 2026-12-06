@@ -1,13 +1,14 @@
-import { type ApiError, operationSchema } from '@la-pince/core';
+import { type ApiError, captureVersionSchema, operationSchema } from '@la-pince/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openGroupDb } from '../storage/groupDb.ts';
 import { addTakenOver, listPhoneGroups, recordOpening } from '../storage/phoneGroups.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
-import { json } from '../testing/fake-server.ts';
-import { openAsBruno } from '../testing/group.ts';
+import { change, json } from '../testing/fake-server.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
+import { memoryCache } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-group-screen-tests-012';
@@ -32,6 +33,28 @@ describe('screen of a group', () => {
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
     expect(screen.getByRole('link', { name: /^Bruno \(moi\).*15,00/ })).toBeDefined();
+  });
+});
+
+describe('captures of receipts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('preloads the readings, then the images, of the captures the current revisions cite, once the group is read', async () => {
+    vi.stubGlobal('caches', { open: () => Promise.resolve(memoryCache()) });
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      asked.push(new URL(request.url).pathname);
+      return Promise.resolve(new Response('', { status: 404 }));
+    });
+    const version = captureVersionSchema.parse('AAAAAAAAAAAAAAAAAAAAAA');
+    const delivery = { ...change({ id: 'op-delivery', date: '2026-12-04' }), captures: [{ version }] };
+    await openAsBruno(token, '', { more: [delivery], group: { ...testGroup, photos: true } });
+    const image = `/api/groups/${token}/operations/op-delivery/captures/${version}`;
+    await waitFor(() => {
+      expect(asked).toStrictEqual([`${image}/reading`, image]);
+    });
   });
 });
 
