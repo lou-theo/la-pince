@@ -90,9 +90,11 @@ Ce qui serait perdu retient le rechargement (`useHoldUpdate`, `holdUpdate`) jusq
 
 Le rechargement perd en revanche les bandeaux « Annuler » et les filtres de la liste, gardés en mémoire.
 
+Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` : lecteur de tickets, photos, images des emoji du groupe) portent l'en-tête `X-La-Pince-Preload`, et le service worker les laisse au réseau : sous Chromium, un nouveau service worker trouvé pendant que l'ancien répond à de telles requêtes reste en attente, malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien, cinq minutes plus tard (mesuré ; cause interne au navigateur non établie).
+
 ### Test de bout en bout
 
-Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms.
+Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes.
 
 ## Icônes
 
