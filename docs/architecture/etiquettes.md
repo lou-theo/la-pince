@@ -69,3 +69,31 @@ Tables D1 (`apps/server/src/schema.ts`) :
 - `tags` : étiquettes du groupe, vivantes et supprimées, avec leur type, leur nom, la clé qui le compare, leurs mots-clés en JSON et leur archivage ; index unique partiel sur le groupe, le type et la clé du nom des étiquettes vivantes.
 
 Tests : `apps/server/src/tags.test.ts` (instructions et leurs gardes contre la D1 locale, 100 %), `api-tags.test.ts` (routes, « Catégorie » à la création, à l'import et à la première lecture d'un groupe ancien), `api.test.ts` (étiquettes d'une version), `packages/core/src/tags.test.ts` (schémas, lecture tolérante, `knownTags`).
+
+## App : client, lecture et faux serveur
+
+Repères : `apps/app/src/sync/client.ts`, `apps/app/src/model/group.ts`, `apps/app/src/screens/view.ts`, `apps/app/src/testing/fake-server.ts`.
+
+Le client a une méthode par route (`createTagType`, `updateTagType`, `deleteTagType`, `createTag`, `updateTag`, `deleteTag`), chacune répondue par le groupe entier ; une suppression part sans corps.
+
+Leurs erreurs (`TagError`) sont les sept des étiquettes, `invalid_request`, `group_not_found`, `network` et `unexpected`, tout autre code étant hors contrat ; `tagErrorMessage` (`apps/app/src/i18n/errors.ts`) dit chacune, les plafonds tirés de `MAX_TAG_TYPES` et `MAX_TAGS`.
+
+Les écrans passent par `view.edit` (`GroupEdit`), qui porte les six écritures : en ligne seulement, comme l'édition du groupe, la réponse publiée par `applyGroup`, un refus ou une réponse perdue relisant le groupe ; ni la file d'envoi ni le magasin du groupe ne les connaissent.
+
+La vue du groupe (`GroupView`) donne `tagTypes` et `tags` dans l'ordre du serveur, chaque écran ordonnant les étiquettes lui-même ; une copie gardée avant les étiquettes les donne vides jusqu'à la lecture suivante.
+
+Chaque opération de la vue porte `tags` (`OperationView`) : les étiquettes de sa version courante que le groupe a encore (`knownTags`), archivées comprises, un objet vide sans étiquette ; c'est ce que les écrans montrent et comptent, et une version écrite depuis cet objet omet le champ quand il est vide, le schéma refusant un objet vide.
+
+Ces étiquettes sont lues contre les types et étiquettes du groupe passés à `groupTotals`, et de même pour une version (`operationVersion`) et les opérations supprimées (`deletedOperation`, `deletedOperations`) ; sans eux, une opération n'en montre aucune.
+
+La restauration d'une version (`restorationOf`) recopie ses étiquettes telles qu'écrites, celles que le groupe n'a plus comprises, comme son emoji.
+
+Le format de la copie du téléphone (`FORMAT`, `docs/architecture/telephone.md`) n'est pas relevé : une app d'avant les étiquettes retire le champ des changements qu'elle enregistre, mais aucune app n'écrit d'étiquette avant la saisie, et toute app déployée depuis le contrat lit le champ ; les listes du groupe, relues entières à chaque lecture, ne manquent jamais longtemps.
+
+Le faux serveur des tests sert les six routes comme le serveur : mêmes erreurs et mêmes statuts, rejeu d'un identifiant vivant ou supprimé, suppression d'un type qui emporte ses étiquettes, étiquettes dans l'ordre de leurs identifiants.
+
+Il donne « Catégorie » à la création d'un groupe (`fakeInstance`) et à la première écriture d'étiquettes dans un groupe servi sans les listes ; un groupe servi avec elles est pris tel quel, sans « Catégorie » ajouté à la lecture.
+
+Constructeurs des tests (`apps/app/src/testing/group.ts`) : `tagType` et `tag` font un type ou une étiquette comme le serveur les donne, `testTaggedGroup` le groupe des tests avec « Catégorie », le type « Lieu » et quatre étiquettes dont une archivée ; `change({ tags })` (`fake-server.ts`) fait une version étiquetée.
+
+Tests : `apps/app/src/sync/client.test.ts` (routes, corps envoyés, rejeux, erreurs et plafonds contre le faux serveur), `i18n/errors.test.ts`, `model/group.test.ts` et `model/history.test.ts` (étiquettes lues contre le groupe, restauration).
