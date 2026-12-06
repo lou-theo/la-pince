@@ -15,7 +15,8 @@ import { describe, expect, it } from 'vitest';
 
 import { captureAbsence, captureAdding, captureRemoval, capturesKept, captureView, reopened, withSavedReading } from './captureViewer.ts';
 import { liveOperations } from './group.ts';
-import { editForm, type FormState, hasChanged, type ItemDraft, newExpense, readForm } from './operationForm.ts';
+import { centsToInput } from './money.ts';
+import { editForm, type FormState, hasChanged, type ItemDraft, newExpense, payersTotal, readForm } from './operationForm.ts';
 import { type TicketAction, ticketReducer, withReading } from './ticketImport.ts';
 
 // Every restaurant, dish and amount below is invented.
@@ -27,7 +28,7 @@ const dave = memberIdSchema.parse('dave');
 const four = [alice, bob, carol, dave] as const;
 const TODAY = '2026-12-06';
 
-type Row = Omit<ReceiptRow, 'box' | 'amount'> & { readonly amount?: number };
+type Row = Omit<ReceiptRow, 'box' | 'amount' | 'otherReading'> & { readonly amount?: number; readonly otherReading?: number };
 /** A capture as the reader gives it and as it is kept, its rows one under the other. */
 const capture = (...rows: Row[]): ReceiptCaptureRead =>
   receiptCaptureReadSchema.parse({
@@ -123,9 +124,17 @@ describe('captureView', () => {
     expect(view.check).toStrictEqual({ state: 'checked' });
   });
 
-  it('frames « Déjà lu » the line counted on the capture before and the header it repeats, leaving that header out of the list', () => {
+  it('frames « Déjà lu » the line counted on the capture before, and neither frames nor lists the header it repeats', () => {
     const view = captureView(imported(), AB, { captures: ['a', 'b'], capture: 1 });
-    expect(view.frames.map((frame) => frame.kind)).toStrictEqual(['alreadyRead', 'alreadyRead', 'dish', 'sum', 'fee', 'fee', 'discount', 'sum']);
+    expect(view.frames.map((frame) => [frame.row, frame.kind])).toStrictEqual([
+      [1, 'alreadyRead'],
+      [2, 'dish'],
+      [3, 'sum'],
+      [4, 'fee'],
+      [5, 'fee'],
+      [6, 'discount'],
+      [7, 'sum'],
+    ]);
     expect(view.lines.map(({ label, alreadyRead, amount, items }) => [label, alreadyRead, amount, items])).toStrictEqual([
       ['Wrap du jardin', true, 1190, [3]],
       ['Tarte fine', false, 450, [4]],
@@ -137,10 +146,31 @@ describe('captureView', () => {
     ]);
   });
 
+  it('shows a header that says something else than the captures before, or that only a useless capture showed', () => {
+    const other = capture({ role: 'orderNumber', text: '4822' }, dish('Wrap du jardin', 1190));
+    const [useless, ...rest] = readReceiptOrder([A, B]).captures;
+    const read: ReceiptReading = { ...AB, captures: [...(useless === undefined ? [] : [{ ...useless, useless: true }]), ...rest] };
+    expect(captureView(imported(), read, { captures: ['a', 'b'], capture: 1 }).frames[0]).toMatchObject({ row: 0, kind: 'info' });
+    const withOther = readReceiptOrder([A, other]);
+    expect(captureView(imported(withOther), withOther, { captures: ['a', 'o'], capture: 1 }).lines[0]).toMatchObject({
+      role: 'orderNumber',
+      label: '4822',
+    });
+  });
+
+  it('gives a sum at the amount the order retained, its other reading when that one makes the lines land on it', () => {
+    const misread = readReceiptOrder([capture(dish('Wrap du jardin', 1000), { role: 'total', text: 'Total', amount: 1500, otherReading: 1000 })]);
+    const view = captureView(imported(misread, ['m']), misread, { captures: ['m'], capture: 0 });
+    expect(view.lines.map((line) => [line.role, line.amount])).toStrictEqual([
+      ['dish', 1000],
+      ['total', 1000],
+    ]);
+    expect(view.check).toStrictEqual({ state: 'checked' });
+  });
+
   it('lists what the form says of a line, a price corrected by hand included, and the gap with the total (« 6,00 € de trop »)', () => {
     const state = retype(imported(), 2, { label: 'Poulet frit', amount: '21,50' });
-    const [, , poulet] = captureView(state, AB, { captures: ['a', 'b'], capture: 0 }).lines.slice(3);
-    expect(poulet).toMatchObject({ label: 'Poulet frit', amount: 2150, items: [2] });
+    expect(captureView(state, AB, { captures: ['a', 'b'], capture: 0 }).lines[5]).toMatchObject({ label: 'Poulet frit', amount: 2150, items: [2] });
     expect(captureView(state, AB, { captures: ['a', 'b'], capture: 0 }).check).toStrictEqual({ state: 'excess', cents: 600 });
   });
 
@@ -216,8 +246,9 @@ describe('reopened', () => {
     const saved = reopen(imported());
     const state = reopened(saved, AB, ['a', 'b']);
     expect(state.items.map((item) => item.read)).toStrictEqual(imported().items.map((item) => item.read && { ...item.read, touched: true }));
-    expect(state.receipt).toStrictEqual({ orderAmount: 6518, dismissed: [] });
+    expect(state.receipt).toStrictEqual({ orderAmount: 6518, amount: '65,18', dismissed: [] });
     expect(hasChanged(saved, state)).toBe(false);
+    expect(reopened(state, AB, ['a', 'b'])).toBe(state);
     // Retouched, a fee no longer follows the members checked.
     expect(apply(state, { type: 'toggle', member: alice }).items[5]?.members).toStrictEqual([bob, carol, dave]);
     expect(apply(state, { type: 'toggle', member: alice }, { type: 'toggle', member: alice }).items[5]?.members).toStrictEqual([bob, carol, dave]);
@@ -232,6 +263,14 @@ describe('reopened', () => {
       ['discounts', [{ capture: 'b', row: 6 }], false],
     ]);
     expect(state.receipt?.orderAmount).toBe(6018);
+  });
+
+  it('keeps what was paid when a read discount leaves a reopened expense, by hand or with its capture', () => {
+    const state = reopened(reopen(imported()), AB, ['a', 'b']);
+    expect(payersTotal(state)).toBe(6018);
+    expect(payersTotal(apply(state, { type: 'removeItem', index: 7 }))).toBe(6018);
+    const withoutB = withSavedReading(state, readReceiptOrder([A]), ['a']).state;
+    expect([withoutB.amount, payersTotal(withoutB)]).toStrictEqual(['60,18', 6018]);
   });
 
   it('tells two separate amounts of the same label apart by their amount, the one of each article', () => {
@@ -299,38 +338,70 @@ describe('withSavedReading', () => {
     expect([removedDishes, removedCharges, addedLines]).toStrictEqual([0, 3, 0]);
   });
 
+  it('keeps a split by shares, its rest shared by the shares saved', () => {
+    const weighted = apply(
+      imported(readReceiptOrder([A]), ['a']),
+      { type: 'amount', value: '70,00' },
+      { type: 'tab', mode: 'weights' },
+      { type: 'memberWeight', member: alice, value: '2' },
+    );
+    const saved = reopened(reopen(weighted), readReceiptOrder([A]), ['a']);
+    expect(saved.mode).toBe('weights');
+    const { state } = withSavedReading(saved, readReceiptOrder([A]), ['a']);
+    expect(state.mode).toBe('weights');
+    expect(shares(state)).toStrictEqual(shares(weighted));
+  });
+
   it('reads nothing new outside an order, on a form never matched with a reading', () => {
     const plain = expense();
     expect(withSavedReading(plain, { kind: 'nothing', captures: [] }, [])).toMatchObject({ addedLines: 0, addedDishes: 0 });
   });
 
-  it('keeps every share to the cent when the captures are read again unchanged, whoever the dishes were given to', () => {
+  it('keeps every share and what was paid to the cent when the captures are read again unchanged, whoever the dishes were given to', () => {
     const subset = fc.subarray([...four], { minLength: 1 });
+    const split = fc.record({ rest: fc.integer({ min: 0, max: 2000 }), weight: fc.integer({ min: 1, max: 3 }) });
     fc.assert(
-      fc.property(fc.array(subset, { minLength: 5, maxLength: 5 }), fc.subarray([...four], { minLength: 1 }), (given, checked) => {
-        const assigned = given.reduce(
-          (state, members, index) => {
-            const kept = members.filter((member) => checked.includes(member));
-            return retype(state, index, { members: kept.length === 0 ? checked : kept });
-          },
-          apply(
-            withReading(expense(), AB, { captures: ['a', 'b'], today: TODAY }).state,
-            ...four.filter((member) => !checked.includes(member)).map((member): TicketAction => ({ type: 'toggle', member })),
-            { type: 'assignAll' },
-          ),
-        );
-        const before = shares(assigned);
-        const again = withSavedReading(reopened(reopen(assigned), AB, ['a', 'b']), AB, ['a', 'b']);
-        expect(again.addedLines).toBe(0);
-        expect(shares(again.state)).toStrictEqual(before);
-        expect(before?.reduce((sum, share) => sum + share.amount, 0)).toBe(6018);
-      }),
+      fc.property(
+        fc.array(subset, { minLength: 5, maxLength: 5 }),
+        fc.subarray([...four], { minLength: 1 }),
+        split,
+        (given, checked, { rest, weight }) => {
+          const dished = given.reduce(
+            (state, members, index) => {
+              const kept = members.filter((member) => checked.includes(member));
+              return retype(state, index, { members: kept.length === 0 ? checked : kept });
+            },
+            apply(
+              withReading(expense(), AB, { captures: ['a', 'b'], today: TODAY }).state,
+              ...four.filter((member) => !checked.includes(member)).map((member): TicketAction => ({ type: 'toggle', member })),
+              { type: 'assignAll' },
+            ),
+          );
+          // A rest above the lines, shared equally or by shares.
+          const [first] = checked;
+          const assigned =
+            rest === 0 || first === undefined
+              ? dished
+              : apply(
+                  dished,
+                  { type: 'amount', value: centsToInput(6518 + rest) },
+                  { type: 'tab', mode: 'weights' },
+                  { type: 'memberWeight', member: first, value: String(weight) },
+                );
+          const before = shares(assigned);
+          const again = withSavedReading(reopened(reopen(assigned), AB, ['a', 'b']), AB, ['a', 'b']);
+          expect(again.addedLines).toBe(0);
+          expect(shares(again.state)).toStrictEqual(before);
+          expect(payersTotal(again.state)).toBe(6018 + rest);
+          expect(before?.reduce((sum, share) => sum + share.amount, 0)).toBe(6018 + rest);
+        },
+      ),
     );
   });
 });
 
 describe('capturesKept', () => {
-  it('keeps the captures that bring a line, those kept before first, and drops one that brings nothing (C6.3)', () => {
+  it('keeps the captures that bring a line, those kept before first, and drops one that brings nothing', () => {
     const again = capture(number, dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
     expect(capturesKept({ stored: ['a', 'b'], reading: readReceiptOrder([A, B, again]), captures: ['a', 'b', 'c'] })).toStrictEqual({
       kept: ['a', 'b'],
@@ -361,19 +432,18 @@ describe('capturesKept', () => {
 });
 
 describe('captureAbsence and captureAdding', () => {
-  const recordedAt = '2026-12-06T10:00:00.000Z';
-  const at = (minutes: number) => Date.parse(recordedAt) + minutes * 60_000;
+  const missingSince = Date.parse('2026-12-06T10:00:00.000Z');
+  const at = (minutes: number) => missingSince + minutes * 60_000;
 
-  it('says a capture missing offline, or not found within ten minutes of its version, missing for a while', () => {
-    expect(captureAbsence('offline', { recordedAt: undefined, now: at(60) })).toBe('passing');
-    expect(captureAbsence('notFound', { recordedAt, now: at(9) })).toBe('passing');
-    expect(captureAbsence('notFound', { recordedAt, now: at(-9) })).toBe('passing');
+  it('says a capture missing offline, or not found for less than ten minutes, missing for a while', () => {
+    expect(captureAbsence('offline', { missingSince, now: at(60) })).toBe('passing');
+    expect(captureAbsence('notFound', { missingSince, now: at(0) })).toBe('passing');
+    expect(captureAbsence('notFound', { missingSince, now: at(9) })).toBe('passing');
   });
 
-  it('says a capture not found later or without a moment recorded, or unreadable, missing for good', () => {
-    expect(captureAbsence('notFound', { recordedAt, now: at(10) })).toBe('lasting');
-    expect(captureAbsence('notFound', { recordedAt: undefined, now: at(1) })).toBe('lasting');
-    expect(captureAbsence('unreadable', { recordedAt, now: at(1) })).toBe('lasting');
+  it('says a capture not found for ten minutes or more, or unreadable, missing for good', () => {
+    expect(captureAbsence('notFound', { missingSince, now: at(10) })).toBe('lasting');
+    expect(captureAbsence('unreadable', { missingSince, now: at(0) })).toBe('lasting');
   });
 
   it('refuses an addition while a capture is missing for a while, and allows it otherwise, naming those lost for good', () => {

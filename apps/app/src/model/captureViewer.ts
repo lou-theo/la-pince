@@ -69,8 +69,8 @@ const sumOf = (items: readonly ItemDraft[]) => items.reduce((sum, item) => sum +
 
 /**
  * The viewer of capture `capture` of `reading`, `captures` giving the key of each capture as the form's read lines name them. A row is framed by what
- * it was read as; a row of the restaurant, the number or the date already read on a capture kept before it is « Déjà lu » and left out of the list,
- * like the fixed header of a receipt. The list gives the restaurant, the number and the date first, then the rows in their order; a line of the
+ * it was read as; a restaurant, a number or a date that a useful capture before it already shows is neither framed nor listed, like the fixed
+ * header of a receipt. The list gives the restaurant, the number and the date first, then the rows in their order; a line of the
  * order with what the form now says of it and the separate amounts that give it.
  */
 export function captureView(
@@ -81,31 +81,41 @@ export function captureView(
   const key = keyOf(captures, capture);
   const rows = reading.captures[capture]?.rows ?? [];
   const order = reading.kind === 'order' ? reading.order : undefined;
-  const seenBefore = (role: ReceiptRowRole) =>
-    reading.captures.slice(0, capture).some((other) => !other.useless && other.rows.some((row) => row.role === role));
+  const said = (row: ReceiptRow) => row.day ?? row.text;
+  const seenBefore = (info: ReceiptRow) =>
+    reading.captures
+      .slice(0, capture)
+      .some((other) => !other.useless && other.rows.some((row) => row.role === info.role && said(row) === said(info)));
+  // The sums as the order retained them: the total may be its other reading, which made the lines land on it.
+  const sums: Partial<Record<ReceiptRowRole, number | undefined>> = { total: order?.total, subtotal: order?.subtotal };
   const frames: Frame[] = [];
   const lines: ViewerLine[] = [];
   rows.forEach((row, index) => {
-    const repeated = isInfo(row.role) && seenBefore(row.role);
-    frames.push({ row: index, box: row.box, kind: frameKind(row.role, row.alreadyRead || repeated) });
-    if (repeated) {
+    if (isInfo(row.role) && seenBefore(row)) {
       return;
     }
-    const items = state.items.flatMap((item, place) =>
-      item.read?.sources.some((source) => source.capture === key && source.row === index) === true ? [place] : [],
-    );
-    const given = items.flatMap((place) => state.items.slice(place, place + 1));
+    frames.push({ row: index, box: row.box, kind: frameKind(row.role, row.alreadyRead) });
+    const items: number[] = [];
+    const given: ItemDraft[] = [];
+    state.items.forEach((item, place) => {
+      if (item.read?.sources.some((source) => source.capture === key && source.row === index) === true) {
+        items.push(place);
+        given.push(item);
+      }
+    });
     const line = row.line === undefined || order === undefined ? undefined : order[row.line.list][row.line.index];
     const [first] = given;
+    const amount = first === undefined ? (isSum(row.role) ? (sums[row.role] ?? row.amount) : undefined) : sumOf(given);
     const amounts = new Set(given.map(amountOf));
+    const each = amounts.size === 1 ? [...amounts][0] : undefined;
     lines.push({
       row: index,
       role: row.role,
       label: first?.label ?? line?.label ?? row.text,
       ...(row.day === undefined ? {} : { day: row.day }),
       alreadyRead: row.alreadyRead,
-      ...(first !== undefined ? { amount: sumOf(given) } : isSum(row.role) && row.amount !== undefined ? { amount: row.amount } : {}),
-      ...(given.length > 1 ? { units: { count: given.length, each: amounts.size === 1 ? [...amounts][0] : undefined } } : {}),
+      ...(amount === undefined ? {} : { amount }),
+      ...(given.length > 1 ? { units: { count: given.length, each } } : {}),
       items,
     });
   });
@@ -185,7 +195,10 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
       taken.set(place, unit);
     }
   };
-  const left = () => units.filter((unit) => ![...taken.values()].includes(unit));
+  const left = () => {
+    const used = new Set(taken.values());
+    return units.filter((unit) => !used.has(unit));
+  };
   for (const unit of units) {
     take(unit, true);
   }
@@ -202,23 +215,32 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
 }
 
 /**
- * An expense saved with its captures, reopened (decision of the import, point 46): its form (`editForm`) with each separate amount matched with a
- * line read on the captures, `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same
- * label, the amount telling apart two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a
- * discount no longer follows the members checked. A line read that none matches was taken out by hand: it does not come back with a later reading,
- * nor counts in the amount read. The separate amounts keep their order, so that the form reopened unchanged says what was saved.
+ * An expense saved with its captures, reopened: its form (`editForm`) with each separate amount matched with a line read on the captures,
+ * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the amount telling apart
+ * two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount no longer follows the
+ * members checked. A line read that none matches was taken out by hand: it does not come back with a later reading, nor counts in the amount read.
+ * The separate amounts keep their order, so that the form reopened unchanged says what was saved. A form already matched stays as it is.
  */
 export function reopened(state: FormState, reading: ReceiptReading, captures: readonly string[]): FormState {
+  if (state.receipt !== undefined) {
+    return state;
+  }
   if (reading.kind !== 'order') {
     return { ...state, receipt: { dismissed: [] } };
   }
   const { items, left } = adopt(state.items, linesOf(reading.order, captures), false);
   const off = left.reduce((sum, unit) => sum + (unit.line.list === 'discounts' ? unit.amount : 0), 0);
-  const { amount } = reading.order;
+  const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
+  // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
+  const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
   return {
     ...state,
     items,
-    receipt: { ...(amount === undefined ? {} : { orderAmount: amount - off }), dismissed: left.map((unit) => markOf(unit, false)) },
+    receipt: {
+      ...(orderAmount === undefined ? {} : { orderAmount }),
+      ...(read ? { amount: state.amount } : {}),
+      dismissed: left.map((unit) => markOf(unit, false)),
+    },
   };
 }
 
@@ -226,8 +248,8 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
  * The form of a saved expense once its captures change (a capture added after the others, or one taken out), `reading` reading again the captures
  * kept, from their readings kept, with those added (`readReceiptOrder`), `captures` the key of each: the lines already in the form stay as they
  * are, those read nowhere any more leave; a line read for the first time takes a separate amount typed of the same list, label and amount rather
- * than coming twice, otherwise it comes new, a dish to assign. Its day stays the one saved, whatever the reading says. `addedLines` counts the
- * separate amounts that came new (« capture 2 ajoutée : 3 lignes nouvelles »).
+ * than coming twice, otherwise it comes new, a dish to assign. Its day stays the one saved, whatever the reading says, and a split by shares
+ * stays one. `addedLines` counts the separate amounts that came new (« capture 2 ajoutée : 3 lignes nouvelles »).
  */
 export function withSavedReading(state: FormState, reading: ReceiptReading, captures: readonly string[]): Reading & { readonly addedLines: number } {
   const known = [...state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...(state.receipt?.dismissed ?? [])];
@@ -236,13 +258,15 @@ export function withSavedReading(state: FormState, reading: ReceiptReading, capt
   const { items, left } = adopt(state.items, fresh, true);
   // No `today`: the day saved was chosen, a reading never replaces it.
   const next = withReading({ ...state, items }, reading, { captures, today: '' });
-  return { ...next, addedLines: next.addedDishes + left.filter((unit) => unit.line.list !== 'dishes').length };
+  // A reading puts the form in a split by amounts, which would share the rest equally instead of by the shares saved.
+  const mode = state.mode === 'weights' ? state.mode : next.state.mode;
+  return { ...next, state: { ...next.state, mode }, addedLines: next.addedDishes + left.filter((unit) => unit.line.list !== 'dishes').length };
 }
 
 /**
- * The captures a saved expense keeps once a capture is added or taken out (decision of the import, point 47): `stored` those it kept, in their
- * order, then those `reading` read for the first time, each by its key in `captures`; the rule of point 13 over them all, those kept before
- * included, as `reading` judges them (`useless`), so `reading` reads the captures kept first, then those added. A capture kept whose reading is
+ * The captures a saved expense keeps once a capture is added or taken out: `stored` those it kept, in their order, then those `reading` read
+ * for the first time, each by its key in `captures`; a capture whose lines all show on the others kept is not kept, judged over them all, those
+ * kept before included, as `reading` judges them (`useless`), so `reading` reads the captures kept first, then those added. A capture kept whose reading is
  * missing (`captureAbsence`) is not judged and stays until taken out by hand. The first `MAX_RECEIPT_CAPTURES` useful are kept; `leaving` gives
  * those kept before that are not any more, `useful` the number of useful ones (« 10 captures sur 12 gardées »).
  */
@@ -270,16 +294,15 @@ export type CaptureAbsence = 'passing' | 'lasting';
 const PASSING_ABSENCE_MS = 10 * 60 * 1000;
 
 /**
- * Whether a kept capture is missing for a while or for good (decision of the import, point 51): offline, for a while; not found within ten minutes
- * of `recordedAt`, the moment the version that cites it was recorded, either way around, phones' clocks differing, for a while; not found later or
- * without that moment, or unreadable, for good.
+ * Whether a kept capture is missing for a while or for good: offline, for a while; not found for less than ten minutes since `missingSince`, when
+ * this phone first found it missing, on its own clock, for a while; not found for longer, or unreadable, for good.
  */
-export function captureAbsence(problem: CaptureProblem, { recordedAt, now }: { recordedAt: string | undefined; now: number }): CaptureAbsence {
+export function captureAbsence(problem: CaptureProblem, { missingSince, now }: { missingSince: number; now: number }): CaptureAbsence {
   if (problem === 'offline') {
     return 'passing';
   }
-  const recorded = recordedAt === undefined ? Number.NaN : Date.parse(recordedAt);
-  return problem === 'notFound' && Math.abs(now - recorded) < PASSING_ABSENCE_MS ? 'passing' : 'lasting';
+  // Not the moment the version was recorded: a phone stamps it when the version is entered, offline perhaps, long before its captures are sent.
+  return problem === 'notFound' && now - missingSince < PASSING_ABSENCE_MS ? 'passing' : 'lasting';
 }
 
 /**
