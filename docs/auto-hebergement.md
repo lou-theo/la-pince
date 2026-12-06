@@ -117,7 +117,9 @@ Chaque membre peut avoir une photo à la place de son initiale, posée depuis l'
 
 L'offre gratuite de KV permet par jour 1 000 écritures, 1 000 suppressions et 100 000 lectures, pour tout le compte, et 1 Go stocké ; au-delà, l'opération échoue jusqu'à la remise à zéro de 00:00 UTC (01:00 heure de Paris en hiver, 02:00 en été) (https://developers.cloudflare.com/kv/platform/pricing/, lu le 25/11/2026). Changer une photo coûte une écriture et au plus une suppression, la retirer au plus une suppression, l'annuler rien dans KV. Quota épuisé, le serveur refuse l'envoi d'une photo (`503 photos_unavailable`), à refaire plus tard. Une photo pèse au plus 200 Ko, et chaque membre en garde deux (l'actuelle et la précédente, pour « Annuler »), soit 40 Mo pour un groupe de 100 membres ; une suppression refusée (quota, panne) ou un envoi interrompu entre KV et la base laisse des photos que plus rien ne désigne, jamais lues, jusqu'à la suppression de l'espace.
 
-Les photos ne sont pas dans la sauvegarde (section Sauvegarde), qui ne copie que la base. Après une restauration de la base, un membre dont la photo a changé deux fois depuis l'instant restauré montre son initiale, sa photo d'alors n'étant plus gardée, jusqu'à ce qu'on lui en pose une, la même comprise. Retirer le bloc `kv_namespaces` de la config arrête les photos : les membres retrouvent leur initiale, et l'espace garde les photos jusqu'à sa suppression dans le tableau de bord.
+Le même espace garde les captures des tickets de commande d'une dépense avec ticket : 400 Ko au plus chacune, 10 par dépense, une écriture par capture sur le même quota ; quota épuisé, le serveur refuse les captures, jamais la dépense, et sans l'espace aucune capture n'est gardée. Une capture n'est jamais effacée, suppression de la dépense comprise, qu'une restauration ramène avec ses captures : environ 6 Mo par an pour une commande par semaine (estimation). Elle montre ce que montrait l'écran de la commande, adresse de livraison et nom de qui a commandé compris, à tout porteur du lien du groupe.
+
+Les photos et les captures ne sont pas dans la sauvegarde (section Sauvegarde), qui ne copie que la base. Après une restauration de la base, un membre dont la photo a changé deux fois depuis l'instant restauré montre son initiale, sa photo d'alors n'étant plus gardée, jusqu'à ce qu'on lui en pose une, la même comprise. Retirer le bloc `kv_namespaces` de la config arrête les photos et les captures : les membres retrouvent leur initiale, et l'espace garde photos et captures jusqu'à sa suppression dans le tableau de bord.
 
 ## 6. Créer le groupe
 
@@ -162,7 +164,7 @@ Une instance déjà installée l'active comme tout changement du modèle (sectio
 
 ## Sauvegarde
 
-Restauration et copie ne portent que sur la base : les photos des membres, dans KV, n'en font pas partie (section 5, « Photos des membres »). D1 garde de quoi restaurer la base à la minute près sur les 7 derniers jours (Time Travel, inclus dans l'offre gratuite, sans réglage : la base distante rend des points de restauration pour des instants passés, constaté le 19/11/2026) :
+Restauration et copie ne portent que sur la base : les photos des membres et les captures des tickets, dans KV, n'en font pas partie (section 5, « Photos des membres »). D1 garde de quoi restaurer la base à la minute près sur les 7 derniers jours (Time Travel, inclus dans l'offre gratuite, sans réglage : la base distante rend des points de restauration pour des instants passés, constaté le 19/11/2026) :
 
 ```sh
 pnpm --filter @la-pince/server exec wrangler d1 time-travel info la-pince --config wrangler.production.jsonc
