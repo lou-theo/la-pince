@@ -141,6 +141,17 @@ describe('readReceipt on an order cut in two captures', () => {
     expect(order.check).toStrictEqual({ state: 'missing', cents: cents(450) });
   });
 
+  it('counts a line first on a capture kept, a useless one given first leaving no row « Déjà lu » on the captures kept', () => {
+    const again = capture([...pauletteHeader, ...burgers]);
+    const reading = read(again, pauletteTop(), pauletteBottom());
+    expect(reading.captures.map((one) => one.useless)).toStrictEqual([true, false, false]);
+    expect(reading.captures[1]?.rows.some((row) => row.alreadyRead)).toBe(false);
+    expect(orderOf(reading).dishes[0]?.sources).toStrictEqual([
+      { capture: 1, row: 3 },
+      { capture: 0, row: 3 },
+    ]);
+  });
+
   it('marks useless a capture whose every line another capture shows, its rows « Déjà lu »', () => {
     const again = capture([...pauletteHeader, ...burgers, ...menu()]);
     const reading = read(pauletteTop(), pauletteBottom(), again);
@@ -203,6 +214,11 @@ describe('readReceipt on lines seen twice', () => {
     expect(reading.captures[1]?.rows[0]).toMatchObject({ alreadyRead: true, line: { list: 'dishes', index: 3 } });
   });
 
+  it('takes off a line seen twice though its second reading differs', () => {
+    const order = orderOf(read(top, capture([{ text: '1 x Wnap vcgetaricn', price: '11,90 €', pageReads: '12,90 €' }, ...fries, ...pauletteFooter])));
+    expect(dishes(order)).toStrictEqual(pauletteDishes());
+  });
+
   it('settles on the subtotal when no total was read', () => {
     const order = orderOf(read(top, capture([...misread, { text: 'Sous-total', price: '59,70 €' }])));
     expect(dishes(order)).toStrictEqual(pauletteDishes());
@@ -232,6 +248,12 @@ describe('readReceipt settling against the total', () => {
     );
     expect(order.dishes.map((dish) => dish.amounts)).toStrictEqual([[cents(1500)], [cents(2000)]]);
     expect(order.check).toStrictEqual({ state: 'excess', cents: cents(500) });
+  });
+
+  it('gives up at once on dozens of lines read two ways', () => {
+    const rows = Array.from({ length: 40 }, (_, index): FixtureRow => ({ text: `1 x Plat ${String(index)}`, price: '1,00 €', pageReads: '2,00 €' }));
+    const order = orderOf(read(capture([...header, ...rows, { text: 'Total', price: '41,00 €' }])));
+    expect(order.check).toStrictEqual({ state: 'missing', cents: cents(100) });
   });
 
   it('tries no correction past 64 combinations', () => {
@@ -334,9 +356,19 @@ describe('readReceipt on captures of several orders', () => {
     });
   });
 
-  it('takes order numbers one character apart as the same order', () => {
+  it('takes order numbers one character apart as the same order, and two characters apart as two, however long', () => {
     const reading = read(capture([{ text: 'Commande n° 4821' }, ...wrap]), capture([{ text: 'Commande n° 4B21' }, ...wrap, ...fries]));
     expect(orderOf(reading).orderNumber).toBe('4821');
+    const long = (number: string) => capture([{ text: `Commande n° ${number}` }, ...wrap]);
+    expect(read(long('12345678901234567890'), long('12345678901234567812')).kind).toBe('severalOrders');
+  });
+
+  it('keeps of the totals of an order those every capture allows, a total none allows making another order', () => {
+    const pizza = deliverooDish(1, 'Pizza reine', '10,00 €');
+    const both = capture([...pizza, { text: 'Total', price: '10,00 €', pageReads: '20,00 €' }]);
+    const total = (amount: string) => capture([{ text: 'Total', price: amount }]);
+    expect(read(both, total('10,00 €'), total('20,00 €')).kind).toBe('severalOrders');
+    expect(read(total('10,00 €'), both, total('20,00 €')).kind).toBe('severalOrders');
   });
 });
 
@@ -378,6 +410,12 @@ describe('readReceipt on a single capture', () => {
     expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Pizza (grande)', 'Pizza (moyenne, tomate)', 'Pizza (crème)']);
   });
 
+  it('gives no title to a Deliveroo order whose restaurant was not read', () => {
+    const order = orderOf(read(capture([{ text: 'Votre commande (1 produit)' }, ...deliverooDish(1, 'Pizza reine', '12,00 €')])));
+    expect(order.platform).toBe('deliveroo');
+    expect(order.title).toBeUndefined();
+  });
+
   it('reads nothing when no capture was recognized, and names no platform without one', () => {
     const reading = read(capture([{ text: '20:43', size: 0.7 }]));
     expect(reading).toStrictEqual({ kind: 'nothing', captures: [{ status: 'unrecognized', platform: 'unknown', rows: [], useless: true }] });
@@ -416,6 +454,49 @@ describe('readReceiptOrder on readings kept with their captures', () => {
       kept([{ role: 'dish', text: 'Pizza', quantity: 1, amount: cents(1650), otherReading: cents(1550) }]),
     ]);
     expect(dishes(orderOf(reading))).toStrictEqual([{ label: 'Pizza', quantity: 1, amounts: [cents(1550)] }]);
+    // Each reading settles the price the other got wrong: both are kept, so that reading them again gives the same order.
+    expect(reading.captures.map((one) => one.useless)).toStrictEqual([false, false]);
+  });
+
+  it('settles a price though a line the target does not sum was read two ways', () => {
+    const dish = (amount: number, otherReading?: number): Omit<ReceiptRow, 'box'> => ({
+      role: 'dish',
+      text: 'Burger',
+      quantity: 1,
+      amount: cents(amount),
+      ...(otherReading === undefined ? {} : { otherReading: cents(otherReading) }),
+    });
+    const chips: Omit<ReceiptRow, 'box'> = { role: 'dish', text: 'Frites', quantity: 1, amount: cents(300) };
+    const withTotal = readReceiptOrder([
+      kept([
+        dish(1250, 1200),
+        chips,
+        { role: 'subtotal', text: 'Sous-total', amount: cents(1500), otherReading: cents(1800) },
+        { role: 'total', text: 'Total', amount: cents(1500) },
+      ]),
+    ]);
+    expect(orderOf(withTotal).dishes[0]?.amounts).toStrictEqual([cents(1200)]);
+    const withSubtotal = readReceiptOrder([
+      kept([
+        dish(1250, 1200),
+        chips,
+        { role: 'fee', text: 'Frais de livraison', amount: cents(199), otherReading: cents(190) },
+        { role: 'subtotal', text: 'Sous-total', amount: cents(1500) },
+      ]),
+    ]);
+    expect(orderOf(withSubtotal).dishes[0]?.amounts).toStrictEqual([cents(1200)]);
+  });
+
+  it('takes off a dish ordered several times seen twice, outside Deliveroo, though its price may be the price of one', () => {
+    const gyoza = (text: string): Omit<ReceiptRow, 'box'> => ({ role: 'dish', text, quantity: 2, amount: cents(1300) });
+    const reading = readReceiptOrder([
+      { ...kept([gyoza('Gyoza'), { role: 'dish', text: 'Ramen', quantity: 1, amount: cents(900) }]), platform: 'uberEats' },
+      kept([gyoza('Gyoxa'), { role: 'total', text: 'Total', amount: cents(2200) }]),
+    ]);
+    expect(dishes(orderOf(reading))).toStrictEqual([
+      { label: 'Gyoza', quantity: 2, amounts: [cents(650), cents(650)] },
+      { label: 'Ramen', quantity: 1, amounts: [cents(900)] },
+    ]);
   });
 });
 
