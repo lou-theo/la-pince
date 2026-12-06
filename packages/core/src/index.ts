@@ -280,6 +280,16 @@ export {
   type TagUpdate,
   tagUpdateSchema,
 } from './tags.ts';
+export {
+  type ExpenseDraft,
+  NEARBY_DAYS,
+  type PastExpense,
+  PRESELECTION_MIN_EXPENSES,
+  PRESELECTION_SHARE,
+  type TagSources,
+  tagSuggester,
+  type TagSuggestion,
+} from './tagSuggestion.ts';
 export { withoutAccents } from './text.ts';
 export { searchWords } from './titleMatch.ts';
 export { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
