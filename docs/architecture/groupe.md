@@ -86,7 +86,7 @@ L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie 
 
 ### Moyens de remboursement
 
-Repères : `src/screens/MemberMethods.tsx`, `MethodSheet.tsx`, `PayerMethods.tsx`, `PaymentLogo.tsx`, `useMethodsEdit.ts` ; `src/model/paymentMethods.ts`.
+Repères : `src/screens/MemberMethods.tsx`, `MethodSheet.tsx`, `PayerMethods.tsx`, `PaySheet.tsx`, `PaymentLogo.tsx`, `useMethodsEdit.ts`, `Transfers.tsx` (`TransferLine`) ; `src/model/paymentMethods.ts`.
 
 La fiche de tout membre du groupe porte, sous ses remboursements, « Pour me rembourser » sur la mienne et « Pour rembourser Gaspard » sur celle d'un autre : la mienne toujours en liste à modifier, celle d'un autre dans la vue du payeur, que « Modifier » passe en liste à modifier et « Terminé » ramène (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 8 et 16).
 
@@ -108,11 +108,21 @@ Le payeur ne lit jamais l'IBAN : un virement donne trois boutons de copie, Nom, 
 
 PayPal.Me, quand je dois au membre un remboursement suggéré, devient « Payer 91,31 € avec PayPal », lien `https://paypal.me/<nom>/91.31EUR` ouvert dans un nouvel onglet (`paypalMeLink`, montant en centimes entiers) ; un lien Lydia ou Revolut ne s'ouvre que vers un hôte des listes du cœur.
 
+Sous chacune de mes lignes à payer, sur les remboursements suggérés et dans « Mes remboursements à faire » de ma fiche, les pastilles de 20 px des moyens du créancier, trois au plus puis « +2 » (`badgesOf`), disent que la ligne s'ouvre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 14) ; une ligne d'un autre, une ligne déjà payée, celle vers un créancier sans moyen ou parti du groupe, et les lignes de la fiche d'un autre restent sans pastille ni feuille.
+
+La ligne est alors un bouton sur le nom, les pastilles et le montant, au nom « Rembourser Gaspard, 91,31 €, PayPal, Wero, Virement » qui cite tous les moyens, pastilles cachées aux lecteurs d'écran ; « C'est payé » reste à côté, bouton frère.
+
+Toucher la ligne ouvre la feuille « Rembourser Gaspard » (`PaySheet`, sans entrée d'historique comme les autres feuilles) : « Je dois 91,31 € », un bouton qui copie « 91,31 » (`centsToInput`, sans « € », comme une app bancaire le prend), la vue du payeur de la fiche au montant de la ligne, puis « C'est payé », qui ferme la feuille et enregistre le remboursement comme la ligne, bandeau « Annuler » compris.
+
+La feuille lit le virement suggéré du moment et la copie du groupe sur le téléphone : elle marche hors ligne, et son lien PayPal suit le montant si les soldes changent pendant qu'elle est ouverte.
+
 Les logos sont dessinés dans la page, pour s'afficher hors ligne : badge officiel de Wero, monogramme officiel de PayPal, Revolut en noir, Lydia par simple-icons (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 18).
 
 La table des pays d'`ibantools`, que le cœur appelle pour contrôler l'IBAN et le BIC, pèse environ 3,5 Ko gzip de la coquille.
 
 Tests : `paymentMethods.test.ts` (couverture 100 %), `MemberMethods.test.tsx` (ajout avec erreur puis correction, types grisés, IBAN et BIC refusés, modification, déplacement au clavier et au doigt, retrait annulé, hors ligne, vue du payeur, copie et son repli, fiche d'un autre modifiée) ; bout en bout `payment-methods.spec.ts` (moyens saisis par leur titulaire, lus et corrigés dans un autre navigateur, lien PayPal.Me au montant dû, lecture hors ligne après redémarrage) ; captures `moi-moyens-vide`, `moyens-ajout`, `moyens-wero`, `moyens-paypal`, `moyens-virement-erreur`, `moi-moyens`, `moi-moyens-sombre`, `fiche-crediteur-moyens`, `fiche-crediteur-moyens-modifier`.
+
+Tests des pastilles et de la feuille : `PaySheet.test.tsx` (pastilles sous mes seules lignes, « +2 », feuille ouverte et fermée, copie du montant et son repli, « C'est payé » depuis la feuille, hors ligne, créancier sans moyen, ma fiche) ; bout en bout `payment-methods.spec.ts` (feuille ouverte depuis ma ligne, lien PayPal.Me au montant de la ligne, « C'est payé » relu au centime dans un autre navigateur) ; captures `remboursements-suggeres-moyens`, `rembourser-feuille`, `rembourser-feuille-sombre`, `moi-a-rembourser-moyens`.
 
 ### Arrivée
 
