@@ -86,10 +86,6 @@ Chaque opération de la vue porte `tags` (`OperationView`) : les étiquettes de 
 
 Ces étiquettes sont lues contre les types et étiquettes du groupe passés à `groupTotals`, et de même pour une version (`operationVersion`) et les opérations supprimées (`deletedOperation`, `deletedOperations`) ; sans eux, une opération n'en montre aucune.
 
-La restauration d'une version (`restorationOf`) recopie ses étiquettes telles qu'écrites, celles que le groupe n'a plus comprises, comme son emoji.
-
-Le format de la copie du téléphone (`FORMAT`, `docs/architecture/telephone.md`) n'est pas relevé : une app d'avant les étiquettes retire le champ des changements qu'elle enregistre, mais aucune app n'écrit d'étiquette avant la saisie, et toute app déployée depuis le contrat lit le champ ; les listes du groupe, relues entières à chaque lecture, ne manquent jamais longtemps.
-
 Le faux serveur des tests sert les six routes comme le serveur : mêmes erreurs et mêmes statuts, rejeu d'un identifiant vivant ou supprimé, suppression d'un type qui emporte ses étiquettes, étiquettes dans l'ordre de leurs identifiants.
 
 Il donne « Catégorie » à la création d'un groupe (`fakeInstance`) et à la première écriture d'étiquettes dans un groupe servi sans les listes ; un groupe servi avec elles est pris tel quel, sans « Catégorie » ajouté à la lecture.
