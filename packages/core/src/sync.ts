@@ -132,7 +132,10 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * name (`memberNameKey`); `too_many_emoji`: the group already holds `MAX_GROUP_EMOJI` alive; `replacement_unavailable`: the emoji of the group
  * chosen as a replacement is the one deleted, unknown or deleted. `settles_with_refused`: the member named in `settlesWith` is unknown or a guest,
  * or another member already settles with the one edited (`settlesWithRefusal`). Captures of a receipt, kept in the store of the photos, answer
- * `photos_disabled` and `photos_unavailable` too, and `capture_not_found` when no capture of that operation is stored under that version.
+ * `photos_disabled` and `photos_unavailable` too, and `capture_not_found` when no capture of that operation is stored under that version. Tags of
+ * the group: `tag_type_not_found` and `tag_not_found`, no type or tag alive with that id; `tag_type_name_taken`, another type alive of the group has
+ * the same name, `tag_name_taken`, another tag alive of the same type (`memberNameKey`, an archived tag keeping its name); `tag_type_unavailable`,
+ * the type of a new tag is unknown or deleted; `too_many_tag_types` and `too_many_tags`, the group already holds `MAX_TAG_TYPES` or `MAX_TAGS`.
  */
 export const apiErrorSchema = z.strictObject({
   error: z.enum([
@@ -157,6 +160,13 @@ export const apiErrorSchema = z.strictObject({
     'replacement_unavailable',
     'settles_with_refused',
     'capture_not_found',
+    'tag_type_not_found',
+    'tag_not_found',
+    'tag_type_name_taken',
+    'tag_name_taken',
+    'tag_type_unavailable',
+    'too_many_tag_types',
+    'too_many_tags',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;
