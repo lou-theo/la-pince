@@ -13,7 +13,7 @@ import {
 } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { operationHistory, operationVersion, restoration, restorationOf, shareBadges, zip } from './history.ts';
+import { deletedOperation, operationHistory, operationVersion, restoration, restorationOf, shareBadges, undoOf, zip } from './history.ts';
 
 // Members of the mock-ups; Agathe is who I am.
 const agathe = memberIdSchema.parse('agathe');
@@ -265,7 +265,7 @@ describe('restoring a version', () => {
       { number: 2, restorable: true },
       { number: 1, restorable: true },
     ]);
-    // A version equal to the current one, whoever wrote it, would change nothing; a deletion is never restored here.
+    // A version equal to the current one, whoever wrote it, would change nothing; a deletion is never restored.
     const same = change({
       author: 'basile',
       title: 'Dîner du samedi',
@@ -278,9 +278,9 @@ describe('restoring a version', () => {
       false,
       true,
     ]);
-    // An operation deleted is restored as such, not from one of its versions.
+    // Every version with an entry of an operation deleted brings it back, the last one before the deletion included.
     const deleted = operationHistory(dinner, [added(), retitled(), change({ deleted: true })], [], agathe, []);
-    expect(deleted?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, false, false]);
+    expect(deleted?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, true, true]);
   });
 
   it('compares the emoji as shown: an emoji of the group deleted for its replacement is the same emoji', () => {
@@ -359,6 +359,130 @@ describe('restoring a version', () => {
     const stranger = change({ author: 'agathe', restoredFrom: 'rev-elsewhere', entry: dinnerEntry(9_001, [wine]) });
     const history = operationHistory(dinner, [...versions, restoring, stranger], [], agathe, []);
     expect(history?.entries.map(({ restoredFrom }) => restoredFrom)).toStrictEqual([undefined, 1, undefined, undefined]);
+  });
+});
+
+describe('a deleted operation', () => {
+  // The pizzas of the mock-ups: added by Agathe, modified by Basile (38,50 €, drinks apart for Basile and Capucine), deleted by Basile.
+  const pizzasEntry = (total: number, items: readonly object[]) => ({
+    version: 2,
+    kind: 'expense',
+    payer: 'basile',
+    total,
+    lines: [
+      { member: 'agathe', amount: 1_200 },
+      { member: 'basile', amount: total - 2_700 },
+      { member: 'capucine', amount: 900 },
+    ],
+    items,
+  });
+  const drinks = { label: 'Boissons', amount: 600, members: ['basile', 'capucine'] };
+  const pizzas = () => [
+    change({ title: 'Pizzas', date: '2026-11-28', author: 'agathe', recordedAt: '2026-11-28T19:00:00Z', entry: pizzasEntry(3_550, [drinks]) }),
+    change({ title: 'Pizzas', date: '2026-11-28', author: 'basile', recordedAt: '2026-11-28T20:15:00Z', entry: pizzasEntry(3_850, [drinks]) }),
+    change({ title: 'Pizzas', date: '2026-11-28', author: 'basile', recordedAt: '2026-11-29T17:40:00Z', deleted: true }),
+  ];
+
+  it('shows as its last version before the deletion left it, with the author and time of the deletion', () => {
+    const versions = pizzas();
+    const [, kept, deletion] = versions;
+    const shown = deletedOperation(dinner, versions, [], []);
+    expect(shown).toMatchObject({
+      number: 3,
+      count: 3,
+      deleted: true,
+      author: basile,
+      recordedAt: '2026-11-29T17:40:00Z',
+      revisionId: deletion?.revisionId,
+      content: kept?.revisionId,
+      restorable: false,
+    });
+    expect(shown?.operation).toMatchObject({ title: 'Pizzas', date: '2026-11-28', kind: 'expense', pending: false });
+    expect(shown?.operation.effect.total).toBe(3_850);
+    expect(shown?.operation.effect.shares.find((share) => share.member === agathe)?.amount).toBe(1_200);
+  });
+
+  it('waits in the outbox when its deletion does, and is none for an operation alive, unknown, or whose versions are not read', () => {
+    const [first, second] = pizzas();
+    const deleting = queued({ title: 'Pizzas', date: '2026-11-28', author: 'agathe', deleted: true });
+    expect(deletedOperation(dinner, [first ?? never(), second ?? never()], [deleting], [])?.operation.pending).toBe(true);
+    expect(deletedOperation(dinner, [first ?? never(), second ?? never()], [], [])).toBeUndefined();
+    expect(deletedOperation(dinner, undefined, [], [])).toBeUndefined();
+    // Before its versions are read, the phone holds the deletion alone.
+    expect(deletedOperation(dinner, [change({ deleted: true })], [], [])).toBeUndefined();
+  });
+
+  it('brings back its last version before the deletion, without fields, my share from 0, saying who deleted it', () => {
+    const versions = pizzas();
+    const [, kept, deletion] = versions;
+    const back = restoration(dinner, versions, [], kept?.revisionId ?? never(), agathe, []);
+    expect(back).toMatchObject({
+      number: 2,
+      author: basile,
+      kind: 'expense',
+      total: 3_850,
+      deletion: { author: basile },
+      latest: true,
+      current: deletion?.revisionId,
+    });
+    expect(back?.source).toBe(kept);
+    expect(back?.diff).toStrictEqual({ kind: 'undeleted', changes: [], myShare: { before: 0, after: 1_200 }, myPayment: { before: 0, after: 0 } });
+  });
+
+  it('restores an older version too, its fields against the last version before the deletion', () => {
+    const versions = pizzas();
+    const [first] = versions;
+    const older = restoration(dinner, versions, [], first?.revisionId ?? never(), agathe, []);
+    expect(older).toMatchObject({ number: 1, author: agathe, total: 3_550, deletion: { author: basile }, latest: false });
+    expect(older?.diff.kind).toBe('undeleted');
+    expect(older?.diff.changes.map(({ field }) => field)).toStrictEqual(['amount', 'split']);
+    expect(older?.diff.myShare).toStrictEqual({ before: 0, after: 1_200 });
+    // A live operation has no deletion to undo.
+    const alive = restoration(dinner, versions.slice(0, 2), [], first?.revisionId ?? never(), agathe, []);
+    expect(alive).toMatchObject({ deletion: undefined, latest: false });
+  });
+});
+
+describe('undoing a restoration', () => {
+  const restoringOf = (source: Change) => {
+    if (!('entry' in source)) {
+      throw new Error('a version with an entry');
+    }
+    return queued({ author: 'agathe', title: source.title, entry: source.entry, restoredFrom: source.revisionId });
+  };
+
+  it('restores the version the restoration followed while it is the current version and follows it', () => {
+    const versions = [added(), moreItems()];
+    const [first, second] = versions;
+    const restoring = restoringOf(first ?? never());
+    const undo = undoOf(dinner, versions, [restoring], { restored: restoring.revisionId, previous: second?.revisionId ?? never() }, agathe, []);
+    expect(undo?.kind).toBe('restore');
+    expect(undo?.kind === 'restore' ? undo.target.source : undefined).toBe(second);
+  });
+
+  it('deletes again an operation the restoration brought back', () => {
+    const versions = [added(), change({ author: 'basile', deleted: true })];
+    const [first, deletion] = versions;
+    const restoring = restoringOf(first ?? never());
+    const undo = undoOf(dinner, versions, [restoring], { restored: restoring.revisionId, previous: deletion?.revisionId ?? never() }, agathe, []);
+    expect(undo).toStrictEqual({ kind: 'delete', operation: restoring });
+  });
+
+  it('offers nothing once another version came after the restoration or before it, nor when undoing would change nothing', () => {
+    const versions = [added(), moreItems()];
+    const [first, second] = versions;
+    const restoring = restoringOf(first ?? never());
+    const band = { restored: restoring.revisionId, previous: second?.revisionId ?? never() };
+    const later = change({ author: 'capucine', deleted: true });
+    // Sent, then another phone's deletion after it.
+    const sent = changeSchema.parse({ ...restoring, seq: 99, createdSeq: 1 });
+    expect(undoOf(dinner, [...versions, sent, later], [], band, agathe, [])).toBeUndefined();
+    // Another phone's version ranked before it while it waited.
+    expect(undoOf(dinner, [...versions, retitled()], [restoring], band, agathe, [])).toBeUndefined();
+    expect(undoOf(dinner, undefined, [], band, agathe, [])).toBeUndefined();
+    // A restoration equal to the version it followed, written by another app: restoring that version would change nothing.
+    const same = restoringOf(second ?? never());
+    expect(undoOf(dinner, versions, [same], { restored: same.revisionId, previous: second?.revisionId ?? never() }, agathe, [])).toBeUndefined();
   });
 });
 
