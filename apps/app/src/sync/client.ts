@@ -117,6 +117,8 @@ export interface ApiClient {
   readonly fetchChanges: (token: string, since: Cursor, revision: RevisionId | undefined) => Promise<ApiResult<ChangesResponse, ChangesError>>;
   /** Sends revisions in one batch; the result of each, in the order sent. */
   readonly sendOperations: (token: string, operations: readonly Operation[]) => Promise<ApiResult<RevisionResult[]>>;
+  /** Whether the server answers, whatever it answers. */
+  readonly reachable: () => Promise<boolean>;
   /** The instance's public push key, which the phone gives its push service when it subscribes. */
   readonly fetchPushKey: () => Promise<ApiResult<string, NotificationError>>;
   /** Subscribes this phone to the group's notifications as a member, or moves it to that member; gives the group's id, which push messages carry. */
@@ -286,6 +288,11 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
       const answersEach =
         results.length === operations.length && results.every((answer, index) => answer.revisionId === operations[index]?.revisionId);
       return answersEach ? { ok: true, value: results } : { ok: false, error: 'unexpected' };
+    },
+    async reachable() {
+      // The lightest route, without the database: any answer, an error included, says the server is reached.
+      const result = await read('/api/notifications/key', pushKeyResponseSchema, ['notifications_disabled']);
+      return result.ok || result.error !== 'network';
     },
     async fetchPushKey() {
       const result = await read('/api/notifications/key', pushKeyResponseSchema, ['notifications_disabled']);

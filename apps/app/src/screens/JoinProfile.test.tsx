@@ -7,6 +7,7 @@ import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { stubPicture, syntheticJpeg } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
 
@@ -83,8 +84,8 @@ describe('« Ajoute-toi au groupe »', () => {
   });
 
   it('opens offline too, its button greyed, and keeps the name typed until the network is back', async () => {
-    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { user } = await arrive();
+    cutNetwork();
     await user.click(screen.getByRole('button', { name: 'Je ne suis pas dans la liste' }));
     expect(screen.getByText(/^Pas de réseau/)).toBeDefined();
     await user.type(screen.getByRole('textbox', { name: 'Prénom' }), 'Zoé');
@@ -92,8 +93,7 @@ describe('« Ajoute-toi au groupe »', () => {
     await user.click(submit());
     expect(screen.queryByText('Je suis Zoé')).toBeNull();
 
-    offline.mockReturnValue(true);
-    window.dispatchEvent(new Event('online'));
+    restoreNetwork();
     await waitFor(() => {
       expect(submit().getAttribute('aria-disabled')).toBe('false');
     });
@@ -292,8 +292,8 @@ describe('« Salut <prénom> ! »', () => {
   });
 
   it('opens the group offline when the name stays, greys « Continuer » when it changed', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { user } = await arrive();
+    cutNetwork();
     await user.click(screen.getByRole('button', { name: 'Chloé' }));
     expect(screen.getByText(/^Pas de réseau/)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Changer ma photo' }).hasAttribute('disabled')).toBe(true);

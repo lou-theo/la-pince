@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../sync/client.ts';
 import { change, fakeServer } from '../testing/fake-server.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-settles-with-tests-0123';
@@ -263,8 +264,8 @@ describe('« Règle avec » on a sheet', () => {
   });
 
   it('greys the choice offline', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open('/membres/m3');
+    cutNetwork();
     expect(within(section()).getByRole<HTMLButtonElement>('button', { name: 'Règle avec : Le groupe. Changer' }).disabled).toBe(true);
   });
 });

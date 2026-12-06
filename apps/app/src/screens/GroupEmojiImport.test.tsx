@@ -7,6 +7,7 @@ import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
 import { memoryCache, stubPicture, syntheticPng } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
 
@@ -294,8 +295,7 @@ describe('importing an emoji of the group', () => {
     await choose(user);
     fireEvent.change(nameField(), { target: { value: 'Canard' } });
     expect(add().getAttribute('aria-disabled')).toBe('false');
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    window.dispatchEvent(new Event('offline'));
+    cutNetwork();
     const why = await screen.findByRole('status');
     expect(why.textContent).toMatch(/^Pas de réseau\./);
     expect(add().getAttribute('aria-disabled')).toBe('true');

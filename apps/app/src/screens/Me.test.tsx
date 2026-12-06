@@ -19,6 +19,7 @@ import type { Fetch } from '../sync/client.ts';
 import { fakeServer, json } from '../testing/fake-server.ts';
 import { testGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
+import { browserSaysOffline, cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 import glyph from './EmojiGlyph.module.css';
 import { chooseTheme } from './theme.ts';
@@ -353,8 +354,7 @@ describe('adding a member', () => {
     fireEvent.click(sheet);
     expect(sheet.hasAttribute('open')).toBe(true);
 
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    window.dispatchEvent(new Event('offline'));
+    cutNetwork();
     const why = await within(sheet).findByRole('status');
     expect(why.textContent).toMatch(/^Pas de réseau\./);
     expect(within(sheet).getByRole('button', { name: 'Ajouter au groupe' }).getAttribute('aria-describedby')).toBe(why.id);
@@ -481,9 +481,35 @@ describe('icon of the group', () => {
 });
 
 describe('without network', () => {
-  it('greys every edit and says why, when the browser is offline or a read failed for want of network', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  it('lets every edit through when the browser says offline but the server answers, as Chrome on macOS stuck offline', async () => {
+    browserSaysOffline();
+    const { requested } = await open('/moi/groupe');
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(false);
+    });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(false);
+    expect(screen.queryByText(/^Pas de réseau\./)).toBeNull();
+    expect(requested).toContain('/api/notifications/key');
+  });
+
+  it('greys every edit again at once when the network is really cut after the server answered a browser saying offline', async () => {
     const { user } = await open('/moi/groupe');
+    browserSaysOffline();
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(false);
+    });
+    restoreNetwork();
+    cutNetwork();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(true);
+    // Time for the probe to fail.
+    await user.click(screen.getByRole('link', { name: 'Alice' }));
+    expect(screen.getByText(/^Pas de réseau\./)).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(true);
+  });
+
+  it('greys every edit and says why, when the browser is offline or a read failed for want of network', async () => {
+    const { user } = await open('/moi/groupe');
+    cutNetwork();
     const offline = /^Pas de réseau\. Les changements de prénom/;
     expect(screen.getByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(true);
@@ -493,9 +519,7 @@ describe('without network', () => {
     expect(screen.getByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(true);
 
-    // Back online, as the browser says.
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    window.dispatchEvent(new Event('online'));
+    restoreNetwork();
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(false);
     });
@@ -535,8 +559,8 @@ describe('archiving the group', () => {
   });
 
   it('brings a group archived back among the others from “Moi”, offline too', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { user } = await open('/moi');
+    cutNetwork();
     await waitFor(() => {
       expect(listPhoneGroups()).toHaveLength(1);
     });
@@ -667,18 +691,44 @@ describe('removing the group from the phone', () => {
       endpoint: 'https://fcm.googleapis.com/fcm/send/phone',
       member: memberIdSchema.parse('m2'),
     });
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { user, requested } = await open('/moi');
+    cutNetwork();
     await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
     expect(
       within(await sheetOf('Retirer ce groupe du téléphone ?')).getByText("Les notifications de ce groupe s'arrêteront au retour du réseau."),
     ).toBeDefined();
     await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
-    // The stop goes as soon as a request gets through, whatever the browser says.
+    await waitFor(async () => {
+      expect(await (await openNotificationDb()).all()).toStrictEqual([]);
+    });
+    // Sent once the network is back, by `followRemovals` (its own tests).
+    expect(requested).not.toContain(`/api/groups/${token}/subscription`);
+  });
+
+  it('stops the notifications at once when only the browser says offline, the server answering', async () => {
+    await (
+      await openNotificationDb()
+    ).put({
+      groupId: groupIdSchema.parse('week-end'),
+      token,
+      title: 'Week-end',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/phone',
+      member: memberIdSchema.parse('m2'),
+    });
+    browserSaysOffline();
+    const { user, requested } = await open('/moi');
+    // The server's answer taken: the offline notice gone.
+    await waitFor(() => {
+      expect(screen.queryByText(/^Pas de réseau\./)).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: 'Retirer ce groupe du téléphone' }));
+    expect(
+      within(await sheetOf('Retirer ce groupe du téléphone ?')).queryByText("Les notifications de ce groupe s'arrêteront au retour du réseau."),
+    ).toBeNull();
+    await user.click(within(await sheetOf('Retirer ce groupe du téléphone ?')).getByRole('button', { name: 'Retirer' }));
     await waitFor(() => {
       expect(requested).toContain(`/api/groups/${token}/subscription`);
     });
-    expect(await (await openNotificationDb()).all()).toStrictEqual([]);
     await waitFor(() => {
       expect(pendingRemovals()).toStrictEqual([]);
     });
