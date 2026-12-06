@@ -1,4 +1,4 @@
-import { MAX_KEPT_CAPTURE_BYTES, type OcrBox } from '@la-pince/core';
+import { isAcceptedCapture, type OcrBox } from '@la-pince/core';
 
 import { canvasSize, type Drawing, KEPT_CAPTURE_QUALITIES, keptCaptureSizes } from '../model/ocrGeometry.ts';
 import { decode, type Decoded, type ReduceError, toBlob } from '../screens/reducePhoto.ts';
@@ -50,7 +50,7 @@ export function drawArea(capture: Decoded, drawing: Drawing): HTMLCanvasElement 
   return canvas;
 }
 
-/** The capture kept with an expense: a JPEG of `MAX_KEPT_CAPTURE_BYTES` at most, and its size in pixels. */
+/** The capture kept with an expense: a JPEG the server keeps (`isAcceptedCapture`), and its size in pixels. */
 export interface KeptCapture {
   readonly jpeg: Uint8Array<ArrayBuffer>;
   readonly width: number;
@@ -60,8 +60,8 @@ export interface KeptCapture {
 export type ReduceCaptureResult = ({ readonly ok: true } & KeptCapture) | { readonly ok: false; readonly error: ReduceError };
 
 /**
- * A capture made into the one kept with its expense (docs/decisions/import-de-ticket.md, points 18 and 21): `MAX_KEPT_CAPTURE_WIDTH` wide at most,
- * height in proportion, never enlarged, encoded as JPEG at the first quality that fits under `MAX_KEPT_CAPTURE_BYTES`, without its EXIF. Reduced
+ * A capture made into the one kept with its expense (docs/decisions/import-de-ticket.md, points 18 and 21): `MAX_CAPTURE_WIDTH` wide at most,
+ * height in proportion, never enlarged, encoded as JPEG at the first quality that fits under `MAX_CAPTURE_BYTES`, without its EXIF. Reduced
  * after the reading, which is done on the original: the reduced one changed the reading of a fifth of the orders tried.
  */
 export async function reduceCapture(file: Blob): Promise<ReduceCaptureResult> {
@@ -97,8 +97,9 @@ export async function reduceCapture(file: Blob): Promise<ReduceCaptureResult> {
       if (blob?.type !== 'image/jpeg') {
         return { ok: false, error: 'not_encoded' };
       }
-      if (blob.size <= MAX_KEPT_CAPTURE_BYTES) {
-        return { ok: true, jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
+      const jpeg = new Uint8Array(await blob.arrayBuffer());
+      if (isAcceptedCapture(jpeg)) {
+        return { ok: true, jpeg, width: canvas.width, height: canvas.height };
       }
     }
     return { ok: false, error: 'not_encoded' };

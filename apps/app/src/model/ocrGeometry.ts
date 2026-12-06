@@ -1,5 +1,5 @@
 import {
-  MAX_KEPT_CAPTURE_WIDTH,
+  MAX_CAPTURE_WIDTH,
   MAX_OCR_LINES,
   MAX_OCR_TEXT_LENGTH,
   MAX_OCR_WORDS,
@@ -158,7 +158,7 @@ export function joinSlices(slices: readonly (readonly OcrLine[])[]): OcrLine[] {
   return slices.flat().slice(0, MAX_OCR_LINES);
 }
 
-/** The sizes a capture goes through on its way to `MAX_KEPT_CAPTURE_WIDTH` wide, halved as a photo is (`reductionSides`), the last being the kept one. */
+/** The sizes a capture goes through on its way to `MAX_CAPTURE_WIDTH` wide, halved as a photo is (`reductionSides`), the last being the kept one. */
 export function keptCaptureSizes(width: number, height: number): { readonly width: number; readonly height: number }[] {
-  return reductionSides(width, MAX_KEPT_CAPTURE_WIDTH).map((side) => ({ width: side, height: Math.max(1, Math.round((height * side) / width)) }));
+  return reductionSides(width, MAX_CAPTURE_WIDTH).map((side) => ({ width: side, height: Math.max(1, Math.round((height * side) / width)) }));
 }

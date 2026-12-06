@@ -1,11 +1,11 @@
-import { MAX_KEPT_CAPTURE_BYTES } from '@la-pince/core';
+import { MAX_CAPTURE_BYTES } from '@la-pince/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stubPicture, syntheticJpeg } from '../testing/photo.ts';
 import { decodeCapture, reduceCapture } from './reduceCapture.ts';
 
 const capture = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
-const tooHeavy = () => new Uint8Array(MAX_KEPT_CAPTURE_BYTES + 1);
+const tooHeavy = () => new Uint8Array(MAX_CAPTURE_BYTES + 1);
 
 afterEach(() => {
   vi.restoreAllMocks();
