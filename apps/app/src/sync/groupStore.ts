@@ -11,6 +11,7 @@ import {
   unknownMembers,
 } from '@la-pince/core';
 
+import { capturesOf, type EncodedCapture, withCaptures, withoutCapture } from '../model/keptCaptures.ts';
 import {
   askPersistentStorage,
   type CompleteRead,
@@ -19,12 +20,14 @@ import {
   type History,
   openGroupDb,
   type Queued,
+  type QueuedCapture,
   withEntryLock,
   withOutboxLock,
 } from '../storage/groupDb.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
-import type { ApiClient, LoadError } from './client.ts';
+import { type CaptureToKeep, encodeCaptures } from './captures.ts';
+import type { ApiClient, CaptureError, LoadError } from './client.ts';
 
 export type GroupState =
   | { readonly status: 'loading' }
@@ -56,6 +59,16 @@ export type GroupState =
 export type QueueError = 'unknown_member' | 'not_stored';
 export type QueueResult = { readonly ok: true } | { readonly ok: false; readonly error: QueueError };
 
+/**
+ * Captures of a revision that were not kept, out of those it brought (« 2 captures sur 3 non gardées »): refused by the server (no images on the
+ * instance, daily quota spent, value refused), left out past `MAX_RECEIPT_CAPTURES`, or all of them when the phone could not store them.
+ */
+export interface CapturesNotKept {
+  readonly operation: OperationId;
+  readonly notKept: number;
+  readonly total: number;
+}
+
 export interface GroupStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => GroupState;
@@ -64,8 +77,15 @@ export interface GroupStore {
    * phone, if any, before asking the server.
    */
   readonly load: () => Promise<void>;
-  /** Queues a revision on the phone with the instant it was recorded, shows it at once over the server's copy, then tries to send the outbox. */
-  readonly enqueue: (operation: Operation) => Promise<QueueResult>;
+  /**
+   * Queues a revision on the phone with the instant it was recorded, shows it at once over the server's copy, then tries to send the outbox. The
+   * captures of a receipt it brings are encoded once, cited by the revision after those it cites already, and sent before it; the phone short of
+   * room for them, the revision is queued without them.
+   */
+  readonly enqueue: (operation: Operation, captures?: readonly CaptureToKeep[]) => Promise<QueueResult>;
+  /** Captures not kept since the last `dismissCapturesNotKept`, by revision in the order they were found, for the screen to tell; the same array until it changes. */
+  readonly capturesNotKept: () => readonly CapturesNotKept[];
+  readonly dismissCapturesNotKept: () => void;
   /** Sends the outbox, then reads what changed. */
   readonly sync: () => Promise<void>;
   /**
@@ -85,6 +105,12 @@ export interface GroupStore {
 }
 
 type PassResult = 'empty' | 'sent' | 'failed';
+
+// Answers that keep a capture out for good: the revision goes without it. Any other failure stops the pass, the revision waiting.
+const NOT_KEPT: ReadonlySet<CaptureError> = new Set(['photos_disabled', 'photos_unavailable', 'invalid_request']);
+
+/** Whether two entries of the outbox are the same: a key names one revision, which only ever loses a capture the server did not keep. */
+const sameEntry = (a: Queued, b: Queued | undefined) => a.key === b?.key && capturesOf(a.operation).length === capturesOf(b.operation).length;
 
 const start = cursorSchema.parse(0);
 const SYNC_INTERVAL = 30_000;
@@ -107,8 +133,10 @@ export function createGroupStore(
   let currentMember: MemberId | undefined;
   let chosen = false;
   let outbox: readonly Queued[] = [];
-  // Keys of the outbox kept in memory, without storage.
+  // Keys of the outbox kept in memory, without storage, and the captures of its revisions.
   let memoryKey = 0;
+  const memoryCaptures = new Map<number, QueuedCapture[]>();
+  let notKept: readonly CapturesNotKept[] = [];
   let persistenceAsked = false;
   const db = openDb().catch(() => undefined);
   // Opened and read once, before the first read from the server.
@@ -125,11 +153,18 @@ export function createGroupStore(
   // Counts the groups applied from an edit, so that a read started before one does not publish the group it fetched earlier.
   let applied = 0;
 
-  const publish = (next: GroupState) => {
-    state = next;
+  const notify = () => {
     for (const listener of listeners) {
       listener();
     }
+  };
+  const publish = (next: GroupState) => {
+    state = next;
+    notify();
+  };
+  const reportNotKept = (report: CapturesNotKept) => {
+    notKept = [...notKept, report];
+    notify();
   };
   const queued = () => outbox.map((entry) => entry.operation);
   // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
@@ -290,7 +325,73 @@ export function createGroupStore(
     }
     await (await db)?.removeFromOutbox(keys);
     outbox = outbox.filter((entry) => !keys.includes(entry.key));
+    for (const key of keys) {
+      memoryCaptures.delete(key);
+    }
     publishOutbox();
+  }
+
+  async function loadCaptures(opened: GroupDb | undefined, key: number): Promise<readonly QueuedCapture[]> {
+    return opened === undefined ? (memoryCaptures.get(key) ?? []) : opened.loadCaptures(key);
+  }
+
+  async function settleCapture(opened: GroupDb | undefined, key: number, capture: QueuedCapture, kept: boolean): Promise<void> {
+    if (opened !== undefined) {
+      await opened.settleCapture(key, capture.position, kept);
+      return;
+    }
+    const { entry, position, version } = capture;
+    const status = kept ? 'sent' : 'dropped';
+    memoryCaptures.set(
+      key,
+      (memoryCaptures.get(key) ?? []).map((other) => (other.position === position ? { entry, position, version, status } : other)),
+    );
+    if (!kept) {
+      outbox = outbox.map((waiting) => ({ key: waiting.key, operation: withoutCapture(waiting.operation, version) }));
+    }
+  }
+
+  /**
+   * Sends the captures each revision of `batch` brought before the revisions: a capture the server refuses is marked so and leaves the revisions
+   * of the outbox before their first send, which go without it (docs/decisions/captures-stockage.md, point d). Gives false on any other failure,
+   * which leaves the batch waiting, the captures answered staying so.
+   */
+  async function sendCaptures(opened: GroupDb | undefined, batch: readonly Queued[]): Promise<boolean> {
+    let dropped = false;
+    try {
+      for (const { key, operation } of batch) {
+        // Most revisions bring no capture: not looked up.
+        if (capturesOf(operation).length === 0) {
+          continue;
+        }
+        const pending = (await loadCaptures(opened, key)).filter((capture) => capture.status === 'pending');
+        if (pending.length === 0) {
+          continue;
+        }
+        for (const capture of pending) {
+          const answer = await client.sendCapture(token, operation.id, capture.version, capture.value);
+          if (!answer.ok && !NOT_KEPT.has(answer.error)) {
+            return false;
+          }
+          await settleCapture(opened, key, capture, answer.ok);
+          dropped ||= !answer.ok;
+        }
+        const settled = await loadCaptures(opened, key);
+        const refused = settled.filter((capture) => capture.status === 'dropped').length;
+        if (refused > 0) {
+          reportNotKept({ operation: operation.id, notKept: refused, total: settled.length });
+        }
+      }
+      return true;
+    } finally {
+      if (dropped) {
+        // The revisions without the captures refused, as stored, so that the screens and the send see them so.
+        if (opened !== undefined) {
+          outbox = await opened.loadOutbox();
+        }
+        publishOutbox();
+      }
+    }
   }
 
   /**
@@ -310,16 +411,21 @@ export function createGroupStore(
           await showStoredCopy();
         }
         // Most often the entries shown already, an entry just queued included: published again, they would make the screens compute the group's
-        // balances again right after the entry shows. A key names one revision, never rewritten.
-        if (stored.length !== outbox.length || stored.some((entry, index) => entry.key !== outbox[index]?.key)) {
+        // balances again right after the entry shows.
+        if (stored.length !== outbox.length || stored.some((entry, index) => !sameEntry(entry, outbox[index]))) {
           outbox = stored;
           publishOutbox();
         }
       }
-      const batch = outbox.slice(0, MAX_BATCH_REVISIONS);
-      if (batch.length === 0) {
+      const keys = outbox.slice(0, MAX_BATCH_REVISIONS).map((entry) => entry.key);
+      if (keys.length === 0) {
         return sent ? 'sent' : 'empty';
       }
+      if (!(await sendCaptures(opened, outbox.slice(0, keys.length)))) {
+        return 'failed';
+      }
+      // Read again: a capture refused has left some of them.
+      const batch = outbox.filter((entry) => keys.includes(entry.key));
       const answer = await client.sendOperations(
         token,
         batch.map((entry) => entry.operation),
@@ -416,9 +522,16 @@ export function createGroupStore(
       };
     },
     getSnapshot: () => state,
+    capturesNotKept: () => notKept,
+    dismissCapturesNotKept() {
+      if (notKept.length > 0) {
+        notKept = [];
+        notify();
+      }
+    },
     load,
     sync,
-    async enqueue(entered) {
+    async enqueue(entered, captures = []) {
       // The server would refuse it: checked before queuing, so that the person can still change it.
       if (state.status === 'ready' && unknownMembers(entered, new Set(state.group.members.map((member) => member.id))).length > 0) {
         return { ok: false, error: 'unknown_member' };
@@ -426,22 +539,53 @@ export function createGroupStore(
       // Set once, before the outbox, so that a resend carries the same revision. Left out when the clock gives an instant the schema refuses (a year
       // past 9999): the server would refuse the revision, and the change would be lost without notice.
       const stamped = { ...entered, recordedAt: new Date().toISOString() };
-      const operation = operationSchema.safeParse(stamped).success ? stamped : entered;
+      const plain = operationSchema.safeParse(stamped).success ? stamped : entered;
+      // Encoded once: the outbox sends these very bytes, under the version the revision cites.
+      const encoded = captures.length === 0 ? [] : await encodeCaptures(captures).catch(() => undefined);
+      const cited = withCaptures(
+        plain,
+        (encoded ?? []).map((capture) => capture.version),
+      );
+      const brought = (encoded ?? []).filter((capture) => cited.added.includes(capture.version));
       const opened = await db;
+      const store = (revision: Operation, kept: readonly EncodedCapture[]) =>
+        opened === undefined
+          ? ++memoryKey
+          : withEntryLock(opened.name, async () => {
+              // Removed from this phone by another window, its database about to go: the entry would be lost with it.
+              if (pendingRemovals().includes(token)) {
+                throw new Error('group removed');
+              }
+              return opened.addToOutbox(revision, kept);
+            });
+      let operation = cited.operation;
+      let stored = brought;
       let key: number;
       try {
-        key =
-          opened === undefined
-            ? ++memoryKey
-            : await withEntryLock(opened.name, async () => {
-                // Removed from this phone by another window, its database about to go: the entry would be lost with it.
-                if (pendingRemovals().includes(token)) {
-                  throw new Error('group removed');
-                }
-                return opened.addToOutbox(operation);
-              });
+        key = await store(operation, stored);
       } catch {
-        return { ok: false, error: 'not_stored' };
+        if (stored.length === 0) {
+          return { ok: false, error: 'not_stored' };
+        }
+        // No room for the captures (storage full): the expense is queued without them, which the screen tells as captures the server refused.
+        operation = plain;
+        stored = [];
+        try {
+          key = await store(operation, stored);
+        } catch {
+          return { ok: false, error: 'not_stored' };
+        }
+      }
+      if (opened === undefined && stored.length > 0) {
+        memoryCaptures.set(
+          key,
+          stored.map(({ version, value }, position) => ({ entry: key, position, version, status: 'pending', value })),
+        );
+      }
+      // Not kept: those past the most a revision cites, and those the phone could not encode or store; one the revision cites already is kept.
+      const lost = encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length;
+      if (lost > 0) {
+        reportNotKept({ operation: operation.id, notKept: lost, total: encoded?.length ?? captures.length });
       }
       // A pass may have read the outbox again since the revision was stored.
       if (!outbox.some((entry) => entry.key === key)) {

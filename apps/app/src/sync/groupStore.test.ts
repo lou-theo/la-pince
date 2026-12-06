@@ -13,9 +13,12 @@ import {
 import { openDB } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { capturesOf } from '../model/keptCaptures.ts';
 import { type GroupDb, openGroupDb } from '../storage/groupDb.ts';
 import { removalsKey } from '../storage/removalJournal.ts';
+import { captureToKeep } from '../testing/capture.ts';
 import { change, fakeServer, json } from '../testing/fake-server.ts';
+import { encodeCaptures } from './captures.ts';
 import { createApiClient, type Fetch } from './client.ts';
 import { createGroupStore, type GroupState } from './groupStore.ts';
 
@@ -639,6 +642,200 @@ describe('the outbox', () => {
     // Opened again, as React mounts an effect twice in development: held again.
     store.start()();
     expect(hold).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the captures of a receipt', () => {
+  const withPhotos = { ...group, photos: true as const };
+  const expense = (revisionId: string) =>
+    operationSchema.parse({
+      id: 'delivery',
+      revisionId,
+      title: 'Livraison',
+      date: '2026-12-04',
+      entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 1250 }] },
+    });
+  const failed = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  /**
+   * The captures to keep and their versions, and a store over a fake server that keeps captures, which may be shared by two windows: its network
+   * can be cut, a capture answered by an error (`refused`) or lost on the way (`lost`). `requests` names each capture sent by its rank, and each
+   * batch by its revisions and the ranks of the captures they cite.
+   */
+  async function captureWatch(
+    count: number,
+    {
+      server = fakeServer({ token, group: withPhotos, changes: [] }),
+      openDb,
+    }: { server?: ReturnType<typeof fakeServer>; openDb?: () => Promise<GroupDb> } = {},
+  ) {
+    const captures = Array.from({ length: count }, (_, index) => captureToKeep(index));
+    const versions = (await encodeCaptures(captures)).map((capture) => capture.version);
+    const rank = (version: string) => versions.indexOf(version as (typeof versions)[number]);
+    const network = { up: true, refused: new Map<number, ApiError['error']>(), lost: new Set<number>() };
+    const requests: string[] = [];
+    const fetchFn: Fetch = async (url, init) => {
+      if (!network.up) {
+        return failed();
+      }
+      const captured = /\/captures\/([^/]+)$/.exec(url)?.[1];
+      if (captured !== undefined) {
+        const index = rank(captured);
+        if (network.lost.has(index)) {
+          return failed();
+        }
+        const refusal = network.refused.get(index);
+        requests.push(`capture ${String(index)}${refusal === undefined ? '' : ` ${refusal}`}`);
+        if (refusal !== undefined) {
+          return json({ error: refusal } satisfies ApiError, refusal === 'photos_unavailable' ? 503 : 400);
+        }
+      }
+      if (init?.method === 'POST' && typeof init.body === 'string') {
+        const { operations } = operationBatchSchema.parse(JSON.parse(init.body));
+        requests.push(`batch ${operations.map((operation) => `${operation.revisionId} [${capturesOf(operation).map(rank).join(',')}]`).join(' ')}`);
+      }
+      return server.fetch(url, init);
+    };
+    const store = createGroupStore(createApiClient(fetchFn), token, openDb);
+    await store.load();
+    return { store, server, captures, versions, network, requests };
+  }
+  const outboxOf = (state: GroupState) => (state.status === 'ready' ? state.outbox : []);
+
+  it('sends the captures before the revision that cites them, each once, and the revision as queued', async () => {
+    const { store, server, captures, versions, requests } = await captureWatch(2);
+    expect(await store.enqueue(expense('delivery-1'), captures)).toStrictEqual({ ok: true });
+    const [queued] = outboxOf(store.getSnapshot());
+    expect(queued && capturesOf(queued)).toStrictEqual(versions);
+    await store.sync();
+    expect(requests).toStrictEqual(['capture 0', 'capture 1', 'batch delivery-1 [0,1]']);
+    // The values encoded when queued, as is.
+    expect([...server.captures()]).toStrictEqual((await encodeCaptures(captures)).map(({ version, value }) => [`delivery/${version}`, value]));
+    expect(store.getSnapshot()).toMatchObject({ outbox: [] });
+    expect(store.capturesNotKept()).toStrictEqual([]);
+  });
+
+  it('takes a capture refused out of the revision before its first send, and tells how many were not kept until dismissed', async () => {
+    const { store, captures, network, requests } = await captureWatch(3);
+    network.refused.set(1, 'photos_unavailable');
+    await store.enqueue(expense('delivery-1'), captures);
+    await store.sync();
+    expect(requests).toStrictEqual(['capture 0', 'capture 1 photos_unavailable', 'capture 2', 'batch delivery-1 [0,2]']);
+    const reports = store.capturesNotKept();
+    expect(reports).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 3 }]);
+    // The same array while nothing changes, as `useSyncExternalStore` asks.
+    expect(store.capturesNotKept()).toBe(reports);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.dismissCapturesNotKept();
+    store.dismissCapturesNotKept();
+    expect(store.capturesNotKept()).toStrictEqual([]);
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('sends the revision without captures on an instance that keeps no images, every capture told as not kept', async () => {
+    const { store, captures, requests } = await captureWatch(2, { server: fakeServer({ token, group, changes: [] }) });
+    await store.enqueue(expense('delivery-1'), captures);
+    await store.sync();
+    expect(requests).toStrictEqual(['capture 0', 'capture 1', 'batch delivery-1 []']);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 2 }]);
+  });
+
+  it('keeps every answer across a reload, sending afterwards only the captures not answered, then the same revision', async () => {
+    const changes: Change[] = [];
+    const server = fakeServer({ token, group: withPhotos, changes });
+    const first = await captureWatch(3, { server });
+    first.network.refused.set(0, 'invalid_request');
+    first.network.lost.add(1);
+    await first.store.enqueue(expense('delivery-1'), first.captures);
+    await first.store.sync();
+    expect(first.requests).toStrictEqual(['capture 0 invalid_request']);
+    expect(first.store.getSnapshot()).toMatchObject({ outbox: [expect.objectContaining({ revisionId: 'delivery-1' })] });
+    // Told once every capture of the revision is answered.
+    expect(first.store.capturesNotKept()).toStrictEqual([]);
+
+    const reloaded = await captureWatch(3, { server });
+    await reloaded.store.sync();
+    expect(reloaded.requests).toStrictEqual(['capture 1', 'capture 2', 'batch delivery-1 [1,2]']);
+    expect(reloaded.store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 3 }]);
+    expect(changes.map((written) => capturesOf(written))).toStrictEqual([reloaded.versions.slice(1)]);
+  });
+
+  it('sends the revision another window took the capture out of, never the one it read before', async () => {
+    const server = fakeServer({ token, group: withPhotos, changes: [] });
+    const one = await captureWatch(3, { server });
+    const other = await captureWatch(3, { server });
+    one.network.up = false;
+    other.network.up = false;
+    await other.store.enqueue(expense('delivery-1'), other.captures);
+    await other.store.sync();
+    // The first window reads the outbox, captures cited, under the lock.
+    await one.store.sync();
+    expect(outboxOf(one.store.getSnapshot()).map(capturesOf)).toStrictEqual([one.versions]);
+    other.network.up = true;
+    other.network.refused.set(0, 'photos_unavailable');
+    other.network.lost.add(1);
+    await other.store.sync();
+    one.network.up = true;
+    await one.store.sync();
+    expect(one.requests).toStrictEqual(['capture 1', 'capture 2', 'batch delivery-1 [1,2]']);
+    expect(one.store.getSnapshot()).toMatchObject({ outbox: [] });
+  });
+
+  it('queues the expense without its captures when the phone has no room for them, told as not kept', async () => {
+    const real = await openGroupDb(token);
+    const full: GroupDb = {
+      ...real,
+      addToOutbox: (operation, captures = []) =>
+        captures.length > 0 ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : real.addToOutbox(operation),
+    };
+    const { store, captures, requests } = await captureWatch(2, { openDb: () => Promise.resolve(full) });
+    expect(await store.enqueue(expense('delivery-1'), captures)).toStrictEqual({ ok: true });
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 2 }]);
+    await store.sync();
+    expect(requests).toStrictEqual(['batch delivery-1 []']);
+
+    // Not even room for the expense alone: refused, nothing told of the captures.
+    const none: GroupDb = { ...real, addToOutbox: () => Promise.reject(new DOMException('full', 'QuotaExceededError')) };
+    const noRoom = await captureWatch(1, { openDb: () => Promise.resolve(none) });
+    expect(await noRoom.store.enqueue(expense('delivery-1'), noRoom.captures)).toStrictEqual({ ok: false, error: 'not_stored' });
+    expect(noRoom.store.capturesNotKept()).toStrictEqual([]);
+  });
+
+  it('leaves out the captures past the most a revision cites, told as not kept', async () => {
+    const { store, captures, requests } = await captureWatch(12);
+    await store.enqueue(expense('delivery-1'), captures);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 2, total: 12 }]);
+    await store.sync();
+    expect(requests.at(-1)).toBe('batch delivery-1 [0,1,2,3,4,5,6,7,8,9]');
+  });
+
+  it('works in memory when the phone keeps nothing, a capture refused leaving the revisions that cite it', async () => {
+    const { store, captures, network, requests, versions } = await captureWatch(2, {
+      openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')),
+    });
+    network.up = false;
+    await store.enqueue(expense('delivery-1'), captures);
+    // A change entered before the send, which copies the captures of the revision it changes.
+    await store.enqueue({ ...expense('delivery-2'), captures: versions.map((version) => ({ version })) });
+    // Settles the sends started by the entries, which fail.
+    await store.sync();
+    network.up = true;
+    network.refused.set(0, 'photos_disabled');
+    await store.sync();
+    expect(requests).toStrictEqual(['capture 0 photos_disabled', 'capture 1', 'batch delivery-1 [1] delivery-2 [1]']);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 2 }]);
+  });
+
+  it('queues the expense without captures when they cannot be encoded, told as not kept', async () => {
+    const { store, requests } = await captureWatch(0);
+    // Web Crypto missing (a page served without HTTPS): no version can be drawn.
+    const digest = vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new DOMException('no digest', 'NotSupportedError'));
+    expect(await store.enqueue(expense('delivery-1'), [captureToKeep(0)])).toStrictEqual({ ok: true });
+    digest.mockRestore();
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', notKept: 1, total: 1 }]);
+    await store.sync();
+    expect(requests).toStrictEqual(['batch delivery-1 []']);
   });
 });
 
