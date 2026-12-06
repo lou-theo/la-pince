@@ -1,18 +1,12 @@
 import type { MemberId } from '@la-pince/core';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { notificationErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { openNotificationDb } from '../storage/notificationDb.ts';
-import type { ApiClient, NotificationError } from '../sync/client.ts';
-import { useApiClient } from '../sync/context.ts';
-import { dropBrowserSubscriptionIfLast, entryOf, type GroupAs, saveSubscription } from '../sync/groupNotifications.ts';
-import { browserPushPlatform, type PushPlatform, subscriptionKey } from '../sync/push.ts';
+import type { PushPlatform } from '../sync/push.ts';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
 import styles from './Notifications.module.css';
-
-type Status = 'checking' | 'hidden' | 'home_screen' | 'denied' | 'off' | 'on';
+import { useGroupNotifications } from './useGroupNotifications.ts';
 
 interface NotificationsProps {
   readonly token: string;
@@ -23,158 +17,12 @@ interface NotificationsProps {
   readonly platform?: PushPlatform;
 }
 
-// One instance: `platform` is an effect dependency, and a new object at each render would start the effect again.
-let browser: PushPlatform | undefined;
-
-// A subscription the browser made with other keys than the instance's (keys changed since): its push service refuses what the server sends.
-const otherKeys = (subscription: PushSubscription, publicKey: string) => {
-  const key = subscriptionKey(subscription);
-  return key !== undefined && key !== publicKey;
-};
-
-/**
- * Where the phone stands for this group, brought in line with the browser and the server: an entry whose subscription the browser dropped, or made
- * with other keys, is forgotten; otherwise the subscription is saved again at each opening, as the current member and address, which also restores
- * it on a server restored from a backup. A failed save keeps the entry and is told, the next opening trying again.
- */
-async function reconcile(
-  client: ApiClient,
-  platform: PushPlatform,
-  group: GroupAs,
-  publicKey: string,
-  wanted: () => boolean,
-): Promise<{ status: Status; error?: NotificationError }> {
-  const db = await openNotificationDb();
-  const entry = await entryOf(db, group.token);
-  if (entry === undefined) {
-    return { status: platform.permission() === 'denied' ? 'denied' : 'off' };
-  }
-  const subscription = await platform.getSubscription();
-  if (subscription === null || otherKeys(subscription, publicKey)) {
-    await db.remove(entry.groupId);
-    return { status: 'off' };
-  }
-  const saved = await saveSubscription(client, group, subscription, wanted);
-  return saved.ok ? { status: 'on' } : { status: 'on', error: saved.error };
-}
-
 /**
  * The notifications of the group on this phone: activation, a test notification, deactivation. Hidden on an instance without notifications and in
  * browsers without the Push API, save on an iPhone, told to add the app to its home screen first, its guide one touch away.
  */
-export function Notifications({ token, title, member, platform: given }: NotificationsProps): ReactNode {
-  const client = useApiClient();
-  const platform = given ?? (browser ??= browserPushPlatform());
-  const [status, setStatus] = useState<Status>('checking');
-  const [publicKey, setPublicKey] = useState<string | undefined>(undefined);
-  const [message, setMessage] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (platform.support === 'unsupported') {
-      return;
-    }
-    // Left by a later run (member changed) or by unmounting: its results are dropped. Read through a function, which TypeScript does not narrow.
-    let live = true;
-    const isLive = () => live;
-    void (async () => {
-      const key = await client.fetchPushKey();
-      if (!isLive()) {
-        return;
-      }
-      if (!key.ok) {
-        // An instance without notifications, or out of reach: nothing to offer until the next opening.
-        setStatus('hidden');
-        return;
-      }
-      setPublicKey(key.value);
-      if (platform.support === 'home_screen') {
-        setStatus('home_screen');
-        return;
-      }
-      const next = await reconcile(client, platform, { token, title, member }, key.value, isLive);
-      if (isLive()) {
-        setStatus(next.status);
-        setMessage(next.error === undefined ? undefined : notificationErrorMessage(next.error));
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [client, platform, token, title, member]);
-
-  async function act(action: () => Promise<void>) {
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      await action();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const enable = (key: string) =>
-    act(async () => {
-      const permission = await platform.requestPermission();
-      if (permission !== 'granted') {
-        // Dismissed, the prompt can be asked again; refused, only the browser's settings lift it.
-        setStatus(permission === 'denied' ? 'denied' : 'off');
-        return;
-      }
-      let subscription: PushSubscription;
-      try {
-        const current = await platform.getSubscription();
-        if (current !== null && otherKeys(current, key)) {
-          // The other groups on these old keys get the new subscription at their next opening.
-          await current.unsubscribe();
-        }
-        subscription = current !== null && !otherKeys(current, key) ? current : await platform.subscribe(key);
-      } catch {
-        setMessage(m.notifications_subscribe_failed());
-        return;
-      }
-      const result = await saveSubscription(client, { token, title, member }, subscription);
-      if (result.ok) {
-        setStatus('on');
-      } else {
-        setMessage(notificationErrorMessage(result.error));
-      }
-    });
-
-  const disable = () =>
-    act(async () => {
-      const db = await openNotificationDb();
-      const entry = await entryOf(db, token);
-      if (entry !== undefined) {
-        const result = await client.unsubscribe(token, entry.endpoint);
-        // A group gone from the server has no subscription left to stop.
-        if (!result.ok && result.error !== 'group_not_found') {
-          setMessage(notificationErrorMessage(result.error));
-          return;
-        }
-        await db.remove(entry.groupId);
-      }
-      await dropBrowserSubscriptionIfLast(db, platform);
-      setStatus('off');
-    });
-
-  const test = () =>
-    act(async () => {
-      const db = await openNotificationDb();
-      const entry = await entryOf(db, token);
-      const result = entry === undefined ? ({ ok: false, error: 'subscription_not_found' } as const) : await client.sendTest(token, entry.endpoint);
-      if (result.ok) {
-        setMessage(m.notifications_test_sent());
-        return;
-      }
-      if (result.error === 'subscription_not_found') {
-        if (entry !== undefined) {
-          await db.remove(entry.groupId);
-        }
-        setStatus('off');
-      }
-      setMessage(notificationErrorMessage(result.error));
-    });
+export function Notifications({ token, title, member, platform }: NotificationsProps): ReactNode {
+  const { status, message, busy, enable, disable, test } = useGroupNotifications({ token, as: { title, member }, platform });
 
   if (status === 'checking' || status === 'hidden') {
     return null;
@@ -188,9 +36,9 @@ export function Notifications({ token, title, member, platform: given }: Notific
         </>
       ) : null}
       {status === 'denied' ? <p className={layout.muted}>{m.notifications_denied()}</p> : null}
-      {status === 'off' && publicKey !== undefined ? (
+      {status === 'off' ? (
         <>
-          <button className={layout.link} type="button" disabled={busy} onClick={() => void enable(publicKey)}>
+          <button className={layout.link} type="button" disabled={busy} onClick={() => void enable({ title, member })}>
             {m.notifications_enable()}
           </button>
           <span className={layout.muted}>{m.notifications_explanation()}</span>

@@ -421,7 +421,7 @@ describe('the stop of the notifications of a group removed', () => {
     await removeGroup(corse, {}, sources);
     const removing = runRemovals(client, sources);
     answer(json({ groupId: 'corse' }));
-    expect(await saving).toStrictEqual({ ok: true, value: undefined });
+    expect(await saving).toStrictEqual({ ok: true, value: 'saved' });
     await removing;
     expect(methods).toStrictEqual(['PUT', 'DELETE']);
     const db = await openNotificationDb();

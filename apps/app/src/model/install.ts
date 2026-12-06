@@ -135,3 +135,9 @@ export function chromeIntentUrl(pageUrl: string): string {
   const { protocol, host, pathname, search } = new URL(pageUrl);
   return `intent://${host}${pathname}${search}#Intent;scheme=${protocol.slice(0, -1)};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(chromeOnPlayStore)};end`;
 }
+
+/**
+ * Whether an arrival in a group asks for its notifications (decision `docs/decisions/plusieurs-groupes.md`, point m): in the app installed and in
+ * Android's browsers, where they work without installing; elsewhere, my page alone offers them.
+ */
+export const asksNotificationsAtArrival = (context: InstallContext): boolean => context === 'installed' || context.startsWith('android_');
