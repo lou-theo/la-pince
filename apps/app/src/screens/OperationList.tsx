@@ -4,10 +4,11 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { dayHeading } from '../model/dates.ts';
+import { dayHeading, formatRecordedDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, type OperationView } from '../model/group.ts';
-import { filterOperations, isActive, type ListFilter, listHeading } from '../model/listFilter.ts';
+import type { DeletedOperation, Deletion } from '../model/history.ts';
+import { isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
@@ -16,29 +17,33 @@ import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
 import { useToday } from './useToday.ts';
-import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, whoReimbursed } from './view.ts';
+import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
 
 // Payers' faces shown on a line before « +N », overlapping.
 const MAX_PAYER_FACES = 2;
 
+interface OperationListProps {
+  readonly view: GroupView;
+  readonly filter: ListFilter;
+  /** The operations a member deleted, which the filter may show among the others. */
+  readonly deleted: readonly DeletedOperation[];
+}
+
 /**
- * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, and the button to add an
- * expense; above it, my balance, or what a filtered list adds up to.
+ * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, deleted ones struck among them
+ * when the filter shows them, and the button to add an expense; above it, my balance, or what the live operations of a filtered list add up to.
  */
-export function OperationList({ view, filter }: { readonly view: GroupView; readonly filter: ListFilter }): ReactNode {
+export function OperationList({ view, filter, deleted }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
   const active = isActive(filter, view.me);
-  const shown = useMemo(
-    () => (active ? filterOperations(view.operations, filter, view.me, today) : view.operations),
-    [active, view.operations, filter, view.me, today],
-  );
+  const shown = useMemo(() => listing(view.operations, deleted, filter, view.me, today), [view.operations, deleted, filter, view.me, today]);
   // The default emoji, read once for every line.
   const icon = iconOf(view.icon, view.groupEmoji);
   return (
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
-      {shown.length === 0 ? (
+      {shown.lines.length === 0 ? (
         active ? (
           <p className={layout.muted}>{m.filters_empty()}</p>
         ) : (
@@ -49,13 +54,17 @@ export function OperationList({ view, filter }: { readonly view: GroupView; read
         )
       ) : (
         <div className={styles.days}>
-          {byDay(shown).map(({ day, operations }) => (
+          {byDay(shown.lines).map(({ day, operations }) => (
             <section key={day} className={styles.day}>
               <h2 className={styles.dayHeading}>{dayHeading(day, today)}</h2>
               <ul className={styles.list}>
-                {operations.map((operation) => (
+                {operations.map(({ operation, deletion }) => (
                   <li key={operation.id}>
-                    <Line view={view} operation={operation} icon={icon} />
+                    {deletion === undefined ? (
+                      <Line view={view} operation={operation} icon={icon} />
+                    ) : (
+                      <DeletedLine view={view} operation={operation} deletion={deletion} icon={icon} today={today} />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -99,6 +108,43 @@ function Line({ view, operation, icon }: { readonly view: GroupView; readonly op
       <span className={`${styles.part ?? ''} ${styles[part.kind] ?? ''}`}>
         <span className={styles.partLabel}>{partLabel(part)}</span>
         {part.kind === 'not_involved' ? null : <span className={styles.amount}>{formatCents(part.amount)}</span>}
+      </span>
+    </Link>
+  );
+}
+
+interface DeletedLineProps {
+  readonly view: GroupView;
+  readonly operation: OperationView;
+  readonly deletion: Deletion;
+  readonly icon: Emoji | undefined;
+  readonly today: string;
+}
+
+/** A deleted operation, faded and struck, as its last version before the deletion left it: who deleted it and on which day, leading to its detail. */
+function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProps) {
+  const expense = operation.kind === 'expense';
+  const deleted = `${(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} ${shortName(view, deletion.author, 'object')}`;
+  return (
+    <Link className={`${styles.row ?? ''} ${styles.deleted ?? ''}`} href={`/operations/${operation.id}`}>
+      <span className={styles.emoji}>
+        <OperationEmoji operation={operation} view={view} icon={icon} />
+      </span>
+      <span className={styles.main}>
+        <span className={styles.title}>{operation.title}</span>
+        <span className={styles.sub}>
+          <span className={styles.payer}>
+            <span className={styles.face}>
+              <Avatar member={memberOf(view, deletion.author)} view={view} />
+            </span>
+          </span>
+          <span>
+            {deletion.recordedAt === undefined ? deleted : m.list_deleted_on({ deleted, day: formatRecordedDay(deletion.recordedAt, today) })}
+          </span>
+        </span>
+      </span>
+      <span className={styles.part}>
+        <span className={styles.partLabel}>{(expense ? m.list_deleted : m.list_deleted_reimbursement)()}</span>
       </span>
     </Link>
   );

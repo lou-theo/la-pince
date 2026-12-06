@@ -3,21 +3,24 @@ import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useSt
 
 import { m } from '../i18n/paraglide/messages.js';
 import { periodTag } from '../model/dates.ts';
+import type { DeletedOperation } from '../model/history.ts';
 import {
   amountBound,
-  filterOperations,
   hasAdvanced,
   isActive,
   type ListFilter,
+  listing,
   NO_FILTER,
   normalized,
   paidByMe,
   togglePaidByMe,
+  withoutDeleted,
 } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
 import { CloseIcon } from './FormFrame.tsx';
+import { TrashIcon } from './GroupEmojiDetail.tsx';
 import styles from './ListFilters.module.css';
 import { useToday } from './useToday.ts';
 import { type GroupView, meLast, memberOf, shortName } from './view.ts';
@@ -26,9 +29,12 @@ interface ListFilterBarProps {
   readonly view: GroupView;
   readonly filter: ListFilter;
   readonly onChange: (filter: ListFilter) => void;
+  /** The operations a member deleted, counted on the button of the sheet when the filter shows them. */
+  readonly deleted: readonly DeletedOperation[];
   /**
    * The list's band, with its two pills and a summary once a criterion of the sheet is set; or the statistics' band, without the pills, its
-   * summary as soon as any filter is set.
+   * summary as soon as any filter is set; the statistics never count a deleted operation, and neither show nor change the setting of deletions,
+   * kept for the list.
    */
   readonly variant: 'list' | 'stats';
   /** Put first in the band, the statistics' choice of a person. */
@@ -40,13 +46,21 @@ interface ListFilterBarProps {
  * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all. The statistics share them,
  * without the pills: « Filtres » alone, or the summary of any filter.
  */
-export function ListFilterBar({ view, filter, onChange, variant, lead }: ListFilterBarProps): ReactNode {
+export function ListFilterBar({ view, filter: listFilter, onChange: onListChange, deleted, variant, lead }: ListFilterBarProps): ReactNode {
+  const stats = variant === 'stats';
+  const filter = useMemo(() => (stats ? withoutDeleted(listFilter) : listFilter), [stats, listFilter]);
+  const onChange = (next: ListFilter) => {
+    onListChange(stats ? { ...next, deleted: listFilter.deleted } : next);
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
   const opener = useRef<HTMLButtonElement>(null);
   // The day the period counts from, shared with the sheet.
   const today = useToday();
-  const kept = useMemo(() => filterOperations(view.operations, filter, view.me, today), [view.operations, filter, view.me, today]);
+  const kept = useMemo(
+    () => listing(view.operations, deleted, filter, view.me, today).lines.map((line) => line.operation),
+    [view.operations, deleted, filter, view.me, today],
+  );
   const open = () => {
     dialog.current?.showModal();
   };
@@ -109,6 +123,7 @@ export function ListFilterBar({ view, filter, onChange, variant, lead }: ListFil
         filter={filter}
         today={today}
         kept={kept}
+        withDeleted={!stats}
         onChange={onChange}
         onClose={() => {
           // Browsers give the focus back to the opener by themselves, unless the sheet replaced it; a test environment may not.
@@ -177,7 +192,9 @@ function Summary({ lead, view, filter, today, opener, onOpen, onClear }: Summary
           {tags.map((tag, index) => (
             <span
               key={tag.key}
-              className={tag.strong ? `${styles.tag ?? ''} ${styles.strong ?? ''}` : styles.tag}
+              className={[styles.tag, tag.strong ? styles.strong : undefined, tag.deleted === true ? styles.deletedTag : undefined]
+                .filter((name) => name !== undefined)
+                .join(' ')}
               style={index >= tags.length - hidden ? { visibility: 'hidden' } : undefined}
             >
               {tag.content}
@@ -200,6 +217,8 @@ interface Tag {
   readonly text: string;
   /** A value said alone (an amount, a day), bolder than a label followed by faces. */
   readonly strong: boolean;
+  /** The setting of deletions, in the color of danger. */
+  readonly deleted?: boolean;
 }
 
 /** One tag per filter set, in the order of the sheet, « Me concerne » first since it has no place there. */
@@ -224,6 +243,21 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
   }
   if (filter.kind !== 'all') {
     value('kind', filter.kind === 'expense' ? m.filters_kind_expense() : m.filters_kind_reimbursement());
+  }
+  if (filter.deleted !== 'hidden') {
+    const text = filter.deleted === 'with' ? m.filters_tag_deleted_with() : m.filters_tag_deleted_only();
+    tags.push({
+      key: 'deleted',
+      content: (
+        <>
+          <TrashIcon />
+          <span className={styles.tagText}>{text}</span>
+        </>
+      ),
+      text,
+      strong: true,
+      deleted: true,
+    });
   }
   if (filter.payers.length > 0) {
     people('payers', m.filters_tag_payers(), filter.payers);
