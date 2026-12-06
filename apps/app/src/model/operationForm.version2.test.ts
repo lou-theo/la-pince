@@ -15,14 +15,17 @@ import { describe, expect, it } from 'vitest';
 import { liveOperations } from './group.ts';
 import { centsToInput } from './money.ts';
 import {
+  discountsSum,
   editForm,
   type FormAction,
   formReducer,
   type FormState,
   hasChanged,
   isCustomized,
+  itemsSum,
   newExpense,
   onlySplitErrors,
+  payersTotal,
   provisionalEffect,
   readEntry,
   readForm,
@@ -499,6 +502,146 @@ describe('editForm on a version 2', () => {
   });
 });
 
+describe('a discount', () => {
+  const v2 = (fields: object) => operationOf('op-r', { version: 2, kind: 'expense', payer: 'dave', ...fields });
+  // 20,00 € of pizzas for four, a promo code of 15,00 €, 5,00 € paid by Dave (docs/decisions/import-de-ticket.md, points 13 and 14).
+  const pizzas = (members: readonly string[], fields: object = {}) =>
+    v2({
+      total: 2_000,
+      lines: four.map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members }],
+      ...fields,
+    });
+  const discount = (amount: string, members: readonly MemberId[], label = ''): FormAction => ({
+    type: 'item',
+    index: undefined,
+    item: { label, amount, members, discount: true },
+  });
+
+  it('R8: opens a discount for everyone above zero, the amount entered before it, and saves back the same entry', () => {
+    const operation = pizzas(four);
+    expect(operation.effect.shares.map((share) => share.amount)).toStrictEqual([125, 125, 125, 125]);
+    expect(editForm(operation)).toMatchObject({
+      amount: '20,00',
+      mode: 'amounts',
+      checked: [...four],
+      amounts: {},
+      items: [{ label: 'Code promo', amount: '15,00', members: [...four], discount: true }],
+    });
+    expect(entryOf(editForm(operation))).toStrictEqual(operation.entry);
+    expect(saved(editForm(operation))?.payments).toStrictEqual([{ member: dave, amount: 500 }]);
+    keepsShares(operation);
+  });
+
+  it('R9: opens a discount that outweighs a share, the expense owing its member 10,00 €', () => {
+    const operation = pizzas([carol]);
+    expect(Object.fromEntries(operation.effect.shares.map((share) => [share.member, share.amount]))).toStrictEqual({
+      alice: 500,
+      bob: 500,
+      carol: -1_000,
+      dave: 500,
+    });
+    expect(editForm(operation)).toMatchObject({ amount: '20,00', items: [{ amount: '15,00', members: [carol], discount: true }] });
+    expect(entryOf(editForm(operation))).toStrictEqual(operation.entry);
+    keepsShares(operation);
+  });
+
+  it('opens a discount that brings a share to 0 exactly, its member kept checked and their line no error', () => {
+    const operation = v2({
+      total: 2_000,
+      lines: four.map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ amount: -500, members: ['dave'] }],
+    });
+    expect(operation.effect.shares.map((share) => share.member)).toStrictEqual([alice, bob, carol]);
+    expect(editForm(operation)).toMatchObject({ checked: [...four], items: [{ amount: '5,00', members: [dave], discount: true }] });
+    keepsShares(operation);
+  });
+
+  it('opens a discount beside co-payers, the payer paying what they leave of what was paid', () => {
+    const operation = pizzas(four, { coPayers: [{ member: 'bob', amount: 300 }] });
+    const form = editForm(operation);
+    expect(form).toMatchObject({ amount: '20,00', coPayers: [{ member: bob, amount: '3,00' }] });
+    expect(payersTotal(form)).toBe(500);
+    expect(saved(form)?.payments).toStrictEqual(operation.effect.payments);
+    keepsShares(operation);
+  });
+
+  it('opens with every share typed an entry only the API writes, a share below zero becoming a discount of its member alone', () => {
+    // Alice's fixed 10,00 € and 40,00 € off, beside unequal weights: no tab says it.
+    const operation = v2({
+      total: 6_000,
+      lines: [
+        { member: 'alice', amount: 1_000 },
+        { member: 'bob', weightHundredths: 100 },
+        { member: 'carol', weightHundredths: 250 },
+      ],
+      items: [
+        { amount: 1_000, members: ['carol'] },
+        { amount: -4_000, members: ['alice'] },
+      ],
+    });
+    expect(operation.effect.total).toBe(2_000);
+    expect(operation.effect.shares.find((share) => share.member === alice)?.amount).toBe(-3_000);
+    const form = editForm(operation);
+    expect(form).toMatchObject({
+      amount: '50,00',
+      mode: 'amounts',
+      items: [{ label: '', amount: '30,00', members: [alice], discount: true }],
+    });
+    expect(Object.keys(form.amounts).toSorted()).toStrictEqual([bob, carol]);
+    expect(saved(form)?.payments).toStrictEqual(operation.effect.payments);
+    keepsShares(operation);
+  });
+
+  it('is saved below zero in the version 2, never taken from the total: the rest is shared as before it, what was paid is less', () => {
+    const state = apply(forFour('20'), discount('15', four, 'Code promo'));
+    expect(entryOf(state)).toStrictEqual({
+      version: 2,
+      kind: 'expense',
+      payer: dave,
+      total: 2_000,
+      lines: four.map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: [...four] }],
+    });
+    expect(sharesOf(saved(state))).toStrictEqual({ alice: 125, bob: 125, carol: 125, dave: 125 });
+    expect(sharesOf(provisionalEffect(state))).toStrictEqual({ alice: 125, bob: 125, carol: 125, dave: 125 });
+    expect([itemsSum(state), discountsSum(state), payersTotal(state)]).toStrictEqual([0, 1_500, 500]);
+    // A discount for nobody, or one that cannot be read, takes nothing off what was paid.
+    expect(discountsSum(apply(forFour('20'), discount('15', []), discount('quinze', [alice])))).toBe(0);
+    expect(splitHeading(state)).toStrictEqual({ kind: 'left', amount: 2_000, count: 4, each: 500 });
+  });
+
+  it('counts without a total only the amounts to pay in the total, the discount off what was paid', () => {
+    const state = apply(forFour(''), ...typed([alice, '5'], [bob, '5'], [carol, '5'], [dave, '5']), discount('4', [alice]));
+    expect(entryOf(state)).toMatchObject({ version: 2, total: 2_000, items: [{ amount: -400, members: [alice] }] });
+    expect(payersTotal(state)).toBe(1_600);
+    expect(sharesOf(saved(state))).toStrictEqual({ alice: 100, bob: 500, carol: 500, dave: 500 });
+  });
+
+  it('leaves the payer nothing once co-payers pay what was paid, not the total', () => {
+    const state = apply(
+      forFour('20'),
+      discount('15', four),
+      { type: 'togglePayer', member: bob },
+      { type: 'coPayerAmount', member: bob, value: '5' },
+    );
+    expect(readEntry(state)).toStrictEqual({ ok: false, errors: { payer: 'nothing_left' } });
+    expect(readEntry(apply(state, { type: 'coPayerAmount', member: bob, value: '4,99' })).ok).toBe(true);
+  });
+
+  it('gives no « Part à 0 » to a member whose discount brings their share to 0, unlike a member left nothing', () => {
+    const state = apply(forFour('20'), discount('5', [dave]));
+    expect(readEntry(state).ok).toBe(true);
+    expect(sharesOf(saved(state))).toStrictEqual({ alice: 500, bob: 500, carol: 500 });
+  });
+
+  it('is a change once it becomes an amount to pay', () => {
+    const state = apply(forFour('20'), discount('5', [dave]));
+    expect(hasChanged(state, apply(state, { type: 'item', index: 0, item: { label: '', amount: '5', members: [dave] } }))).toBe(true);
+    expect(hasChanged(state, state)).toBe(false);
+  });
+});
+
 // Entries of an expense, with a single payer or co-payers, drawn at random and kept when the entry schema accepts them; small amounts make equal
 // remainders, and so the rotation, frequent.
 const memberPool = ['alice', 'bob', 'carol', 'dave', 'eve'];
@@ -514,6 +657,14 @@ const randomV2 = fc
       }),
       { maxLength: 3 },
     ),
+    // Discounts, in thousandths of the total, so that something is most often left paid.
+    discounts: fc.array(
+      fc.record({
+        part: fc.integer({ min: 1, max: 600 }),
+        members: fc.uniqueArray(fc.constantFrom(...memberPool), { minLength: 1, maxLength: 5 }),
+      }),
+      { maxLength: 2 },
+    ),
     extra: fc.integer({ min: 0, max: 5_000 }),
     payer: fc.constantFrom(...memberPool),
     coPayers: fc.uniqueArray(fc.record({ member: fc.constantFrom(...memberPool), amount: fc.integer({ min: 1, max: 2_000 }) }), {
@@ -522,10 +673,15 @@ const randomV2 = fc
     }),
     id: fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f', 'g'),
   })
-  .map(({ lines, items, extra, payer, coPayers, id }) => {
+  .map(({ lines, items, discounts, extra, payer, coPayers, id }) => {
     const written = lines.map(({ member, share }) => ({ member, ...share }));
     const taken = items.reduce((sum, drawn) => sum + drawn.amount, 0) + written.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
     const weighted = written.some((line) => 'weightHundredths' in line);
+    const total = weighted ? taken + extra + 1 : taken;
+    const all = [
+      ...items,
+      ...discounts.map(({ part, members }) => ({ label: undefined, amount: -Math.floor((total * part) / 1_000), members })),
+    ].filter((drawn) => drawn.amount !== 0);
     return {
       id,
       entry: {
@@ -533,11 +689,11 @@ const randomV2 = fc
         kind: 'expense',
         payer,
         ...(coPayers.length === 0 ? {} : { coPayers }),
-        total: weighted ? taken + extra + 1 : taken,
+        total,
         lines: written,
-        ...(items.length === 0
+        ...(all.length === 0
           ? {}
-          : { items: items.map((drawn) => (drawn.label === undefined ? { amount: drawn.amount, members: drawn.members } : drawn)) }),
+          : { items: all.map((drawn) => (drawn.label === undefined ? { amount: drawn.amount, members: drawn.members } : drawn)) }),
       },
     };
   })
@@ -554,7 +710,7 @@ describe('the form opened on any version 2', () => {
         expect(saved(form)?.payments).toStrictEqual(operation.effect.payments);
         expect(hasChanged(form, form)).toBe(false);
         // A tab says the lines when they are fixed amounts, weights alone, or fixed amounts beside equal weights; a member of a separate amount needs a
-        // line when something is left for the weights; and every member must pay something.
+        // line when something is left for the weights; and every member must have a share other than 0.
         const parsed = entrySchema.parse(entry);
         if (parsed.version !== 2 || parsed.items === undefined) {
           return;

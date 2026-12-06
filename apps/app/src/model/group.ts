@@ -1,5 +1,6 @@
 import {
   type Balance,
+  type Cents,
   type Change,
   computeBalances,
   type Effect,
@@ -116,6 +117,14 @@ export function listOrder(a: Pick<OperationView, 'date' | 'createdSeq'>, b: Pick
 /** “My share”: what the operation puts on that member, 0 when they are not involved. */
 export function myShare(effect: Effect, member: MemberId): number {
   return effect.shares.find((share) => share.member === member)?.amount ?? 0;
+}
+
+/**
+ * The amount of an operation as entered, before its discounts (20,00 € of pizzas): its effect's total is what was paid (5,00 € with a code of
+ * 15,00 €), which a version 1, without discounts, always says.
+ */
+export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
+  return operation.entry.version === 2 ? operation.entry.total : operation.effect.total;
 }
 
 /** What that member paid of the operation, 0 when they are none of its payers. */

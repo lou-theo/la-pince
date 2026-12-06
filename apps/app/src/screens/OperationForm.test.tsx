@@ -719,6 +719,30 @@ describe('separate amounts and shares with decimals', () => {
     });
     expect(posted).toMatchObject([{ id: 'op-v2', entry }]);
   });
+
+  it('opens a discount written by another phone, the share it outweighs below zero, and saves it back unchanged', async () => {
+    // 30,00 € for the three, a promo code of 15,00 € for Chloé alone: 15,00 € paid, her share -5,00 €.
+    const entry = {
+      version: 2,
+      kind: 'expense',
+      payer: 'm1',
+      total: 3_000,
+      lines: ['m1', 'm2', 'm3'].map((id) => ({ member: id, weightHundredths: 100 })),
+      items: [{ label: 'Code promo', amount: -1_500, members: ['m3'] }],
+    };
+    const { user, posted } = await openAsBruno('/operations/op-promo/modifier', {
+      more: [change({ id: 'op-promo', date: '2026-11-07', title: 'Pizzas', entry })],
+    });
+    expect(value('Montant')).toBe('30,00');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    expect(screen.getByRole('button', { name: /^Code promo remise/ })).toBeDefined();
+    expect(screen.getByLabelText('Part de Chloé').textContent).toBe('\u22125,00');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted).toMatchObject([{ id: 'op-promo', entry }]);
+  });
 });
 
 describe('several payers', () => {

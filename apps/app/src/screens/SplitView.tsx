@@ -43,6 +43,12 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
                   <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />
                   <span className={operations.rowName}>
                     <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
+                    {item.discount ? (
+                      <>
+                        {' '}
+                        <span className={styles.discountTag}>{m.operation_discount()}</span>
+                      </>
+                    ) : null}
                     <span className={styles.sub}>
                       {members.length === 1 && alone !== undefined ? (
                         m.operation_item_for({ name: shortName(view, alone, 'object') })
@@ -52,12 +58,14 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
                           <span className={layout.visuallyHidden}>
                             {m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })}{' '}
                           </span>
-                          {m.form_each({ amount: formatCents(item.each) })}
+                          {(item.discount ? m.operation_discount_each : m.form_each)({ amount: formatCents(item.each) })}
                         </>
                       )}
                     </span>
                   </span>
-                  <span className={operations.rowAmount}>{formatCents(item.amount)}</span>
+                  <span className={item.discount ? `${operations.rowAmount ?? ''} ${styles.discount ?? ''}` : operations.rowAmount}>
+                    {formatCents(item.amount)}
+                  </span>
                 </li>
               );
             })}
@@ -88,17 +96,29 @@ function Line({ view, line }: { readonly view: GroupView; readonly line: DetailL
         ? undefined
         : formatCents(line.typed)
       : (line.hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(line.hundredths) });
+  const sub = lineSub(view, line);
   return (
     <li className={line.member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
       <Avatar member={memberOf(view, line.member)} view={view} />
       <span className={operations.rowName}>
         <span>{shortName(view, line.member)}</span>
-        {line.separate > 0 ? <span className={styles.sub}>{m.operation_separate({ amount: formatCents(line.separate) })}</span> : null}
+        {sub === '' ? null : <span className={styles.sub}>{sub}</span>}
       </span>
       {qualifier === undefined ? null : <span className={styles.qualifier}>{qualifier}</span>}
       <span className={operations.rowAmount}>{formatCents(line.total)}</span>
     </li>
   );
+}
+
+/** Under a member's name: what the expense owes them, their share being below zero; or their parts of the separate amounts and of the discounts. */
+function lineSub(view: GroupView, line: DetailLine): string {
+  if (line.total < 0) {
+    return (line.member === view.me ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(-line.total) });
+  }
+  return [
+    ...(line.separate > 0 ? [m.operation_separate({ amount: formatCents(line.separate) })] : []),
+    ...(line.discount > 0 ? [m.operation_discount_part({ amount: formatCents(line.discount) })] : []),
+  ].join(', ');
 }
 
 /** What the split's step would say above these lines, in one sentence. */

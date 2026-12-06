@@ -138,8 +138,12 @@ function Members({
                     {sign}
                   </span>
                   <span className={styles.itemText}>
-                    <span className={layout.visuallyHidden}>{(sign === '+' ? m.history_item_added : m.history_item_removed)()} </span>
-                    {m.history_item({ label: item.label ?? m.operation_item_unnamed(), amount: formatCents(item.amount) })}
+                    <span className={layout.visuallyHidden}>{itemChange(item, sign)} </span>
+                    {(item.amount < 0 ? m.history_discount : m.history_item)({
+                      label: item.label ?? m.operation_item_unnamed(),
+                      // A discount is said by its word, never a minus (docs/decisions/import-de-ticket.md, point 13).
+                      amount: formatCents(Math.abs(item.amount)),
+                    })}
                     <span className={layout.visuallyHidden}>
                       {' '}
                       {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}
@@ -154,4 +158,12 @@ function Members({
       )}
     </div>
   );
+}
+
+/** What happened to a separate amount, read before it: added or removed, a discount said as such. */
+function itemChange(item: EntryItem, sign: '+' | '−'): string {
+  if (item.amount < 0) {
+    return (sign === '+' ? m.history_discount_added : m.history_discount_removed)();
+  }
+  return (sign === '+' ? m.history_item_added : m.history_item_removed)();
 }

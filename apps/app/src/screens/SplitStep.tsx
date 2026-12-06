@@ -3,7 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { shortDay } from '../model/dates.ts';
-import { centsToInput, formatCents } from '../model/money.ts';
+import { centsToInput, formatCents, signedCentsText } from '../model/money.ts';
 import {
   type FormAction,
   type FormErrors,
@@ -248,10 +248,22 @@ function ItemLine({
       >
         <AvatarStack members={sharing} view={view} />
         <span className={styles.itemText}>
-          <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
-          {each === undefined ? null : <span className={styles.itemEach}>{m.form_each({ amount: formatCents(each) })}</span>}
+          <span className={styles.itemNameRow}>
+            <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+            {item.discount === true ? (
+              <>
+                {' '}
+                <span className={styles.discountTag}>{m.operation_discount()}</span>
+              </>
+            ) : null}
+          </span>
+          {each === undefined ? null : (
+            <span className={styles.itemEach}>
+              {(item.discount === true ? m.operation_discount_each : m.form_each)({ amount: formatCents(each) })}
+            </span>
+          )}
         </span>
-        <span className={styles.itemAmount} data-over={over} data-invalid={error !== undefined}>
+        <span className={styles.itemAmount} data-over={over && item.discount !== true} data-invalid={error !== undefined}>
           {cents === undefined ? item.amount : centsToInput(cents)}
         </span>
       </button>
@@ -299,7 +311,7 @@ function AmountLine({
   return (
     <li className={styles.line}>
       <Avatar member={member} view={view} />
-      <span className={styles.name}>{shortName(member.id)}</span>
+      <MemberName id={member.id} shortName={shortName} share={share} mine={member.id === view.me} />
       {typed ? (
         <button
           className={layout.iconButton}
@@ -330,7 +342,7 @@ function AmountLine({
       />
       {withItems ? (
         <span className={styles.share} aria-label={m.form_share_of({ name })}>
-          {share === undefined ? '' : centsToInput(share)}
+          {share === undefined ? '' : signedCentsText(share)}
         </span>
       ) : null}
       {error === undefined ? null : (
@@ -366,7 +378,7 @@ function WeightLine({
   return (
     <li className={styles.line}>
       <Avatar member={member} view={view} />
-      <span className={styles.name}>{shortName(member.id)}</span>
+      <MemberName id={member.id} shortName={shortName} share={share} mine={member.id === view.me} />
       <button
         className={styles.stepper}
         type="button"
@@ -403,7 +415,7 @@ function WeightLine({
         +
       </button>
       <span className={styles.share} aria-label={m.form_share_of({ name })}>
-        {share === undefined ? '' : centsToInput(share)}
+        {share === undefined ? '' : signedCentsText(share)}
       </span>
       {error === undefined ? null : (
         <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
@@ -583,12 +595,34 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
               ? []
               : [
                   <li key={member.id}>
-                    <span>{shortName(member.id)}</span> <strong>{centsToInput(share.amount)}</strong>
+                    <span>{shortName(member.id)}</span> <strong>{signedCentsText(share.amount)}</strong>
                   </li>,
                 ];
           })}
         </ul>
       )}
     </section>
+  );
+}
+
+/** A member's name on a line, with what the expense owes them when discounts bring their share below zero. */
+function MemberName({
+  id,
+  shortName,
+  share,
+  mine,
+}: {
+  readonly id: MemberId;
+  readonly shortName: (id: MemberId) => string;
+  readonly share: number | undefined;
+  readonly mine: boolean;
+}) {
+  return (
+    <span className={styles.name}>
+      {shortName(id)}
+      {share !== undefined && share < 0 ? (
+        <span className={styles.owed}>{(mine ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(-share) })}</span>
+      ) : null}
+    </span>
   );
 }

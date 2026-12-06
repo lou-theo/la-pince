@@ -7,7 +7,6 @@ import {
   type Kind,
   type MemberId,
   type Operation,
-  operationEffect,
   type OperationId,
   operationSchema,
   type RevisionDiff,
@@ -19,7 +18,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import { listOrder, type OperationView, queuedCreatedSeq } from './group.ts';
+import { enteredAmount, listOrder, type OperationView, queuedCreatedSeq } from './group.ts';
 
 /** One version of an operation as its history shows it. */
 export interface HistoryEntry {
@@ -34,7 +33,7 @@ export interface HistoryEntry {
   readonly diff: RevisionDiff;
   /** Its kind, a deletion taking that of the version it deleted: an import may turn an expense into a reimbursement. */
   readonly kind: Kind;
-  /** Its amount; none for a deletion. */
+  /** Its amount as entered, before discounts, the one its diff compares; none for a deletion. */
   readonly total: Cents | undefined;
   /** It waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
@@ -52,7 +51,7 @@ export interface OperationHistory {
   readonly title: string;
   /** Of its last version that has an entry. */
   readonly kind: Kind;
-  /** The amount of its last version that has an entry. */
+  /** The amount of its last version that has an entry, as entered, before discounts. */
   readonly total: Cents;
   readonly entries: readonly HistoryEntry[];
 }
@@ -61,6 +60,9 @@ export interface OperationHistory {
 export type LiveRevision = Extract<Operation, { entry: unknown }>;
 
 const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
+
+/** The amount of a version as entered, before discounts, as its diff compares it (`compareRevisions`). */
+const amountOf = (revision: LiveRevision): Cents => enteredAmount({ entry: revision.entry, effect: computeEffect(revision.id, revision.entry) });
 
 /**
  * A version with its emoji as the screens show it (`shownEmoji`): an emoji of the group deleted since gives its replacement, or none when it was
@@ -125,7 +127,7 @@ export function operationHistory(
       recordedAt: revision.recordedAt,
       diff,
       kind: (content ?? lastLive).entry.kind,
-      total: operationEffect(revision)?.total,
+      total: isLive(revision) ? amountOf(revision) : undefined,
       pending: index >= sent.length,
       viewable: content !== undefined,
       restorable: restorable(versions, index, groupEmoji),
@@ -135,7 +137,7 @@ export function operationHistory(
   return {
     title: last.title,
     kind: lastLive.entry.kind,
-    total: computeEffect(lastLive.id, lastLive.entry).total,
+    total: amountOf(lastLive),
     entries: entries.toReversed(),
   };
 }
@@ -302,7 +304,7 @@ export interface Restoration {
    * last version before the deletion, my share starting from 0.
    */
   readonly diff: RevisionDiff;
-  /** Its amount. */
+  /** Its amount as entered, before discounts. */
   readonly total: Cents;
   /** The deletion it undoes, when the operation is deleted: who deleted it. */
   readonly deletion: { readonly author: MemberId | undefined } | undefined;
@@ -343,7 +345,7 @@ export function restoration(
     kind: source.entry.kind,
     // As the history says it (`revisionHistory`): the fields against the last version before the deletion, my share from 0.
     diff: deleted ? { ...diff, changes: compareRevisions(asShown(lastLive, groupEmoji), asShown(source, groupEmoji), member).changes } : diff,
-    total: computeEffect(id, source.entry).total,
+    total: amountOf(source),
     deletion: deleted ? { author: current.author } : undefined,
     latest: deleted && lastLive.revisionId === source.revisionId,
     source,
