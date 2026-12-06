@@ -21,9 +21,9 @@ const budgets = {
   shellGrowthKb: 10,
   // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
   emojiCatalogKb: 100,
-  // Measured at about 2,200 Ko (decision docs/decisions/import-de-ticket.md, point 3): a move to the full French model (6 Mo) or to a core with
-  // the legacy engine would cross it.
-  readerKb: 2_500,
+  // Measured at 2,158 Ko: a size, which does not vary from one run to the next; a core with the legacy engine (2,455 Ko) or the full French model
+  // (7,600 Ko) crosses it.
+  readerKb: 2_300,
 };
 
 // Measured on one browser: the budgets watch the app, not the engines; the computation of the core runs in the Node of the test runner, V8 as in Chromium.

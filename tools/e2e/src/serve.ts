@@ -10,8 +10,7 @@ const types: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  // The reader of tickets: its WebAssembly, and its French data served compressed as they are.
-  '.wasm': 'application/wasm',
+  // The French data of the reader of tickets, served compressed as they are.
   '.gz': 'application/gzip',
 };
 
