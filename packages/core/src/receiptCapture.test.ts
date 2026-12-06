@@ -1,0 +1,312 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import type { Cents } from './amount.ts';
+import { readReceiptCapture, type ReceiptCaptureRead, receiptCaptureReadSchema, type ReceiptRow, splitLinePrice } from './receiptCapture.ts';
+import { deliverooDish, fixtureCapture, type FixtureOptions, type FixtureRow, uberEatsDish } from './receiptFixtures.ts';
+import { receiptCaptureOcrSchema } from './receiptOcr.ts';
+
+const today = { today: '2026-12-06' };
+const read = (rows: readonly FixtureRow[], options?: FixtureOptions) => readReceiptCapture(fixtureCapture(rows, options), today);
+/** The rows without their boxes, which only place them on the capture. */
+const withoutBoxes = (reading: ReceiptCaptureRead) =>
+  reading.rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'box')));
+const cents = (amount: number) => amount as Cents;
+
+// Every name, number and amount below is invented.
+const deliverooHeader: FixtureRow[] = [
+  { text: '20:41 @ 5G 76 %', size: 0.7 },
+  { text: '< Commande n° 4821' },
+  { text: 'Le Comptoir Imaginaire' },
+  { text: 'Livrée 4 décembre 2026' },
+  { text: '@ Aide' },
+  { text: 'Votre commande (5 produits)' },
+];
+
+describe('readReceiptCapture on Deliveroo', () => {
+  it('reads a whole order: what it says of the order, its dishes with their options, its fees and its total', () => {
+    const reading = read([
+      ...deliverooHeader,
+      ...deliverooDish(1, 'Burger maison', '13,90 €', ['Cheddar', 'SAUCE | Barbecue']),
+      ...deliverooDish(2, 'Menu poulet croustillant', '27,80 €', ['Frites']),
+      ...deliverooDish(1, 'Limonade', '3,50 €'),
+      { text: 'Frais de service', price: '2,49 €' },
+      { text: 'Frais de livraison Offert' },
+      { text: 'Pourboire livreur ou livreuse', price: '0,00 €' },
+      { text: 'Total', price: '47,69 €' },
+      { text: '# Payé avec bon', price: '20,00 €' },
+      { text: '@ Payé avec carte', price: '27,69 €' },
+      { text: 'Informations de livraison' },
+    ]);
+    expect(reading.status).toBe('read');
+    expect(reading.platform).toBe('deliveroo');
+    expect(withoutBoxes(reading)).toStrictEqual<Omit<ReceiptRow, 'box'>[]>([
+      { role: 'orderNumber', text: '4821' },
+      { role: 'title', text: 'Le Comptoir Imaginaire' },
+      { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
+      { role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar', 'SAUCE Barbecue'], amount: cents(1390) },
+      { role: 'dish', text: 'Menu poulet croustillant', quantity: 2, options: ['Frites'], amount: cents(2780) },
+      { role: 'dish', text: 'Limonade', quantity: 1, amount: cents(350) },
+      { role: 'fee', text: 'Frais de service', amount: cents(249) },
+      { role: 'total', text: 'Total', amount: cents(4769) },
+    ]);
+  });
+
+  it('places each row on the capture, a dish over its name only', () => {
+    const capture = fixtureCapture([{ text: 'Commande n° 4821' }, ...deliverooDish(1, 'Burger maison', '13,90 €', ['Cheddar'])]);
+    const [number, dish] = readReceiptCapture(capture, today).rows;
+    const [numberLine, dishLine] = capture.page.lines;
+    expect(number?.box).toStrictEqual(numberLine?.box);
+    expect(dish?.box).toStrictEqual(dishLine?.box);
+  });
+
+  it('joins a name that goes on over the next row', () => {
+    const reading = read([
+      { text: '1 x Burger maison', price: '13,90 €' },
+      { text: '(et ses frites)', indent: 2.5, space: 0.3 },
+      { text: 'Cheddar', indent: 3, size: 0.75, space: 0.4 },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'dish', text: 'Burger maison (et ses frites)', quantity: 1, options: ['Cheddar'], amount: cents(1390) },
+    ]);
+  });
+
+  it('keeps a non-zero tip as a fee, and any other priced row under the dishes', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger maison', '13,90 €'),
+      { text: 'Pourboire livreur ou livreuse', price: '2,00 €' },
+      { text: 'Petite commande', price: '1,00 €' },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'dish', text: 'Burger maison', quantity: 1, amount: cents(1390) },
+      { role: 'fee', text: 'Pourboire livreur ou livreuse', amount: cents(200) },
+      { role: 'fee', text: 'Petite commande', amount: cents(100) },
+    ]);
+  });
+
+  it('takes the fees as starting at an unpriced fee row', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger maison', '13,90 €'),
+      { text: 'Frais de livraison Offert' },
+      { text: 'Emballage', price: '0,50 €' },
+    ]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'fee']);
+  });
+
+  it('ignores a payment behind an icon read as text, and the status bar the band reads as a price', () => {
+    const reading = read([
+      { text: '22:31 @ 4G', pageReads: null, bandReads: '7.11', size: 0.7 },
+      ...deliverooDish(1, 'Burger', '9,00 €'),
+      { text: 'Total', price: '9,00 €' },
+      { text: 'C3) Payé avec carte', price: '9,00 €' },
+    ]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'total']);
+  });
+
+  it('closes a dish at a total or a payment whose price was not read', () => {
+    const reading = read([...deliverooDish(1, 'Burger', '9,00 €'), { text: 'Total' }, { text: 'Cheddar', indent: 3, size: 0.75 }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger', quantity: 1, amount: cents(900) }]);
+  });
+
+  it('keeps a dish whose label was not read, for its price, and no option of signs only', () => {
+    const reading = read([
+      { text: '#', price: '9,00 €' },
+      { text: '@ !', indent: 3, size: 0.75 },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: '', quantity: 1, amount: cents(900) }]);
+  });
+
+  it('counts a dish whose quantity was not read once', () => {
+    const reading = read([{ text: 'Burger maison', price: '13,90 €' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, amount: cents(1390) }]);
+  });
+
+  it('keeps a free dish out, as it cannot be a separate amount', () => {
+    expect(read([...deliverooDish(1, 'Sauce maison', '0,00 €'), ...deliverooDish(1, 'Burger', '9,00 €')]).rows).toHaveLength(1);
+  });
+
+  it('keeps the price paid of a dish with a struck-out price', () => {
+    const reading = read([{ text: '1 x Pizza reine', price: '12,90 € 9,90 €' }]);
+    expect(reading.rows[0]?.amount).toBe(990);
+  });
+
+  it('reads the day without its year as the latest such day before the import', () => {
+    const reading = readReceiptCapture(fixtureCapture([{ text: 'Livrée le 4 déc. à 20:41' }]), { today: '2027-01-06' });
+    expect(reading.rows[0]?.day).toBe('2026-12-04');
+  });
+
+  it('reads no title above the date when the row is the number or the status bar', () => {
+    expect(read([{ text: 'Commande n° 4821' }, { text: 'Livrée 4 décembre 2026' }]).rows.map((row) => row.role)).toStrictEqual([
+      'orderNumber',
+      'date',
+    ]);
+    expect(read([{ text: '20:41 Free 5G' }, { text: 'Livrée 4 décembre 2026' }]).rows.map((row) => row.role)).toStrictEqual(['date']);
+    expect(read([{ text: '@ !' }, { text: 'Livrée 4 décembre 2026' }]).rows.map((row) => row.role)).toStrictEqual(['date']);
+  });
+
+  it('reads no date under the dishes', () => {
+    expect(read([...deliverooDish(1, 'Burger', '9,00 €'), { text: 'Total', price: '9,00 €' }, { text: 'Livrée 4 décembre 2026' }]).rows).toHaveLength(
+      2,
+    );
+  });
+});
+
+describe('readReceiptCapture on Uber Eats', () => {
+  it('reads the receipt: the total at the top, options with their extra already in the dish, the subtotal and fees', () => {
+    const reading = read([
+      { text: '€ Reçu' },
+      { text: 'Total', price: '31,40 €' },
+      { text: '@ Économies avec ton abonnement et autres' },
+      { text: 'promotions appliquées', size: 0.75, space: 0.3 },
+      ...uberEatsDish(1, 'Sandwich du chef', '12,40 €', ['Pain au choix', 'Pain complet 0,00 €', 'Frites 1,50 €', 'Bacon (1,00 €)']),
+      ...uberEatsDish(1, 'Salade verte', '9,90 €'),
+      { text: 'Sous-total', price: '22,30 €' },
+      { text: 'Frais de livraison', price: '4,99 €' },
+      { text: 'Frais de service', price: '4,11 €' },
+    ]);
+    expect(reading.platform).toBe('uberEats');
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'total', text: 'Total', amount: cents(3140) },
+      { role: 'dish', text: 'Sandwich du chef', quantity: 1, options: ['Pain au choix', 'Pain complet', 'Frites', 'Bacon'], amount: cents(1240) },
+      { role: 'dish', text: 'Salade verte', quantity: 1, amount: cents(990) },
+      { role: 'subtotal', text: 'Sous-total', amount: cents(2230) },
+      { role: 'fee', text: 'Frais de livraison', amount: cents(499) },
+      { role: 'fee', text: 'Frais de service', amount: cents(411) },
+    ]);
+  });
+
+  it('reads the order screen whose dishes show no price: its number and total only', () => {
+    const reading = read([
+      { text: '< Commande n° 7K2QX Aide' },
+      { text: '[] Total : 46,30 €' },
+      { text: '1 Bol du jour' },
+      { text: 'Afficher plus' },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'orderNumber', text: '7K2QX' },
+      { role: 'total', text: 'Total', amount: cents(4630) },
+    ]);
+  });
+});
+
+describe('readReceiptCapture with two readings', () => {
+  it('retains the band of prices when the page misread a price, and keeps the page reading for the total to settle', () => {
+    const reading = read([{ text: '1 Burger', price: '18,40 €', pageReads: '840€' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger', quantity: 1, amount: cents(1840), otherReading: cents(840) }]);
+  });
+
+  it('retains the band alone when the page read a malformed price, which leaves the label', () => {
+    const reading = read([{ text: '1 Burger', price: '16,25 €', pageReads: '16,250 €' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger', quantity: 1, amount: cents(1625) }]);
+  });
+
+  it('retains the page where the band read nothing, or when the band failed', () => {
+    const rows: FixtureRow[] = [{ text: '1 Burger', price: '9,00 €', bandReads: null }];
+    expect(read(rows).rows[0]?.amount).toBe(900);
+    expect(read([{ text: '1 Burger', price: '9,00 €' }], { band: false }).rows[0]?.amount).toBe(900);
+  });
+
+  it('keeps no other reading of 0', () => {
+    expect(read([{ text: '1 Burger', price: '10,00 €', pageReads: '0,00 €' }]).rows[0]).not.toHaveProperty('otherReading');
+  });
+
+  it('reads the same capture the same at any size, and whether the page splits label and price', () => {
+    const rows: FixtureRow[] = [
+      ...deliverooHeader,
+      ...deliverooDish(2, 'Menu poulet', '27,80 €', ['Frites']),
+      { text: '1 x Burger', price: '13,90 €', pageReads: '390€' },
+      { text: 'Frais de service', price: '2,49 €' },
+      { text: 'Total', price: '44,19 €' },
+    ];
+    const expected = withoutBoxes(read(rows));
+    fc.assert(
+      fc.property(fc.double({ min: 0.3, max: 5, noNaN: true }), fc.boolean(), (scale, splitPrice) => {
+        expect(withoutBoxes(read(rows, { scale, splitPrice }))).toStrictEqual(expected);
+      }),
+    );
+  });
+});
+
+describe('readReceiptCapture on discounts', () => {
+  it('reads a discount by its sign or its label, as a positive amount, and ignores savings without an amount', () => {
+    const reading = read([
+      { text: 'Économies avec ton abonnement' },
+      ...deliverooDish(1, 'Burger', '13,90 €'),
+      { text: 'Code promo', price: '-5,00 €' },
+      { text: 'Réduction', price: '3,00 €' },
+      { text: 'Offre', price: '0,00 €' },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'dish', text: 'Burger', quantity: 1, amount: cents(1390) },
+      { role: 'discount', text: 'Code promo', amount: cents(500) },
+      { role: 'discount', text: 'Réduction', amount: cents(300) },
+    ]);
+  });
+});
+
+describe('readReceiptCapture on other captures', () => {
+  it('reads a capture of another app by the same rules, without naming a platform', () => {
+    const reading = read([{ text: 'Mon panier' }, { text: '2 x Menu du midi', price: '19,80 €' }]);
+    expect(reading.platform).toBe('unknown');
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Menu du midi', quantity: 2, amount: cents(1980) }]);
+  });
+
+  it('names no platform when signals of both are read', () => {
+    expect(read([{ text: 'Votre commande (2 produits)' }, { text: 'Reçu' }]).platform).toBe('unknown');
+  });
+
+  it('recognizes nothing on an empty capture, or on the status bar alone', () => {
+    expect(read([])).toStrictEqual({ status: 'unrecognized', platform: 'unknown', rows: [] });
+    expect(read([{ text: '20:41 @ 5G 76 %' }]).status).toBe('unrecognized');
+  });
+
+  it('ignores words without text or without a box', () => {
+    const capture = fixtureCapture([{ text: '1 x Burger', price: '9,00 €' }]);
+    const [line] = capture.page.lines;
+    const empty = { text: ' ', box: { x0: 0, y0: 0, x1: 10, y1: 10 }, confidence: 0 };
+    const flat = { text: 'x', box: { x0: 0, y0: 5, x1: 10, y1: 5 }, confidence: 0 };
+    const page = { ...capture.page, lines: line === undefined ? [] : [{ ...line, words: [empty, flat, ...line.words] }] };
+    expect(readReceiptCapture({ ...capture, page }, today).rows).toHaveLength(1);
+  });
+});
+
+describe('receiptCaptureReadSchema', () => {
+  it('reads back a reading kept as JSON', () => {
+    const reading = read([...deliverooHeader, ...deliverooDish(1, 'Burger', '9,00 €', ['Cheddar']), { text: 'Total', price: '9,00 €' }]);
+    expect(receiptCaptureReadSchema.parse(JSON.parse(JSON.stringify(reading)))).toStrictEqual(reading);
+  });
+
+  it('refuses a reading too long, or with an amount of 0', () => {
+    const row = { role: 'dish', box: { x0: 0, y0: 0, x1: 1, y1: 1 }, text: 'Burger', amount: 0 };
+    expect(receiptCaptureReadSchema.safeParse({ status: 'read', platform: 'unknown', rows: [row] }).success).toBe(false);
+    const long = { ...row, amount: 100, text: 'a'.repeat(101) };
+    expect(receiptCaptureReadSchema.safeParse({ status: 'read', platform: 'unknown', rows: [long] }).success).toBe(false);
+  });
+});
+
+describe('receiptCaptureOcrSchema', () => {
+  it('accepts what the engine reads, and refuses a capture taken at an instant without its offset', () => {
+    const capture = fixtureCapture([{ text: '1 x Burger', price: '9,00 €' }], { modifiedAt: '2026-12-04T20:41:00+01:00' });
+    expect(receiptCaptureOcrSchema.parse(capture)).toStrictEqual(capture);
+    expect(receiptCaptureOcrSchema.safeParse({ ...capture, modifiedAt: '2026-12-04' }).success).toBe(false);
+  });
+});
+
+describe('splitLinePrice', () => {
+  it('splits the price of a row in equal lines, the cents left over going to the first ones', () => {
+    expect(splitLinePrice(cents(1000), 3)).toStrictEqual([334, 333, 333]);
+    expect(splitLinePrice(cents(2780), 2)).toStrictEqual([1390, 1390]);
+    expect(splitLinePrice(cents(1390), 1)).toStrictEqual([1390]);
+  });
+
+  it('gives lines that add up to the price, none differing from another by more than a cent', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), fc.integer({ min: 1, max: 99 }), (price, quantity) => {
+        const lines = splitLinePrice(cents(price), quantity);
+        expect(lines).toHaveLength(quantity);
+        expect(lines.reduce((sum, line) => sum + line, 0)).toBe(price);
+        expect(Math.max(...lines) - Math.min(...lines)).toBeLessThanOrEqual(1);
+      }),
+    );
+  });
+});

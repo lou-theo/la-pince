@@ -1,0 +1,175 @@
+import { withoutAccents } from './text.ts';
+
+/** A price read at the end of a row, in cents, and whether a minus sign came before it (a discount). */
+export interface ReadPrice {
+  readonly cents: number;
+  readonly negative: boolean;
+}
+
+// A price closing the text, after a space, a colon or the start: “12,90 €”, “12.90€”, “2,49 E” (the euro sign read as an E), “-5,00 €”. Without a
+// separator, three to six digits only before a euro sign, the last two being the cents: “1290 €”, “1650 €”. A malformed price (“16,250 €”) or one
+// glued to a letter (“S5,99 €”) is refused rather than guessed, so that the other reading of the capture decides.
+const PRICE_AT_END = /(?:^|[\s:])([-\u2212\u2013])?(\d{1,4}[,.]\d{2}|\d{1,3} \d{2}(?= ?[€E]$)|\d{3,6}(?= ?[€E]$))(?: ?[€E])?$/u;
+
+// A price between brackets, “(1,00 €)”: the extra of an option, already counted in its dish.
+const PRICE_IN_BRACKETS = /\(\s*[-+]?\d{1,4}[,.]\d{2}\s*[€E]?\s*\)/gu;
+
+function cents(digits: string): number {
+  const plain = digits.replace(/[ ,.]/gu, '');
+  return Number.parseInt(plain, 10);
+}
+
+/** The price closing `text`, if any, and the text before it. */
+export function readTrailingPrice(text: string): { readonly price: ReadPrice; readonly rest: string } | undefined {
+  const trimmed = text.trimEnd();
+  const match = PRICE_AT_END.exec(trimmed);
+  const digits = match?.[2];
+  if (match === null || digits === undefined) {
+    return undefined;
+  }
+  return { price: { cents: cents(digits), negative: match[1] !== undefined }, rest: trimmed.slice(0, match.index) };
+}
+
+/**
+ * The price a row ends with, and the text before it. When two prices close the row (a struck-out price, then the price paid), the smaller one is
+ * kept: the struck-out price is the higher.
+ */
+export function readRowPrice(text: string): { readonly price: ReadPrice; readonly rest: string } | undefined {
+  const last = readTrailingPrice(text);
+  if (last === undefined) {
+    return undefined;
+  }
+  const before = readTrailingPrice(last.rest);
+  if (before?.price.negative !== last.price.negative) {
+    return last;
+  }
+  return { price: before.price.cents < last.price.cents ? before.price : last.price, rest: before.rest };
+}
+
+// “2 x ”, “2x ”, “2 ×” or a lone “2 ” before a dish's name: Deliveroo writes the x, Uber Eats only the number.
+const QUANTITY = /^(\d{1,2})(?:\s*[x×X])?\s+(?=\S)/u;
+
+/** The quantity opening a dish's row, and the text after it; `undefined` when the row has none, or 0. */
+export function readQuantity(text: string): { readonly quantity: number; readonly rest: string } | undefined {
+  const match = QUANTITY.exec(text);
+  const digits = match?.[1];
+  if (match === null || digits === undefined) {
+    return undefined;
+  }
+  const quantity = Number.parseInt(digits, 10);
+  return quantity > 0 ? { quantity, rest: text.slice(match[0].length) } : undefined;
+}
+
+// A word that carries no letter nor digit: an icon read as a sign, a bullet, a bar between an option's group and its choice.
+const NO_LETTER = /^[^\p{L}\p{N}]+$/u;
+
+/** The text without the signs an icon or a bullet leaves at its ends and without bars or bullets inside, spaces normalized. */
+export function cleanText(text: string): string {
+  const words = text.split(/\s+/u).filter((word) => word !== '' && !/^[|•·]+$/u.test(word));
+  const first = words.findIndex((word) => !NO_LETTER.test(word));
+  const last = words.findLastIndex((word) => !NO_LETTER.test(word));
+  return words.slice(first, last + 1).join(' ');
+}
+
+/** The text of an option without the prices it shows, which are already counted in its dish. */
+export function optionText(text: string): string {
+  const withoutBrackets = text.replace(PRICE_IN_BRACKETS, ' ');
+  return cleanText(readRowPrice(withoutBrackets)?.rest ?? withoutBrackets).replaceAll(' ,', ',');
+}
+
+/** At most `max` characters, cut at the end of a word when there is one, without an ellipsis. */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) {
+    return text;
+  }
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut).trimEnd();
+}
+
+/** The text in lower case without accents, as keywords are compared. */
+export function keyText(text: string): string {
+  return withoutAccents(text).toLowerCase();
+}
+
+const MONTHS: Readonly<Record<string, number>> = {
+  janv: 1,
+  janvier: 1,
+  fev: 2,
+  fevr: 2,
+  fevrier: 2,
+  mars: 3,
+  avr: 4,
+  avril: 4,
+  mai: 5,
+  juin: 6,
+  juil: 7,
+  juillet: 7,
+  aout: 8,
+  sept: 9,
+  septembre: 9,
+  oct: 10,
+  octobre: 10,
+  nov: 11,
+  novembre: 11,
+  dec: 12,
+  decembre: 12,
+};
+
+// “4 décembre 2026”, “1er déc.”, “22 juil 2025”, on a key text (lower case, without accents).
+const DAY_MONTH = /(?:^|[^\p{L}\p{N}])(\d{1,2})(?:er)?\s+(\p{L}+)\.?(?:\s+(\d{4}))?(?!\p{L})/gu;
+const RELATIVE = /(?:^|[^\p{L}])(hier|aujourd\s?['’]?\s?hui)(?!\p{L})/u;
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/u;
+
+function isoDay(year: number, month: number, day: number): string | undefined {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return undefined;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function dayBefore(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function validDay(text: string | undefined): string | undefined {
+  const match = ISO_DAY.exec(text ?? '');
+  if (match === null) {
+    return undefined;
+  }
+  return isoDay(Number(match[1]), Number(match[2]), Number(match[3]));
+}
+
+/**
+ * The day a row gives, in ISO (`AAAA-MM-JJ`). Without a year, the latest such day that is not after `today`. « Hier » and « Aujourd'hui » count
+ * from the day the capture was taken (`captureDay`, the start of an ISO date), not from the day of the import; without it, no day.
+ */
+export function readDate(text: string, today: string, captureDay: string | undefined): string | undefined {
+  const key = keyText(text);
+  const relative = RELATIVE.exec(key);
+  if (relative !== null) {
+    const day = validDay(captureDay);
+    return day === undefined || relative[1] !== 'hier' ? day : dayBefore(day);
+  }
+  const [found] = [...key.matchAll(DAY_MONTH)].flatMap((match) => {
+    const month = MONTHS[String(match[2])];
+    return month === undefined ? [] : [{ day: Number(match[1]), month, year: match[3] }];
+  });
+  if (found === undefined) {
+    return undefined;
+  }
+  const { day, month } = found;
+  if (found.year !== undefined) {
+    return isoDay(Number(found.year), month, day);
+  }
+  const todayDay = validDay(today);
+  if (todayDay === undefined) {
+    return undefined;
+  }
+  const year = Number(todayDay.slice(0, 4));
+  const thisYear = isoDay(year, month, day);
+  return thisYear !== undefined && thisYear <= todayDay ? thisYear : isoDay(year - 1, month, day);
+}

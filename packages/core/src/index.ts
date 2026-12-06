@@ -161,6 +161,20 @@ export {
   photoVersionSchema,
 } from './photo.ts';
 export {
+  MAX_RECEIPT_TEXT_LENGTH,
+  readReceiptCapture,
+  type ReceiptCaptureRead,
+  receiptCaptureReadSchema,
+  type ReceiptPlatform,
+  receiptPlatformSchema,
+  type ReceiptRow,
+  type ReceiptRowRole,
+  receiptRowRoleSchema,
+  receiptRowSchema,
+  splitLinePrice,
+} from './receiptCapture.ts';
+export { type OcrBox, type OcrLine, type OcrPass, type OcrWord, type ReceiptCaptureOcr, receiptCaptureOcrSchema } from './receiptOcr.ts';
+export {
   type ChangedField,
   compareRevisions,
   type FieldChange,
