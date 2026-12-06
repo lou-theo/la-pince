@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import catalogData from '../generated/emoji-catalog.json' with { type: 'json' };
 import { emojiSchema } from './emoji.ts';
-import { type EmojiCatalog, emojiCatalogSchema, HOUSE_WORDS, type PastOperation, searchWords, suggestEmoji } from './emojiSuggestion.ts';
+import { type EmojiCatalog, emojiCatalogSchema, HOUSE_WORDS, type PastOperation, suggestEmoji } from './emojiSuggestion.ts';
 import { type GroupEmoji, groupEmojiSchema } from './groupEmoji.ts';
+import { searchWords } from './titleMatch.ts';
 
 const catalog = emojiCatalogSchema.parse(catalogData);
 const emoji = (value: unknown) => emojiSchema.parse(value);
@@ -40,26 +41,9 @@ describe('the generated catalog', () => {
   });
 });
 
-describe('searchWords', () => {
-  it('compares words without case, accents, invisible characters nor plural', () => {
-    expect(searchWords('Pâtes​ FRAÎCHES')).toStrictEqual(['pate', 'fraiche']);
-    expect(searchWords('petit-déjeuner, 2 croissants')).toStrictEqual(['petit', 'dejeuner', '2', 'croissant']);
-  });
-
+describe('the house words', () => {
   it('gives each house word as one search word, so that no part of it alone brings its emoji', () => {
     expect(HOUSE_WORDS.flatMap(([, words]) => words).filter((word) => searchWords(word).length !== 1)).toStrictEqual([]);
-  });
-
-  it('writes ligatures apart and takes “-aux” for the plural of “-al”', () => {
-    expect(searchWords('Bœuf, journaux, bateaux')).toStrictEqual(['boeuf', 'journal', 'bateau']);
-  });
-
-  it('keeps the last letter of short words, which a plural would not explain', () => {
-    expect(searchWords('bus gaz')).toStrictEqual(['bus', 'gaz']);
-  });
-
-  it('gives no word for a text of spaces and signs', () => {
-    expect(searchWords(' - ! ')).toStrictEqual([]);
   });
 });
 

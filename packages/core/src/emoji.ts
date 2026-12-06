@@ -29,3 +29,6 @@ export type Emoji = z.infer<typeof emojiSchema>;
  * never makes the phone refuse the whole page of changes or the group. Only an emoji, which no computation reads, can be left out that way.
  */
 export const readEmojiSchema = emojiSchema.optional().catch(undefined);
+
+/** One text per emoji, an emoji of Unicode and one of the group never meeting, so that emoji compare by it. */
+export const emojiKey = (emoji: Emoji): string => (typeof emoji === 'string' ? emoji : `group:${emoji.group}`);
