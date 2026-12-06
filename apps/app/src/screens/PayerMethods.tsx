@@ -82,7 +82,10 @@ export function useCopy(): Copy {
   };
 }
 
-/** A button that copies, its text becoming « Copié » once done; `text` its words, `label` its name when its words alone say too little. */
+/**
+ * A button that copies, its text becoming « Copié » once done; `text` its words, none for the icon alone, `label` its name when its words alone say
+ * too little.
+ */
 export function CopyButton({ copy, id, value, text, label }: CopyButtonProps): ReactNode {
   const done = copy.copied === id;
   return (
@@ -104,7 +107,7 @@ interface CopyButtonProps {
   readonly copy: Copy;
   readonly id: string;
   readonly value: string;
-  readonly text: string;
+  readonly text?: string;
   readonly label?: string;
 }
 

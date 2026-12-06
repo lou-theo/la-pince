@@ -7,11 +7,11 @@ import styles from './PaymentMethods.module.css';
  * The mark of a kind of payment method, in a square tile, drawn in the page so that it shows offline (docs/decisions/moyens-de-remboursement.md,
  * point 18): Wero, its official badge (wero-wallet.eu, brand guidelines); PayPal, its official monogram in colors (paypalobjects.com, the one of the
  * press kit of newsroom.paypal-corp.com); Revolut in black on white, as its guidelines ask; Lydia, its mark as simple-icons 16.39.0 publishes it;
- * a bank and three dots, pictures of the app.
+ * a bank and three dots, pictures of the app. `small`: the 20 px badge under a line to pay.
  */
-export function PaymentLogo({ type }: { readonly type: PaymentMethodType }): ReactNode {
+export function PaymentLogo({ type, small = false }: { readonly type: PaymentMethodType; readonly small?: boolean }): ReactNode {
   return (
-    <span className={`${styles.logo ?? ''} ${styles[type] ?? ''}`} aria-hidden="true">
+    <span className={`${styles.logo ?? ''} ${styles[type] ?? ''} ${small ? (styles.small ?? '') : ''}`} aria-hidden="true">
       <Mark type={type} />
     </span>
   );

@@ -195,6 +195,14 @@ const DEMO_METHODS: Readonly<Record<string, readonly object[]>> = {
     { type: 'wero', phone: '06 98 76 54 32' },
     { type: 'bankTransfer', holder: 'Gaspard Démo', iban: 'FR7630006000011234567890189', bic: 'AGRIFRPP' },
   ],
+  // Five methods: three badges under a line to pay her, then « +2 ».
+  Eulalie: [
+    { type: 'lydia', via: 'link', url: 'https://lydia.me/eulalie-demo' },
+    { type: 'wero', phone: '06 11 22 33 44' },
+    { type: 'revolut', via: 'revtag', revtag: 'eulalie-demo' },
+    { type: 'paypal', via: 'email', email: 'eulalie@example.org' },
+    { type: 'other', name: 'Chèque', detail: 'À l’ordre d’Eulalie Démo' },
+  ],
 };
 
 /**
@@ -275,6 +283,27 @@ const openCreditorMethods =
     }
     await showMethods(page);
   };
+
+/** My first line to pay, a button over the creditor's badges, by its class (the selectors avoid the interface's texts). */
+const myLineToPay = 'main li li button[class^="_open_"]';
+
+/** The sheet « Rembourser Gaspard », opened from my first line to pay on the transfers, the creditors' methods given by the reads. */
+const openPaySheet = withMethods(async (page: Page, demo: Demo): Promise<void> => {
+  await openTransfers(page, demo);
+  await page.locator(myLineToPay).first().click();
+  await page.locator('dialog[open] h2').waitFor();
+});
+
+/** My page, on « Mes remboursements à faire », each line with the badges of its creditor. */
+const openMyLinesToPay = withMethods(async (page: Page, demo: Demo): Promise<void> => {
+  await openMe(page, demo);
+  await page
+    .locator(lastSheetSection)
+    .first()
+    .evaluate((section) => {
+      section.scrollIntoView({ block: 'center' });
+    });
+});
 
 /** The camera badge on the corner of the big avatar of a sheet. */
 const photoBadge = 'main span[aria-hidden="true"] + button:has(+ input[type="file"])';
@@ -1810,6 +1839,17 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'fiche-crediteur-moyens', label: 'Fiche de Gaspard : comment le rembourser', reach: openCreditorMethods() },
+  { name: 'remboursements-suggeres-moyens', label: 'Remboursements suggérés : pastilles des moyens', reach: withMethods(openTransfers) },
+  { name: 'rembourser-feuille', label: '« Rembourser Gaspard » : montant, moyens, « C’est payé »', reach: openPaySheet },
+  {
+    name: 'rembourser-feuille-sombre',
+    label: '« Rembourser Gaspard », thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openPaySheet(page, demo);
+    },
+  },
+  { name: 'moi-a-rembourser-moyens', label: 'Ma fiche : mes remboursements à faire, avec pastilles', reach: openMyLinesToPay },
   { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
   {
     name: 'nouvelle-depense',

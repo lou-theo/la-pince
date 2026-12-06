@@ -240,3 +240,8 @@ export function copiedIdentifier(method: Exclude<PaymentMethod, { type: 'bankTra
       return method.detail;
   }
 }
+
+/** The badges under a line to pay: the first `most` methods in order of preference, and how many more (« +2 »). */
+export function badgesOf(methods: readonly PaymentMethod[], most = 3): { readonly shown: readonly PaymentMethod[]; readonly more: number } {
+  return { shown: methods.slice(0, most), more: Math.max(0, methods.length - most) };
+}

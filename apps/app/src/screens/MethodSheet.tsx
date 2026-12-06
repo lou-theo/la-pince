@@ -222,7 +222,7 @@ export function MethodSheet({ target, methods, mine, name, online, edit, onClose
   );
 }
 
-function SheetHead({ id, onClose, children }: { readonly id: string; readonly onClose: () => void; readonly children: ReactNode }): ReactNode {
+export function SheetHead({ id, onClose, children }: { readonly id: string; readonly onClose: () => void; readonly children: ReactNode }): ReactNode {
   return (
     <div className={sheet.sheetHead}>
       <h2 id={id} className={sheet.sheetTitle}>

@@ -846,5 +846,9 @@
   "pay_paypal": "Payer {amount} avec PayPal",
   "open_lydia": "Ouvrir Lydia",
   "open_revolut": "Ouvrir Revolut",
-  "open_label": "{text}, dans un nouvel onglet"
+  "open_label": "{text}, dans un nouvel onglet",
+  "pay_sheet_title": "Rembourser {name}",
+  "pay_open_label": "Rembourser {name}, {amount}, {methods}",
+  "pay_more": "+{count}",
+  "copy_amount": "Copier le montant"
 }
