@@ -33,6 +33,7 @@ export const scenarios = [
   'version',
   'restoration',
   'deleted',
+  'deleted-list',
   'sheet',
   'sheet-other',
   'archive',
