@@ -389,6 +389,22 @@
   vertical-align: middle;
 }
 
+/* A name and its « invité », the name alone cut when too long. */
+.tagged {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.tagged .tag {
+  flex: none;
+}
+
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* What a member does for their guests, under their card's lines. */
 .note {
   margin: 0;

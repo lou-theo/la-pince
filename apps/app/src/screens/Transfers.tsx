@@ -57,8 +57,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                 >
                   <Avatar member={memberOf(view, debtor)} view={view} />
                   <span className={styles.name} title={view.nameOf(debtor)}>
-                    {iOwe ? m.part_owe() : shortName(view, debtor)}
-                    {guest && !iOwe ? <GuestTag /> : null}
+                    <Tagged text={iOwe ? m.part_owe() : shortName(view, debtor)} tag={guest && !iOwe} />
                   </span>
                   {total === 0 ? (
                     <span className={styles.word}>{m.balances_settled()}</span>
@@ -161,8 +160,7 @@ export function TransferLine({
         <>
           {other}
           <span className={styles.name} title={line}>
-            {text}
-            {tag ? <GuestTag /> : null}
+            <Tagged text={text} tag={tag} />
           </span>
           <span className={styles.transferAmount}>{amount}</span>
         </>
@@ -178,8 +176,7 @@ export function TransferLine({
           {other}
           <span className={styles.lineMain}>
             <span className={styles.name} title={line}>
-              {text}
-              {tag ? <GuestTag /> : null}
+              <Tagged text={text} tag={tag} />
             </span>
             <Badges methods={methods} />
           </span>
@@ -217,6 +214,18 @@ export function TransferLine({
 /** « invité » beside the name of a member who settles with another rather than with the group. */
 export function GuestTag(): ReactNode {
   return <span className={styles.tag}>{m.guest()}</span>;
+}
+
+/** A name, with « invité » after it kept whole when a long name is cut. */
+function Tagged({ text, tag }: { readonly text: string; readonly tag: boolean }): ReactNode {
+  return tag ? (
+    <span className={styles.tagged}>
+      <span className={styles.cut}>{text}</span>
+      <GuestTag />
+    </span>
+  ) : (
+    text
+  );
 }
 
 /**

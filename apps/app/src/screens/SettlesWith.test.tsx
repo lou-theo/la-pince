@@ -25,7 +25,10 @@ const groupOf = (settlesWith: Readonly<Record<string, string>> = {}): GroupRespo
  * Opens the group as Bruno at a path, on a fake server holding Alice's expense (Bruno owes her 20,00 €, Chloé 15,00 €); records the changes of
  * members sent. `meanwhile` runs on the server before it answers the first change, as another phone would; `down` fails every change.
  */
-async function open(path: string, options: { group?: GroupResponse; meanwhile?: MemberUpdate & { readonly id: string }; down?: boolean } = {}) {
+async function open(
+  path: string,
+  options: { group?: GroupResponse; meanwhile?: { readonly id: string; readonly settlesWith: string }; down?: boolean } = {},
+) {
   const server = fakeServer({
     token,
     group: options.group ?? groupOf(),

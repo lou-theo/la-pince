@@ -34,7 +34,7 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
       </h3>
       {guests.length > 0 ? (
         <>
-          <div className={`${methods.list ?? ''} ${methods.row ?? ''}`}>
+          <div className={styles.row}>
             <GroupPicto />
             <span className={methods.name}>{m.settles_group()}</span>
           </div>
@@ -43,7 +43,7 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
       ) : (
         <>
           <button
-            className={`${methods.list ?? ''} ${methods.row ?? ''} ${styles.open ?? ''}`}
+            className={`${styles.row ?? ''} ${styles.open ?? ''}`}
             type="button"
             disabled={!view.edit.online}
             aria-label={m.settles_open_label({ choice })}

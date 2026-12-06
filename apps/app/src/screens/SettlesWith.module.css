@@ -1,7 +1,22 @@
 /* « Règle avec » on a member's sheet, and its grid « Isidore règle avec », whose layout is the grid of members' (MemberGrid.module.css). */
-.open {
+.row {
   --avatar-size: 2.75rem;
 
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-3) 0.875rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.open {
   cursor: pointer;
 }
 
