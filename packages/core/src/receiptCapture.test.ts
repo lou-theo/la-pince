@@ -130,6 +130,24 @@ describe('readReceiptCapture on Deliveroo', () => {
     expect(read([{ text: `Commande n° ${'A'.repeat(40)}` }]).rows[0]?.text).toBe('A'.repeat(30));
   });
 
+  it('reads a row under the fees as a fee or a discount, though it opens with a number', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger', '9,00 €'),
+      { text: 'Sous-total', price: '9,00 €' },
+      { text: '2 Frais de service', price: '1,50 €' },
+      { text: '10 % de réduction', price: '-1,00 €' },
+    ]);
+    expect(reading.rows.map((row) => row.role)).toStrictEqual(['dish', 'subtotal', 'fee', 'discount']);
+  });
+
+  it('reads a dish with a dash before its price as a dish', () => {
+    expect(read([{ text: '1 x Burger -', price: '12,90 €' }]).rows.map((row) => [row.role, row.amount])).toStrictEqual([['dish', 1290]]);
+  });
+
+  it('counts no savings printed with an amount', () => {
+    expect(read([...deliverooDish(1, 'Burger', '9,00 €'), { text: 'Économies avec ton abonnement', price: '2,00 €' }]).rows).toHaveLength(1);
+  });
+
   it('counts a dish whose quantity was not read once', () => {
     const reading = read([{ text: 'Burger maison', price: '13,90 €' }]);
     expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, amount: cents(1390) }]);
@@ -171,6 +189,11 @@ describe('readReceiptCapture on Deliveroo', () => {
       { role: 'title', text: 'Le Bistrot du 8 mai' },
       { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
     ]);
+  });
+
+  it('takes no title from a row that is itself a date', () => {
+    const reading = read([{ text: 'Le Comptoir' }, { text: 'Commandée le 3 déc.' }, { text: 'Livrée le 4 déc.' }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'date', text: 'Livrée le 4 déc.', day: '2026-12-04' }]);
   });
 
   it('takes no title from the heading of Uber Eats’s receipt', () => {
@@ -288,17 +311,17 @@ describe('readReceiptCapture on discounts', () => {
   it('reads a discount by the minus of the page alone, though the band dropped it or the engine read it apart, never by a stray minus of the band', () => {
     const reading = read([
       ...deliverooDish(1, 'Burger', '13,90 €'),
-      { text: 'Frais de service', price: '2,00 €' },
+      { text: 'Salade', price: '8,00 €', bandReads: '- 8,00 €' },
       { text: 'Avantage fidélité', price: '-3,00 €', bandReads: '3,00 €' },
       { text: 'Geste commercial', price: '- 1,00 €', bandReads: null },
-      ...deliverooDish(1, 'Salade', '8,00 €').map((row) => ({ ...row, bandReads: '- 8,00 €' })),
+      { text: 'Frais de service', price: '2,00 €' },
     ]);
     expect(reading.rows.map((row) => [row.role, row.amount])).toStrictEqual([
       ['dish', 1390],
-      ['fee', 200],
+      ['dish', 800],
       ['discount', 300],
       ['discount', 100],
-      ['dish', 800],
+      ['fee', 200],
     ]);
   });
 

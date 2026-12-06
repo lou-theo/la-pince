@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isWellFormed } from './text.ts';
+
 // What the phone's OCR engine read on one capture of a receipt: types only, with nothing of the engine, so that the core reads a capture as a pure
 // function. The app adapts the engine's output to these types.
 
@@ -56,9 +58,10 @@ const MAX_OCR_TEXT_LENGTH = 500;
 
 const coordinateSchema = z.number().nonnegative();
 const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
-const ocrWordSchema = z.strictObject({ text: z.string().max(MAX_OCR_TEXT_LENGTH), box: ocrBoxSchema, confidence: z.number().min(0).max(100) });
+const ocrTextSchema = z.string().max(MAX_OCR_TEXT_LENGTH).refine(isWellFormed, 'malformed_text');
+const ocrWordSchema = z.strictObject({ text: ocrTextSchema, box: ocrBoxSchema, confidence: z.number().min(0).max(100) });
 const ocrLineSchema = z.strictObject({
-  text: z.string().max(MAX_OCR_TEXT_LENGTH),
+  text: ocrTextSchema,
   box: ocrBoxSchema,
   confidence: z.number().min(0).max(100),
   words: z.array(ocrWordSchema).max(MAX_OCR_WORDS),

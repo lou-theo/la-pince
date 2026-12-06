@@ -85,6 +85,7 @@ const TOTAL = /^total\b/u;
 const SUBTOTAL = /^sous[\s-]?total\b/u;
 const PAYMENT = /^(?:paye|paiement|regle)\b/u;
 const DISCOUNT = /^(?:promo|reduction|remise|code|offre|coupon|bon de reduction)/u;
+const SAVINGS = /^economies?\b/u;
 const FEE = /^(?:frais|pourboire|supplement|service|livraison|emballage|taxe|commission|majoration)/u;
 // An unpriced row that starts the fees, “Frais de livraison Offert”; a priced one starts them by any keyword of FEE.
 const FOOTER = /^(?:frais|pourboire)\b/u;
@@ -109,7 +110,9 @@ const MISREAD_PRICE = /\s+\S*\d\S*(?:\s?[€E])?\s*$/u;
 // The heading of Uber Eats's receipt, never a restaurant.
 const HEADING = /^recu$/u;
 // The row of the delivery date, preferred to another date of the header (a restaurant named after a day).
-const DELIVERED = /\blivr/u;
+const DELIVERED = /\blivree\b/u;
+// A row that dates the order, never its restaurant, though a restaurant can be named after a day.
+const ORDER_EVENT = /\b(?:commandee|livree|passee)\b/u;
 
 function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[], unit: number): ReadRow[] {
   const band = groupRows(wordsOf(capture.prices?.lines ?? []));
@@ -161,7 +164,10 @@ function amountOf(price: ReadPrice | undefined): Cents | undefined {
   return price === undefined || price.cents === 0 ? undefined : (price.cents as Cents);
 }
 
-/** What a priced row is; a row that opens with a quantity is a dish, whatever its name (“1 x Offre duo”), unless its price carries a minus. */
+/**
+ * What a priced row is. Under the fees, a discount or a fee, whatever it opens with (an icon read as a number). Above them, a row that opens with
+ * a quantity is a dish, whatever its name (“1 x Offre duo”) or a dash before its price (“1 x Burger - 12,90 €”).
+ */
 function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRole | undefined {
   if (TOTAL.test(label)) {
     return 'total';
@@ -169,19 +175,20 @@ function rowRole(label: string, price: ReadPrice, footer: boolean): ReceiptRowRo
   if (SUBTOTAL.test(label)) {
     return 'subtotal';
   }
-  if (PAYMENT.test(label)) {
+  // The savings Uber Eats prints may already be in the dishes' prices: not counted, a discount missed shows as an excess over the total.
+  if (PAYMENT.test(label) || SAVINGS.test(label)) {
     return undefined;
   }
-  if (price.negative) {
-    return 'discount';
+  if (footer) {
+    return price.negative || DISCOUNT.test(label) ? 'discount' : 'fee';
   }
   if (readQuantity(label) !== undefined) {
     return 'dish';
   }
-  if (DISCOUNT.test(label)) {
+  if (price.negative || DISCOUNT.test(label)) {
     return 'discount';
   }
-  return footer || FEE.test(label) ? 'fee' : 'dish';
+  return FEE.test(label) ? 'fee' : 'dish';
 }
 
 function platformOf(keys: readonly string[]): ReceiptPlatform {
@@ -314,7 +321,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   // The restaurant is the row just above the delivery date, on Deliveroo; Uber Eats's receipt shows none.
   const above = date === undefined ? undefined : rows[date.index - 1];
   const title = above === undefined ? '' : cleanText(above.words.text);
-  const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title);
+  const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title) && !ORDER_EVENT.test(above.key);
   if (usable && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title) && !HEADING.test(above.key)) {
     keep(above.words.box, { role: 'title', text: cutText(title, MAX_RECEIPT_TEXT_LENGTH) });
   }
