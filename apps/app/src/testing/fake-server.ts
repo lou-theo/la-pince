@@ -4,6 +4,7 @@ import {
   changeSchema,
   changesQuerySchema,
   changesResponseSchema,
+  DEFAULT_TAG_TYPE,
   type Emoji,
   EMOJI_IMAGE_VERSION_HEADER,
   type EmojiImageVersion,
@@ -20,11 +21,15 @@ import {
   isAcceptedPhoto,
   MAX_GROUP_EMOJI,
   MAX_GROUP_MEMBERS,
+  MAX_TAG_TYPES,
+  MAX_TAGS,
   memberNameKey,
   memberUpdateSchema,
   newGroupEmojiSchema,
   newGroupSchema,
   newMemberSchema,
+  newTagSchema,
+  newTagTypeSchema,
   operationBatchResponseSchema,
   operationBatchSchema,
   type PhotoChangeResponse,
@@ -34,6 +39,12 @@ import {
   photoVersionSchema,
   type RevisionResult,
   settlesWithRefusal,
+  type Tag,
+  tagIdSchema,
+  type TagType,
+  tagTypeIdSchema,
+  tagTypeUpdateSchema,
+  tagUpdateSchema,
   unknownMembers,
 } from '@la-pince/core';
 import catalog from '@la-pince/core/emoji-catalog.json';
@@ -86,7 +97,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -258,6 +269,131 @@ export function fakeServer({
     deleteEmoji(id, replacement);
     return answerGroup();
   };
+  // Ids of the types and tags deleted, which the group no longer gives: a creation under one of them, or a deletion sent again, is a replay.
+  const deletedTypes = new Set<string>();
+  const deletedTags = new Set<string>();
+  const setTags = (tagTypes: readonly TagType[], tags: readonly Tag[]) => {
+    // In the order of their ids, as the server reads them.
+    served = { ...served, tagTypes: [...tagTypes], tags: tags.toSorted((a, b) => (a.id < b.id ? -1 : 1)) };
+  };
+  const tagRoute = (url: string, init: RequestInit | undefined): Promise<Response> => {
+    // A group served without the lists is one from before the tags: a write gives it « Catégorie » first, as the server does at its first read.
+    if (served.tagTypes === undefined) {
+      setTags([DEFAULT_TAG_TYPE], served.tags ?? []);
+    }
+    const types = served.tagTypes ?? [];
+    const tags = served.tags ?? [];
+    const [, kind = '', rawId = ''] = /^\/(tag-types|tags)(?:\/([^/]+))?$/.exec(url.slice(base.length)) ?? [];
+    const id = decodeURIComponent(rawId);
+    const sameName = (name: string) => (other: { readonly id: string; readonly name: string }) =>
+      other.id !== id && memberNameKey(other.name) === memberNameKey(name);
+    if (kind === 'tag-types' && id === '' && init?.method === 'POST') {
+      const created = newTagTypeSchema.safeParse(bodyOf(init));
+      if (!created.success) {
+        return error('invalid_request', 400);
+      }
+      if (deletedTypes.has(created.data.id) || types.some((type) => type.id === created.data.id)) {
+        return answerGroup();
+      }
+      if (types.length >= MAX_TAG_TYPES) {
+        return error('too_many_tag_types', 409);
+      }
+      if (types.some((type) => memberNameKey(type.name) === memberNameKey(created.data.name))) {
+        return error('tag_type_name_taken', 409);
+      }
+      setTags([...types, created.data], tags);
+      return answerGroup(201);
+    }
+    if (kind === 'tags' && id === '' && init?.method === 'POST') {
+      const created = newTagSchema.safeParse(bodyOf(init));
+      if (!created.success) {
+        return error('invalid_request', 400);
+      }
+      const { keywords = [], ...fields } = created.data;
+      if (deletedTags.has(fields.id) || tags.some((tag) => tag.id === fields.id)) {
+        return answerGroup();
+      }
+      if (!types.some((type) => type.id === fields.type)) {
+        return error('tag_type_unavailable', 409);
+      }
+      if (tags.length >= MAX_TAGS) {
+        return error('too_many_tags', 409);
+      }
+      if (tags.some((tag) => tag.type === fields.type && memberNameKey(tag.name) === memberNameKey(fields.name))) {
+        return error('tag_name_taken', 409);
+      }
+      setTags(types, [...tags, { ...fields, keywords, archived: false }]);
+      return answerGroup(201);
+    }
+    if (kind === 'tag-types') {
+      const typeId = tagTypeIdSchema.safeParse(id);
+      const current = types.find((type) => type.id === id);
+      if (init?.method === 'PATCH') {
+        const update = tagTypeUpdateSchema.safeParse(bodyOf(init));
+        if (!typeId.success || !update.success) {
+          return error('invalid_request', 400);
+        }
+        if (current === undefined) {
+          return error('tag_type_not_found', 404);
+        }
+        const { name = current.name, hue = current.hue } = update.data;
+        if (types.some(sameName(name))) {
+          return error('tag_type_name_taken', 409);
+        }
+        setTags(
+          types.map((type) => (type.id === id ? { ...type, name, hue } : type)),
+          tags,
+        );
+        return answerGroup();
+      }
+      if (init?.method !== 'DELETE' || !typeId.success) {
+        return error('invalid_request', 400);
+      }
+      if (current === undefined) {
+        return deletedTypes.has(id) ? answerGroup() : error('tag_type_not_found', 404);
+      }
+      // The type takes every tag of it along, archived ones included.
+      deletedTypes.add(id);
+      tags.filter((tag) => tag.type === id).forEach((tag) => deletedTags.add(tag.id));
+      setTags(
+        types.filter((type) => type.id !== id),
+        tags.filter((tag) => tag.type !== id),
+      );
+      return answerGroup();
+    }
+    const tagId = tagIdSchema.safeParse(id);
+    const current = tags.find((tag) => tag.id === id);
+    if (kind === 'tags' && init?.method === 'PATCH') {
+      const update = tagUpdateSchema.safeParse(bodyOf(init));
+      if (!tagId.success || !update.success) {
+        return error('invalid_request', 400);
+      }
+      if (current === undefined) {
+        return error('tag_not_found', 404);
+      }
+      const { name = current.name, keywords = current.keywords, archived = current.archived } = update.data;
+      if (tags.some((tag) => tag.type === current.type && sameName(name)(tag))) {
+        return error('tag_name_taken', 409);
+      }
+      setTags(
+        types,
+        tags.map((tag) => (tag.id === id ? { ...tag, name, keywords, archived } : tag)),
+      );
+      return answerGroup();
+    }
+    if (kind !== 'tags' || init?.method !== 'DELETE' || !tagId.success) {
+      return error('invalid_request', 400);
+    }
+    if (current === undefined) {
+      return deletedTags.has(id) ? answerGroup() : error('tag_not_found', 404);
+    }
+    deletedTags.add(id);
+    setTags(
+      types,
+      tags.filter((tag) => tag.id !== id),
+    );
+    return answerGroup();
+  };
   const photoRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
     const [, id = '', rest = ''] = /^\/members\/([^/]+)\/(.*)$/.exec(url.slice(base.length)) ?? [];
     const member = decodeURIComponent(id);
@@ -323,6 +459,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/emoji(\/|$)/.test(url.slice(base.length))) {
         return emojiRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/(tag-types|tags)(\/|$)/.test(url.slice(base.length))) {
+        return tagRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
         const update = groupUpdateSchema.safeParse(bodyOf(init));
@@ -475,7 +614,11 @@ export function fakeInstance({
             : respond({ error: 'token_in_use' } satisfies ApiError, 409);
         }
         const { title, icon, members } = group.data;
-        const created = fakeServer({ token: decodeURIComponent(token), group: { title, ...(icon === undefined ? {} : { icon }), members } });
+        // With « Catégorie », which the server creates at the read of the group its creation answers.
+        const created = fakeServer({
+          token: decodeURIComponent(token),
+          group: { title, ...(icon === undefined ? {} : { icon }), members, tagTypes: [DEFAULT_TAG_TYPE], tags: [] },
+        });
         servers.set(decodeURIComponent(token), created);
         return respond(created.group(), 201);
       }
@@ -493,7 +636,8 @@ export function fakeInstance({
 let seq = 0;
 
 /**
- * A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, a deletion, or the `entry` given as it is (a version 2);
+ * A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, a deletion, or the `entry` given as it is (a version 2),
+ * `emoji` and `tags` read as the app reads them;
  * seqs grow with each call.
  */
 export function change(fields: {
@@ -509,6 +653,7 @@ export function change(fields: {
   deleted?: boolean;
   entry?: object;
   emoji?: unknown;
+  tags?: unknown;
 }): Change {
   seq += 1;
   const base = {
@@ -521,6 +666,7 @@ export function change(fields: {
     ...(fields.author === undefined ? {} : { author: fields.author }),
     ...(fields.recordedAt === undefined ? {} : { recordedAt: fields.recordedAt }),
     ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
+    ...(fields.tags === undefined ? {} : { tags: fields.tags }),
   };
   if (fields.deleted === true) {
     return changeSchema.parse({ ...base, deleted: true });

@@ -20,6 +20,8 @@ import {
   type NewGroup,
   type NewGroupEmoji,
   type NewMember,
+  type NewTag,
+  type NewTagType,
   type Operation,
   operationBatchResponseSchema,
   pageFollowsQuery,
@@ -32,6 +34,10 @@ import {
   type RevisionResult,
   type SubscribeRequest,
   subscribeResponseSchema,
+  type TagId,
+  type TagTypeId,
+  type TagTypeUpdate,
+  type TagUpdate,
 } from '@la-pince/core';
 // The catalog of Unicode's emoji, written by `pnpm generate`: a file of its own, out of the JS of the shell, fetched when a form opens and kept by the
 // service worker at the first read.
@@ -89,6 +95,23 @@ export type EmojiError =
   | 'emoji_name_taken'
   | 'too_many_emoji'
   | 'replacement_unavailable';
+
+/**
+ * Why a change of the group's types of tag or tags failed: `invalid_request`, the server refused the fields; `tag_type_not_found` and
+ * `tag_not_found`, no such type or tag alive; `tag_type_name_taken`, another type alive has the name; `tag_name_taken`, another tag alive of the same
+ * type has it, an archived one included; `tag_type_unavailable`, the type of a new tag is unknown or was deleted; `too_many_tag_types` and
+ * `too_many_tags`, the group holds the most.
+ */
+export type TagError =
+  | LoadError
+  | 'invalid_request'
+  | 'tag_type_not_found'
+  | 'tag_not_found'
+  | 'tag_type_name_taken'
+  | 'tag_name_taken'
+  | 'tag_type_unavailable'
+  | 'too_many_tag_types'
+  | 'too_many_tags';
 
 /** Address of a version of a member's photo, whose bytes never change: browsers and the service worker keep it as long as they like. */
 export function photoUrl(token: string, member: MemberId, version: PhotoVersion): string {
@@ -159,6 +182,21 @@ export interface ApiClient {
   readonly updateEmoji: (token: string, id: GroupEmojiId, update: GroupEmojiUpdate) => Promise<ApiResult<GroupResponse, EmojiError>>;
   /** Deletes an emoji of the group, `replacement` shown where it was used, `null` for none; gives the whole group. */
   readonly deleteEmoji: (token: string, id: GroupEmojiId, replacement: Emoji | null) => Promise<ApiResult<GroupResponse, EmojiError>>;
+  /**
+   * Creates a type of tag after the others; gives the whole group. The id is drawn once, when the screen to create opens, and sent again with each
+   * try: a request whose answer was lost then finds the type it created instead of adding a second one.
+   */
+  readonly createTagType: (token: string, type: NewTagType) => Promise<ApiResult<GroupResponse, TagError>>;
+  /** Renames a type of tag or changes its hue; gives the whole group. */
+  readonly updateTagType: (token: string, id: TagTypeId, update: TagTypeUpdate) => Promise<ApiResult<GroupResponse, TagError>>;
+  /** Deletes a type of tag and every tag of it; gives the whole group. */
+  readonly deleteTagType: (token: string, id: TagTypeId) => Promise<ApiResult<GroupResponse, TagError>>;
+  /** Creates a tag in a type alive, its id drawn once as for a type; gives the whole group. */
+  readonly createTag: (token: string, tag: NewTag) => Promise<ApiResult<GroupResponse, TagError>>;
+  /** Renames a tag, replaces its keywords, archives it or brings it back; gives the whole group. */
+  readonly updateTag: (token: string, id: TagId, update: TagUpdate) => Promise<ApiResult<GroupResponse, TagError>>;
+  /** Deletes a tag; gives the whole group. */
+  readonly deleteTag: (token: string, id: TagId) => Promise<ApiResult<GroupResponse, TagError>>;
 }
 
 // A request still pending past this is given up as a network failure: an answer that never ends would otherwise hold the outbox lock forever.
@@ -191,6 +229,18 @@ const EMOJI_ERRORS = [
   'emoji_name_taken',
   'too_many_emoji',
   'replacement_unavailable',
+] as const;
+
+const TAG_ERRORS = [
+  'group_not_found',
+  'invalid_request',
+  'tag_type_not_found',
+  'tag_not_found',
+  'tag_type_name_taken',
+  'tag_name_taken',
+  'tag_type_unavailable',
+  'too_many_tag_types',
+  'too_many_tags',
 ] as const;
 
 const NOTIFICATION_ERRORS = [
@@ -258,6 +308,8 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
 
   const groupUrl = (token: string) => `/api/groups/${encodeURIComponent(token)}`;
   const emojiUrl = (token: string, id: GroupEmojiId) => `${groupUrl(token)}/emoji/${encodeURIComponent(id)}`;
+  const tagTypeUrl = (token: string, id: TagTypeId) => `${groupUrl(token)}/tag-types/${encodeURIComponent(id)}`;
+  const tagUrl = (token: string, id: TagId) => `${groupUrl(token)}/tags/${encodeURIComponent(id)}`;
   const sendJson = (method: string, body: unknown): RequestInit => ({
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -360,6 +412,24 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async deleteEmoji(token, id, replacement) {
       return read(emojiUrl(token, id), groupResponseSchema, EMOJI_ERRORS, sendJson('DELETE', { replacement }));
+    },
+    async createTagType(token, type) {
+      return read(`${groupUrl(token)}/tag-types`, groupResponseSchema, TAG_ERRORS, sendJson('POST', type));
+    },
+    async updateTagType(token, id, update) {
+      return read(tagTypeUrl(token, id), groupResponseSchema, TAG_ERRORS, sendJson('PATCH', update));
+    },
+    async deleteTagType(token, id) {
+      return read(tagTypeUrl(token, id), groupResponseSchema, TAG_ERRORS, { method: 'DELETE' });
+    },
+    async createTag(token, tag) {
+      return read(`${groupUrl(token)}/tags`, groupResponseSchema, TAG_ERRORS, sendJson('POST', tag));
+    },
+    async updateTag(token, id, update) {
+      return read(tagUrl(token, id), groupResponseSchema, TAG_ERRORS, sendJson('PATCH', update));
+    },
+    async deleteTag(token, id) {
+      return read(tagUrl(token, id), groupResponseSchema, TAG_ERRORS, { method: 'DELETE' });
     },
   };
 }

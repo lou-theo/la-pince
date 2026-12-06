@@ -1,4 +1,15 @@
-import { type Change, type GroupResponse, groupResponseSchema, type Operation, operationBatchSchema } from '@la-pince/core';
+import {
+  type Change,
+  DEFAULT_TAG_TYPE,
+  type GroupResponse,
+  groupResponseSchema,
+  type Operation,
+  operationBatchSchema,
+  type Tag,
+  tagSchema,
+  type TagType,
+  tagTypeSchema,
+} from '@la-pince/core';
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -13,6 +24,31 @@ export const testGroup = groupResponseSchema.parse({
     { id: 'm1', name: 'Alice' },
     { id: 'm2', name: 'Bruno' },
     { id: 'm3', name: 'Chloé' },
+  ],
+});
+
+/** A type of tag as the server gives it, a teal unless `hue` says otherwise. */
+export function tagType(id: string, name: string, hue = 170): TagType {
+  return tagTypeSchema.parse({ id, name, hue });
+}
+
+/** A tag as the server gives it, of the type `type`, without keywords and not archived unless `fields` says otherwise. */
+export function tag(id: string, type: string, name: string, fields: { keywords?: readonly string[]; archived?: boolean } = {}): Tag {
+  return tagSchema.parse({ id, type, name, keywords: fields.keywords ?? [], archived: fields.archived ?? false });
+}
+
+/**
+ * `testGroup` with tags: « Catégorie » holding « Courses » (keyword « supermarché »), « Restaurant » and « Cinéma » archived, and the type « Lieu »
+ * holding « Montagne »; tags in the order of their ids, as the server gives them.
+ */
+export const testTaggedGroup = groupResponseSchema.parse({
+  ...testGroup,
+  tagTypes: [DEFAULT_TAG_TYPE, tagType('place', 'Lieu')],
+  tags: [
+    tag('t-cinema', 'category', 'Cinéma', { archived: true }),
+    tag('t-groceries', 'category', 'Courses', { keywords: ['supermarché'] }),
+    tag('t-mountain', 'place', 'Montagne'),
+    tag('t-restaurant', 'category', 'Restaurant'),
   ],
 });
 
@@ -57,7 +93,7 @@ export async function openAsBruno(
     if (options.down?.(url, init) === true) {
       return Promise.reject(new TypeError('Failed to fetch'));
     }
-    if (init?.method === 'POST' && typeof init.body === 'string') {
+    if (url.endsWith('/operations') && init?.method === 'POST' && typeof init.body === 'string') {
       const { operations } = operationBatchSchema.parse(JSON.parse(init.body));
       batches.push(operations);
       posted.push(...operations);
