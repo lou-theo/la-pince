@@ -125,7 +125,15 @@ function GroupLoader({ token }: { readonly token: string }) {
       renameGroup: async (title) => shown(await client.renameGroup(token, title)),
       setIcon: async (icon) => shown(await client.setIcon(token, icon)),
       addMember: async (member) => shown(await client.addMember(token, member)),
-      updateMember: async (id, update) => shown(await client.updateMember(token, id, update)),
+      updateMember: async (id, update) => {
+        const result = await client.updateMember(token, id, update);
+        if (!result.ok && result.error === 'settles_with_refused') {
+          // Answered once read again, the sheet saying why from the members as they are now.
+          await store.reread();
+          return result;
+        }
+        return shown(result);
+      },
       setPhoto: async (id, photo) => photoShown(await client.setPhoto(token, id, photo), id, photo),
       removePhoto: async (id) => photoShown(await client.removePhoto(token, id), id),
       undoPhoto: async (id, undo) => photoShown(await client.undoPhoto(token, id, undo), id),

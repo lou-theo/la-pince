@@ -66,6 +66,8 @@ export function editErrorMessage(error: GroupEditError): string {
       return m.error_too_many_members();
     case 'member_not_found':
       return m.error_member_not_found();
+    case 'settles_with_refused':
+      return m.error_settles_with_refused();
     case 'invalid_request':
       return m.error_edit_invalid();
     case 'group_not_found':
