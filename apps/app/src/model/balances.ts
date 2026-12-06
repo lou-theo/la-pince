@@ -32,16 +32,28 @@ function byAmount(transfers: readonly SuggestedTransfer[], position: (id: Member
   return transfers.toSorted((a, b) => (a.amount === b.amount ? position(a[side]) - position(b[side]) : b.amount - a.amount));
 }
 
-/** The suggested transfers grouped by who pays them: the largest debt first, and within a debt, the largest transfer first; ties in the order of addition. */
+/**
+ * The suggested transfers grouped by who pays them: the largest debt first, and within a debt, the largest transfer first; ties in the order of
+ * addition. A guest who owes comes right after the member they settle with, when that member owes too, at their own place otherwise.
+ */
 export function transfersByDebtor(transfers: readonly SuggestedTransfer[], members: readonly Member[]): DebtorTransfers[] {
   const position = addedOrder(members);
   const byDebtor = new Map<MemberId, SuggestedTransfer[]>();
   for (const transfer of transfers) {
     byDebtor.set(transfer.from, [...(byDebtor.get(transfer.from) ?? []), transfer]);
   }
-  return [...byDebtor]
+  const debtors = [...byDebtor]
     .map(([debtor, owed]) => ({ debtor, total: owed.reduce((sum, transfer) => sum + transfer.amount, 0), transfers: byAmount(owed, position, 'to') }))
     .sort((a, b) => (a.total === b.total ? position(a.debtor) - position(b.debtor) : b.total - a.total));
+  // A guest who owes has their one transfer, to the member they settle with.
+  const referents = new Map(transfers.filter((transfer) => transfer.guest === transfer.from).map((transfer) => [transfer.from, transfer.to]));
+  const follows = (debtor: MemberId) => {
+    const referent = referents.get(debtor);
+    return referent !== undefined && byDebtor.has(referent);
+  };
+  return debtors
+    .filter(({ debtor }) => !follows(debtor))
+    .flatMap((card) => [card, ...debtors.filter(({ debtor }) => follows(debtor) && referents.get(debtor) === card.debtor)]);
 }
 
 /** A member's sheet: their balance, the transfers they should make, and those they should receive, the largest first. */

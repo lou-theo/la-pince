@@ -8,8 +8,24 @@ Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcu
 
 « C'est payé » (`settle.ts` : remboursement d'un virement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
 
+Les remboursements suggérés de l'app tiennent compte des invités : `transfers` (`group.ts`) passe au cœur le « Règle avec » de chaque membre tel que `honouredReferents` le retient (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md), section Invités).
+
+La carte d'un invité qui doit suit celle du membre avec qui il règle quand ce membre doit aussi (`transfersByDebtor`), à sa place selon son total sinon.
+
+La carte d'un membre avec qui des invités règlent (`debtorCards`) a pour en-tête la somme de ses lignes, comme toute carte : ce qu'il passe au groupe pour un invité qui doit y est compris, ce qu'il doit à un invité créancier aussi ; aucune phrase ne le redit (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 16).
+
+L'étiquette accessible de ma carte dit « au groupe » seulement quand toutes mes lignes vont au groupe (`toGroup`), « Je dois 35,48 € » sinon : invité, ou ligne vers un invité créancier.
+
+« invité » suit le nom sur la carte d'un invité, et se place sous le nom, entier, sur la ligne vers un invité créancier, comme les pastilles ; sauf quand l'invité est moi, dit « Je dois » ou « à moi ».
+
 ## Tests
 
 ### Bout en bout
 
 « C'est payé » hors ligne, puis soldes d'un second navigateur égaux au centime, « Annuler » d'un paiement déjà envoyé qui les ramène, et remboursement saisi par la page libre.
+
+`invites.spec.ts` : Isidore règle avec Agathe, posé depuis sa fiche ; remboursements suggérés égaux à ceux du cœur au centime, carte d'Agathe à 102,94 €, carte d'Isidore ensuite ; son remboursement payé, les autres virements inchangés.
+
+### Écrans
+
+`Transfers.test.tsx` (invités : en-tête à la somme des lignes, « au groupe » seulement pour des lignes au groupe, carte de l'invité après celle de son membre, étiquette sur la ligne d'un invité créancier) ; captures `remboursements-suggeres-invite`, `remboursements-suggeres-invite-creancier`.

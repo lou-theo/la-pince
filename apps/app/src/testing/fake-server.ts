@@ -33,6 +33,7 @@ import {
   type PhotoVersion,
   photoVersionSchema,
   type RevisionResult,
+  settlesWithRefusal,
   unknownMembers,
 } from '@la-pince/core';
 import catalog from '@la-pince/core/emoji-catalog.json';
@@ -84,7 +85,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
- * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name and payment methods, sets, removes and undoes their photos as the
+ * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
  * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
@@ -360,12 +361,17 @@ export function fakeServer({
         if (!update.success) {
           return error('invalid_request', 400);
         }
-        if (!served.members.some((member) => member.id === id)) {
+        const edited = served.members.find((member) => member.id === id);
+        if (edited === undefined) {
           return error('member_not_found', 404);
         }
-        const { name, paymentMethods } = update.data;
+        const { name, paymentMethods, settlesWith } = update.data;
         if (name !== undefined && nameTaken(name, id)) {
           return error('member_name_taken', 409);
+        }
+        const refusal = settlesWith === undefined ? undefined : settlesWithRefusal(served.members, edited.id, settlesWith);
+        if (refusal !== undefined) {
+          return refusal === 'self' ? error('invalid_request', 400) : error('settles_with_refused', 409);
         }
         served = {
           ...served,
@@ -375,7 +381,12 @@ export function fakeServer({
             }
             const methods = paymentMethods ?? member.paymentMethods ?? [];
             // As the server: no list for no method.
-            return memberWith(member, { name: name ?? member.name, paymentMethods: methods.length === 0 ? undefined : methods });
+            return memberWith(member, {
+              name: name ?? member.name,
+              paymentMethods: methods.length === 0 ? undefined : methods,
+              // As the server: settling with the group is stored as nothing.
+              settlesWith: settlesWith === undefined ? member.settlesWith : (settlesWith ?? undefined),
+            });
           }),
         };
         return answerGroup();

@@ -34,15 +34,15 @@ export interface Day<T> {
   readonly operations: readonly T[];
 }
 
-/** Operations already in the order of the list, cut into one run per day, so that the day is said once above its operations. */
-export function byDay<T extends { readonly date: string }>(operations: readonly T[]): Day<T>[] {
+/** Lines already in the order of the list, cut into one run per day of their operation, so that the day is said once above its operations. */
+export function byDay<T extends { readonly operation: { readonly date: string } }>(lines: readonly T[]): Day<T>[] {
   const days: { day: string; operations: T[] }[] = [];
-  for (const operation of operations) {
+  for (const line of lines) {
     const last = days.at(-1);
-    if (last?.day === operation.date) {
-      last.operations.push(operation);
+    if (last?.day === line.operation.date) {
+      last.operations.push(line);
     } else {
-      days.push({ day: operation.date, operations: [operation] });
+      days.push({ day: line.operation.date, operations: [line] });
     }
   }
   return days;

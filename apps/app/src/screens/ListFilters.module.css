@@ -92,6 +92,17 @@
   font-weight: 600;
 }
 
+/* « Avec les supprimées », « Seules les supprimées »: what the list shows beyond the live operations, in the color of danger. */
+.deletedTag {
+  color: var(--color-danger);
+}
+
+.deletedTag svg {
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
 .tagLabel {
   color: var(--color-muted);
   font-size: 0.75rem;

@@ -1,8 +1,10 @@
+import { convertTricount } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
 
+import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, type ReferenceFilter, type ReferenceHeading, stats } from '../src/reference.ts';
-import { cents, openAs } from './app.ts';
+import { appUrl, cents, openAs } from './app.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
 const TODAY = '2026-11-29';
@@ -62,7 +64,8 @@ async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
     return undefined;
   }
   const [label = '', large = '', count = '', detail = ''] = read.figures;
-  return { label, amount: amount(large), count: number(count, `(${NUMBER}) dépenses?`), detail: amount(detail, DETAILS[label] ?? 'no detail') };
+  const details = DETAILS[label.replace(/, hors supprimées$/, '')] ?? 'no detail';
+  return { label, amount: amount(large), count: number(count, `(${NUMBER}) dépenses?`), detail: amount(detail, details) };
 }
 
 /**
@@ -307,4 +310,61 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await checkStats(page, { paidByMe: true }, 'Gaspard', 'Agathe');
   await choosePerson(page, 'Agathe', 'Gaspard (moi)');
   await checkStats(page, { paidByMe: true }, 'Gaspard', 'Gaspard');
+});
+
+/** Sends revisions to a group through the API, as a phone does; one the server does not write fails. */
+async function send(token: string, operations: readonly object[]): Promise<void> {
+  const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations }) });
+  const { results } = (await response.json()) as { results: { status: string }[] };
+  expect(results.map((result) => result.status)).toStrictEqual(operations.map(() => 'written'));
+}
+
+test('deleted expenses shown in the list leave the heading and the statistics of the demo group as they are, to the cent', async ({ page }, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  const token = tokenFor(info.project.name, 'deleted-list');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id ?? '';
+  // Added then deleted, so that the live expenses stay the corpus: a raclette on Agathe that Basile deleted, a bill on her the import deleted.
+  const raclette = { id: crypto.randomUUID(), title: 'Raclette effacée', date: '2026-11-20' };
+  const bill = { id: crypto.randomUUID(), title: 'Facture effacée', date: '2026-11-19' };
+  const entry = { version: 1, kind: 'expense', payer: idOf('Basile'), lines: [{ member: idOf('Agathe'), amount: 4_200 }] };
+  await send(token, [
+    { ...raclette, revisionId: crypto.randomUUID(), author: idOf('Basile'), entry },
+    { ...raclette, revisionId: crypto.randomUUID(), author: idOf('Basile'), recordedAt: '2026-11-21T09:00:00Z', deleted: true },
+    { ...bill, revisionId: crypto.randomUUID(), entry },
+    { ...bill, revisionId: crypto.randomUUID(), deleted: true },
+  ]);
+  await openAs(page, token, 'Agathe');
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+  const setting = (name: 'Cachées' | 'Avec' | 'Seules') =>
+    sheet.getByRole('group', { name: 'Supprimées' }).getByRole('button', { name, exact: true });
+  const deletedLine = page.getByRole('link', { name: /^Raclette effacée/ });
+
+  // « Avec »: the raclette struck among the others, the bill of the import never; the total of the live expenses, named as leaving it out.
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await setting('Avec').click();
+  await expect(deletedLine).toBeVisible();
+  await expect(deletedLine).toContainText('Supprimée par Basile');
+  await expect(page.getByRole('link', { name: /^Facture effacée/ })).toHaveCount(0);
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await checkHeading(page, { deletedShown: true }, 'Agathe');
+  await expect(page.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées', exact: true })).toBeVisible();
+
+  // The statistics ignore the setting, which they do not show: the whole group, as without it.
+  await tab(page, 'Stats');
+  await expect(page.getByRole('button', { name: 'Filtres', exact: true })).toBeVisible();
+  await checkStats(page, {}, 'Agathe', 'Agathe');
+
+  // Back on the list, the setting kept; « Seules », then « Cachées » again.
+  await tab(page, 'Dépenses');
+  await expect(deletedLine).toBeVisible();
+  await page.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées', exact: true }).click();
+  await setting('Seules').click();
+  // The raclette alone: no live expense, no figure.
+  await expect(page.locator('main a[href*="/operations/"]')).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toHaveCount(0);
+  await setting('Cachées').click();
+  await expect(deletedLine).toHaveCount(0);
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await checkHeading(page, {}, 'Agathe');
 });

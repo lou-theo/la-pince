@@ -148,8 +148,13 @@ const recordedDaysWithYear = new Intl.DateTimeFormat('fr-FR', { weekday: 'short'
 /** When a revision was recorded (ISO), on this phone's clock: `dim. 22 nov. à 18:30`, with the year when it is not that of `today` (`YYYY-MM-DD`). */
 export function formatRecorded(at: string, today: string): string {
   const moment = new Date(at);
-  const days = localDay(moment).slice(0, 4) === today.slice(0, 4) ? recordedDays : recordedDaysWithYear;
-  return m.recorded_at({ day: days.format(moment), time: times.format(moment) });
+  return m.recorded_at({ day: formatRecordedDay(at, today), time: times.format(moment) });
+}
+
+/** The day alone of `formatRecorded`, on a line of the list: `dim. 22 nov.`, with the year when it is not that of `today`. */
+export function formatRecordedDay(at: string, today: string): string {
+  const moment = new Date(at);
+  return (localDay(moment).slice(0, 4) === today.slice(0, 4) ? recordedDays : recordedDaysWithYear).format(moment);
 }
 
 /** `formatRecorded` where room is short, under the number of a version: `22 nov. 18:30`, with the year when it is not that of `today`. */

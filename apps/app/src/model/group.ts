@@ -5,6 +5,7 @@ import {
   type Effect,
   type Emoji,
   type Entry,
+  honouredReferents,
   type Kind,
   type Member,
   type MemberId,
@@ -61,13 +62,18 @@ export function overlay(changes: ReadonlyMap<OperationId, Change>, outbox: reado
   const pending = new Set<OperationId>();
   outbox.forEach((operation, index) => {
     const before = revisions.get(operation.id);
-    const createdSeq = before?.createdSeq ?? Number.MAX_SAFE_INTEGER - outbox.length + index;
+    const createdSeq = before?.createdSeq ?? queuedCreatedSeq(outbox, index);
     // A revision already on the server and not yet out of the outbox (its read saved before the outbox emptied) is not a change of itself.
     const edited = before !== undefined && (before.revisionId !== operation.revisionId || isEdited(before));
     revisions.set(operation.id, { ...operation, createdSeq, edited });
     pending.add(operation.id);
   });
   return { revisions: [...revisions.values()], pending };
+}
+
+/** The order of entry of an operation the server does not have yet, whose first revision is at `index` in the outbox: after every one of the server. */
+export function queuedCreatedSeq(outbox: readonly Operation[], index: number): number {
+  return Number.MAX_SAFE_INTEGER - outbox.length + index;
 }
 
 /** Whether a revision follows an earlier one of its operation: the server's by its seq, which is not the first of the operation. */
@@ -98,8 +104,13 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
       });
     }
   }
+  return operations.sort(listOrder);
+}
+
+/** The order of the list, as a comparator: the latest day first and, within a day, the latest entered first. */
+export function listOrder(a: Pick<OperationView, 'date' | 'createdSeq'>, b: Pick<OperationView, 'date' | 'createdSeq'>): number {
   // ISO days compare as strings.
-  return operations.sort((a, b) => (a.date === b.date ? b.createdSeq - a.createdSeq : a.date < b.date ? 1 : -1));
+  return a.date === b.date ? b.createdSeq - a.createdSeq : a.date < b.date ? 1 : -1;
 }
 
 /** “My share”: what the operation puts on that member, 0 when they are not involved. */
@@ -136,9 +147,14 @@ export function sortedBalances(members: readonly Member[], operations: readonly 
     .map(({ member, balance }) => ({ member, balance }));
 }
 
-/** Transfers that bring the balances back to zero (core's stable greedy algorithm). */
-export function transfers(balances: readonly BalanceLine[]): SuggestedTransfer[] {
-  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])));
+/**
+ * Transfers that bring the balances back to zero (core's stable greedy algorithm), each guest settling with the member they chose as the core honours
+ * it (docs/decisions/remboursements-suggeres.md, section Invités).
+ */
+export function transfers(balances: readonly BalanceLine[], members: readonly Member[]): SuggestedTransfer[] {
+  // The group's own list: a member kept only for an operation naming them is no referent, as on their sheet.
+  const referents = honouredReferents(members);
+  return suggestTransfers(new Map(balances.map((line) => [line.member.id, line.balance])), referents);
 }
 
 /** What the group's screens and its summary read of its operations: the server's copy overlaid with the outbox. */
@@ -155,5 +171,5 @@ export function groupTotals(members: readonly Member[], changes: ReadonlyMap<Ope
   const { revisions, pending } = overlay(changes, outbox);
   const operations = liveOperations(revisions, pending);
   const balances = sortedBalances(members, operations);
-  return { operations, balances, transfers: transfers(balances), pendingCount: pending.size };
+  return { operations, balances, transfers: transfers(balances, members), pendingCount: pending.size };
 }

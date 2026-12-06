@@ -192,3 +192,18 @@
 .empty p:first-child {
   font-weight: 700;
 }
+
+/* A deleted operation among the others: its card, its emoji and the face of who deleted it faded, its title struck. */
+.deleted {
+  background: color-mix(in srgb, var(--color-surface) 50%, transparent);
+}
+
+.deleted .emoji,
+.deleted .face {
+  opacity: 0.55;
+}
+
+.deleted .title {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}

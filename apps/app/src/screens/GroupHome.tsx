@@ -1,5 +1,5 @@
 import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
@@ -7,6 +7,7 @@ import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { GroupTotals } from '../model/group.ts';
+import { type DeletedOperation, deletedOperations } from '../model/history.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
@@ -47,6 +48,7 @@ import { type GroupEdit, type GroupView, isMember } from './view.ts';
 
 // The same empty list at each render: what the form's suggestion reads stays the same until the group changes.
 const NO_EMOJI: readonly GroupEmoji[] = [];
+const NO_DELETED: readonly DeletedOperation[] = [];
 
 interface GroupHomeProps {
   /** Token of the group's link, which the members pass on to each other. */
@@ -140,6 +142,12 @@ export function GroupHome({
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
   const groupEmoji = group.emoji ?? NO_EMOJI;
+  // Read through every operation's versions only when the list shows deleted operations.
+  const showsDeleted = filter.deleted !== 'hidden' && chrome.filters === 'list';
+  const deleted = useMemo(
+    () => (showsDeleted ? deletedOperations(history, outbox, groupEmoji) : NO_DELETED),
+    [showsDeleted, history, outbox, groupEmoji],
+  );
   const emojiImageOf = (emoji: GroupEmoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image));
   const icon = <GroupIcon icon={group.icon} view={{ groupEmoji, emojiImageOf, readAt }} />;
   // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
@@ -270,6 +278,7 @@ export function GroupHome({
             view={view}
             filter={filter}
             onChange={setFilter}
+            deleted={deleted}
             variant={chrome.filters}
             lead={
               chrome.filters === 'stats' ? (
@@ -323,7 +332,7 @@ export function GroupHome({
       )}
       <Switch>
         <Route path="/">
-          <OperationList view={view} filter={filter} />
+          <OperationList view={view} filter={filter} deleted={deleted} />
         </Route>
         <Route path="/nouvelle-depense">
           <NewExpense view={view} />

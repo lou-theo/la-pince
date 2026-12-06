@@ -13,7 +13,17 @@ import {
 } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { deletedOperation, operationHistory, operationVersion, restoration, restorationOf, shareBadges, undoOf, zip } from './history.ts';
+import {
+  deletedOperation,
+  deletedOperations,
+  operationHistory,
+  operationVersion,
+  restoration,
+  restorationOf,
+  shareBadges,
+  undoOf,
+  zip,
+} from './history.ts';
 
 // Members of the mock-ups; Agathe is who I am.
 const agathe = memberIdSchema.parse('agathe');
@@ -232,7 +242,7 @@ describe('one version of an operation', () => {
     expect(version).toMatchObject({ number: 2, count: 2, author: agathe });
     expect(version?.operation).toMatchObject({ title: 'Dîner du dimanche', pending: true });
     const alone = operationVersion(dinner, undefined, [waiting], waiting.revisionId, []);
-    expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER });
+    expect(alone?.operation).toMatchObject({ pending: true, createdSeq: Number.MAX_SAFE_INTEGER - 1 });
   });
 
   it('keeps showing the version it names when a version of another phone arrives before one of the outbox is sent', () => {
@@ -440,6 +450,43 @@ describe('a deleted operation', () => {
     // A live operation has no deletion to undo.
     const alive = restoration(dinner, versions.slice(0, 2), [], first?.revisionId ?? never(), agathe, []);
     expect(alive).toMatchObject({ deletion: undefined, latest: false });
+  });
+});
+
+describe('deleted operations of the list', () => {
+  const history = (revisions: readonly Change[]) => new Map([[dinner, revisions]]);
+
+  it('lists one a member deleted, as its last version before the deletion left it, with who deleted it and when', () => {
+    const deletion = change({ author: 'capucine', recordedAt: '2026-11-29T17:40:00Z', deleted: true });
+    const [line, ...others] = deletedOperations(history([added(), retitled(), deletion]), [], []);
+    expect(others).toStrictEqual([]);
+    expect(line?.deletion).toStrictEqual({ author: capucine, recordedAt: '2026-11-29T17:40:00Z' });
+    expect(line?.operation).toMatchObject({ id: dinner, title: 'Dîner du samedi', date: '2026-11-21', createdSeq: 1, effect: { total: 9_001 } });
+  });
+
+  it('lists one deleted on this phone and not sent yet, and none the import deleted, alive, or whose versions are not read yet', () => {
+    const versions = [added(), moreItems()];
+    const mine = deletedOperations(history(versions), [queued({ author: 'agathe', deleted: true })], []);
+    expect(mine.map(({ deletion, operation }) => [deletion.author, operation.pending, operation.effect.total])).toStrictEqual([
+      [agathe, true, 9_001],
+    ]);
+    expect(deletedOperations(history([...versions, change({ deleted: true })]), [], [])).toStrictEqual([]);
+    expect(deletedOperations(history(versions), [], [])).toStrictEqual([]);
+    // Before the phone reads every version, it knows the deletion alone.
+    expect(deletedOperations(history([change({ author: 'basile', deleted: true })]), [], [])).toStrictEqual([]);
+    // Restored after its deletion, it is alive again.
+    expect(deletedOperations(history([added(), change({ author: 'basile', deleted: true }), retitled()]), [], [])).toStrictEqual([]);
+  });
+
+  it('lists one added and deleted on this phone, both still in the outbox', () => {
+    const lines = deletedOperations(
+      new Map(),
+      [queued({ author: 'agathe', entry: dinnerEntry(8_401, [wine]) }), queued({ author: 'agathe', deleted: true })],
+      [],
+    );
+    expect(lines.map(({ operation }) => operation.id)).toStrictEqual([dinner]);
+    // Ordered as `overlay` orders a live operation of the outbox: after every operation of the server, then by its first revision in the outbox.
+    expect(lines[0]?.operation.createdSeq).toBe(Number.MAX_SAFE_INTEGER - 2);
   });
 });
 

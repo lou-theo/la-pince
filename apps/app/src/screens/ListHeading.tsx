@@ -18,7 +18,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
     case 'share':
       return (
         <Figures
-          label={m.list_figure_share()}
+          label={aside(m.list_figure_share(), heading.deletedAside)}
           amount={heading.share}
           details={[expenses(heading.count), m.list_figure_total_of({ amount: formatCents(heading.total) })]}
         />
@@ -26,7 +26,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
     case 'paid':
       return (
         <Figures
-          label={m.list_figure_paid()}
+          label={aside(m.list_figure_paid(), heading.deletedAside)}
           amount={heading.paid}
           details={[expenses(heading.count), m.list_figure_for_others({ amount: formatCents(heading.forOthers) })]}
         />
@@ -34,7 +34,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
     case 'total':
       return (
         <Figures
-          label={m.list_figure_total()}
+          label={aside(m.list_figure_total(), heading.deletedAside)}
           amount={heading.total}
           details={[expenses(heading.count), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
         />
@@ -42,7 +42,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
     case 'reimbursements':
       return (
         <Figures
-          label={m.list_figure_reimbursements()}
+          label={aside(m.list_figure_reimbursements(), heading.deletedAside)}
           amount={heading.total}
           details={[
             heading.count === 1 ? m.list_figure_reimbursements_count_one() : m.list_figure_reimbursements_count({ count: String(heading.count) }),
@@ -97,5 +97,8 @@ function Figures({ label, amount, details }: { readonly label: string; readonly 
     </div>
   );
 }
+
+/** « Total, hors supprimées » when deleted operations show among those the figure counts, which it never counts. */
+const aside = (label: string, deletedAside: boolean) => (deletedAside ? m.list_figure_deleted_aside({ label }) : label);
 
 const expenses = (count: number) => (count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) }));

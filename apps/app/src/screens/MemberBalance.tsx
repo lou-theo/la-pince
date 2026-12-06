@@ -6,6 +6,7 @@ import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, sheetHref } from '../model/back.ts';
 import { memberSheet, type Standing } from '../model/balances.ts';
+import { referentOf } from '../model/guests.ts';
 import { formatCents } from '../model/money.ts';
 import { transferRows } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
@@ -17,7 +18,8 @@ import { BackBar } from './Layout.tsx';
 import { MemberMethods, MethodsBand } from './MemberMethods.tsx';
 import { PhotoBadge, PhotoBand, type PhotoEdit, usePhotoEdit } from './MemberPhoto.tsx';
 import { RenameField } from './RenameField.tsx';
-import { PlusIcon, rowKey, TransferLine } from './Transfers.tsx';
+import { SettlesWith } from './SettlesWith.tsx';
+import { GuestTag, PlusIcon, rowKey, TransferLine } from './Transfers.tsx';
 import { UndoBanner } from './UndoBanner.tsx';
 import { type MethodsEdit, useMethodsEdit } from './useMethodsEdit.ts';
 import { type Settle, useSettle } from './useSettle.ts';
@@ -64,9 +66,9 @@ interface MemberSheetProps {
 }
 
 /**
- * A member's sheet: their avatar with a camera badge to change their photo, their name with a pencil to rename them, their balance, then the
- * transfers they should make, or those they should receive, each with “C'est payé”. Anyone with the link edits any member
- * (docs/decisions/edition-du-groupe.md, point d).
+ * A member's sheet: their avatar with a camera badge to change their photo, their name with a pencil to rename them (« invité » beside it for a
+ * guest), their balance, then the transfers they should make, or those they should receive, each with “C'est payé”, then their payment methods and
+ * who they settle with. Anyone with the link edits any member (docs/decisions/edition-du-groupe.md, point d).
  */
 export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNode {
   const pays = useId();
@@ -120,7 +122,12 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
     settle.paid.filter((line) => line.transfer.to === id),
     settle.live,
   );
-  const name = <h2 className={styles.sheetName}>{you ? member.name : view.nameOf(id)}</h2>;
+  const name = (
+    <>
+      <h2 className={styles.sheetName}>{you ? member.name : view.nameOf(id)}</h2>
+      {referentOf(view.members, id) === undefined ? null : <GuestTag />}
+    </>
+  );
   return (
     <>
       {inGroup && !view.edit.online ? <EditOffline /> : null}
@@ -203,7 +210,12 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
       )}
       {payRows.length === 0 && receiveRows.length === 0 ? null : <p className={layout.muted}>{m.member_suggested()}</p>}
       {/* A member who left the group is not in its list: the server would not find them to change. */}
-      {inGroup ? <MemberMethods view={view} id={id} edit={methods} amount={myTransferTo(view, id)?.amount} /> : null}
+      {inGroup ? (
+        <>
+          <MemberMethods view={view} id={id} edit={methods} amount={myTransferTo(view, id)?.amount} />
+          <SettlesWith view={view} id={id} />
+        </>
+      ) : null}
       <p className={layout.muted}>{syncLine(view)}</p>
       {front === 'photo' ? <PhotoBand edit={photo} mine={mine} /> : null}
       {front === 'methods' ? <MethodsBand edit={methods} /> : null}

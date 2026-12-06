@@ -18,17 +18,20 @@ interface FilterSheetProps {
   readonly filter: ListFilter;
   /** The day of the phone, `YYYY-MM-DD`, which the period counts from. */
   readonly today: string;
-  /** Operations the filters keep, counted on the button that closes the sheet. */
+  /** Operations the filters keep, deleted ones shown included, counted on the button that closes the sheet. */
   readonly kept: readonly OperationView[];
+  /** The sheet offers the setting of deletions: the list's does, the statistics' does not. */
+  readonly withDeleted: boolean;
   readonly onChange: (filter: ListFilter) => void;
   readonly onClose: () => void;
 }
 
 /**
- * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, who paid, who is involved, amounts and period. Each
- * change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters staying.
+ * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, deleted operations, who paid, who is involved,
+ * amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters
+ * staying.
  */
-export function FilterSheet({ dialog, view, filter, today, kept, onChange, onClose }: FilterSheetProps): ReactNode {
+export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, onChange, onClose }: FilterSheetProps): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const set = (changes: Partial<ListFilter>) => {
@@ -97,6 +100,23 @@ export function FilterSheet({ dialog, view, filter, today, kept, onChange, onClo
             }}
           />
         </div>
+        {withDeleted ? (
+          <div className={styles.row}>
+            <h3 className={styles.rowTitle}>{m.filters_deleted()}</h3>
+            <Segmented
+              label={m.filters_deleted()}
+              value={filter.deleted}
+              options={[
+                ['hidden', m.filters_deleted_hidden()],
+                ['with', m.filters_deleted_with()],
+                ['only', m.filters_deleted_only()],
+              ]}
+              onChange={(deleted) => {
+                set({ deleted });
+              }}
+            />
+          </div>
+        ) : null}
         <People
           view={view}
           title={m.filters_payers()}

@@ -1,4 +1,12 @@
-import type { Member, MemberId, Operation, OperationId, RevisionId, SuggestedTransfer } from '@la-pince/core';
+import {
+  honouredReferents,
+  type Member,
+  type MemberId,
+  type Operation,
+  type OperationId,
+  type RevisionId,
+  type SuggestedTransfer,
+} from '@la-pince/core';
 
 import { transfersByDebtor } from './balances.ts';
 import type { BalanceLine } from './group.ts';
@@ -45,6 +53,10 @@ export interface DebtorCard {
   readonly debtor: MemberId;
   readonly total: number;
   readonly rows: readonly TransferRow[];
+  /** The debtor settles with a member rather than with the group. */
+  readonly guest: boolean;
+  /** Every line goes to the group: none to a guest, for or from them. */
+  readonly toGroup: boolean;
 }
 
 /**
@@ -59,6 +71,7 @@ export function debtorCards(
   live: ReadonlySet<OperationId>,
   order: readonly MemberId[],
 ): DebtorCard[] {
+  const referents = honouredReferents(members);
   const owed = new Map(transfersByDebtor(transfers, members).map((debtor) => [debtor.debtor, debtor]));
   const debtors = [...owed.keys()];
   for (const line of paid) {
@@ -72,15 +85,20 @@ export function debtorCards(
   };
   return debtors
     .toSorted((a, b) => rank(a) - rank(b))
-    .map((debtor) => ({
-      debtor,
-      total: owed.get(debtor)?.total ?? 0,
-      rows: transferRows(
-        owed.get(debtor)?.transfers ?? [],
-        paid.filter((line) => line.transfer.from === debtor),
-        live,
-      ),
-    }));
+    .map((debtor) => {
+      const due = owed.get(debtor)?.transfers ?? [];
+      return {
+        debtor,
+        total: owed.get(debtor)?.total ?? 0,
+        rows: transferRows(
+          due,
+          paid.filter((line) => line.transfer.from === debtor),
+          live,
+        ),
+        guest: referents.has(debtor),
+        toGroup: due.every((transfer) => transfer.guest === undefined),
+      };
+    });
 }
 
 /** The balance said under the fields of a reimbursement: of who gives it, or of who receives it while the giver is not chosen. */

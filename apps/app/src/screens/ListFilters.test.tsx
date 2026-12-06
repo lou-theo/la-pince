@@ -375,3 +375,110 @@ describe('period of the filters', () => {
     expect(within(period).getByRole('button', { name: 'Dates' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('deleted operations', () => {
+  // A concert Alice paid, 30,00 € on Bruno, deleted by her; a bill of 99,00 € on Bruno that the import deleted.
+  const concertAdded = change({ id: 'op-concert', date: '2026-11-04', title: 'Concert', payer: 'm1', lines: [['m2', 3_000]] });
+  const billAdded = change({ id: 'op-bill', date: '2026-11-03', title: 'Facture', payer: 'm1', lines: [['m2', 9_900]] });
+  const deletions = [
+    concertAdded,
+    change({
+      ...{ id: 'op-concert', date: '2026-11-04', title: 'Concert' },
+      author: 'm1',
+      recordedAt: '2026-11-06T08:00:00Z',
+      deleted: true,
+      createdSeq: concertAdded.createdSeq,
+    }),
+    billAdded,
+    change({ id: 'op-bill', date: '2026-11-03', title: 'Facture', deleted: true, createdSeq: billAdded.createdSeq }),
+  ];
+  const openWithDeleted = (path = '/') => openAsBruno(token, path, { more: [...more, ...deletions] });
+  const choose = async (user: Awaited<ReturnType<typeof openWithDeleted>>['user'], setting: 'Cachées' | 'Avec' | 'Seules') => {
+    await user.click(within(screen.getByRole('group', { name: 'Supprimées' })).getByRole('button', { name: setting }));
+  };
+
+  it('shows those a member deleted among the others, struck, or alone, never those of the import, and counts none in the heading', async () => {
+    const { user, location } = await openWithDeleted();
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const settings = within(sheet).getByRole('group', { name: 'Supprimées' });
+    expect(within(settings).getByRole('button', { name: 'Cachées' }).getAttribute('aria-pressed')).toBe('true');
+
+    await choose(user, 'Avec');
+    // The concert at its day, after the cinema entered before it; the bill deleted by the import stays hidden.
+    expect(await screen.findByRole('link', { name: /^Concert/ })).toBeDefined();
+    expect(titles()).toStrictEqual(['Courses', 'Concert', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
+    // The heading counts the live expenses alone: 45,00 + 12,00 + 20,00, my share the shopping's.
+    expect(heading()).toStrictEqual(['Total, hors supprimées', '77,00 €', '3 dépenses', 'ma part 20,00 €']);
+    // What is shown, the deleted one included.
+    expect(within(sheet).getByRole('button', { name: 'Voir 5 résultats' })).toBeDefined();
+
+    await choose(user, 'Seules');
+    expect(titles()).toStrictEqual(['Concert']);
+    expect(heading()).toBeUndefined();
+    expect(within(sheet).getByRole('button', { name: 'Voir 1 dépense' })).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
+
+    const line = screen.getByRole('link', { name: /^Concert/ });
+    expect(line.textContent.replace(/\s/g, ' ')).toBe('ConcertASupprimée par Alice, jeu. 5 nov.Supprimée');
+    expect(line.querySelector(':scope > span + span > span')?.textContent).toBe('Concert');
+    // The tag of the setting, in the summary.
+    await user.click(screen.getByRole('button', { name: 'Modifier les filtres : Seules les supprimées' }));
+    await user.keyboard('{Escape}');
+    await user.click(line);
+    expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-concert`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+  });
+
+  it('applies the other filters to the last version of a deleted one, and « Tout effacer » hides them again', async () => {
+    const { user } = await openWithDeleted();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Avec');
+    await screen.findByRole('link', { name: /^Concert/ });
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    await user.type(within(sheet).getByRole('searchbox', { name: 'Chercher un titre' }), 'conc');
+    expect(titles()).toStrictEqual(['Concert']);
+    // The concert alone: no live expense to count.
+    expect(heading()).toBeUndefined();
+    await user.click(within(within(sheet).getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Remboursements' }));
+    expect(titles()).toStrictEqual([]);
+    await user.click(within(sheet).getByRole('button', { name: 'Tout effacer' }));
+    expect(
+      within(screen.getByRole('group', { name: 'Supprimées' }))
+        .getByRole('button', { name: 'Cachées' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
+  });
+
+  it('leaves the balances, my summary in the sheet of my groups and the statistics as they are, and keeps the setting for the list', async () => {
+    const { user } = await openWithDeleted();
+    expect(screen.getByRole('link', { name: /^Je dois 20,00\s€ au groupe/ })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Avec');
+    await screen.findByRole('link', { name: /^Concert/ });
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('link', { name: 'Soldes' }));
+    expect((await screen.findAllByText(/20,00/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/50,00/)).toBeNull();
+
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    // No tag of the setting here, which the statistics ignore: the button « Filtres » alone.
+    expect(screen.queryByRole('button', { name: /^Modifier les filtres/ })).toBeNull();
+    const figures = screen.getByRole('region', { name: 'Chiffres clés' });
+    expect(within(figures).getByText(/^77,00/)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    expect(within(screen.getByRole('dialog', { name: 'Filtres' })).queryByRole('group', { name: 'Supprimées' })).toBeNull();
+    // « Tout effacer » here leaves the setting, which it does not show.
+    await user.click(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('button', { name: 'Tout effacer' }));
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    expect(titles()).toStrictEqual(['Courses', 'Concert', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /changer de groupe$/ }));
+    expect(within(screen.getByRole('dialog', { name: 'Mes groupes' })).getByText(/Je dois 20,00/)).toBeDefined();
+  });
+});

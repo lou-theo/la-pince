@@ -86,6 +86,11 @@ export interface ReferenceFilter {
   readonly search?: string;
   readonly from?: string;
   readonly to?: string;
+  /**
+   * A deleted operation shown among those the filter keeps, which the scenario adds to the demo group, the corpus having none a member deleted: the
+   * heading counts none of them and says so.
+   */
+  readonly deletedShown?: boolean;
 }
 
 /** Without accents, in lower case, trimmed: a title as the search compares it, any case and accents. */
@@ -129,14 +134,20 @@ export type ReferenceHeading =
 /**
  * The heading of the list of `me` under `filter`, over the expenses alone: my balance without a filter; « J'ai payé » for « Payé par moi » alone,
  * with what I advanced beyond my share; « Ma part » for « Me concerne » alone, with the total; the total and my share otherwise, the search and the
- * days only narrowing what is counted.
+ * days only narrowing what is counted; « , hors supprimées » after the label while deleted operations show, which it never counts.
  */
 export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
   const active =
-    filter.involvesMe === true || filter.paidByMe === true || filter.search !== undefined || filter.from !== undefined || filter.to !== undefined;
+    filter.involvesMe === true ||
+    filter.paidByMe === true ||
+    filter.search !== undefined ||
+    filter.from !== undefined ||
+    filter.to !== undefined ||
+    filter.deletedShown === true;
   if (!active) {
     return { kind: 'balance', balance: balanceOf(me) };
   }
+  const aside = (label: string) => (filter.deletedShown === true ? `${label}, hors supprimées` : label);
   const kept = reference.operations.filter((operation) => operation.spending && keeps(operation, filter, me));
   if (kept.length === 0) {
     throw new Error('a scenario whose filter keeps no expense: the heading has no figure');
@@ -146,16 +157,16 @@ export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
   if (filter.paidByMe === true && filter.involvesMe !== true) {
     const paid = kept.filter((operation) => operation.payer === me);
     return {
-      label: "J'ai payé",
+      label: aside("J'ai payé"),
       amount: sum(paid.map((operation) => operation.total)),
       count: paid.length,
       detail: sum(paid.map((operation) => operation.total - shareOf(operation, me))),
     };
   }
   if (filter.involvesMe === true && filter.paidByMe !== true) {
-    return { label: 'Ma part', amount: share, count: kept.length, detail: total };
+    return { label: aside('Ma part'), amount: share, count: kept.length, detail: total };
   }
-  return { label: 'Total', amount: total, count: kept.length, detail: share };
+  return { label: aside('Total'), amount: total, count: kept.length, detail: share };
 }
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
