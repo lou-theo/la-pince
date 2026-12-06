@@ -62,7 +62,8 @@
   cursor: pointer;
 }
 
-.tab[aria-selected='true'] {
+.tab[aria-selected='true'],
+.tab[aria-pressed='true'] {
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-flat);
@@ -154,7 +155,7 @@
   cursor: pointer;
 }
 
-/* « + Mettre un montant à part », the same place in both tabs, so that the screen does not move. */
+/* « + Montant à part ou remise », the same place in both tabs, so that the screen does not move. */
 .addItem {
   min-height: 3rem;
   border: 1px dashed var(--color-accent);
@@ -240,6 +241,18 @@
   border-radius: var(--radius);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* A discount in the colour of what comes off, never a minus. */
+.itemAmount[data-discount='true'],
+.discountAmount {
+  color: var(--color-accent);
+}
+
+.discountHint {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 
 .itemAmount[data-over='true'],
