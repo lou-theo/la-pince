@@ -13,8 +13,9 @@ export interface SpendingFigures {
   readonly paidCount: number;
   readonly paid: number;
   /**
-   * What the member paid beyond their own share, operation by operation: what they advanced for the others, never more than they paid, a share
-   * below zero (a discount) included; a co-payer who paid less than their share advanced nothing.
+   * What the member paid beyond their own share, operation by operation: what they advanced for the others, as the line of the list says it; a
+   * discount that brings their share below zero counts as advanced too, beyond what they paid (decision Import de ticket); a co-payer who paid less
+   * than their share advanced nothing.
    */
   readonly paidForOthers: number;
 }
@@ -39,7 +40,7 @@ export function spendingFigures(operations: readonly { readonly effect: Effect }
     if (payment > 0) {
       paidCount += 1;
       paid += payment;
-      paidForOthers += Math.min(payment, Math.max(0, payment - mine));
+      paidForOthers += Math.max(0, payment - mine);
     }
   }
   return { count, total, share, paidCount, paid, paidForOthers };

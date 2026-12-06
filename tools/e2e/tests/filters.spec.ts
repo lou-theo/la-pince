@@ -31,7 +31,7 @@ function expected(keep: (effect: Effect, day: string) => boolean) {
     share: sum(spending.map(shareOf)),
     paidCount: paid.length,
     paid: sum(paid.map((effect) => paymentOf(effect))),
-    forOthers: sum(paid.map((effect) => Math.min(paymentOf(effect), Math.max(0, paymentOf(effect) - shareOf(effect))))),
+    forOthers: sum(paid.map((effect) => Math.max(0, paymentOf(effect) - shareOf(effect)))),
   };
 }
 

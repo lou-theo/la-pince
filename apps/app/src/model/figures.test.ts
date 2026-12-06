@@ -114,7 +114,7 @@ describe('spendingFigures of an expense with several payers', () => {
 });
 
 describe('spendingFigures of an expense with a discount', () => {
-  // 20,00 € of pizzas for the three paid by Alice, a promo code of 15,00 € for Alice alone: 5,00 € paid, her share -8,33 € or so.
+  // 20,00 € of pizzas for the three paid by Alice, a promo code of 15,00 € for Alice alone: 5,00 € paid, her share -8,33 €.
   const [pizzas] = liveOperations([
     change({
       id: 'pizzas',
@@ -130,10 +130,9 @@ describe('spendingFigures of an expense with a discount', () => {
     }),
   ]);
 
-  it('counts what was paid, and never more for the others than the payer paid', () => {
+  it('counts what was paid, and the discount as advanced for the others, beyond what the payer paid', () => {
     const figures = spendingFigures(pizzas === undefined ? [] : [pizzas], alice);
-    expect(figures).toMatchObject({ count: 1, total: 500, paidCount: 1, paid: 500, paidForOthers: 500 });
-    expect(figures.share).toBeLessThan(0);
+    expect(figures).toStrictEqual({ count: 1, total: 500, share: -833, paidCount: 1, paid: 500, paidForOthers: 1_333 });
     expect(spendingFigures(pizzas === undefined ? [] : [pizzas], bruno)).toMatchObject({ total: 500, paid: 0, paidForOthers: 0 });
   });
 });
