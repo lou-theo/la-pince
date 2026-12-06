@@ -155,6 +155,15 @@ describe('changeSchema', () => {
     });
   });
 
+  it('leaves out captures on a reimbursement, keeping the change', () => {
+    expect(changeSchema.parse({ ...expense, entry: reimbursement, captures, ...seqs })).toStrictEqual({
+      ...expense,
+      entry: reimbursement,
+      captures: undefined,
+      ...seqs,
+    });
+  });
+
   it('leaves out a restored revision on a deletion, keeping the deletion', () => {
     expect(changeSchema.parse({ ...deletion, restoredFrom: 'rev0', ...seqs })).toStrictEqual({ ...deletion, ...seqs });
   });

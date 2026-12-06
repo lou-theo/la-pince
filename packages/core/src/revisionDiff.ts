@@ -204,6 +204,7 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
   });
 }
 
+// shortcut: the captures of a revision are not compared, no version changing them alone yet; to revisit with a capture added to a saved expense.
 const contentOf = (revision: Operation): string =>
   canonicalJson({
     title: revision.title,
