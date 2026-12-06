@@ -1,0 +1,419 @@
+import {
+  type Cents,
+  centsSchema,
+  computeEffect,
+  memberIdSchema,
+  operationIdSchema,
+  type ReceiptCaptureReading,
+  type ReceiptOrder,
+  type ReceiptReading,
+  type ReceiptSource,
+} from '@la-pince/core';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { type FormAction, formReducer, type FormState, newExpense, readEntry } from './operationForm.ts';
+import {
+  capturesToKeep,
+  dishesHeading,
+  paidLine,
+  readLines,
+  type TicketAction,
+  ticketReducer,
+  totalBanner,
+  withoutReceipt,
+  withReading,
+} from './ticketImport.ts';
+
+// Every restaurant, dish and amount below is invented.
+
+const alice = memberIdSchema.parse('alice');
+const bob = memberIdSchema.parse('bob');
+const carol = memberIdSchema.parse('carol');
+const dave = memberIdSchema.parse('dave');
+const four = [alice, bob, carol, dave] as const;
+const TODAY = '2026-12-06';
+const cents = (amount: number): Cents => centsSchema.parse(amount);
+const at = (capture: number, row: number): ReceiptSource => ({ capture, row });
+
+/** A new expense, paid by Dave for Dave alone, as the « + » opens it. */
+const expense = (): FormState => newExpense({ id: operationIdSchema.parse('op-1'), me: dave, today: TODAY });
+const apply = (state: FormState, ...actions: TicketAction[]) => actions.reduce(ticketReducer, state);
+const lineAt = (state: FormState, index: number) => {
+  const item = state.items[index];
+  if (item === undefined) {
+    throw new RangeError(`no line ${String(index)}`);
+  }
+  return item;
+};
+
+const capture = (useless = false): ReceiptCaptureReading => ({ status: 'read', platform: 'deliveroo', rows: [], useless });
+const dish = (label: string, amounts: readonly number[], sources: readonly ReceiptSource[]) => ({
+  label,
+  quantity: amounts.length,
+  amounts: amounts.map(cents),
+  sources,
+});
+const charge = (label: string, amount: number, sources: readonly ReceiptSource[]) => ({ label, amount: cents(amount), sources });
+const reading = (order: Partial<ReceiptOrder>, captures = 1): ReceiptReading => ({
+  kind: 'order',
+  order: { platform: 'deliveroo', dishes: [], fees: [], discounts: [], check: { state: 'unchecked' }, ...order },
+  captures: Array.from({ length: captures }, () => capture()),
+});
+
+/**
+ * An order of 65,18 € before a promo of 8,00 € (57,18 € paid), on two captures A and B: the header and three dishes on A, the burger seen on both,
+ * a dessert, the fees, the promo and the total on B.
+ */
+const order: Partial<ReceiptOrder> = {
+  title: 'Le Comptoir Inventé',
+  date: '2026-12-04',
+  dishes: [
+    dish('Burger maison', [1390, 1390], [at(0, 2)]),
+    dish('Salade du jardin', [1450], [at(0, 3)]),
+    dish('Pâtes au pesto', [1290], [at(0, 4), at(1, 0)]),
+    dish('Tarte fine', [450], [at(1, 1)]),
+  ],
+  fees: [charge('Frais de service', 249, [at(1, 2)]), charge('Frais de livraison', 299, [at(1, 3)])],
+  discounts: [charge('Code promo', 800, [at(1, 4)])],
+  total: cents(5718),
+  amount: cents(6518),
+  check: { state: 'checked' },
+};
+const both = reading(order, 2);
+const AB = ['a', 'b'];
+/** The first three dishes, as capture A alone shows them. */
+const onA = reading({
+  dishes: (order.dishes ?? []).slice(0, 3).map((line) => ({ ...line, sources: line.sources.filter((source) => source.capture === 0) })),
+});
+const imported = (state = expense(), read = both, captures = AB) => withReading(state, read, { captures, today: TODAY });
+
+describe('withReading', () => {
+  it('gives a dish ordered N times N lines to assign at the same label, fees and the promo to the members checked', () => {
+    const { state, addedDishes, removedDishes, removedCharges } = imported();
+    expect(state.items.map(({ label, amount, members, discount }) => ({ label, amount, members, discount }))).toStrictEqual([
+      { label: 'Burger maison', amount: '13,90', members: [], discount: undefined },
+      { label: 'Burger maison', amount: '13,90', members: [], discount: undefined },
+      { label: 'Salade du jardin', amount: '14,50', members: [], discount: undefined },
+      { label: 'Pâtes au pesto', amount: '12,90', members: [], discount: undefined },
+      { label: 'Tarte fine', amount: '4,50', members: [], discount: undefined },
+      { label: 'Frais de service', amount: '2,49', members: [dave], discount: undefined },
+      { label: 'Frais de livraison', amount: '2,99', members: [dave], discount: undefined },
+      { label: 'Code promo', amount: '8,00', members: [dave], discount: true },
+    ]);
+    expect(state.items[3]?.read).toStrictEqual({
+      list: 'dishes',
+      sources: [
+        { capture: 'a', row: 4 },
+        { capture: 'b', row: 0 },
+      ],
+      touched: false,
+    });
+    expect([addedDishes, removedDishes, removedCharges]).toStrictEqual([5, 0, 0]);
+    expect(state.mode).toBe('amounts');
+  });
+
+  it('fills an empty title, the day of today and an empty amount with what was read, the amount before the promo', () => {
+    const { state } = imported();
+    expect([state.title, state.date, state.amount]).toStrictEqual(['Le Comptoir Inventé', '2026-12-04', '65,18']);
+    expect(state.receipt).toStrictEqual({ title: 'Le Comptoir Inventé', date: '2026-12-04', amount: '65,18', orderAmount: 6518, dismissed: [] });
+  });
+
+  it('keeps a title, a day and an amount typed before', () => {
+    const typed = apply(expense(), { type: 'title', value: 'Dîner' }, { type: 'date', value: '2026-12-01' }, { type: 'amount', value: '60' });
+    const { state } = imported(typed);
+    expect([state.title, state.date, state.amount]).toStrictEqual(['Dîner', '2026-12-01', '60']);
+    expect(state.receipt).toStrictEqual({ orderAmount: 6518, dismissed: [] });
+  });
+
+  it('replaces the amount typed when it is the total paid after the promo, by the amount before it', () => {
+    const { state } = imported(apply(expense(), { type: 'amount', value: '57,18' }));
+    expect(state.amount).toBe('65,18');
+    expect(paidLine(state)).toStrictEqual({ paid: 5718, discounts: 800 });
+  });
+
+  it('corrects, from a later reading, the fields an earlier one filled, never one typed since', () => {
+    const first = imported(expense(), reading({ title: 'Le Comptoir Inventif', date: '2026-12-03', amount: cents(6000) }), ['a']).state;
+    const corrected = imported(first).state;
+    expect([corrected.title, corrected.date, corrected.amount]).toStrictEqual(['Le Comptoir Inventé', '2026-12-04', '65,18']);
+    const typed = apply(first, { type: 'title', value: 'Dîner' }, { type: 'date', value: '2026-12-02' }, { type: 'amount', value: '70' });
+    const kept = imported(typed).state;
+    expect([kept.title, kept.date, kept.amount]).toStrictEqual(['Dîner', '2026-12-02', '70']);
+    expect(kept.receipt).toMatchObject({ title: 'Le Comptoir Inventif', date: '2026-12-03', amount: '60,00' });
+  });
+
+  it('leaves the amount and the title alone when the order has none, and fills nothing outside an order read', () => {
+    const { state } = imported(expense(), reading({ dishes: order.dishes ?? [] }, 2));
+    expect([state.title, state.date, state.amount]).toStrictEqual(['', TODAY, '']);
+    expect(state.receipt).toStrictEqual({ dismissed: [] });
+    expect(totalBanner(state)?.amount).toStrictEqual({ kind: 'entered' });
+  });
+
+  it('brings, on a capture added, the new dishes only, keeping attributions and retouches', () => {
+    const first = imported(expense(), onA, ['a']).state;
+    expect(first.items).toHaveLength(4);
+    const attributed = apply(
+      first,
+      { type: 'checkAll', members: four },
+      { type: 'item', index: 0, item: { ...lineAt(first, 0), members: [alice] } },
+      { type: 'item', index: 2, item: { ...lineAt(first, 2), label: 'Grande salade', amount: '15,00', members: [bob] } },
+      { type: 'assignAll' },
+    );
+    const { state, addedDishes } = imported(attributed);
+    expect(addedDishes).toBe(1);
+    expect(state.items.map(({ label, amount, members }) => [label, amount, members])).toStrictEqual([
+      ['Burger maison', '13,90', [alice]],
+      ['Burger maison', '13,90', four],
+      ['Grande salade', '15,00', [bob]],
+      ['Pâtes au pesto', '12,90', four],
+      ['Tarte fine', '4,50', []],
+      ['Frais de service', '2,49', four],
+      ['Frais de livraison', '2,99', four],
+      ['Code promo', '8,00', four],
+    ]);
+  });
+
+  it('takes, on a line never retouched, the price a later reading corrects; a retouched one keeps its own', () => {
+    const misread = reading({ dishes: [dish('Burger maison', [1790], [at(0, 2)]), dish('Tarte fine', [750], [at(0, 3)])] });
+    const first = imported(expense(), misread, ['a']).state;
+    const retouched = apply(first, { type: 'openItem', index: 1 });
+    const right = reading({ dishes: [dish('Burger maison', [790], [at(0, 2)]), dish('Tarte fine', [450], [at(0, 3)])] });
+    const { state } = imported(retouched, right, ['a']);
+    expect(state.items.map((item) => item.amount)).toStrictEqual(['7,90', '7,50']);
+  });
+
+  it('takes out, with a capture, the lines read on it alone, attributed or retouched, and says how many', () => {
+    const attributed = apply(imported().state, { type: 'checkAll', members: four }, { type: 'assignAll' }, { type: 'openItem', index: 4 });
+    const { state, removedDishes, removedCharges } = imported(attributed, onA, ['a']);
+    expect(state.items.map((item) => item.label)).toStrictEqual(['Burger maison', 'Burger maison', 'Salade du jardin', 'Pâtes au pesto']);
+    expect(state.items.every((item) => item.members.length === 4)).toBe(true);
+    expect([removedDishes, removedCharges]).toStrictEqual([1, 3]);
+  });
+
+  it('keeps out a read line taken out by hand, one of the dishes ordered twice included', () => {
+    const first = imported().state;
+    const removed = apply(first, { type: 'removeItem', index: 1 }, { type: 'removeItem', index: 4 });
+    expect(removed.receipt?.dismissed.map((mark) => mark.list)).toStrictEqual(['dishes', 'fees']);
+    const { state, addedDishes } = imported(removed);
+    expect(state.items.map((item) => item.label)).toStrictEqual([
+      'Burger maison',
+      'Salade du jardin',
+      'Pâtes au pesto',
+      'Tarte fine',
+      'Frais de livraison',
+      'Code promo',
+    ]);
+    expect(addedDishes).toBe(0);
+    expect(state.receipt?.dismissed).toHaveLength(2);
+    // Their capture taken out, the lines dismissed are forgotten.
+    expect(imported(state, reading({}, 1), ['c']).state.receipt?.dismissed).toStrictEqual([]);
+  });
+
+  it('keeps every read line out after « Remettre à parts égales », and a typed line after the read ones', () => {
+    const withTyped = apply(imported().state, { type: 'item', index: undefined, item: { label: 'Boissons', amount: '6', members: [dave] } });
+    const equalized = apply(withTyped, { type: 'equalize' });
+    expect(equalized.items).toStrictEqual([]);
+    expect(imported(equalized).state.items).toStrictEqual([]);
+    const reread = imported(withTyped).state;
+    expect(reread.items.at(-1)?.label).toBe('Boissons');
+    expect(reread.items).toHaveLength(9);
+  });
+
+  it('changes nothing while the captures show several orders, and takes out every read line when nothing is read', () => {
+    const first = imported().state;
+    const several: ReceiptReading = {
+      kind: 'severalOrders',
+      orders: [{ title: 'Le Comptoir Inventé' }, { title: 'Pizza Imaginaire' }],
+      captures: [capture(), capture()],
+    };
+    expect(imported(first, several).state).toBe(first);
+    const nothing = imported(first, { kind: 'nothing', captures: [] }, []);
+    expect(nothing.state.items).toStrictEqual([]);
+    expect([nothing.removedDishes, nothing.removedCharges]).toStrictEqual([5, 3]);
+    expect(nothing.state.mode).toBe('amounts');
+  });
+
+  it('refuses a reading without a key for each of its captures', () => {
+    expect(() => imported(expense(), both, ['a'])).toThrow(RangeError);
+  });
+});
+
+describe('ticketReducer', () => {
+  it('lets fees and promo read follow the members checked, adding and taking out, until opened or changed', () => {
+    const first = imported().state;
+    const all = apply(first, { type: 'toggle', member: alice }, { type: 'toggle', member: bob });
+    expect(all.items.slice(5).map((item) => item.members)).toStrictEqual([
+      [dave, alice, bob],
+      [dave, alice, bob],
+      [dave, alice, bob],
+    ]);
+    const opened = apply(all, { type: 'openItem', index: 5 }, { type: 'item', index: 7, item: { ...lineAt(all, 7), amount: '9' } });
+    const fewer = apply(opened, { type: 'toggle', member: alice }, { type: 'toggle', member: carol });
+    // Unchecking a member still takes them out of a retouched line, as in any split.
+    expect(fewer.items.slice(5).map((item) => item.members)).toStrictEqual([
+      [dave, bob],
+      [dave, bob, carol],
+      [dave, bob],
+    ]);
+    expect(fewer.items[7]?.read?.touched).toBe(true);
+  });
+
+  it('marks nothing on a line typed by hand, opened, replaced or taken out', () => {
+    const typed: FormAction = { type: 'item', index: undefined, item: { label: 'Boissons', amount: '6', members: [dave] } };
+    const state = apply(
+      imported().state,
+      typed,
+      { type: 'openItem', index: 8 },
+      { type: 'item', index: 8, item: { label: 'Vin', amount: '7', members: [dave] } },
+    );
+    expect(state.items[8]).toStrictEqual({ label: 'Vin', amount: '7', members: [dave] });
+    expect(apply(state, { type: 'removeItem', index: 8 }).receipt?.dismissed).toStrictEqual([]);
+    // Outside an import, a line taken out is only taken out.
+    const plain = apply(expense(), typed, { type: 'removeItem', index: 0 });
+    expect(plain).toStrictEqual(formReducer(formReducer(expense(), typed), { type: 'removeItem', index: 0 }));
+  });
+
+  it('takes the amount read on « Prendre Y », which a later reading may correct again', () => {
+    const typed = imported(apply(expense(), { type: 'amount', value: '60' })).state;
+    expect(totalBanner(typed)?.amount).toStrictEqual({ kind: 'differs', typed: 6000, read: 6518 });
+    const taken = apply(typed, { type: 'takeReceiptAmount' });
+    expect(taken.amount).toBe('65,18');
+    expect(totalBanner(taken)?.amount).toStrictEqual({ kind: 'receipt' });
+    expect(imported(taken, reading({ ...order, amount: cents(6600) }, 2)).state.amount).toBe('66,00');
+    // Without a total read, or outside an import, nothing to take.
+    const unread = imported(expense(), reading({}), ['a']).state;
+    expect(apply(unread, { type: 'takeReceiptAmount' })).toStrictEqual(unread);
+    expect(apply(expense(), { type: 'takeReceiptAmount' })).toStrictEqual(expense());
+  });
+});
+
+describe('dishesHeading', () => {
+  it('counts the dishes without anyone, offers to share them once some has someone, then says all is assigned', () => {
+    expect(dishesHeading(expense())).toBeUndefined();
+    const first = apply(imported().state, { type: 'checkAll', members: four });
+    expect(dishesHeading(first)).toStrictEqual({ kind: 'toAssign', count: 5, shareWith: undefined });
+    const one = apply(first, { type: 'item', index: 0, item: { ...lineAt(first, 0), members: [alice] } });
+    expect(dishesHeading(one)).toStrictEqual({ kind: 'toAssign', count: 4, shareWith: 4 });
+    const shared = apply(one, { type: 'assignAll' });
+    expect(dishesHeading(shared)).toStrictEqual({ kind: 'allAssigned' });
+    expect(shared.items[0]?.members).toStrictEqual([alice]);
+    expect(readEntry({ ...shared, title: 'x' }).ok).toBe(true);
+  });
+});
+
+describe('totalBanner', () => {
+  it('checks every line to pay, with or without someone, against the amount typed', () => {
+    expect(totalBanner(expense())).toBeUndefined();
+    const first = imported().state;
+    expect(totalBanner(first)).toStrictEqual({ check: { state: 'checked' }, amount: { kind: 'receipt' } });
+    const over = apply(first, { type: 'item', index: 4, item: { ...lineAt(first, 4), amount: '5,50' } });
+    expect(totalBanner(over)?.check).toStrictEqual({ state: 'excess', cents: 100 });
+    const under = apply(first, { type: 'removeItem', index: 0 });
+    expect(totalBanner(under)?.check).toStrictEqual({ state: 'missing', cents: 1390 });
+    // A price being typed counts for nothing until it reads.
+    const typing = apply(first, { type: 'item', index: 4, item: { ...lineAt(first, 4), amount: '4,5x' } });
+    expect(totalBanner(typing)?.check).toStrictEqual({ state: 'missing', cents: 450 });
+    const emptied = apply(first, { type: 'amount', value: '' });
+    expect(totalBanner(emptied)).toStrictEqual({ check: { state: 'unchecked' }, amount: { kind: 'differs', typed: undefined, read: 6518 } });
+  });
+});
+
+describe('paidLine', () => {
+  it('says what was paid and the discounts, only with a discount and an amount', () => {
+    expect(paidLine(imported().state)).toStrictEqual({ paid: 5718, discounts: 800 });
+    expect(paidLine(imported(expense(), reading({ ...order, discounts: [] }, 2)).state)).toBeUndefined();
+    expect(paidLine(apply(imported().state, { type: 'amount', value: '' }))).toBeUndefined();
+  });
+});
+
+describe('capturesToKeep', () => {
+  it('keeps the useful captures, ten at most, and counts them all', () => {
+    const twelve: ReceiptReading = { kind: 'nothing', captures: Array.from({ length: 12 }, (_, index) => capture(index === 1)) };
+    expect(capturesToKeep(twelve)).toStrictEqual({ kept: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], useful: 11 });
+    expect(capturesToKeep(both)).toStrictEqual({ kept: [0, 1], useful: 2 });
+  });
+});
+
+describe('withoutReceipt', () => {
+  it('takes out the read lines and keeps the title, amount, day, payer, members checked and lines typed', () => {
+    const typed: TicketAction = { type: 'item', index: undefined, item: { label: 'Boissons', amount: '6', members: [dave] } };
+    const state = apply(imported().state, { type: 'checkAll', members: four }, typed);
+    expect(readLines(state)).toBe(8);
+    const plain = withoutReceipt(state);
+    const { receipt, ...kept } = state;
+    expect(receipt).toBeDefined();
+    expect(plain).toStrictEqual({ ...kept, items: [{ label: 'Boissons', amount: '6', members: [dave] }] });
+    expect(readLines(plain)).toBe(0);
+    const plainExpense = expense();
+    expect(withoutReceipt(plainExpense)).toBe(plainExpense);
+  });
+});
+
+// Orders of invented amounts: dishes of one to three articles, fees, discounts below what the lines to pay add up to.
+// At least 1 € a line: shared by four, it leaves no member a share of 0, which the form refuses.
+const amountArb = fc.integer({ min: 100, max: 20_000 });
+const orderArb = fc
+  .record({
+    dishes: fc.array(fc.array(amountArb, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 8 }),
+    fees: fc.array(amountArb, { maxLength: 3 }),
+    discounts: fc.array(fc.integer({ min: 1, max: 500 }), { maxLength: 2 }),
+  })
+  .map(({ dishes, fees, discounts }) => {
+    let row = 0;
+    const next = () => [at(0, row++)];
+    const toPay = dishes.flat().reduce((sum, amount) => sum + amount, 0) + fees.reduce((sum, amount) => sum + amount, 0);
+    const off = discounts.reduce((sum, amount) => sum + amount, 0);
+    return {
+      toPay,
+      off,
+      reading: reading({
+        title: 'Cantine Imaginaire',
+        dishes: dishes.map((amounts, index) => dish(`Plat ${String(index + 1)}`, amounts, next())),
+        fees: fees.map((amount, index) => charge(`Frais ${String(index + 1)}`, amount, next())),
+        discounts: discounts.map((amount) => charge('Promo', amount, next())),
+        total: cents(toPay - off),
+        amount: cents(toPay),
+      }),
+    };
+  });
+
+describe('properties', () => {
+  it('imports every cent: the lines to pay make the amount, the shares what was paid, once every dish is shared', () => {
+    fc.assert(
+      fc.property(orderArb, fc.subarray([...four], { minLength: 1 }), ({ toPay, off, reading: read }, checked) => {
+        fc.pre(off < toPay);
+        const start: FormState = { ...expense(), title: 'Cantine', checked };
+        const state = apply(withReading(start, read, { captures: ['a'], today: TODAY }).state, { type: 'assignAll' });
+        expect(totalBanner(state)?.check).toStrictEqual({ state: 'checked' });
+        const entry = readEntry(state);
+        expect(entry.ok).toBe(true);
+        const effect = entry.ok ? computeEffect(state.id, entry.value) : undefined;
+        expect(effect?.total).toBe(toPay - off);
+        expect(effect?.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(toPay - off);
+      }),
+    );
+  });
+
+  it('applies the same reading twice as once', () => {
+    fc.assert(
+      fc.property(orderArb, ({ reading: read }) => {
+        const once = withReading(expense(), read, { captures: ['a'], today: TODAY });
+        const twice = withReading(once.state, read, { captures: ['a'], today: TODAY });
+        expect(twice.state).toStrictEqual(once.state);
+        expect([twice.addedDishes, twice.removedDishes, twice.removedCharges]).toStrictEqual([0, 0, 0]);
+      }),
+    );
+  });
+
+  it('keeps fees and discounts never retouched for exactly the members checked, whatever is checked and unchecked', () => {
+    const first = imported().state;
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...four), { maxLength: 12 }), (toggled) => {
+        const state = apply(first, ...toggled.map((member): TicketAction => ({ type: 'toggle', member })));
+        for (const item of state.items.filter((line) => line.read?.list !== 'dishes')) {
+          expect(item.members).toStrictEqual(state.checked);
+        }
+      }),
+    );
+  });
+});

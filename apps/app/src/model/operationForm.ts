@@ -1,5 +1,6 @@
 import {
   type Captures,
+  type Cents,
   computeEffect,
   type Effect,
   type Emoji,
@@ -39,6 +40,34 @@ export interface ItemDraft {
   readonly members: readonly MemberId[];
   /** A discount rather than an amount to pay; absent, an amount to pay. */
   readonly discount?: boolean;
+  /** Read on the captures of a receipt (`ticketImport.ts`), never saved; absent, typed by hand. */
+  readonly read?: ReadMark;
+}
+
+/** Where a line of a receipt was read: a capture, by the key the import gives it, and a row of that capture's reading. */
+export interface ReadSource {
+  readonly capture: string;
+  readonly row: number;
+}
+
+/** What tells a separate amount read on a receipt: the list of the order it comes from, where it was read, and whether it was retouched. */
+export interface ReadMark {
+  readonly list: 'dishes' | 'fees' | 'discounts';
+  readonly sources: readonly ReadSource[];
+  /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
+  readonly touched: boolean;
+}
+
+/** What the reading of a receipt put in the form (`ticketImport.ts`), never saved. */
+export interface ReceiptFill {
+  /** The title, day and amount as a reading wrote them: a field that still says so takes what a later reading reads. */
+  readonly title?: string;
+  readonly date?: string;
+  readonly amount?: string;
+  /** The amount of the order read, before discounts; absent without a total read. */
+  readonly orderAmount?: number;
+  /** Read lines taken out by hand: a later reading does not bring them back. */
+  readonly dismissed: readonly ReadMark[];
 }
 
 /** A payer beside the first, with the amount typed for them; the first payer pays what they leave of the total. */
@@ -76,6 +105,8 @@ export interface FormState {
   readonly emoji?: Emoji;
   /** Captures of the receipt of the operation opened, saved again as they are: a change by anyone keeps them, without their bytes. */
   readonly captures?: Captures;
+  /** During an import of a receipt, what its reading filled. */
+  readonly receipt?: ReceiptFill;
 }
 
 export type FormAction =
@@ -443,7 +474,7 @@ export function onlySplitErrors(errors: FormErrors): boolean {
 type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: FormErrors };
 
 /** Cents of a typed amount, none when it is empty or cannot be read. */
-export function typedCents(typed: string): number | undefined {
+export function typedCents(typed: string): Cents | undefined {
   const parsed = enteredAmountSchema.safeParse(typed);
   return parsed.success ? parsed.data : undefined;
 }
@@ -495,7 +526,7 @@ export function typedSum(state: FormState): number {
 }
 
 /** The total typed, when it reads as more than 0. */
-export function typedTotal(state: FormState): number | undefined {
+export function typedTotal(state: FormState): Cents | undefined {
   const total = typedCents(state.amount);
   return total === undefined || total === 0 ? undefined : total;
 }
