@@ -53,7 +53,8 @@ test('an expense deleted in one browser, opened and restored offline in another,
   await expect(sheet.getByText(/^Ma part 0,00\s€.*10,00\s€$/)).toBeVisible();
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(second.getByRole('heading', { level: 1, name: 'Dépense' })).toBeVisible();
+  await expect(second.getByRole('heading', { level: 1, name: 'Dépense', exact: true })).toBeVisible();
+  await expect(second.getByRole('link', { name: 'Modifier' })).toBeVisible();
   await expect(second.getByRole('status').getByText('Dépense restaurée')).toBeVisible();
   await expect(second.getByText("En attente d'envoi")).toBeVisible();
 
