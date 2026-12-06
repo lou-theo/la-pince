@@ -153,7 +153,8 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     await user.click(screen.getByRole('button', { name: 'Activer' }));
     expect(await screen.findByText('Je suis Alice')).toBeDefined();
     expect(state.asked).toBe(1);
-    expect(served.writes()).toStrictEqual([subscriptionUrl]);
+    // Saved again by the entry of my page once the group shows, as at every opening.
+    expect(served.writes()).toContain(subscriptionUrl);
     expect(await saved()).toStrictEqual([{ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint, member: 'm1' }]);
   });
 

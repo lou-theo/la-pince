@@ -3,7 +3,6 @@ import { type MemberId, pushSubscriptionSchema } from '@la-pince/core';
 import { withLock } from '../storage/locks.ts';
 import { type NotificationDb, type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import { listPhoneGroups } from '../storage/phoneGroups.ts';
-import { pendingRemovals } from '../storage/removalJournal.ts';
 import type { ApiClient, ApiResult, NotificationError } from './client.ts';
 import type { PushPlatform } from './push.ts';
 
@@ -56,9 +55,9 @@ export interface GroupAs {
   readonly member: MemberId;
 }
 
-// Read once a write's turn comes: a window that waited for the browser's permission meanwhile may hold a group another window removed since, its
-// removal ended or not.
-const onPhone = (token: string) => listPhoneGroups().some((entry) => entry.token === token) && !pendingRemovals().includes(token);
+// Read once a write's turn comes: a window that waited for the browser's permission meanwhile may hold a group another window removed since. A
+// removal leaves the list at once; a group back in it was opened again, which ends its removal.
+const onPhone = (token: string) => listPhoneGroups().some((entry) => entry.token === token);
 
 interface SaveOptions {
   /** Read once its turn comes: false when a member was chosen since. */
@@ -68,8 +67,8 @@ interface SaveOptions {
 }
 
 /**
- * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped
- * when, its turn come, it is no longer `wanted`, the group is no longer on this phone, or a renewal's entry is gone. The stop of the same group
+ * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped,
+ * and told so, when, its turn come, it is no longer `wanted`, the group is no longer on this phone, or a renewal's entry is gone. The stop of the same group
  * removed earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
  */
 export function saveSubscription(
@@ -77,10 +76,10 @@ export function saveSubscription(
   group: GroupAs,
   subscription: PushSubscription,
   { wanted = () => true, renewal = false }: SaveOptions = {},
-): Promise<ApiResult<undefined, NotificationError>> {
+): Promise<ApiResult<'saved' | 'skipped', NotificationError>> {
   return serialized(async () => {
     if (!wanted() || !onPhone(group.token) || (renewal && (await entryOf(await openNotificationDb(), group.token)) === undefined)) {
-      return { ok: true, value: undefined } as const;
+      return { ok: true, value: 'skipped' } as const;
     }
     const json = pushSubscriptionSchema.safeParse(subscription.toJSON());
     if (!json.success) {
@@ -94,7 +93,7 @@ export function saveSubscription(
       return result;
     }
     await (await openNotificationDb()).put({ groupId: result.value, ...group, endpoint: json.data.endpoint });
-    return { ok: true, value: undefined } as const;
+    return { ok: true, value: 'saved' } as const;
   });
 }
 

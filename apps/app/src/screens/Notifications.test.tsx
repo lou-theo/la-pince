@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openNotificationDb } from '../storage/notificationDb.ts';
 import { addTakenOver, forget } from '../storage/phoneGroups.ts';
+import { updateJournal } from '../storage/removalJournal.ts';
 import { createApiClient } from '../sync/client.ts';
 import { ApiClientContext } from '../sync/context.ts';
 import { saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
@@ -302,6 +303,7 @@ describe('notifications of a group', () => {
     // The stop of another window, while this one waits for the browser.
     await stopNotifications(api.client, token, browser({ current, permission: 'granted' }).platform);
     read.resolve(undefined);
+    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE']);
     expect((await saved()).map((group) => group.groupId)).toStrictEqual(['other']);
@@ -315,10 +317,23 @@ describe('notifications of a group', () => {
     // Removed by another window while the prompt is open, its removal ended.
     forget(token);
     prompt.resolve(undefined);
-    // The window still showing it has nothing to show of it: what counts is that nothing reached the server nor the phone.
+    // The window still showing it offers them again rather than telling them on.
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Activer les notifications' }).disabled).toBe(false);
+    });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.writes()).toStrictEqual([]);
     expect(await saved()).toStrictEqual([]);
+  });
+
+  it('subscribes a group opened again while its removal waited in the journal', async () => {
+    // A removal stopped at its database, the group opened again since: back in the list, it is no longer removed.
+    updateJournal(() => [{ token, step: 'database' }]);
+    const api = server();
+    show(api.client, browser().platform);
+    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT']);
   });
 
   it('tells when the server could not take the subscription at opening, and stays on to try again at the next', async () => {

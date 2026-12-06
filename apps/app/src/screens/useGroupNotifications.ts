@@ -62,7 +62,8 @@ async function reconcile(
     return { status: 'on' };
   }
   const saved = await saveSubscription(client, { token, ...as }, subscription, { wanted, renewal: true });
-  return saved.ok ? { status: 'on' } : { status: 'on', error: saved.error };
+  // Skipped: the group stopped or removed meanwhile in another window.
+  return saved.ok ? { status: saved.value === 'saved' ? 'on' : 'off' } : { status: 'on', error: saved.error };
 }
 
 export interface GroupNotifications {
@@ -187,6 +188,10 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       const result = await saveSubscription(client, { token, ...who }, subscription, wanted === undefined ? {} : { wanted });
       if (!result.ok) {
         setMessage(notificationErrorMessage(result.error));
+        return 'off';
+      }
+      if (result.value === 'skipped') {
+        setStatus('off');
         return 'off';
       }
       setStatus('on');
