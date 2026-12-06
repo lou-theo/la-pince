@@ -16,9 +16,10 @@ const checked = () =>
 describe('sheet of the types of a new expense', () => {
   it('opens from the title, « Dépense » checked and the types to come greyed « bientôt », touching nothing of what was typed', async () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
-    // The title holds the button of the sheet, nothing more to touch for an expense.
-    const heading = screen.getByRole('heading', { level: 1, name: 'Nouvelle dépense' });
-    expect(within(heading).getByRole('button').getAttribute('aria-haspopup')).toBe('dialog');
+    // The title holds the button of the sheet, nothing more to touch for an expense. Its name, which browsers give the heading too, is asserted on
+    // the button: the testing library leaves a button's label out of the name of what holds it.
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(within(heading).getByRole('button', { name: 'Nouvelle dépense, changer de type' }).getAttribute('aria-haspopup')).toBe('dialog');
     await user.type(field('Quoi'), 'Pizzas');
     await user.type(field('Montant'), '26');
     await user.click(screen.getByRole('button', { name: 'Alice' }));

@@ -15,6 +15,7 @@ test('the sheet of the types opens from the title of a new expense and closes on
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
 
   const title = page.getByRole('button', { name: 'Nouvelle dépense, changer de type' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Nouvelle dépense, changer de type' })).toBeVisible();
   const sheet = page.getByRole('dialog', { name: 'Type' });
   await title.click();
   await expect(sheet.getByRole('button', { name: 'Dépense', exact: true })).toHaveAttribute('aria-current', 'true');

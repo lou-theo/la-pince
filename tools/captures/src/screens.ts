@@ -2101,6 +2101,16 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'type-feuille-sombre',
+    label: 'Nouvelle dépense : feuille des types, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openNewExpense(page, demo);
+      await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator('dialog[open] ul button').first().waitFor();
+    },
+  },
+  {
     name: 'nouvelle-depense-sombre',
     label: 'Nouvelle dépense, thème sombre',
     reach: async (page: Page, demo: Demo): Promise<void> => {

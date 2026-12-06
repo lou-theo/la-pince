@@ -71,7 +71,7 @@
   padding: 0 0.375rem;
   border-radius: 0.375rem;
   background: var(--color-brand);
-  color: var(--color-muted);
+  color: var(--color-text);
   font-size: 0.6875rem;
   font-weight: 700;
 }
