@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { type Emoji, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
+import { type Emoji, emojiKey, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 import { type GroupEmoji, resolveEmoji } from './groupEmoji.ts';
-import { withoutAccents, withoutInvisible } from './text.ts';
+import { holdsEveryTypedWord, scoreOf, type TitleWords, titleWords, wordsOf } from './titleMatch.ts';
 
 /**
  * The standard emoji the app offers, written from emojibase by `pnpm generate` (`@la-pince/core/emoji-catalog.json`): the sections of the picker,
@@ -91,72 +91,6 @@ export const HOUSE_WORDS: readonly (readonly [string, readonly string[]])[] = [
   ['🧹', ['ménage']],
 ];
 
-// Plural of French and English nouns: “-aux” for “-al” (“journaux”, but “bateaux”; “tuyaux” lost to “tuyau”, rare in expenses), else a final s or x, kept on words of three letters or less (“bus”, “gaz”),
-// which a phone types whole anyway.
-function singular(word: string): string {
-  if (word.length > 4 && word.endsWith('aux') && !word.endsWith('eaux')) {
-    return `${word.slice(0, -3)}al`;
-  }
-  return word.length > 3 && /[sx]$/.test(word) ? word.slice(0, -1) : word;
-}
-
-/**
- * Words of a text as the suggestion compares them: lower case, without accents nor invisible characters, split at anything but a letter or a digit
- * (“petit-déjeuner” gives two words), the plural taken off.
- */
-export function searchWords(text: string): string[] {
-  return (
-    withoutAccents(withoutInvisible(text))
-      .toLocaleLowerCase('fr-FR')
-      // Ligatures are not accents, but typed apart on a keyboard (“boeuf”).
-      .replaceAll('œ', 'oe')
-      .replaceAll('æ', 'ae')
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word !== '')
-      .map(singular)
-  );
-}
-
-/** How a candidate meets the title: the more title words it meets in full, then the more it meets at all, the higher. */
-interface Score {
-  readonly exact: number;
-  readonly matched: number;
-}
-
-/**
- * Words of the title, the last one a prefix while it is being typed: “piz” already meets “pizza”. A title that ends with a space or one taken as
- * written in full (an import) compares every word whole.
- */
-interface TitleWords {
-  readonly whole: readonly string[];
-  readonly typed: string | undefined;
-}
-
-// Words that tie the others together (“courses de la semaine”), which the keywords of Unicode hold by chance: never compared once typed in full.
-const LINKING_WORDS: ReadonlySet<string> = new Set([
-  ...['a', 'au', 'aux', 'avec', 'd', 'de', 'des', 'du', 'en', 'et', 'l', 'la', 'le', 'les', 'pour', 'sur', 'un', 'une'],
-  ...['and', 'for', 'of', 'the', 'with'],
-]);
-
-function titleWords(title: string, complete: boolean): TitleWords {
-  // Read on the text as compared, so that an invisible character or a decomposed accent at the end does not end the word being typed.
-  const text = withoutAccents(withoutInvisible(title));
-  const words = searchWords(text);
-  const typing = !complete && /[\p{L}\p{N}]$/u.test(text);
-  const whole = (typing ? words.slice(0, -1) : words).filter((word) => !LINKING_WORDS.has(word));
-  return { whole, typed: typing ? words.at(-1) : undefined };
-}
-
-/** Score of a candidate known by these words, or `undefined` when it meets no word of the title. */
-function scoreOf(title: TitleWords, words: ReadonlySet<string>): Score | undefined {
-  const exact = title.whole.filter((word) => words.has(word)).length + (title.typed !== undefined && words.has(title.typed) ? 1 : 0);
-  const { typed } = title;
-  const prefix = typed !== undefined && !words.has(typed) && [...words].some((word) => word.startsWith(typed)) ? 1 : 0;
-  return exact + prefix === 0 ? undefined : { exact, matched: exact + prefix };
-}
-
-const wordsOf = (texts: readonly string[]) => new Set(texts.flatMap(searchWords));
-
 // The words of the catalog, read once per catalog: the suggestion runs at each letter typed.
 const catalogWords = new WeakMap<EmojiCatalog, readonly { emoji: StandardEmoji; words: ReadonlySet<string> }[]>();
 function indexOf(catalog: EmojiCatalog) {
@@ -198,16 +132,14 @@ export interface SuggestionSources {
   readonly catalog?: EmojiCatalog | undefined;
 }
 
-const keyOf = (emoji: Emoji) => (typeof emoji === 'string' ? emoji : `group:${emoji.group}`);
-
 /** Emoji of the past operations, the most used first, then the most recently used; each followed to its replacement, those deleted for none left out. */
 function byUse(operations: readonly PastOperation[], groupEmoji: readonly GroupEmoji[]): Emoji[] {
   const uses = new Map<string, { emoji: Emoji; count: number; last: number }>();
   operations.forEach((operation, index) => {
     const emoji = operation.emoji === undefined ? undefined : resolveEmoji(operation.emoji, groupEmoji);
     if (emoji !== undefined) {
-      const known = uses.get(keyOf(emoji));
-      uses.set(keyOf(emoji), { emoji, count: (known?.count ?? 0) + 1, last: index });
+      const known = uses.get(emojiKey(emoji));
+      uses.set(emojiKey(emoji), { emoji, count: (known?.count ?? 0) + 1, last: index });
     }
   });
   return [...uses.values()].toSorted((a, b) => (b.count === a.count ? b.last - a.last : b.count - a.count)).map(({ emoji }) => emoji);
@@ -225,12 +157,8 @@ export function suggestEmoji(title: string, sources: SuggestionSources, complete
   if (words.whole.length === 0 && words.typed === undefined) {
     return byUse(history, groupEmoji);
   }
-  const typedWords = [...words.whole, ...(words.typed === undefined ? [] : [words.typed])];
   // Every word typed must appear in the earlier title: “courses essence” brings back neither “courses” alone nor “essence” alone.
-  const past = history.filter((operation) => {
-    const known = wordsOf([operation.title]);
-    return typedWords.every((word) => known.has(word) || (word === words.typed && [...known].some((other) => other.startsWith(word))));
-  });
+  const past = history.filter((operation) => holdsEveryTypedWord(words, wordsOf([operation.title])));
   const alive = groupEmoji.filter((emoji) => emoji.deleted !== true);
   const candidates: Emoji[] = [
     ...byUse(past, groupEmoji),
@@ -240,7 +168,7 @@ export function suggestEmoji(title: string, sources: SuggestionSources, complete
   ];
   const seen = new Set<string>();
   return candidates.filter((emoji) => {
-    const key = keyOf(emoji);
+    const key = emojiKey(emoji);
     const first = !seen.has(key);
     seen.add(key);
     return first;
