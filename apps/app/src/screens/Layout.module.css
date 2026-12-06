@@ -43,7 +43,7 @@
   overflow: visible;
 }
 
-/* The title that opens the sheet of my groups: cut like the title, its chevron kept after it. */
+/* A title that opens a sheet (my groups, the types of a new expense): cut like the title, its chevron kept after it. */
 .titleButton {
   display: flex;
   align-items: center;
