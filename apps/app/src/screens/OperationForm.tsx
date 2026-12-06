@@ -19,6 +19,7 @@ import {
   payerRest,
   payersOf,
   payersTotal,
+  reachedByDiscounts,
   typedSum,
 } from '../model/operationForm.ts';
 import { Avatar } from './Avatar.tsx';
@@ -496,7 +497,8 @@ function PayerLines({
   const total = payersTotal(state);
   const rest = payerRest(state);
   // The others pay the whole total or more: the first would pay nothing, which an entry refuses; said at once, as an amount above the total is.
-  const over = state.coPayers.length > 0 && rest !== undefined && rest <= 0;
+  // Discounts that take the whole amount are told on the split's step: what the co-payers pay of a paid amount at 0 or below says nothing.
+  const over = state.coPayers.length > 0 && rest !== undefined && rest <= 0 && reachedByDiscounts(state) === undefined;
   const restMessage = over ? othersMessage(rest, state) : undefined;
   return (
     <>
@@ -602,7 +604,7 @@ function CoPayerLine({
  */
 function othersMessage(rest: number, state: FormState): string {
   const paid = discountsSum(state) > 0 ? payersTotal(state) : undefined;
-  if (paid !== undefined) {
+  if (paid !== undefined && paid > 0) {
     return rest < 0
       ? m.form_error_copayers_over_paid({ amount: formatCents(-rest), paid: formatCents(paid) })
       : m.form_error_copayers_paid({ paid: formatCents(paid) });

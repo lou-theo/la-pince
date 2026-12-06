@@ -878,6 +878,38 @@ describe('separate amounts and shares with decimals', () => {
     });
     expect(screen.getAllByText(shown(`Les autres payeurs font les ${euros('5,00')} payés après remise.`)).length).toBeGreaterThan(0);
     expect(posted).toStrictEqual([]);
+    // The amount lowered under the discount: nothing paid, which the split's step tells; the co-payers say nothing of it.
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '10');
+    await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
+    expect(within(screen.getByRole('dialog', { name: 'Payé par' })).queryByText(/Les autres payeurs/)).toBeNull();
+  });
+
+  it('marks in error the discounts that reach the amount, not one left without anyone', async () => {
+    const { user } = await splitOfThree('30');
+    for (const [amount, only] of [
+      ['10', 'Chloé'],
+      ['15', undefined],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+      const sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+      await user.click(sheet.getByRole('button', { name: 'Remise' }));
+      await user.type(sheet.getByLabelText('Montant'), amount);
+      if (only !== undefined) {
+        await user.click(sheet.getByRole('button', { name: 'Personne' }));
+        await user.click(sheet.getByRole('button', { name: only }));
+      }
+      await user.click(sheet.getByRole('button', { name: 'OK' }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(member('Chloé'));
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '15');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    const marks = within(screen.getByRole('list', { name: 'Montants à part' }))
+      .getAllByRole('button', { name: /^Sans nom/ })
+      .map((line) => line.querySelector('[data-over]')?.getAttribute('data-over'));
+    expect(marks).toStrictEqual(['false', 'true']);
   });
 
   it('says what the expense owes a co-payer whose discount outweighs their share, what they paid included', async () => {
