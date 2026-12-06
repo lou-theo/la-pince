@@ -220,3 +220,74 @@ test('an expense with a discount written through the API shows the amount entere
   }
   expect(saved.entry).toStrictEqual(operation.entry);
 });
+
+test('a discount typed on the screen for one member is saved below zero, shows what was paid and the share below zero, and opens again unchanged', async ({
+  page,
+}, info) => {
+  const token = tokenFor(info.project.name, 'discount-typed');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id;
+  await openAs(page, token, 'Agathe');
+
+  // 30,00 € for three paid by me, a promo code of 15,00 € for Capucine alone: 15,00 € paid, her share -5,00 €.
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await fillTitle(page, 'Pizzas du code promo');
+  await page.getByLabel('Montant', { exact: true }).fill('30');
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
+    await page.getByRole('button', { name: member, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Montant à part ou remise' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remise', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Remise' });
+  await expect(sheet.getByText('Pour qui · 3')).toBeVisible();
+  await sheet.getByLabel('Quoi (facultatif)', { exact: true }).fill('Code promo');
+  await sheet.getByLabel('Montant', { exact: true }).fill('15');
+  await sheet.getByRole('button', { name: 'Personne', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Capucine', exact: true }).click();
+  await expect(sheet.getByText(/^15,00\s€ de moins pour Capucine$/u)).toBeVisible();
+  await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText(/^15,00\s€ payés par moi · /u)).toBeVisible();
+  await expect(page.getByLabel('Part de Capucine')).toHaveText('\u22125,00');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pizzas du code promo' })).toBeVisible();
+  await synced(page);
+
+  const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+  const saved = changesResponseSchema.parse(await response.json()).changes.findLast((change) => change.title === 'Pizzas du code promo');
+  if (saved === undefined || !('entry' in saved)) {
+    throw new Error('the expense reached the server');
+  }
+  expect(saved.entry).toMatchObject({ version: 2, total: 3_000, items: [{ label: 'Code promo', amount: -1_500, members: [idOf('Capucine')] }] });
+  const effect = computeEffect(saved.id, saved.entry);
+  expect([effect.total, effect.shares.find((share) => share.member === idOf('Capucine'))?.amount]).toStrictEqual([1_500, -500]);
+
+  // Its detail: the amount entered and what was paid, the share below zero.
+  await page.goto(`${appUrl()}/g/${token}/operations/${saved.id}`);
+  await expect(page.locator('header').filter({ hasText: 'Pizzas du code promo' })).toContainText(/30,00\s€.*15,00\s€ payés/u);
+  await expect(page.getByRole('region', { name: 'Répartition' })).toContainText(/on lui doit 5,00\s€/u);
+
+  // Opened again: the discount as typed, saved with only its title changed to the same entry.
+  await page.goto(`${appUrl()}/g/${token}/operations/${saved.id}/modifier`);
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('30,00');
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
+  await page.getByRole('button', { name: /^Code promo/ }).click();
+  const reopened = page.getByRole('dialog', { name: 'Remise' });
+  await expect(reopened.getByLabel('Montant', { exact: true })).toHaveValue('15,00');
+  await expect(reopened.getByRole('button', { name: 'Remise', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(reopened).toBeHidden();
+  await page.getByRole('button', { name: 'Revenir à la dépense' }).click();
+  await fillTitle(page, 'Pizzas du code promo, dimanche');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pizzas du code promo, dimanche' })).toBeVisible();
+  await synced(page);
+  const again = changesResponseSchema
+    .parse(await (await fetch(`${appUrl()}/api/groups/${token}/changes`)).json())
+    .changes.filter((change) => change.id === saved.id)
+    .at(-1);
+  expect(again !== undefined && 'entry' in again ? again.entry : undefined).toStrictEqual(saved.entry);
+});

@@ -7,13 +7,13 @@ import { formatCents } from '../model/money.ts';
 import { type ItemDraft, typedCents } from '../model/operationForm.ts';
 import { itemEach } from '../model/split.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
-import { Box } from './FormFrame.tsx';
+import { Box, FieldError } from './FormFrame.tsx';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import formStyles from './OperationForm.module.css';
 import styles from './SplitStep.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
-import type { GroupView } from './view.ts';
+import { type GroupView, shortName as nameOf } from './view.ts';
 
 interface ItemSheetProps {
   readonly view: GroupView;
@@ -22,30 +22,47 @@ interface ItemSheetProps {
   readonly shortName: (id: MemberId) => string;
   /** What the sheet opens with: empty and for nobody for a new separate amount, as saved for one touched again. */
   readonly initial: ItemDraft;
+  /** A new separate amount, whose members follow the switch until one is chosen; one touched again keeps its own, even none. */
+  readonly isNew: boolean;
+  /** The amount entered when the discounts, this one as the sheet holds it included, reach it (`reachedByDiscounts`); none otherwise. */
+  readonly reached: (item: ItemDraft) => number | undefined;
   readonly onDone: (item: ItemDraft) => void;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed: () => void;
 }
 
 /**
- * A separate amount, in a sheet from the bottom, a native modal dialog opened as it mounts: what it is (optional), its amount and who shares it,
- * among the members checked. « OK » keeps it, greyed until an amount above 0 reads and someone is chosen; Escape or the backdrop leave it as it was.
- * Rendered outside the form of the expense, so that Enter in its fields validates the sheet, not the expense.
+ * A separate amount, in a sheet from the bottom, a native modal dialog opened as it mounts: an amount to pay or a discount, what it is (optional),
+ * its amount and who shares it, among the members checked. « OK » keeps it, greyed until an amount above 0 reads, someone is chosen and the
+ * discounts stay under the amount entered; Escape or the backdrop leave it as it was. Rendered outside the form of the expense, so that Enter in its
+ * fields validates the sheet, not the expense.
  */
-export function ItemSheet({ view, members, shortName, initial, onDone, onClosed }: ItemSheetProps): ReactNode {
+export function ItemSheet({ view, members, shortName, initial, isNew, reached, onDone, onClosed }: ItemSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), label: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
   const [draft, setDraft] = useState(initial);
+  // Until a member is chosen by hand, a new discount is for every member checked and a new amount to pay for nobody (decision Import de ticket).
+  const [chosen, setChosen] = useState(!isNew);
+  const discount = draft.discount === true;
   // What the sheet holds reaches the form only at « OK »: a new version must not reload the page meanwhile.
   useHoldUpdate(true);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   const cents = typedCents(draft.amount);
-  const ready = cents !== undefined && cents > 0 && draft.members.length > 0;
-  const amountError = draft.amount.trim() !== '' && cents === undefined ? m.form_error_amount_invalid() : undefined;
-  const each = itemEach(draft.amount, draft.members.length);
+  // Only a discount is told here: an amount to pay changes the amount entered only when it is left empty, and the split's step tells it then.
+  const total = discount ? reached(draft) : undefined;
+  const ready = cents !== undefined && cents > 0 && draft.members.length > 0 && total === undefined;
+  const unreadable = draft.amount.trim() !== '' && cents === undefined ? m.form_error_amount_invalid() : undefined;
+  // Told under both fields, wider than the amount's own box.
+  const reachError = unreadable !== undefined || total === undefined ? undefined : m.form_error_discounts({ amount: formatCents(total) });
+  const amountError = unreadable ?? reachError;
+  const each = eachText(view, draft);
+  const choose = (picked: readonly MemberId[]) => {
+    setChosen(true);
+    setDraft({ ...draft, members: picked });
+  };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     // React carries an event out of a portal to the components around it: unstopped, this submit would save the expense.
@@ -61,11 +78,32 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
         <span className={sheet.handle} aria-hidden="true" />
         <div className={sheet.sheetHead}>
           <h2 id={ids.title} className={sheet.sheetTitle}>
-            {(draft.discount === true ? m.form_discount_title : m.form_item_title)()}
+            {(discount ? m.form_discount_title : m.form_item_title)()}
           </h2>
           <button className={formStyles.sheetDone} type="submit" aria-disabled={!ready}>
             {m.form_payer_done()}
           </button>
+        </div>
+        <div className={styles.tabs} role="group" aria-label={m.form_item_kind()}>
+          {([false, true] as const).map((value) => (
+            <button
+              key={String(value)}
+              className={styles.tab}
+              type="button"
+              aria-pressed={discount === value}
+              onClick={() => {
+                setDraft({
+                  label: draft.label,
+                  amount: draft.amount,
+                  members: chosen ? draft.members : value ? members.map((member) => member.id) : [],
+                  ...(value ? { discount: true } : {}),
+                  ...(draft.read === undefined ? {} : { read: draft.read }),
+                });
+              }}
+            >
+              {value ? m.form_item_discount() : m.form_item_to_pay()}
+            </button>
+          ))}
         </div>
         <div className={formStyles.top}>
           <Box id={ids.label} label={m.form_item_label()} error={undefined}>
@@ -82,10 +120,10 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
               }}
             />
           </Box>
-          <Box id={ids.amount} label={m.form_amount()} error={amountError} money>
+          <Box id={ids.amount} label={m.form_amount()} error={unreadable} money>
             <input
               id={ids.amount}
-              className={`${formStyles.input ?? ''} ${formStyles.money ?? ''}`}
+              className={`${formStyles.input ?? ''} ${formStyles.money ?? ''} ${discount ? (styles.discountAmount ?? '') : ''}`}
               type="text"
               inputMode="decimal"
               autoComplete="off"
@@ -99,13 +137,15 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
             />
           </Box>
         </div>
+        <FieldError id={ids.amount} error={reachError} />
+        {discount ? <p className={styles.discountHint}>{m.form_discount_hint()}</p> : null}
         <div className={formStyles.splitHead}>
           <span className={formStyles.forWhom}>{m.form_item_for_whom({ count: String(draft.members.length) })}</span>
           <button
             className={formStyles.quick}
             type="button"
             onClick={() => {
-              setDraft({ ...draft, members: members.map((member) => member.id) });
+              choose(members.map((member) => member.id));
             }}
           >
             {m.form_check_all()}
@@ -114,13 +154,13 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
             className={formStyles.quick}
             type="button"
             onClick={() => {
-              setDraft({ ...draft, members: [] });
+              choose([]);
             }}
           >
             {m.form_uncheck_all()}
           </button>
           <span className={formStyles.status} aria-live="polite">
-            {each === undefined || cents === 0 ? '' : m.form_each({ amount: formatCents(each) })}
+            {each ?? ''}
           </span>
         </div>
         <div className={styles.itemGrid}>
@@ -130,13 +170,12 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
             checked={draft.members}
             shortName={shortName}
             onToggle={(member) => {
-              setDraft({
-                ...draft,
-                // In the order of the grid, so that a separate amount saved again says its members as the grid shows them.
-                members: draft.members.includes(member)
+              // In the order of the grid, so that a separate amount saved again says its members as the grid shows them.
+              choose(
+                draft.members.includes(member)
                   ? draft.members.filter((candidate) => candidate !== member)
                   : members.flatMap((candidate) => (candidate.id === member || draft.members.includes(candidate.id) ? [candidate.id] : [])),
-              });
+              );
             }}
           />
         </div>
@@ -144,4 +183,24 @@ export function ItemSheet({ view, members, shortName, initial, onDone, onClosed 
     </dialog>,
     document.body,
   );
+}
+
+/**
+ * What a separate amount says of each member's part, a hint rounded to the cent: « 9,33 € chacun », « 2,50 € de moins chacun » for a discount, and
+ * « 10,00 € de moins pour Isidore » (« pour moi ») for a discount of a single member. None until its amount reads and someone shares it, nor
+ * while each part rounds to 0.
+ */
+export function eachText(view: GroupView, item: ItemDraft): string | undefined {
+  const each = itemEach(item.amount, item.members.length);
+  if (each === undefined || each === 0) {
+    return undefined;
+  }
+  const amount = formatCents(each);
+  const [alone, ...others] = item.members;
+  if (item.discount !== true) {
+    return m.form_each({ amount });
+  }
+  return alone !== undefined && others.length === 0
+    ? m.form_discount_for({ amount, name: nameOf(view, alone, 'object') })
+    : m.operation_discount_each({ amount });
 }

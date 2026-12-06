@@ -27,6 +27,7 @@ import {
   onlySplitErrors,
   payersTotal,
   provisionalEffect,
+  reachedByDiscounts,
   readEntry,
   readForm,
   typedSum,
@@ -126,10 +127,10 @@ describe('a separate amount', () => {
     expect(itemEach('28,', 3)).toBeUndefined();
     expect(itemEach('28', 0)).toBeUndefined();
     expect(splitSummary(state)).toStrictEqual({
-      items: { kind: 'one', label: 'Bouteille', amount: '28,00', count: 3 },
+      items: { kind: 'one', label: 'Bouteille', amount: '28,00', count: 3, discount: false },
       lines: { kind: 'amounts', typed: 0, rest: true },
     });
-    expect(splitSummary(apply(state, item('5', [dave])))).toMatchObject({ items: { kind: 'several', count: 2 } });
+    expect(splitSummary(apply(state, item('5', [dave])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 0 } });
     expect(splitSummary(apply(forFour('124'), item('28', [alice])))).toMatchObject({ items: { kind: 'one', label: undefined } });
     // Every line typed and making the total with it: each their own amount.
     expect(splitHeading(apply(state, ...typed([alice, '24'], [bob, '24'], [carol, '24'], [dave, '24'])))).toStrictEqual({ kind: 'eachOwn' });
@@ -639,6 +640,64 @@ describe('a discount', () => {
     const state = apply(forFour('20'), discount('5', [dave]));
     expect(hasChanged(state, apply(state, { type: 'item', index: 0, item: { label: '', amount: '5', members: [dave] } }))).toBe(true);
     expect(hasChanged(state, state)).toBe(false);
+  });
+
+  it('of one member only beyond their share: 20,00 € for four, 15,00 € off for Carol, 5,00 € paid and the expense owing her 10,00 €', () => {
+    const state = apply(forFour('20'), discount('15', [carol], 'Code 15 € offerts'));
+    expect(sharesOf(saved(state))).toStrictEqual({ alice: 500, bob: 500, carol: -1_000, dave: 500 });
+    expect(saved(state)?.payments).toStrictEqual([{ member: dave, amount: 500 }]);
+    expect(payersTotal(state)).toBe(500);
+    expect(splitHeading(state)).toStrictEqual({ kind: 'left', amount: 2_000, count: 4, each: 500 });
+  });
+
+  it('is refused once the discounts reach the amount entered, one alone or several, before the entry is written', () => {
+    const reach = (...actions: FormAction[]) => apply(forFour('20'), ...actions);
+    for (const state of [reach(discount('20', four)), reach(discount('25', [alice])), reach(discount('10', four), discount('10', [bob]))]) {
+      expect(readEntry(state)).toStrictEqual({ ok: false, errors: { split: 'discounts_reach_total' } });
+      expect(reachedByDiscounts(state)).toBe(2_000);
+      expect(splitHeading(state)).toStrictEqual({ kind: 'discounts', amount: 2_000 });
+    }
+    // One cent under the amount: 1 cent paid, saved.
+    const under = reach(discount('19,99', four));
+    expect(reachedByDiscounts(under)).toBeUndefined();
+    expect(payersTotal(under)).toBe(1);
+    expect(readEntry(under).ok).toBe(true);
+    // Said on the split's step, where the discounts are, whatever the tab.
+    expect(onlySplitErrors({ split: 'discounts_reach_total' })).toBe(true);
+    expect(splitHeading(apply(reach(discount('20', four)), { type: 'tab', mode: 'weights' }))).toStrictEqual({ kind: 'discounts', amount: 2_000 });
+  });
+
+  it('is refused without a total once the discounts reach the sum of the amounts, the co-payers then told nothing of their own', () => {
+    const summed = apply(forFour(''), ...typed([alice, '5'], [bob, '5'], [carol, '5'], [dave, '5']), discount('20', [alice]));
+    expect(readEntry(summed)).toStrictEqual({ ok: false, errors: { split: 'discounts_reach_total' } });
+    expect(reachedByDiscounts(summed)).toBe(2_000);
+    const withCoPayer = apply(
+      forFour('20'),
+      discount('20', four),
+      { type: 'togglePayer', member: bob },
+      { type: 'coPayerAmount', member: bob, value: '5' },
+    );
+    expect(readEntry(withCoPayer)).toStrictEqual({ ok: false, errors: { split: 'discounts_reach_total' } });
+    // A discount for nobody or that cannot be read reaches nothing.
+    expect(reachedByDiscounts(apply(forFour('20'), discount('20', [])))).toBeUndefined();
+    expect(reachedByDiscounts(apply(forFour(''), discount('20', four)))).toBeUndefined();
+  });
+
+  it('stays with its members when a member is checked after it, as any separate amount', () => {
+    const state = apply(expense(), { type: 'checkAll', members: [alice, dave] }, { type: 'amount', value: '20' }, discount('4', [alice, dave]));
+    const checked = apply(state, { type: 'toggle', member: bob });
+    expect(checked.checked).toStrictEqual([alice, dave, bob]);
+    expect(checked.items).toStrictEqual([{ label: '', amount: '4', members: [alice, dave], discount: true }]);
+  });
+
+  it('is said as a discount in the card of the split, alone or among several', () => {
+    const promo = apply(forFour('20'), discount('15', four, 'Code promo'));
+    expect(splitSummary(promo)).toStrictEqual({
+      items: { kind: 'one', label: 'Code promo', amount: '15,00', count: 4, discount: true },
+      lines: { kind: 'amounts', typed: 0, rest: true },
+    });
+    expect(splitSummary(apply(promo, discount('1', [alice])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 2 } });
+    expect(splitSummary(apply(promo, item('3', [alice])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 1 } });
   });
 });
 

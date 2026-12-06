@@ -543,16 +543,17 @@ describe('separate amounts and shares with decimals', () => {
 
   it('adds a separate amount in a sheet, « OK » greyed until an amount and someone, Enter validating the sheet and not the expense', async () => {
     const { user, location, posted } = await splitOfThree('90');
-    await user.click(screen.getByRole('button', { name: 'Mettre un montant à part' }));
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
     const sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
     const ok = sheet.getByRole('button', { name: 'OK' });
     expect(ok.getAttribute('aria-disabled')).toBe('true');
-    // Who shares it: the members checked, nobody at first.
-    expect(sheet.getAllByRole('button', { pressed: false }).map((cell) => cell.getAttribute('aria-label'))).toStrictEqual([
-      'Bruno (moi)',
-      'Alice',
-      'Chloé',
-    ]);
+    // An amount to pay at first; who shares it: the members checked, nobody at first.
+    expect(sheet.getByRole('button', { name: 'À payer' }).getAttribute('aria-pressed')).toBe('true');
+    expect(
+      within(sheet.getByRole('list'))
+        .getAllByRole('button', { pressed: false })
+        .map((cell) => cell.getAttribute('aria-label')),
+    ).toStrictEqual(['Bruno (moi)', 'Alice', 'Chloé']);
     expect(sheet.getByText('Pour qui · 0')).toBeDefined();
     await user.type(sheet.getByLabelText('Quoi (facultatif)'), 'Vin');
     await user.type(sheet.getByLabelText('Montant'), '28,');
@@ -569,8 +570,8 @@ describe('separate amounts and shares with decimals', () => {
     expect(posted).toStrictEqual([]);
 
     const items = within(screen.getByRole('list', { name: 'Montants à part' }));
-    // After the initials of the avatars, hidden from screen readers.
-    expect(items.getByRole('button', { name: /^Vin/ }).textContent).toMatch(/Vin14,00\s€ chacun28,00$/);
+    // The initials of the avatars, hidden from screen readers, between the label and the share.
+    expect(items.getByRole('button', { name: /^Vin/ }).textContent).toMatch(/^Vin[A-Z]+14,00\s€ chacun28,00$/);
     // 62,00 left to the three, each line's whole share beside it.
     expect(screen.getByText(shown(`Reste ${euros('62,00')} à 3`))).toBeDefined();
     expect(field('Montant de Alice').getAttribute('placeholder')).toBe('');
@@ -598,7 +599,7 @@ describe('separate amounts and shares with decimals', () => {
 
   it('opens a separate amount again by a touch, Escape leaving it as it was, and takes it away by its cross', async () => {
     const { user } = await splitOfThree('90');
-    await user.click(screen.getByRole('button', { name: 'Mettre un montant à part' }));
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
     let sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
     await user.type(sheet.getByLabelText('Montant'), '12');
     await user.click(sheet.getByRole('button', { name: 'Alice' }));
@@ -616,7 +617,7 @@ describe('separate amounts and shares with decimals', () => {
     expect(line.textContent).toContain('12,00');
     await user.click(screen.getByRole('button', { name: 'Retirer le montant à part Sans nom' }));
     expect(screen.queryByRole('list', { name: 'Montants à part' })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mettre un montant à part' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Montant à part ou remise' }));
   });
 
   it('shares what every typed amount leaves to nobody with « Partager à 3 »', async () => {
@@ -637,7 +638,7 @@ describe('separate amounts and shares with decimals', () => {
 
   it('keeps a separate amount left without anyone, its error told on the split’s step', async () => {
     const { user, location, posted } = await splitOfThree('40');
-    await user.click(screen.getByRole('button', { name: 'Mettre un montant à part' }));
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
     const sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
     await user.type(sheet.getByLabelText('Montant'), '12');
     await user.click(sheet.getByRole('button', { name: 'Chloé' }));
@@ -735,13 +736,180 @@ describe('separate amounts and shares with decimals', () => {
     });
     expect(value('Montant')).toBe('30,00');
     await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
-    expect(screen.getByRole('button', { name: /^Code promo remise/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Code promo .* remise /u })).toBeDefined();
     expect(screen.getByLabelText('Part de Chloé').textContent).toBe('\u22125,00');
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
     expect(posted).toMatchObject([{ id: 'op-promo', entry }]);
+  });
+
+  it('adds a discount by the switch of the sheet, for every member checked at first, in the accent colour and saved below zero', async () => {
+    const { user, posted } = await splitOfThree('30');
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+    const dialog = screen.getByRole('dialog', { name: 'Montant à part' });
+    const sheet = within(dialog);
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    // Titled after the switch, the three checked chosen until a member is touched.
+    expect(screen.getByRole('dialog', { name: 'Remise' })).toBe(dialog);
+    expect(sheet.getByRole('button', { name: 'Remise' }).getAttribute('aria-pressed')).toBe('true');
+    expect(sheet.getByText('Pour qui · 3')).toBeDefined();
+    expect(sheet.getByText(/le reste se partage comme si elle n'existait pas/)).toBeDefined();
+    await user.type(sheet.getByLabelText('Quoi (facultatif)'), 'Code promo');
+    // A cent for three rounds each part to 0: nothing said rather than « 0,00 € de moins chacun ».
+    await user.type(sheet.getByLabelText('Montant'), '0,01');
+    expect(sheet.queryByText(/de moins/)).toBeNull();
+    await user.clear(sheet.getByLabelText('Montant'));
+    await user.type(sheet.getByLabelText('Montant'), '9');
+    expect(sheet.getByText(shown(`${euros('3,00')} de moins chacun`))).toBeDefined();
+    // Back to an amount to pay, untouched: for nobody again.
+    await user.click(sheet.getByRole('button', { name: 'À payer' }));
+    expect(sheet.getByText('Pour qui · 0')).toBeDefined();
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    // A single member: who gets it rather than « chacun ».
+    await user.click(sheet.getByRole('button', { name: 'Personne' }));
+    await user.click(sheet.getByRole('button', { name: 'Chloé' }));
+    expect(sheet.getByText(shown(`${euros('9,00')} de moins pour Chloé`))).toBeDefined();
+    await user.click(sheet.getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(sheet.getByRole('button', { name: 'Chloé' }));
+    expect(sheet.getByText(shown(`${euros('9,00')} de moins pour moi`))).toBeDefined();
+    // Switched now, the members chosen by hand stay.
+    await user.click(sheet.getByRole('button', { name: 'À payer' }));
+    expect(sheet.getByText('Pour qui · 1')).toBeDefined();
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    await user.click(sheet.getByRole('button', { name: 'OK' }));
+
+    const line = screen.getByRole('button', { name: /^Code promo/ });
+    expect(shown(line.textContent)).toMatch(new RegExp(`^Code promo[A-Z]+${shown(euros('9,00'))} de moins pour moi remise9,00$`));
+    expect(line.querySelector('[data-discount="true"]')?.textContent).toBe('9,00');
+    // What was paid, under the title of the reminder.
+    expect(screen.getByText(shown(`${euros('21,00')} payés par moi · aujourd’hui`))).toBeDefined();
+    expect(screen.getByLabelText('Part de Bruno (moi)').textContent).toBe('1,00');
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    expect(screen.getByText('Code promo 9,00 de remise pour 1, le reste à parts égales')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted).toMatchObject([{ entry: { version: 2, total: 3_000, items: [{ label: 'Code promo', amount: -900, members: ['m2'] }] } }]);
+  });
+
+  it('keeps a discount opened again for its own members, even none, whatever the switch', async () => {
+    const { user } = await splitOfThree('30');
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+    let sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    await user.type(sheet.getByLabelText('Montant'), '6');
+    await user.click(sheet.getByRole('button', { name: 'Personne' }));
+    await user.click(sheet.getByRole('button', { name: 'Chloé' }));
+    await user.click(sheet.getByRole('button', { name: 'OK' }));
+    // Chloé unchecked on the expense's step: the discount is left for nobody.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(member('Chloé'));
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    await user.click(screen.getByRole('button', { name: /^Sans nom/ }));
+    sheet = within(screen.getByRole('dialog', { name: 'Remise' }));
+    await user.click(sheet.getByRole('button', { name: 'À payer' }));
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    expect(sheet.getByText('Pour qui · 0')).toBeDefined();
+    expect(sheet.getByRole('button', { name: 'OK' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('refuses in the sheet a discount that reaches the amount, and on the split’s step discounts that come to reach it', async () => {
+    const { user, location, posted } = await splitOfThree('30');
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+    let sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    await user.type(sheet.getByLabelText('Montant'), '30');
+    expect(
+      sheet.getByText(shown(`Les remises atteignent le montant de la dépense (${euros('30,00')}) : il ne resterait rien à payer.`)),
+    ).toBeDefined();
+    expect(sheet.getByRole('button', { name: 'OK' }).getAttribute('aria-disabled')).toBe('true');
+    await user.clear(sheet.getByLabelText('Montant'));
+    await user.type(sheet.getByLabelText('Montant'), '20');
+    await user.click(sheet.getByRole('button', { name: 'OK' }));
+    // A second one that, with the first, reaches it.
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+    sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    await user.type(sheet.getByLabelText('Montant'), '10');
+    expect(sheet.getByRole('button', { name: 'OK' }).getAttribute('aria-disabled')).toBe('true');
+    await user.keyboard('{Escape}');
+    // The amount lowered on the expense's step: the step of the split says it, and nothing is sent.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '20');
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(at(location)).toBe('/nouvelle-depense?etape=repartition');
+    });
+    expect(
+      screen.getByText(shown(`Les remises atteignent le montant de la dépense (${euros('20,00')}) : il ne resterait rien à payer.`)),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Sans nom/ }).querySelector('[data-over="true"]')).not.toBeNull();
+    // Taken away by its cross, said a discount.
+    await user.click(screen.getByRole('button', { name: 'Retirer la remise Sans nom' }));
+    expect(screen.queryByRole('list', { name: 'Montants à part' })).toBeNull();
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('says what was paid once a discount leaves the co-payers paying it all', async () => {
+    const { user, location, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Pizzas');
+    await user.type(field('Montant'), '20');
+    await user.click(screen.getByRole('button', { name: 'Tous' }));
+    await user.click(screen.getByRole('button', { name: 'Payé par Moi' }));
+    const payers = within(screen.getByRole('dialog', { name: 'Payé par' }));
+    await user.click(payers.getByRole('button', { name: 'Plusieurs payeurs' }));
+    await user.click(payers.getByRole('button', { name: 'Alice' }));
+    await user.type(payers.getByLabelText('Montant payé par Alice'), '5');
+    await user.click(payers.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+    await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    await user.type(sheet.getByLabelText('Montant'), '15');
+    await user.click(sheet.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(at(location)).toBe('/nouvelle-depense');
+    });
+    expect(screen.getAllByText(shown(`Les autres payeurs font les ${euros('5,00')} payés après remise.`)).length).toBeGreaterThan(0);
+    expect(posted).toStrictEqual([]);
+    // The amount lowered under the discount: nothing paid, which the split's step tells; the co-payers say nothing of it.
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '10');
+    await user.click(screen.getByRole('button', { name: 'Payé par Alice et moi' }));
+    expect(within(screen.getByRole('dialog', { name: 'Payé par' })).queryByText(/Les autres payeurs/)).toBeNull();
+  });
+
+  it('marks in error the discounts that reach the amount, not one left without anyone', async () => {
+    const { user } = await splitOfThree('30');
+    for (const [amount, only] of [
+      ['10', 'Chloé'],
+      ['15', undefined],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
+      const sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
+      await user.click(sheet.getByRole('button', { name: 'Remise' }));
+      await user.type(sheet.getByLabelText('Montant'), amount);
+      if (only !== undefined) {
+        await user.click(sheet.getByRole('button', { name: 'Personne' }));
+        await user.click(sheet.getByRole('button', { name: only }));
+      }
+      await user.click(sheet.getByRole('button', { name: 'OK' }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(member('Chloé'));
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '15');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    const marks = within(screen.getByRole('list', { name: 'Montants à part' }))
+      .getAllByRole('button', { name: /^Sans nom/ })
+      .map((line) => line.querySelector('[data-over]')?.getAttribute('data-over'));
+    expect(marks).toStrictEqual(['false', 'true']);
   });
 
   it('says what the expense owes a co-payer whose discount outweighs their share, what they paid included', async () => {

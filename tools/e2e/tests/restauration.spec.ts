@@ -213,7 +213,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await payers.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(payers).toBeHidden();
   await page.getByRole('button', { name: 'Préciser la répartition' }).click();
-  await page.getByRole('button', { name: 'Mettre un montant à part' }).click();
+  await page.getByRole('button', { name: 'Montant à part ou remise' }).click();
   const item = page.getByRole('dialog', { name: 'Montant à part' });
   await item.getByLabel('Quoi (facultatif)', { exact: true }).fill('Bouteille');
   await item.getByLabel('Montant', { exact: true }).fill('25');

@@ -434,8 +434,11 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
 }
 
 export type AmountError = 'required' | 'invalid' | 'zero';
-/** What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed and separate amounts above or under the total. */
-export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned';
+/**
+ * What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed and separate amounts above or under the
+ * total, and so is `discounts_reach_total`, discounts that take the whole amount entered and leave nothing to pay.
+ */
+export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned' | 'discounts_reach_total';
 
 /**
  * What keeps the line of one member of a customized split from being read: an empty amount without a total, an amount or a number of shares that
@@ -469,7 +472,12 @@ export function onlySplitErrors(errors: FormErrors): boolean {
   const keys = Object.keys(errors);
   return (
     keys.length > 0 &&
-    keys.every((key) => key === 'lines' || key === 'items' || (key === 'split' && (errors.split === 'over' || errors.split === 'unassigned')))
+    keys.every(
+      (key) =>
+        key === 'lines' ||
+        key === 'items' ||
+        (key === 'split' && (errors.split === 'over' || errors.split === 'unassigned' || errors.split === 'discounts_reach_total')),
+    )
   );
 }
 
@@ -491,8 +499,23 @@ export function payersOf(state: FormState): MemberId[] {
  * amount reads, as `readEntry` takes it, less the discounts; none while unknown.
  */
 export function payersTotal(state: FormState): number | undefined {
-  const total = state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
+  const total = amountEntered(state);
   return total === undefined ? undefined : total - discountsSum(state);
+}
+
+/** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
+function amountEntered(state: FormState): number | undefined {
+  return state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
+}
+
+/**
+ * The amount entered when the discounts reach it: nothing would be left to pay, which the entry refuses (`discounts_reach_total`); none while
+ * they stay under it or it is unknown.
+ */
+export function reachedByDiscounts(state: FormState): number | undefined {
+  const total = amountEntered(state);
+  const discounts = discountsSum(state);
+  return total !== undefined && discounts > 0 && discounts >= total ? total : undefined;
 }
 
 /** The total of a form left without one: the sum of the amounts once every line of a split by amounts and every separate amount reads. */
@@ -785,7 +808,11 @@ export function readEntry(state: FormState): Read<Entry> {
   const enteredTotal = sharedTotal ?? (typedTotalText === '' && mode === 'amounts' && open.length === 0 && allRead && taken > 0 ? taken : undefined);
   // The co-payers share what was paid, the total less the discounts.
   const discounts = items.reduce((sum, item) => sum - Math.min(0, item.amount), 0);
-  if (
+  // Discounts that take the whole amount leave nothing to pay, which the co-payers' own error would only repeat.
+  const discountsReach = enteredTotal !== undefined && discounts > 0 && discounts >= enteredTotal;
+  if (discountsReach) {
+    errors.split = 'discounts_reach_total';
+  } else if (
     Object.keys(coPayerErrors).length === 0 &&
     enteredTotal !== undefined &&
     coPayers.length > 0 &&

@@ -6,16 +6,20 @@ import { shortDay } from '../model/dates.ts';
 import { owedTo } from '../model/group.ts';
 import { centsToInput, formatCents, signedCentsText } from '../model/money.ts';
 import {
+  discountsSum,
   type FormAction,
   type FormErrors,
+  formReducer,
   type FormState,
   type ItemDraft,
   type ItemError,
   type LineError,
   payersOf,
+  payersTotal,
   previewEffect,
   previewShares,
   provisionalEffect,
+  reachedByDiscounts,
   shareOf,
   typedCents,
   typedOf,
@@ -24,11 +28,11 @@ import {
   weightHundredthsOf,
   weightOf,
 } from '../model/operationForm.ts';
-import { itemEach, type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
+import { type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
 import { Avatar } from './Avatar.tsx';
 import { AvatarStack } from './AvatarStack.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
-import { ItemSheet } from './ItemSheet.tsx';
+import { eachText, ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
 import styles from './SplitStep.module.css';
 import { type GroupView, payerNames } from './view.ts';
@@ -76,12 +80,18 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const itemErrors = errors.items ?? {};
   // A whole-split error, or a separate amount in error, is told above the lines or on its own line, which the focus reaches through the panel.
   const itemErrorIds = state.items.flatMap((_, index) => (itemErrors[index] === undefined ? [] : [`${ids.panel}-item-${String(index)}-error`]));
-  const describedBy = [...(errors.split === 'over' || errors.split === 'unassigned' ? [ids.heading] : []), ...itemErrorIds];
+  const describedBy = [
+    ...(errors.split === 'over' || errors.split === 'unassigned' || errors.split === 'discounts_reach_total' ? [ids.heading] : []),
+    ...itemErrorIds,
+  ];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
   const payers = payersOf(state);
   const payer = payers.length === 0 ? undefined : payerNames(view, payers, 'object');
+  // Beside discounts, the reminder says what was paid, the amount entered of its title less the discounts.
+  const paidAmount = discountsSum(state) > 0 ? payersTotal(state) : undefined;
   const over = heading?.kind === 'over';
+  const discountsOver = heading?.kind === 'discounts';
 
   return (
     <div className={styles.step}>
@@ -92,7 +102,11 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             {total === undefined ? null : ` · ${formatCents(total)}`}
           </span>
           {payer === undefined ? null : (
-            <span className={styles.reminderMeta}>{m.form_reminder_paid({ name: payer, day: shortDay(state.date, today) })}</span>
+            <span className={styles.reminderMeta}>
+              {paidAmount === undefined || paidAmount <= 0
+                ? m.form_reminder_paid({ name: payer, day: shortDay(state.date, today) })
+                : m.form_reminder_paid_amount({ amount: formatCents(paidAmount), name: payer, day: shortDay(state.date, today) })}
+            </span>
           )}
         </span>
         <AvatarStack members={chosen} view={view} />
@@ -141,7 +155,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 view={view}
                 members={members}
                 item={item}
-                over={over}
+                over={item.discount === true ? discountsOver && item.members.length > 0 : over}
                 errorId={`${ids.panel}-item-${String(index)}-error`}
                 error={itemErrors[index]}
                 onOpen={(opener) => {
@@ -205,6 +219,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           members={chosen}
           shortName={shortName}
           initial={openItem.draft}
+          isNew={openItem.index === undefined}
+          reached={(item) => reachedByDiscounts(formReducer(state, { type: 'item', index: openItem.index, item }))}
           onDone={(item) => {
             dispatch({ type: 'item', index: openItem.index, item });
           }}
@@ -219,7 +235,10 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   );
 }
 
-/** A separate amount: who shares it, what it is, each one's part and its amount; a touch opens it again, the cross takes it away. */
+/**
+ * A separate amount: who shares it, what it is, each one's part and its amount, in the accent colour for a discount; a touch opens it again, the
+ * cross takes it away. `over` marks it: an amount to pay beyond the total, or a discount once the discounts reach the amount entered.
+ */
 function ItemLine({
   view,
   members,
@@ -241,7 +260,7 @@ function ItemLine({
 }) {
   const name = item.label.trim() === '' ? m.operation_item_unnamed() : item.label.trim();
   const cents = typedCents(item.amount);
-  const each = itemEach(item.amount, item.members.length);
+  const each = eachText(view, item);
   const sharing = members.filter((member) => item.members.includes(member.id));
   return (
     <li className={styles.item}>
@@ -253,28 +272,27 @@ function ItemLine({
           onOpen(event.currentTarget);
         }}
       >
-        <AvatarStack members={sharing} view={view} />
-        <span className={styles.itemText}>
-          <span className={styles.itemNameRow}>
-            <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
-            {item.discount === true ? (
-              <>
-                {' '}
-                <span className={styles.discountTag}>{m.operation_discount()}</span>
-              </>
-            ) : null}
-          </span>
-          {each === undefined ? null : (
-            <span className={styles.itemEach}>
-              {(item.discount === true ? m.operation_discount_each : m.form_each)({ amount: formatCents(each) })}
-            </span>
-          )}
+        <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+        <span className={styles.itemWho}>
+          <AvatarStack members={sharing} view={view} />
+          {each === undefined ? null : <span className={styles.itemEach}>{each}</span>}
+          {item.discount === true ? (
+            <>
+              {' '}
+              <span className={styles.discountTag}>{m.operation_discount()}</span>
+            </>
+          ) : null}
         </span>
-        <span className={styles.itemAmount} data-over={over && item.discount !== true} data-invalid={error !== undefined}>
+        <span className={styles.itemAmount} data-discount={item.discount === true} data-over={over} data-invalid={error !== undefined}>
           {cents === undefined ? item.amount : centsToInput(cents)}
         </span>
       </button>
-      <button className={layout.iconButton} type="button" aria-label={m.form_item_remove({ name })} onClick={onRemove}>
+      <button
+        className={layout.iconButton}
+        type="button"
+        aria-label={(item.discount === true ? m.form_discount_remove : m.form_item_remove)({ name })}
+        onClick={onRemove}
+      >
         <CloseIcon />
       </button>
       {error === undefined ? null : (
@@ -469,6 +487,10 @@ function Heading({
       strong = m.form_over_total({ amount: formatCents(heading.amount) });
       tone = styles.over;
       break;
+    case 'discounts':
+      strong = m.form_error_discounts({ amount: formatCents(heading.amount) });
+      tone = styles.over;
+      break;
     case 'matches':
       strong = m.form_amounts_make_total();
       break;
@@ -554,12 +576,17 @@ function summaryText(summary: SplitSummary): string {
           ? m.form_summary_one_amount()
           : m.form_summary_some_amounts({ count: String(lines.typed) });
   }
+  const count = String(items.count);
   const said =
     items.kind === 'several'
-      ? m.form_summary_items({ count: String(items.count) })
+      ? items.discounts === 0
+        ? m.form_summary_items({ count })
+        : items.discounts === items.count
+          ? m.form_summary_discounts({ count })
+          : m.form_summary_items_and_discounts({ count })
       : items.label === undefined
-        ? m.form_summary_item_unnamed({ amount: items.amount, count: String(items.count) })
-        : m.form_summary_item({ label: items.label, amount: items.amount, count: String(items.count) });
+        ? (items.discount ? m.form_summary_discount_unnamed : m.form_summary_item_unnamed)({ amount: items.amount, count })
+        : (items.discount ? m.form_summary_discount : m.form_summary_item)({ label: items.label, amount: items.amount, count });
   const rest =
     lines.kind === 'weights'
       ? m.form_summary_rest_weights({ count: lines.weights })

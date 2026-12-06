@@ -365,6 +365,7 @@ export function splitError(errors: FormErrors, state: FormState): string | undef
     several_receivers: m.form_reimbursement_several,
     over: () => undefined,
     unassigned: () => undefined,
+    discounts_reach_total: () => undefined,
   };
   return errors.split === undefined ? undefined : messages[errors.split]();
 }
