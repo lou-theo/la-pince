@@ -43,8 +43,14 @@ export function OperationHistory({
   // An address typed by hand may name no operation at all.
   const parsed = useMemo(() => operationIdSchema.safeParse(id), [id]);
   const history = useMemo(
-    () => (parsed.success ? operationHistory(parsed.data, view.history.get(parsed.data), view.outbox, view.me, view.groupEmoji) : undefined),
-    [parsed, view.history, view.outbox, view.me, view.groupEmoji],
+    () =>
+      parsed.success
+        ? operationHistory(parsed.data, view.history.get(parsed.data), view.outbox, view.me, view.groupEmoji, {
+            tagTypes: view.tagTypes,
+            tags: view.tags,
+          })
+        : undefined,
+    [parsed, view.history, view.outbox, view.me, view.groupEmoji, view.tagTypes, view.tags],
   );
   const back = (label: string) => <BackBar href={`/operations/${id}`} label={label} title={m.history_title()} />;
   if (history === undefined || !parsed.success) {

@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { tagPalettes } from '../model/tagColors.ts';
-import { TagChip, type TagChipState, tagStyle, TagTypeName } from './TagChip.tsx';
+import { TagChip, type TagChipState, TagLabel, tagStyle, TagTypeName } from './TagChip.tsx';
 
 describe('a tag', () => {
   it.each([
@@ -67,5 +67,17 @@ describe('the colors of a type', () => {
     const { container } = render(<TagTypeName name="Lieu" hue={15} />);
     expect(container.textContent).toBe('Lieu');
     expect(container.firstElementChild?.getAttribute('style')).toContain('--tag-light-strong');
+  });
+});
+
+describe('a tag only read', () => {
+  it('shows its name in the colors of its type, nothing to touch, struck for the tag a version replaced', () => {
+    const { container, rerender } = render(<TagLabel name="Rallye" hue={280} />);
+    expect(container.textContent).toBe('Rallye');
+    expect(container.querySelector('button')).toBeNull();
+    expect(container.firstElementChild?.getAttribute('style')).toContain('--tag-light-tint');
+    expect(container.querySelector('s')).toBeNull();
+    rerender(<TagLabel name="Rallye" hue={280} size="small" struck />);
+    expect(container.querySelector('s')?.textContent).toBe('Rallye');
   });
 });

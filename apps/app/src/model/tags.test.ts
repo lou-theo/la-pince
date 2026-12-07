@@ -14,7 +14,9 @@ import {
   liveTagsOf,
   nameTakenBy,
   searchTags,
+  tagShifts,
   tagUses,
+  typedTags,
   typeNames,
 } from './tags.ts';
 
@@ -128,5 +130,36 @@ describe('the names of the types', () => {
   it('says them in their order', () => {
     expect(typeNames([tagType('category', 'Catégorie'), tagType('event', 'Événement')])).toBe('Catégorie, Événement');
     expect(typeNames([])).toBe('');
+  });
+});
+
+describe('the tags of an expense', () => {
+  const group = { tagTypes: [tagType('place', 'Lieu'), tagType('category', 'Catégorie')], tags };
+  const [, cinema, groceries, eclair, mountain, old] = tags;
+  const on = (labels: Record<string, string>) => revisionTagsSchema.parse(labels);
+  // As `knownTags` gives an expense without a tag.
+  const none = {};
+
+  it('gives them in the order of the types of the group, an archived one included, one the group does not have left out', () => {
+    expect(typedTags(on({ category: 't-cinema', place: 't-mountain' }), group)).toStrictEqual([
+      { type: group.tagTypes[0], tag: mountain },
+      { type: group.tagTypes[1], tag: cinema },
+    ]);
+    expect(typedTags(on({ category: 't-gone' }), group)).toStrictEqual([]);
+    expect(typedTags(none, group)).toStrictEqual([]);
+  });
+
+  it('gives what changed type by type: added, removed, replaced, and nothing where the tag stayed', () => {
+    expect(tagShifts(on({ category: 't-groceries', place: 't-mountain' }), on({ category: 't-eclair', place: 't-mountain' }), group)).toStrictEqual([
+      { type: group.tagTypes[1], kind: 'replaced', before: groceries, after: eclair },
+    ]);
+    expect(tagShifts(none, on({ category: 't-groceries', place: 't-old' }), group)).toStrictEqual([
+      { type: group.tagTypes[0], kind: 'added', tag: old },
+      { type: group.tagTypes[1], kind: 'added', tag: groceries },
+    ]);
+    expect(tagShifts(on({ place: 't-mountain' }), none, group)).toStrictEqual([{ type: group.tagTypes[0], kind: 'removed', tag: mountain }]);
+    expect(tagShifts(on({ place: 't-mountain' }), on({ place: 't-mountain' }), group)).toStrictEqual([]);
+    // A tag the group does not have is no tag at all.
+    expect(tagShifts(on({ place: 't-gone' }), none, group)).toStrictEqual([]);
   });
 });
