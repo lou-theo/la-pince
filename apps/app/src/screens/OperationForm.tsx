@@ -123,20 +123,20 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const ticket = useTicketReading({ today, online: useOnline() });
   const importing = ticket.state.captures.length > 0 || ticket.state.invalid > 0;
   const { reading, readingKeys } = ticket.state;
+  // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
+  const keptCaptures =
+    view.edit.photos && reading !== undefined
+      ? async () => {
+          const { kept, useful } = capturesToKeep(reading);
+          const brought = await ticket.keep(kept.flatMap((index) => readingKeys[index] ?? []));
+          return { captures: brought.captures, lost: brought.lost + useful - kept.length };
+        }
+      : undefined;
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     captures: ticket.state.captures.length > 0,
-    // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
-    ...(view.edit.photos && reading !== undefined
-      ? {
-          keptCaptures: async () => {
-            const { kept, useful } = capturesToKeep(reading);
-            const brought = await ticket.keep(kept.flatMap((index) => readingKeys[index] ?? []));
-            return { captures: brought.captures, lost: brought.lost + useful - kept.length };
-          },
-        }
-      : {}),
+    keptCaptures,
   });
   const { state, dispatch, errors } = frame;
   // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read

@@ -55,7 +55,7 @@ interface OperationFormOptions {
    * The captures of a receipt to keep with the operation, made at its saving, and the number of those that could not be: they are sent with it
    * (`GroupStore.enqueue`).
    */
-  readonly keptCaptures?: () => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>;
+  readonly keptCaptures?: (() => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>) | undefined;
 }
 
 /**

@@ -9,6 +9,7 @@ import { keptNote, totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import styles from './TicketBand.module.css';
+import { joinNames } from './view.ts';
 
 /** What both bands show of the captures: their pictures, in their order, and what the expense will keep of them. */
 interface Pictures {
@@ -289,39 +290,28 @@ function KeptNotes({ captures, photos }: { readonly captures: TicketCaptures; re
     return null;
   }
   const note = keptNote(reading, photos);
-  const lines =
-    note.kind === 'disabled'
-      ? [note.count === 1 ? m.ticket_kept_disabled_one() : m.ticket_kept_disabled()]
-      : [
-          note.kept === 0 ? m.ticket_kept_none() : note.kept === 1 ? m.ticket_kept_one() : m.ticket_kept({ count: String(note.kept) }),
-          ...(note.useless.length === 0
-            ? []
-            : [
-                note.useless.length === 1
-                  ? m.ticket_useless_one({ rank: String(note.useless[0]) })
-                  : m.ticket_useless({ ranks: ranksText(note.useless) }),
-              ]),
-          ...(note.overCap === 0
-            ? []
-            : [
-                (note.overCap === 1 ? m.ticket_over_cap_one : m.ticket_over_cap)({
-                  count: String(note.overCap),
-                  max: String(MAX_RECEIPT_CAPTURES),
-                }),
-              ]),
-        ];
+  const lines: string[] = [];
+  if (note.kind === 'disabled') {
+    lines.push(note.count === 1 ? m.ticket_kept_disabled_one() : m.ticket_kept_disabled());
+  } else {
+    lines.push(note.kept === 0 ? m.ticket_kept_none() : note.kept === 1 ? m.ticket_kept_one() : m.ticket_kept({ count: String(note.kept) }));
+    if (note.useless.length > 0) {
+      const [rank] = note.useless;
+      lines.push(
+        note.useless.length === 1 ? m.ticket_useless_one({ rank: String(rank) }) : m.ticket_useless({ ranks: joinNames(note.useless.map(String)) }),
+      );
+    }
+    if (note.overCap > 0) {
+      lines.push(
+        (note.overCap === 1 ? m.ticket_over_cap_one : m.ticket_over_cap)({ count: String(note.overCap), max: String(MAX_RECEIPT_CAPTURES) }),
+      );
+    }
+  }
   return lines.map((line) => (
     <span key={line} className={styles.hint}>
       {line}
     </span>
   ));
-}
-
-/** Ranks of captures: « 2 et 3 », « 1, 2 et 4 ». */
-function ranksText(ranks: readonly number[]): string {
-  const names = ranks.map(String);
-  const last = names.pop() ?? '';
-  return m.ticket_and({ first: names.join(', '), last });
 }
 
 function Thumbnails({ captures, picture }: Omit<Pictures, 'photos'>) {
