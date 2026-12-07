@@ -108,6 +108,26 @@ describe('capturesReducer and ticketBand', () => {
   });
 });
 
+describe('captures added to those a saved expense keeps', () => {
+  it('reads only those added, counted after those kept, until the order read on them all has come', () => {
+    const added = apply({ type: 'add', keys: ['c'] });
+    const read = capturesReducer(added, { type: 'read', key: 'c', ocr: ocr(3) });
+    expect(nextToRead(added)?.key).toBe('c');
+    // The order read on the kept ones and the one added: its keys hold both, those kept first.
+    const done = capturesReducer(read, { type: 'reading', reading: order, keys: ['a', 'b', 'c'], kept: ['a', 'b'] });
+    expect([nextToRead(done), ticketBand(done), readyToSplit(done)]).toStrictEqual([undefined, { kind: 'read', count: 1 }, true]);
+    // Shown with those kept, first: « capture 3 sur 3 » while the one added is read.
+    const shown = { ...added, captures: [{ key: 'a' }, { key: 'b' }, ...added.captures], kept: ['a', 'b'] };
+    expect(ticketBand(shown)).toStrictEqual({ kind: 'reading', current: 3, total: 3 });
+    expect(ticketBand({ ...done, captures: [{ key: 'a' }, { key: 'b' }, ...done.captures] })).toStrictEqual({ kind: 'read', count: 3 });
+    // Only those kept: nothing to read.
+    expect(ticketBand({ ...noCaptures, captures: [{ key: 'a' }], kept: ['a'], reading: order, readingKeys: ['a'] })).toStrictEqual({
+      kind: 'read',
+      count: 1,
+    });
+  });
+});
+
 describe('orderNames', () => {
   const total = centsSchema.parse(2949);
   it('names the orders by restaurant, else number, else total: the first that tells them all apart', () => {

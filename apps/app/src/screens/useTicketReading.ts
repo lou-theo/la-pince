@@ -1,3 +1,4 @@
+import type { ReceiptCaptureRead } from '@la-pince/core';
 import { useEffect, useReducer, useRef } from 'react';
 
 import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
@@ -10,6 +11,11 @@ interface TicketReadingOptions {
   readonly today: string;
   /** Whether the app has a network: a reading stopped offline starts again with it. */
   readonly online: boolean;
+  /**
+   * The captures a saved expense keeps, those with their reading on this phone, by their keys: the order is read on them first, then on those
+   * added. The same array until they change.
+   */
+  readonly kept?: readonly { readonly key: string; readonly reading: ReceiptCaptureRead }[];
 }
 
 export interface TicketReading {
@@ -47,7 +53,9 @@ function forget(files: Files, key: string): void {
  * the reading goes. Offline without the reader kept, the reading waits for the network; the reader is stopped when the form goes. The captures live in the
  * memory of the page only.
  */
-export function useTicketReading({ today, online }: TicketReadingOptions): TicketReading {
+const NONE: NonNullable<TicketReadingOptions['kept']> = [];
+
+export function useTicketReading({ today, online, kept = NONE }: TicketReadingOptions): TicketReading {
   const [state, dispatch] = useReducer(capturesReducer, noCaptures);
   const files = useRef<Files>(new Map());
   const reader = useRef<TicketReader>(undefined);
@@ -125,8 +133,9 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
     const reading = module.readTicket(
       read.map((capture) => capture.ocr),
       today,
+      kept.map((capture) => capture.reading),
     );
-    const unrecognized = read.filter((_, index) => reading.captures[index]?.status === 'unrecognized').map((capture) => capture.key);
+    const unrecognized = read.filter((_, index) => reading.captures[kept.length + index]?.status === 'unrecognized').map((capture) => capture.key);
     if (unrecognized.length > 0) {
       for (const key of unrecognized) {
         forget(files.current, key);
@@ -134,8 +143,15 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
       dispatch({ type: 'invalid', keys: unrecognized });
       return;
     }
-    dispatch({ type: 'reading', reading, keys: read.map((capture) => capture.key) });
-  }, [captures, hadReading, today]);
+    const keptKeys = kept.map((capture) => capture.key);
+    // An import keeps none: its captures are all read here.
+    dispatch({
+      type: 'reading',
+      reading,
+      keys: [...keptKeys, ...read.map((capture) => capture.key)],
+      ...(kept.length === 0 ? {} : { kept: keptKeys }),
+    });
+  }, [captures, hadReading, today, kept]);
 
   // The network back: a reading stopped offline starts again. On the way back only, the reader having said offline while the app thought it online
   // (a browser that says offline with the server answering) would otherwise be asked again and again.
@@ -183,13 +199,13 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
       let lost = 0;
       // One after the other: each reduction holds a canvas, which the iPhone caps for the whole page.
       for (const { key, file, ocr } of chosen) {
-        let kept: Promise<CaptureToKeep | undefined> | undefined = reduced.current.get(key);
-        if (kept === undefined && file !== undefined && ocr !== undefined && module !== undefined) {
+        let reduction: Promise<CaptureToKeep | undefined> | undefined = reduced.current.get(key);
+        if (reduction === undefined && file !== undefined && ocr !== undefined && module !== undefined) {
           // A reduction that throws is lost like one the browser refuses: the expense is saved without that capture, and says so.
-          kept = module.keepCapture(file, ocr, today).catch(() => undefined);
-          reduced.current.set(key, kept);
+          reduction = module.keepCapture(file, ocr, today).catch(() => undefined);
+          reduced.current.set(key, reduction);
         }
-        const capture = await kept;
+        const capture = await reduction;
         if (capture === undefined) {
           lost += 1;
         } else {
