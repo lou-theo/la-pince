@@ -157,8 +157,10 @@ function TypeSection({
           </button>
         </h2>
         <Link className={styles.settingsLink} href={typeSettingsAddress(type)} aria-label={m.tag_type_settings({ name: type.name })}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
           </svg>
         </Link>
       </div>

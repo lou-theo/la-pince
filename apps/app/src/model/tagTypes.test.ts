@@ -14,9 +14,16 @@ describe('the hue a new type starts with', () => {
     expect(startHue([DEFAULT_TAG_TYPE, tagType('event', 'Événement', 353)])).toBe(130);
   });
 
-  it('passes over a hue a type already has', () => {
+  it('passes over a hue closer than 30° to a type, its hue moved by hand', () => {
     // One type left, which took the hue the first step would give.
     expect(startHue([tagType('event', 'Événement', 353)])).toBe(130);
+    // Three types: the third step (268) is 8° from « Événement », the fourth (45) 30° from « Lieu ».
+    expect(startHue([DEFAULT_TAG_TYPE, tagType('event', 'Événement', 276), tagType('place', 'Lieu', 15)])).toBe(45);
+  });
+
+  it('takes the step farthest from every type when none keeps 30° away', () => {
+    // Ten types every 36°: no hue is more than 18° from one; of the twelve steps, 340 and 308 are 16° away, 340 coming first.
+    expect(startHue(Array.from({ length: 10 }, (_type, index) => tagType(`t${String(index)}`, `Type ${String(index)}`, index * 36)))).toBe(340);
   });
 
   it('keeps the hues of ten types apart', () => {

@@ -6,17 +6,26 @@ import { tagPalettes, type Theme } from './tagColors.ts';
 /** The angle between two hues of new types, in degrees: the hues it gives one after the other stay far apart, however many there are. */
 export const GOLDEN_ANGLE = 137.508;
 
+/** How far, in degrees, the hue a new type starts with keeps from every type when it can. */
+const START_DISTANCE = 30;
+// Candidates looked at: as many steps as the group may have types, and a few more.
+const START_STEPS = 12;
+
+const distance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
 /**
  * The hue a new type starts with, before the slider moves it: from the hue of « Catégorie », one golden angle further for each type the group has,
- * a hue a type already has being passed over. Only a start: any hue stays allowed, a close one included (decision `docs/decisions/etiquettes.md`).
+ * then for each step more while the hue is closer than `START_DISTANCE` to a type, a hue moved by hand being able to stand anywhere; past twelve
+ * steps, the one farthest from every type. Only a start: any hue stays allowed, a close one included (decision `docs/decisions/etiquettes.md`).
  */
 export function startHue(types: readonly TagType[]): number {
-  for (let step = types.length; ; step += 1) {
-    const hue = Math.round(DEFAULT_TAG_TYPE.hue + step * GOLDEN_ANGLE) % 360;
-    if (!types.some((type) => type.hue === hue)) {
-      return hue;
-    }
-  }
+  const candidates = Array.from(
+    { length: START_STEPS },
+    (_step, index) => Math.round(DEFAULT_TAG_TYPE.hue + (types.length + index) * GOLDEN_ANGLE) % 360,
+  );
+  const room = (hue: number) => Math.min(360, ...types.map((type) => distance(hue, type.hue)));
+  const far = candidates.find((hue) => room(hue) >= START_DISTANCE);
+  return far ?? candidates.reduce((best, hue) => (room(hue) > room(best) ? hue : best));
 }
 
 /** The living type other than `self` that already has the name, compared as the server does (`memberNameKey`), or `undefined`. */
