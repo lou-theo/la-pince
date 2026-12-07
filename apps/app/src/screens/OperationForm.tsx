@@ -126,8 +126,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     captures: ticket.state.captures.length > 0,
-    // Saved only once every capture is read into one order, the lines then all there.
-    waiting: importing && !readyToSplit(ticket.state),
+    // Saved only once every capture is read into one order, the lines then all there; captures all invalid leave nothing to wait for.
+    waiting: ticket.state.captures.length > 0 && !readyToSplit(ticket.state),
   });
   const { state, dispatch, errors } = frame;
   // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read

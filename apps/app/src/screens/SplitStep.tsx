@@ -105,6 +105,10 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
     ...(gapError ? [ids.gap] : []),
     ...(errors.split === 'too_many_items' ? [ids.tooMany] : []),
     ...itemErrorIds,
+    // On an import the members' lines are in « Part de chacun », which says their errors.
+    ...(receipt === undefined
+      ? []
+      : chosen.flatMap((member) => (lineErrors[member.id] === undefined ? [] : [`${ids.panel}-line-${member.id}-error`]))),
   ];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
@@ -230,7 +234,17 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           </div>
         ) : null}
         {receipt === undefined ? null : (
-          <Shares view={view} chosen={chosen} state={state} effect={effect} paid={paid} shortName={shortName} dispatch={dispatch} />
+          <Shares
+            view={view}
+            chosen={chosen}
+            state={state}
+            effect={effect}
+            paid={paid}
+            shortName={shortName}
+            errorId={(member) => `${ids.panel}-line-${member}-error`}
+            lineErrors={lineErrors}
+            dispatch={dispatch}
+          />
         )}
         {receipt === undefined ? (
           <ul className={styles.lines}>
@@ -679,6 +693,8 @@ function Shares({
   effect,
   paid,
   shortName,
+  errorId,
+  lineErrors,
   dispatch,
 }: {
   readonly view: GroupView;
@@ -687,9 +703,13 @@ function Shares({
   readonly effect: ReturnType<typeof provisionalEffect>;
   readonly paid: ReturnType<typeof provisionalEffect>;
   readonly shortName: (id: MemberId) => string;
+  readonly errorId: (member: MemberId) => string;
+  readonly lineErrors: Readonly<Partial<Record<MemberId, LineError>>>;
   readonly dispatch: (action: FormAction) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
+  // A member's line in error unfolds it, its message being the only place that says what forbids to save.
+  const open = unfolded || chosen.some((member) => lineErrors[member.id] !== undefined);
   const listId = useId();
   const check = totalBanner(state)?.check;
   return (
@@ -700,7 +720,7 @@ function Shares({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {
-          setOpen(!open);
+          setUnfolded(!open);
         }}
       >
         <span>{m.ticket_shares()}</span>
@@ -727,6 +747,7 @@ function Shares({
         {chosen.map((member) => {
           const name = view.nameOf(member.id);
           const share = shareOf(effect, member.id);
+          const error = lineMessage(lineErrors[member.id], false);
           return (
             <li key={member.id} className={styles.sharesLine}>
               <Avatar member={member} view={view} />
@@ -746,6 +767,11 @@ function Shares({
               <span className={styles.share} aria-label={m.form_share_of({ name })}>
                 {share === undefined ? '' : signedCentsText(share)}
               </span>
+              {error === undefined ? null : (
+                <p id={errorId(member.id)} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
+                  {error}
+                </p>
+              )}
             </li>
           );
         })}

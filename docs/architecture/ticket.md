@@ -414,11 +414,13 @@ La répartition d'un import montre, dans cet ordre : le rappel de la dépense, l
 
 Pas de champ par membre : les lignes sont la répartition. « Part de chacun », repliée, dit « reste X » (ce qui manque au total, 0,00 € quand il est contrôlé) ou « X de trop » en rouge ; dépliée, chaque coché et sa part, un montant tapé pour un membre avant l'import gardant sa croix.
 
+L'erreur d'un membre (part à 0,00 €, montant manquant ou illisible) se dit sous son nom dans « Part de chacun », dépliée d'office et rattachée au panneau, que le focus atteint à l'enregistrement refusé.
+
 L'en-tête de la répartition ordinaire (reste, écart) n'y paraît que pour ce qui bloque l'enregistrement sans être dit ailleurs : des remises qui atteignent le montant, un reste à personne.
 
 Au-delà du total, aucune ligne n'est marquée (point 11 de la décision) : le bandeau et « Part de chacun » disent l'écart.
 
-Ce qui manque au total se dit dans le bandeau « va au reste, partagé entre les N ».
+Ce qui manque au total se dit dans le bandeau « va au reste, partagé entre les N », N comptant les cochés sans montant tapé ; sans aucun, le bandeau compare les sommes, l'en-tête disant le reste à personne.
 
 La tuile « + » ouvre la galerie : la capture ajoutée se lit sur la répartition même, le bandeau de l'étape de la dépense y prenant la place du sien (lecture, hors ligne, deux commandes, avec leurs sorties) jusqu'à ce que la commande soit relue sur toutes les captures.
 

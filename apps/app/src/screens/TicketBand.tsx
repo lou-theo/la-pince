@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
-import type { FormState } from '../model/operationForm.ts';
+import { type FormState, typedOf } from '../model/operationForm.ts';
 import { type OrderName, type ReadPlace, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
@@ -233,7 +233,9 @@ export function SplitBand({ captures, picture, state, onAdd, gapError, errorId }
     sum: formatCents(toPay),
     amount: formatCents(typed ?? 0),
   });
-  const rest = state.checked.length > 1 ? m.ticket_split_missing_hint({ count: String(state.checked.length) }) : m.ticket_split_missing_hint_one();
+  // The rest is shared by the members without an amount typed; with none, it goes to no one, which the heading says, and the band compares the sums.
+  const sharing = state.mode === 'amounts' ? state.checked.filter((member) => typedOf(state, member) === '').length : state.checked.length;
+  const rest = sharing === 0 ? gap : sharing > 1 ? m.ticket_split_missing_hint({ count: String(sharing) }) : m.ticket_split_missing_hint_one();
   const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
   return (
     <div className={styles.split}>

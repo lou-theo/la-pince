@@ -416,6 +416,35 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(screen.getByLabelText(/^Part de Bruno/).textContent).toBe('25,64');
   });
 
+  it('unfolds the share of each on a member left at nothing, said under their name, and saves nothing', async () => {
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const cheddar = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(cheddar).getByRole('button', { name: 'Alice' }));
+    await user.click(within(cheddar).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 2' }));
+    await user.click(screen.getByRole('button', { name: /^Chez Paulette Burgers/ }));
+    await user.click(screen.getByRole('button', { name: 'Chloé' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    // The fees follow the members checked: Chloé taken out of them, nothing of the order is hers.
+    for (const fee of ['Frais de service', 'Frais de livraison']) {
+      await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: new RegExp(`^${fee}`) }));
+      const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+      await user.click(within(sheet).getByRole('button', { name: 'Chloé' }));
+      await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    }
+    const shares = screen.getByRole('button', { name: /^Part de chacun/ });
+    expect(shares.getAttribute('aria-expanded')).toBe('false');
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(posted).toHaveLength(0);
+    expect(shares.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Part à 0,00 €.')).toBeDefined();
+  });
+
   it('says what is missing goes to the rest, in the band and in the share of each', async () => {
     const { user } = await importing('paulette.png');
     await screen.findByText('1 capture lue');
@@ -425,6 +454,24 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(screen.getByText(shown(`1 capture · il manque 4,50${nbsp}€`))).toBeDefined();
     expect(screen.getByText('va au reste, partagé entre les 2')).toBeDefined();
     expect(shown(screen.getByRole('button', { name: /^Part de chacun/ }).textContent)).toBe(shown(`Part de chacunreste 4,50${nbsp}€`));
+  });
+
+  it('says what is missing shared only by the members without an amount typed before the import', async () => {
+    const { user } = await openGroup(token, '/nouvelle-depense');
+    await user.type(field('Montant'), '65,18');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    await user.type(screen.getByLabelText('Montant de Alice'), '10');
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: /^Dépense avec ticket/ }));
+    await user.upload(gallery(), picture('paulette.png'));
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer le montant à part Frites patates douces' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer le montant à part Wrap végétarien' }));
+    expect(screen.getByText(shown(`1 capture · il manque 6,40${nbsp}€`))).toBeDefined();
+    expect(screen.getByText('va au reste')).toBeDefined();
   });
 
   it('opens a dish on where it was read, says its label retouched, and the total with the amount typed', async () => {
@@ -460,10 +507,18 @@ describe('an expense with a receipt, on the split’s step', () => {
     const { user, posted } = await importing('paulette.png');
     await screen.findByText('1 capture lue');
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    // Every dish given: the expense could be saved, but for the capture then added.
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Tous' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 1' }));
+    expect(screen.getByRole('button', { name: 'Ajouter' }).getAttribute('aria-disabled')).toBe('false');
     await user.click(screen.getByRole('button', { name: 'Ajouter une capture' }));
     reader.held.set('promo.png', () => undefined);
     await user.upload(gallery(), picture('promo.png'));
     expect(await screen.findByText('Lecture… capture 2 sur 2')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Ajouter' }).getAttribute('aria-disabled')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(posted).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Montant à part ou remise' }).closest('fieldset')?.disabled).toBe(true);
@@ -472,5 +527,21 @@ describe('an expense with a receipt, on the split’s step', () => {
     const items = screen.getByRole('list', { name: 'Montants à part' });
     expect(within(items).getByRole('button', { name: /^Code promo/ }).textContent).toContain('remise');
     expect(screen.getByText(shown(`57,18${nbsp}€ payés par moi · 4 déc.`))).toBeDefined();
+  });
+
+  it('goes on without the receipt from the split, asked first, back to a plain split with its tabs', async () => {
+    reader.failures.set('promo.png', 'failed');
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('promo.png'));
+    await screen.findByText('Lecture impossible sur ce téléphone');
+    await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
+    expect(screen.getByText(/^Retirer les 2 captures et les \d+ lignes lues \?$/)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    expect(screen.getByRole('tablist')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Part de chacun/ })).toBeNull();
+    expect(posted).toHaveLength(0);
   });
 });
