@@ -1,5 +1,6 @@
 import {
   type ApiError,
+  captureVersionSchema,
   type Change,
   cursorSchema,
   emojiSchema,
@@ -22,7 +23,7 @@ import { captureToKeep } from '../testing/capture.ts';
 import { change, fakeInstance, fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
 import { syntheticJpeg, syntheticPng } from '../testing/photo.ts';
 import { encodeCaptures } from './captures.ts';
-import { createApiClient, photoUrl } from './client.ts';
+import { captureReadingUrl, captureUrl, createApiClient, photoUrl } from './client.ts';
 
 const token = 'demo-token-of-the-client-tests-0123456789';
 const group = groupResponseSchema.parse({
@@ -410,6 +411,12 @@ describe('photos', () => {
 
 describe('captures of a receipt', () => {
   const operation = operationIdSchema.parse('op-1');
+
+  it('names the image and the reading of a capture under the link and its operation', () => {
+    const version = captureVersionSchema.parse('AAAAAAAAAAAAAAAAAAAAAA');
+    expect(captureUrl(token, operation, version)).toBe(`/api/groups/${token}/operations/op-1/captures/AAAAAAAAAAAAAAAAAAAAAA`);
+    expect(captureReadingUrl(token, operation, version)).toBe(`/api/groups/${token}/operations/op-1/captures/AAAAAAAAAAAAAAAAAAAAAA/reading`);
+  });
 
   it('sends the stored value as is, under its version and the operation that will cite it', async () => {
     const server = fakeServer({ token, group: { ...group, photos: true } });

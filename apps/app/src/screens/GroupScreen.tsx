@@ -5,15 +5,26 @@ import { Link } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { browserInstallPlatform } from '../install/platform.ts';
+import { capturesOnPhone } from '../model/capturesOnPhone.ts';
 import { groupTotals } from '../model/group.ts';
 import { summaryOf } from '../model/groupSummary.ts';
 import { asksNotificationsAtArrival, detectInstallContext } from '../model/install.ts';
+import { capturePreloader, MAX_CAPTURES } from '../storage/captureCache.ts';
 import { openGroupDb } from '../storage/groupDb.ts';
 import { groupEmojiPreloader, keepSentEmoji } from '../storage/groupEmojiCache.ts';
 import { listPhoneGroups, recordOpening, subscribePhoneGroups, updateSummary } from '../storage/phoneGroups.ts';
 import { keepSentPhoto, preloadPhotos } from '../storage/photoCache.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
-import { type ApiResult, type EmojiError, type EmojiImageChange, groupEmojiImageUrl, type PhotoError, photoUrl } from '../sync/client.ts';
+import {
+  type ApiResult,
+  captureReadingUrl,
+  captureUrl,
+  type EmojiError,
+  type EmojiImageChange,
+  groupEmojiImageUrl,
+  type PhotoError,
+  photoUrl,
+} from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
@@ -183,6 +194,19 @@ function GroupLoader({ token }: { readonly token: string }) {
   // A copy shown before the server answered says nothing of the link: only a read ended since this screen opened clears `notFound`.
   const [openedAt] = useState(Date.now);
   const linkWorks = ready && state.readError === undefined && state.readAt >= openedAt;
+  // The captures the current revisions cite, readings first, then images, in the background, once a read made since this
+  // screen opened has ended, never over the copy shown before it: the group's data come first.
+  const [preloadCaptures] = useState(() => capturePreloader((request) => fetch(request)));
+  useEffect(() => {
+    if (group?.photos === true && changes !== undefined && outbox !== undefined && readAt !== undefined && readAt >= openedAt) {
+      const captures = capturesOnPhone(changes, outbox, MAX_CAPTURES);
+      const urls = [
+        ...captures.map(({ operation, version }) => captureReadingUrl(token, operation, version)),
+        ...captures.map(({ operation, version }) => captureUrl(token, operation, version)),
+      ];
+      void preloadCaptures(token, urls);
+    }
+  }, [group, changes, outbox, readAt, openedAt, token, preloadCaptures]);
   // Once per opening, not at each sync: a group open in the background does not come first in the list.
   const recorded = useRef(false);
   useEffect(() => {
