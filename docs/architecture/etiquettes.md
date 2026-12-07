@@ -230,7 +230,7 @@ Les autres types sont posés au-dessus de la barre, à leur teinte, par une peti
 
 « Supprimer le type » dit sous son titre ses étiquettes, archivées comprises, et les dépenses qui en portent une (`expensesOfType`, comptées comme `tagUses`) : « 4 étiquettes, 47 dépenses », « aucune étiquette, aucune dépense ».
 
-Sa question nomme ce qui part : « Ses N étiquettes seront retirées des M dépenses. Les montants ne changent pas. », les variantes d'une étiquette, d'aucune dépense ou d'un type vide, puis les étiquettes par nom dans les couleurs du type ; pour le dernier type, elle ajoute « La section Étiquettes disparaît de la saisie. ».
+Sa question nomme ce qui part : « Ses N étiquettes seront retirées des M dépenses. Les montants ne changent pas. », les variantes d'une étiquette, d'aucune dépense ou d'un type vide, puis les étiquettes par nom (`TagLabel`) ; pour le dernier type, elle ajoute « La section Étiquettes disparaît de la saisie. ».
 
 La question est celle d'une étiquette (`DeleteQuestion`) : ouverte pendant l'envoi, refus dit dedans ; une fois le type parti, l'écran revient à la liste, réponse perdue comprise ; un type supprimé ailleurs, ou inconnu, montre « Ce type a été supprimé. » et un lien vers la liste.
 

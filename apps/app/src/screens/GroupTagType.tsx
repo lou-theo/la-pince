@@ -17,7 +17,7 @@ import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import me from './Me.module.css';
 import { RenameField } from './RenameField.tsx';
-import { TagChip, tagColors, tagStyle } from './TagChip.tsx';
+import { TagChip, tagColors, TagLabel, tagStyle } from './TagChip.tsx';
 import { useCreateTagType } from './useCreateTag.ts';
 import { useMounted } from './useMounted.ts';
 import type { GroupView, TagResult } from './view.ts';
@@ -384,10 +384,10 @@ function TypeDelete({
     >
       <p className={emoji.confirmText}>{text}</p>
       {tags.length === 0 ? null : (
-        <ul className={`${tagColors} ${styles.tags ?? ''}`} style={tagStyle(type.hue)}>
+        <ul className={styles.tags}>
           {tags.map((tag) => (
-            <li key={tag.id} className={styles.tag}>
-              {tag.name}
+            <li key={tag.id}>
+              <TagLabel name={tag.name} hue={type.hue} />
             </li>
           ))}
         </ul>

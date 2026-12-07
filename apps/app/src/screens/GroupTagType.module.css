@@ -186,17 +186,6 @@
   list-style: none;
 }
 
-.tag {
+.tags > li {
   max-width: 100%;
-  height: 1.625rem;
-  padding: 0 0.625rem;
-  overflow: hidden;
-  border-radius: 0.8125rem;
-  background: var(--tag-tint);
-  color: var(--tag-strong);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.625rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
