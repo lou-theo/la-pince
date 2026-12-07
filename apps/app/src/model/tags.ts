@@ -10,6 +10,7 @@ import {
 } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
+import type { TagChoice } from './listFilter.ts';
 
 const collator = new Intl.Collator('fr-FR', { sensitivity: 'base', numeric: true });
 
@@ -149,5 +150,35 @@ export function tagShifts(before: RevisionTags, after: RevisionTags, group: Tagg
       return [{ type, kind: 'added', tag: is }];
     }
     return was === undefined ? [] : [{ type, kind: 'removed', tag: was }];
+  });
+}
+
+/**
+ * A type's name inside a sentence, « Sans catégorie »: its first letter in lower case, unless its first word is an acronym (« SNCF », « A7 »), whose
+ * letters are all capitals.
+ */
+export function lowerFirst(name: string): string {
+  const word = name.replace(/\s.*$/su, '');
+  return Array.from(word).length > 1 && word === word.toLocaleUpperCase('fr-FR') ? name : name.charAt(0).toLocaleLowerCase('fr-FR') + name.slice(1);
+}
+
+/** A tag chosen in the filters as the screens show it: under its type, `null` for « Sans <type> ». */
+export interface TypedChoice {
+  readonly type: TagType;
+  readonly tag: Tag | null;
+}
+
+/** A choice of the screens as the filter holds it. */
+export const choiceOf = ({ type, tag }: TypedChoice): TagChoice => ({ type: type.id, tag: tag?.id ?? null });
+
+/**
+ * The tags chosen in the filters in the order of the types of the group, then of their names, « Sans <type> » last of its type: as the sheet of the
+ * filters and the summary of the list show them. A choice the group no longer has is left out.
+ */
+export function typedChoices(choices: readonly TagChoice[], group: TaggedGroup): TypedChoice[] {
+  return group.tagTypes.flatMap((type) => {
+    const chosen = choices.filter((choice) => choice.type === type.id);
+    const tags = byName(group.tags.filter((tag) => tag.type === type.id && chosen.some((choice) => choice.tag === tag.id)));
+    return [...tags.map((tag) => ({ type, tag })), ...(chosen.some((choice) => choice.tag === null) ? [{ type, tag: null }] : [])];
   });
 }
