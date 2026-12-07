@@ -1,8 +1,9 @@
 import { receiptCaptureOcrSchema } from '@la-pince/core';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { closeCaptureReader, readCapture, type ReadCaptureResult } from './engine.ts';
+import { createCaptureReader, type ReadCaptureResult } from './engine.ts';
 import { reduceCapture } from './reduceCapture.ts';
+import { browserReaderHost } from './ticketReader.ts';
 
 // Captures drawn by the test, invented: never a real capture, which holds the names and orders of real people.
 interface Row {
@@ -41,8 +42,11 @@ async function drawnCapture(width: number, height: number, rows: readonly Row[],
   return new File([blob], 'capture.png', { type: 'image/png', lastModified });
 }
 
+const reader = createCaptureReader(browserReaderHost());
+const readCapture = (file: File) => reader.read(file);
+
 afterAll(async () => {
-  await closeCaptureReader();
+  await reader.close();
 });
 
 const readOk = async (file: File) => {

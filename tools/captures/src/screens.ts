@@ -1,5 +1,7 @@
 import type { Page } from 'playwright';
 
+import { nouillesOrder, pauletteOrder, receiptCapture, type ReceiptLine } from './receipt.ts';
+
 export interface Demo {
   /** Where the app answers, with the API behind its proxy. */
   readonly appUrl: string;
@@ -597,6 +599,37 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
   await page.locator(newExpenseLink).click();
   await page.locator('form input[inputmode="decimal"]').first().waitFor();
+};
+
+/**
+ * A new expense with a receipt: the second type of the sheet opened from the title, which the form before offered greyed (absent there), chooses
+ * these invented captures, or a drawn picture where nothing is to read, in the gallery it opens.
+ */
+const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[] | 'picture')[]): Promise<void> => {
+  await openNewExpense(page, demo);
+  const browser = page.context().browser();
+  if (browser === null) {
+    throw new Error('no browser to draw the captures');
+  }
+  const files = [];
+  for (const [index, capture] of captures.entries()) {
+    files.push(capture === 'picture' ? await drawnPicture(page) : await receiptCapture(browser, capture, `capture-${String(index + 1)}.png`));
+  }
+  const chooser = page.waitForEvent('filechooser');
+  // Awaited below: a version without the type fails at its click first.
+  chooser.catch(() => undefined);
+  await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+  await page.locator('dialog[open] ul button').nth(1).click({ timeout: 2000 });
+  await (await chooser).setFiles(files);
+};
+
+// The band of the captures once their reading is over: no bar left.
+const readBand = 'form section[aria-live="polite"]:not(:has(progress))';
+
+/** The order of 65,18 € read on one invented capture, the expense filled by it. */
+const readReceipt = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseCaptures(page, demo, [pauletteOrder]);
+  await page.locator(readBand).waitFor({ timeout: 60_000 });
 };
 
 /**
@@ -2255,6 +2288,54 @@ export const screens: readonly Screen[] = [
       await openNewExpense(page, demo);
       await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
       await page.locator('dialog[open] ul button').first().waitFor();
+    },
+  },
+  {
+    name: 'ticket-preparation',
+    label: 'Dépense avec ticket : la lecture se prépare, le lecteur téléchargé une fois',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      // The reader's files never come: the band stays on its download.
+      await page.route('**/lecteur/**', () => new Promise(() => undefined));
+      await chooseCaptures(page, demo, [pauletteOrder]);
+      await page.locator('form section[aria-live="polite"] progress').waitFor();
+    },
+  },
+  { name: 'ticket-lu', label: 'Dépense avec ticket : la commande lue remplit la dépense', reach: readReceipt },
+  {
+    name: 'ticket-montant-tape',
+    label: 'Dépense avec ticket : un montant tapé autre que celui du ticket',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await readReceipt(page, demo);
+      await page.locator('form input[inputmode="decimal"]').first().fill('60,00');
+      await page.locator(`${readBand} button`).nth(1).waitFor();
+    },
+  },
+  {
+    name: 'ticket-deux-commandes',
+    label: 'Dépense avec ticket : deux captures de deux commandes, la lecture en pause',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseCaptures(page, demo, [pauletteOrder, nouillesOrder]);
+      await page.locator('form section[role="alert"]').waitFor({ timeout: 60_000 });
+    },
+  },
+  {
+    name: 'ticket-non-valide',
+    label: 'Dépense avec ticket : rien de reconnu sur la capture',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseCaptures(page, demo, ['picture']);
+      await page.locator('form section[role="alert"] button').waitFor({ timeout: 60_000 });
+    },
+  },
+  {
+    name: 'ticket-repartition',
+    label: 'Dépense avec ticket : la répartition, les plats à attribuer',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await readReceipt(page, demo);
+      for (let added = 0; added < 2; added += 1) {
+        await page.locator('form ul button[aria-pressed="false"]').first().click();
+      }
+      await page.locator('form button[type="button"]:not([disabled])').last().click();
+      await page.locator('form section[data-gap]').waitFor();
     },
   },
   {

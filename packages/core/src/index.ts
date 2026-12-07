@@ -27,6 +27,7 @@ export {
   entryV2Schema,
   type Kind,
   kindSchema,
+  MAX_ENTRY_ITEMS,
   MAX_WEIGHT,
   MAX_WEIGHT_HUNDREDTHS,
   paidOf,

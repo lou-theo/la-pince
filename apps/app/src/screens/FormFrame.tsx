@@ -4,7 +4,8 @@ import { useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { type FormAction, type FormErrors, formReducer, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
+import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
+import { type TicketAction, ticketReducer } from '../model/ticketImport.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
@@ -19,7 +20,7 @@ const draft = revisionIdSchema.parse('draft');
 /** What the form of an operation shares with every form: its state, its errors once a save was tried, saving and leaving. */
 export interface OperationFormFrame {
   readonly state: FormState;
-  readonly dispatch: (action: FormAction) => void;
+  readonly dispatch: (action: TicketAction) => void;
   /** Whether the form reads as an operation, which greys the button while it does not. */
   readonly valid: boolean;
   readonly errors: FormErrors;
@@ -30,6 +31,8 @@ export interface OperationFormFrame {
   readonly close: () => void;
   /** Whether the person is asked to discard what they typed, and the answers. */
   readonly closing: boolean;
+  /** Whether captures of a receipt would be lost with it, which the question says. */
+  readonly withCaptures: boolean;
   readonly discard: () => void;
   readonly keep: () => void;
 }
@@ -45,6 +48,8 @@ interface OperationFormOptions {
   readonly steps?: FormSteps;
   /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
   readonly savedEmoji?: (state: FormState) => Emoji | undefined;
+  /** Captures of a receipt held in the page's memory: lost on leaving, they count as a change. */
+  readonly captures?: boolean;
 }
 
 /**
@@ -56,9 +61,10 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { steps, savedEmoji }: OperationFormOptions = {},
+  { steps, savedEmoji, captures = false }: OperationFormOptions = {},
 ): OperationFormFrame {
-  const [state, dispatch] = useReducer(formReducer, initial);
+  // The reducer of an import does what `formReducer` does on a form without read lines.
+  const [state, dispatch] = useReducer(ticketReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
   const [opened] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
@@ -75,7 +81,8 @@ export function useOperationForm(
   };
   const read = readForm(withEmoji(state), { revisionId: draft, author: view.me });
   // A new version waits for what was typed to be saved or given up; a form opened and left as it was reloads as it was.
-  useHoldUpdate(sending || hasChanged(opened, state));
+  const changed = captures || hasChanged(opened, state);
+  useHoldUpdate(sending || changed);
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -123,13 +130,14 @@ export function useOperationForm(
     queueError,
     close: () => {
       // What was typed is lost on leaving: asked first, as a deletion is. The browser's back is not held back.
-      if (hasChanged(opened, state)) {
+      if (changed) {
         setClosing(true);
       } else {
         navigate(back);
       }
     },
     closing,
+    withCaptures: captures,
     discard: () => {
       navigate(back);
     },
@@ -183,7 +191,9 @@ export function FormBar({
           </button>
         )}
       </ScreenBar>
-      {frame.closing ? <Discard onDiscard={frame.discard} onKeep={frame.keep} /> : null}
+      {frame.closing ? (
+        <Discard question={frame.withCaptures ? m.form_discard_captures() : m.form_discard_confirm()} onDiscard={frame.discard} onKeep={frame.keep} />
+      ) : null}
     </>
   );
 }
@@ -197,21 +207,33 @@ export function QueueErrorLine({ error }: { readonly error: QueueError | undefin
   );
 }
 
-/** The question asked before leaving a form whose content changed. */
-export function Discard({ onDiscard, onKeep }: { readonly onDiscard: () => void; readonly onKeep: () => void }): ReactNode {
+/** The question asked before leaving a form whose content changed, or taking out what was read on a receipt; `confirm` names the answer that does it. */
+export function Discard({
+  question,
+  confirm,
+  keepLabel,
+  onDiscard,
+  onKeep,
+}: {
+  readonly question?: string;
+  readonly confirm?: string;
+  readonly keepLabel?: string;
+  readonly onDiscard: () => void;
+  readonly onKeep: () => void;
+}): ReactNode {
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     keep.current?.focus();
   }, []);
   return (
     <div className={styles.discard} role="alert">
-      <p>{m.form_discard_confirm()}</p>
+      <p>{question ?? m.form_discard_confirm()}</p>
       <div className={layout.actions}>
         <button className={`${layout.button ?? ''} ${styles.danger ?? ''}`} type="button" onClick={onDiscard}>
-          {m.form_discard_yes()}
+          {confirm ?? m.form_discard_yes()}
         </button>
         <button ref={keep} className={layout.link} type="button" onClick={onKeep}>
-          {m.form_discard_no()}
+          {keepLabel ?? m.form_discard_no()}
         </button>
       </div>
     </div>
@@ -366,6 +388,7 @@ export function splitError(errors: FormErrors, state: FormState): string | undef
     over: () => undefined,
     unassigned: () => undefined,
     discounts_reach_total: () => undefined,
+    too_many_items: () => undefined,
   };
   return errors.split === undefined ? undefined : messages[errors.split]();
 }
