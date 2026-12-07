@@ -648,6 +648,14 @@ describe('the viewer of the captures of an import', () => {
 
     await user.click(within(viewer()).getByRole('button', { name: 'Aller à la capture 1' }));
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
+    expect(capture(2).hasAttribute('inert')).toBe(true);
+    await user.keyboard('{ArrowRight}');
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+    expect([capture(1).hasAttribute('inert'), capture(2).hasAttribute('inert')]).toStrictEqual([true, false]);
+    await user.keyboard('{ArrowRight}');
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+    await user.keyboard('{ArrowLeft}');
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
     // The head of the receipt first, then a dish ordered twice in one line, its two separate amounts told.
     expect(lineTexts(1)).toStrictEqual([
       'Chez Paulette Burgers',
