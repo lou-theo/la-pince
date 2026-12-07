@@ -1,4 +1,6 @@
-import type { ReceiptCaptureOcr, ReceiptOrderName, ReceiptReading } from '@la-pince/core';
+import type { ReceiptCaptureOcr, ReceiptOrderName, ReceiptReading, ReceiptRow } from '@la-pince/core';
+
+import type { ReadMark } from './operationForm.ts';
 
 // The captures of an expense with a receipt while they are read, on the expense's step: which are read, what the reader says, and what the band
 // of the captures shows (decision of the import, points 12 and 22).
@@ -161,4 +163,40 @@ export function ticketBand(state: TicketCaptures): TicketBand {
 /** Whether the split's step may open: every capture read into one order. */
 export function readyToSplit(state: TicketCaptures): boolean {
   return ticketBand(state).kind === 'read' && state.reading?.kind === 'order';
+}
+
+/**
+ * Where the sheet of a read line says it was read (« Lu sur la capture 2 »): the ranks of its captures in the band, and the row of the first one to
+ * show cut out of its picture, with the size of the picture the reading was made on; none for a line of no capture left.
+ */
+export interface ReadPlace {
+  readonly ranks: readonly number[];
+  readonly row?: {
+    readonly capture: string;
+    readonly box: ReceiptRow['box'];
+    /** The options printed under a dish, outside its box. */
+    readonly options: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+
+export function readPlace(state: TicketCaptures, mark: ReadMark): ReadPlace | undefined {
+  const read = state.captures.flatMap((capture, index) => {
+    const source = mark.sources.find((candidate) => candidate.capture === capture.key);
+    return source === undefined ? [] : [{ capture, rank: index + 1, row: source.row }];
+  });
+  const [first] = read;
+  if (first === undefined) {
+    return undefined;
+  }
+  const ranks = read.map(({ rank }) => rank);
+  const { capture, row } = first;
+  const printed = state.reading?.captures[state.readingKeys.indexOf(capture.key)]?.rows[row];
+  return capture.ocr === undefined || printed === undefined
+    ? { ranks }
+    : {
+        ranks,
+        row: { capture: capture.key, box: printed.box, options: printed.options?.length ?? 0, width: capture.ocr.width, height: capture.ocr.height },
+      };
 }
