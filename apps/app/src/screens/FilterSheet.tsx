@@ -6,8 +6,9 @@ import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calen
 import { daysChoice, type Period } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
-import { typedChoices } from '../model/tags.ts';
+import { choiceOf, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { DatesSheet } from './DatesSheet.tsx';
 import styles from './ListFilters.module.css';
 import { ChoiceChip, TagFilterSheet } from './TagFilterSheet.tsx';
@@ -423,7 +424,7 @@ function TagsRow({ view, filter, onChange }: TagsRowProps) {
             choice={choice}
             chosen
             onClick={() => {
-              onChange(toggleTag(filter, { type: choice.type.id, tag: choice.tag?.id ?? null }));
+              onChange(toggleTag(filter, choiceOf(choice)));
             }}
           />
         ))}
@@ -439,9 +440,7 @@ function TagsRow({ view, filter, onChange }: TagsRowProps) {
         }}
       >
         {chosen.length === 0 ? m.filters_tags_all() : null}
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
+        <Chevron />
       </button>
       <TagFilterSheet dialog={sheet} view={view} filter={filter} onChange={onChange} />
     </section>

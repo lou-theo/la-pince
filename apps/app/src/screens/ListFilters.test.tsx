@@ -513,8 +513,8 @@ describe('tags of the filters', () => {
     return { server, user, sheet: screen.getByRole('dialog', { name: 'Filtres' }) };
   }
   const tagsLine = (sheet: HTMLElement) => within(sheet).getByRole('region', { name: 'Étiquettes' });
-  const chips = (within_: HTMLElement) =>
-    within(within_)
+  const chips = (root: HTMLElement) =>
+    within(root)
       .getAllByRole('button')
       .filter((button) => button.hasAttribute('aria-pressed'))
       .map((button) => [button.textContent, button.getAttribute('aria-pressed')]);
@@ -608,7 +608,12 @@ describe('tags of the filters', () => {
 
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Restaurant' })).toBeDefined();
-    expect(within(screen.getByRole('region', { name: 'Chiffres clés' })).getAllByText(/^24,00/).length).toBeGreaterThan(0);
+    // The dinner alone.
+    expect(
+      [...screen.getByRole('region', { name: 'Chiffres clés' }).querySelectorAll('dt, dd')]
+        .slice(0, 3)
+        .map((element) => element.textContent.replace(/\s/g, ' ')),
+    ).toStrictEqual(['Dépensé par le groupe', '24,00 €', '1 dépense depuis le 3 novembre 2026']);
   });
 
   it('drops from the filter a type deleted by another phone, the list widening as much', async () => {

@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useId, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { hasTag, type ListFilter, toggleTag } from '../model/listFilter.ts';
-import { archivedTagsOf, liveTagsOf, lowerFirst, searchTags, type TypedChoice } from '../model/tags.ts';
+import { archivedTagsOf, choiceOf, liveTagsOf, lowerFirst, searchTags, type TypedChoice } from '../model/tags.ts';
 import filters from './ListFilters.module.css';
 import { TagChip, TagTypeName } from './TagChip.tsx';
 import styles from './TagFilterSheet.module.css';
@@ -12,15 +12,15 @@ import type { GroupView } from './view.ts';
 interface ChoiceChipProps {
   readonly choice: TypedChoice;
   readonly chosen: boolean;
-  /** Marks an archived tag, as the sheet does; the line of the filters leaves it out. */
-  readonly archived?: boolean;
+  /** Marks a tag that is archived, as the sheet does; the line of the filters leaves the mark out. */
+  readonly marksArchived?: boolean;
   readonly onClick: () => void;
 }
 
 /** A tag to choose or drop in the filters, in the colors of its type, or « Sans <type> » in neutral colors. */
-export function ChoiceChip({ choice: { type, tag }, chosen, archived = false, onClick }: ChoiceChipProps): ReactNode {
+export function ChoiceChip({ choice: { type, tag }, chosen, marksArchived = false, onClick }: ChoiceChipProps): ReactNode {
   if (tag !== null) {
-    return <TagChip name={tag.name} hue={type.hue} state={chosen ? 'chosen' : 'plain'} archived={archived && tag.archived} onClick={onClick} />;
+    return <TagChip name={tag.name} hue={type.hue} state={chosen ? 'chosen' : 'plain'} archived={marksArchived && tag.archived} onClick={onClick} />;
   }
   const name = m.filters_tag_none({ type: lowerFirst(type.name) });
   return (
@@ -56,17 +56,14 @@ export function TagFilterSheet({ dialog, view, filter, onChange }: TagFilterShee
   const sections = view.tagTypes
     .map((type) => ({ type, tags: [...liveTagsOf(shown, type.id), ...archivedTagsOf(shown, type.id)] }))
     .filter((section) => !searching || section.tags.length > 0);
-  const toggle = (choice: TypedChoice) => {
-    onChange(toggleTag(filter, { type: choice.type.id, tag: choice.tag?.id ?? null }));
-  };
   const chip = (choice: TypedChoice) => (
     <ChoiceChip
       key={choice.tag?.id ?? ''}
       choice={choice}
-      chosen={hasTag(filter, { type: choice.type.id, tag: choice.tag?.id ?? null })}
-      archived
+      chosen={hasTag(filter, choiceOf(choice))}
+      marksArchived
       onClick={() => {
-        toggle(choice);
+        onChange(toggleTag(filter, choiceOf(choice)));
       }}
     />
   );

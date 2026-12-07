@@ -334,11 +334,6 @@
   cursor: pointer;
 }
 
-.tagsOpen svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 /* The members chosen, then « Ajouter ». */
 .chosen {
   display: flex;

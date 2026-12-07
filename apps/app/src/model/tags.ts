@@ -168,6 +168,9 @@ export interface TypedChoice {
   readonly tag: Tag | null;
 }
 
+/** A choice of the screens as the filter holds it. */
+export const choiceOf = ({ type, tag }: TypedChoice): TagChoice => ({ type: type.id, tag: tag?.id ?? null });
+
 /**
  * The tags chosen in the filters in the order of the types of the group, then of their names, « Sans <type> » last of its type: as the sheet of the
  * filters and the summary of the list show them. A choice the group no longer has is left out.

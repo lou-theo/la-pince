@@ -7,6 +7,7 @@ import {
   archivedTagsOf,
   byName,
   byRecentUse,
+  choiceOf,
   cleanTagName,
   expensesCarrying,
   expensesOf,
@@ -188,6 +189,12 @@ describe('the tags chosen in the filters', () => {
       { type: group.tagTypes[1], tag: null },
     ]);
     expect(typedChoices([], group)).toStrictEqual([]);
+  });
+
+  it('gives back a choice as the filter holds it, « Sans <type> » as null', () => {
+    const type = tagType('category', 'Catégorie');
+    expect(choiceOf({ type, tag: tag('t-bar', 'category', 'bar') })).toStrictEqual({ type: category, tag: id('t-bar') });
+    expect(choiceOf({ type, tag: null })).toStrictEqual({ type: category, tag: null });
   });
 
   it('says a type inside a sentence from a small letter, an acronym kept', () => {
