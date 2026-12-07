@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useId, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { hasTag, type ListFilter, toggleTag } from '../model/listFilter.ts';
-import { archivedTagsOf, byName, liveTagsOf, lowerFirst, searchTags, type TypedChoice } from '../model/tags.ts';
+import { archivedTagsOf, liveTagsOf, lowerFirst, searchTags, type TypedChoice } from '../model/tags.ts';
 import filters from './ListFilters.module.css';
 import { TagChip, TagTypeName } from './TagChip.tsx';
 import styles from './TagFilterSheet.module.css';
@@ -52,14 +52,9 @@ export function TagFilterSheet({ dialog, view, filter, onChange }: TagFilterShee
   const backdrop = useBackdropClose(dialog);
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
-  const found = searching ? searchTags(view.tags, query) : [];
+  const shown = searching ? searchTags(view.tags, query) : view.tags;
   const sections = view.tagTypes
-    .map((type) => ({
-      type,
-      tags: searching
-        ? byName(found.filter((tag) => tag.type === type.id))
-        : [...liveTagsOf(view.tags, type.id), ...archivedTagsOf(view.tags, type.id)],
-    }))
+    .map((type) => ({ type, tags: [...liveTagsOf(shown, type.id), ...archivedTagsOf(shown, type.id)] }))
     .filter((section) => !searching || section.tags.length > 0);
   const toggle = (choice: TypedChoice) => {
     onChange(toggleTag(filter, { type: choice.type.id, tag: choice.tag?.id ?? null }));

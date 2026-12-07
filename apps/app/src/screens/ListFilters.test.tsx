@@ -527,8 +527,8 @@ describe('tags of the filters', () => {
 
   it('chooses tags in their sheet, an archived one and « Sans catégorie » included, at once, and drops one from the line', async () => {
     const { user, sheet } = await openTagged();
-    expect(tagsLine(sheet).textContent).toContain('Toutes');
-    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    expect(within(tagsLine(sheet)).getByRole('button', { name: 'Toutes, Choisir les étiquettes' }).textContent).toBe('Toutes');
+    await user.click(within(sheet).getByRole('button', { name: /Choisir les étiquettes$/ }));
     const choice = screen.getByRole('dialog', { name: 'Étiquettes' });
     // A section per type, its tags by name, the archived one after them, « Sans <type> » last.
     expect(chips(within(choice).getByRole('region', { name: 'Catégorie' }))).toStrictEqual([
@@ -576,25 +576,29 @@ describe('tags of the filters', () => {
 
   it('finds a tag by its name or keywords, archived ones included, without « Sans <type> », and forgets the search once closed', async () => {
     const { user, sheet } = await openTagged();
-    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(sheet).getByRole('button', { name: /Choisir les étiquettes$/ }));
     const choice = screen.getByRole('dialog', { name: 'Étiquettes' });
     await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'supermar');
     expect(within(choice).queryByRole('region', { name: 'Lieu' })).toBeNull();
     expect(chips(choice)).toStrictEqual([['Courses', 'false']]);
     await user.clear(within(choice).getByRole('searchbox', { name: 'Chercher' }));
-    await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'ciné');
-    expect(chips(choice)).toStrictEqual([['Cinémaarchivée', 'false']]);
+    await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'c');
+    // The archived one after the others, as without a search.
+    expect(chips(choice)).toStrictEqual([
+      ['Courses', 'false'],
+      ['Cinémaarchivée', 'false'],
+    ]);
     await user.clear(within(choice).getByRole('searchbox', { name: 'Chercher' }));
     await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'zzz');
     expect(within(choice).getByText('Aucune étiquette pour « zzz »')).toBeDefined();
     await user.keyboard('{Escape}');
-    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(sheet).getByRole('button', { name: /Choisir les étiquettes$/ }));
     expect(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole<HTMLInputElement>('searchbox').value).toBe('');
   });
 
   it('shows the tag in the summary of the list and narrows the statistics the same way', async () => {
     const { user, sheet } = await openTagged();
-    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(sheet).getByRole('button', { name: /Choisir les étiquettes$/ }));
     await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'Restaurant' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
     await user.keyboard('{Escape}');
@@ -609,7 +613,7 @@ describe('tags of the filters', () => {
 
   it('drops from the filter a type deleted by another phone, the list widening as much', async () => {
     const { server, user, sheet } = await openTagged();
-    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(sheet).getByRole('button', { name: /Choisir les étiquettes$/ }));
     await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'Montagne' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
     await user.keyboard('{Escape}');

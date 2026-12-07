@@ -431,7 +431,8 @@ function TagsRow({ view, filter, onChange }: TagsRowProps) {
       <button
         className={styles.tagsOpen}
         type="button"
-        aria-label={m.filters_tags_choose()}
+        // The word shown kept in the name, for a voice command that says it.
+        aria-label={chosen.length === 0 ? `${m.filters_tags_all()}, ${m.filters_tags_choose()}` : m.filters_tags_choose()}
         aria-haspopup="dialog"
         onClick={() => {
           sheet.current?.showModal();
