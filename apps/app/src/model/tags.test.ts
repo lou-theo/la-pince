@@ -7,15 +7,18 @@ import {
   archivedTagsOf,
   byName,
   byRecentUse,
+  choiceOf,
   cleanTagName,
   expensesCarrying,
   expensesOf,
   liveCount,
   liveTagsOf,
+  lowerFirst,
   nameTakenBy,
   searchTags,
   tagShifts,
   tagUses,
+  typedChoices,
   typedTags,
   typeNames,
 } from './tags.ts';
@@ -161,5 +164,47 @@ describe('the tags of an expense', () => {
     expect(tagShifts(on({ place: 't-mountain' }), on({ place: 't-mountain' }), group)).toStrictEqual([]);
     // A tag the group does not have is no tag at all.
     expect(tagShifts(on({ place: 't-gone' }), none, group)).toStrictEqual([]);
+  });
+});
+
+describe('the tags chosen in the filters', () => {
+  const group = { tagTypes: [tagType('place', 'Lieu'), tagType('category', 'Catégorie')], tags };
+  const [bar, cinema, , eclair, mountain] = tags;
+
+  it('gives them in the order of the types, then of the names, « Sans <type> » last of its type, a choice the group no longer has left out', () => {
+    const choices = [
+      { type: category, tag: id('t-eclair') },
+      { type: category, tag: null },
+      { type: category, tag: id('t-bar') },
+      { type: category, tag: id('t-gone') },
+      { type: tagTypeIdSchema.parse('gone'), tag: null },
+      { type: place, tag: id('t-mountain') },
+      { type: category, tag: id('t-cinema') },
+    ];
+    expect(typedChoices(choices, group)).toStrictEqual([
+      { type: group.tagTypes[0], tag: mountain },
+      { type: group.tagTypes[1], tag: bar },
+      { type: group.tagTypes[1], tag: cinema },
+      { type: group.tagTypes[1], tag: eclair },
+      { type: group.tagTypes[1], tag: null },
+    ]);
+    expect(typedChoices([], group)).toStrictEqual([]);
+  });
+
+  it('gives back a choice as the filter holds it, « Sans <type> » as null', () => {
+    const type = tagType('category', 'Catégorie');
+    expect(choiceOf({ type, tag: tag('t-bar', 'category', 'bar') })).toStrictEqual({ type: category, tag: id('t-bar') });
+    expect(choiceOf({ type, tag: null })).toStrictEqual({ type: category, tag: null });
+  });
+
+  it('says a type inside a sentence from a small letter, an acronym kept', () => {
+    expect(lowerFirst('Catégorie')).toBe('catégorie');
+    expect(lowerFirst('Événement')).toBe('événement');
+    expect(lowerFirst('Lieu de vacances')).toBe('lieu de vacances');
+    expect(lowerFirst('SNCF')).toBe('SNCF');
+    expect(lowerFirst('TVA réduite')).toBe('TVA réduite');
+    expect(lowerFirst('A7')).toBe('A7');
+    expect(lowerFirst('X')).toBe('x');
+    expect(lowerFirst('')).toBe('');
   });
 });

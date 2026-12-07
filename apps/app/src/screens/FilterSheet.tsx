@@ -5,10 +5,13 @@ import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
 import { daysChoice, type Period } from '../model/dates.ts';
 import type { OperationView } from '../model/group.ts';
-import { amountBound, type ListFilter, NO_FILTER } from '../model/listFilter.ts';
+import { amountBound, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
+import { choiceOf, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { DatesSheet } from './DatesSheet.tsx';
 import styles from './ListFilters.module.css';
+import { ChoiceChip, TagFilterSheet } from './TagFilterSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type GroupView, memberOf, shortName } from './view.ts';
 
@@ -27,8 +30,8 @@ interface FilterSheetProps {
 }
 
 /**
- * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, deleted operations, who paid, who is involved,
- * amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters
+ * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, deleted operations, who paid and who is involved
+ * side by side, tags, amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters
  * staying.
  */
 export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, onChange, onClose }: FilterSheetProps): ReactNode {
@@ -117,39 +120,42 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
             />
           </div>
         ) : null}
-        <People
-          view={view}
-          title={m.filters_payers()}
-          add={m.filters_add_payer()}
-          chosen={filter.payers}
-          onChange={(payers) => {
-            set({ payers });
-          }}
-        />
-        <People
-          view={view}
-          title={m.filters_involved()}
-          add={m.filters_add_involved()}
-          chosen={filter.involved}
-          onChange={(involved) => {
-            set({ involved });
-          }}
-        >
-          {/* With one member, all of them or at least one is the same. */}
-          {filter.involved.length < 2 ? null : (
-            <Segmented
-              label={m.filters_involved()}
-              value={filter.involvedMode}
-              options={[
-                ['all', m.filters_involved_all()],
-                ['any', m.filters_involved_any()],
-              ]}
-              onChange={(involvedMode) => {
-                set({ involvedMode });
-              }}
-            />
-          )}
-        </People>
+        <div className={styles.columns}>
+          <People
+            view={view}
+            title={m.filters_payers()}
+            add={m.filters_add_payer()}
+            chosen={filter.payers}
+            onChange={(payers) => {
+              set({ payers });
+            }}
+          />
+          <People
+            view={view}
+            title={m.filters_involved()}
+            add={m.filters_add_involved()}
+            chosen={filter.involved}
+            onChange={(involved) => {
+              set({ involved });
+            }}
+          >
+            {/* With one member, all of them or at least one is the same. */}
+            {filter.involved.length < 2 ? null : (
+              <Segmented
+                label={m.filters_involved()}
+                value={filter.involvedMode}
+                options={[
+                  ['all', m.filters_involved_all()],
+                  ['any', m.filters_involved_any()],
+                ]}
+                onChange={(involvedMode) => {
+                  set({ involvedMode });
+                }}
+              />
+            )}
+          </People>
+        </div>
+        <TagsRow view={view} filter={filter} onChange={onChange} />
         <div className={styles.pair}>
           <AmountBox
             label={m.filters_min()}
@@ -234,7 +240,7 @@ interface PeopleProps {
   readonly add: string;
   readonly chosen: readonly MemberId[];
   readonly onChange: (chosen: MemberId[]) => void;
-  /** What goes at the end of the title's line. */
+  /** What goes under the title, across the column. */
   readonly children?: ReactNode;
 }
 
@@ -246,12 +252,10 @@ function People({ view, title, add, chosen, onChange, children }: PeopleProps) {
   const [draft, setDraft] = useState<readonly MemberId[]>(chosen);
   return (
     <section className={styles.people} aria-labelledby={titleId}>
-      <div className={styles.row}>
-        <h3 id={titleId} className={styles.rowTitle}>
-          {title}
-        </h3>
-        {children}
-      </div>
+      <h3 id={titleId} className={styles.rowTitle}>
+        {title}
+      </h3>
+      {children}
       <ul className={styles.chosen}>
         {chosen.map((id) => {
           const member = memberOf(view, id);
@@ -393,6 +397,59 @@ function PeoplePicker({ dialog, view, title, draft, onDraft, onChange }: PeopleP
         </button>
       </div>
     </dialog>
+  );
+}
+
+interface TagsRowProps {
+  readonly view: GroupView;
+  readonly filter: ListFilter;
+  readonly onChange: (filter: ListFilter) => void;
+}
+
+/** The line « Étiquettes »: the tags chosen, each dropped by a touch, or « Toutes », and the chevron that opens the sheet of the tags. */
+function TagsRow({ view, filter, onChange }: TagsRowProps) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const chosen = typedChoices(filter.tags, view);
+  // No tag in the group, « Sans <type> » would keep everything: the line shows once a tag exists, archived ones included. The sheet stays mounted
+  // without it, open while its last choice is dropped in a group whose tags another phone deleted.
+  const shown = view.tags.length > 0 || filter.tags.length > 0;
+  return (
+    <>
+      {shown ? (
+        <section className={styles.tagsRow} aria-labelledby={titleId}>
+          <h3 id={titleId} className={styles.rowTitle}>
+            {m.filters_tags()}
+          </h3>
+          <div className={styles.tagsChosen}>
+            {chosen.map((choice) => (
+              <ChoiceChip
+                key={JSON.stringify([choice.type.id, choice.tag?.id ?? null])}
+                choice={choice}
+                chosen
+                onClick={() => {
+                  onChange(toggleTag(filter, choiceOf(choice)));
+                }}
+              />
+            ))}
+          </div>
+          <button
+            className={styles.tagsOpen}
+            type="button"
+            // The word shown kept in the name, for a voice command that says it.
+            aria-label={chosen.length === 0 ? `${m.filters_tags_all()}, ${m.filters_tags_choose()}` : m.filters_tags_choose()}
+            aria-haspopup="dialog"
+            onClick={() => {
+              sheet.current?.showModal();
+            }}
+          >
+            {chosen.length === 0 ? m.filters_tags_all() : null}
+            <Chevron />
+          </button>
+        </section>
+      ) : null}
+      <TagFilterSheet dialog={sheet} view={view} filter={filter} onChange={onChange} />
+    </>
   );
 }
 

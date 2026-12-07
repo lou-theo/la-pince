@@ -458,6 +458,34 @@ const fillFilterSheet = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] input[inputmode="decimal"]').first().fill('20');
 };
 
+/**
+ * The sheet of the filters over the demo tags (`withTags`), the sheet of the tags opened from the line « Étiquettes » and « Rallye » chosen in it,
+ * then that sheet closed (`line`), or the filters too, over the list filtered (`list`).
+ */
+const taggedFilters = (shown: 'choice' | 'line' | 'list', dark = false): Pick<Screen, 'reach' | 'leave'> =>
+  withTags(async (page, demo) => {
+    if (dark) {
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
+    await openFilterSheet(page, demo);
+    // The chevron of the line, the one opener right under a section of the sheet.
+    await page.locator('dialog[open] section > button[aria-haspopup="dialog"]').click();
+    const choice = page.locator('dialog[open] dialog[open]');
+    await choice.waitFor();
+    // The second type, « Événement ».
+    await choice.locator('section').nth(1).locator('button').filter({ hasText: 'Rallye' }).click();
+    await choice.locator('button[aria-pressed="true"]').waitFor();
+    if (shown === 'choice') {
+      return;
+    }
+    await choice.locator('h2 + button').click();
+    await choice.waitFor({ state: 'hidden' });
+    if (shown === 'list') {
+      await page.locator('dialog[open] > div > button:last-child').click();
+      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+    }
+  });
+
 /** The list under those filters, the sheet closed by its last button: the summary in the band, the heading over the list. */
 const filteredList = async (page: Page, demo: Demo): Promise<void> => {
   await fillFilterSheet(page, demo);
@@ -2429,6 +2457,10 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'filtres-supprimees-feuille', label: 'Feuille des filtres : supprimées « Avec »', reach: deletedList(1, { sheet: true }) },
+  { name: 'filtres-etiquettes-ligne', label: 'Feuille des filtres : la ligne Étiquettes, Rallye choisie', ...taggedFilters('line') },
+  { name: 'filtres-etiquettes-choix', label: 'Choix des étiquettes du filtre : Rallye choisie', ...taggedFilters('choice') },
+  { name: 'filtres-etiquettes-choix-sombre', label: 'Choix des étiquettes du filtre, thème sombre', ...taggedFilters('choice', true) },
+  { name: 'filtres-etiquettes-resume', label: 'Liste filtrée sur Rallye : résumé et en-tête', ...taggedFilters('list') },
   {
     name: 'liste-avec-supprimees',
     label: 'Liste avec les supprimées : barrées parmi les autres, en-tête « hors supprimées »',
