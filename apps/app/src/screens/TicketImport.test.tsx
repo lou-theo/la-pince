@@ -54,10 +54,12 @@ vi.mock('../ocr/ticketReader.ts', () => ({
   loadTicketReader: () => (reader.unloadable ? Promise.reject(new Error('not loaded')) : Promise.resolve(fakeReader)),
 }));
 
+// The first dish of the order, as read on its capture, for its sheet to cut it out.
+const firstRow = { role: 'dish' as const, box: { x0: 0, y0: 600, x1: 1, y1: 660 }, text: 'Burger classique', alreadyRead: false };
 const captureRead = (name: string | undefined): ReceiptCaptureReading => ({
   status: name === 'chat.png' ? 'unrecognized' : 'read',
   platform: 'deliveroo',
-  rows: [],
+  rows: name === 'paulette.png' ? [firstRow] : [],
   useless: name === 'chat.png',
 });
 const cents = (amount: number) => centsSchema.parse(amount);
@@ -391,5 +393,84 @@ describe('an expense with a receipt, on the split’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(screen.getByText("Corrige l'écart avant d'ajouter")).toBeDefined();
     expect(posted).toHaveLength(0);
+  });
+
+  it('folds the share of each under the lines, with what is left, and unfolds it on each member checked', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    // No amount to type for a member: the lines are the split.
+    expect(screen.queryByLabelText('Montant de Alice')).toBeNull();
+    const shares = screen.getByRole('button', { name: /^Part de chacun/ });
+    expect(shares.getAttribute('aria-expanded')).toBe('false');
+    expect(shown(shares.textContent)).toBe(shown(`Part de chacunreste 0,00${nbsp}€`));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 2' }));
+    await user.click(shares);
+    expect(screen.getByLabelText('Part de Alice').textContent).toBe('39,54');
+    expect(screen.getByLabelText(/^Part de Bruno/).textContent).toBe('25,64');
+  });
+
+  it('says what is missing goes to the rest, in the band and in the share of each', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer le montant à part Frites patates douces' }));
+    expect(screen.getByText(shown(`1 capture · il manque 4,50${nbsp}€`))).toBeDefined();
+    expect(screen.getByText('va au reste, partagé entre les 2')).toBeDefined();
+    expect(shown(screen.getByRole('button', { name: /^Part de chacun/ }).textContent)).toBe(shown(`Part de chacunreste 4,50${nbsp}€`));
+  });
+
+  it('opens a dish on where it was read, says its label retouched, and the total with the amount typed', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    expect(within(sheet).getByText('Lu sur la capture 1')).toBeDefined();
+    expect(within(sheet).getByRole('img', { name: 'La ligne lue sur la capture 1' })).toBeDefined();
+    expect(within(sheet).queryByText(/^Le nom lu reste sur la capture/)).toBeNull();
+    await user.type(within(sheet).getByLabelText('Quoi (facultatif)'), ' maison');
+    expect(within(sheet).getByText(/^Le nom lu reste sur la capture/)).toBeDefined();
+    const amount = within(sheet).getByLabelText<HTMLInputElement>('Montant');
+    await user.clear(amount);
+    await user.type(amount, '19,90');
+    expect(within(sheet).getByText(shown(`Avec 19,90${nbsp}€ : encore 6,00${nbsp}€ de trop.`))).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    // Over the total, no line is marked: the band and the share of each say it.
+    expect(shown(screen.getByRole('button', { name: /^Part de chacun/ }).textContent)).toBe(shown(`Part de chacun6,00${nbsp}€ de trop`));
+    expect(document.querySelectorAll('[data-over="true"]')).toHaveLength(1);
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\) maison/ }));
+    const again = screen.getByRole('dialog', { name: 'Montant à part' });
+    expect(within(again).getByText(shown(`Avec 19,90${nbsp}€ : encore 6,00${nbsp}€ de trop.`))).toBeDefined();
+    await user.clear(within(again).getByLabelText('Montant'));
+    await user.type(within(again).getByLabelText('Montant'), '13,90');
+    expect(within(again).getByText(shown(`Avec 13,90${nbsp}€ : les lignes font le total.`))).toBeDefined();
+  });
+
+  it('reads a capture added on the split, nothing saved meanwhile, its discount then for everyone checked', async () => {
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter une capture' }));
+    reader.held.set('promo.png', () => undefined);
+    await user.upload(gallery(), picture('promo.png'));
+    expect(await screen.findByText('Lecture… capture 2 sur 2')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(posted).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Montant à part ou remise' }).closest('fieldset')?.disabled).toBe(true);
+    reader.held.get('promo.png')?.();
+    expect(await screen.findByText('2 captures · total contrôlé')).toBeDefined();
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    expect(within(items).getByRole('button', { name: /^Code promo/ }).textContent).toContain('remise');
+    expect(screen.getByText(shown(`57,18${nbsp}€ payés par moi · 4 déc.`))).toBeDefined();
   });
 });

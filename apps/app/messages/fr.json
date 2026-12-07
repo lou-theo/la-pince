@@ -1003,6 +1003,18 @@
   "ticket_dishes_one": "1 plat à attribuer",
   "ticket_dishes": "{count} plats à attribuer",
   "ticket_all_assigned": "Tout est attribué",
-  "ticket_share_one": "Partager le plat à {members}",
-  "ticket_share": "Partager les {count} à {members}"
+  "ticket_share_one": "Le partager à {members}",
+  "ticket_share": "Partager les {count} à {members}",
+  "ticket_split_missing_hint": "va au reste, partagé entre les {count}",
+  "ticket_split_missing_hint_one": "va au reste",
+  "ticket_shares": "Part de chacun",
+  "ticket_shares_rest": "reste {amount}",
+  "ticket_shares_over": "{amount} de trop",
+  "ticket_read_on": "Lu sur la capture {rank}",
+  "ticket_read_on_several": "Lu sur les captures {ranks}",
+  "ticket_read_row": "La ligne lue sur la capture {rank}",
+  "ticket_label_retouched": "Le nom lu reste sur la capture ; le libellé se retouche comme pour tout montant à part.",
+  "ticket_sheet_checked": "Avec {amount} : les lignes font le total.",
+  "ticket_sheet_excess": "Avec {amount} : encore {gap} de trop.",
+  "ticket_sheet_missing": "Avec {amount} : il manque {gap}, qui va au reste."
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import type { FormState } from '../model/operationForm.ts';
-import { type OrderName, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
+import { type OrderName, type ReadPlace, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
@@ -210,16 +210,18 @@ function ordersText(orders: readonly OrderName[]): string {
 
 interface SplitBandProps extends Pictures {
   readonly state: FormState;
+  /** Opens the gallery for one more capture, read into the order already there. */
+  readonly onAdd: () => void;
   /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
   readonly gapError: boolean;
   readonly errorId: string;
 }
 
 /**
- * The band of the captures at the top of the split's step (decision of the import, point 22): the state of the total, the lines to pay against
- * the amount of the expense, which an excess forbids to save.
+ * The band of the captures at the top of the split's step (decision of the import, point 22): the tile that adds a capture, and the state of the
+ * total, the lines to pay against the amount of the expense, which an excess forbids to save and a shortfall leaves to the rest.
  */
-export function SplitBand({ captures, picture, state, gapError, errorId }: SplitBandProps): ReactNode {
+export function SplitBand({ captures, picture, state, onAdd, gapError, errorId }: SplitBandProps): ReactNode {
   const banner = totalBanner(state);
   if (banner === undefined) {
     return null;
@@ -231,11 +233,15 @@ export function SplitBand({ captures, picture, state, gapError, errorId }: Split
     sum: formatCents(toPay),
     amount: formatCents(typed ?? 0),
   });
-  const [title, hint] = splitTexts(check, label, typed ?? 0, gap);
+  const rest = state.checked.length > 1 ? m.ticket_split_missing_hint({ count: String(state.checked.length) }) : m.ticket_split_missing_hint_one();
+  const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
   return (
     <div className={styles.split}>
       <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
         <Thumbnails captures={captures} picture={picture} />
+        <button className={`${styles.addTile ?? ''} ${styles.smallTile ?? ''}`} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
+          <span aria-hidden="true">+</span>
+        </button>
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
           <span className={styles.hint}>{hint}</span>
@@ -250,17 +256,53 @@ export function SplitBand({ captures, picture, state, gapError, errorId }: Split
   );
 }
 
-function splitTexts(check: TotalCheck, label: string, typed: number, gap: string): readonly [string, string] {
+function splitTexts(check: TotalCheck, label: string, typed: number, gap: string, rest: string): readonly [string, string] {
   switch (check.state) {
     case 'checked':
       return [m.ticket_split_checked({ captures: label }), m.ticket_split_checked_hint({ amount: formatCents(typed) })];
     case 'excess':
       return [m.ticket_split_excess({ captures: label, amount: formatCents(check.cents) }), gap];
     case 'missing':
-      return [m.ticket_split_missing({ captures: label, amount: formatCents(check.cents) }), gap];
+      return [m.ticket_split_missing({ captures: label, amount: formatCents(check.cents) }), rest];
     case 'unchecked':
       return [m.ticket_split_unchecked({ captures: label }), m.ticket_split_unchecked_hint()];
   }
+}
+
+/**
+ * In the sheet of a read line, where it was read: « Lu sur la capture 2 », and its row cut out of the capture, a little above it and the options
+ * under it, the capture's whole width.
+ */
+export function ReadOn({ place, picture }: { readonly place: ReadPlace; readonly picture: (key: string) => string | undefined }): ReactNode {
+  const [first = 1] = place.ranks;
+  const ranks = place.ranks.map(String);
+  const last = ranks.pop() ?? '';
+  const url = place.row === undefined ? undefined : picture(place.row.capture);
+  let cut: ReactNode = null;
+  if (place.row !== undefined && url !== undefined) {
+    const { box, options, width, height } = place.row;
+    const line = box.y1 - box.y0;
+    const top = Math.max(0, box.y0 - line / 2);
+    const bottom = Math.min(height, box.y1 + line * (options * 1.6 + 0.5));
+    cut = (
+      <svg
+        className={styles.readRow}
+        viewBox={`0 ${String(top)} ${String(width)} ${String(bottom - top)}`}
+        role="img"
+        aria-label={m.ticket_read_row({ rank: String(first) })}
+      >
+        <image href={url} width={width} height={height} />
+      </svg>
+    );
+  }
+  return (
+    <div className={styles.readOn}>
+      <p className={styles.readOnLabel}>
+        {ranks.length === 0 ? m.ticket_read_on({ rank: last }) : m.ticket_read_on_several({ ranks: m.ticket_and({ first: ranks.join(', '), last }) })}
+      </p>
+      {cut}
+    </div>
+  );
 }
 
 function Thumbnails({ captures, picture }: Pictures) {
