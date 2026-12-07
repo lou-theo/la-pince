@@ -98,7 +98,17 @@ describe('THEME_COLORS', () => {
     expect(variable(selector, 'color-surface')).toBe(THEME_COLORS[theme].surface);
   });
 
-  it('sets on a chosen tag the light theme’s dark text in the dark theme', () => {
+  it('takes the text of a chosen tag in the dark theme from the light theme’s text', () => {
     expect(variable(':root', 'color-text')).toBe(THEME_COLORS.dark.onStrong);
+  });
+
+  // The CSS sets the text of a chosen tag itself: the contrasts hold only if it is the one computed on.
+  const chip = readFileSync('src/screens/TagChip.module.css', 'utf8');
+  it.each([
+    ['light', '.colors,'],
+    ['dark', ":global(:root[data-theme='dark']) .colors,"],
+  ] as const)('sets on a chosen tag of the %s theme the text the contrasts are computed on', (theme, selector) => {
+    const rule = chip.slice(chip.indexOf(selector), chip.indexOf('}', chip.indexOf(selector)));
+    expect(/--tag-on-strong: (#[0-9a-f]{6});/.exec(rule)?.[1]).toBe(THEME_COLORS[theme].onStrong);
   });
 });

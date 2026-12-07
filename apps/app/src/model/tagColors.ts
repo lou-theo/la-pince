@@ -46,8 +46,8 @@ function luminance(hex: string): number {
 
 /** Contrast ratio of two hexadecimal colors, as WCAG computes it: from 1 to 21. */
 export function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+  const [first, second] = [luminance(a), luminance(b)];
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
 /** The two colors of a type in one theme: the tint behind a tag, the strong color of its text, its border and a chosen tag's background. */
