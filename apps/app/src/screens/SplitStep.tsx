@@ -1,4 +1,4 @@
-import { MAX_ENTRY_ITEMS, type Member, type MemberId, type TotalCheck } from '@la-pince/core';
+import { MAX_ENTRY_ITEMS, type Member, type MemberId } from '@la-pince/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -9,7 +9,6 @@ import {
   discountsSum,
   type FormAction,
   type FormErrors,
-  formReducer,
   type FormState,
   type ItemDraft,
   type ItemError,
@@ -19,7 +18,6 @@ import {
   previewEffect,
   previewShares,
   provisionalEffect,
-  reachedByDiscounts,
   shareOf,
   typedCents,
   typedOf,
@@ -29,15 +27,17 @@ import {
   weightOf,
 } from '../model/operationForm.ts';
 import { type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
-import { readPlace, type TicketCaptures } from '../model/ticketCaptures.ts';
-import { type DishesHeading, dishesHeading, sheetCheck, type TicketAction, totalBanner } from '../model/ticketImport.ts';
+import type { TicketCaptures } from '../model/ticketCaptures.ts';
+import { type DishesHeading, dishesHeading, type TicketAction, totalBanner } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { AvatarStack } from './AvatarStack.tsx';
+import { CaptureViewing } from './CaptureViewer.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
-import { eachText, ItemSheet } from './ItemSheet.tsx';
+import { eachText } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
+import { LineSheet, type OpenItem } from './LineSheet.tsx';
 import styles from './SplitStep.module.css';
-import { ReadOn, SplitBand } from './TicketBand.tsx';
+import { SplitBand } from './TicketBand.tsx';
 import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
@@ -61,19 +61,13 @@ interface SplitReceipt {
   readonly picture: (key: string) => string | undefined;
   /** Opens the gallery for one more capture. */
   readonly onAdd: () => void;
+  /** Takes a capture out from the viewer, the order then read again on those left. */
+  readonly onRemove: (key: string) => void;
   /**
    * The band of the expense's step while a capture added here is read, or the reading stopped or paused: the lines wait for the order read on
    * every capture, untouchable meanwhile, a reading changing the places of the sheet's line.
    */
   readonly reading?: ReactNode;
-}
-
-/** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
-interface OpenItem {
-  readonly index: number | undefined;
-  readonly draft: ItemDraft;
-  /** What takes the focus back once the sheet closes. */
-  readonly opener: HTMLElement | null;
 }
 
 /**
@@ -85,6 +79,12 @@ interface OpenItem {
 export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack, receipt }: SplitStepProps): ReactNode {
   const ids = { panel: useId(), heading: useId(), gap: useId(), tooMany: useId() };
   const [openItem, setOpenItem] = useState<OpenItem>();
+  // The viewer of the captures, on capture `capture` of the band: from the band, or from the sheet of a read line, over it and untouchable.
+  const [viewing, setViewing] = useState<{ readonly capture: number; readonly overSheet: boolean }>();
+  // Back to a plain split, the viewer has nothing left to show: a new import opens without it.
+  if (receipt === undefined && viewing !== undefined) {
+    setViewing(undefined);
+  }
   const addButton = useRef<HTMLButtonElement>(null);
   const chosen = members.filter((member) => state.checked.includes(member.id));
   const weights = state.mode === 'weights';
@@ -148,6 +148,9 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
               photos={view.edit.photos}
               state={state}
               onAdd={receipt.onAdd}
+              onView={(capture) => {
+                setViewing({ capture, overSheet: false });
+              }}
               gapError={gapError}
               errorId={ids.gap}
             />
@@ -286,26 +289,39 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
         ) : null}
       </fieldset>
       {openItem === undefined ? null : (
-        <ItemSheet
+        <LineSheet
           view={view}
           members={chosen}
           shortName={shortName}
-          initial={openItem.draft}
-          isNew={openItem.index === undefined}
-          reached={(item) => reachedByDiscounts(formReducer(state, { type: 'item', index: openItem.index, item }))}
+          state={state}
+          dispatch={dispatch}
+          open={openItem}
           {...(receipt === undefined
             ? {}
             : {
-                check: (item: ItemDraft) => checkText(sheetCheck(state, openItem.index, item), item),
-                ...readOn(receipt, openItem.draft),
+                receipt,
+                onView: (capture: number) => {
+                  setViewing({ capture, overSheet: true });
+                },
               })}
-          onDone={(item) => {
-            dispatch({ type: 'item', index: openItem.index, item });
-          }}
           onClosed={() => {
-            // Browsers give the focus back by themselves; a test environment may not, and the opener of a new separate amount stays in place.
-            openItem.opener?.focus();
             setOpenItem(undefined);
+          }}
+        />
+      )}
+      {receipt === undefined || viewing === undefined ? null : (
+        <CaptureViewing
+          view={view}
+          members={chosen}
+          shortName={shortName}
+          state={state}
+          dispatch={dispatch}
+          receipt={receipt}
+          today={today}
+          start={viewing.capture}
+          readOnly={viewing.overSheet}
+          onClosed={() => {
+            setViewing(undefined);
           }}
         />
       )}
@@ -659,28 +675,6 @@ function Dishes({ heading, dispatch }: { readonly heading: DishesHeading | undef
       )}
     </div>
   );
-}
-
-/** What the sheet says of the total with its amount, « Avec 15,50 € : les lignes font le total. ». */
-function checkText(check: TotalCheck | undefined, item: ItemDraft): string | undefined {
-  const amount = formatCents(typedCents(item.amount) ?? 0);
-  switch (check?.state) {
-    case 'checked':
-      return m.ticket_sheet_checked({ amount });
-    case 'excess':
-      return m.ticket_sheet_excess({ amount, gap: formatCents(check.cents) });
-    case 'missing':
-      return m.ticket_sheet_missing({ amount, gap: formatCents(check.cents) });
-    case 'unchecked':
-    case undefined:
-      return undefined;
-  }
-}
-
-/** Where a read line was read, for its sheet; nothing for a line typed by hand. */
-function readOn(receipt: SplitReceipt, item: ItemDraft): { read?: ReactNode } {
-  const place = item.read === undefined ? undefined : readPlace(receipt.captures, item.read);
-  return place === undefined ? {} : { read: <ReadOn place={place} picture={receipt.picture} /> };
 }
 
 /**

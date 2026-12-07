@@ -1,9 +1,8 @@
-import { type Emoji, emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema, MAX_EMOJI_KEYWORDS } from '@la-pince/core';
+import { type Emoji, emojiSchema, type GroupEmoji, groupEmojiIdSchema, groupEmojiSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import type { OperationView } from './group.ts';
 import {
-  addKeyword,
   aliveByName,
   emojiUseOf,
   emojiUses,
@@ -176,24 +175,6 @@ describe('a name already taken', () => {
     expect(nameTakenBy('Tête de Basile', groupEmoji, id('e1'))).toBeUndefined();
     expect(nameTakenBy('Ancien logo', groupEmoji)).toBeUndefined();
     expect(nameTakenBy('   ', groupEmoji)).toBeUndefined();
-  });
-});
-
-describe('the keywords', () => {
-  it('adds a keyword trimmed at the end', () => {
-    expect(addKeyword(['apéro'], '  chef ')).toStrictEqual(['apéro', 'chef']);
-  });
-
-  it('cuts a keyword to 30 characters, never inside one', () => {
-    expect(addKeyword([], `${'a'.repeat(29)}🍺🍺`)).toStrictEqual([`${'a'.repeat(29)}🍺`]);
-  });
-
-  it('keeps the list as it is for an empty text, a keyword already there, or a full list', () => {
-    const keywords = ['Apéro'];
-    expect(addKeyword(keywords, '   ')).toBe(keywords);
-    expect(addKeyword(keywords, 'apero')).toBe(keywords);
-    const full = Array.from({ length: MAX_EMOJI_KEYWORDS }, (_, index) => `mot ${String(index)}`);
-    expect(addKeyword(full, 'encore')).toBe(full);
   });
 });
 

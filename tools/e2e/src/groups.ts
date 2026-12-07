@@ -24,6 +24,7 @@ export const scenarios = [
   'payers',
   'expense-type',
   'ticket',
+  'ticket-viewer',
   'emoji',
   'group-emoji',
   'group-icon',

@@ -6,6 +6,7 @@ import { emojiErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { emojiKey } from '../model/emojiPicker.ts';
 import { type EmojiUse, emojiUseOf, emojiUses, nameTakenBy } from '../model/groupEmoji.ts';
+import { EMOJI_KEYWORDS } from '../model/keywords.ts';
 import type { EmojiError } from '../sync/client.ts';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
 import { EditOffline } from './EditOffline.tsx';
@@ -13,7 +14,7 @@ import { EmojiGlyph } from './EmojiGlyph.tsx';
 import styles from './GroupEmoji.module.css';
 import { GroupEmojiDelete } from './GroupEmojiDelete.tsx';
 import { OpaqueWarning, Previews } from './GroupEmojiImport.tsx';
-import { KeywordTags } from './KeywordTags.tsx';
+import { SavedKeywords } from './KeywordTags.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import me from './Me.module.css';
@@ -111,7 +112,14 @@ function OpenEmoji({
             <span className={styles.use}>{describeOpenUse(use)}</span>
           </div>
         </div>
-        <Keywords view={view} emoji={emoji} />
+        <SavedKeywords
+          keywords={emoji.keywords}
+          hint={m.emoji_keywords_hint()}
+          limits={EMOJI_KEYWORDS}
+          online={view.edit.online}
+          onSave={(keywords) => view.edit.updateEmoji(emoji.id, { keywords })}
+          errorMessage={emojiErrorMessage}
+        />
         <ImageSection
           view={view}
           emoji={emoji}
@@ -136,57 +144,6 @@ function OpenEmoji({
         onDelete={onDelete}
       />
     </>
-  );
-}
-
-/**
- * The keywords as tags, each one added or taken away saved at once (decision `docs/decisions/emoji.md`, point 20). One change is sent at a time, the
- * whole list each time, a change made meanwhile sending the latest list in its turn; a failure puts back the keywords the group holds, and says why.
- */
-function Keywords({ view, emoji }: { readonly view: GroupView; readonly emoji: GroupEmoji }) {
-  const mounted = useMounted();
-  const [draft, setDraft] = useState('');
-  // The keywords as last changed here, shown until their answer; the group's otherwise.
-  const [changed, setChanged] = useState<readonly string[]>();
-  const [error, setError] = useState<EmojiError>();
-  const sending = useRef(Promise.resolve());
-  const latest = useRef(0);
-  useHoldUpdate(draft.trim() !== '' || changed !== undefined);
-  const shown = changed ?? emoji.keywords;
-  const save = (keywords: readonly string[]) => {
-    // `addKeyword` gives the same list back for a keyword already there.
-    if (keywords === shown) {
-      return;
-    }
-    setChanged(keywords);
-    setError(undefined);
-    latest.current += 1;
-    const turn = latest.current;
-    sending.current = sending.current.then(async () => {
-      // A change waiting when the screen is left is dropped: sent later, it would undo the keywords saved by the screen opened again meanwhile.
-      const current = () => turn === latest.current && mounted.current;
-      if (!current()) {
-        return;
-      }
-      const result = await view.edit.updateEmoji(emoji.id, { keywords: [...keywords] });
-      if (!current()) {
-        return;
-      }
-      setChanged(undefined);
-      if (!result.ok) {
-        setError(result.error);
-      }
-    });
-  };
-  return (
-    <div className={styles.field}>
-      <KeywordTags keywords={shown} onChange={save} draft={draft} onDraft={setDraft} disabled={!view.edit.online} busy={changed !== undefined} />
-      {error === undefined ? null : (
-        <p className={styles.error} role="alert">
-          {m.emoji_keywords_failed({ reason: emojiErrorMessage(error) })}
-        </p>
-      )}
-    </div>
   );
 }
 
