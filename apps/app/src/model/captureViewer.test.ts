@@ -675,6 +675,31 @@ describe('savedReceiptReducer', () => {
     expect(payersTotal(withoutR)).toBe(1800);
   });
 
+  it('keeps the amount read and the discounts taken out when a reading of fewer captures comes after a fuller one', () => {
+    // 22,00 € of dish, 20,00 € printed, a discount of 2,00 € on its own capture.
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2200), { role: 'total', text: 'Total', amount: 2000 });
+    const R = capture({ role: 'discount', text: 'Remise fidélité', amount: 200 });
+    const [pv, rv] = [captureVersionSchema.parse('p'.repeat(22)), captureVersionSchema.parse('r'.repeat(22))];
+    const PR = readReceiptOrder([P, R]);
+    const fuller = run(reopen(imported(PR, [pv, rv])), { type: 'reopen', reading: PR, captures: [pv, rv] });
+    const paid = payersTotal(fuller);
+    const fewer = run(fuller, { type: 'reopen', reading: readReceiptOrder([P]), captures: [pv] });
+    expect(fewer.receipt?.amount).toBe(fuller.receipt?.amount);
+    const withoutR = run(
+      { ...fewer, captures: [{ version: pv }, { version: rv }] },
+      { type: 'removeCapture', capture: rv, reading: readReceiptOrder([P]), captures: [pv] },
+    );
+    expect(payersTotal(withoutR)).toBe(paid);
+    // The discount taken out by hand, the dish brought down to the amount: the reading of the dish alone says the amount as reopening on it does.
+    const first = imported(PR, [pv, rv]);
+    const index = first.items.findIndex((item) => item.label === 'Remise fidélité');
+    const fitted = retype(apply(first, { type: 'removeItem', index }), 0, { amount: '20,00' });
+    const opened = run(reopen(fitted), { type: 'reopen', reading: PR, captures: [pv, rv] });
+    const alone = run(opened, { type: 'reopen', reading: readReceiptOrder([P]), captures: [pv] });
+    expect(reopened(reopen(fitted), readReceiptOrder([P]), [pv]).receipt?.orderAmount).toBe(2000);
+    expect([alone.receipt?.orderAmount, alone.receipt?.amount]).toStrictEqual([2000, '20,00']);
+  });
+
   it('keeps what was paid, every share summing to it and the lines read elsewhere, whichever capture is taken out and whoever the dishes were given to', () => {
     fc.assert(
       fc.property(fc.array(fc.subarray([...four], { minLength: 1 }), { minLength: 5, maxLength: 5 }), fc.constantFrom(va, vb), (given, out) => {

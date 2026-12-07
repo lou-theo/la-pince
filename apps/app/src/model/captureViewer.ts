@@ -414,12 +414,16 @@ function rematched(
   );
   const { items, left } = adopt(known, fresh, false);
   const out = [...dismissed, ...left.map((unit) => markOf(unit, false))];
-  // The discounts read and taken out by hand come off the amount read, as in `reopened`.
-  const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' ? mark.amount : 0), 0);
+  // The discounts read and taken out by hand come off the amount read, as in `reopened`: those of this reading only.
+  const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' && lineOf(mark) !== undefined ? mark.amount : 0), 0);
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   const { amount: read, ownAmount: own, ...receipt } = state.receipt;
-  // The amount read on fewer captures is no longer the order's once another capture changes it: it is matched again, as in `reopened`.
-  const changed = orderAmount !== undefined && orderAmount !== state.receipt.orderAmount;
+  // The amount read on fewer captures is no longer the order's once another capture changes it: it is matched again, as in `reopened`. A reading
+  // of fewer captures than a line was read on, one reloaded without its reading, changes nothing of it.
+  const fewer = [...state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...state.receipt.dismissed].some((mark) =>
+    mark.sources.every((source) => !captures.includes(source.capture)),
+  );
+  const changed = !fewer && orderAmount !== undefined && orderAmount !== state.receipt.orderAmount;
   const kept = read !== undefined && (!changed || typedCents(read) === orderAmount) ? read : undefined;
   const stillRead = kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
   const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
