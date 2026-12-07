@@ -1,6 +1,5 @@
-import { type Emoji, type GroupEmoji, REIMBURSEMENT_EMOJI, resolveEmoji } from '@la-pince/core';
+import { type Emoji, emojiKey, type GroupEmoji, REIMBURSEMENT_EMOJI, resolveEmoji } from '@la-pince/core';
 
-import { emojiKey } from './emojiPicker.ts';
 import type { OperationView } from './group.ts';
 
 // What each emoji resolves to, by list of the group's emoji: a list of 2,700 expenses resolves the same few emoji again and again.
