@@ -24,8 +24,7 @@ export interface TagCreation {
 }
 
 /**
- * Creates tags of `type` by their name (decision `docs/decisions/etiquettes.md`, point 18: online only), shared by the list of the group's tags and
- * the creation on the fly of the entry. The tag's id is drawn when the field opens and sent again with each try, so that a request whose answer was
+ * Creates tags of `type` by their name (decision `docs/decisions/etiquettes.md`, point 18: online only). The tag's id is drawn when the field opens and sent again with each try, so that a request whose answer was
  * lost finds the tag it created; a new one is drawn once a tag is created. A name typed holds an update of the app, which would lose it.
  */
 export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
@@ -46,6 +45,11 @@ export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
     name: typed,
     setName: (text) => {
       setTyped(text);
+      // The id of a try that failed may have created the tag under the name it sent: another name gets its own id, since the server answers a
+      // known id as a replay without changing the name.
+      if (failure !== undefined) {
+        setId(drawId());
+      }
       setFailure(undefined);
     },
     error,

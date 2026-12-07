@@ -1,5 +1,5 @@
 import { type Change, type GroupResponse, groupResponseSchema } from '@la-pince/core';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -204,6 +204,36 @@ describe('adding a tag', () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]).toStrictEqual(sent[0]);
     expect(server.group().tags?.filter((tag) => tag.name === 'Bar')).toHaveLength(1);
+  });
+
+  it('sends a name changed after an answer lost under a new id, which the server would answer as a replay of the first name', async () => {
+    const server = fakeServer({ token, group: testTaggedGroup, changes });
+    const sent: { id: string; name: string }[] = [];
+    let lose = true;
+    const fetchFn: typeof server.fetch = async (url, init) => {
+      if (url.endsWith('/tags')) {
+        sent.push(JSON.parse(typeof init?.body === 'string' ? init.body : 'null') as { id: string; name: string });
+        if (lose) {
+          lose = false;
+          await server.fetch(url, init);
+          throw new TypeError('Failed to fetch');
+        }
+      }
+      return server.fetch(url, init);
+    };
+    await rememberMember(token, 'm2');
+    renderApp(`/g/${token}/moi/groupe/etiquettes`, fetchFn);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Ajouter une étiquette dans Catégorie' }));
+    const field = screen.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' });
+    await user.type(field, 'Bar{Enter}');
+    await screen.findByRole('alert');
+    await user.type(field, 's{Enter}');
+    await waitFor(() => {
+      expect(server.group().tags?.map((tag) => tag.name)).toContain('Bars');
+    });
+    expect(sent.map((tag) => tag.name)).toStrictEqual(['Bar', 'Bars']);
+    expect(sent[1]?.id).not.toBe(sent[0]?.id);
   });
 
   it('is greyed without network, the screen still open', async () => {
