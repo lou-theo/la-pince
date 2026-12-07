@@ -61,6 +61,8 @@ export interface ReadMark {
   readonly amount: number;
   /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
   readonly touched: boolean;
+  /** A separate amount typed that a capture added to a saved expense took as its line: typed again, not taken out, once that capture leaves. */
+  readonly adopted?: true;
 }
 
 /** What the reading of a receipt put in the form (`ticketImport.ts`), never saved. */
@@ -78,6 +80,11 @@ export interface ReceiptFill {
   readonly orderAmount?: number;
   /** Read lines taken out by hand: a later reading does not bring them back. */
   readonly dismissed: readonly ReadMark[];
+  /**
+   * On a saved expense, while captures are added, its amount and this fill as they were before: given back once the captures added all leave, so
+   * that letting an addition go leaves what was paid as it was.
+   */
+  readonly beforeAdding?: { readonly amount: string; readonly receipt: ReceiptFill };
 }
 
 /** A payer beside the first, with the amount typed for them; the first payer pays what they leave of the total. */

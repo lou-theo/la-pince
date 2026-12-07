@@ -197,7 +197,7 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
         dismissed.push(read);
         dismissedOff += line.list === 'discounts' ? amount : 0;
       } else if (kept?.mark.touched === true) {
-        items.push({ ...kept.item, read: { ...read, touched: true } });
+        items.push({ ...kept.item, read: { ...read, touched: true, ...(kept.mark.adopted === true ? { adopted: true } : {}) } });
       } else {
         addedDishes += kept === undefined && line.list === 'dishes' ? 1 : 0;
         items.push({

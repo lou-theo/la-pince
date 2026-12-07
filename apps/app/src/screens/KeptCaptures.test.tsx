@@ -413,6 +413,29 @@ describe('a capture added to an expense saved with its captures', () => {
     expect(citedBy(posted[0])).toStrictEqual([{ version: first }]);
   });
 
+  it('takes a capture added and read out from the viewer: its lines leave, the amount typed stays, and nothing is left to save', async () => {
+    serve({ [first]: 'kept' });
+    const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    await user.click(within(split).getByRole('button', { name: 'Voir la capture 2' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Retirer la capture 2' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' })).getByRole('button', { name: 'Retirer la capture' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    // Back to those kept alone: the dish and the fee it brought gone, the amount saved as it was, its rest as before.
+    await screen.findByRole('region', { name: /^1 capture · il manque 7,49\s€$/u });
+    expect(screen.queryByText('1 plat à attribuer')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tarte fine/u })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(posted).toHaveLength(0);
+  });
+
   it("takes the captures added out with « Annuler l'ajout » when the reader cannot read them offline", async () => {
     serve({ [first]: 'kept' });
     reader.offline = true;

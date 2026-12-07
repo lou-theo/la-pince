@@ -229,7 +229,7 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
   return {
     items: items.map((item, index) => {
       const unit = taken.get(index);
-      return unit === undefined ? item : { ...item, read: markOf(unit, true) };
+      return unit === undefined ? item : { ...item, read: { ...markOf(unit, true), ...(sameAmount ? { adopted: true as const } : {}) } };
     }),
     left: left(),
   };
@@ -291,25 +291,38 @@ export function withSavedReading(state: FormState, reading: ReceiptReading, capt
   const next = withReading({ ...state, items }, reading, { captures, today: '' });
   // A reading puts the form in a split by amounts, which would share the rest equally instead of by the shares saved.
   const mode = state.mode === 'weights' ? state.mode : next.state.mode;
-  return { ...next, state: { ...next.state, mode } };
+  // A line typed that a capture added took, read nowhere any more: typed again, as before the capture came.
+  const typedAgain = state.items.flatMap((item) => {
+    const { read, ...typed } = item;
+    return read?.adopted === true && !lines.some((line) => sharesSource(read.sources, line.sources)) ? [typed] : [];
+  });
+  return { ...next, state: { ...next.state, mode, items: [...next.state.items, ...typedAgain] } };
 }
 
 /**
  * The captures a saved expense keeps once a capture is added or taken out: `stored` those it kept, in their order, then those `reading` read
  * for the first time, each by its key in `captures`; a capture whose lines all show on the others kept is not kept, judged over them all, those
  * kept before included, as `reading` judges them (`useless`), so `reading` reads the captures kept first, then those added. A capture kept whose reading is
- * missing (`captureAbsence`) is not judged and stays until taken out by hand. The first `MAX_RECEIPT_CAPTURES` useful are kept; `leaving` gives
- * those kept before that are not any more, `useful` the number of useful ones (« 10 captures sur 12 gardées »).
+ * missing (`captureAbsence`) is not judged and stays until taken out by hand. The first `MAX_RECEIPT_CAPTURES` useful are kept; past them, those
+ * kept before all stay, useless or not, since the capture that shows their lines may be one left out; `leaving` gives those kept before that are
+ * not any more, `useful` the number of useful ones (« 10 captures sur 12 gardées »), `overCap` those of them left out.
  */
 export function capturesKept({ stored, reading, captures }: { stored: readonly string[]; reading: ReceiptReading; captures: readonly string[] }): {
   readonly kept: readonly string[];
   readonly leaving: readonly string[];
   readonly useful: number;
+  readonly overCap: number;
 } {
   const useless = (key: string) => reading.captures[captures.indexOf(key)]?.useless === true;
-  const useful = [...stored, ...captures.filter((key) => !stored.includes(key))].filter((key) => !useless(key));
-  const kept = useful.slice(0, MAX_RECEIPT_CAPTURES);
-  return { kept, leaving: stored.filter((key) => !kept.includes(key)), useful: useful.length };
+  const added = captures.filter((key) => !stored.includes(key) && !useless(key));
+  const useful = [...stored.filter((key) => !useless(key)), ...added];
+  const kept = useful.length > MAX_RECEIPT_CAPTURES ? [...stored, ...added].slice(0, MAX_RECEIPT_CAPTURES) : useful;
+  return {
+    kept,
+    leaving: stored.filter((key) => !kept.includes(key)),
+    useful: useful.length,
+    overCap: useful.filter((key) => !kept.includes(key)).length,
+  };
 }
 
 /**
@@ -409,16 +422,16 @@ export function keptAfterAdding(captures: TicketCaptures): KeptNote | undefined 
   if (stored === undefined || reading === undefined || captures.captures.every((capture) => stored.includes(capture.key))) {
     return undefined;
   }
-  const { kept, useful } = capturesKept({ stored, reading, captures: readingKeys });
+  const { kept, overCap } = capturesKept({ stored, reading, captures: readingKeys });
   const useless = captures.captures.flatMap((capture, index) =>
-    reading.captures[readingKeys.indexOf(capture.key)]?.useless === true ? [index + 1] : [],
+    reading.captures[readingKeys.indexOf(capture.key)]?.useless === true && !kept.includes(capture.key) ? [index + 1] : [],
   );
-  return { kind: 'kept', kept: kept.length, useless, overCap: useful - kept.length };
+  return { kind: 'kept', kept: kept.length, useless, overCap };
 }
 
 /**
  * The captures added to a saved expense, by their ranks in the band, and the read lines of the form seen on them alone, those they brought
- * (« Capture 2 ajoutée : 3 lignes nouvelles »); none while no capture is added.
+ * (« Capture 2 ajoutée : 3 lignes nouvelles »), a line typed that they took (`adopted`) not among them; none while no capture is added.
  */
 export function addedNote(state: FormState, captures: TicketCaptures): { readonly ranks: readonly number[]; readonly lines: number } | undefined {
   const { kept } = captures;
@@ -429,7 +442,9 @@ export function addedNote(state: FormState, captures: TicketCaptures): { readonl
     return undefined;
   }
   const keys = added.map((capture) => capture.key);
-  const lines = state.items.filter((item) => item.read?.sources.every((source) => keys.includes(source.capture)) === true).length;
+  const lines = state.items.filter(
+    ({ read }) => read !== undefined && read.adopted !== true && read.sources.every((source) => keys.includes(source.capture)),
+  ).length;
   return { ranks: added.map((capture) => capture.rank), lines };
 }
 
@@ -438,12 +453,13 @@ export function addedNote(state: FormState, captures: TicketCaptures): { readonl
  * of its captures (`reopened`), and with a reading that comes later (`rematched`); `removeCapture` takes a capture out (decision of the import,
  * point 32), `reading` and `captures` the order read on those left: the lines read on it alone leave, their amount to the rest, and the next
  * version no longer cites it; the last one out, the expense is a plain one; `addedReading` applies the order read on the captures kept and those
- * added (`withSavedReading`, decision of the import, point 20), or on those kept alone once the added ones are taken out.
+ * added (`withSavedReading`, decision of the import, point 20), or on those kept alone once the added ones are taken out (`added` false), the amount
+ * paid and what the reading held of it then given back as they were before the first capture added.
  */
 export type SavedReceiptAction =
   | TicketAction
   | { readonly type: 'reopen'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
-  | { readonly type: 'addedReading'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
+  | { readonly type: 'addedReading'; readonly reading: ReceiptReading; readonly captures: readonly string[]; readonly added: boolean }
   | { readonly type: 'removeCapture'; readonly capture: string; readonly reading: ReceiptReading | undefined; readonly captures: readonly string[] };
 
 /**
@@ -533,7 +549,18 @@ export function savedReceiptReducer(state: FormState, action: SavedReceiptAction
     return { ...withSavedReading(rest, action.reading ?? { kind: 'nothing', captures: [] }, action.captures).state, captures: left };
   }
   if (action.type === 'addedReading') {
-    return withSavedReading(state, action.reading, action.captures).state;
+    const next = withSavedReading(state, action.reading, action.captures).state;
+    const before = state.receipt?.beforeAdding ?? { amount: state.amount, receipt: state.receipt ?? { dismissed: [] } };
+    if (action.added) {
+      return { ...next, receipt: { ...(next.receipt ?? { dismissed: [] }), beforeAdding: before } };
+    }
+    // The captures added all gone: what was paid, and what the reading held of it, as before they came.
+    return state.receipt?.beforeAdding === undefined ? next : { ...next, amount: before.amount, receipt: before.receipt };
   }
-  return ticketReducer(state, action);
+  // The import's actions rebuild the fill: what was there before the captures added stays with it.
+  const next = ticketReducer(state, action);
+  const before = state.receipt?.beforeAdding;
+  return before === undefined || next.receipt === undefined || next.receipt.beforeAdding !== undefined
+    ? next
+    : { ...next, receipt: { ...next.receipt, beforeAdding: before } };
 }
