@@ -66,6 +66,10 @@ interface SplitReceipt {
   readonly onRemove?: (key: string) => void;
   /** Captures kept with a saved expense: why one is not shown whole. */
   readonly missing?: (key: string) => MissingCapture | undefined;
+  /** Whether a capture can be taken out, when some can and others cannot; none, every one when `onRemove` is there. */
+  readonly removable?: (key: string) => boolean;
+  /** « Prendre Y » in the band: captures added to a saved expense are read on this step, the amount read with them. */
+  readonly onTakeAmount?: () => void;
   /**
    * The band of the expense's step while a capture added here is read, or the reading stopped or paused: the lines wait for the order read on
    * every capture, untouchable meanwhile, a reading changing the places of the sheet's line.
@@ -151,7 +155,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
               photos={view.edit.photos}
               state={state}
               {...(receipt.onAdd === undefined ? {} : { onAdd: receipt.onAdd })}
-              {...(receipt.missing === undefined ? {} : { saved: true })}
+              {...(receipt.onTakeAmount === undefined ? {} : { onTakeAmount: receipt.onTakeAmount })}
               onView={(capture) => {
                 setViewing({ capture, overSheet: false });
               }}

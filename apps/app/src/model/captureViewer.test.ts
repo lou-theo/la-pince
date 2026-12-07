@@ -15,23 +15,27 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  addedNote,
   captureAbsence,
   captureAdding,
   captureRemovable,
   captureRemoval,
   capturesKept,
   captureView,
+  keptAfterAdding,
   type KeptCapture,
   keptTicket,
   reopened,
   type SavedReceiptAction,
   savedReceiptReducer,
+  withAdded,
   withSavedReading,
 } from './captureViewer.ts';
 import { liveOperations } from './group.ts';
 import { centsToInput } from './money.ts';
 import { editForm, type FormState, hasChanged, type ItemDraft, newExpense, payersTotal, readForm } from './operationForm.ts';
-import { type TicketAction, ticketReducer, withReading } from './ticketImport.ts';
+import { capturesReducer, noCaptures, readyToSplit, ticketBand } from './ticketCaptures.ts';
+import { type TicketAction, ticketReducer, totalBanner, withReading } from './ticketImport.ts';
 
 // Every restaurant, dish and amount below is invented.
 
@@ -343,9 +347,9 @@ describe('withSavedReading', () => {
   const savedOnA = (state = imported(readReceiptOrder([A]), ['a'])) =>
     reopened(reopen(apply(state, { type: 'date', value: TODAY }, { type: 'amount', value: '59,70' })), readReceiptOrder([A]), ['a']);
 
-  it('brings, from a capture added, its new lines only, keeps the lines saved and the day chosen, and counts the new ones', () => {
+  it('brings, from a capture added, its new lines only, and keeps the lines saved and the day chosen', () => {
     const saved = savedOnA();
-    const { state, addedLines, addedDishes, removedDishes } = withSavedReading(saved, AB, ['a', 'b']);
+    const { state, addedDishes, removedDishes } = withSavedReading(saved, AB, ['a', 'b']);
     expect(state.items.map(({ label, members }) => [label, members.length])).toStrictEqual([
       ['Burger maison (cheddar)', 4],
       ['Burger maison (bacon)', 4],
@@ -356,7 +360,7 @@ describe('withSavedReading', () => {
       ['Frais de livraison', 4],
       ['Code promo', 4],
     ]);
-    expect([addedLines, addedDishes, removedDishes]).toStrictEqual([4, 1, 0]);
+    expect([addedDishes, removedDishes]).toStrictEqual([1, 0]);
     expect([state.date, state.title, state.amount]).toStrictEqual([TODAY, 'Le Comptoir Inventé', '59,70']);
     expect(state.receipt?.orderAmount).toBe(6518);
   });
@@ -367,18 +371,16 @@ describe('withSavedReading', () => {
     const same = withSavedReading(savedOnA(typed('4,50')), AB, ['a', 'b']);
     expect(labels(same.state).filter((label) => label === 'Tarte fine')).toHaveLength(1);
     expect(same.state.items.find((item) => item.label === 'Tarte fine')).toMatchObject({ members: [carol], read: { touched: true } });
-    expect(same.addedLines).toBe(3);
     const other = withSavedReading(savedOnA(typed('4,00')), AB, ['a', 'b']);
     expect(other.state.items.filter((item) => item.label === 'Tarte fine').map((item) => item.amount)).toStrictEqual(['4,50', '4,00']);
-    expect(other.addedLines).toBe(4);
   });
 
   it('takes out the lines read on a capture taken out, their amount going to the rest, and brings back none taken out by hand', () => {
     const saved = reopened(reopen(apply(imported(), { type: 'removeItem', index: 4 })), AB, ['a', 'b']);
-    expect(withSavedReading(saved, AB, ['a', 'b'])).toMatchObject({ addedLines: 0, removedDishes: 0, removedCharges: 0 });
-    const { state, removedDishes, removedCharges, addedLines } = withSavedReading(saved, readReceiptOrder([A]), ['a']);
+    expect(withSavedReading(saved, AB, ['a', 'b'])).toMatchObject({ addedDishes: 0, removedDishes: 0, removedCharges: 0 });
+    const { state, removedDishes, removedCharges } = withSavedReading(saved, readReceiptOrder([A]), ['a']);
     expect(labels(state)).toStrictEqual(['Burger maison (cheddar)', 'Burger maison (bacon)', 'Poulet croustillant', 'Wrap du jardin']);
-    expect([removedDishes, removedCharges, addedLines]).toStrictEqual([0, 3, 0]);
+    expect([removedDishes, removedCharges]).toStrictEqual([0, 3]);
   });
 
   it('keeps a split by shares, its rest shared by the shares saved', () => {
@@ -397,7 +399,7 @@ describe('withSavedReading', () => {
 
   it('reads nothing new outside an order, on a form never matched with a reading', () => {
     const plain = expense();
-    expect(withSavedReading(plain, { kind: 'nothing', captures: [] }, [])).toMatchObject({ addedLines: 0, addedDishes: 0 });
+    expect(withSavedReading(plain, { kind: 'nothing', captures: [] }, [])).toMatchObject({ addedDishes: 0, state: plain });
   });
 
   it('keeps every share and what was paid to the cent when the captures are read again unchanged, whoever the dishes were given to', () => {
@@ -433,7 +435,7 @@ describe('withSavedReading', () => {
                 );
           const before = shares(assigned);
           const again = withSavedReading(reopened(reopen(assigned), AB, ['a', 'b']), AB, ['a', 'b']);
-          expect(again.addedLines).toBe(0);
+          expect(again.addedDishes).toBe(0);
           expect(shares(again.state)).toStrictEqual(before);
           expect(payersTotal(again.state)).toBe(6018 + rest);
           expect(before?.reduce((sum, share) => sum + share.amount, 0)).toBe(6018 + rest);
@@ -489,10 +491,21 @@ describe('captureAbsence and captureAdding', () => {
     expect(captureAbsence('unreadable', { missingSince, now: at(0) })).toBe('lasting');
   });
 
-  it('refuses an addition while a capture is missing for a while, and allows it otherwise, naming those lost for good', () => {
-    expect(captureAdding([undefined, 'lasting', 'passing'])).toStrictEqual({ kind: 'refused' });
-    expect(captureAdding([undefined, 'lasting', undefined, 'lasting'])).toStrictEqual({ kind: 'allowed', lost: [1, 3] });
-    expect(captureAdding([])).toStrictEqual({ kind: 'allowed', lost: [] });
+  it('refuses an addition while a capture is not loaded yet or missing for a while, and allows it otherwise, naming those lost for good', () => {
+    const loaded = new Map<string, KeptCapture>([
+      ['a', {}],
+      ['b', {}],
+      ['c', {}],
+      ['d', {}],
+    ]);
+    const why = (absences: Record<string, 'passing' | 'lasting'>) => (key: string) => {
+      const absence = absences[key];
+      return absence === undefined ? undefined : { absence };
+    };
+    expect(captureAdding(['a', 'b', 'c'], loaded, why({ b: 'lasting', c: 'passing' }))).toStrictEqual({ kind: 'refused' });
+    expect(captureAdding(['a', 'e'], loaded, why({}))).toStrictEqual({ kind: 'refused' });
+    expect(captureAdding(['a', 'b', 'c', 'd'], loaded, why({ b: 'lasting', d: 'lasting' }))).toStrictEqual({ kind: 'allowed', lost: ['b', 'd'] });
+    expect(captureAdding([], loaded, why({}))).toStrictEqual({ kind: 'allowed', lost: [] });
   });
 });
 
@@ -519,6 +532,75 @@ describe('keptTicket', () => {
     const ticket = keptTicket(['a'], new Map([['a', { size }]]));
     expect(ticket.reading).toBeUndefined();
     expect(ticket.readingKeys).toStrictEqual([]);
+  });
+});
+
+describe('captures added to a saved expense', () => {
+  const size = { width: 720, height: 1280 };
+  const ocr = { width: 1440, height: 2560, page: { area: { x0: 0, y0: 0, x1: 1440, y1: 2560 }, lines: [] }, prices: null };
+  /** The captures added, `keys`, read into `reading` after those kept, `kept`. */
+  const added = (keys: readonly string[], reading: ReceiptReading, kept: readonly string[]) =>
+    [
+      { type: 'add', keys } as const,
+      ...keys.map((key) => ({ type: 'read', key, ocr }) as const),
+      { type: 'reading', reading, keys: [...kept, ...keys], kept } as const,
+    ].reduce(capturesReducer, noCaptures);
+  /** Saved with capture `A` alone, its amount typed, the total being on `B`; reopened. */
+  const savedOnA = () =>
+    reopened(reopen(apply(imported(readReceiptOrder([A]), ['a']), { type: 'amount', value: '59,70' })), readReceiptOrder([A]), ['a']);
+
+  it('shows those kept first, then those added, with the order read on them all once an added one is read', () => {
+    const kept = keptTicket(['a'], new Map([['a', { reading: A, size }]]));
+    const waiting = withAdded(kept, capturesReducer(noCaptures, { type: 'add', keys: ['b'] }));
+    expect([waiting.captures.map((one) => one.key), waiting.kept, waiting.readingKeys]).toStrictEqual([['a', 'b'], ['a'], ['a']]);
+    expect(waiting.reading).toStrictEqual(kept.reading);
+    expect([ticketBand(waiting), readyToSplit(waiting)]).toStrictEqual([{ kind: 'reading', current: 2, total: 2 }, false]);
+    const both = withAdded(kept, added(['b'], AB, ['a']));
+    expect([both.readingKeys, both.reading, ticketBand(both), readyToSplit(both)]).toStrictEqual([['a', 'b'], AB, { kind: 'read', count: 2 }, true]);
+    // Without any reading, those kept alone, still waiting for the one added.
+    expect(withAdded(keptTicket(['a'], new Map()), capturesReducer(noCaptures, { type: 'add', keys: ['b'] })).reading).toBeUndefined();
+  });
+
+  it('brings the new lines of a capture added, says them, keeps the amount typed and offers the one of the ticket', () => {
+    const saved = savedOnA();
+    const shown = withAdded(keptTicket(['a'], new Map([['a', { reading: A, size }]])), added(['b'], AB, ['a']));
+    const state = savedReceiptReducer(saved, { type: 'addedReading', reading: AB, captures: ['a', 'b'] });
+    expect(state).toStrictEqual(withSavedReading(saved, AB, ['a', 'b']).state);
+    // Tarte fine to assign, both fees and the promo for the members checked: four lines, read on capture 2 alone.
+    expect(addedNote(state, shown)).toStrictEqual({ ranks: [2], lines: 4 });
+    expect(keptAfterAdding(shown)).toStrictEqual({ kind: 'kept', kept: 2, useless: [], overCap: 0 });
+    expect(state.amount).toBe('59,70');
+    expect(totalBanner(state)?.amount).toStrictEqual({ kind: 'differs', typed: 5970, read: 6518 });
+    expect(savedReceiptReducer(state, { type: 'takeReceiptAmount' }).amount).toBe('65,18');
+    // The captures added taken out: the order read on those kept alone takes their lines out.
+    const back = savedReceiptReducer(state, { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'] });
+    expect(labels(back)).toStrictEqual(labels(saved));
+  });
+
+  it('says a capture added that brings nothing new, and one kept before that an added one makes useless', () => {
+    const again = capture(number, dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
+    const kept = keptTicket(['a'], new Map([['a', { reading: A, size }]]));
+    const nothing = withAdded(kept, added(['c'], readReceiptOrder([A, again]), ['a']));
+    expect(keptAfterAdding(nothing)).toStrictEqual({ kind: 'kept', kept: 1, useless: [2], overCap: 0 });
+    const state = savedReceiptReducer(savedOnA(), { type: 'addedReading', reading: readReceiptOrder([A, again]), captures: ['a', 'c'] });
+    expect(addedNote(state, nothing)).toStrictEqual({ ranks: [2], lines: 0 });
+    // A capture kept with the two burgers only, then the whole top added: the one kept leaves.
+    const top = capture(dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
+    const leaving = withAdded(keptTicket(['t'], new Map([['t', { reading: top, size }]])), added(['a'], readReceiptOrder([top, A]), ['t']));
+    expect(keptAfterAdding(leaving)).toStrictEqual({ kind: 'kept', kept: 1, useless: [1], overCap: 0 });
+  });
+
+  it('says nothing while no capture is added: those kept are kept already', () => {
+    const kept = keptTicket(
+      ['a', 'b'],
+      new Map([
+        ['a', { reading: A, size }],
+        ['b', { reading: B, size }],
+      ]),
+    );
+    expect([keptAfterAdding(kept), addedNote(savedOnA(), kept)]).toStrictEqual([undefined, undefined]);
+    expect(keptAfterAdding(withAdded(keptTicket(['a'], new Map()), capturesReducer(noCaptures, { type: 'add', keys: ['b'] })))).toBeUndefined();
+    expect(addedNote(savedOnA(), { ...noCaptures, captures: [{ key: 'a' }] })).toBeUndefined();
   });
 });
 
