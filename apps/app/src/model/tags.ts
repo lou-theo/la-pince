@@ -71,6 +71,10 @@ export function tagUses(operations: readonly OperationView[]): TagUses {
 /** How many expenses carry `tag`, 0 for one never used. */
 export const expensesOf = (uses: TagUses, tag: TagId): number => uses.expenses.get(tag) ?? 0;
 
+/** The expenses that carry `tag`, in the order of the list, counted as `tagUses` counts them: a reimbursement never. */
+export const expensesCarrying = (operations: readonly OperationView[], tag: TagId): OperationView[] =>
+  operations.filter((operation) => operation.kind === 'expense' && Object.values(operation.tags).includes(tag));
+
 /** The tags with the last used first, then those never used in the order of their names (decision `docs/decisions/etiquettes.md`, point 12). */
 export function byRecentUse(tags: readonly Tag[], uses: TagUses): Tag[] {
   const rank = (tag: Tag) => uses.lastUsed.get(tag.id) ?? Number.POSITIVE_INFINITY;
