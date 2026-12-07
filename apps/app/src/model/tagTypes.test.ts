@@ -4,12 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { tagType } from '../testing/group.ts';
 import type { OperationView } from './group.ts';
 import { tagPalettes } from './tagColors.ts';
-import { expensesOfType, GOLDEN_ANGLE, hueGradient, markRows, startHue, typeNameTakenBy } from './tagTypes.ts';
+import { expensesOfType, hueGradient, markRows, startHue, typeNameTakenBy } from './tagTypes.ts';
 
 describe('the hue a new type starts with', () => {
   it('is the hue of « Catégorie » for a group without a type, then one golden angle further per type', () => {
     expect(startHue([])).toBe(DEFAULT_TAG_TYPE.hue);
-    expect(startHue([DEFAULT_TAG_TYPE])).toBe(Math.round(DEFAULT_TAG_TYPE.hue + GOLDEN_ANGLE) % 360);
     expect(startHue([DEFAULT_TAG_TYPE])).toBe(353);
     expect(startHue([DEFAULT_TAG_TYPE, tagType('event', 'Événement', 353)])).toBe(130);
   });
@@ -102,7 +101,7 @@ describe('the rows of the marks above the slider', () => {
 
   it('caps the width of a long name', () => {
     const long = 'Un nom de type qui tient sur cinquante caractères';
-    // At the two ends, two marks of the widest fit side by side on a bar of 300 px.
+    // At the two ends, two marks of the widest fit side by side on the bar of a phone 360 px wide.
     expect(
       markRows([
         { hue: 0, name: long },

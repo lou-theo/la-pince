@@ -122,6 +122,41 @@ describe('the settings of a type', () => {
     expect(slider().value).toBe('170');
   });
 
+  it('keeps a move made while a hue is on its way, and an earlier refusal does not stay once a later hue is saved', async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    const { server, sent } = await open('/moi/groupe/etiquettes/types/place', {
+      answer: (edit) => {
+        if (edit.method !== 'PATCH' || !first) {
+          return undefined;
+        }
+        first = false;
+        return held.then(() => json({ error: 'tag_type_not_found' } satisfies ApiError, 404));
+      },
+    });
+    fireEvent.input(slider(), { target: { value: '50' } });
+    fireEvent.change(slider(), { target: { value: '50' } });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    // The thumb taken again, held at 80 while the first hue waits for its answer.
+    fireEvent.input(slider(), { target: { value: '80' } });
+    release();
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(slider().value).toBe('80');
+    fireEvent.change(slider(), { target: { value: '80' } });
+    await waitFor(() => {
+      expect(typeOf(server, 'place')?.hue).toBe(80);
+    });
+    expect(slider().value).toBe('80');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says it was deleted by another phone while open', async () => {
     const { server } = await open('/moi/groupe/etiquettes/types/place');
     await server.fetch(`/api/groups/${token}/tag-types/place`, { method: 'DELETE' });
@@ -253,6 +288,40 @@ describe('a new type', () => {
     expect(screen.getByRole('button', { name: /^Événement/ }).getAttribute('aria-expanded')).toBe('true');
     // Back from the list goes to the group, not to the creation.
     expect(location.history.filter((entry) => entry.endsWith('/types/nouveau'))).toHaveLength(0);
+  });
+
+  it('gives the type the hue shown when a try whose answer was lost had made it with another', async () => {
+    let lose = true;
+    const { user, server } = await open('/moi/groupe/etiquettes/types/nouveau', {
+      answer: (edit, init) => {
+        if (edit.method !== 'POST' || !lose) {
+          return undefined;
+        }
+        lose = false;
+        return server.fetch(`/api/groups/${token}${edit.path}`, init).then(() => Promise.reject(new TypeError('Failed to fetch')));
+      },
+    });
+    const name = screen.getByRole('textbox', { name: 'Nom du type' });
+    await user.type(name, 'Voyage');
+    fireEvent.input(slider(), { target: { value: '100' } });
+    await user.click(screen.getByRole('button', { name: 'Créer le type' }));
+    await screen.findByRole('alert');
+    fireEvent.input(slider(), { target: { value: '280' } });
+    await user.click(screen.getByRole('button', { name: 'Créer le type' }));
+    await waitFor(() => {
+      expect(server.group().tagTypes?.find((type) => type.name === 'Voyage')?.hue).toBe(280);
+    });
+    expect(server.group().tagTypes?.filter((type) => type.name === 'Voyage')).toHaveLength(1);
+  });
+
+  it('holds its name and its hue while it is sent', async () => {
+    const { user } = await open('/moi/groupe/etiquettes/types/nouveau', {
+      answer: (edit) => (edit.method === 'POST' ? new Promise<Response>(() => undefined) : undefined),
+    });
+    await user.type(screen.getByRole('textbox', { name: 'Nom du type' }), 'Voyage');
+    await user.click(screen.getByRole('button', { name: 'Créer le type' }));
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Nom du type' }).disabled).toBe(true);
+    expect(slider().disabled).toBe(true);
   });
 
   it('says why the server refused it, what was typed staying', async () => {

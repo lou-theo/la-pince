@@ -35,7 +35,8 @@ function useCreation<I extends string>(
   draw: () => I,
   /** Who already has the name, said as a message, the one this id names aside; `undefined` for a free name. */
   takenBy: (name: string, id: I) => string | undefined,
-  send: (id: I, name: string) => Promise<TagResult>,
+  /** `retried` when the id went before: the server may have made it then, and answers it as a replay, keeping what it was made with. */
+  send: (id: I, name: string, retried: boolean) => Promise<TagResult>,
 ): Creation<I> {
   const [fresh, setFresh] = useState(draw);
   const [tried, setTried] = useState<ReadonlyMap<string, I>>(() => new Map());
@@ -66,7 +67,7 @@ function useCreation<I extends string>(
       }
       setBusy(true);
       setFailure(undefined);
-      const result = await send(id, cleaned);
+      const result = await send(id, cleaned, id !== fresh);
       if (!mounted.current) {
         return undefined;
       }
@@ -112,6 +113,10 @@ export function useCreateTagType(view: GroupView, hue: number): Creation<TagType
       const holder = typeNameTakenBy(view.tagTypes, name, id);
       return holder === undefined ? undefined : m.tag_type_name_taken({ name: holder.name });
     },
-    (id, name) => view.edit.createTagType({ id, name, hue }),
+    async (id, name, retried) => {
+      const result = await view.edit.createTagType({ id, name, hue });
+      // A try whose answer was lost may have made the type with the hue the slider had then.
+      return result.ok && retried ? view.edit.updateTagType(id, { hue }) : result;
+    },
   );
 }

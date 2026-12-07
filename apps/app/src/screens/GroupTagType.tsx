@@ -78,6 +78,8 @@ function OpenType({
   const [deleting, setDeleting] = useState(false);
   const [hue, setHue] = useState<number>();
   const [error, setError] = useState<TagError>();
+  // Counts the moves of the thumb: an answer only settles the slider when no move came after the hue it sent.
+  const moves = useRef(0);
   const mounted = useMounted();
   const online = view.edit.online;
   const shown = hue ?? type.hue;
@@ -85,16 +87,14 @@ function OpenType({
   const expenses = expensesOfType(view.operations, type.id);
   // The hue is saved once the thumb is let go; the group's answer then shows it, or the slider goes back to the hue saved.
   const saveHue = async (value: number) => {
+    const move = moves.current;
     setError(undefined);
     const result = await view.edit.updateTagType(type.id, { hue: value });
-    if (!mounted.current) {
+    if (!mounted.current || move !== moves.current) {
       return;
     }
-    // A later move keeps its own value, sent after this one.
-    setHue((current) => (current === value ? undefined : current));
-    if (!result.ok) {
-      setError(result.error);
-    }
+    setHue(undefined);
+    setError(result.ok ? undefined : result.error);
   };
   return (
     <>
@@ -125,7 +125,10 @@ function OpenType({
           hue={shown}
           others={view.tagTypes.filter((other) => other.id !== type.id)}
           disabled={!online}
-          onMove={setHue}
+          onMove={(value) => {
+            moves.current += 1;
+            setHue(value);
+          }}
           onRelease={(value) => void saveHue(value)}
         />
         {error === undefined ? null : (
@@ -214,6 +217,8 @@ export function NewTagType({ view }: { readonly view: GroupView }): ReactNode {
             maxLength={MAX_TAG_NAME_LENGTH}
             // Opened by a touch of « Ajouter un type », to type at once.
             autoFocus
+            // Kept as sent while it goes: the type created takes the name and the hue of the touch.
+            disabled={creation.busy}
             aria-invalid={creation.error === undefined ? undefined : true}
             aria-describedby={creation.error === undefined ? undefined : errorId}
             value={creation.name}
@@ -227,7 +232,7 @@ export function NewTagType({ view }: { readonly view: GroupView }): ReactNode {
             {creation.error}
           </p>
         )}
-        <HuePicker hue={hue} others={view.tagTypes} disabled={false} onMove={setHue} />
+        <HuePicker hue={hue} others={view.tagTypes} disabled={creation.busy} onMove={setHue} />
         <Preview hue={hue} name={creation.name.trim() === '' ? m.tag_type_new() : creation.name.trim()} />
         <button className={layout.button} type="submit" disabled={creation.blocked} aria-busy={creation.busy}>
           {creation.busy ? m.edit_sending() : m.tag_type_create()}
@@ -257,14 +262,18 @@ function HuePicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const titleId = useId();
-  // React's `onChange` follows every move; the native `change` comes once the thumb is let go.
+  // React's `onChange` follows every move; the native `change` comes once the thumb is let go. Its listener runs before React's, which may
+  // still count a move for the same value: the release waits for it.
   useEffect(() => {
     const slider = input.current;
     if (slider === null || onRelease === undefined) {
       return;
     }
     const release = () => {
-      onRelease(slider.valueAsNumber);
+      const value = slider.valueAsNumber;
+      queueMicrotask(() => {
+        onRelease(value);
+      });
     };
     slider.addEventListener('change', release);
     return () => {
@@ -286,7 +295,7 @@ function HuePicker({
             <span
               key={other.id}
               className={`${tagColors} ${styles.mark ?? ''}`}
-              style={{ ...tagStyle(other.hue), '--at': `${String((other.hue / 359) * 100)}%`, '--row': String(rows[index]) } as CSSProperties}
+              style={{ ...tagStyle(other.hue), '--at': `${String((other.hue / 359) * 100)}%`, '--row': String(rows[index] ?? 0) } as CSSProperties}
             >
               {other.name}
             </span>

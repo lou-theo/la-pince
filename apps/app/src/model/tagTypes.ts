@@ -1,4 +1,4 @@
-import { DEFAULT_TAG_TYPE, memberNameKey, type TagType, type TagTypeId } from '@la-pince/core';
+import { DEFAULT_TAG_TYPE, MAX_TAG_TYPES, memberNameKey, type TagType, type TagTypeId } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
 import { tagPalettes, type Theme } from './tagColors.ts';
@@ -8,8 +8,8 @@ export const GOLDEN_ANGLE = 137.508;
 
 /** How far, in degrees, the hue a new type starts with keeps from every type when it can. */
 const START_DISTANCE = 30;
-// Candidates looked at: as many steps as the group may have types, and a few more.
-const START_STEPS = 12;
+/** Steps looked at: as many as the group may have types, and a few more. */
+const START_STEPS = MAX_TAG_TYPES + 2;
 
 const distance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
@@ -67,14 +67,15 @@ export interface HueMark {
   readonly name: string;
 }
 
-// shortcut: the widths of the marks are estimated from the length of their names on a phone's bar, not measured; a mark wider than estimated may
-// touch its neighbour, to measure if names that long show up.
-const BAR = 300;
+// shortcut: the widths are estimated, not measured: the bar of a phone 360 px wide, the marks from the length of their names; a wider screen only
+// adds room, a mark wider than estimated may touch its neighbour, to measure if names that long show up. `CHAR`, `PADDING` and `MARK_MAX` follow
+// `.mark` of `GroupTagType.module.css` (0.75rem, twice 0.5rem, 7.5rem).
+const BAR = 264;
 const CHAR = 7;
 const PADDING = 16;
 const GAP = 4;
 /** Widest a mark may be, in pixels: a longer name ends with an ellipsis. */
-const MARK_MAX = 140;
+const MARK_MAX = 120;
 
 /**
  * The row of each mark, 0 just above the bar, in the order of `marks`: a mark goes to the first row where it overlaps no other. A mark is placed
