@@ -56,7 +56,11 @@ export async function seedTags(baseUrl: string, token: string): Promise<void> {
     tags,
     entry: { version: 1, kind: 'expense', payer, lines: [{ member: other, amount: 2_000 }] },
   }));
-  const response = await fetch(api('/operations'), { method: 'POST', body: JSON.stringify({ operations }) });
+  const response = await fetch(api('/operations'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operations }),
+  });
   const { results } = (await response.json()) as { results: { status: string }[] };
   // A replay answers `duplicate`, as every creation above answers a replay without changing anything.
   if (results.some((result) => result.status !== 'written' && result.status !== 'duplicate')) {

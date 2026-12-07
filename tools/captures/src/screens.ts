@@ -1621,14 +1621,13 @@ const DEMO_TAGGED: readonly (readonly [string, readonly string[]])[] = [
   ['Pizza livrée', ['Livraison']],
 ];
 
-const postJson = async (demo: Demo, path: string, body: object): Promise<void> => {
+const sendJson = async (demo: Demo, method: string, path: string, body?: object): Promise<void> => {
   const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    method,
+    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
   if (!response.ok) {
-    throw new Error(`${path} not written: ${String(response.status)} ${await response.text()}`);
+    throw new Error(`${method} ${path} refused: ${String(response.status)} ${await response.text()}`);
   }
 };
 
@@ -1644,26 +1643,20 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
     reach: async (page, demo) => {
       for (const [name, hue] of DEMO_TAG_TYPES) {
         const id = `captures-${crypto.randomUUID()}`;
-        await postJson(demo, '/tag-types', { id, name, hue });
+        await sendJson(demo, 'POST', '/tag-types', { id, name, hue });
         types.push(id);
       }
       const ids = new Map<string, readonly [type: string, id: string]>();
       for (const [place, name, archived = false] of DEMO_TAGS) {
         const type = types[place] ?? 'category';
         const id = `captures-${crypto.randomUUID()}`;
-        await postJson(demo, '/tags', { id, type, name });
-        if (archived) {
-          const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}/tags/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ archived: true }),
-          });
-          if (!response.ok) {
-            throw new Error(`tag not archived: ${String(response.status)}`);
-          }
-        }
+        await sendJson(demo, 'POST', '/tags', { id, type, name });
+        // Kept for the cleanup before the archiving, which may fail and leave the name taken for the next shot.
         if (type === 'category') {
           categoryTags.push(id);
+        }
+        if (archived) {
+          await sendJson(demo, 'PATCH', `/tags/${id}`, { archived: true });
         }
         ids.set(name, [type, id]);
       }
@@ -1694,10 +1687,10 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
         await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), deleted: true });
       }
       for (const id of categoryTags.splice(0)) {
-        await fetch(`${demo.appUrl}/api/groups/${demo.token}/tags/${id}`, { method: 'DELETE' });
+        await sendJson(demo, 'DELETE', `/tags/${id}`);
       }
       for (const id of types.splice(0)) {
-        await fetch(`${demo.appUrl}/api/groups/${demo.token}/tag-types/${id}`, { method: 'DELETE' });
+        await sendJson(demo, 'DELETE', `/tag-types/${id}`);
       }
     },
   };
