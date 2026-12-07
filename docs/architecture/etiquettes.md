@@ -222,7 +222,9 @@ La teinte se choisit sur un curseur natif (`input type="range"`, 0 à 359, nomm�
 
 La teinte part au serveur quand le curseur est lâché, par l'événement `change` natif (à chaque pas d'une flèche du clavier), jamais à chaque mouvement ; un refus remet la teinte enregistrée et se dit sous le curseur.
 
-Les autres types sont posés au-dessus de la barre, à leur teinte, par une petite étiquette à leur nom dans leurs couleurs : une étiquette va de son bord gauche à la teinte 0 à son bord droit à 359, sans jamais sortir de la barre, et monte d'un rang quand elle en chevaucherait une autre (`markRows`, largeurs estimées d'après la longueur du nom, 140 px au plus).
+Une réponse ne règle le curseur, teinte montrée et refus, que si le curseur n'a pas bougé depuis l'envoi : un geste repris pendant l'attente garde sa teinte, et la réponse du dernier envoi tranche.
+
+Les autres types sont posés au-dessus de la barre, à leur teinte, par une petite étiquette à leur nom dans leurs couleurs : une étiquette va de son bord gauche à la teinte 0 à son bord droit à 359, sans jamais sortir de la barre, et monte d'un rang quand elle en chevaucherait une autre (`markRows`, largeurs estimées sur la barre d'un téléphone de 360 px et d'après la longueur du nom, 120 px au plus).
 
 « Aperçu » montre une étiquette du type, la première de ses étiquettes non archivées ou son nom, dans ses trois états (`TagChip` : choisie d'office, proposée, choisie par moi), en lecture seule (`inert`).
 
@@ -236,16 +238,22 @@ Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, le curse
 
 ### Nouveau type
 
-`/moi/groupe/etiquettes/types/nouveau` (`NewTagType`), adresse qu'aucun type ne prend, leurs identifiants étant des UUID : « Nom du type », requis, le curseur et l'aperçu des réglages, puis « Créer le type ».
+`/moi/groupe/etiquettes/types/nouveau` (`NewTagType`), adresse qu'aucun type ne prend en pratique, l'app tirant leurs identifiants en UUID (celui de « Catégorie » est `category`) : « Nom du type », requis, le curseur et l'aperçu des réglages, puis « Créer le type ».
 
-La teinte de départ (`startHue`) part de celle de « Catégorie » (215) et avance d'un angle d'or (137,508°) par type du groupe, puis d'un pas de plus tant qu'elle tombe à moins de 30° d'un type, dont la teinte a pu être déplacée à la main ; au-delà de 12 pas, le pas le plus éloigné de tous. Le curseur reste libre.
+La teinte de départ (`startHue`) part de celle de « Catégorie » (215) et avance d'un angle d'or (137,508°) par type du groupe, puis d'un pas de plus tant qu'elle tombe à moins de 30° d'un type, dont la teinte a pu être déplacée à la main ; au-delà de 12 pas (`MAX_TAG_TYPES` et deux de plus), le pas le plus éloigné de tous. Le curseur reste libre.
 
 La création suit `useCreateTag` (même hook générique) : identifiant tiré à l'ouverture et gardé par nom essayé, nom pris dit avant l'envoi, refus du serveur sous le champ, texte gardé ; en ligne seulement, « Créer le type » grisé hors ligne. Le type créé, l'écran est remplacé par la liste dépliée sur lui.
 
+Pendant l'envoi, le nom et le curseur sont grisés : le type naît avec ce que montrait l'écran au toucher.
+
+Un nouvel essai sous un identifiant déjà envoyé envoie ensuite la teinte montrée (`updateTagType`) : un essai dont la réponse s'est perdue a pu créer le type avec une autre teinte, et le serveur répond au rejeu sans rien changer.
+
 Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne), `screens/GroupTagDetail.test.tsx` (ouverture depuis la liste et retour sur le type, nom pris avant l'envoi et refusé, mots-clés, archivage et retour, mot-clé enregistré pendant un archivage, suppression simple ou qui nomme les dépenses, refus dans la question, réponse perdue, suppression perdue en route puis abandonnée, supprimée ailleurs, hors ligne).
 
-Tests des types : `model/tagTypes.test.ts` (teinte de départ, nom pris, dépenses d'un type, dégradé, rangs des étiquettes du curseur), `screens/GroupTagType.test.tsx` (ouverture par « … » et retour, nom pris et renommage, teinte envoyée au lâcher et remise sur un refus, suppression et ses textes, dernier type, refus dans la question, réponse perdue, supprimé ailleurs, hors ligne, création, refus, plafond).
+Tests des types : `model/tagTypes.test.ts` (teinte de départ, nom pris, dépenses d'un type, dégradé, rangs des étiquettes du curseur), `screens/GroupTagType.test.tsx` (ouverture par « … » et retour, nom pris et renommage, teinte envoyée au lâcher et remise sur un refus, geste repris pendant un envoi, suppression et ses textes, dernier type, refus dans la question, réponse perdue, supprimé ailleurs, hors ligne, création, teinte d'un rejeu, champs grisés pendant l'envoi, refus, plafond).
 
-Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier ; un type créé avec sa teinte, la teinte changée au clavier, lue par un second navigateur qui supprime le type, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
+Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
+
+Le même fichier crée un type avec sa teinte, change la teinte au clavier, la fait lire par un second navigateur qui supprime le type, et fait lire la suppression par le premier.
 
 L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
