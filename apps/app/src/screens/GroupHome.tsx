@@ -24,6 +24,7 @@ import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
 import styles from './GroupHome.module.css';
 import { GroupsSheet } from './GroupsSheet.tsx';
+import { GroupTags } from './GroupTags.tsx';
 import { InAppBanner } from './InAppBanner.tsx';
 import { BlankProfile, JoinGroup } from './JoinProfile.tsx';
 import layout from './Layout.module.css';
@@ -383,6 +384,9 @@ export function GroupHome({
           </Route>
         ) : null}
         {view.edit.photos ? <Route path="/moi/groupe/emoji/:id">{({ id }) => <GroupEmojiDetail view={view} id={id} />}</Route> : null}
+        <Route path="/moi/groupe/etiquettes">
+          <GroupTags view={view} />
+        </Route>
         <Route>
           <p className={layout.muted}>{m.not_found()}</p>
         </Route>

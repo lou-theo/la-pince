@@ -6,7 +6,7 @@ import styles from './BottomNav.module.css';
 
 /**
  * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the statistics, the two tabs of my
- * page (who I am and the group, its emoji included), a member's sheet, or a form.
+ * page (who I am and the group, its emoji and tags included), a member's sheet, or a form.
  */
 export type Section = 'operations' | 'balances' | 'stats' | 'me' | 'members' | 'sheet' | 'form';
 
@@ -34,7 +34,7 @@ export function chromeOf(location: string): Chrome {
   }
   // An emoji of the group opened under the list, the import aside.
   const emojiOpened = /^\/moi\/groupe\/emoji\/[^/]+$/.test(path) && path !== '/moi/groupe/emoji/nouveau';
-  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji' || emojiOpened) {
+  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji' || emojiOpened || path === '/moi/groupe/etiquettes') {
     return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/membres\/[^/]+$/.test(path)) {
