@@ -22,7 +22,7 @@ test('the reader is kept in the background after the first load, then served off
   // One core, the one this browser's WebAssembly runs (relaxed SIMD in the Chromium and the WebKit of Playwright).
   expect(paths.map((path) => path.slice(directory.length))).toStrictEqual([
     'fra.traineddata.gz',
-    'lecture.js',
+    expect.stringMatching(/^lecture-[0-9a-f]+\.js$/),
     expect.stringMatching(/^tesseract-core-(relaxedsimd|simd)-lstm\.wasm\.js$/),
     'tesseract.esm.min.js',
     'worker.min.js',
@@ -33,15 +33,16 @@ test('the reader is kept in the background after the first load, then served off
   // data: each from the cache through the service worker of the page, which serves a worker's requests too. Without the data, the start never ends
   // (tried): the test fails by its timeout.
   const core = paths.find((path) => path.includes('tesseract-core-')) ?? '';
+  const readingPath = paths.find((path) => path.includes('/lecture-')) ?? '';
   const started = await page.evaluate(
-    async ({ dir, corePath }) => {
+    async ({ dir, corePath, readingUrl }) => {
       interface Worker {
         readonly terminate: () => Promise<unknown>;
       }
       interface Library {
         readonly createWorker: (language: string, oem: number, options: Record<string, unknown>) => Promise<Worker>;
       }
-      const reading = (await import(/* @vite-ignore */ `${dir}lecture.js`)) as Record<string, unknown>;
+      const reading = (await import(/* @vite-ignore */ readingUrl)) as Record<string, unknown>;
       if (typeof reading.createCaptureReader !== 'function' || typeof reading.readTicket !== 'function') {
         return false;
       }
@@ -57,7 +58,7 @@ test('the reader is kept in the background after the first load, then served off
       await worker.terminate();
       return true;
     },
-    { dir: directory, corePath: core },
+    { dir: directory, corePath: core, readingUrl: readingPath },
   );
   expect(started).toBe(true);
 });

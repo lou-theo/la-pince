@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readerUrls } from '../model/readerFiles.ts';
-import { READER_DIGEST } from '../ocr/readerDigest.generated.ts';
+import { READER_DIGEST, READER_READING } from '../ocr/readerDigest.generated.ts';
 import { memoryCache } from '../testing/photo.ts';
 import { isReaderRequest, preloadReader, readerReady, serveReaderFile } from './readerCache.ts';
 
@@ -25,7 +25,7 @@ describe('isReaderRequest', () => {
 });
 
 describe('serveReaderFile', () => {
-  const dir = (digest: string) => `/lecteur/${digest}/`;
+  const dir = (digest: string, reading = 'lecture-1.js') => ({ directory: `/lecteur/${digest}/`, reading: `/lecteur/${digest}/${reading}` });
 
   it('keeps a file answered by the network, then serves it from the cache without asking again', async () => {
     const cache = memoryCache();
@@ -55,6 +55,18 @@ describe('serveReaderFile', () => {
     await serveReaderFile(new Request(address('b')), cache, fetchFn, dir('b'));
     await serveReaderFile(new Request(address('a')), cache, fetchFn, dir('b'));
     expect(cache.urls()).toStrictEqual([address('b'), address('a')]);
+  });
+
+  it('drops the other readings of the captures once the current one is kept, not when a page not yet reloaded asks for an older one', async () => {
+    const cache = memoryCache();
+    const fetchFn = () => Promise.resolve(script('file'));
+    await serveReaderFile(new Request(address('a', 'lecture-1.js')), cache, fetchFn, dir('a', 'lecture-1.js'));
+    await serveReaderFile(new Request(address('a')), cache, fetchFn, dir('a', 'lecture-2.js'));
+    await serveReaderFile(new Request(address('a', 'lecture-2.js')), cache, fetchFn, dir('a', 'lecture-2.js'));
+    // The library and the others stay: a new reading downloads only itself.
+    expect(cache.urls()).toStrictEqual([address('a'), address('a', 'lecture-2.js')]);
+    await serveReaderFile(new Request(address('a', 'lecture-1.js')), cache, fetchFn, dir('a', 'lecture-2.js'));
+    expect(cache.urls()).toStrictEqual([address('a'), address('a', 'lecture-2.js'), address('a', 'lecture-1.js')]);
   });
 
   it('keeps the older version when the current file cannot be kept (answer cut, storage full)', async () => {
@@ -96,7 +108,7 @@ describe('preloadReader', () => {
     const cache = memoryCache();
     vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
     const support = { relaxedSimd: false, simd: true };
-    const urls = readerUrls(READER_DIGEST, support);
+    const urls = readerUrls(READER_DIGEST, READER_READING, support);
     const asked: string[] = [];
     const fetchFn = (request: Request) => {
       const path = new URL(request.url).pathname;
@@ -136,14 +148,27 @@ describe('readerReady', () => {
     const cache = memoryCache();
     vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
     const support = { relaxedSimd: false, simd: true };
-    const urls = readerUrls(READER_DIGEST, support);
+    const urls = readerUrls(READER_DIGEST, READER_READING, support);
     // Every file but the language.
     for (const url of urls.filter((_, index) => index !== 3)) {
       await cache.put(url, script(url));
     }
-    await cache.put(readerUrls(READER_DIGEST, { relaxedSimd: true, simd: true })[2] ?? '', script('other core'));
+    await cache.put(readerUrls(READER_DIGEST, READER_READING, { relaxedSimd: true, simd: true })[2] ?? '', script('other core'));
     expect(await readerReady(support)).toBe(false);
     await cache.put(urls[3] ?? '', script('language'));
+    expect(await readerReady(support)).toBe(true);
+  });
+
+  it('says the reader is not ready without its reading of the captures, the library kept', async () => {
+    const cache = memoryCache();
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+    const support = { relaxedSimd: false, simd: true };
+    const urls = readerUrls(READER_DIGEST, READER_READING, support);
+    for (const url of urls.slice(0, 4)) {
+      await cache.put(url, script(url));
+    }
+    expect(await readerReady(support)).toBe(false);
+    await cache.put(urls[4] ?? '', script('reading'));
     expect(await readerReady(support)).toBe(true);
   });
 
