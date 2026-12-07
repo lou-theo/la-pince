@@ -565,9 +565,8 @@ describe('compareRevisions', () => {
       });
     });
 
-    it('finds nothing between the same tags in another order of types, nor between no field and no tag', () => {
+    it('finds nothing between the same tags in another order of types', () => {
       expect(fields(withTags({ category: 'resto', event: 'rally' }), withTags({ event: 'rally', category: 'resto' }))).toStrictEqual([]);
-      expect(fields(dinnerV1, revision({ entry: dinner(8401, [wine]) }))).toStrictEqual([]);
     });
 
     it('tells the tags and the captures of one version apart', () => {

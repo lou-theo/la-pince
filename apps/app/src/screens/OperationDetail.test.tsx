@@ -335,7 +335,16 @@ describe('tags of an operation opened', () => {
   it('shows no list without a tag the group has, nor on a reimbursement', async () => {
     const more = [
       change({ ...base, tags: { gone: 't-gone' } }),
-      change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm2', lines: [['m1', 500]], kind: 'reimbursement' }),
+      // Tags sent on a reimbursement, which the app drops as it reads them.
+      change({
+        id: 'op-back',
+        date: '2026-11-07',
+        title: 'Rendu',
+        payer: 'm2',
+        lines: [['m1', 500]],
+        kind: 'reimbursement',
+        tags: { category: 't-groceries' },
+      }),
     ];
     await openAsBruno(token, '/operations/op-pizza', { more, group: testTaggedGroup });
     await screen.findByRole('heading', { level: 2, name: 'Pizzas' });

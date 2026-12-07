@@ -149,7 +149,7 @@ export function TagLabel({
   readonly struck?: boolean;
 }): ReactNode {
   return (
-    <span className={`${styles.colors ?? ''} ${styles.label ?? ''} ${size === 'small' ? (styles.labelSmall ?? '') : ''}`} style={tagStyle(hue)}>
+    <span className={`${tagColors} ${styles.label ?? ''} ${size === 'small' ? (styles.labelSmall ?? '') : ''}`} style={tagStyle(hue)}>
       <span className={styles.name}>{struck ? <s>{name}</s> : name}</span>
     </span>
   );

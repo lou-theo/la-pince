@@ -271,12 +271,14 @@ describe('restoring a version', () => {
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
-    expect(posted[0]).toMatchObject({ restoredFrom: versions[0]?.revisionId, tags: { category: 't-groceries', gone: 't-gone' } });
+    expect(posted[0]).toMatchObject({ restoredFrom: versions[0]?.revisionId });
+    expect((posted[0] as { tags?: unknown }).tags).toStrictEqual({ category: 't-groceries', gone: 't-gone' });
     await user.click(within(band()).getByRole('button', { name: 'Annuler cette restauration' }));
     await waitFor(() => {
       expect(posted).toHaveLength(2);
     });
-    expect(posted[1]).toMatchObject({ restoredFrom: versions[1]?.revisionId, tags: { category: 't-restaurant' } });
+    expect(posted[1]).toMatchObject({ restoredFrom: versions[1]?.revisionId });
+    expect((posted[1] as { tags?: unknown }).tags).toStrictEqual({ category: 't-restaurant' });
   });
 
   it('restores a reimbursement of the import: « celui saisi dans Tricount », what I received', async () => {

@@ -102,6 +102,12 @@ export const cleanTagName = (typed: string): string => Array.from(typed.trim()).
 /** The names of the types of the group in their order, as its line on the tab Le groupe says them: « Catégorie, Événement ». */
 export const typeNames = (types: readonly TagType[]): string => types.map((type) => type.name).join(', ');
 
+/** The types and tags of a group, as the view gives them. */
+interface TaggedGroup {
+  readonly tagTypes: readonly TagType[];
+  readonly tags: readonly Tag[];
+}
+
 /** A tag of an expense as the screens show it, with the type that gives its colour. */
 export interface TypedTag {
   readonly type: TagType;
@@ -112,7 +118,7 @@ export interface TypedTag {
  * The tags of an expense in the order of the types of the group, as its detail shows them (decision `docs/decisions/etiquettes.md`, point 14);
  * `tags` already read against the group (`knownTags`), a tag the group does not have being left out all the same.
  */
-export function typedTags(tags: RevisionTags, group: { readonly tagTypes: readonly TagType[]; readonly tags: readonly Tag[] }): TypedTag[] {
+export function typedTags(tags: RevisionTags, group: TaggedGroup): TypedTag[] {
   return group.tagTypes.flatMap((type) => {
     const tag = group.tags.find((candidate) => candidate.id === tags[type.id]);
     return tag === undefined ? [] : [{ type, tag }];
@@ -127,11 +133,7 @@ export type TagShift = { readonly type: TagType } & (
 );
 
 /** What changed in the tags between two versions, a line per type in the order of the types of the group, as the history unfolds them. */
-export function tagShifts(
-  before: RevisionTags,
-  after: RevisionTags,
-  group: { readonly tagTypes: readonly TagType[]; readonly tags: readonly Tag[] },
-): TagShift[] {
+export function tagShifts(before: RevisionTags, after: RevisionTags, group: TaggedGroup): TagShift[] {
   const find = (id: TagId | undefined) => (id === undefined ? undefined : group.tags.find((tag) => tag.id === id));
   return group.tagTypes.flatMap((type): TagShift[] => {
     const was = find(before[type.id]);

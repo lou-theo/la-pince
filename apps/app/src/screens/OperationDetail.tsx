@@ -225,7 +225,7 @@ export function OperationBody({
 
 /**
  * The tags of an expense under its day, in the order of the types, each in the colors of its type and under its current name, only read (decision
- * `docs/decisions/etiquettes.md`, point 14); none for an expense without a tag the group has, nor for a reimbursement.
+ * `docs/decisions/etiquettes.md`, point 14); nothing for an expense without a tag the group has, a reimbursement carrying none.
  */
 function OperationTags({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
   const shown = typedTags(operation.tags, view);

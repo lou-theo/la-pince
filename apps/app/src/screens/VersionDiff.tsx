@@ -108,15 +108,18 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
           {change.removed.length === 0 ? null : <span>{capturesRemoved(change.removed.length)}</span>}
         </div>
       );
-    case 'tags':
-      return (
+    case 'tags': {
+      // Read again at each render: a sheet kept while its restoration is queued may outlive a type deleted meanwhile.
+      const shifts = tagShifts(change.before, change.after, view);
+      return shifts.length === 0 ? null : (
         <div className={styles.field}>
           <span className={styles.fieldLabel}>{label}</span>
-          {tagShifts(change.before, change.after, view).map((tagShift) => (
+          {shifts.map((tagShift) => (
             <TagShiftLine key={tagShift.type.id} shift={tagShift} />
           ))}
         </div>
       );
+    }
   }
 }
 
