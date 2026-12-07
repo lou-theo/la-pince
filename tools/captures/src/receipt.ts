@@ -61,6 +61,16 @@ export const nouillesOrder: readonly ReceiptLine[] = order(
   '25,89 €',
 );
 
+// The same order in two captures, as a phone scrolled down shows it: the first ends on the wrap, the second shows it again at its top under the
+// header the app keeps fixed.
+const wrapRow = pauletteOrder.findIndex((line) => line.text === '1 x Wrap végétarien');
+export const pauletteTop: readonly ReceiptLine[] = pauletteOrder.slice(0, wrapRow + 1);
+export const pauletteBottom: readonly ReceiptLine[] = [
+  { text: '20:44', small: true },
+  { text: '< Commande n° 4821' },
+  ...pauletteOrder.slice(wrapRow),
+];
+
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
 /**
