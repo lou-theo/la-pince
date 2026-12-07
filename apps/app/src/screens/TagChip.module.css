@@ -1,0 +1,121 @@
+/* The colors of the type for the theme shown, set by `tagStyle` for both, `colors` giving them to any element (a section of a type); the text on
+   the strong color is that of `THEME_COLORS` (model/tagColors.ts). */
+.colors,
+.chip,
+.typeName {
+  --tag-tint: var(--tag-light-tint);
+  --tag-strong: var(--tag-light-strong);
+  --tag-on-strong: #ffffff;
+}
+
+:global(:root[data-theme='dark']) .colors,
+:global(:root[data-theme='dark']) .chip,
+:global(:root[data-theme='dark']) .typeName {
+  --tag-tint: var(--tag-dark-tint);
+  --tag-strong: var(--tag-dark-strong);
+  --tag-on-strong: #1c1917;
+}
+
+/* A tag of 34 px, the height of the entry: its name never cut while the row has room, an ellipsis past it. */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 2.125rem;
+  padding: 0 0.75rem 0 0.5rem;
+  border: 1px solid var(--tag-strong);
+  border-radius: 1.0625rem;
+  background: transparent;
+  color: var(--tag-strong);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  stroke-width: 2.2;
+}
+
+/* Chosen by the app: tinted, its border a little stronger than the tint. */
+.preselected {
+  padding-right: 0.5rem;
+  border-color: color-mix(in srgb, var(--tag-strong) 25%, var(--tag-tint));
+  background: var(--tag-tint);
+}
+
+/* Offered: a dashed border, nothing behind. */
+.suggested {
+  border: 1.5px dashed var(--tag-strong);
+}
+
+/* Chosen by me: the strong color behind. */
+.chosen {
+  background: var(--tag-strong);
+  color: var(--tag-on-strong);
+}
+
+/* To pick, in a list or a search: on the surface, a light border. */
+.plain {
+  padding-left: 0.625rem;
+  border-color: color-mix(in srgb, var(--tag-strong) 35%, var(--color-surface));
+  background: var(--color-surface);
+  font-weight: 400;
+}
+
+.archived {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+/* Where a tag is only read: the detail, the summary of the filters. */
+.small {
+  gap: 0.1875rem;
+  height: 1.625rem;
+  padding: 0 0.5rem 0 0.375rem;
+  border-radius: 0.8125rem;
+  font-size: 0.8125rem;
+}
+
+.small .icon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* The head of a type's section: a dot, then its name, both in its strong color. */
+.typeName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--tag-strong);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--tag-strong);
+}
