@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { nouillesOrder, pauletteOrder, receiptCapture, type ReceiptLine } from './receipt.ts';
+import { nouillesOrder, pauletteBottom, pauletteOrder, pauletteTop, receiptCapture, type ReceiptLine } from './receipt.ts';
 
 export interface Demo {
   /** Where the app answers, with the API behind its proxy. */
@@ -627,14 +627,17 @@ const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readon
 const readBand = 'form section[aria-live="polite"]:not(:has(progress))';
 
 /** The order of 65,18 € read on one invented capture, the expense filled by it. */
-const readReceipt = async (page: Page, demo: Demo): Promise<void> => {
-  await chooseCaptures(page, demo, [pauletteOrder]);
+const readReceipt = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[])[] = [pauletteOrder]): Promise<void> => {
+  await chooseCaptures(page, demo, captures);
   await page.locator(readBand).waitFor({ timeout: 60_000 });
 };
 
-/** The order of 65,18 € read on one invented capture, the expense filled by it, for three members: its split, the dishes to assign. */
-const receiptSplit = async (page: Page, demo: Demo): Promise<void> => {
-  await readReceipt(page, demo);
+/**
+ * The order of 65,18 € read on one invented capture, or on two (`pauletteTop`, `pauletteBottom`), the expense filled by it, for three members: its
+ * split, the dishes to assign.
+ */
+const receiptSplit = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[])[] = [pauletteOrder]): Promise<void> => {
+  await readReceipt(page, demo, captures);
   for (let added = 0; added < 2; added += 1) {
     await page.locator('form ul button[aria-pressed="false"]').first().click();
   }
@@ -657,6 +660,25 @@ const assignItem = async (page: Page, index: number, members: readonly number[],
   }
   await sheet.locator('button[type="submit"]').click();
   await sheet.waitFor({ state: 'detached' });
+};
+
+/**
+ * The viewer of the captures of the order read on two captures, opened from the band of its split on capture `rank` (from 1), which the split
+ * before did not open: absent there.
+ */
+const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => Promise<void>): Promise<void> => {
+  await receiptSplit(page, demo, [pauletteTop, pauletteBottom]);
+  await before?.();
+  await page
+    .locator('form section[data-gap] ul button')
+    .nth(rank - 1)
+    .click({ timeout: 2000 });
+  await page.locator('dialog[open] section:not([inert]) svg[role="img"] image').waitFor({ timeout: 2000 });
+  // On the capture touched, its slide in place.
+  await page.waitForFunction((index) => {
+    const track = document.querySelector('dialog[open] section:not([inert])')?.parentElement;
+    return track !== null && track !== undefined && Math.abs(track.scrollLeft - index * track.clientWidth) < 1;
+  }, rank - 1);
 };
 
 /**
@@ -2551,7 +2573,11 @@ export const screens: readonly Screen[] = [
       await page.locator('form section[role="alert"] button').waitFor({ timeout: 60_000 });
     },
   },
-  { name: 'ticket-repartition', label: 'Dépense avec ticket : la répartition, les plats à attribuer', reach: receiptSplit },
+  {
+    name: 'ticket-repartition',
+    label: 'Dépense avec ticket : la répartition, les plats à attribuer',
+    reach: (page, demo) => receiptSplit(page, demo),
+  },
   {
     name: 'ticket-feuille-plat',
     label: "Dépense avec ticket : la feuille d'un plat, la ligne lue sur sa capture",
@@ -2619,6 +2645,30 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await typeToll(page, demo);
     }),
+  },
+  {
+    name: 'ticket-visionneuse',
+    label: 'Dépense avec ticket : la visionneuse, capture 1 sur 2 et ses lignes lues',
+    reach: (page, demo) => openViewer(page, demo, 1),
+  },
+  {
+    name: 'ticket-visionneuse-capture-2',
+    label: 'Dépense avec ticket : la visionneuse, capture 2 et la ligne déjà lue',
+    reach: (page, demo) => openViewer(page, demo, 2),
+  },
+  {
+    name: 'ticket-visionneuse-ecart',
+    label: 'Dépense avec ticket : la visionneuse, un prix mal tapé, 6,00 € de trop',
+    reach: (page, demo) => openViewer(page, demo, 1, () => assignItem(page, 2, [1], '21,50')),
+  },
+  {
+    name: 'ticket-visionneuse-retrait',
+    label: 'Dépense avec ticket : retirer la capture 2 depuis la visionneuse',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openViewer(page, demo, 2);
+      await page.locator('dialog[open] header button').last().click();
+      await page.locator('dialog[open]').nth(1).locator('ul li').first().waitFor({ timeout: 2000 });
+    },
   },
   {
     name: 'nouvelle-depense-sombre',

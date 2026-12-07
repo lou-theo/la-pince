@@ -452,13 +452,45 @@ Pendant cette lecture, la liste est inerte (champ de formulaire désactivé), un
 
 « Continuer sans le ticket » et sa confirmation valent sur les deux étapes ; sur la répartition, le retour en dépense ordinaire rend les onglets.
 
-La feuille d'une ligne lue dit où elle a été lue, « Lu sur la capture 2 » (« Lu sur les captures 1 et 2 »), et montre sa rangée découpée de la capture en mémoire, toute la largeur, ses options comprises (`readPlace` : la capture de plus petit rang, la boîte de la rangée lue, le nombre d'options, la taille de l'image lue) ; « Voir la capture » attend la visionneuse.
+La feuille d'une ligne lue dit où elle a été lue, « Lu sur la capture 2 » (« Lu sur les captures 1 et 2 »), et montre sa rangée découpée de la capture en mémoire, toute la largeur, ses options comprises (`readPlace` : la capture de plus petit rang, la boîte de la rangée lue, le nombre d'options, la taille de l'image lue) ; « Voir la capture » y ouvre la visionneuse (section suivante).
 
 Le libellé d'une ligne lue changé dans sa feuille : « Le nom lu reste sur la capture ; le libellé se retouche comme pour tout montant à part. ».
 
 Pendant un import, la feuille dit le total avec le montant tapé (`sheetCheck`) : « Avec 15,50 € : les lignes font le total. », « encore 6,00 € de trop », « il manque 4,50 €, qui va au reste » ; seulement quand le formulaire dépasse le total ou que le montant diffère de celui de la ligne, jamais pour une remise.
 
 Tests : `ticketImport.test.ts` et `ticketCaptures.test.ts` (couverture 100 %) ; `TicketImport.test.tsx` (part de chacun, ce qui manque, feuille d'un plat, capture ajoutée sur la répartition) ; `useTicketReading.test.ts` pour ses deux gardes (formulaire fermé pendant le chargement du lecteur ; lecteur qui ne se charge pas, retenté avec le réseau) ; `depense-avec-ticket.spec.ts`, la ligne lue sur la capture dans la feuille et les parts dépliées égales à celles du détail.
+
+## App : visionneuse pendant un import
+
+Repères : `src/screens/CaptureViewer.tsx` (`CaptureViewing`), `src/screens/LineSheet.tsx`, `Thumbnails` et `ReadOn` de `src/screens/TicketBand.tsx`, `captureView`, `captureRemoval` et `frameKind` de `src/model/captureViewer.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), point 23.
+
+Les vignettes du bandeau s'ouvrent sur la visionneuse une fois les captures lues en une seule commande (`readyToSplit`) : celles de la répartition, et celles de l'étape de la dépense, où elles ne se touchent ni pendant la lecture ni pendant la pause de deux commandes.
+
+La visionneuse est un dialogue modal natif sur tout l'écran, rendu hors du formulaire, qui montre une capture à la fois : les captures sont côte à côte dans une piste à défilement horizontal aimanté (`scroll-snap`), glissée au doigt, à la molette ou aux flèches du clavier (le focus laissé dans la capture quittée, devenue inerte, revient au dialogue), sans bibliothèque ; les points du haut mènent à une capture et la capture montrée se déduit de la position de la piste.
+
+Les captures hors de l'écran sont `inert` : ni le focus ni un lecteur d'écran ne les atteignent.
+
+Chaque capture est montrée à la largeur de l'écran (la colonne de l'app au plus), dans un SVG dont le `viewBox` est la taille de l'image lue : les boîtes des rangées s'y posent telles quelles, et une capture plus haute que la place défile verticalement, lisible sans zoom.
+
+Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise dans la couleur des remises de la saisie en thème clair, figée comme les autres, la capture restant blanche dans les deux thèmes ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille ; la légende ne nomme la remise que sur une capture qui en a une.
+
+Sous l'image, la liste de `captureView` : « Lu sur la capture N », « 7 lignes » et l'état du total quand il ne tombe pas juste (« 6,00 € de trop » en rouge, « il manque 4,50 € »), puis chaque ligne avec sa pastille, son libellé (le jour en quelques lettres, le numéro en « Commande n° 4821 »), un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, une remise sans signe avec le mot « remise ».
+
+Une ligne qui porte des montants à part s'ouvre au toucher sur la feuille du premier d'entre eux (`LineSheet`, la même que depuis la liste de la répartition, marquée retouchée de même), par-dessus la visionneuse, qui la retrouve à jour une fois la feuille fermée ; la feuille n'y offre pas « Voir la capture », la visionneuse étant dessous.
+
+Pendant la relecture d'une commande, après un retrait, les lignes ne se touchent pas : une lecture change les rangs que la feuille désigne.
+
+Depuis la feuille d'une ligne ouverte de la liste, « Voir la capture » ouvre la visionneuse sur la première capture où la ligne a été lue, par-dessus la feuille et sans rien à toucher (ni ligne, ni poubelle), la feuille gardant une ligne par son rang ; la fermer ramène à la feuille.
+
+La poubelle de l'en-tête ouvre la feuille de retrait, à côté de la visionneuse et non dedans (React porterait sa fermeture jusqu'au dialogue qui la contiendrait) : « Retirer la capture 2 ? », les lignes lues sur elle seule (`captureRemoval`), « Leur montant (9,98 €) va au reste. », et, pour la dernière capture, que la dépense redevient une dépense sans ticket.
+
+« Retirer la capture » passe par le retrait du bandeau (`readLinesOn`, puis la commande relue sur les captures restantes, ou le retour en dépense ordinaire pour la dernière) ; la visionneuse se place sur la capture d'avant (la nouvelle première quand la première est retirée), et se ferme quand il n'en reste aucune.
+
+Pendant l'enregistrement, « Retirer la capture » ne fait rien, comme la croix du bandeau dont il prend le retrait : les captures à garder sont en cours de réduction.
+
+Le dialogue, sa feuille de retrait et la feuille d'une ligne sont rendus côte à côte, chacun ouvert à son montage : le dernier ouvert est au-dessus, et la touche Échap ne ferme que lui.
+
+Tests : `TicketImport.test.tsx`, sur une commande de deux captures du faux lecteur (cadres et lignes de chaque capture, flèches du clavier, ligne vers sa feuille et total relu, visionneuse ouverte depuis la feuille, retrait annulé puis fait, depuis l'étape de la dépense jusqu'au retour en dépense ordinaire, retrait sans effet pendant les réductions de l'enregistrement) ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur deux captures inventées de la même commande lues pour de vrai : ouverture sur la deuxième, à l'écran, glissement à la molette, ligne « compté une fois », ligne vers sa feuille, capture retirée et ce qui manque dans le bandeau.
 
 ## App : captures après coup (modèle)
 

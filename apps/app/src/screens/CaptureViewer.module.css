@@ -1,0 +1,424 @@
+/* The viewer of the captures of an import, on the whole screen, black around the captures as a gallery of photos. */
+.viewer {
+  /* Rows read, framed by what they were read as (decision of the import, point 23), on a capture white in both themes: fixed colours, a discount in
+     those of the discounts of the form in the light theme. */
+  --frame-dish: #2f6b4f;
+  --fill-dish: #d4ecdc;
+  --frame-fee: #ca8a04;
+  --fill-fee: #fef08a;
+  --frame-discount: #2f6b4f;
+  --fill-discount: #ecf6ef;
+  --frame-sum: #dc2626;
+  --fill-sum: #fee2e2;
+  --frame-info: #2563eb;
+  --fill-info: #dbeafe;
+  --frame-already: #8a837b;
+  --fill-already: #f4f2ef;
+
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: #000;
+  color: #fff;
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Given the focus by script when the capture left by the arrows goes inert: no ring around the whole screen. */
+.viewer:focus {
+  outline: none;
+}
+
+.viewer::backdrop {
+  background: #000;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: max(var(--space-1), env(safe-area-inset-top)) var(--space-1) var(--space-1);
+}
+
+.barButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.barButton svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.dots {
+  display: flex;
+  gap: 0.125rem;
+}
+
+/* A dot of 6 px in a target a finger can touch. */
+.dot {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.dot::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: #78716c;
+}
+
+.dot[aria-current='true']::before {
+  background: #fff;
+}
+
+/* The captures side by side, slid from one to the next by the browser's own scrolling, one at a time. */
+.track {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.slide {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* The capture at the screen's width, scrolled down when it is taller than the room left: read without zooming. */
+.picture {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--space-4);
+  overflow-y: auto;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  max-width: var(--column-width);
+  height: auto;
+  margin: 0 auto;
+  border-radius: 0.375rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 12%);
+}
+
+.frame {
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+  fill-opacity: 0.45;
+}
+
+.frame[data-kind='dish'] {
+  fill: var(--fill-dish);
+  stroke: var(--frame-dish);
+}
+
+.frame[data-kind='fee'] {
+  fill: var(--fill-fee);
+  stroke: var(--frame-fee);
+}
+
+.frame[data-kind='discount'] {
+  fill: var(--fill-discount);
+  stroke: var(--frame-discount);
+}
+
+.frame[data-kind='sum'] {
+  fill: var(--fill-sum);
+  stroke: var(--frame-sum);
+}
+
+.frame[data-kind='info'] {
+  fill: var(--fill-info);
+  stroke: var(--frame-info);
+}
+
+.frame[data-kind='alreadyRead'] {
+  fill: var(--fill-already);
+  stroke: var(--frame-already);
+  stroke-dasharray: 6 4;
+}
+
+.legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  color: #d6d3d1;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.1875rem;
+  outline: 1.5px solid;
+  outline-offset: -1px;
+}
+
+.swatch[data-kind='dish'] {
+  background: var(--fill-dish);
+  outline-color: var(--frame-dish);
+}
+
+.swatch[data-kind='fee'] {
+  background: var(--fill-fee);
+  outline-color: var(--frame-fee);
+}
+
+.swatch[data-kind='discount'] {
+  background: var(--fill-discount);
+  outline-color: var(--frame-discount);
+}
+
+.swatch[data-kind='sum'] {
+  background: var(--fill-sum);
+  outline-color: var(--frame-sum);
+}
+
+.swatch[data-kind='info'] {
+  background: var(--fill-info);
+  outline-color: var(--frame-info);
+}
+
+.swatch[data-kind='alreadyRead'] {
+  background: var(--fill-already);
+  outline: 1.5px dashed var(--frame-already);
+}
+
+/* What was read, compact under the capture: who shares each line is the split's to say. */
+.panel {
+  flex: none;
+  max-height: 45%;
+  padding: var(--space-3) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.panelCount {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.gap {
+  font-weight: 600;
+}
+
+.gap[data-kind='excess'] {
+  color: var(--color-danger);
+}
+
+.gap[data-kind='missing'] {
+  color: var(--color-highlight-text);
+}
+
+.nothing {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.lines {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.line {
+  cursor: pointer;
+}
+
+.lineText {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lineLabel {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.lineHint {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.line[data-kind='alreadyRead'] .lineLabel,
+.lineAmount[data-kind='alreadyRead'] {
+  color: var(--color-muted);
+}
+
+.lineAmount {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A discount in the colour of what comes off, never a minus, as in the split. */
+.lineAmount[data-kind='discount'] {
+  color: var(--color-accent);
+}
+
+.discountTag {
+  flex: none;
+  margin-left: var(--space-1);
+  padding: 0 0.3rem;
+  border-radius: 0.375rem;
+  background: var(--color-paid);
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* The lines that leave with a capture taken out. */
+.leaving {
+  margin: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-background) 50%, var(--color-surface));
+  list-style: none;
+}
+
+.leavingLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+
+.leavingLine + .leavingLine {
+  border-top: 1px solid var(--color-border);
+}
+
+.text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
+button.danger {
+  background: var(--color-danger);
+}
+
+.cancel {
+  min-height: 3.125rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

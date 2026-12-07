@@ -25,6 +25,7 @@ import {
 import { readyToSplit } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
+import { CaptureViewing } from './CaptureViewer.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
 import {
   amountError,
@@ -288,6 +289,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
                     captures: ticket.state,
                     picture: ticket.picture,
                     onAdd: receipt.openGallery,
+                    onRemove: receipt.remove,
                     // A capture added here, read on this step: the band of the expense's step says the reading as it goes.
                     ...(readyToSplit(ticket.state) ? {} : { reading: <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} /> }),
                   },
@@ -341,8 +343,18 @@ interface Receipt {
   readonly acknowledge: () => void;
 }
 
-/** The band of the expense's step, with what its buttons do to the captures. */
-function ReceiptBand({ receipt, state, photos }: { readonly receipt: Receipt; readonly state: FormState; readonly photos: boolean }) {
+/** The band of the expense's step, with what its buttons do to the captures; a capture touched opens the viewer, on the expense's step only. */
+function ReceiptBand({
+  receipt,
+  state,
+  photos,
+  onView,
+}: {
+  readonly receipt: Receipt;
+  readonly state: FormState;
+  readonly photos: boolean;
+  readonly onView?: (capture: number) => void;
+}) {
   return (
     <ExpenseBand
       captures={receipt.reading.state}
@@ -354,6 +366,7 @@ function ReceiptBand({ receipt, state, photos }: { readonly receipt: Receipt; re
       onAcknowledge={receipt.acknowledge}
       onWithout={receipt.leave}
       onTakeAmount={receipt.takeAmount}
+      {...(onView === undefined ? {} : { onView })}
     />
   );
 }
@@ -414,6 +427,11 @@ function ExpenseStep({
   const payerMessage = payerError(errors, state, view);
   const [types, setTypes] = useState(false);
   const { importing } = receipt;
+  const [viewing, setViewing] = useState<number>();
+  // Back to a plain expense, the viewer has nothing left to show: a new import opens without it.
+  if (!importing && viewing !== undefined) {
+    setViewing(undefined);
+  }
   const paid = importing ? paidLine(state) : undefined;
   return (
     <>
@@ -432,7 +450,7 @@ function ExpenseStep({
           : {})}
       />
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
-        {importing ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} /> : null}
+        {importing ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input
@@ -561,6 +579,22 @@ function ExpenseStep({
           }}
         />
       ) : null}
+      {viewing === undefined ? null : (
+        <CaptureViewing
+          view={view}
+          members={members.filter((member) => state.checked.includes(member.id))}
+          shortName={shortName}
+          state={state}
+          dispatch={dispatch}
+          receipt={{ captures: receipt.reading.state, picture: receipt.reading.picture, onRemove: receipt.remove }}
+          today={today}
+          start={viewing}
+          readOnly={false}
+          onClosed={() => {
+            setViewing(undefined);
+          }}
+        />
+      )}
     </>
   );
 }
