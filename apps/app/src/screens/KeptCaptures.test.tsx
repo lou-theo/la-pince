@@ -438,7 +438,7 @@ describe('a capture added to an expense saved with its captures', () => {
 
   it('takes a capture added and read out from the viewer: its lines leave, the amount typed stays, and nothing is left to save', async () => {
     serve({ [first]: 'kept' });
-    const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {
+    const { user } = await openGroup(token, '/operations/op-delivery/modifier', {
       more: [deliveryOnTop()],
       group: { ...testGroup, photos: true },
     });
@@ -455,8 +455,11 @@ describe('a capture added to an expense saved with its captures', () => {
     await screen.findByRole('region', { name: /^1 capture · il manque 7,49\s€$/u });
     expect(screen.queryByText('1 plat à attribuer')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Tarte fine/u })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(posted).toHaveLength(0);
+    // Nothing left to save: the form closes without asking, as one opened and left as it was.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByText(/^Abandonner/u)).toBeNull();
+    expect(screen.queryByLabelText('Quoi')).toBeNull();
   });
 
   it("takes the captures added out with « Annuler l'ajout » when the reader cannot read them offline", async () => {
