@@ -180,7 +180,9 @@ Son empreinte est à part, celle du dossier ne couvrant que les fichiers de Tess
 
 Hors ligne sans le lecteur gardé (`readerReady`), `loadTicketReader` échoue sans tenter l'import, qu'un navigateur peut retenir en échec pour cette adresse au retour du réseau (supposé, non essayé) ; un import en échec se retente à l'appel suivant.
 
-Le module se construit par `pnpm generate`, et par un plugin de la config Vite de l'app au démarrage d'un build ou du serveur de dev, puis en dev à chaque changement du code de l'app ou du cœur : le build des tests de bout en bout et le serveur des captures servent la lecture du code qu'ils testent ; jamais sous Vitest, dont les tests remplacent le lecteur.
+Le module se construit par `pnpm generate`, et par un plugin de la config Vite de l'app au démarrage d'un build ou du serveur de dev, avant que Vite ne liste `public/`, puis en dev à chaque changement du code de l'app ou du cœur, une construction à la fois : le build des tests de bout en bout et le serveur des captures servent la lecture du code qu'ils testent ; jamais sous Vitest, dont les tests remplacent le lecteur.
+
+Une construction en échec au démarrage empêche Vite de démarrer ; en dev, elle laisse servie la lecture d'avant, et la suivante se tente au prochain changement.
 
 Le module ne garde du cœur que ce que la lecture appelle : sa construction tient tous les modules, du cœur comme de l'app, pour sans effet de bord au chargement (`moduleSideEffects: false`), la lecture n'en attendant aucun.
 
@@ -336,7 +338,7 @@ Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes 
 
 Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans elles ; seule une capture non valide est dite « pas gardée ».
 
-Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas (`navigator.onLine` faux) ou le moteur qui rend `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
+Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas (`navigator.onLine` faux ; un navigateur qui se dit en ligne sans réseau voit « Lecture impossible ») ou le moteur qui rend `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
 Un lecteur en échec (`failed`), ou dont la lecture des captures ne se charge pas en ligne, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
 
