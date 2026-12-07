@@ -10,6 +10,7 @@ import type { GroupTotals } from '../model/group.ts';
 import { type DeletedOperation, deletedOperations } from '../model/history.ts';
 import { paidByMe, withKnownTags } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
+import { loadCapture } from '../sync/captureLoader.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { CapturesNotKept, GroupStore } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
@@ -254,6 +255,7 @@ export function GroupHome({
     title: group.title,
     icon: group.icon,
     edit,
+    loadCapture: (capture) => loadCapture({ token, photos: group.photos, ...capture }),
   };
   if (screen === 'profile') {
     return <BlankProfile view={view} steps={steps} onDone={toGroup} onBack={toGrid} />;

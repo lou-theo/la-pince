@@ -154,6 +154,41 @@
   box-shadow: 0 0 0 1px rgb(255 255 255 / 12%);
 }
 
+/* A kept capture not shown: why, in its place, on the black of the viewer. */
+.absent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  max-width: var(--column-width);
+  min-height: 12rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  border: 1px dashed rgb(255 255 255 / 30%);
+  border-radius: 0.375rem;
+  text-align: center;
+}
+
+.absentTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.absentText {
+  margin: 0;
+  color: rgb(255 255 255 / 70%);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* The link of the app, in white on the black of the viewer; with the element, to win over it whatever the order the style sheets load in. */
+button.absentRemove {
+  align-self: center;
+  color: #fff;
+  text-decoration: underline;
+}
+
 .frame {
   stroke-width: 2.5px;
   vector-effect: non-scaling-stroke;

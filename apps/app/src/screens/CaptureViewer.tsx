@@ -12,17 +12,27 @@ import type { TicketAction } from '../model/ticketImport.ts';
 import styles from './CaptureViewer.module.css';
 import { CloseIcon } from './FormFrame.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
+import layout from './Layout.module.css';
 import { LineSheet, type OpenItem } from './LineSheet.tsx';
 import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
+import type { MissingCapture } from './useKeptCaptures.ts';
 import type { GroupView } from './view.ts';
 
-/** The captures of an import, as the viewer shows and takes them out. */
+/** The captures of an import, or those kept with a saved expense, as the viewer shows and takes them out. */
 export interface ViewerReceipt {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
-  /** Takes a capture out, the order then read again on those left; the last one taken out, the expense goes back to a plain one. */
-  readonly onRemove: (key: string) => void;
+  /**
+   * Takes a capture out, the order then read again on those left; the last one taken out, the expense goes back to a plain one. None while a
+   * capture kept may still bring its reading (`captureRemovable`).
+   */
+  readonly onRemove?: (key: string) => void;
+  /**
+   * Captures kept with a saved expense: why one is not shown whole (decision of the import, point 35). Never read again, their lines are always
+   * there to touch. None during an import.
+   */
+  readonly missing?: (key: string) => MissingCapture | undefined;
 }
 
 interface CaptureViewingProps {
@@ -80,7 +90,7 @@ export function CaptureViewing({
                 }
                 setOpen({ index, draft: item, opener });
               },
-              onRemove: receipt.onRemove,
+              ...(receipt.onRemove === undefined ? {} : { onRemove: receipt.onRemove }),
             })}
         onClosed={onClosed}
       />
@@ -120,7 +130,7 @@ interface CaptureViewerProps {
  * with the number of its lines and the state of the total.
  */
 function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClosed }: CaptureViewerProps): ReactNode {
-  const { captures, picture } = receipt;
+  const { captures, picture, missing } = receipt;
   const dialog = useRef<HTMLDialogElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -161,7 +171,7 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
     }
   }, [count]);
 
-  const ready = readyToSplit(captures);
+  const ready = missing !== undefined || readyToSplit(captures);
   // The sheet beside the viewer, not in it: React would carry its `close` up to the viewer's.
   return createPortal(
     <>
@@ -252,10 +262,18 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
                 url={picture(capture.key)}
                 rows={position < 0 ? [] : (reading?.captures[position]?.rows ?? [])}
                 view={shownView}
+                missing={missing?.(capture.key)}
                 today={today}
                 active={index === shown}
                 // While the order is read again, the lines wait: a reading changes the ranks the sheet holds.
                 {...(onLine === undefined || !ready ? {} : { onLine })}
+                {...(onRemove === undefined
+                  ? {}
+                  : {
+                      onRemove: () => {
+                        setRemoving(capture.key);
+                      },
+                    })}
               />
             );
           })}
@@ -299,29 +317,40 @@ function Slide({
   url,
   rows,
   view,
+  missing,
   today,
   active,
   onLine,
+  onRemove,
 }: {
   readonly capture: TicketCapture;
   readonly rank: number;
   readonly url: string | undefined;
   readonly rows: readonly ReceiptRow[];
   readonly view: CaptureView | undefined;
+  /** A kept capture not shown whole: why, in place of its picture. */
+  readonly missing: MissingCapture | undefined;
   readonly today: string;
   /** The capture shown: the others are out of reach of the focus and of a reader of the screen. */
   readonly active: boolean;
   readonly onLine?: (index: number, opener: HTMLElement) => void;
+  /** Asks to take the capture out: offered beside a capture lost for good. */
+  readonly onRemove?: () => void;
 }) {
   const { ocr } = capture;
   const frames = view?.frames ?? [];
   // The discount only when the capture has one: most orders have none.
   const legend = LEGEND.filter((kind) => kind !== 'discount' || frames.some((frame) => frame.kind === 'discount'));
   const lines = view?.lines ?? [];
+  const shown = url !== undefined && ocr !== undefined;
   return (
     <section className={styles.slide} aria-label={m.ticket_capture({ rank: String(rank) })} inert={!active}>
       <div className={styles.picture}>
-        {url === undefined || ocr === undefined ? null : (
+        {!shown ? (
+          missing === undefined ? null : (
+            <Absent missing={missing} {...(onRemove === undefined ? {} : { onRemove })} />
+          )
+        ) : (
           <svg
             className={styles.image}
             viewBox={`0 0 ${String(ocr.width)} ${String(ocr.height)}`}
@@ -356,32 +385,62 @@ function Slide({
           </svg>
         )}
       </div>
-      <ul className={styles.legend} aria-label={m.viewer_legend()}>
-        {legend.map((kind) => (
-          <li key={kind} className={styles.legendItem}>
-            <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
-            {legendText[kind]()}
-          </li>
-        ))}
-      </ul>
-      <div className={styles.panel}>
-        <div className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>{m.ticket_read_on({ rank: String(rank) })}</h2>
-          {view === undefined ? null : <ListState view={view} />}
+      {/* The colours of frames not drawn, and the list of a reading not on this phone, say nothing. */}
+      {shown ? (
+        <ul className={styles.legend} aria-label={m.viewer_legend()}>
+          {legend.map((kind) => (
+            <li key={kind} className={styles.legendItem}>
+              <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
+              {legendText[kind]()}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {view === undefined && missing !== undefined ? null : (
+        <div className={styles.panel}>
+          <div className={styles.panelHead}>
+            <h2 className={styles.panelTitle}>{m.ticket_read_on({ rank: String(rank) })}</h2>
+            {view === undefined ? null : <ListState view={view} />}
+          </div>
+          {view === undefined ? null : lines.length === 0 ? (
+            <p className={styles.nothing}>{m.viewer_nothing()}</p>
+          ) : (
+            <ul className={styles.lines}>
+              {lines.map((line) => (
+                <li key={line.row}>
+                  <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {view === undefined ? null : lines.length === 0 ? (
-          <p className={styles.nothing}>{m.viewer_nothing()}</p>
-        ) : (
-          <ul className={styles.lines}>
-            {lines.map((line) => (
-              <li key={line.row}>
-                <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      )}
     </section>
+  );
+}
+
+/**
+ * In place of the picture of a kept capture not shown (decision of the import, point 35): « Visible une fois en ligne », « Capture introuvable »,
+ * « Capture illisible »; lost for good, the way to take it out.
+ */
+function Absent({ missing, onRemove }: { readonly missing: MissingCapture; readonly onRemove?: () => void }) {
+  const lasting = missing.absence === 'lasting';
+  return (
+    <div className={styles.absent}>
+      <p className={styles.absentTitle}>
+        {missing.problem === 'offline' ? m.viewer_offline() : missing.problem === 'notFound' ? m.viewer_not_found() : m.viewer_unreadable()}
+      </p>
+      {missing.problem === 'notFound' && !lasting ? <p className={styles.absentText}>{m.viewer_not_found_yet()}</p> : null}
+      {/* « Retire-la » only where it can be: another capture may hold its removal back. */}
+      {lasting && onRemove !== undefined ? (
+        <>
+          <p className={styles.absentText}>{m.viewer_lost()}</p>
+          <button className={`${layout.link ?? ''} ${styles.absentRemove ?? ''}`} type="button" onClick={onRemove}>
+            {m.viewer_remove_confirm()}
+          </button>
+        </>
+      ) : null}
+    </div>
   );
 }
 

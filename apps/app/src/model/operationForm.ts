@@ -444,8 +444,23 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
           : [];
     const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted(), item.discount ?? false]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
+    // A capture taken out of a saved expense changes what its next version cites.
+    const captures = form.captures?.map((capture) => capture.version) ?? [];
     const tags = Object.entries(form.tags ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
-    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null, tags]);
+    return JSON.stringify([
+      form.title,
+      form.date,
+      form.amount,
+      form.payer,
+      coPayers,
+      mode,
+      checked,
+      lines,
+      items,
+      form.emoji ?? null,
+      tags,
+      captures,
+    ]);
   };
   return meaning(initial) !== meaning(state);
 }
