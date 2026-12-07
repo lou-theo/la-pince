@@ -31,6 +31,11 @@
   flex-direction: column;
 }
 
+/* Given the focus by script when the capture left by the arrows goes inert: no ring around the whole screen. */
+.viewer:focus {
+  outline: none;
+}
+
 .viewer::backdrop {
   background: #000;
 }
