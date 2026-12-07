@@ -364,6 +364,23 @@ export function capturesToKeep(reading: ReceiptReading): { readonly kept: readon
   return { kept: useful.slice(0, MAX_RECEIPT_CAPTURES), useful: useful.length };
 }
 
+/**
+ * What the bands say the expense will keep of its captures: nothing on an instance that keeps no images (`photos` false), `count` read; otherwise
+ * how many will be kept, the ranks (from 1) of those that bring nothing the others do not, and how many useful ones are past the most an expense keeps.
+ */
+export type KeptNote =
+  | { readonly kind: 'disabled'; readonly count: number }
+  | { readonly kind: 'kept'; readonly kept: number; readonly useless: readonly number[]; readonly overCap: number };
+
+export function keptNote(reading: ReceiptReading, photos: boolean): KeptNote {
+  if (!photos) {
+    return { kind: 'disabled', count: reading.captures.length };
+  }
+  const { kept, useful } = capturesToKeep(reading);
+  const useless = reading.captures.flatMap((capture, index) => (capture.useless ? [index + 1] : []));
+  return { kind: 'kept', kept: kept.length, useless, overCap: useful - kept.length };
+}
+
 /** Number of read lines in the form, those a return to a plain expense takes out (« Retirer les 2 captures et les 7 lignes lues ? »). */
 export function readLines(state: FormState): number {
   return state.items.filter((item) => item.read !== undefined).length;
