@@ -5,8 +5,8 @@ export type FetchFn = (request: Request) => Promise<Response>;
 
 /**
  * Marks the requests the page sends to fill a cache itself (`loadInTurn`), which the service worker leaves to the network: on Chromium, a new
- * service worker found while the old one answers such a request stays waiting until the old one is let go, five minutes later, despite
- * `skipWaiting` (measured; cause in the browser not established).
+ * service worker found while the old one answers such requests stays installed, despite `skipWaiting`, which the page then asks again
+ * (`src/update/appUpdate.ts`); left to the network, they presumably keep the old one busy for less time.
  */
 export const PRELOAD_HEADER = 'X-La-Pince-Preload';
 

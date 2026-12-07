@@ -14,10 +14,7 @@ export interface AppUpdate {
   readonly hold: () => () => void;
 }
 
-/**
- * How long a new service worker may stay installed before the page asks it again to take over: once installed, it is activated within
- * milliseconds; Chromium sometimes leaves it installed (`startAppUpdate`).
- */
+/** How long a new service worker may stay installed before the page asks it again to take over: it is activated within milliseconds otherwise. */
 export const ASK_AGAIN_MS = 1_000;
 
 /**
@@ -62,29 +59,28 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
       }
     });
   });
-  // Chromium leaves a new service worker installed, despite `skipWaiting`, when the page sends a request at the moment the old one is let go: five
-  // minutes, until the browser lets go of the old one (measured in `tools/e2e/tests/update.spec.ts`). Asked again, it takes over at once.
+  // Chromium leaves a new service worker installed, despite `skipWaiting`, when a request of the page reaches the old one as it is let go (more
+  // than 48 s seen, five minutes during a preload). Asked again, it takes over at once.
+  const followed = new WeakSet<ServiceWorker>();
   const askAgain = (worker: ServiceWorker | null) => {
-    if (worker === null) {
+    if (worker === null || followed.has(worker)) {
       return;
     }
+    followed.add(worker);
     const ask = () => {
       if (worker.state === 'installed') {
         worker.postMessage(skipWaitingMessage);
         setTimeout(ask, ASK_AGAIN_MS);
       }
     };
-    if (worker.state === 'installed') {
-      setTimeout(ask, ASK_AGAIN_MS);
-      return;
-    }
-    const installed = () => {
+    // A worker reaches `installed` once: one chain of asks at most.
+    const arm = () => {
       if (worker.state === 'installed') {
-        worker.removeEventListener('statechange', installed);
         setTimeout(ask, ASK_AGAIN_MS);
       }
     };
-    worker.addEventListener('statechange', installed);
+    arm();
+    worker.addEventListener('statechange', arm);
   };
   void host.serviceWorker.ready.then((registration) => {
     askAgain(registration.waiting);

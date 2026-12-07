@@ -9,6 +9,8 @@ interface FakeHostOptions {
   readonly update?: () => Promise<unknown>;
   /** The new service worker the registration holds when the page starts. */
   readonly waiting?: ServiceWorker;
+  /** The new service worker the registration is installing when the page starts. */
+  readonly installing?: ServiceWorker;
 }
 
 /** A service worker in `state`, whose messages are noted. */
@@ -29,11 +31,11 @@ function reach(target: ServiceWorker, state: ServiceWorkerState): void {
   target.dispatchEvent(new Event('statechange'));
 }
 
-function fakeHost({ controlled = true, visibility = 'visible', update = vi.fn(() => Promise.resolve()), waiting }: FakeHostOptions = {}) {
+function fakeHost({ controlled = true, visibility = 'visible', update = vi.fn(() => Promise.resolve()), waiting, installing }: FakeHostOptions = {}) {
   const workers = new EventTarget();
   const page = new EventTarget();
   const reload = vi.fn();
-  const registration = Object.assign(new EventTarget(), { update, waiting: waiting ?? null, installing: null as ServiceWorker | null });
+  const registration = Object.assign(new EventTarget(), { update, waiting: waiting ?? null, installing: installing ?? null });
   const getRegistration = vi.fn(() => Promise.resolve(registration as unknown as ServiceWorkerRegistration));
   const host = {
     serviceWorker: Object.assign(workers, {
@@ -63,8 +65,7 @@ function fakeHost({ controlled = true, visibility = 'visible', update = vi.fn(()
     },
     updateCalls: update,
     /** The browser finds a new service worker, which starts installing. */
-    found: () => {
-      const next = worker('installing');
+    found: (next = worker('installing')) => {
       registration.installing = next;
       registration.dispatchEvent(new Event('updatefound'));
       return next;
@@ -169,6 +170,34 @@ describe('startAppUpdate', () => {
       fakeHost({ waiting });
       await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
       expect(waiting.posted).toHaveBeenCalledExactlyOnceWith(skipWaitingMessage);
+    });
+
+    it('is asked when the page starts while it installs', async () => {
+      const installing = worker('installing');
+      fakeHost({ installing });
+      await vi.advanceTimersByTimeAsync(0);
+      reach(installing, 'installed');
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+      expect(installing.posted).toHaveBeenCalledExactlyOnceWith(skipWaitingMessage);
+    });
+
+    it('is asked once a second, even when the browser tells of it after the page found it installing', async () => {
+      const installing = worker('installing');
+      const { found } = fakeHost({ installing });
+      await vi.advanceTimersByTimeAsync(0);
+      found(installing);
+      reach(installing, 'installed');
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+      expect(installing.posted).toHaveBeenCalledExactlyOnceWith(skipWaitingMessage);
+    });
+
+    it('is no longer asked once it is replaced', async () => {
+      const waiting = worker('installed');
+      fakeHost({ waiting });
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+      reach(waiting, 'redundant');
+      await vi.advanceTimersByTimeAsync(10 * ASK_AGAIN_MS);
+      expect(waiting.posted).toHaveBeenCalledOnce();
     });
   });
 });
