@@ -102,6 +102,8 @@ Leurs erreurs (`TagError`) sont les sept des étiquettes, `invalid_request`, `gr
 
 Les écrans passent par `view.edit` (`GroupEdit`), qui porte les six écritures : en ligne seulement, comme l'édition du groupe, la réponse publiée par `applyGroup`, un refus ou une réponse perdue relisant le groupe ; ni la file d'envoi ni le magasin du groupe ne les connaissent.
 
+Ces six écritures partent une à la fois (`GroupScreen.tsx`), chaque réponse publiée avant l'envoi de la suivante : deux changements d'une même étiquette (archivée pendant qu'un mot-clé s'enregistre) répondraient sinon dans n'importe quel ordre, le groupe le plus ancien défaisant à l'écran le plus récent, et la liste de mots-clés envoyée ensuite perdrait celui enregistré entre-temps.
+
 La vue du groupe (`GroupView`) donne `tagTypes` et `tags` dans l'ordre du serveur, chaque écran ordonnant les étiquettes lui-même ; une copie gardée avant les étiquettes les donne vides jusqu'à la lecture suivante.
 
 Chaque opération de la vue porte `tags` (`OperationView`) : les étiquettes de sa version courante que le groupe a encore (`knownTags`), archivées comprises, un objet vide sans étiquette ; c'est ce que les écrans montrent et comptent, et une version écrite depuis cet objet omet le champ quand il est vide, le schéma refusant un objet vide.
@@ -196,13 +198,17 @@ Les mots-clés s'enregistrent un changement à la fois, comme ceux d'un emoji du
 
 « Supprimer l'étiquette » dit sous son titre combien de dépenses la perdront, puis ouvre une question : une simple confirmation pour une étiquette qu'aucune dépense ne porte ; sinon « Elle sera retirée de ces N dépenses. Les montants ne changent pas. » et ces dépenses par leur titre et leur jour, les plus récentes d'abord, comptées comme la liste.
 
-La question reste ouverte pendant l'envoi, Échap et le fond sans effet, et y dit un refus ; une fois l'étiquette partie du groupe, l'écran revient à la liste dépliée sur son type, y compris quand la réponse s'est perdue et que le groupe relu la montre supprimée.
+La question reste ouverte pendant l'envoi, le fond et Échap ne la fermant pas, et y dit un refus ; un navigateur qui la ferme quand même (un second Échap sous Chromium) n'y laisse pas de refus pour sa prochaine ouverture.
+
+Une fois l'étiquette partie du groupe, l'écran revient à la liste dépliée sur son type, y compris quand la réponse s'est perdue et que le groupe relu la montre supprimée tant que la question reste ouverte.
+
+La question fermée sans envoi en cours, ou un envoi échoué une fois elle fermée, abandonne la suppression : une étiquette qui disparaît ensuite, supprimée d'ailleurs ou par une suppression d'ici dont la réponse s'est perdue, se dit « supprimée » au lieu de ramener à la liste.
 
 Une étiquette absente du groupe, supprimée par un autre téléphone pendant qu'elle est ouverte, emportée avec son type, ou inconnue, montre « Cette étiquette a été supprimée. » et un lien vers la liste.
 
 Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, les mots-clés et les deux commandes sont grisés.
 
-Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne), `screens/GroupTagDetail.test.tsx` (ouverture depuis la liste et retour sur le type, nom pris avant l'envoi et refusé, mots-clés, archivage et retour, suppression simple ou qui nomme les dépenses, refus dans la question, réponse perdue, supprimée ailleurs, hors ligne).
+Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne), `screens/GroupTagDetail.test.tsx` (ouverture depuis la liste et retour sur le type, nom pris avant l'envoi et refusé, mots-clés, archivage et retour, mot-clé enregistré pendant un archivage, suppression simple ou qui nomme les dépenses, refus dans la question, réponse perdue, suppression perdue en route puis abandonnée, supprimée ailleurs, hors ligne).
 
 Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
 

@@ -141,6 +141,31 @@ describe('a tag of the group opened', () => {
     expect(tagOf(server, 't-groceries')?.archived).toBe(false);
   });
 
+  it('sends a keyword saved while it is archived once the archiving is answered, so that neither answer undoes the other', async () => {
+    const held: (() => void)[] = [];
+    const { user, sent, server } = await open('/moi/groupe/etiquettes/t-groceries', {
+      answer: (edit, init) =>
+        edit.method === 'PATCH' && held.length === 0 && (edit.body as { archived?: boolean }).archived === true
+          ? new Promise<Response>((resolve) => {
+              held.push(() => {
+                resolve(server.fetch(`/api/groups/${token}${edit.path}`, init));
+              });
+            })
+          : undefined,
+    });
+    await user.click(screen.getByRole('button', { name: /^Archiver l'étiquette/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Ajouter un mot-clé' }), 'marché{Enter}');
+    expect(sent.map((edit) => edit.body)).toStrictEqual([{ archived: true }]);
+    held.shift()?.();
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: 'Mots-clés (facultatif)' }).getAttribute('aria-busy')).toBe('false');
+    });
+    expect(sent.map((edit) => edit.body)).toStrictEqual([{ archived: true }, { keywords: ['supermarché', 'marché'] }]);
+    expect(tagOf(server, 't-groceries')).toMatchObject({ archived: true, keywords: ['supermarché', 'marché'] });
+    expect(screen.getByRole('button', { name: /^Désarchiver l'étiquette/ })).toBeDefined();
+    expect(within(screen.getByRole('group', { name: 'Mots-clés (facultatif)' })).getByText('marché')).toBeDefined();
+  });
+
   it('says why archiving failed', async () => {
     const { user } = await open('/moi/groupe/etiquettes/t-groceries', {
       answer: () => Promise.resolve(json({ error: 'invalid_request' } satisfies ApiError, 400)),
@@ -215,6 +240,19 @@ describe('the deletion of a tag', () => {
     await user.click(submit());
     expect((await within(deleteDialog()).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     expect(screen.getByRole('heading', { level: 1, name: 'Montagne' })).toBeDefined();
+  });
+
+  it('says a deletion by another phone after a deletion from here was lost on its way and its question closed', async () => {
+    const { user, server } = await open('/moi/groupe/etiquettes/t-mountain', {
+      answer: (edit) => (edit.method === 'DELETE' ? Promise.reject(new TypeError('Failed to fetch')) : undefined),
+    });
+    await user.click(screen.getByRole('button', { name: /^Supprimer l'étiquette/ }));
+    await user.click(submit());
+    await within(deleteDialog()).findByRole('alert');
+    await user.click(within(deleteDialog()).getByRole('button', { name: 'Annuler' }));
+    await server.fetch(`/api/groups/${token}/tags/t-mountain`, { method: 'DELETE' });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByText('Cette étiquette a été supprimée.')).toBeDefined();
   });
 
   it('goes back to the list when the answer of a deletion done is lost, the group read again showing it gone', async () => {

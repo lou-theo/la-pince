@@ -1,7 +1,7 @@
-import { MAX_EMOJI_KEYWORDS } from '@la-pince/core';
+import { MAX_EMOJI_KEYWORDS, MAX_TAG_KEYWORD_LENGTH, MAX_TAG_KEYWORDS } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { addKeyword, EMOJI_KEYWORDS } from './keywords.ts';
+import { addKeyword, EMOJI_KEYWORDS, TAG_KEYWORDS } from './keywords.ts';
 
 describe('the keywords', () => {
   it('adds a keyword trimmed at the end', () => {
@@ -18,6 +18,10 @@ describe('the keywords', () => {
     expect(addKeyword(keywords, 'apero', EMOJI_KEYWORDS)).toBe(keywords);
     const full = Array.from({ length: MAX_EMOJI_KEYWORDS }, (_, index) => `mot ${String(index)}`);
     expect(addKeyword(full, 'encore', EMOJI_KEYWORDS)).toBe(full);
+  });
+
+  it('bounds the keywords of a tag by the limits the server sets for tags', () => {
+    expect(TAG_KEYWORDS).toStrictEqual({ count: MAX_TAG_KEYWORDS, length: MAX_TAG_KEYWORD_LENGTH });
   });
 
   it('follows the limits it is given', () => {

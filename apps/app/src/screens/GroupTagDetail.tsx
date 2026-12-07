@@ -1,13 +1,12 @@
-import { MAX_TAG_NAME_LENGTH, type Tag, type TagId, type TagType, type TagTypeId } from '@la-pince/core';
+import { MAX_TAG_NAME_LENGTH, type Tag, type TagType, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { tagErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { compactDay } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
 import { TAG_KEYWORDS } from '../model/keywords.ts';
-import { expensesOf, nameTakenBy, tagUses } from '../model/tags.ts';
+import { expensesCarrying, expensesOf, nameTakenBy, tagUses } from '../model/tags.ts';
 import type { TagError } from '../sync/client.ts';
 import { EditOffline } from './EditOffline.tsx';
 import emoji from './GroupEmoji.module.css';
@@ -55,7 +54,19 @@ export function GroupTagDetail({ view, id }: { readonly view: GroupView; readonl
     }
     return result;
   };
-  return <OpenTag key={tag.id} view={view} tag={tag} type={type} onDelete={remove} />;
+  return (
+    <OpenTag
+      key={tag.id}
+      view={view}
+      tag={tag}
+      type={type}
+      onDelete={remove}
+      // A deletion whose answer was lost while the tag stays: given up once the question is closed, a deletion from another phone then said as such.
+      onDeleteDismissed={() => {
+        setAsked(undefined);
+      }}
+    />
+  );
 }
 
 function OpenTag({
@@ -63,11 +74,13 @@ function OpenTag({
   tag,
   type,
   onDelete,
+  onDeleteDismissed,
 }: {
   readonly view: GroupView;
   readonly tag: Tag;
   readonly type: TagType;
   readonly onDelete: () => Promise<TagResult>;
+  readonly onDeleteDismissed: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -135,6 +148,7 @@ function OpenTag({
         view={view}
         tag={tag}
         onDelete={onDelete}
+        onDismissed={onDeleteDismissed}
       />
     </>
   );
@@ -213,10 +227,6 @@ function Actions({
   );
 }
 
-/** The expenses that carry `tag`, newest first as the list holds them. */
-const expensesWith = (operations: readonly OperationView[], tag: TagId) =>
-  operations.filter((operation) => operation.kind === 'expense' && Object.values(operation.tags).includes(tag));
-
 /**
  * The question asked before deleting a tag (decision `docs/decisions/etiquettes.md`, point 6), a modal dialog: a mere confirmation for a tag no
  * expense carries; otherwise, the expenses it will be taken from, by their title and day. Kept open while the deletion is sent, its refusal said in it.
@@ -228,6 +238,7 @@ function TagDelete({
   view,
   tag,
   onDelete,
+  onDismissed,
 }: {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly open: boolean;
@@ -235,13 +246,15 @@ function TagDelete({
   readonly view: GroupView;
   readonly tag: Tag;
   readonly onDelete: () => Promise<TagResult>;
+  /** The deletion given up: the question closed without one on its way, or closed while it was sent and the deletion did not go. */
+  readonly onDismissed: () => void;
 }) {
   const backdrop = useBackdropClose(dialog);
   const mounted = useMounted();
   const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TagError>();
-  const expenses = open ? expensesWith(view.operations, tag.id) : [];
+  const expenses = open ? expensesCarrying(view.operations, tag.id) : [];
   const remove = async () => {
     if (busy || !view.edit.online) {
       return;
@@ -253,8 +266,11 @@ function TagDelete({
       return;
     }
     setBusy(false);
-    if (!result.ok) {
+    // A browser may close the question while it is sent (a second Escape): a refusal kept in it would show at its next opening.
+    if (!result.ok && dialog.current?.open === true) {
       setError(result.error);
+    } else if (!result.ok) {
+      onDismissed();
     }
   };
   const close = () => {
@@ -264,7 +280,7 @@ function TagDelete({
     <dialog
       ref={dialog}
       className={emoji.confirm}
-      aria-label={m.emoji_delete_title({ name: tag.name })}
+      aria-label={m.group_tag_delete_title({ name: tag.name })}
       onCancel={(event) => {
         if (busy) {
           event.preventDefault();
@@ -272,6 +288,9 @@ function TagDelete({
       }}
       onClose={() => {
         setError(undefined);
+        if (!busy) {
+          onDismissed();
+        }
         onClosed();
       }}
       onPointerDown={backdrop.onPointerDown}
@@ -283,7 +302,7 @@ function TagDelete({
     >
       {open ? (
         <div className={emoji.confirmContent}>
-          <h2 className={emoji.confirmTitle}>{m.emoji_delete_title({ name: tag.name })}</h2>
+          <h2 className={emoji.confirmTitle}>{m.group_tag_delete_title({ name: tag.name })}</h2>
           <p className={emoji.confirmText}>
             {expenses.length === 0
               ? m.group_tag_delete_unused()
@@ -313,10 +332,10 @@ function TagDelete({
               aria-disabled={busy || !view.edit.online}
               onClick={() => void remove()}
             >
-              {busy ? m.edit_sending() : m.emoji_delete_submit()}
+              {busy ? m.edit_sending() : m.group_tag_delete_submit()}
             </button>
             <button className={emoji.cancelButton} type="button" disabled={busy} onClick={close}>
-              {m.emoji_cancel()}
+              {m.group_tag_delete_cancel()}
             </button>
           </div>
         </div>
@@ -334,7 +353,7 @@ function Deleted() {
         <p className={emoji.deletedTitle}>{m.group_tag_deleted()}</p>
       </div>
       <Link className={layout.button} href={TAGS_LIST} replace>
-        {m.emoji_deleted_back()}
+        {m.group_tag_deleted_back()}
       </Link>
     </>
   );

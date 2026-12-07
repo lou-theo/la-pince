@@ -132,6 +132,15 @@ function GroupLoader({ token }: { readonly token: string }) {
       }
       return shown(result.ok ? { ok: true, value: result.value.group } : result);
     };
+    // The edits of the tags, one at a time, each answer applied before the next is sent: two edits of a tag from its screen (archived while a
+    // keyword is saved) would otherwise answer in either order, the later group shown first then undone by the earlier one, and the next list
+    // of keywords sent from it would drop the one saved in between.
+    let tagEdits: Promise<unknown> = Promise.resolve();
+    const tagShown = <E extends string>(send: () => Promise<ApiResult<GroupResponse, E>>) => {
+      const next = tagEdits.then(async () => shown(await send()));
+      tagEdits = next.catch(() => undefined);
+      return next;
+    };
     return {
       renameGroup: async (title) => shown(await client.renameGroup(token, title)),
       setIcon: async (icon) => shown(await client.setIcon(token, icon)),
@@ -152,12 +161,12 @@ function GroupLoader({ token }: { readonly token: string }) {
       replaceEmojiImage: async (id, image) => imageShown(await client.replaceEmojiImage(token, id, image), id, image),
       updateEmoji: async (id, update) => shown(await client.updateEmoji(token, id, update)),
       deleteEmoji: async (id, replacement) => shown(await client.deleteEmoji(token, id, replacement)),
-      createTagType: async (type) => shown(await client.createTagType(token, type)),
-      updateTagType: async (id, update) => shown(await client.updateTagType(token, id, update)),
-      deleteTagType: async (id) => shown(await client.deleteTagType(token, id)),
-      createTag: async (tag) => shown(await client.createTag(token, tag)),
-      updateTag: async (id, update) => shown(await client.updateTag(token, id, update)),
-      deleteTag: async (id) => shown(await client.deleteTag(token, id)),
+      createTagType: (type) => tagShown(() => client.createTagType(token, type)),
+      updateTagType: (id, update) => tagShown(() => client.updateTagType(token, id, update)),
+      deleteTagType: (id) => tagShown(() => client.deleteTagType(token, id)),
+      createTag: (tag) => tagShown(() => client.createTag(token, tag)),
+      updateTag: (id, update) => tagShown(() => client.updateTag(token, id, update)),
+      deleteTag: (id) => tagShown(() => client.deleteTag(token, id)),
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);

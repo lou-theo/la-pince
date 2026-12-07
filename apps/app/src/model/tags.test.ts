@@ -8,6 +8,7 @@ import {
   byName,
   byRecentUse,
   cleanTagName,
+  expensesCarrying,
   expensesOf,
   liveCount,
   liveTagsOf,
@@ -81,6 +82,12 @@ describe('the uses of the tags', () => {
     expect(expensesOf(uses, id('t-mountain'))).toBe(1);
     expect(expensesOf(uses, id('t-cinema'))).toBe(1);
     expect(expensesOf(uses, id('t-eclair'))).toBe(0);
+  });
+
+  it('gives the expenses that carry a tag in the order of the list, as many as counted, reimbursements aside', () => {
+    expect(expensesCarrying(operations, id('t-groceries'))).toStrictEqual([operations[1], operations[4]]);
+    expect(expensesCarrying(operations, id('t-eclair'))).toStrictEqual([]);
+    expect(expensesCarrying(operations, id('t-groceries'))).toHaveLength(expensesOf(tagUses(operations), id('t-groceries')));
   });
 
   it('keeps the uses of the same list, and counts again for another', () => {
