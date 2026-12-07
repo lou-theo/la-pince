@@ -486,9 +486,11 @@ La poubelle de l'en-tête ouvre la feuille de retrait, à côté de la visionneu
 
 « Retirer la capture » passe par le retrait du bandeau (`readLinesOn`, puis la commande relue sur les captures restantes, ou le retour en dépense ordinaire pour la dernière) ; la visionneuse se place sur la capture d'avant (la nouvelle première quand la première est retirée), et se ferme quand il n'en reste aucune.
 
+Pendant l'enregistrement, « Retirer la capture » ne fait rien, comme la croix du bandeau dont il prend le retrait : les captures à garder sont en cours de réduction.
+
 Le dialogue, sa feuille de retrait et la feuille d'une ligne sont rendus côte à côte, chacun ouvert à son montage : le dernier ouvert est au-dessus, et la touche Échap ne ferme que lui.
 
-Tests : `TicketImport.test.tsx`, sur une commande de deux captures du faux lecteur (cadres et lignes de chaque capture, flèches du clavier, ligne vers sa feuille et total relu, visionneuse ouverte depuis la feuille, retrait annulé puis fait, depuis l'étape de la dépense jusqu'au retour en dépense ordinaire) ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur deux captures inventées de la même commande lues pour de vrai : ouverture sur la deuxième, à l'écran, glissement à la molette, ligne « compté une fois », ligne vers sa feuille, capture retirée et ce qui manque dans le bandeau.
+Tests : `TicketImport.test.tsx`, sur une commande de deux captures du faux lecteur (cadres et lignes de chaque capture, flèches du clavier, ligne vers sa feuille et total relu, visionneuse ouverte depuis la feuille, retrait annulé puis fait, depuis l'étape de la dépense jusqu'au retour en dépense ordinaire, retrait sans effet pendant les réductions de l'enregistrement) ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur deux captures inventées de la même commande lues pour de vrai : ouverture sur la deuxième, à l'écran, glissement à la molette, ligne « compté une fois », ligne vers sa feuille, capture retirée et ce qui manque dans le bandeau.
 
 ## App : captures après coup (modèle)
 

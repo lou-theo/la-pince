@@ -892,6 +892,37 @@ describe('the captures kept with an expense with a receipt', () => {
     expect(reader.reduced).toStrictEqual(['paulette.png']);
   });
 
+  it('shows the captures to keep in the viewer, and takes none out by it while they are reduced', async () => {
+    reader.held.set('reduce:haut.png', () => undefined);
+    const { user, posted } = await importingIn({ group: withPhotos }, 'haut.png', 'bas.png');
+    await screen.findByText('2 captures lues');
+    expect(screen.getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: /^Partager les \d+ à 2$/ }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(reader.reduced).toStrictEqual(['haut.png']);
+    });
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 2' }));
+    const viewer = screen.getByRole('dialog', { name: 'Capture 2 sur 2' });
+    expect(within(viewer).getByText('Frites patates douces')).toBeDefined();
+    await user.click(within(viewer).getByRole('button', { name: 'Retirer la capture 2' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' })).getByRole('button', { name: 'Retirer la capture' }));
+    expect(within(viewer).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+    await user.click(within(viewer).getByRole('button', { name: 'Fermer' }));
+    reader.held.get('reduce:haut.png')?.();
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(reader.reduced).toStrictEqual(['haut.png', 'bas.png']);
+    expect(posted[0] && 'captures' in posted[0] ? posted[0].captures : undefined).toHaveLength(2);
+  });
+
   it('saves the expense without a capture it could not reduce, and says so once on the screen that follows', async () => {
     reader.unreduced.add('paulette.png');
     const { user, posted } = await importingIn({ group: withPhotos }, 'paulette.png');
