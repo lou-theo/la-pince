@@ -73,9 +73,9 @@ function delivery() {
   });
 }
 
-type Answer = 'kept' | 'offline' | 'missing' | 'unreadable';
+type Answer = 'kept' | 'offline' | 'pictureOffline' | 'missing' | 'unreadable';
 
-/** The captures as the service worker serves them, through the page's fetch: each one kept, offline, missing on the server, or unreadable. */
+/** The captures as the service worker serves them, through the page's fetch: each one kept, offline (its reading cached or not), missing on the server, or unreadable. */
 function serve(answers: Record<string, Answer>): void {
   const readings = new Map<string, ReceiptCaptureRead>([
     [first, top],
@@ -84,7 +84,7 @@ function serve(answers: Record<string, Answer>): void {
   vi.stubGlobal('fetch', (request: Request) => {
     const [, version = '', reading] = /\/captures\/([^/]+)(\/reading)?$/.exec(new URL(request.url).pathname) ?? [];
     const answer = answers[version];
-    if (answer === undefined || answer === 'offline') {
+    if (answer === undefined || answer === 'offline' || (answer === 'pictureOffline' && reading === undefined)) {
       return Promise.reject(new TypeError('Failed to fetch'));
     }
     if (answer === 'missing') {
@@ -161,11 +161,14 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
   });
 
   it('says a capture not on this phone offline, keeps its list when its reading is there, and shows it once back online', async () => {
-    serve({ [first]: 'kept', [second]: 'offline' });
+    serve({ [first]: 'kept', [second]: 'pictureOffline' });
     const { user } = await open();
     expect(within(await band()).getByText('1 visible une fois en ligne')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Voir la capture 2' }));
-    expect(within(within(viewer()).getByRole('region', { name: 'Capture 2' })).getByText('Visible une fois en ligne')).toBeDefined();
+    const offline = within(within(viewer()).getByRole('region', { name: 'Capture 2' }));
+    expect(offline.getByText('Visible une fois en ligne')).toBeDefined();
+    // Its list is kept when its reading is on the phone.
+    expect(offline.getByText('Lu sur la capture 2')).toBeDefined();
     await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
     cutNetwork();
     serve({ [first]: 'kept', [second]: 'kept' });
@@ -185,6 +188,9 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     const slide = within(viewer()).getByRole('region', { name: 'Capture 2' });
     expect(within(slide).getByText('Capture introuvable')).toBeDefined();
     expect(within(slide).getByText('Elle ne reviendra pas : retire-la de la dépense.')).toBeDefined();
+    // Neither its reading nor a picture on this phone: no legend of the frames, no list.
+    expect(within(slide).queryByText('Lu sur la capture 2')).toBeNull();
+    expect(within(slide).queryByText('Plat')).toBeNull();
     await user.click(within(slide).getByRole('button', { name: 'Retirer la capture' }));
     // Its reading lost with it, no line read on it alone: nothing leaves.
     expect(

@@ -339,10 +339,11 @@ function Slide({
   // The discount only when the capture has one: most orders have none.
   const legend = LEGEND.filter((kind) => kind !== 'discount' || frames.some((frame) => frame.kind === 'discount'));
   const lines = view?.lines ?? [];
+  const shown = url !== undefined && ocr !== undefined;
   return (
     <section className={styles.slide} aria-label={m.ticket_capture({ rank: String(rank) })} inert={!active}>
       <div className={styles.picture}>
-        {url === undefined || ocr === undefined ? (
+        {!shown ? (
           missing === undefined ? null : (
             <Absent missing={missing} {...(onRemove === undefined ? {} : { onRemove })} />
           )
@@ -381,31 +382,36 @@ function Slide({
           </svg>
         )}
       </div>
-      <ul className={styles.legend} aria-label={m.viewer_legend()}>
-        {legend.map((kind) => (
-          <li key={kind} className={styles.legendItem}>
-            <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
-            {legendText[kind]()}
-          </li>
-        ))}
-      </ul>
-      <div className={styles.panel}>
-        <div className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>{m.ticket_read_on({ rank: String(rank) })}</h2>
-          {view === undefined ? null : <ListState view={view} />}
+      {/* The colours of frames not drawn, and the list of a reading not on this phone, say nothing. */}
+      {shown ? (
+        <ul className={styles.legend} aria-label={m.viewer_legend()}>
+          {legend.map((kind) => (
+            <li key={kind} className={styles.legendItem}>
+              <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
+              {legendText[kind]()}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {view === undefined && missing !== undefined ? null : (
+        <div className={styles.panel}>
+          <div className={styles.panelHead}>
+            <h2 className={styles.panelTitle}>{m.ticket_read_on({ rank: String(rank) })}</h2>
+            {view === undefined ? null : <ListState view={view} />}
+          </div>
+          {view === undefined ? null : lines.length === 0 ? (
+            <p className={styles.nothing}>{m.viewer_nothing()}</p>
+          ) : (
+            <ul className={styles.lines}>
+              {lines.map((line) => (
+                <li key={line.row}>
+                  <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {view === undefined ? null : lines.length === 0 ? (
-          <p className={styles.nothing}>{m.viewer_nothing()}</p>
-        ) : (
-          <ul className={styles.lines}>
-            {lines.map((line) => (
-              <li key={line.row}>
-                <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      )}
     </section>
   );
 }
