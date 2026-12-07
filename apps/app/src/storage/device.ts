@@ -78,3 +78,54 @@ export const readTheme = (): ThemeChoice => {
 export const saveTheme = (choice: ThemeChoice): void => {
   write(themeKey, choice);
 };
+
+const missingCapturesKey = 'la-pince:captures-missing';
+// Bounded, the latest kept: one found again is forgotten, and a phone sees few go missing for good.
+const MAX_MISSING_CAPTURES = 100;
+// Where the browser refuses storage: kept for the page's life, the absence judged again from its first sight at the next visit.
+const missingInMemory = new Map<string, number>();
+
+function readMissing(): Map<string, number> {
+  const raw = read(missingCapturesKey);
+  let parsed: unknown;
+  try {
+    parsed = raw === undefined ? undefined : JSON.parse(raw);
+  } catch {
+    parsed = undefined;
+  }
+  const stored = typeof parsed === 'object' && parsed !== null ? Object.entries(parsed) : [];
+  return new Map([...stored.flatMap(([key, value]) => (typeof value === 'number' ? [[key, value] as const] : [])), ...missingInMemory]);
+}
+
+function writeMissing(missing: ReadonlyMap<string, number>): void {
+  const kept = [...missing].slice(-MAX_MISSING_CAPTURES);
+  missingInMemory.clear();
+  if (!write(missingCapturesKey, JSON.stringify(Object.fromEntries(kept)))) {
+    for (const [key, value] of kept) {
+      missingInMemory.set(key, value);
+    }
+  }
+}
+
+/**
+ * When this phone first found the capture `key` (`<operation>/<version>`) missing from the server, `now` the first time, kept across visits: an
+ * absence for ten minutes since is one for good (`captureAbsence`).
+ */
+export function captureMissingSince(key: string, now: number): number {
+  const missing = readMissing();
+  const since = missing.get(key);
+  if (since !== undefined) {
+    return since;
+  }
+  missing.set(key, now);
+  writeMissing(missing);
+  return now;
+}
+
+/** The capture `key` was found: a later absence starts again. */
+export function forgetCaptureMissing(key: string): void {
+  const missing = readMissing();
+  if (missing.delete(key)) {
+    writeMissing(missing);
+  }
+}

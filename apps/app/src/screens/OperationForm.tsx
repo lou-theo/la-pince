@@ -3,6 +3,7 @@ import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, use
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { captureRemovable, type KeptCapture, keptTicket, type SavedReceiptAction } from '../model/captureViewer.ts';
 import { localDay, shortDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
 import { selectionOrder } from '../model/members.ts';
@@ -22,7 +23,7 @@ import {
   reachedByDiscounts,
   typedSum,
 } from '../model/operationForm.ts';
-import { readyToSplit } from '../model/ticketCaptures.ts';
+import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { CaptureViewing } from './CaptureViewer.tsx';
@@ -49,10 +50,11 @@ import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
-import { ExpenseBand } from './TicketBand.tsx';
+import { ExpenseBand, KeptBand } from './TicketBand.tsx';
 import { type ExpenseType, TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
+import { type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
 import { useOnline } from './useOnline.ts';
 import { type TicketReading, useTicketReading } from './useTicketReading.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
@@ -121,8 +123,9 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const rowOf = useMemo(() => emojiRows(sources), [sources]);
   // The day against which the date box says “aujourd’hui” or “hier”, and a capture without a year is read.
   const [today] = useState(() => localDay(new Date()));
+  const online = useOnline();
   // The captures of a receipt, read on the expense's step.
-  const ticket = useTicketReading({ today, online: useOnline() });
+  const ticket = useTicketReading({ today, online });
   const importing = ticket.state.captures.length > 0 || ticket.state.invalid > 0;
   const { reading, readingKeys } = ticket.state;
   // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
@@ -152,6 +155,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       dispatch({ type: 'reading', reading, captures: readingKeys, today });
     }
   }, [reading, readingKeys, dispatch, today]);
+  const kept = useKeptCapturesOf(view, initial, editing, online, state, dispatch);
   const gallery = useRef<HTMLInputElement>(null);
   // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
   const [leaving, setLeaving] = useState(false);
@@ -294,7 +298,11 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
                     ...(readyToSplit(ticket.state) ? {} : { reading: <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} /> }),
                   },
                 }
-              : {})}
+              : // Matched with their reading, in amounts: a split saved by shares keeps its tabs (a split by shares after an import is an open
+                // question of the decision).
+                kept !== undefined && state.receipt !== undefined && state.mode !== 'weights'
+                ? { receipt: kept }
+                : {})}
           />
           <QueueErrorLine error={frame.queueError} />
         </form>
@@ -322,11 +330,74 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={openSplitStep}
         receipt={receipt}
+        {...(kept === undefined ? {} : { kept })}
       />
       {leavingQuestion}
       {galleryInput}
     </>
   );
+}
+
+/** The captures kept with a saved expense, as « Modifier la dépense » shows and takes them out. */
+interface Kept {
+  readonly captures: TicketCaptures;
+  readonly picture: (key: string) => string | undefined;
+  readonly missing: (key: string) => MissingCapture | undefined;
+  /** None while a capture may still bring its reading, its lines needed to know what leaves (`captureRemovable`). */
+  readonly onRemove?: (key: string) => void;
+}
+
+/**
+ * The captures an expense saved with them cites, loaded, the form matched with their reading as they come (`reopen`), again from its lines when a
+ * reading comes later; none on a new expense, on an instance that keeps no captures, or once the last is taken out.
+ */
+function useKeptCapturesOf(
+  view: GroupView,
+  initial: FormState,
+  editing: boolean,
+  online: boolean,
+  state: FormState,
+  dispatch: (action: SavedReceiptAction) => void,
+): Kept | undefined {
+  const versions = editing ? (initial.captures ?? []).map((capture) => capture.version) : [];
+  const loaded = useKeptCaptures({ view, operation: initial.id, versions, online });
+  const cited = state.captures;
+  const captures = useMemo(() => keptTicket(cited?.map((capture) => capture.version) ?? [], loaded.kept), [cited, loaded.kept]);
+  // Matched again only when a reading comes: a capture taken out reads the order again itself.
+  const matchedWith = useRef<ReadonlyMap<string, KeptCapture>>(undefined);
+  useLayoutEffect(() => {
+    if (matchedWith.current === loaded.kept) {
+      return;
+    }
+    matchedWith.current = loaded.kept;
+    if (captures.reading !== undefined) {
+      dispatch({ type: 'reopen', reading: captures.reading, captures: captures.readingKeys });
+    }
+  }, [loaded.kept, captures, dispatch]);
+  if (loaded.disabled || cited === undefined || versions.length === 0) {
+    return undefined;
+  }
+  if (
+    !captureRemovable(
+      cited.map((capture) => capture.version),
+      loaded.kept,
+      loaded.missing,
+    )
+  ) {
+    return { captures, picture: loaded.picture, missing: loaded.missing };
+  }
+  return {
+    captures,
+    picture: loaded.picture,
+    missing: loaded.missing,
+    onRemove: (key) => {
+      const left = keptTicket(
+        cited.flatMap((capture) => (capture.version === key ? [] : [capture.version])),
+        loaded.kept,
+      );
+      dispatch({ type: 'removeCapture', capture: key, reading: left.reading, captures: left.readingKeys });
+    },
+  };
 }
 
 /** What the expense's step does with the captures of a receipt. */
@@ -392,6 +463,8 @@ interface ExpenseStepProps {
   /** Opens the split's step. */
   readonly onSplit: () => void;
   readonly receipt: Receipt;
+  /** The captures kept with a saved expense, in « Modifier la dépense ». */
+  readonly kept?: Kept;
 }
 
 /**
@@ -414,6 +487,7 @@ function ExpenseStep({
   submit,
   onSplit,
   receipt,
+  kept,
 }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
@@ -429,10 +503,10 @@ function ExpenseStep({
   const { importing } = receipt;
   const [viewing, setViewing] = useState<number>();
   // Back to a plain expense, the viewer has nothing left to show: a new import opens without it.
-  if (!importing && viewing !== undefined) {
+  if (!importing && kept === undefined && viewing !== undefined) {
     setViewing(undefined);
   }
-  const paid = importing ? paidLine(state) : undefined;
+  const paid = importing || kept !== undefined ? paidLine(state) : undefined;
   return (
     <>
       <FormBar
@@ -451,6 +525,15 @@ function ExpenseStep({
       />
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
         {importing ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
+        {kept === undefined ? null : (
+          <KeptBand
+            captures={kept.captures}
+            picture={kept.picture}
+            missing={kept.missing}
+            removable={kept.onRemove !== undefined}
+            onView={setViewing}
+          />
+        )}
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input
@@ -586,7 +669,7 @@ function ExpenseStep({
           shortName={shortName}
           state={state}
           dispatch={dispatch}
-          receipt={{ captures: receipt.reading.state, picture: receipt.reading.picture, onRemove: receipt.remove }}
+          receipt={kept ?? { captures: receipt.reading.state, picture: receipt.reading.picture, onRemove: receipt.remove }}
           today={today}
           start={viewing}
           readOnly={false}
