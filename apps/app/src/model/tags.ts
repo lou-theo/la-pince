@@ -1,4 +1,13 @@
-import { MAX_TAG_NAME_LENGTH, memberNameKey, searchWords, type Tag, type TagId, type TagType, type TagTypeId } from '@la-pince/core';
+import {
+  MAX_TAG_NAME_LENGTH,
+  memberNameKey,
+  type RevisionTags,
+  searchWords,
+  type Tag,
+  type TagId,
+  type TagType,
+  type TagTypeId,
+} from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
 
@@ -71,6 +80,10 @@ export function tagUses(operations: readonly OperationView[]): TagUses {
 /** How many expenses carry `tag`, 0 for one never used. */
 export const expensesOf = (uses: TagUses, tag: TagId): number => uses.expenses.get(tag) ?? 0;
 
+/** The expenses that carry `tag`, in the order of the list, counted as `tagUses` counts them: a reimbursement never. */
+export const expensesCarrying = (operations: readonly OperationView[], tag: TagId): OperationView[] =>
+  operations.filter((operation) => operation.kind === 'expense' && Object.values(operation.tags).includes(tag));
+
 /** The tags with the last used first, then those never used in the order of their names (decision `docs/decisions/etiquettes.md`, point 12). */
 export function byRecentUse(tags: readonly Tag[], uses: TagUses): Tag[] {
   const rank = (tag: Tag) => uses.lastUsed.get(tag.id) ?? Number.POSITIVE_INFINITY;
@@ -92,3 +105,49 @@ export const cleanTagName = (typed: string): string => Array.from(typed.trim()).
 
 /** The names of the types of the group in their order, as its line on the tab Le groupe says them: « Catégorie, Événement ». */
 export const typeNames = (types: readonly TagType[]): string => types.map((type) => type.name).join(', ');
+
+/** The types and tags of a group, as the view gives them. */
+interface TaggedGroup {
+  readonly tagTypes: readonly TagType[];
+  readonly tags: readonly Tag[];
+}
+
+/** A tag of an expense as the screens show it, with the type that gives its colour. */
+export interface TypedTag {
+  readonly type: TagType;
+  readonly tag: Tag;
+}
+
+/**
+ * The tags of an expense in the order of the types of the group, as its detail shows them (decision `docs/decisions/etiquettes.md`, point 14);
+ * `tags` already read against the group (`knownTags`), a tag the group does not have being left out all the same.
+ */
+export function typedTags(tags: RevisionTags, group: TaggedGroup): TypedTag[] {
+  return group.tagTypes.flatMap((type) => {
+    const tag = group.tags.find((candidate) => candidate.id === tags[type.id]);
+    return tag === undefined ? [] : [{ type, tag }];
+  });
+}
+
+/** The tag of one type that changed between two versions: added, removed, or replaced, a type holding one tag at most. */
+export type TagShift = { readonly type: TagType } & (
+  | { readonly kind: 'added'; readonly tag: Tag }
+  | { readonly kind: 'removed'; readonly tag: Tag }
+  | { readonly kind: 'replaced'; readonly before: Tag; readonly after: Tag }
+);
+
+/** What changed in the tags between two versions, a line per type in the order of the types of the group, as the history unfolds them. */
+export function tagShifts(before: RevisionTags, after: RevisionTags, group: TaggedGroup): TagShift[] {
+  const find = (id: TagId | undefined) => (id === undefined ? undefined : group.tags.find((tag) => tag.id === id));
+  return group.tagTypes.flatMap((type): TagShift[] => {
+    const was = find(before[type.id]);
+    const is = find(after[type.id]);
+    if (was !== undefined && is !== undefined) {
+      return was.id === is.id ? [] : [{ type, kind: 'replaced', before: was, after: is }];
+    }
+    if (is !== undefined) {
+      return [{ type, kind: 'added', tag: is }];
+    }
+    return was === undefined ? [] : [{ type, kind: 'removed', tag: was }];
+  });
+}

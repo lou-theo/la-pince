@@ -523,6 +523,60 @@ describe('tags of a version', () => {
     const [line] = deletedOperations(new Map([[dinner, versions]]), [], [], testTaggedGroup);
     expect(line?.operation.tags).toStrictEqual({ category: 't-groceries' });
   });
+
+  const tagged = (tags: Record<string, string> | undefined) =>
+    change({ author: 'basile', ...(tags === undefined ? {} : { tags }), entry: dinnerEntry(8_401, [wine]) });
+
+  it('tells and restores a change of the tags the group has, compared as it has them', () => {
+    const versions = [tagged({ category: 't-groceries' }), tagged({ category: 't-groceries', place: 't-mountain' })];
+    const history = operationHistory(dinner, versions, [], agathe, [], testTaggedGroup);
+    expect(history?.entries[0]?.diff.changes).toStrictEqual([
+      { field: 'tags', before: { category: 't-groceries' }, after: { category: 't-groceries', place: 't-mountain' } },
+    ]);
+    expect(history?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, true]);
+    const restored = restoration(dinner, versions, [], versions[0]?.revisionId ?? never(), agathe, [], testTaggedGroup);
+    expect(restored?.diff.changes).toStrictEqual([
+      { field: 'tags', before: { category: 't-groceries', place: 't-mountain' }, after: { category: 't-groceries' } },
+    ]);
+    // Without the group's tags, none is known: nothing to tell nor to restore.
+    expect(operationHistory(dinner, versions, [], agathe, [])?.entries[0]?.diff.changes).toStrictEqual([]);
+    expect(restoration(dinner, versions, [], versions[0]?.revisionId ?? never(), agathe, [])).toBeUndefined();
+  });
+
+  it('tells no change, and restores nothing, when only tags or types the group no longer has changed', () => {
+    // A tag deleted since, a type deleted since, and a known tag filed under another type: each counts for nothing.
+    const versions = [
+      tagged({ category: 't-groceries' }),
+      tagged({ category: 't-groceries', place: 't-gone' }),
+      tagged({ category: 't-groceries', gone: 't-mountain' }),
+      tagged({ category: 't-groceries', place: 't-restaurant' }),
+    ];
+    const history = operationHistory(dinner, versions, [], agathe, [], testTaggedGroup);
+    expect(history?.entries.map(({ diff }) => diff.changes)).toStrictEqual([[], [], [], []]);
+    expect(history?.entries.map(({ restorable }) => restorable)).toStrictEqual([false, false, false, false]);
+    expect(restoration(dinner, versions, [], versions[0]?.revisionId ?? never(), agathe, [], testTaggedGroup)).toBeUndefined();
+    // No tag known on either side: no field and an empty object are the same.
+    expect(
+      operationHistory(dinner, [tagged(undefined), tagged({ gone: 't-x' })], [], agathe, [], testTaggedGroup)?.entries[0]?.diff.changes,
+    ).toStrictEqual([]);
+  });
+
+  it('undoes a restoration of tags by the tags the group has', () => {
+    const versions = [tagged({ category: 't-groceries' }), tagged({ category: 't-restaurant' })];
+    const [first, second] = versions;
+    const source = first ?? never();
+    if (!('entry' in source)) {
+      throw new Error('a version with an entry');
+    }
+    const restoring = restorationOf(source, { revisionId: revisionIdSchema.parse('rev-restoring'), author: agathe });
+    const band = { restored: restoring.revisionId, previous: second?.revisionId ?? never() };
+    const undo = undoOf(dinner, versions, [restoring], band, agathe, [], testTaggedGroup);
+    expect(undo?.kind === 'restore' ? undo.target.diff.changes : undefined).toStrictEqual([
+      { field: 'tags', before: { category: 't-groceries' }, after: { category: 't-restaurant' } },
+    ]);
+    // Without the group's tags, undoing would change nothing that shows.
+    expect(undoOf(dinner, versions, [restoring], band, agathe, [])).toBeUndefined();
+  });
 });
 
 describe('undoing a restoration', () => {

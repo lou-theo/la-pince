@@ -12,6 +12,8 @@ De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sa
 
 Le montant du haut est le montant saisi, avant remise (`enteredAmount`) ; quand des remises le font différer du montant payé, le jour est suivi de « 15,00 € payés ».
 
+Les étiquettes d'une dépense s'affichent sous le jour ([etiquettes.md](etiquettes.md), section App : détail et historique).
+
 Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.
 
 Une dépense à un seul payeur dit « Payé par Basile » et le montant sur une seule ligne, sans titre de section.

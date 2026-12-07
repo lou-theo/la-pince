@@ -4,8 +4,6 @@ import {
   type GroupEmoji,
   type GroupEmojiId,
   MAX_EMOJI_IMAGE_SIDE,
-  MAX_EMOJI_KEYWORD_LENGTH,
-  MAX_EMOJI_KEYWORDS,
   memberNameKey,
   searchWords,
   suggestEmoji,
@@ -156,20 +154,6 @@ export function searchGroupEmoji(emoji: readonly GroupEmoji[], query: string): G
 export function nameTakenBy(name: string, groupEmoji: readonly GroupEmoji[], self?: GroupEmojiId): GroupEmoji | undefined {
   const key = memberNameKey(name);
   return key === '' ? undefined : groupEmoji.find((emoji) => emoji.deleted !== true && emoji.id !== self && memberNameKey(emoji.name) === key);
-}
-
-/**
- * The keywords with `typed` added at the end, trimmed and cut to the longest a keyword may be; unchanged for an empty text, for a keyword already
- * there (compared as names are), or once the list holds as many as the server takes.
- */
-export function addKeyword(keywords: readonly string[], typed: string): readonly string[] {
-  // Cut by characters, as the server counts them, never inside one.
-  const keyword = Array.from(typed.trim()).slice(0, MAX_EMOJI_KEYWORD_LENGTH).join('').trim();
-  const key = memberNameKey(keyword);
-  if (key === '' || keywords.length >= MAX_EMOJI_KEYWORDS || keywords.some((kept) => memberNameKey(kept) === key)) {
-    return keywords;
-  }
-  return [...keywords, keyword];
 }
 
 /** Emoji offered at most to replace an emoji of the group being deleted, beside « Aucun emoji ». */

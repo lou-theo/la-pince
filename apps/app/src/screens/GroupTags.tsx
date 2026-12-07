@@ -1,9 +1,10 @@
 import { MAX_TAG_NAME_LENGTH, type Tag, type TagType, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { useLocation, useSearch } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { archivedTagsOf, byName, expensesOf, liveTagsOf, searchTags, type TagUses, tagUses } from '../model/tags.ts';
+import { Chevron } from './Chevron.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import picker from './EmojiPicker.module.css';
 import { SearchIcon } from './EmojiPicker.tsx';
@@ -14,12 +15,15 @@ import { ArchiveIcon, tagColors, tagStyle, TagTypeName } from './TagChip.tsx';
 import { useCreateTag } from './useCreateTag.ts';
 import type { GroupView } from './view.ts';
 
-const LIST = '/moi/groupe/etiquettes';
+export const TAGS_LIST = '/moi/groupe/etiquettes';
 // The type unfolded, kept in the address for the way back from a tag: absent or unknown, the first; empty, none.
 const TYPE_PARAM = 'type';
 
+/** The address of the list with `type` unfolded, or none for an empty one. */
+export const typeAddress = (type: TagTypeId | ''): string => `${TAGS_LIST}?${new URLSearchParams({ [TYPE_PARAM]: type }).toString()}`;
+
 /** How a tag is used, as its line says it: « pas encore utilisée », « 1 dépense », « 28 dépenses ». */
-function describeUse(uses: TagUses, tag: Tag): string {
+export function describeUse(uses: TagUses, tag: Tag): string {
   const expenses = expensesOf(uses, tag.id);
   if (expenses === 0) {
     return m.group_tags_unused();
@@ -79,7 +83,7 @@ export function GroupTags({ view }: { readonly view: GroupView }): ReactNode {
                   uses={uses}
                   unfolded={type.id === unfolded}
                   onToggle={() => {
-                    navigate(`${LIST}?${new URLSearchParams({ [TYPE_PARAM]: type.id === unfolded ? '' : type.id }).toString()}`, { replace: true });
+                    navigate(typeAddress(type.id === unfolded ? '' : type.id), { replace: true });
                   }}
                 />
               ))
@@ -147,7 +151,7 @@ function TypeSection({
   );
 }
 
-/** Tags as lines, each its whole name and how it is used, an archived one marked: the screen of a tag comes with the next steps. */
+/** Tags as lines, each its whole name and how it is used, an archived one marked, leading to the tag. */
 function TagLines({ tags, uses }: { readonly tags: readonly Tag[]; readonly uses: TagUses }) {
   if (tags.length === 0) {
     return null;
@@ -155,9 +159,16 @@ function TagLines({ tags, uses }: { readonly tags: readonly Tag[]; readonly uses
   return (
     <ul className={styles.lines}>
       {tags.map((tag) => (
-        <li key={tag.id} className={styles.line}>
-          <span className={styles.name}>{tag.name}</span>
-          <span className={styles.use}>{tag.archived ? `${m.group_tags_archived_mark()} · ${describeUse(uses, tag)}` : describeUse(uses, tag)}</span>
+        <li key={tag.id}>
+          <Link className={styles.line} href={`${TAGS_LIST}/${encodeURIComponent(tag.id)}`}>
+            <span className={styles.lineText}>
+              <span className={styles.name}>{tag.name}</span>
+              <span className={styles.use}>
+                {tag.archived ? `${m.group_tags_archived_mark()} · ${describeUse(uses, tag)}` : describeUse(uses, tag)}
+              </span>
+            </span>
+            <Chevron />
+          </Link>
         </li>
       ))}
     </ul>

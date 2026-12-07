@@ -102,6 +102,8 @@ Leurs erreurs (`TagError`) sont les sept des étiquettes, `invalid_request`, `gr
 
 Les écrans passent par `view.edit` (`GroupEdit`), qui porte les six écritures : en ligne seulement, comme l'édition du groupe, la réponse publiée par `applyGroup`, un refus ou une réponse perdue relisant le groupe ; ni la file d'envoi ni le magasin du groupe ne les connaissent.
 
+Ces six écritures partent une à la fois (`GroupScreen.tsx`), chaque réponse publiée avant l'envoi de la suivante : deux changements d'une même étiquette (archivée pendant qu'un mot-clé s'enregistre) répondraient sinon dans n'importe quel ordre, le groupe le plus ancien défaisant à l'écran le plus récent, et la liste de mots-clés envoyée ensuite perdrait celui enregistré entre-temps.
+
 La vue du groupe (`GroupView`) donne `tagTypes` et `tags` dans l'ordre du serveur, chaque écran ordonnant les étiquettes lui-même ; une copie gardée avant les étiquettes les donne vides jusqu'à la lecture suivante.
 
 Chaque opération de la vue porte `tags` (`OperationView`) : les étiquettes de sa version courante que le groupe a encore (`knownTags`), archivées comprises, un objet vide sans étiquette ; c'est ce que les écrans montrent et comptent, et une version écrite depuis cet objet omet le champ quand il est vide, le schéma refusant un objet vide.
@@ -118,7 +120,7 @@ Tests : `apps/app/src/sync/client.test.ts` (routes, corps envoyés, rejeux, erre
 
 ## App : étiquettes du groupe
 
-Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `apps/app/src/screens/TagChip.tsx`, `apps/app/src/screens/GroupTags.tsx`, `apps/app/src/screens/useCreateTag.ts`, `GroupTagsLine` dans `apps/app/src/screens/Me.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 5, 11, 17 et 18.
+Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `apps/app/src/screens/TagChip.tsx`, `apps/app/src/screens/GroupTags.tsx`, `apps/app/src/screens/GroupTagDetail.tsx`, `apps/app/src/screens/useCreateTag.ts`, `GroupTagsLine` dans `apps/app/src/screens/Me.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 5, 11, 17 et 18.
 
 ### Couleurs d'un type
 
@@ -180,11 +182,35 @@ Une recherche remplace les sections dépliables par les étiquettes trouvées, s
 
 « Ajouter une étiquette » ouvre un champ à sa place, le nom seul, par `useCreateTag` ; Échap ou « Annuler » le ferment, une création aussi, le focus revenant au bouton ; grisé hors ligne sous le message `EditOffline`, qui nomme les étiquettes.
 
-Les lignes des étiquettes ne mènent nulle part, l'écran n'a ni « … » ni « Ajouter un type ».
+Chaque ligne d'étiquette, archivées et résultats d'une recherche compris, ouvre sa fiche ; l'écran n'a ni « … » ni « Ajouter un type ».
 
-Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne).
+### Fiche d'une étiquette
 
-Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place et sa lecture par un second navigateur (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
+`/moi/groupe/etiquettes/:id` (`GroupTagDetail`), écran plein à sa propre barre comme la liste (`chromeOf`), dont le retour mène à la liste dépliée sur le type de l'étiquette (`?type=`), les archivées repliées.
+
+En tête, le nom renommé par le crayon (`RenameField`), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
+
+Dessous, le nom du type dans sa couleur forte, puis « · N dépenses » ou « · pas encore utilisée », précédé de « archivée » pour une archivée ; le compte est celui de la liste (`tagUses`).
+
+Les mots-clés s'enregistrent un changement à la fois, comme ceux d'un emoji du groupe ([Emoji ouvert](emoji.md#emoji-ouvert)), par le même composant (`SavedKeywords`), avec l'aide « Un titre qui les contient la propose. ».
+
+« Archiver l'étiquette » (« plus proposée ; ses dépenses la gardent ») devient « Désarchiver l'étiquette » (« de nouveau proposée à la saisie ») sur une archivée ; l'envoi part aussitôt, sans confirmation, et un refus se dit au-dessus des commandes.
+
+« Supprimer l'étiquette » dit sous son titre combien de dépenses la perdront, puis ouvre une question : une simple confirmation pour une étiquette qu'aucune dépense ne porte ; sinon « Elle sera retirée de ces N dépenses. Les montants ne changent pas. » et ces dépenses par leur titre et leur jour, les plus récentes d'abord, comptées comme la liste.
+
+La question reste ouverte pendant l'envoi, le fond et Échap ne la fermant pas, et y dit un refus ; un navigateur qui la ferme quand même (un second Échap sous Chromium) n'y laisse pas de refus pour sa prochaine ouverture.
+
+Une fois l'étiquette partie du groupe, l'écran revient à la liste dépliée sur son type, y compris quand la réponse s'est perdue et que le groupe relu la montre supprimée tant que la question reste ouverte.
+
+La question fermée sans envoi en cours, ou un envoi échoué une fois elle fermée, abandonne la suppression : une étiquette qui disparaît ensuite, supprimée d'ailleurs ou par une suppression d'ici dont la réponse s'est perdue, se dit « supprimée » au lieu de ramener à la liste.
+
+Une étiquette absente du groupe, supprimée par un autre téléphone pendant qu'elle est ouverte, emportée avec son type, ou inconnue, montre « Cette étiquette a été supprimée. » et un lien vers la liste.
+
+Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, les mots-clés et les deux commandes sont grisés.
+
+Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne), `screens/GroupTagDetail.test.tsx` (ouverture depuis la liste et retour sur le type, nom pris avant l'envoi et refusé, mots-clés, archivage et retour, mot-clé enregistré pendant un archivage, suppression simple ou qui nomme les dépenses, refus dans la question, réponse perdue, suppression perdue en route puis abandonnée, supprimée ailleurs, hors ligne).
+
+Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
 
 L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
 
@@ -235,3 +261,23 @@ Une section par type, « une au choix » : en tête l'étiquette que le type mon
 L'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt : une archivée retirée reste à sa place, à choisir de nouveau.
 
 Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition).
+
+## App : détail et historique
+
+Repères : `TagLabel` dans `apps/app/src/screens/TagChip.tsx`, `OperationTags` dans `apps/app/src/screens/OperationDetail.tsx`, `apps/app/src/screens/VersionDiff.tsx`, `typedTags` et `tagShifts` dans `apps/app/src/model/tags.ts`, `asShown` dans `apps/app/src/model/history.ts`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 7 et 14.
+
+`TagLabel` est une étiquette seulement lue, en `span` : fond teinté, nom dans la couleur forte du type, sans bord ; 26 px au détail, 22 px (`size="small"`) dans l'historique, `struck` barrant le nom de l'étiquette qu'une version a remplacée. Aucun de ses usages ne se touche.
+
+Au détail (`OperationBody`, donc aussi l'écran d'une version et le détail d'une supprimée), les étiquettes de la dépense (`OperationView.tags`) forment une liste « Étiquettes » sous le jour, dans l'ordre des types du groupe (`typedTags`), chacune sous son nom actuel, une archivée comme les autres ; rien sans étiquette, ni sur un remboursement.
+
+Dans l'historique, le libellé `tags` se dit « les étiquettes », après la date dans le résumé ; déplié, il donne une ligne par type dont l'étiquette change, dans l'ordre des types (`tagShifts`) : « + Rallye » pour une ajoutée, « − Resto » pour une retirée, comme les montants à part, et l'ancienne barrée, une flèche, la nouvelle pour un remplacement, un type ne portant qu'une étiquette. Un lecteur d'écran entend « Étiquette ajoutée : Rallye », « Étiquette retirée : Resto », « Resto devient Bar ».
+
+Les étiquettes se comparent telles que le groupe les a encore (`asShown`, [historique.md](historique.md)) : une version qui ne change que des étiquettes ou des types supprimés depuis dit « aucun changement » et ne se restaure pas, et un renommage montre le nom actuel dans toutes les versions.
+
+Une version qui ne diffère de la courante que par ses étiquettes connues se restaure ; sa feuille ne liste que les étiquettes connues, mais la restauration recopie les étiquettes telles qu'écrites (`restorationOf`), une archivée revenant sur la dépense, une supprimée revenant aussi, invisible et sans effet.
+
+Tests : `model/tags.test.ts` (`typedTags`, `tagShifts`), `model/history.test.ts` (étiquettes connues comparées, supprimées sans libellé ni restauration, annulation), `screens/OperationDetail.test.tsx` (ordre des types, archivée, inconnue absente, remboursement, supprimée, écran d'une version), `screens/OperationHistory.test.tsx` (libellé, dépli, « aucun changement », feuille), `screens/RestoreSheet.test.tsx` (étiquettes recopiées telles qu'écrites, « Annuler »), `screens/TagChip.test.tsx` (`TagLabel`), et dans le cœur `revisionDiff.test.ts` (ajout, retrait, remplacement, ordre des clés, champ absent lu `{}`, `sameContent`), l'égalité d'un champ absent et d'aucune étiquette connue étant éprouvée par `history.test.ts`.
+
+Bout en bout (`tools/e2e/tests/etiquettes-historique.spec.ts`, groupe `tags-history`) : une dépense posée par l'API en deux versions (Resto, puis Resto et Rallye) montre ses deux étiquettes au détail, l'historique dit « Basile · les étiquettes » et « Étiquette ajoutée : Rallye » déplié, la version 1 se restaure (« Étiquette retirée : Rallye ») et le détail ne montre plus que Resto ; « Catégorie » supprimé par l'API, le détail relu n'a plus d'étiquette.
+
+Captures : `depense-etiquettes`, `depense-etiquettes-sombre` (la « Pizzeria » de `withTags`), `historique-etiquettes` (une « Fondue » dont la version 2 ajoute Rallye, dépliée) et `restaurer-etiquettes` (sa feuille de restauration de la version 1).

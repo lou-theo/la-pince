@@ -93,7 +93,10 @@ export function RestoredBand({
   const working = useRef(false);
   const mounted = useMounted();
   const id = band.operation;
-  const how = undoOf(id, view.history.get(id), view.outbox, { restored: band.revisionId, previous: band.previous }, view.me, view.groupEmoji);
+  const how = undoOf(id, view.history.get(id), view.outbox, { restored: band.revisionId, previous: band.previous }, view.me, view.groupEmoji, {
+    tagTypes: view.tagTypes,
+    tags: view.tags,
+  });
   const onUndo = async (chosen: Undo) => {
     if (working.current) {
       return;
@@ -151,8 +154,8 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
   const today = useToday();
   const mounted = useMounted();
   const live = useMemo(
-    () => restoration(id, view.history.get(id), view.outbox, revisionId, view.me, view.groupEmoji),
-    [id, view.history, view.outbox, revisionId, view.me, view.groupEmoji],
+    () => restoration(id, view.history.get(id), view.outbox, revisionId, view.me, view.groupEmoji, { tagTypes: view.tagTypes, tags: view.tags }),
+    [id, view.history, view.outbox, revisionId, view.me, view.groupEmoji, view.tagTypes, view.tags],
   );
   // Kept while the restoration is queued: once in the outbox, the version restored is the current one, and restores nothing more.
   const [sending, setSending] = useState<Restoration>();
