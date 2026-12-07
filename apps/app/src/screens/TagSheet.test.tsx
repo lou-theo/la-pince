@@ -14,10 +14,13 @@ const token = 'demo-token-of-the-tag-sheet-tests-00000';
 const api = (path: string) => `/api/groups/${token}${path}`;
 
 /**
- * Opens a new expense as Bruno on a fake server holding the tagged group, with the sheet of tags open; `down` fails the requests it picks. Gives the
- * server, to write as another phone would, and the revisions posted.
+ * Opens a new expense as Bruno on a fake server holding the tagged group, with the sheet of tags open; `down` fails the requests it picks, `hold`
+ * keeps the answer to those it picks until it settles. Gives the server, to write as another phone would, and the revisions posted.
  */
-async function openSheet({ down }: { down?: (url: string) => boolean } = {}) {
+async function openSheet({
+  down,
+  hold,
+}: { down?: (url: string) => boolean; hold?: (url: string, init?: RequestInit) => Promise<unknown> | undefined } = {}) {
   const server = fakeServer({ token, group: testTaggedGroup });
   const posted: Operation[] = [];
   const fetchFn: Fetch = (url, init) => {
@@ -27,7 +30,8 @@ async function openSheet({ down }: { down?: (url: string) => boolean } = {}) {
     if (url.endsWith('/operations') && init?.method === 'POST' && typeof init.body === 'string') {
       posted.push(...operationBatchSchema.parse(JSON.parse(init.body)).operations);
     }
-    return server.fetch(url, init);
+    const held = hold?.(url, init);
+    return held === undefined ? server.fetch(url, init) : held.then(() => server.fetch(url, init));
   };
   await rememberMember(token, 'm2');
   renderApp(`/g/${token}/nouvelle-depense`, fetchFn);
@@ -144,6 +148,64 @@ describe('the search of the sheet of tags', () => {
         .map((tag) => tag.name),
     ).toStrictEqual(['LAC', 'Montagne']);
     expect(await save(user, posted)).toStrictEqual({ place: 't-lake' });
+  });
+
+  it('answers a name taken once the group is read again, never saying it taken meanwhile', async () => {
+    let refused = false;
+    let reread = false;
+    let release = (): void => undefined;
+    const reading = new Promise<undefined>((resolve) => {
+      release = () => {
+        resolve(undefined);
+      };
+    });
+    const { user, sheet, server } = await openSheet({
+      hold: (url, init) => {
+        if (url.endsWith('/tags') && init?.method === 'POST') {
+          refused = true;
+          return undefined;
+        }
+        // The group read again after the refusal waits.
+        if (refused) {
+          reread = true;
+          return reading;
+        }
+        return undefined;
+      },
+    });
+    await user.type(search(sheet), 'lac');
+    await elsewhere(server, '/tags', 'POST', { id: 't-lake', type: 'place', name: 'Lac' });
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    await waitFor(() => {
+      expect(reread).toBe(true);
+    });
+    expect(within(sheet).queryByRole('alert')).toBeNull();
+    release();
+    expect(await within(row()).findByRole('button', { name: 'Lac, choisie, toucher pour retirer' })).toBeDefined();
+  });
+
+  it('leaves alone a tag touched while a creation was on its way, and the search typed meanwhile', async () => {
+    let release = (): void => undefined;
+    const sending = new Promise<undefined>((resolve) => {
+      release = () => {
+        resolve(undefined);
+      };
+    });
+    const { user, sheet, server } = await openSheet({
+      hold: (url, init) => (url.endsWith('/tags') && init?.method === 'POST' ? sending : undefined),
+    });
+    await user.type(search(sheet), 'm');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « M » dans Lieu' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Montagne' }));
+    release();
+    await waitFor(() => {
+      expect(server.group().tags?.some((tag) => tag.name === 'M')).toBe(true);
+    });
+    await waitFor(() => {
+      expect(within(sheet).getAllByRole('button', { name: /^Créer/ })).toHaveLength(1);
+    });
+    expect(within(row()).getByRole('button', { name: 'Montagne, choisie, toucher pour retirer' })).toBeDefined();
+    expect(search(sheet)).toHaveProperty('value', 'm');
   });
 
   it('says a type another phone deleted under a creation, its line gone once the group is read again', async () => {

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { keptOrder, sheetOrder, sheetSearch, type TagChoices, type TagSlot, type TagSlotSources, touchTag } from '../model/tagForm.ts';
-import { nameTakenBy, tagUses } from '../model/tags.ts';
+import { nameTakenBy, type TagUses, tagUses } from '../model/tags.ts';
 import picker from './EmojiPicker.module.css';
 import { SearchIcon } from './EmojiPicker.tsx';
 import layout from './Layout.module.css';
@@ -51,9 +51,17 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
   const [opened] = useState(() => new Map<TagTypeId, readonly TagId[]>(sources.tagTypes.map(({ id }) => [id, orderOf(id).map((tag) => tag.id)])));
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
-  // The last creation tried from the search, whatever its answer: once the group shows a tag of that name in that type, it is chosen.
+  // The last creation tried from the search, whatever its answer: once the group shows it (by its id once created, else by its name, made by
+  // another phone or by a try whose answer was lost), it is chosen.
   const [tried, setTried] = useState<Tried>();
-  const made = tried === undefined ? undefined : nameTakenBy(sources.tags, tried.type, tried.name);
+  // Bumped by each change of the search or touch of a tag: a creation answered after one leaves alone what was done meanwhile.
+  const gestures = useRef(0);
+  const made =
+    tried === undefined
+      ? undefined
+      : tried.id === undefined
+        ? nameTakenBy(sources.tags, tried.type, tried.name)
+        : sources.tags.find((tag) => tag.id === tried.id && tag.type === tried.type);
   const madeChosen = made !== undefined && choices?.[made.type] === made.id;
   // Chosen: the search is done.
   if (madeChosen) {
@@ -104,6 +112,7 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
             placeholder={m.form_tags_search()}
             value={query}
             onChange={(event) => {
+              gestures.current += 1;
               setQuery(event.target.value);
               setTried(undefined);
             }}
@@ -116,10 +125,20 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
             query={query}
             stateOf={stateOf}
             typeGone={tried !== undefined && !sources.tagTypes.some((type) => type.id === tried.type)}
+            uses={uses}
             onTouch={(tag) => {
+              gestures.current += 1;
+              setTried(undefined);
               onChoices(touchTag(choices, slots, tag));
             }}
-            onTried={setTried}
+            onTry={() => {
+              const at = gestures.current;
+              return (answered) => {
+                if (gestures.current === at) {
+                  setTried(answered);
+                }
+              };
+            }}
           />
         ) : (
           sources.tagTypes.map((type, index) => {
@@ -159,10 +178,11 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
   );
 }
 
-/** A creation tried from the search: the type and the name sent. */
+/** A creation tried from the search: the type and the name sent, and the id of the tag once created. */
 interface Tried {
   readonly type: TagTypeId;
   readonly name: string;
+  readonly id: TagId | undefined;
 }
 
 /**
@@ -175,18 +195,21 @@ function Searched({
   query,
   stateOf,
   typeGone,
+  uses,
   onTouch,
-  onTried,
+  onTry,
 }: {
   readonly view: GroupView;
   readonly sources: TagSlotSources;
   readonly query: string;
   readonly stateOf: (tag: Tag) => TagChipState;
   readonly typeGone: boolean;
+  readonly uses: TagUses;
   readonly onTouch: (tag: Tag) => void;
-  readonly onTried: (tried: Tried) => void;
+  /** Called as a creation is sent; gives what to call once it is answered. */
+  readonly onTry: () => (tried: Tried) => void;
 }) {
-  const { found, name, creatable } = sheetSearch(sources, query, tagUses(view.operations));
+  const { found, name, creatable } = sheetSearch(sources, query, uses);
   return (
     <>
       {found.map(({ type, tags }) => (
@@ -210,7 +233,11 @@ function Searched({
           </div>
         </section>
       ))}
-      {view.edit.online ? null : <p className={styles.offline}>{m.form_tags_create_offline()}</p>}
+      {view.edit.online || creatable.length === 0 ? null : (
+        <p className={styles.offline} role="status">
+          {m.form_tags_create_offline()}
+        </p>
+      )}
       {creatable.length === 0 ? null : (
         <ul className={styles.create}>
           {creatable.map((type) => (
@@ -219,8 +246,11 @@ function Searched({
               view={view}
               type={type}
               name={name}
-              onTried={() => {
-                onTried({ type: type.id, name });
+              onTry={() => {
+                const answered = onTry();
+                return (id) => {
+                  answered({ type: type.id, name, id });
+                };
               }}
             />
           ))}
@@ -240,12 +270,12 @@ function CreateLine({
   view,
   type,
   name,
-  onTried,
+  onTry,
 }: {
   readonly view: GroupView;
   readonly type: TagType;
   readonly name: string;
-  readonly onTried: () => void;
+  readonly onTry: () => (created: TagId | undefined) => void;
 }) {
   const creation = useCreateTag(view, type.id);
   // The search is the field of the creation, which keeps for each name the id it was first sent with.
@@ -262,7 +292,7 @@ function CreateLine({
         aria-busy={creation.busy}
         aria-describedby={creation.error === undefined ? undefined : errorId}
         onClick={() => {
-          void creation.submit().then(onTried);
+          void creation.submit().then(onTry());
         }}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
