@@ -145,6 +145,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             <SplitBand
               captures={receipt.captures}
               picture={receipt.picture}
+              photos={view.edit.photos}
               state={state}
               onAdd={receipt.onAdd}
               gapError={gapError}

@@ -11,12 +11,13 @@ import { type DeletedOperation, deletedOperations } from '../model/history.ts';
 import { paidByMe } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
-import type { QueueResult } from '../sync/groupStore.ts';
+import type { CapturesNotKept, GroupStore } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
 import { ARRIVAL_STEPS, WhoAmI } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
+import { CapturesNotKeptBand } from './CapturesNotKeptBand.tsx';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
 import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
@@ -70,7 +71,10 @@ interface GroupHomeProps {
   /** Why the last read failed, the group shown being the last one read in full. */
   readonly readError: LoadError | undefined;
   readonly onRetry: () => void;
-  readonly enqueue: (operation: Operation) => Promise<QueueResult>;
+  readonly enqueue: GroupStore['enqueue'];
+  /** Captures of a receipt not kept, told once by a band (`GroupStore.capturesNotKept`), then dismissed by `onCapturesNotKeptShown`. */
+  readonly capturesNotKept: readonly CapturesNotKept[];
+  readonly onCapturesNotKeptShown: () => void;
   /** Edits of the group, the network and the photos aside, which this screen tells. */
   readonly edits: Omit<GroupEdit, 'online' | 'photos'>;
   /** « Recevoir les notifications ? », the last step of an arrival where it asks. */
@@ -98,6 +102,8 @@ export function GroupHome({
   readError,
   onRetry,
   enqueue,
+  capturesNotKept,
+  onCapturesNotKeptShown,
   edits,
   notifications,
   created,
@@ -404,6 +410,7 @@ export function GroupHome({
           remove={<RemoveGroup token={token} pending={totals.pendingCount} online={view.edit.online} />}
         />
       </div>
+      <CapturesNotKeptBand reports={capturesNotKept} onShown={onCapturesNotKeptShown} shown={chrome.section !== 'form'} nav={chrome.nav} />
     </Layout>
   );
 }
