@@ -425,7 +425,9 @@ function rematched(
   );
   const changed = !fewer && orderAmount !== undefined && orderAmount !== state.receipt.orderAmount;
   const kept = read !== undefined && (!changed || typedCents(read) === orderAmount) ? read : undefined;
-  const stillRead = kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
+  // The import's own amount, once known, is never the amount read again: a reading of fewer captures can bring the same amount.
+  const stillRead =
+    own === undefined ? (kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined)) : undefined;
   const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
   return {
     ...state,

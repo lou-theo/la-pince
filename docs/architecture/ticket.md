@@ -564,7 +564,7 @@ Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ens
 
 Le montant tenu pour celui de la lecture (`receipt.amount`) ou pour celui de l'import (`receipt.ownAmount`) se décide alors comme dans `reopened`, une fois la lecture du total arrivée : une remise corrigée à la main puis retirée avec sa capture laisse le payé corrigé, quel que soit l'ordre d'arrivée des lectures.
 
-Le montant de l'import, une fois reconnu, ne change plus ; le montant de la lecture d'une partie des captures, lui, se rapproche de nouveau quand une autre capture change le montant de la commande, sans quoi le total lu seul passerait pour le montant de toute la commande ; une lecture de moins de captures qu'une ligne n'a été lue, une capture rechargée sans sa lecture, ne le change pas.
+Le montant de l'import, une fois reconnu, ne change plus, et le montant n'est plus tenu pour celui de la lecture, même quand une lecture de moins de captures donne le même ; le montant de la lecture d'une partie des captures, lui, se rapproche de nouveau quand une autre capture change le montant de la commande, sans quoi le total lu seul passerait pour le montant de toute la commande ; une lecture de moins de captures qu'une ligne n'a été lue, une capture rechargée sans sa lecture, ne le change pas.
 
 Seules les remises de la lecture qui arrive, retirées à la main, viennent en moins du montant lu, comme dans `reopened`.
 

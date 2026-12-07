@@ -661,6 +661,14 @@ describe('savedReceiptReducer', () => {
     );
     expect([late.amount, late.receipt?.ownAmount, payersTotal(late)]).toStrictEqual(['20,00', '20,00', 1800]);
     expect(run(late, { type: 'reopen', reading: PR, captures: [pv, rv] }).receipt?.ownAmount).toBe('20,00');
+    // The capture of the discount reloaded without its reading, then taken out: the total read alone does not take the place of what was paid.
+    const alone = run(late, { type: 'reopen', reading: readReceiptOrder([P]), captures: [pv] });
+    expect([alone.receipt?.amount, alone.receipt?.ownAmount]).toStrictEqual([undefined, '20,00']);
+    const aloneWithoutR = run(
+      { ...alone, captures: [{ version: pv }, { version: rv }] },
+      { type: 'removeCapture', capture: rv, reading: readReceiptOrder([P]), captures: [pv] },
+    );
+    expect(payersTotal(aloneWithoutR)).toBe(1800);
     // The total read first, alone: the amount it read is no longer the one of the order once the discount comes.
     const totalFirst = run(
       reopen(fitted),
