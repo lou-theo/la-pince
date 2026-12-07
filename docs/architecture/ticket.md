@@ -290,7 +290,7 @@ Tests : `captureCache.test.ts` (route, types gardés, plafond par capture, captu
 
 Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
 
-Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et une dépense rouverte n'en a pas.
+Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et `editForm` ne les remet pas : une dépense rouverte les retrouve par rapprochement (`reopened`, section suivante).
 
 `withReading(state, reading, { captures, today })` applique une lecture (`ReceiptReading` du cœur) : `captures` donne une clé stable à chaque capture de la lecture, dans son ordre, pour qu'une ligne se retrouve d'une lecture à la suivante quand une capture est ajoutée ou retirée, les rangs des captures changeant.
 
@@ -339,3 +339,69 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 Le plafond de 100 montants à part n'est pas contrôlé ici : une commande qui le dépasse est refusée à l'enregistrement (`too_large`).
 
 Tests : `ticketImport.test.ts` (couverture 100 %), sur une commande inventée de 65,18 € avant une remise de 8,00 € (montant payé gardé quand la remise part, lignes jointes, centimes d'un plat de deux articles), avec trois propriétés : une commande importée puis partagée retombe sur son montant et ses parts sur le montant payé, au centime ; une même lecture appliquée deux fois ne change rien de plus ; frais et remises jamais retouchés restent pour les seuls cochés, quels que soient les membres cochés et décochés.
+
+## App : captures après coup (modèle)
+
+Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reopened`, `withSavedReading`, `capturesKept`, `captureAbsence`, `captureAdding`), décision [Import de ticket](../decisions/import-de-ticket.md).
+
+Ce modèle, sans écran, travaille comme celui de l'import sur le `FormState` de la saisie et la lecture du cœur (`ReceiptReading`), chaque capture désignée par une clé (`captures`) : celle que l'import lui donne pendant la saisie, la version de la capture gardée ensuite.
+
+`captureView` donne la visionneuse d'une capture : chaque rangée lue est encadrée selon ce qu'elle a été lue, plat, frais, remise (couleur « Remise » de la saisie), somme (total et sous-total) ou infos (restaurant, numéro, date), et « Déjà lu » quand sa ligne a été comptée sur une autre capture (`alreadyRead` du cœur).
+
+Un restaurant, un numéro ou une date qu'une capture utile placée avant dans la lecture montre déjà, au même texte (au même jour pour une date), n'est ni encadré ni listé : c'est l'en-tête fixe qu'une plateforme répète sur chaque capture.
+
+La liste donne le restaurant, le numéro et la date, puis les autres rangées dans leur ordre ; son nombre de lignes est le N de « N lignes ».
+
+`check` est l'état du total de `totalBanner` (« 6,00 € de trop ») : présent dès que le formulaire porte `receipt`, pendant un import comme sur une dépense rouverte par `reopened`.
+
+Une ligne de la commande y dit ce que le formulaire en dit maintenant, libellé et montant saisis et non lus (un prix corrigé à la main n'y est pas marqué), et les rangs des montants à part qui la portent (`items`), retrouvés par la capture et la rangée de leur marqueur `read` ; un rang ouvre la feuille de son montant à part.
+
+Un plat de plusieurs articles donne une seule ligne, à la somme de ses montants à part, avec leur nombre et leur montant quand ils sont tous égaux (« Gyoza 2 × 6,50 € »).
+
+Une ligne lue retirée à la main reste dans la liste, à son libellé lu, sans montant ni rang.
+
+Une somme donne le montant que la commande a retenu, l'autre lecture du total quand c'est elle qui fait retomber les lignes, et le montant lu sur la rangée hors d'une commande.
+
+`captureRemoval` donne la feuille de retrait d'une capture : les lignes lues sur cette seule capture, une par ligne de la commande quelle que soit sa quantité, dans l'ordre du formulaire ; `toRest` la somme de celles à payer, qui va au reste (« Leur montant (9,98 €) va au reste »), `discounts` celle des remises ; une ligne vue aussi sur une autre capture reste.
+
+`reopened` rapproche une dépense enregistrée avec ses captures, rouverte par `editForm`, de la lecture de ses captures gardées : chaque montant à part est rapproché d'un article d'une ligne lue de même rubrique (une remise d'une remise, un montant à payer d'un plat ou d'un frais) et de même libellé, espaces de bord ignorés.
+
+Le montant départage deux montants à part de même libellé : une première passe rapproche les articles des montants à part de même montant, une seconde les articles restants de tout montant à part de même libellé.
+
+Un libellé retouché ne se rapproche pas, sa ligne reste tapée.
+
+Une ligne tapée au libellé d'une ligne lue retirée à la main est rapprochée de cette ligne, et part avec sa capture si on la retire.
+
+Un montant à part rapproché est lu et retouché : une lecture suivante le garde tel quel, et un frais ou une remise ne suit plus les cochés.
+
+Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis enregistrée sans changement dit la même chose (`hasChanged` faux) ; un formulaire qui porte déjà `receipt` est rendu tel quel.
+
+Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
+
+Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui du ticket, comme pendant l'import.
+
+Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
+
+Le rapprochement n'est pas enregistré : il se refait à chaque ouverture.
+
+`withSavedReading` applique à une dépense enregistrée une lecture de ses captures changées (une capture ajoutée, lue avec les lectures gardées des autres sans les relire, ou une retirée) : `withReading`, sans jamais remplacer la date enregistrée, la date du jour n'étant pas une date par défaut sur une dépense déjà enregistrée.
+
+Une répartition par parts le reste après cette lecture, que `withReading` met en répartition par montants : le reste se partagerait sinon à parts égales au lieu des parts enregistrées.
+
+Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer ; `addedLines` compte les montants à part venus nouveaux (« capture 2 ajoutée : 3 lignes nouvelles »).
+
+Les lignes lues reviennent en tête du formulaire, dans l'ordre de la commande, comme après toute lecture : une capture qui n'apporte rien peut changer l'ordre des montants à part.
+
+`capturesKept` dit les captures qu'une dépense garde après un ajout ou un retrait : celles gardées avant, dans leur ordre, puis les ajoutées, chacune gardée si la lecture ne la dit pas inutile (toutes ses lignes sur une autre capture gardée, jugé sur l'ensemble, gardées comprises), les 10 premières au plus ; `leaving` les gardées qui sortent de la version, `useful` le nombre des utiles.
+
+Au-delà de 10 captures utiles, une capture ajoutée est lue et ses lignes entrent dans le formulaire, mais elle n'est pas gardée ; `useful` permet de le dire (« 10 captures sur 11 gardées »).
+
+La lecture passée à `capturesKept` lit les captures gardées d'abord, puis les ajoutées, pour qu'à égalité la première gardée reste ; une capture gardée absente de la lecture (octets perdus ou pas encore là) n'est pas jugée et reste, jusqu'à son retrait à la main.
+
+`captureAbsence` dit si une capture gardée qui ne se montre pas manque pour un temps ou pour de bon : hors ligne, pour un temps ; introuvable (`404 capture_not_found`) depuis moins de 10 minutes, pour un temps, KV pouvant dire absente une clé écrite ailleurs ; introuvable depuis plus longtemps, ou illisible, pour de bon.
+
+Les 10 minutes se comptent depuis le premier 404 que le téléphone a vu pour cette capture (`missingSince`), sur sa propre horloge : l'heure d'enregistrement de la version (`recordedAt`) est posée à la saisie, hors ligne peut-être, bien avant l'envoi des captures, par l'horloge d'un autre téléphone.
+
+`captureAdding` dit si une capture peut s'ajouter à une dépense enregistrée : refusé tant qu'une capture gardée manque pour un temps, sa lecture étant nécessaire à la fusion ; permis sinon, avec les rangs des captures perdues pour de bon (`lost`), que l'avertissement propose de retirer.
+
+Tests : `captureViewer.test.ts` (couverture 100 %), sur une commande inventée en deux captures lues par `readReceiptOrder` et une commande d'un plat commandé deux fois, avec une propriété : une dépense importée, partagée de toutes les façons entre les cochés, avec ou sans reste partagé par parts, enregistrée, rouverte et relue sur les mêmes captures garde chaque part et le montant payé au centime et n'apporte aucune ligne nouvelle.

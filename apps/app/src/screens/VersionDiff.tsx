@@ -29,6 +29,8 @@ export function fieldWord(field: ChangedField, kind: Kind): string {
       return (kind === 'expense' ? m.history_field_payers : m.history_field_payers_reimbursement)();
     case 'split':
       return (kind === 'expense' ? m.history_field_split : m.history_field_split_reimbursement)();
+    case 'captures':
+      return m.history_field_captures();
   }
 }
 
@@ -94,8 +96,19 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
       return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;
     case 'split':
       return <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} />;
+    case 'captures':
+      return (
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>{label}</span>
+          {change.added.length === 0 ? null : <span>{capturesAdded(change.added.length)}</span>}
+          {change.removed.length === 0 ? null : <span>{capturesRemoved(change.removed.length)}</span>}
+        </div>
+      );
   }
 }
+
+const capturesAdded = (count: number) => (count === 1 ? m.history_captures_added_one() : m.history_captures_added({ count: String(count) }));
+const capturesRemoved = (count: number) => (count === 1 ? m.history_captures_removed_one() : m.history_captures_removed({ count: String(count) }));
 
 /** The members whose amount moved, who I am first, then the separate amounts added and removed. */
 function Members({
