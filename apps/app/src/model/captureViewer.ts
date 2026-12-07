@@ -418,7 +418,10 @@ function rematched(
   const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' ? mark.amount : 0), 0);
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   const { amount: read, ownAmount: own, ...receipt } = state.receipt;
-  const stillRead = read ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
+  // The amount read on fewer captures is no longer the order's once another capture changes it: it is matched again, as in `reopened`.
+  const changed = orderAmount !== undefined && orderAmount !== state.receipt.orderAmount;
+  const kept = read !== undefined && (!changed || typedCents(read) === orderAmount) ? read : undefined;
+  const stillRead = kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
   const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
   return {
     ...state,

@@ -562,7 +562,9 @@ Les 10 minutes se comptent depuis le premier 404 que le téléphone a vu pour ce
 
 Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ensuite (`rematched`) garde telles quelles les lignes déjà lues, gardées ou retirées à la main, avec les sources que la nouvelle lecture leur ajoute, jamais retirées : une ligne renommée depuis reste lue, et une lecture de moins de captures n'oublie rien ; seules les lignes lues pour la première fois se rapprochent comme à la réouverture.
 
-Le montant tenu pour celui de la lecture (`receipt.amount`) ou pour celui de l'import (`receipt.ownAmount`) se décide alors comme dans `reopened`, une fois la lecture du total arrivée, et ne change plus ensuite : une remise corrigée à la main puis retirée avec sa capture laisse le payé corrigé, lecture du total arrivée tôt ou tard.
+Le montant tenu pour celui de la lecture (`receipt.amount`) ou pour celui de l'import (`receipt.ownAmount`) se décide alors comme dans `reopened`, une fois la lecture du total arrivée : une remise corrigée à la main puis retirée avec sa capture laisse le payé corrigé, quel que soit l'ordre d'arrivée des lectures.
+
+Le montant de l'import, une fois reconnu, ne change plus ; le montant de la lecture d'une partie des captures, lui, se rapproche de nouveau quand une autre capture change le montant de la commande, sans quoi le total lu seul passerait pour le montant de toute la commande.
 
 `captureRemovable` refuse tout retrait tant qu'une capture citée peut encore apporter sa lecture (pas encore chargée, hors ligne sans elle, introuvable depuis peu) : sans elle, on ne sait pas quelles lignes de la capture retirée se lisent aussi ailleurs et restent ; une capture perdue pour de bon ne l'apportera jamais et ne retient pas les autres.
 
