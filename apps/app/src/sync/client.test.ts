@@ -3,24 +3,32 @@ import {
   captureVersionSchema,
   type Change,
   cursorSchema,
+  DEFAULT_TAG_TYPE,
   emojiSchema,
   groupEmojiIdSchema,
   groupResponseSchema,
   MAX_GROUP_EMOJI,
+  MAX_TAG_TYPES,
+  MAX_TAGS,
   memberIdSchema,
   newGroupEmojiSchema,
   newGroupSchema,
   newMemberSchema,
+  newTagSchema,
+  newTagTypeSchema,
   operationIdSchema,
   operationSchema,
   photoVersionSchema,
   revisionIdSchema,
   subscribeRequestSchema,
+  tagIdSchema,
+  tagTypeIdSchema,
 } from '@la-pince/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { captureToKeep } from '../testing/capture.ts';
 import { change, fakeInstance, fakeServer, json, photoVersionOf } from '../testing/fake-server.ts';
+import { tag, tagType } from '../testing/group.ts';
 import { syntheticJpeg, syntheticPng } from '../testing/photo.ts';
 import { encodeCaptures } from './captures.ts';
 import { captureReadingUrl, captureUrl, createApiClient, photoUrl } from './client.ts';
@@ -261,7 +269,8 @@ describe('creating a group', () => {
       { id: 'c2', name: 'Basile' },
     ],
   });
-  const shown = { title: 'Ski', icon: '🎿', members: created.members };
+  // With « Catégorie », which the server creates at the read of the group its creation answers.
+  const shown = { title: 'Ski', icon: '🎿', members: created.members, tagTypes: [DEFAULT_TAG_TYPE], tags: [] };
 
   it('puts the group under the token drawn by the phone, and finds it again by a new try after a lost answer', async () => {
     const instance = fakeInstance();
@@ -592,5 +601,147 @@ describe('emoji of the group', () => {
     };
     const client = createApiClient(fakeServer({ token, group: groupResponseSchema.parse(full) }).fetch);
     expect(await client.createEmoji(token, chef, pngOf(1))).toStrictEqual({ ok: false, error: 'too_many_emoji' });
+  });
+});
+
+describe('tags of the group', () => {
+  const category = DEFAULT_TAG_TYPE;
+  const place = newTagTypeSchema.parse({ id: 'place', name: 'Lieu', hue: 120 });
+  const mountain = newTagSchema.parse({ id: 't-mountain', type: 'place', name: 'Montagne', keywords: ['ski'] });
+  const groceries = newTagSchema.parse({ id: 't-groceries', type: 'category', name: 'Courses' });
+  const placeId = tagTypeIdSchema.parse('place');
+  const mountainId = tagIdSchema.parse('t-mountain');
+
+  it('creates, changes and deletes types and tags, each giving the whole group back, « Catégorie » first on a group served without them', async () => {
+    const server = fakeServer({ token, group });
+    const client = createApiClient(server.fetch);
+    expect(await client.createTagType(token, place)).toStrictEqual({ ok: true, value: { ...group, tagTypes: [category, place], tags: [] } });
+    // A new try after a lost answer, under the same id: the same group, no second type.
+    expect(await client.createTagType(token, { ...place, name: 'Autre' })).toStrictEqual({
+      ok: true,
+      value: { ...group, tagTypes: [category, place], tags: [] },
+    });
+    await client.createTag(token, mountain);
+    // In the order of their ids, whatever the order of their creation; no keyword when left out.
+    expect(await client.createTag(token, groceries)).toStrictEqual({
+      ok: true,
+      value: {
+        ...group,
+        tagTypes: [category, place],
+        tags: [tag('t-groceries', 'category', 'Courses'), tag('t-mountain', 'place', 'Montagne', { keywords: ['ski'] })],
+      },
+    });
+    expect(await client.updateTagType(token, placeId, { name: 'Endroit', hue: 30 })).toMatchObject({
+      ok: true,
+      value: { tagTypes: [category, tagType('place', 'Endroit', 30)] },
+    });
+    expect(await client.updateTag(token, mountainId, { name: 'Alpes', keywords: [], archived: true })).toMatchObject({
+      ok: true,
+      value: { tags: [tag('t-groceries', 'category', 'Courses'), tag('t-mountain', 'place', 'Alpes', { archived: true })] },
+    });
+    expect(await client.deleteTag(token, tagIdSchema.parse('t-groceries'))).toMatchObject({
+      ok: true,
+      value: { tags: [tag('t-mountain', 'place', 'Alpes', { archived: true })] },
+    });
+    // A type takes its tags along, archived ones included; a deletion sent again is a replay.
+    expect(await client.deleteTagType(token, placeId)).toStrictEqual({ ok: true, value: { ...group, tagTypes: [category], tags: [] } });
+    expect(await client.deleteTagType(token, placeId)).toStrictEqual({ ok: true, value: { ...group, tagTypes: [category], tags: [] } });
+    expect(await client.deleteTag(token, mountainId)).toStrictEqual({ ok: true, value: { ...group, tagTypes: [category], tags: [] } });
+    // Created again under an id deleted: a replay, nothing created.
+    expect(await client.createTag(token, groceries)).toStrictEqual({ ok: true, value: { ...group, tagTypes: [category], tags: [] } });
+    expect(server.calls).toStrictEqual([
+      `/api/groups/${token}/tag-types`,
+      `/api/groups/${token}/tag-types`,
+      `/api/groups/${token}/tags`,
+      `/api/groups/${token}/tags`,
+      `/api/groups/${token}/tag-types/place`,
+      `/api/groups/${token}/tags/t-mountain`,
+      `/api/groups/${token}/tags/t-groceries`,
+      `/api/groups/${token}/tag-types/place`,
+      `/api/groups/${token}/tag-types/place`,
+      `/api/groups/${token}/tags/t-mountain`,
+      `/api/groups/${token}/tags`,
+    ]);
+  });
+
+  it('sends the creations and the updates as JSON, the deletions without a body', async () => {
+    const sent: [string, RequestInit][] = [];
+    const client = createApiClient((url, init) => {
+      sent.push([url, init ?? {}]);
+      return Promise.resolve(json(group));
+    });
+    await client.createTagType(token, place);
+    await client.updateTagType(token, placeId, { hue: 30 });
+    await client.deleteTagType(token, placeId);
+    await client.createTag(token, mountain);
+    await client.updateTag(token, mountainId, { archived: true });
+    await client.deleteTag(token, mountainId);
+    const jsonHeaders = { 'Content-Type': 'application/json' };
+    expect(sent.map(([url, { method, headers, body }]) => ({ url: url.slice(`/api/groups/${token}`.length), method, headers, body }))).toStrictEqual([
+      { url: '/tag-types', method: 'POST', headers: jsonHeaders, body: '{"id":"place","name":"Lieu","hue":120}' },
+      { url: '/tag-types/place', method: 'PATCH', headers: jsonHeaders, body: '{"hue":30}' },
+      { url: '/tag-types/place', method: 'DELETE', headers: undefined, body: undefined },
+      { url: '/tags', method: 'POST', headers: jsonHeaders, body: '{"id":"t-mountain","type":"place","name":"Montagne","keywords":["ski"]}' },
+      { url: '/tags/t-mountain', method: 'PATCH', headers: jsonHeaders, body: '{"archived":true}' },
+      { url: '/tags/t-mountain', method: 'DELETE', headers: undefined, body: undefined },
+    ]);
+  });
+
+  it('passes on the errors of the tag routes, as the server answers them, and refuses an answer outside the contract', async () => {
+    const server = fakeServer({ token, group });
+    const client = createApiClient(server.fetch);
+    await client.createTagType(token, place);
+    await client.createTag(token, mountain);
+    await client.updateTag(token, mountainId, { archived: true });
+    expect(await client.createTagType(token, { ...place, id: tagTypeIdSchema.parse('other'), name: 'LIEU' })).toStrictEqual({
+      ok: false,
+      error: 'tag_type_name_taken',
+    });
+    expect(await client.updateTagType(token, placeId, { name: 'categorie' })).toStrictEqual({ ok: false, error: 'tag_type_name_taken' });
+    // An archived tag keeps its name taken in its type, and the same name stays open in another type.
+    expect(await client.createTag(token, { ...mountain, id: tagIdSchema.parse('t-other'), name: 'montagne' })).toStrictEqual({
+      ok: false,
+      error: 'tag_name_taken',
+    });
+    expect(await client.createTag(token, { ...groceries, name: 'Montagne' })).toMatchObject({ ok: true });
+    expect(await client.updateTag(token, tagIdSchema.parse('t-groceries'), { name: 'Montagne', archived: false })).toMatchObject({ ok: true });
+    expect(await client.createTag(token, { ...mountain, id: tagIdSchema.parse('t-new'), type: tagTypeIdSchema.parse('gone') })).toStrictEqual({
+      ok: false,
+      error: 'tag_type_unavailable',
+    });
+    expect(await client.updateTagType(token, tagTypeIdSchema.parse('gone'), { hue: 0 })).toStrictEqual({ ok: false, error: 'tag_type_not_found' });
+    expect(await client.deleteTagType(token, tagTypeIdSchema.parse('gone'))).toStrictEqual({ ok: false, error: 'tag_type_not_found' });
+    expect(await client.updateTag(token, tagIdSchema.parse('gone'), { archived: true })).toStrictEqual({ ok: false, error: 'tag_not_found' });
+    expect(await client.deleteTag(token, tagIdSchema.parse('gone'))).toStrictEqual({ ok: false, error: 'tag_not_found' });
+    // A change of an element deleted is not found, unlike its deletion sent again.
+    await client.deleteTagType(token, placeId);
+    expect(await client.updateTag(token, mountainId, { archived: false })).toStrictEqual({ ok: false, error: 'tag_not_found' });
+    expect(await client.createTagType(token, { ...place, id: tagTypeIdSchema.parse('blank'), name: ' ' })).toStrictEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+    expect(await client.createTag('another-token-of-the-client-tests-0123', groceries)).toStrictEqual({ ok: false, error: 'group_not_found' });
+    expect(await answering(json({ error: 'emoji_name_taken' } satisfies ApiError, 409)).updateTag(token, mountainId, { name: 'Zoé' })).toStrictEqual({
+      ok: false,
+      error: 'unexpected',
+    });
+    expect(await answering(json({ title: 'Mer', members: [], tags: 'none' })).createTag(token, groceries)).toStrictEqual({
+      ok: false,
+      error: 'unexpected',
+    });
+    expect(await answering(new TypeError('Failed to fetch')).deleteTag(token, mountainId)).toStrictEqual({ ok: false, error: 'network' });
+  });
+
+  it('refuses a type or a tag beyond the most a group holds, as the server does', async () => {
+    const full = groupResponseSchema.parse({
+      ...group,
+      tagTypes: Array.from({ length: MAX_TAG_TYPES }, (_, index) => tagType(`k${String(index)}`, `Type ${String(index)}`)),
+      tags: Array.from({ length: MAX_TAGS }, (_, index) =>
+        tag(`f${String(index)}`, 'k0', `Étiquette ${String(index)}`, { archived: index % 2 === 0 }),
+      ),
+    });
+    const client = createApiClient(fakeServer({ token, group: full }).fetch);
+    expect(await client.createTagType(token, place)).toStrictEqual({ ok: false, error: 'too_many_tag_types' });
+    expect(await client.createTag(token, { ...mountain, type: tagTypeIdSchema.parse('k1') })).toStrictEqual({ ok: false, error: 'too_many_tags' });
   });
 });
