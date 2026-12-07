@@ -140,7 +140,7 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await expect(page.getByText('2 captures · total contrôlé')).toBeVisible();
 
   await page.getByRole('button', { name: 'Voir la capture 1' }).click();
-  const viewer = page.getByRole('dialog', { name: /^Capture \d sur 2$/ });
+  const viewer = page.getByRole('dialog', { name: /^Capture \d sur \d$/ });
   await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
   const first = viewer.getByRole('region', { name: 'Capture 1' });
   await expect(first.getByRole('img', { name: 'Capture 1' })).toBeVisible();
@@ -148,7 +148,7 @@ test('the viewer of the captures: two invented captures read as one order, slid 
 
   // Slid by the wheel of a trackpad, as a finger would: the browser's own scrolling, which stops on the next capture.
   await first.getByRole('img', { name: 'Capture 1' }).hover();
-  await page.mouse.wheel(600, 0);
+  await page.mouse.wheel(page.viewportSize()?.width ?? 0, 0);
   await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 2 sur 2');
   const second = viewer.getByRole('region', { name: 'Capture 2' });
   await expect(second.getByText('compté une fois')).toBeVisible();
