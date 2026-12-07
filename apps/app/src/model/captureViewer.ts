@@ -1,7 +1,26 @@
-import { MAX_RECEIPT_CAPTURES, type ReceiptReading, type ReceiptRow, type ReceiptRowRole, type TotalCheck } from '@la-pince/core';
+import {
+  MAX_RECEIPT_CAPTURES,
+  readReceiptOrder,
+  type ReceiptCaptureRead,
+  type ReceiptReading,
+  type ReceiptRow,
+  type ReceiptRowRole,
+  type TotalCheck,
+} from '@la-pince/core';
 
 import { type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
-import { linesOf, type OrderLine, type Reading, sharesSource, totalBanner, withReading } from './ticketImport.ts';
+import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
+import {
+  linesOf,
+  type OrderLine,
+  type Reading,
+  sharesSource,
+  type TicketAction,
+  ticketReducer,
+  totalBanner,
+  withoutReceipt,
+  withReading,
+} from './ticketImport.ts';
 
 // The captures of an expense with a receipt once they are kept or shown: the viewer of a capture and what it lists, taking a capture out, an expense
 // saved with its captures reopened and matched with their readings, a capture added to it, which captures it keeps, and a kept capture that is missing.
@@ -317,4 +336,64 @@ export function captureAdding(
     return { kind: 'refused' };
   }
   return { kind: 'allowed', lost: absences.flatMap((absence, index) => (absence === 'lasting' ? [index] : [])) };
+}
+
+/** A capture a saved expense keeps, as this phone has it: its reading kept and the size of its picture, each once there. */
+export interface KeptCapture {
+  readonly reading?: ReceiptCaptureRead;
+  readonly size?: { readonly width: number; readonly height: number };
+}
+
+/**
+ * The captures `cited` by a saved expense, by their versions, as the bands and the viewer show them: each one read once its picture is there, its
+ * picture's size standing for what an import's reader gives (a kept reading has its boxes in the pixels of that picture); the order read again
+ * from the readings this phone has, without reading any image, none without a reading.
+ */
+export function keptTicket(cited: readonly string[], kept: ReadonlyMap<string, KeptCapture>): TicketCaptures {
+  const captures = cited.map((key): TicketCapture => {
+    const size = kept.get(key)?.size;
+    return size === undefined
+      ? { key }
+      : { key, ocr: { ...size, page: { area: { x0: 0, y0: 0, x1: size.width, y1: size.height }, lines: [] }, prices: null } };
+  });
+  const read = cited.flatMap((key) => {
+    const reading = kept.get(key)?.reading;
+    return reading === undefined ? [] : [{ key, reading }];
+  });
+  const readingKeys = read.map(({ key }) => key);
+  return { ...noCaptures, captures, readingKeys, ...(read.length === 0 ? {} : { reading: readReceiptOrder(read.map(({ reading }) => reading)) }) };
+}
+
+/**
+ * What « Modifier la dépense » does beside the import's actions, on an expense saved with its captures: `reopen` matches the form with the reading
+ * of its captures (`reopened`), again from its lines alone when a reading comes later; `removeCapture` takes a capture out (decision of the
+ * import, point 48), `reading` and `captures` the order read on those left: the lines read on it alone leave, their amount to the rest, and the
+ * next version no longer cites it; the last one out, the expense is a plain one.
+ */
+export type SavedReceiptAction =
+  | TicketAction
+  | { readonly type: 'reopen'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
+  | { readonly type: 'removeCapture'; readonly capture: string; readonly reading: ReceiptReading | undefined; readonly captures: readonly string[] };
+
+/** A separate amount as typed, its mark of a read line taken off. */
+function unread(item: ItemDraft): ItemDraft {
+  const { read, ...typed } = item;
+  return read === undefined ? item : typed;
+}
+
+export function savedReceiptReducer(state: FormState, action: SavedReceiptAction): FormState {
+  if (action.type === 'reopen') {
+    const { receipt, ...unmatched } = state;
+    return reopened(receipt === undefined ? state : { ...unmatched, items: state.items.map(unread) }, action.reading, action.captures);
+  }
+  if (action.type === 'removeCapture') {
+    const { captures = [], ...rest } = state;
+    const left = captures.filter((capture) => capture.version !== action.capture);
+    if (left.length === 0) {
+      return withoutReceipt(rest);
+    }
+    // Without a reading left, the lines read are those of the capture taken out alone: a reading of nothing takes them out.
+    return { ...withSavedReading(rest, action.reading ?? { kind: 'nothing', captures: [] }, action.captures).state, captures: left };
+  }
+  return ticketReducer(state, action);
 }

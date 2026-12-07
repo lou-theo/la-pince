@@ -1,4 +1,5 @@
 import {
+  captureVersionSchema,
   changeSchema,
   memberIdSchema,
   operationEffect,
@@ -13,7 +14,19 @@ import {
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { captureAbsence, captureAdding, captureRemoval, capturesKept, captureView, reopened, withSavedReading } from './captureViewer.ts';
+import {
+  captureAbsence,
+  captureAdding,
+  captureRemoval,
+  capturesKept,
+  captureView,
+  type KeptCapture,
+  keptTicket,
+  reopened,
+  type SavedReceiptAction,
+  savedReceiptReducer,
+  withSavedReading,
+} from './captureViewer.ts';
 import { liveOperations } from './group.ts';
 import { centsToInput } from './money.ts';
 import { editForm, type FormState, hasChanged, type ItemDraft, newExpense, payersTotal, readForm } from './operationForm.ts';
@@ -450,5 +463,108 @@ describe('captureAbsence and captureAdding', () => {
     expect(captureAdding([undefined, 'lasting', 'passing'])).toStrictEqual({ kind: 'refused' });
     expect(captureAdding([undefined, 'lasting', undefined, 'lasting'])).toStrictEqual({ kind: 'allowed', lost: [1, 3] });
     expect(captureAdding([])).toStrictEqual({ kind: 'allowed', lost: [] });
+  });
+});
+
+describe('keptTicket', () => {
+  const size = { width: 720, height: 1280 };
+
+  it('gives the captures cited in their order, each read once its picture is there, and the order read on the readings this phone has', () => {
+    const kept = new Map<string, KeptCapture>([
+      ['b', { reading: B, size }],
+      ['a', { reading: A }],
+    ]);
+    const ticket = keptTicket(['a', 'b', 'c'], kept);
+    expect(ticket.captures.map((one) => [one.key, one.ocr?.width, one.ocr?.height])).toStrictEqual([
+      ['a', undefined, undefined],
+      ['b', 720, 1280],
+      ['c', undefined, undefined],
+    ]);
+    expect(ticket.captures[1]?.ocr?.page.area).toStrictEqual({ x0: 0, y0: 0, x1: 720, y1: 1280 });
+    expect(ticket.readingKeys).toStrictEqual(['a', 'b']);
+    expect(ticket.reading).toStrictEqual(AB);
+  });
+
+  it('reads no order without a reading', () => {
+    const ticket = keptTicket(['a'], new Map([['a', { size }]]));
+    expect(ticket.reading).toBeUndefined();
+    expect(ticket.readingKeys).toStrictEqual([]);
+  });
+});
+
+describe('savedReceiptReducer', () => {
+  const [va, vb] = [captureVersionSchema.parse('a'.repeat(22)), captureVersionSchema.parse('b'.repeat(22))];
+  const keys = [va, vb];
+  const readAB = readReceiptOrder([A, B]);
+  /** An expense saved after an import of `A` and `B`, citing both, as « Modifier la dépense » opens it. */
+  const saved = (state = imported(readAB, keys)) => ({ ...reopen(state), captures: [{ version: va }, { version: vb }] });
+  /** Imported from `A` alone, its amount typed, the total being on `B`. */
+  const onlyA = () => apply(imported(readReceiptOrder([A]), [va]), { type: 'amount', value: '59,70' });
+  const run = (state: FormState, ...actions: SavedReceiptAction[]) => actions.reduce(savedReceiptReducer, state);
+  const remove = (key: string, kept: readonly ReceiptCaptureRead[], left: readonly string[]): SavedReceiptAction => ({
+    type: 'removeCapture',
+    capture: key,
+    reading: kept.length === 0 ? undefined : readReceiptOrder(kept),
+    captures: left,
+  });
+
+  it('matches the form with its reading, and again from its lines alone when a reading comes later', () => {
+    const opened = saved();
+    const once = run(opened, { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] });
+    expect(once.receipt?.dismissed).toStrictEqual([]);
+    const again = run(once, { type: 'reopen', reading: readAB, captures: keys });
+    expect(again).toStrictEqual(reopened(opened, readAB, keys));
+    expect(hasChanged(opened, again)).toBe(false);
+    // Any other action is the import's.
+    expect(run(again, { type: 'title', value: 'Livraison' }).title).toBe('Livraison');
+  });
+
+  it('takes out a capture: the lines read on it alone leave, their amount to the rest, and the next version cites the others only', () => {
+    const opened = run(saved(), { type: 'reopen', reading: readAB, captures: keys });
+    const state = run(opened, remove(vb, [A], [va]));
+    expect(labels(state)).toStrictEqual(['Burger maison (cheddar)', 'Burger maison (bacon)', 'Poulet croustillant', 'Wrap du jardin']);
+    // The promo left with its capture: the amount read loses it, what was paid stays.
+    expect([state.amount, payersTotal(state)]).toStrictEqual(['60,18', 6018]);
+    expect(state.captures).toStrictEqual([{ version: va }]);
+    expect(hasChanged(opened, state)).toBe(true);
+    const read = readForm(state, { revisionId: revisionIdSchema.parse('rev-3'), author: dave });
+    expect(read.ok && read.value.captures).toStrictEqual([{ version: va }]);
+  });
+
+  it('takes out the lines of a capture whose reading is the only one, the others not read on this phone', () => {
+    const opened = run(saved(onlyA()), { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] });
+    const state = run(opened, remove(va, [], []));
+    expect(state.items).toStrictEqual([]);
+    expect(state.captures).toStrictEqual([{ version: vb }]);
+  });
+
+  it('makes the expense a plain one once its last capture is out, its read lines gone with it', () => {
+    const one = { ...reopen(onlyA()), captures: [{ version: va }] };
+    const opened = run(one, { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] });
+    const state = run(opened, remove(va, [], []));
+    expect(state.items).toStrictEqual([]);
+    expect(state).not.toHaveProperty('captures');
+    expect(state).not.toHaveProperty('receipt');
+    // A capture lost for good, never read: nothing leaves with it.
+    const lost = run(one, remove(va, [], []));
+    expect(lost.items).toStrictEqual(one.items);
+    expect(lost).not.toHaveProperty('captures');
+  });
+
+  it('keeps what was paid and every share summing to it when a capture is taken out, whoever the dishes were given to', () => {
+    fc.assert(
+      fc.property(fc.array(fc.subarray([...four], { minLength: 1 }), { minLength: 5, maxLength: 5 }), (given) => {
+        const dished = given.reduce((state, members, index) => retype(state, index, { members }), imported(readAB, keys));
+        const opened = run(saved(dished), { type: 'reopen', reading: readAB, captures: keys });
+        const state = run(opened, remove(vb, [A], [va]));
+        const paid = payersTotal(state);
+        expect(paid).toBe(payersTotal(opened));
+        expect(shares(state)?.reduce((sum, share) => sum + share.amount, 0)).toBe(paid);
+        // What stays keeps its members and its amount.
+        expect(state.items.map(({ label, amount, members }) => [label, amount, members])).toStrictEqual(
+          opened.items.slice(0, 4).map(({ label, amount, members }) => [label, amount, members]),
+        );
+      }),
+    );
   });
 });
