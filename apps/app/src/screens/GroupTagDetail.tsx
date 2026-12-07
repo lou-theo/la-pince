@@ -8,6 +8,7 @@ import { compactDay } from '../model/dates.ts';
 import { TAG_KEYWORDS } from '../model/keywords.ts';
 import { expensesCarrying, expensesOf, nameTakenBy, tagUses } from '../model/tags.ts';
 import type { TagError } from '../sync/client.ts';
+import { DeleteQuestion } from './DeleteQuestion.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import emoji from './GroupEmoji.module.css';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
@@ -19,7 +20,6 @@ import { BackBar } from './Layout.tsx';
 import me from './Me.module.css';
 import { RenameField } from './RenameField.tsx';
 import { ArchiveIcon, tagColors, tagStyle } from './TagChip.tsx';
-import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import type { GroupView, TagResult } from './view.ts';
@@ -227,10 +227,7 @@ function Actions({
   );
 }
 
-/**
- * The question asked before deleting a tag (decision `docs/decisions/etiquettes.md`, point 6), a modal dialog: a mere confirmation for a tag no
- * expense carries; otherwise, the expenses it will be taken from, by their title and day. Kept open while the deletion is sent, its refusal said in it.
- */
+/** The question asked before deleting a tag: a mere confirmation for a tag no expense carries; otherwise, the expenses it will be taken from. */
 function TagDelete({
   dialog,
   open,
@@ -246,101 +243,39 @@ function TagDelete({
   readonly view: GroupView;
   readonly tag: Tag;
   readonly onDelete: () => Promise<TagResult>;
-  /** The deletion given up: the question closed without one on its way, or closed while it was sent and the deletion did not go. */
   readonly onDismissed: () => void;
 }) {
-  const backdrop = useBackdropClose(dialog);
-  const mounted = useMounted();
   const today = useToday();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<TagError>();
   const expenses = open ? expensesCarrying(view.operations, tag.id) : [];
-  const remove = async () => {
-    if (busy || !view.edit.online) {
-      return;
-    }
-    setBusy(true);
-    setError(undefined);
-    const result = await onDelete();
-    if (!mounted.current) {
-      return;
-    }
-    setBusy(false);
-    // A browser may close the question while it is sent (a second Escape): a refusal kept in it would show at its next opening.
-    if (!result.ok && dialog.current?.open === true) {
-      setError(result.error);
-    } else if (!result.ok) {
-      onDismissed();
-    }
-  };
-  const close = () => {
-    dialog.current?.close();
-  };
   return (
-    <dialog
-      ref={dialog}
-      className={emoji.confirm}
-      aria-label={m.group_tag_delete_title({ name: tag.name })}
-      onCancel={(event) => {
-        if (busy) {
-          event.preventDefault();
-        }
-      }}
-      onClose={() => {
-        setError(undefined);
-        if (!busy) {
-          onDismissed();
-        }
-        onClosed();
-      }}
-      onPointerDown={backdrop.onPointerDown}
-      onClick={(event) => {
-        if (!busy) {
-          backdrop.onClick(event);
-        }
-      }}
+    <DeleteQuestion
+      dialog={dialog}
+      open={open}
+      title={m.group_tag_delete_title({ name: tag.name })}
+      submit={m.group_tag_delete_submit()}
+      online={view.edit.online}
+      onClosed={onClosed}
+      onDelete={onDelete}
+      onDismissed={onDismissed}
     >
-      {open ? (
-        <div className={emoji.confirmContent}>
-          <h2 className={emoji.confirmTitle}>{m.group_tag_delete_title({ name: tag.name })}</h2>
-          <p className={emoji.confirmText}>
-            {expenses.length === 0
-              ? m.group_tag_delete_unused()
-              : expenses.length === 1
-                ? m.group_tag_delete_used_one()
-                : m.group_tag_delete_used({ count: String(expenses.length) })}
-          </p>
-          {expenses.length === 0 ? null : (
-            <ul className={styles.expenses}>
-              {expenses.map((expense) => (
-                <li key={expense.id} className={styles.expense}>
-                  <span className={styles.expenseTitle}>{expense.title}</span>
-                  <span className={styles.use}>{compactDay(expense.date, today)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {error === undefined ? null : (
-            <p className={emoji.error} role="alert">
-              {tagErrorMessage(error)}
-            </p>
-          )}
-          <div className={emoji.confirmActions}>
-            <button
-              className={`${layout.button ?? ''} ${emoji.deleteButton ?? ''}`}
-              type="button"
-              aria-disabled={busy || !view.edit.online}
-              onClick={() => void remove()}
-            >
-              {busy ? m.edit_sending() : m.group_tag_delete_submit()}
-            </button>
-            <button className={emoji.cancelButton} type="button" disabled={busy} onClick={close}>
-              {m.group_tag_delete_cancel()}
-            </button>
-          </div>
-        </div>
-      ) : null}
-    </dialog>
+      <p className={emoji.confirmText}>
+        {expenses.length === 0
+          ? m.group_tag_delete_unused()
+          : expenses.length === 1
+            ? m.group_tag_delete_used_one()
+            : m.group_tag_delete_used({ count: String(expenses.length) })}
+      </p>
+      {expenses.length === 0 ? null : (
+        <ul className={styles.expenses}>
+          {expenses.map((expense) => (
+            <li key={expense.id} className={styles.expense}>
+              <span className={styles.expenseTitle}>{expense.title}</span>
+              <span className={styles.use}>{compactDay(expense.date, today)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </DeleteQuestion>
   );
 }
 
