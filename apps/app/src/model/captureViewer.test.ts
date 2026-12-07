@@ -273,6 +273,19 @@ describe('reopened', () => {
     expect([withoutB.amount, payersTotal(withoutB)]).toStrictEqual(['60,18', 6018]);
   });
 
+  it('keeps what was paid when a read discount changed by hand leaves a reopened expense, the total read on another capture', () => {
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2500), { role: 'total', text: 'Total', amount: 2000 });
+    const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
+    const PQ = readReceiptOrder([P, Q]);
+    const first = imported(PQ, ['p', 'q']);
+    const index = first.items.findIndex((item) => item.discount === true);
+    const state = reopened(reopen(retype(first, index, { amount: '3,00' })), PQ, ['p', 'q']);
+    expect([state.amount, payersTotal(state), state.receipt?.amount]).toStrictEqual(['25,00', 2200, '25,00']);
+    const withoutQ = withSavedReading(state, readReceiptOrder([P]), ['p']).state;
+    expect([withoutQ.amount, payersTotal(withoutQ), withoutQ.receipt?.amount]).toStrictEqual(['22,00', 2200, undefined]);
+    expect(payersTotal(apply(state, { type: 'removeItem', index }))).toBe(2200);
+  });
+
   it('tells two separate amounts of the same label apart by their amount, the one of each article', () => {
     const reading = readReceiptOrder([capture(dish('Gyoza', 1001, { quantity: 2 }), { role: 'total', text: 'Total', amount: 1001 })]);
     const saved = { ...expense(), mode: 'amounts' as const, amount: '10,01' };

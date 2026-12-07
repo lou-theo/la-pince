@@ -57,6 +57,8 @@ export interface ReadMark {
   readonly sources: readonly ReadSource[];
   /** Its rank among the separate amounts of its line, a dish ordered N times giving N whose cents may differ by one. */
   readonly unit: number;
+  /** The amount read, in cents: a discount whose amount the person changed takes off what was paid otherwise than the receipt. */
+  readonly amount: number;
   /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
   readonly touched: boolean;
 }

@@ -169,7 +169,7 @@ interface Unit {
   readonly amount: number;
 }
 
-const markOf = ({ line, unit }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, touched });
+const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, amount, touched });
 
 /** Whether a separate amount typed can be a line of this list: a discount for a discount, an amount to pay for a dish or a fee. */
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
