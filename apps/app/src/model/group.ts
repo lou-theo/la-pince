@@ -9,14 +9,26 @@ import {
   type Entry,
   honouredReferents,
   type Kind,
+  knownTags,
   type Member,
   type MemberId,
   type Operation,
   operationEffect,
   type OperationId,
+  type RevisionTags,
   type SuggestedTransfer,
   suggestTransfers,
+  type Tag,
+  type TagType,
 } from '@la-pince/core';
+
+/** The types of tag and tags of the group, against which the tags of the operations are read (`knownTags`); absent lists for none. */
+export interface GroupTags {
+  readonly tagTypes?: readonly TagType[] | undefined;
+  readonly tags?: readonly Tag[] | undefined;
+}
+
+export const NO_GROUP_TAGS: GroupTags = {};
 
 /** An operation as the screens show it: its current revision and the effect computed from its entry, as on every phone. */
 export interface OperationView {
@@ -34,6 +46,11 @@ export interface OperationView {
   readonly emoji: Emoji | undefined;
   /** Captures of the receipt its current revision keeps, copied by a change; none on an expense entered without a receipt. */
   readonly captures: Captures | undefined;
+  /**
+   * Tags of its current revision the group still has (`knownTags`), by type: what every screen shows and counts. An empty object for none, which a
+   * revision written from it leaves out, the field refusing an empty object.
+   */
+  readonly tags: RevisionTags;
   readonly createdSeq: number;
   readonly entry: Entry;
   readonly effect: Effect;
@@ -85,13 +102,21 @@ function isEdited(revision: Revision): boolean {
   return 'seq' in revision ? revision.seq !== revision.createdSeq : revision.edited;
 }
 
-/** Operations of the group that are not deleted, the latest day first and, within a day, the latest entered first. */
-export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlySet<OperationId> = new Set()): OperationView[] {
+/**
+ * Operations of the group that are not deleted, the latest day first and, within a day, the latest entered first; their tags read against those of
+ * the group, none without them.
+ */
+export function liveOperations(
+  revisions: Iterable<Revision>,
+  pending: ReadonlySet<OperationId> = new Set(),
+  groupTags: GroupTags = NO_GROUP_TAGS,
+): OperationView[] {
   const operations: OperationView[] = [];
   for (const revision of revisions) {
     const effect = operationEffect(revision);
     if ('entry' in revision && effect !== undefined) {
       const { id, title, date, author, recordedAt, emoji, captures, createdSeq } = revision;
+      const tags = knownTags(revision.tags, groupTags);
       operations.push({
         id,
         title,
@@ -102,6 +127,7 @@ export function liveOperations(revisions: Iterable<Revision>, pending: ReadonlyS
         edited: isEdited(revision),
         emoji,
         captures,
+        tags,
         createdSeq,
         entry: revision.entry,
         effect,
@@ -188,10 +214,18 @@ export interface GroupTotals {
   readonly pendingCount: number;
 }
 
-/** The live operations, balances and transfers of a group, counting what this phone entered and has not sent yet, computed by the same core. */
-export function groupTotals(members: readonly Member[], changes: ReadonlyMap<OperationId, Change>, outbox: readonly Operation[]): GroupTotals {
+/**
+ * The live operations, balances and transfers of a group, counting what this phone entered and has not sent yet, computed by the same core; the tags
+ * of the operations read against `groupTags`.
+ */
+export function groupTotals(
+  members: readonly Member[],
+  changes: ReadonlyMap<OperationId, Change>,
+  outbox: readonly Operation[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
+): GroupTotals {
   const { revisions, pending } = overlay(changes, outbox);
-  const operations = liveOperations(revisions, pending);
+  const operations = liveOperations(revisions, pending, groupTags);
   const balances = sortedBalances(members, operations);
   return { operations, balances, transfers: transfers(balances, members), pendingCount: pending.size };
 }

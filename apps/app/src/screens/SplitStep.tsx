@@ -1,4 +1,4 @@
-import { MAX_ENTRY_ITEMS, type Member, type MemberId } from '@la-pince/core';
+import { MAX_ENTRY_ITEMS, type Member, type MemberId, type TotalCheck } from '@la-pince/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -29,15 +29,15 @@ import {
   weightOf,
 } from '../model/operationForm.ts';
 import { type SplitHeading, splitHeading, type SplitSummary, splitSummary } from '../model/split.ts';
-import type { TicketCaptures } from '../model/ticketCaptures.ts';
-import { type DishesHeading, dishesHeading, type TicketAction } from '../model/ticketImport.ts';
+import { readPlace, type TicketCaptures } from '../model/ticketCaptures.ts';
+import { type DishesHeading, dishesHeading, sheetCheck, type TicketAction, totalBanner } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { AvatarStack } from './AvatarStack.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
 import { eachText, ItemSheet } from './ItemSheet.tsx';
 import layout from './Layout.module.css';
 import styles from './SplitStep.module.css';
-import { SplitBand } from './TicketBand.tsx';
+import { ReadOn, SplitBand } from './TicketBand.tsx';
 import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
@@ -53,7 +53,19 @@ interface SplitStepProps {
   /** Back to the expense's step, as the arrow of the band. */
   readonly onBack: () => void;
   /** The captures of an expense with a receipt, whose split has neither tabs nor lines typed by hand (decision of the import, point 6). */
-  readonly receipt?: { readonly captures: TicketCaptures; readonly picture: (key: string) => string | undefined };
+  readonly receipt?: SplitReceipt;
+}
+
+interface SplitReceipt {
+  readonly captures: TicketCaptures;
+  readonly picture: (key: string) => string | undefined;
+  /** Opens the gallery for one more capture. */
+  readonly onAdd: () => void;
+  /**
+   * The band of the expense's step while a capture added here is read, or the reading stopped or paused: the lines wait for the order read on
+   * every capture, untouchable meanwhile, a reading changing the places of the sheet's line.
+   */
+  readonly reading?: ReactNode;
 }
 
 /** The separate amount the sheet edits: its rank, none for a new one, and what the sheet opens with. */
@@ -87,10 +99,16 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const itemErrorIds = state.items.flatMap((_, index) => (itemErrors[index] === undefined ? [] : [`${ids.panel}-item-${String(index)}-error`]));
   const gapError = receipt !== undefined && errors.split === 'over';
   const describedBy = [
-    ...(errors.split === 'over' || errors.split === 'unassigned' || errors.split === 'discounts_reach_total' ? [ids.heading] : []),
+    ...((errors.split === 'over' && receipt === undefined) || errors.split === 'unassigned' || errors.split === 'discounts_reach_total'
+      ? [ids.heading]
+      : []),
     ...(gapError ? [ids.gap] : []),
     ...(errors.split === 'too_many_items' ? [ids.tooMany] : []),
     ...itemErrorIds,
+    // On an import the members' lines are in « Part de chacun », which says their errors.
+    ...(receipt === undefined
+      ? []
+      : chosen.flatMap((member) => (lineErrors[member.id] === undefined ? [] : [`${ids.panel}-line-${member.id}-error`]))),
   ];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' ? typedSum(state) : typedTotal(state);
@@ -100,6 +118,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const paidAmount = discountsSum(state) > 0 ? payersTotal(state) : undefined;
   const over = heading?.kind === 'over';
   const discountsOver = heading?.kind === 'discounts';
+  // On an import the band says the state of the total and « Part de chacun » the rest: the heading stays only to tell what forbids to save.
+  const headingShown = receipt === undefined || heading?.kind === 'discounts' || heading?.kind === 'unassigned';
 
   return (
     <div className={styles.step}>
@@ -119,9 +139,18 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
         </span>
         <AvatarStack members={chosen} view={view} />
       </button>
-      {receipt === undefined ? null : (
-        <SplitBand captures={receipt.captures} picture={receipt.picture} state={state} gapError={gapError} errorId={ids.gap} />
-      )}
+      {receipt === undefined
+        ? null
+        : (receipt.reading ?? (
+            <SplitBand
+              captures={receipt.captures}
+              picture={receipt.picture}
+              state={state}
+              onAdd={receipt.onAdd}
+              gapError={gapError}
+              errorId={ids.gap}
+            />
+          ))}
       {receipt === undefined ? (
         <div className={styles.tabs} role="tablist">
           {(['amounts', 'weights'] as const).map((mode) => (
@@ -144,6 +173,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
       <fieldset
         id={ids.panel}
         className={styles.panel}
+        disabled={receipt?.reading !== undefined}
         {...(receipt === undefined ? { role: 'tabpanel' } : {})}
         {...(describedBy.length > 0 ? { 'aria-describedby': describedBy.join(' '), tabIndex: -1 } : {})}
       >
@@ -174,7 +204,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 view={view}
                 members={members}
                 item={item}
-                over={item.discount === true ? discountsOver && item.members.length > 0 : over}
+                // On an import no line is marked over the total, none being told the wrong one (decision of the import, point 11).
+                over={item.discount === true ? discountsOver && item.members.length > 0 : over && receipt === undefined}
                 errorId={`${ids.panel}-item-${String(index)}-error`}
                 error={itemErrors[index]}
                 onOpen={(opener) => {
@@ -192,49 +223,66 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             ))}
           </ul>
         ) : null}
-        <div className={styles.headingRow}>
-          <Heading id={ids.heading} heading={heading} state={state} dispatch={dispatch} />
-          {withItems && heading?.kind !== 'unassigned' ? (
-            <span className={styles.totalColumn} aria-hidden="true">
-              {m.form_total_column()}
-            </span>
-          ) : null}
-        </div>
-        <ul className={styles.lines}>
-          {chosen.map((member) => {
-            const share = shareOf(effect, member.id);
-            const owed = paid === undefined ? 0 : owedTo(paid, member.id);
-            const name = view.nameOf(member.id);
-            const error = lineMessage(lineErrors[member.id], weights);
-            return weights ? (
-              <WeightLine
-                key={member.id}
-                view={view}
-                member={member}
-                state={state}
-                shortName={shortName}
-                share={share}
-                owed={owed}
-                error={error}
-                dispatch={dispatch}
-              />
-            ) : (
-              <AmountLine
-                key={member.id}
-                view={view}
-                member={member}
-                state={state}
-                shortName={shortName}
-                share={share}
-                owed={owed}
-                over={over}
-                error={error}
-                dispatch={dispatch}
-                name={name}
-              />
-            );
-          })}
-        </ul>
+        {headingShown ? (
+          <div className={styles.headingRow}>
+            <Heading id={ids.heading} heading={heading} state={state} dispatch={dispatch} />
+            {withItems && heading?.kind !== 'unassigned' && receipt === undefined ? (
+              <span className={styles.totalColumn} aria-hidden="true">
+                {m.form_total_column()}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {receipt === undefined ? null : (
+          <Shares
+            view={view}
+            chosen={chosen}
+            state={state}
+            effect={effect}
+            paid={paid}
+            shortName={shortName}
+            errorId={(member) => `${ids.panel}-line-${member}-error`}
+            lineErrors={lineErrors}
+            dispatch={dispatch}
+          />
+        )}
+        {receipt === undefined ? (
+          <ul className={styles.lines}>
+            {chosen.map((member) => {
+              const share = shareOf(effect, member.id);
+              const owed = paid === undefined ? 0 : owedTo(paid, member.id);
+              const name = view.nameOf(member.id);
+              const error = lineMessage(lineErrors[member.id], weights);
+              return weights ? (
+                <WeightLine
+                  key={member.id}
+                  view={view}
+                  member={member}
+                  state={state}
+                  shortName={shortName}
+                  share={share}
+                  owed={owed}
+                  error={error}
+                  dispatch={dispatch}
+                />
+              ) : (
+                <AmountLine
+                  key={member.id}
+                  view={view}
+                  member={member}
+                  state={state}
+                  shortName={shortName}
+                  share={share}
+                  owed={owed}
+                  over={over}
+                  error={error}
+                  dispatch={dispatch}
+                  name={name}
+                />
+              );
+            })}
+          </ul>
+        ) : null}
       </fieldset>
       {openItem === undefined ? null : (
         <ItemSheet
@@ -244,6 +292,12 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           initial={openItem.draft}
           isNew={openItem.index === undefined}
           reached={(item) => reachedByDiscounts(formReducer(state, { type: 'item', index: openItem.index, item }))}
+          {...(receipt === undefined
+            ? {}
+            : {
+                check: (item: ItemDraft) => checkText(sheetCheck(state, openItem.index, item), item),
+                ...readOn(receipt, openItem.draft),
+              })}
           onDone={(item) => {
             dispatch({ type: 'item', index: openItem.index, item });
           }}
@@ -602,6 +656,128 @@ function Dishes({ heading, dispatch }: { readonly heading: DishesHeading | undef
             : m.ticket_share({ count: String(heading.count), members: String(heading.shareWith) })}
         </button>
       )}
+    </div>
+  );
+}
+
+/** What the sheet says of the total with its amount, « Avec 15,50 € : les lignes font le total. ». */
+function checkText(check: TotalCheck | undefined, item: ItemDraft): string | undefined {
+  const amount = formatCents(typedCents(item.amount) ?? 0);
+  switch (check?.state) {
+    case 'checked':
+      return m.ticket_sheet_checked({ amount });
+    case 'excess':
+      return m.ticket_sheet_excess({ amount, gap: formatCents(check.cents) });
+    case 'missing':
+      return m.ticket_sheet_missing({ amount, gap: formatCents(check.cents) });
+    case 'unchecked':
+    case undefined:
+      return undefined;
+  }
+}
+
+/** Where a read line was read, for its sheet; nothing for a line typed by hand. */
+function readOn(receipt: SplitReceipt, item: ItemDraft): { read?: ReactNode } {
+  const place = item.read === undefined ? undefined : readPlace(receipt.captures, item.read);
+  return place === undefined ? {} : { read: <ReadOn place={place} picture={receipt.picture} /> };
+}
+
+/**
+ * Under the lines of an import, « Part de chacun » folded, with what is left to share or what goes over the total (decision of the import, point 16);
+ * unfolded, each member checked and their share, an amount typed for one before the import kept with its cross.
+ */
+function Shares({
+  view,
+  chosen,
+  state,
+  effect,
+  paid,
+  shortName,
+  errorId,
+  lineErrors,
+  dispatch,
+}: {
+  readonly view: GroupView;
+  readonly chosen: readonly Member[];
+  readonly state: FormState;
+  readonly effect: ReturnType<typeof provisionalEffect>;
+  readonly paid: ReturnType<typeof provisionalEffect>;
+  readonly shortName: (id: MemberId) => string;
+  readonly errorId: (member: MemberId) => string;
+  readonly lineErrors: Readonly<Partial<Record<MemberId, LineError>>>;
+  readonly dispatch: (action: FormAction) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // A member's line in error unfolds it, its message being the only place that says what forbids to save; it stays unfolded once corrected.
+  if (!open && chosen.some((member) => lineErrors[member.id] !== undefined)) {
+    setOpen(true);
+  }
+  const listId = useId();
+  const check = totalBanner(state)?.check;
+  return (
+    <div className={styles.shares}>
+      <button
+        className={styles.sharesToggle}
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <span>{m.ticket_shares()}</span>
+        <span className={styles.sharesRest} data-over={check?.state === 'excess'}>
+          {check === undefined || check.state === 'unchecked'
+            ? ''
+            : check.state === 'excess'
+              ? m.ticket_shares_over({ amount: formatCents(check.cents) })
+              : m.ticket_shares_rest({ amount: formatCents(check.state === 'missing' ? check.cents : 0) })}
+          <svg
+            className={styles.sharesIcon}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
+          </svg>
+        </span>
+      </button>
+      <ul id={listId} className={styles.sharesList} hidden={!open}>
+        {chosen.map((member) => {
+          const name = view.nameOf(member.id);
+          const share = shareOf(effect, member.id);
+          const error = lineMessage(lineErrors[member.id], false);
+          return (
+            <li key={member.id} className={styles.sharesLine}>
+              <Avatar member={member} view={view} />
+              <MemberName id={member.id} shortName={shortName} owed={paid === undefined ? 0 : owedTo(paid, member.id)} mine={member.id === view.me} />
+              {typedOf(state, member.id) === '' ? null : (
+                <button
+                  className={layout.iconButton}
+                  type="button"
+                  aria-label={m.form_release({ name })}
+                  onClick={() => {
+                    dispatch({ type: 'release', member: member.id });
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              )}
+              <span className={styles.share} aria-label={m.form_share_of({ name })}>
+                {share === undefined ? '' : signedCentsText(share)}
+              </span>
+              {error === undefined ? null : (
+                <p id={errorId(member.id)} className={`${layout.error ?? ''} ${styles.lineError ?? ''}`}>
+                  {error}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

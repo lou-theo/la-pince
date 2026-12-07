@@ -1,5 +1,7 @@
+import { MAX_TAG_TYPES, MAX_TAGS } from '@la-pince/core';
+
 import type { ReduceError } from '../screens/reducePhoto.ts';
-import type { CreateGroupError, EmojiError, GroupEditError, LoadError, NotificationError, PhotoError } from '../sync/client.ts';
+import type { CreateGroupError, EmojiError, GroupEditError, LoadError, NotificationError, PhotoError, TagError } from '../sync/client.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { m } from './paraglide/messages.js';
 
@@ -122,6 +124,32 @@ export function emojiErrorMessage(error: EmojiError | ReduceError): string {
       return m.error_emoji_unreadable();
     case 'not_encoded':
       return m.error_emoji_not_encoded();
+    case 'group_not_found':
+    case 'network':
+    case 'unexpected':
+      return loadErrorMessage(error);
+  }
+}
+
+/** Message shown when a change of the group's types of tag or tags failed, under the field or the command, what was typed staying to try again. */
+export function tagErrorMessage(error: TagError): string {
+  switch (error) {
+    case 'tag_type_name_taken':
+      return m.error_tag_type_name_taken();
+    case 'tag_name_taken':
+      return m.error_tag_name_taken();
+    case 'tag_type_not_found':
+      return m.error_tag_type_not_found();
+    case 'tag_not_found':
+      return m.error_tag_not_found();
+    case 'tag_type_unavailable':
+      return m.error_tag_type_unavailable();
+    case 'too_many_tag_types':
+      return m.error_too_many_tag_types({ count: String(MAX_TAG_TYPES) });
+    case 'too_many_tags':
+      return m.error_too_many_tags({ count: String(MAX_TAGS) });
+    case 'invalid_request':
+      return m.error_tag_invalid();
     case 'group_not_found':
     case 'network':
     case 'unexpected':

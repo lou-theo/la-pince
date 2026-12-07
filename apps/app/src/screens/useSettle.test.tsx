@@ -41,6 +41,8 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
     photoOf: () => undefined,
     groupEmoji: [],
     emojiImageOf: () => undefined,
+    tagTypes: [],
+    tags: [],
     edit: {
       online: true,
       renameGroup: unused,
@@ -55,6 +57,12 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
       replaceEmojiImage: unused,
       updateEmoji: unused,
       deleteEmoji: unused,
+      createTagType: unused,
+      updateTagType: unused,
+      deleteTagType: unused,
+      createTag: unused,
+      updateTag: unused,
+      deleteTag: unused,
     },
   };
   return { view, queued };
