@@ -176,6 +176,16 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     await waitFor(() => {
       expect(within(screen.getByRole('region', { name: '2 captures de la commande' })).queryByText('1 visible une fois en ligne')).toBeNull();
     });
+    expect(within(screen.getByRole('region', { name: '2 captures de la commande' })).getByRole('img', { name: 'Capture 2' })).toBeDefined();
+  });
+
+  it('takes out no capture while one may still bring its reading: what leaves with it is not known yet', async () => {
+    serve({ [first]: 'kept', [second]: 'offline' });
+    const { user } = await open();
+    expect(within(await band()).getByText('1 visible une fois en ligne')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 1' }));
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
+    expect(within(viewer()).queryByRole('button', { name: /^Retirer la capture/ })).toBeNull();
   });
 
   it('says a capture missing for good, and offers to take it out', async () => {
@@ -201,7 +211,7 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
   it('says a capture missing since a moment ago may still come, and one unreadable lost', async () => {
     serve({ [first]: 'unreadable', [second]: 'missing' });
     const { user } = await open();
-    expect(within(await band()).getByText('1 visible une fois en ligne')).toBeDefined();
+    expect(within(await band()).getByText("1 attendue d'ici quelques minutes")).toBeDefined();
     expect(within(await band()).getByText('1 perdue, à retirer')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Voir la capture 1' }));
     expect(within(within(viewer()).getByRole('region', { name: 'Capture 1' })).getByText('Capture illisible')).toBeDefined();
@@ -210,6 +220,22 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     expect(within(slide).getByText("Envoyée il y a peu, elle sera visible d'ici quelques minutes.")).toBeDefined();
     expect(within(slide).queryByRole('button', { name: 'Retirer la capture' })).toBeNull();
     expect(localStorage.getItem('la-pince:captures-missing')).toContain(`op-delivery/${second}`);
+  });
+
+  it('asks again a capture missing for a while, shown once the server has it', async () => {
+    serve({ [first]: 'kept', [second]: 'missing' });
+    // Found missing nearly ten minutes ago: asked again in a moment, the last time before it would be lost.
+    localStorage.setItem('la-pince:captures-missing', JSON.stringify({ [`op-delivery/${second}`]: Date.now() - 10 * 60_000 + 500 }));
+    await open();
+    expect(within(await band()).getByText("1 attendue d'ici quelques minutes")).toBeDefined();
+    serve({ [first]: 'kept', [second]: 'kept' });
+    await waitFor(
+      () => {
+        expect(within(screen.getByRole('region', { name: '2 captures de la commande' })).getByRole('img', { name: 'Capture 2' })).toBeDefined();
+      },
+      { timeout: 3000 },
+    );
+    expect(localStorage.getItem('la-pince:captures-missing')).not.toContain(`op-delivery/${second}`);
   });
 
   it('shows no band on an instance that keeps no captures, the expense saved again with them', async () => {

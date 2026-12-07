@@ -80,7 +80,7 @@ export const saveTheme = (choice: ThemeChoice): void => {
 };
 
 const missingCapturesKey = 'la-pince:captures-missing';
-// The captures last found missing, so that the list stays small: one found again is forgotten, and a phone sees few go missing for good.
+// Bounded, the latest kept: one found again is forgotten, and a phone sees few go missing for good.
 const MAX_MISSING_CAPTURES = 100;
 // Where the browser refuses storage: kept for the page's life, the absence judged again from its first sight at the next visit.
 const missingInMemory = new Map<string, number>();

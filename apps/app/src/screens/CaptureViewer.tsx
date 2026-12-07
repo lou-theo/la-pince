@@ -23,8 +23,11 @@ import type { GroupView } from './view.ts';
 export interface ViewerReceipt {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
-  /** Takes a capture out, the order then read again on those left; the last one taken out, the expense goes back to a plain one. */
-  readonly onRemove: (key: string) => void;
+  /**
+   * Takes a capture out, the order then read again on those left; the last one taken out, the expense goes back to a plain one. None while a
+   * capture kept may still bring its reading (`captureRemovable`).
+   */
+  readonly onRemove?: (key: string) => void;
   /**
    * Captures kept with a saved expense: why one is not shown whole (decision of the import, point 35). Never read again, their lines are always
    * there to touch. None during an import.
@@ -87,7 +90,7 @@ export function CaptureViewing({
                 }
                 setOpen({ index, draft: item, opener });
               },
-              onRemove: receipt.onRemove,
+              ...(receipt.onRemove === undefined ? {} : { onRemove: receipt.onRemove }),
             })}
         onClosed={onClosed}
       />

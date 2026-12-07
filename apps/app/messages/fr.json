@@ -1063,5 +1063,7 @@
   "saved_captures_offline_one": "1 visible une fois en ligne",
   "saved_captures_offline": "{count} visibles une fois en ligne",
   "saved_captures_lost_one": "1 perdue, à retirer",
-  "saved_captures_lost": "{count} perdues, à retirer"
+  "saved_captures_lost": "{count} perdues, à retirer",
+  "saved_captures_coming_one": "1 attendue d'ici quelques minutes",
+  "saved_captures_coming": "{count} attendues d'ici quelques minutes"
 }

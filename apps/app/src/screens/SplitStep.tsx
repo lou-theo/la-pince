@@ -62,8 +62,8 @@ interface SplitReceipt {
   readonly picture: (key: string) => string | undefined;
   /** Opens the gallery for one more capture; none, no capture can be added. */
   readonly onAdd?: () => void;
-  /** Takes a capture out from the viewer, the order then read again on those left. */
-  readonly onRemove: (key: string) => void;
+  /** Takes a capture out from the viewer, the order then read again on those left; none, no capture can be taken out. */
+  readonly onRemove?: (key: string) => void;
   /** Captures kept with a saved expense: why one is not shown whole. */
   readonly missing?: (key: string) => MissingCapture | undefined;
   /**

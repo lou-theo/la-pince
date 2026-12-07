@@ -3,7 +3,7 @@ import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, use
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { type KeptCapture, keptTicket, type SavedReceiptAction } from '../model/captureViewer.ts';
+import { captureRemovable, type KeptCapture, keptTicket, type SavedReceiptAction } from '../model/captureViewer.ts';
 import { localDay, shortDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
 import { selectionOrder } from '../model/members.ts';
@@ -279,7 +279,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
               : // Matched with their reading, in amounts: a split saved by shares keeps its tabs (a split by shares after an import is an open
                 // question of the decision).
                 kept !== undefined && state.receipt !== undefined && state.mode !== 'weights'
-                ? { receipt: { captures: kept.captures, picture: kept.picture, onRemove: kept.remove, missing: kept.missing } }
+                ? { receipt: kept }
                 : {})}
           />
           <QueueErrorLine error={frame.queueError} />
@@ -320,7 +320,8 @@ interface Kept {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
   readonly missing: (key: string) => MissingCapture | undefined;
-  readonly remove: (key: string) => void;
+  /** None while a capture may still bring its reading, its lines needed to know what leaves (`captureRemovable`). */
+  readonly onRemove?: (key: string) => void;
 }
 
 /**
@@ -335,7 +336,7 @@ function useKeptCapturesOf(
   state: FormState,
   dispatch: (action: SavedReceiptAction) => void,
 ): Kept | undefined {
-  const [versions] = useState(() => (editing ? (initial.captures ?? []).map((capture) => capture.version) : []));
+  const versions = editing ? (initial.captures ?? []).map((capture) => capture.version) : [];
   const loaded = useKeptCaptures({ view, operation: initial.id, versions, online });
   const cited = state.captures;
   const captures = useMemo(() => keptTicket(cited?.map((capture) => capture.version) ?? [], loaded.kept), [cited, loaded.kept]);
@@ -353,11 +354,20 @@ function useKeptCapturesOf(
   if (loaded.disabled || cited === undefined || versions.length === 0) {
     return undefined;
   }
+  if (
+    !captureRemovable(
+      cited.map((capture) => capture.version),
+      loaded.kept,
+      loaded.missing,
+    )
+  ) {
+    return { captures, picture: loaded.picture, missing: loaded.missing };
+  }
   return {
     captures,
     picture: loaded.picture,
     missing: loaded.missing,
-    remove: (key) => {
+    onRemove: (key) => {
       const left = keptTicket(
         cited.flatMap((capture) => (capture.version === key ? [] : [capture.version])),
         loaded.kept,
@@ -622,11 +632,7 @@ function ExpenseStep({
           shortName={shortName}
           state={state}
           dispatch={dispatch}
-          receipt={
-            kept === undefined
-              ? { captures: receipt.reading.state, picture: receipt.reading.picture, onRemove: receipt.remove }
-              : { captures: kept.captures, picture: kept.picture, onRemove: kept.remove, missing: kept.missing }
-          }
+          receipt={kept ?? { captures: receipt.reading.state, picture: receipt.reading.picture, onRemove: receipt.remove }}
           today={today}
           start={viewing}
           readOnly={false}

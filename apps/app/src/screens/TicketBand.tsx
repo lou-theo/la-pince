@@ -235,9 +235,14 @@ export function KeptBand({
   onView,
 }: Pictures & { readonly missing: (key: string) => MissingCapture | undefined; readonly onView: OnView }): ReactNode {
   const count = captures.captures.length;
-  const absences = captures.captures.map((capture) => missing(capture.key)?.absence);
-  const passing = absences.filter((absence) => absence === 'passing').length;
-  const lasting = absences.filter((absence) => absence === 'lasting').length;
+  const absent = captures.captures.flatMap((capture) => {
+    const why = missing(capture.key);
+    return why === undefined ? [] : [why];
+  });
+  const offline = absent.filter((why) => why.problem === 'offline').length;
+  // Not found a moment ago: sent from another phone, it comes within minutes, asked again meanwhile.
+  const coming = absent.filter((why) => why.problem === 'notFound' && why.absence === 'passing').length;
+  const lasting = absent.filter((why) => why.absence === 'lasting').length;
   const title = count === 1 ? m.saved_captures_one() : m.saved_captures({ count: String(count) });
   return (
     <section className={styles.band} aria-label={title}>
@@ -245,8 +250,11 @@ export function KeptBand({
       <p className={styles.text}>
         <strong className={styles.title}>{title}</strong>
         <span className={styles.hint}>{count === 1 ? m.saved_captures_kept_one() : m.saved_captures_kept()}</span>
-        {passing === 0 ? null : (
-          <span className={styles.hint}>{passing === 1 ? m.saved_captures_offline_one() : m.saved_captures_offline({ count: String(passing) })}</span>
+        {offline === 0 ? null : (
+          <span className={styles.hint}>{offline === 1 ? m.saved_captures_offline_one() : m.saved_captures_offline({ count: String(offline) })}</span>
+        )}
+        {coming === 0 ? null : (
+          <span className={styles.hint}>{coming === 1 ? m.saved_captures_coming_one() : m.saved_captures_coming({ count: String(coming) })}</span>
         )}
         {lasting === 0 ? null : (
           <span className={styles.hint}>{lasting === 1 ? m.saved_captures_lost_one() : m.saved_captures_lost({ count: String(lasting) })}</span>
