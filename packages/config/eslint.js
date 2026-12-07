@@ -32,7 +32,7 @@ export default defineConfig(
     plugins: { 'import-x': importX, 'simple-import-sort': simpleImportSort },
     rules: {
       eqeqeq: ['error', 'always'],
-      // Package boundary: an import must be declared in the nearest package.json, otherwise Node would find it among the root's tooling dependencies; dev dependencies are for tests and configs only.
+      // Package boundary: an import must be declared in the nearest package.json, otherwise Node would find it among the root's tooling dependencies; dev dependencies are for tests, configs and the build's scripts only.
       'import-x/no-extraneous-dependencies': [
         'error',
         {
@@ -43,6 +43,7 @@ export default defineConfig(
             '**/vitest.config.ts',
             '**/vitest.browser.config.ts',
             '**/vite.config.ts',
+            '**/scripts/**',
             '**/drizzle.config.ts',
             'eslint.config.js',
           ],

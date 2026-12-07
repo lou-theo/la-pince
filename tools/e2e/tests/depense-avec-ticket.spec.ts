@@ -1,0 +1,106 @@
+import { changesResponseSchema, computeEffect, convertTricount } from '@la-pince/core';
+import { expect, test } from '@playwright/test';
+
+import { demoGroup } from '../src/corpus.ts';
+import { tokenFor } from '../src/groups.ts';
+import { appUrl, cents, openAs, openTab } from './app.ts';
+import { pauletteOrder, receiptCapture } from './receipt.ts';
+
+// The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
+const READ_TIMEOUT = 60_000;
+
+test('an expense with a receipt: the order read on an invented capture fills the expense, its dishes are assigned, saved to the cent', async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const token = tokenFor(info.project.name, 'ticket');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id;
+  const capture = await receiptCapture(browser, pauletteOrder);
+  await openAs(page, token, 'Agathe');
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+
+  // The type chosen from the title opens the gallery of the phone in the same touch.
+  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('dialog', { name: 'Type' })
+    .getByRole('button', { name: /^Dépense avec ticket/ })
+    .click();
+  await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
+  await expect(page.getByRole('heading', { level: 1, name: 'Dépense avec ticket, changer de type' })).toBeVisible();
+  await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
+  await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
+
+  // Three of the group, checked after the reading: the fees read follow them.
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
+    await page.getByRole('button', { name: member, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Passer à la répartition' }).click();
+  await expect(page.getByText('1 capture · total contrôlé')).toBeVisible();
+  await expect(page.getByText('5 plats à attribuer')).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+
+  // Saved too early, the button grey but pressed as a finger would: each dish says it is to assign, and nothing leaves.
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click({ force: true });
+  await expect(page.getByText("À attribuer avant d'ajouter", { exact: true })).toHaveCount(5);
+
+  const items = page.getByRole('list', { name: 'Montants à part' });
+  for (const [dish, member] of [
+    ['Burger classique (cheddar)', 'Agathe (moi)'],
+    ['Burger classique (bacon)', 'Basile'],
+    ['Menu poulet croustillant', 'Capucine'],
+  ] as const) {
+    await items.getByRole('button', { name: new RegExp(`^${dish.replace(/[()]/g, '\\$&')}`) }).click();
+    const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+    await sheet.getByRole('button', { name: member, exact: true }).click();
+    await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(sheet).toBeHidden();
+  }
+  await page.getByRole('button', { name: 'Partager les 2 à 3' }).click();
+  await expect(page.getByText('Tout est attribué')).toBeVisible();
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Chez Paulette Burgers' })).toBeVisible();
+
+  // What the server holds: every line read, at its price, for the members it was given; the core's shares to the cent on the detail.
+  const savedOperation = async () =>
+    changesResponseSchema
+      .parse(await (await fetch(`${appUrl()}/api/groups/${token}/changes`)).json())
+      .changes.findLast((change) => change.title === 'Chez Paulette Burgers');
+  await expect.poll(savedOperation, { timeout: 20_000 }).toBeDefined();
+  const saved = await savedOperation();
+  if (saved === undefined || !('entry' in saved)) {
+    throw new Error('the expense with a receipt reached the server as an expense');
+  }
+  const three = [idOf('Agathe'), idOf('Basile'), idOf('Capucine')];
+  expect(saved.entry).toMatchObject({
+    version: 2,
+    total: 6_518,
+    items: [
+      { label: 'Burger classique (cheddar)', amount: 1_390, members: [idOf('Agathe')] },
+      { label: 'Burger classique (bacon)', amount: 1_390, members: [idOf('Basile')] },
+      { label: 'Menu poulet croustillant', amount: 1_550, members: [idOf('Capucine')] },
+      { label: 'Wrap végétarien', amount: 1_190, members: three },
+      { label: 'Frites patates douces', amount: 450, members: three },
+      { label: 'Frais de service', amount: 249, members: three },
+      { label: 'Frais de livraison', amount: 299, members: three },
+    ],
+  });
+  const effect = computeEffect(saved.id, saved.entry);
+  const split = page.getByRole('region', { name: 'Répartition' });
+  const totals = (await split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem').allTextContents()).map((line) =>
+    cents(/(\d[\d\s]*,\d\d)\s€$/u.exec(line)?.[1] ?? ''),
+  );
+  const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
+  expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  // Counted apart from the core: each one's dish, and a third of the 21,88 € shared (wrap, fries and the fees), 7,29 € or 7,30 €.
+  for (const [index, dish] of [1_390, 1_390, 1_550].entries()) {
+    expect([729, 730]).toContain((totals[index] ?? 0) - dish);
+  }
+  expect(totals.reduce((sum, share) => sum + share, 0)).toBe(6_518);
+});

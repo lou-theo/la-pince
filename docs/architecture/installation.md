@@ -46,7 +46,7 @@ Le nouveau service worker prend la main dès qu'il est installé, et la page se 
 
 ## Lecteur des tickets
 
-Repères : décision [Import de ticket](../decisions/import-de-ticket.md), point 3 ; `scripts/reader-files.ts`, `src/model/readerFiles.ts`, `src/storage/readerCache.ts`, `src/storage/readerPreload.ts`.
+Repères : décision [Import de ticket](../decisions/import-de-ticket.md), point 3 ; `scripts/readerFiles.ts`, `src/model/readerFiles.ts`, `src/storage/readerCache.ts`, `src/storage/readerPreload.ts`.
 
 Le lecteur est Tesseract.js 7 (Apache-2.0) : sa bibliothèque, chargée par la page, et son worker, qui charge un cœur WebAssembly de `tesseract.js-core` 7 (Apache-2.0) puis les données françaises.
 
@@ -54,7 +54,7 @@ Les données françaises sont le modèle compact de tessdata (`4.0.0_best_int`, 
 
 Les cœurs servis sont les trois variantes LSTM seul (relaxed SIMD, SIMD, sans SIMD), celle sans SIMD pour Safari avant 16.4 ; un téléphone n'en télécharge qu'une.
 
-`pnpm generate` copie ces fichiers et les licences de Tesseract.js et de ses cœurs dans `public/lecteur/<empreinte>/` (ignoré par git), retire les versions précédentes de ce dossier et écrit l'empreinte dans `src/ocr/readerDigest.generated.ts` : une nouvelle version des fichiers a une nouvelle adresse.
+`pnpm generate` copie ces fichiers et les licences de Tesseract.js et de ses cœurs dans `public/lecteur/<empreinte>/` (ignoré par git), y construit la lecture des captures de l'app, sous un nom à sa propre empreinte ([ticket.md](ticket.md)), retire les versions précédentes de ce dossier et écrit les empreintes dans `src/ocr/readerDigest.generated.ts` : une nouvelle version des fichiers a une nouvelle adresse.
 
 Vite sert ce dossier en développement et le copie tel quel dans le build, hors de `assets/`, et le précache de la coquille l'écarte (`globIgnores` de `vite.config.ts`).
 
@@ -68,7 +68,9 @@ Il n'y range qu'une réponse 200 qui n'est pas du HTML, l'instance répondant la
 
 Une fois rangé un fichier de l'empreinte de l'app qui sert, il retire ceux des autres empreintes : jamais avant de l'avoir rangé (une réponse coupée ou un stockage plein ferait échouer le rangement), ni pour le fichier d'une ancienne empreinte qu'une page pas encore rechargée demande encore.
 
-La page remplit ce cache en arrière-plan, une fois le service worker prêt et la page au repos (`requestIdleCallback`, une seconde là où il manque) : les quatre fichiers du téléphone (bibliothèque, worker, son cœur, données françaises), l'un après l'autre, environ 4,8 Mo gardés (poids transféré : [tests.md](tests.md), Performance).
+De même, une fois rangée la lecture des captures de l'app qui sert, il retire les autres lectures du cache, le reste du lecteur restant.
+
+La page remplit ce cache en arrière-plan, une fois le service worker prêt et la page au repos (`requestIdleCallback`, une seconde là où il manque) : les cinq fichiers du téléphone (bibliothèque, worker, son cœur, données françaises, lecture des captures), l'un après l'autre, environ 4,8 Mo gardés (poids transféré : [tests.md](tests.md), Performance).
 
 Elle ne le fait qu'en ligne et quand la personne n'a pas demandé à économiser les données (`navigator.connection.saveData`, Chromium seul) ; un fichier en échec se redemande au retour du réseau (évènement `online`) ou au lancement suivant, ceux déjà gardés non.
 
@@ -76,7 +78,7 @@ Les fichiers du lecteur gardent les en-têtes par défaut de l'instance (revalid
 
 ### Test de bout en bout
 
-Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de base : les quatre fichiers du téléphone gardés après le premier chargement, un seul cœur (relaxed SIMD sous le Chromium et le WebKit de Playwright), puis, hors ligne, la bibliothèque importée par la page et un worker du lecteur démarré, cœur et données françaises servis par le service worker.
+Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de base : les cinq fichiers du téléphone gardés après le premier chargement, un seul cœur (relaxed SIMD sous le Chromium et le WebKit de Playwright), puis, hors ligne, la lecture des captures et la bibliothèque importées par la page et un worker du lecteur démarré, cœur et données françaises servis par le service worker.
 
 ## Mise à jour de l'app
 
