@@ -528,3 +528,73 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* In the sheet of a separate amount during an import: the total with the amount being typed. */
+.sheetCheck {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+/* Empty, it stays for its announcements without the gap of the sheet. */
+.sheetCheck:empty {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+/* Under the lines of an import: « Part de chacun », folded on what is left, unfolded on each member's share. */
+.shares {
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.sharesToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sharesRest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.sharesRest[data-over='true'] {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.sharesIcon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.sharesList {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+
+.sharesLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--color-border);
+  --avatar-size: 1.75rem;
+}

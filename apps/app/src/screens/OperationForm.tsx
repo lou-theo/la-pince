@@ -126,6 +126,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     captures: ticket.state.captures.length > 0,
+    // Saved only once every capture is read into one order, the lines then all there; captures all invalid leave nothing to wait for.
+    waiting: ticket.state.captures.length > 0 && !readyToSplit(ticket.state),
   });
   const { state, dispatch, errors } = frame;
   // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read
@@ -137,20 +139,31 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     }
   }, [reading, readingKeys, dispatch, today]);
   const gallery = useRef<HTMLInputElement>(null);
+  // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
+  const [leaving, setLeaving] = useState(false);
+  const plain = () => {
+    ticket.clear();
+    dispatch({ type: 'plain' });
+  };
   const receipt: Receipt = {
     reading: ticket,
     importing,
     openGallery: () => {
       gallery.current?.click();
     },
-    plain: () => {
-      ticket.clear();
-      dispatch({ type: 'plain' });
+    leave: () => {
+      if (readLines(state) > 0) {
+        setLeaving(true);
+      } else {
+        plain();
+      }
+    },
+    takeAmount: () => {
+      dispatch({ type: 'takeReceiptAmount' });
     },
     remove: (key) => {
       if (ticket.state.captures.length === 1) {
-        ticket.clear();
-        dispatch({ type: 'plain' });
+        plain();
       } else {
         ticket.remove(key, readLinesOn(state, key));
       }
@@ -207,6 +220,25 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // Who I am is “Moi” in the narrow places of the form, a member's full name being in the labels.
   const shortName = (id: MemberId) => (id === view.me ? m.form_you() : (view.members.find((member) => member.id === id)?.name ?? id));
   const action = editing ? m.form_save() : m.form_add();
+  const captures = ticket.state.captures.length;
+  const lines = readLines(state);
+  const leavingQuestion = leaving ? (
+    <Discard
+      question={m.ticket_back_confirm({
+        captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
+        lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
+      })}
+      confirm={m.ticket_back_yes()}
+      keepLabel={m.ticket_back_no()}
+      onDiscard={() => {
+        setLeaving(false);
+        plain();
+      }}
+      onKeep={() => {
+        setLeaving(false);
+      }}
+    />
+  ) : null;
 
   if (splitStep && !reloaded) {
     return (
@@ -217,6 +249,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
           action={action}
           back={{ label: m.form_back_to_expense(), onClick: () => void historyBack() }}
         />
+        {leavingQuestion}
         <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate>
           <SplitStep
             view={view}
@@ -227,7 +260,17 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
             shortName={shortName}
             today={today}
             onBack={() => void historyBack()}
-            {...(importing ? { receipt: { captures: ticket.state, picture: ticket.picture } } : {})}
+            {...(importing
+              ? {
+                  receipt: {
+                    captures: ticket.state,
+                    picture: ticket.picture,
+                    onAdd: receipt.openGallery,
+                    // A capture added here, read on this step: the band of the expense's step says the reading as it goes.
+                    ...(readyToSplit(ticket.state) ? {} : { reading: <ReceiptBand receipt={receipt} state={state} /> }),
+                  },
+                }
+              : {})}
           />
           <QueueErrorLine error={frame.queueError} />
         </form>
@@ -255,6 +298,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         onSplit={openSplitStep}
         receipt={receipt}
       />
+      {leavingQuestion}
       {galleryInput}
     </>
   );
@@ -266,10 +310,28 @@ interface Receipt {
   /** Whether the expense is one with a receipt: captures chosen, or the message of those nothing was recognized on. */
   readonly importing: boolean;
   readonly openGallery: () => void;
-  /** Back to a plain expense: captures and read lines out, what was typed kept. */
-  readonly plain: () => void;
+  /** Back to a plain expense, captures and read lines out, what was typed kept: asked first when read lines would go. */
+  readonly leave: () => void;
+  /** « Prendre Y »: the amount read in place of the one typed. */
+  readonly takeAmount: () => void;
   readonly remove: (key: string) => void;
   readonly acknowledge: () => void;
+}
+
+/** The band of the expense's step, with what its buttons do to the captures. */
+function ReceiptBand({ receipt, state }: { readonly receipt: Receipt; readonly state: FormState }) {
+  return (
+    <ExpenseBand
+      captures={receipt.reading.state}
+      picture={receipt.reading.picture}
+      state={state}
+      onAdd={receipt.openGallery}
+      onRemove={receipt.remove}
+      onAcknowledge={receipt.acknowledge}
+      onWithout={receipt.leave}
+      onTakeAmount={receipt.takeAmount}
+    />
+  );
 }
 
 interface ExpenseStepProps {
@@ -325,21 +387,8 @@ function ExpenseStep({
   const payers = payersOf(state);
   const payerMessage = payerError(errors, state, view);
   const [types, setTypes] = useState(false);
-  // « Dépense » touched on an expense with read lines: asked first.
-  const [leaving, setLeaving] = useState(false);
   const { importing } = receipt;
-  const captures = receipt.reading.state.captures.length;
-  const lines = readLines(state);
   const paid = importing ? paidLine(state) : undefined;
-
-  // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
-  const leave = () => {
-    if (lines > 0) {
-      setLeaving(true);
-    } else {
-      receipt.plain();
-    }
-  };
   return (
     <>
       <FormBar
@@ -356,38 +405,8 @@ function ExpenseStep({
             }
           : {})}
       />
-      {leaving ? (
-        <Discard
-          question={m.ticket_back_confirm({
-            captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
-            lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
-          })}
-          confirm={m.ticket_back_yes()}
-          keepLabel={m.ticket_back_no()}
-          onDiscard={() => {
-            setLeaving(false);
-            receipt.plain();
-          }}
-          onKeep={() => {
-            setLeaving(false);
-          }}
-        />
-      ) : null}
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
-        {importing ? (
-          <ExpenseBand
-            captures={receipt.reading.state}
-            picture={receipt.reading.picture}
-            state={state}
-            onAdd={receipt.openGallery}
-            onRemove={receipt.remove}
-            onAcknowledge={receipt.acknowledge}
-            onWithout={leave}
-            onTakeAmount={() => {
-              dispatch({ type: 'takeReceiptAmount' });
-            }}
-          />
-        ) : null}
+        {importing ? <ReceiptBand receipt={receipt} state={state} /> : null}
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input
@@ -507,7 +526,7 @@ function ExpenseStep({
               // In the gesture that touched the type: a browser opens the gallery only then.
               receipt.openGallery();
             } else {
-              leave();
+              receipt.leave();
             }
           }}
           onClosed={() => {
