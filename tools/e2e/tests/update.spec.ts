@@ -77,6 +77,36 @@ test('a new version found while the reader of tickets preloads reloads the page 
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
 });
 
+test('a new version found while the page sends requests reloads the page within seconds, each time', async ({ page, browserName }, info) => {
+  // Chromium's way of activating a new service worker.
+  test.skip(browserName !== 'chromium', "Chromium's activation of a new service worker");
+  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+  for (const round of [1, 2, 3]) {
+    // Requests sent as the new service worker is installed, when the old one is let go, as the reads of a return to the foreground may be: without
+    // the fix, the new one stayed installed five minutes in 8 runs out of 10.
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed') {
+            for (let i = 0; i < 5; i += 1) {
+              void fetch(`/manifest.webmanifest?request=${String(i)}`).catch(() => undefined);
+            }
+          }
+        });
+      });
+    });
+    await watch(page);
+    const reloaded = page.waitForEvent('load', { timeout: 10_000 });
+    await deploy(info, `while the page sends requests, ${String(round)}`);
+    await comeBack(page);
+    await reloaded;
+    expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  }
+});
+
 test('a new version found when the app comes back to the foreground reloads the page at once, without a blank wait', async ({ page }, info) => {
   await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
   await watch(page);
