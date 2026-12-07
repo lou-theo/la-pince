@@ -223,3 +223,33 @@
   margin: 0;
   text-align: right;
 }
+
+/* The tile of the split's band, as small as the thumbnails beside it. */
+.smallTile {
+  flex: none;
+  width: 1.75rem;
+  height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+/* In the sheet of a read line: where it was read, and its row cut out of the capture. */
+.readOn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.readOnLabel {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.readRow {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  background: var(--color-background);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-text) 25%, transparent);
+}

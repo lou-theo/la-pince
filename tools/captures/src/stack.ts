@@ -4,10 +4,18 @@ import { join } from 'node:path';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
 import { importTricount } from '@la-pince/import-tricount';
 import type { Browser } from 'playwright';
-import { createServer, type ViteDevServer } from 'vite';
+import { type Connect, createServer, type ViteDevServer } from 'vite';
 import { createTestHarness } from 'wrangler';
 
 import type { Demo } from './screens.ts';
+
+/** A file of the reader of tickets asked with the `?import` Vite adds to a dynamic import: served from `public/` as it is, as on an instance. */
+const readerAsIs: Connect.NextHandleFunction = (request, _response, next) => {
+  if (request.url?.startsWith('/lecteur/') === true) {
+    request.url = request.url.replace(/\?.*$/, '');
+  }
+  next();
+};
 
 const base64Url = (bytes: ArrayBuffer) => Buffer.from(bytes).toString('base64url');
 
@@ -106,6 +114,16 @@ export async function startStack(root: string, browser: Browser): Promise<Stack 
       root: appRoot,
       logLevel: 'warn',
       server: { port: 0, proxy: { '/api': serverUrl } },
+      // The app's config serves the reader of tickets as it is, which Vite refuses to an import it cannot follow; a version compared by `--avant`
+      // may not, its screens of a receipt then never read.
+      plugins: [
+        {
+          name: 'captures-reader-files',
+          configureServer: (dev) => {
+            dev.middlewares.use(readerAsIs);
+          },
+        },
+      ],
     });
     await vite.listen();
     const appUrl = vite.resolvedUrls?.local[0]?.replace(/\/$/, '');

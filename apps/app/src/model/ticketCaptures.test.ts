@@ -1,7 +1,7 @@
 import { centsSchema, type ReceiptCaptureOcr, type ReceiptReading } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { type CapturesAction, capturesReducer, nextToRead, noCaptures, orderNames, readyToSplit, ticketBand } from './ticketCaptures.ts';
+import { type CapturesAction, capturesReducer, nextToRead, noCaptures, orderNames, readPlace, readyToSplit, ticketBand } from './ticketCaptures.ts';
 
 // Every restaurant, number and amount below is invented.
 
@@ -138,5 +138,41 @@ describe('orderNames', () => {
       { kind: 'total', total: 2949 },
       { kind: 'unnamed' },
     ]);
+  });
+});
+
+describe('readPlace', () => {
+  const box = { x0: 0, y0: 300, x1: 2, y1: 360 };
+  const dish = { role: 'dish' as const, box, text: 'Burger classique', amount: centsSchema.parse(1390), options: ['Bacon'], alreadyRead: false };
+  const read: ReceiptReading = {
+    ...order,
+    captures: [
+      { status: 'read', platform: 'deliveroo', rows: [dish], useless: false },
+      { status: 'read', platform: 'deliveroo', rows: [], useless: false },
+    ],
+  };
+  const mark = (...sources: { capture: string; row: number }[]) => ({ list: 'dishes' as const, sources, unit: 0, touched: false });
+
+  it('gives the ranks of the captures a line was read on, and the row of the first cut out of its picture', () => {
+    const both = apply(
+      { type: 'add', keys: ['a', 'b', 'c'] },
+      { type: 'read', key: 'b', ocr: ocr(2) },
+      { type: 'read', key: 'c', ocr: ocr(3) },
+      { type: 'reading', reading: read, keys: ['b', 'c'] },
+    );
+    expect(readPlace(both, mark({ capture: 'c', row: 0 }, { capture: 'b', row: 0 }))).toStrictEqual({
+      ranks: [2, 3],
+      row: { capture: 'b', box: { x0: 0, y0: 300, x1: 2, y1: 360 }, options: 1, width: 2, height: 2000 },
+    });
+    const plain = {
+      ...read,
+      captures: [{ status: 'read' as const, platform: 'deliveroo' as const, rows: [{ ...dish, options: undefined }], useless: false }],
+    };
+    expect(readPlace({ ...both, reading: plain }, mark({ capture: 'b', row: 0 }))?.row?.options).toBe(0);
+    // A row the reading does not have, or a capture not read yet: the ranks alone.
+    expect(readPlace(both, mark({ capture: 'c', row: 1 }))).toStrictEqual({ ranks: [3] });
+    expect(readPlace(both, mark({ capture: 'a', row: 0 }))).toStrictEqual({ ranks: [1] });
+    // Its captures all taken out: nowhere.
+    expect(readPlace(both, mark({ capture: 'z', row: 0 }))).toBeUndefined();
   });
 });
