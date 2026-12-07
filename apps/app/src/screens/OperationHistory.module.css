@@ -254,6 +254,13 @@ button.summary {
   --stack-avatar-size: 1.125rem;
 }
 
+/* A tag added or removed: its sign, then the tag. */
+.tagLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .sign {
   flex: none;
   color: var(--color-highlight-text);

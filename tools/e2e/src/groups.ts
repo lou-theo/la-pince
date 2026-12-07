@@ -31,6 +31,7 @@ export const scenarios = [
   'group-emoji',
   'group-icon',
   'group-tags',
+  'tags-history',
   'emoji-import',
   'emoji-open',
   'phone-groups',

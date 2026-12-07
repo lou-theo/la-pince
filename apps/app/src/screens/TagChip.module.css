@@ -119,3 +119,25 @@
   border-radius: 50%;
   background: var(--tag-strong);
 }
+
+/* A tag only read: tinted, its name in the strong color, no border. */
+.label {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 1.625rem;
+  padding: 0 0.625rem;
+  border-radius: 0.8125rem;
+  background: var(--tag-tint);
+  color: var(--tag-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.labelSmall {
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: 0.6875rem;
+  font-size: 0.75rem;
+}

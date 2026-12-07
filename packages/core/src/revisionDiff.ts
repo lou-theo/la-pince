@@ -6,6 +6,7 @@ import { compareIds, type MemberId } from './ids.ts';
 import { canonicalJson } from './json.ts';
 import { type Operation, operationEffect } from './operation.ts';
 import type { CaptureReference } from './storedCapture.ts';
+import type { RevisionTags } from './tags.ts';
 
 /** A member's amount in two versions, 0 where they have none; listed only when the two differ. */
 export interface MemberAmounts {
@@ -19,6 +20,8 @@ export type FieldChange =
   | { readonly field: 'title'; readonly before: string; readonly after: string }
   | { readonly field: 'emoji'; readonly before: Emoji | undefined; readonly after: Emoji | undefined }
   | { readonly field: 'date'; readonly before: string; readonly after: string }
+  /** The tags of each version, `{}` for none; the app leaves out beforehand those the group no longer has, the core knowing no group. */
+  | { readonly field: 'tags'; readonly before: RevisionTags; readonly after: RevisionTags }
   /** The amount entered, before the discounts. */
   | { readonly field: 'amount'; readonly before: Cents; readonly after: Cents }
   /** `members`: the raw payments of the two versions, only the members whose payment moved. */
@@ -38,7 +41,7 @@ export type FieldChange =
 export type ChangedField = FieldChange['field'];
 
 /** Order of the fields in the summary of a version (docs/decisions/detail-et-historique.md, point 2); the labels go here once they exist. */
-export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'amount', 'payers', 'split', 'captures'];
+export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'tags', 'amount', 'payers', 'split', 'captures'];
 
 /** An amount of the member in two versions, 0 where they have none. */
 export interface Shift {
@@ -134,6 +137,9 @@ function unmatched(items: readonly EntryItem[], others: readonly EntryItem[]): E
   });
 }
 
+// No field and an empty object are the same tags; `canonicalJson` sorts the keys, so that their order counts for nothing.
+const tagsOf = (revision: LiveRevision): RevisionTags => revision.tags ?? {};
+
 const capturesOf = (revision: LiveRevision): readonly CaptureReference[] => revision.captures ?? [];
 
 /** The captures of `captures` that `others` does not have, by version, a revision keeping each capture once. */
@@ -158,6 +164,9 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   }
   if (before.date !== after.date) {
     changes.push({ field: 'date', before: before.date, after: after.date });
+  }
+  if (canonicalJson(tagsOf(before)) !== canonicalJson(tagsOf(after))) {
+    changes.push({ field: 'tags', before: tagsOf(before), after: tagsOf(after) });
   }
   const amount = enteredAmount(after.entry, is);
   if (enteredAmount(before.entry, was) !== amount) {
@@ -218,7 +227,8 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
   });
 }
 
-// The captures as a set, as `fieldChanges` compares them: the app never reorders the captures of an expense without taking one off.
+// The tags and the captures as `fieldChanges` compares them, the captures as a set: the app never reorders the captures of an expense without
+// taking one off.
 const contentOf = (revision: Operation): string =>
   canonicalJson({
     title: revision.title,
@@ -227,6 +237,7 @@ const contentOf = (revision: Operation): string =>
       ? {
           emoji: revision.emoji,
           entry: revision.entry,
+          tags: tagsOf(revision),
           captures: capturesOf(revision)
             .map((capture) => capture.version)
             .toSorted(),
@@ -235,8 +246,8 @@ const contentOf = (revision: Operation): string =>
   });
 
 /**
- * Whether two versions hold the same content (title, day, emoji, entry and captures, or two deletions of the same title and day), whoever entered
- * them and whenever; restoring a version with the same content as the current one would change nothing.
+ * Whether two versions hold the same content (title, day, emoji, entry, tags and captures, or two deletions of the same title and day), whoever
+ * entered them and whenever; restoring a version with the same content as the current one would change nothing.
  */
 export function sameContent(a: Operation, b: Operation): boolean {
   return contentOf(a) === contentOf(b);

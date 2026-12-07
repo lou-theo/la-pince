@@ -17,9 +17,36 @@
   background: var(--color-surface);
 }
 
+.headRow {
+  position: relative;
+}
+
 .head {
   margin: 0;
   font-size: 1rem;
+}
+
+/* « … » of a type, over its head between its name and the arrow, which leaves it room; a link of its own, a button holding no other. */
+.settingsLink {
+  position: absolute;
+  top: 50%;
+  right: 2.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--color-muted);
+  transform: translateY(-50%);
+}
+
+.settingsLink svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.toggle .fold {
+  margin-left: 2.75rem;
 }
 
 /* The head of a type, which folds or unfolds it: its name in its color, how many tags it offers, and the arrow. */
@@ -69,15 +96,24 @@
   list-style: none;
 }
 
-/* A tag: its whole name, how it is used. */
+/* A tag: its whole name, how it is used, and the arrow to its screen. */
 .line {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
   min-height: 3.5rem;
   padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
   border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.lineText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 /* Never cut: the names of a type tell its tags apart. */
@@ -228,4 +264,56 @@
 
 .archivedLabel {
   flex: 1;
+}
+
+/* The type of a tag opened, under its name, in its strong color. */
+.typeLabel {
+  color: var(--tag-strong);
+  font-weight: 600;
+}
+
+/* The expenses a tag deleted will be taken from, scrolled within the question. */
+.expenses {
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.expense {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.expenseTitle {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* « Ajouter un type », below the types: an outlined button of the accent. */
+.addType {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 3.125rem;
+  margin-top: var(--space-1);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addType:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }

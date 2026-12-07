@@ -34,7 +34,13 @@ export function chromeOf(location: string): Chrome {
   }
   // An emoji of the group opened under the list, the import aside.
   const emojiOpened = /^\/moi\/groupe\/emoji\/[^/]+$/.test(path) && path !== '/moi/groupe/emoji/nouveau';
-  if (path === '/moi' || path === '/moi/groupe' || path === '/moi/groupe/emoji' || emojiOpened || path === '/moi/groupe/etiquettes') {
+  if (
+    path === '/moi' ||
+    path === '/moi/groupe' ||
+    path === '/moi/groupe/emoji' ||
+    emojiOpened ||
+    /^\/moi\/groupe\/etiquettes(\/types)?(\/[^/]+)?$/.test(path)
+  ) {
     return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
   if (/^\/membres\/[^/]+$/.test(path)) {

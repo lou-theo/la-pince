@@ -10,6 +10,7 @@ import { enteredAmount, myPayment, type OperationView } from '../model/group.ts'
 import { deletedOperation, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
+import { typedTags } from '../model/tags.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
@@ -24,6 +25,7 @@ import styles from './Operations.module.css';
 import { PencilIcon } from './RenameField.tsx';
 import { type Restored, RestoredBand, RestoreSheet } from './RestoreSheet.tsx';
 import { SplitView } from './SplitView.tsx';
+import { TagLabel } from './TagChip.tsx';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
@@ -184,6 +186,7 @@ export function OperationBody({
               <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(operation.effect.total) }))}</p>
             )}
           </div>
+          <OperationTags view={view} operation={operation} />
         </div>
       </header>
       {deletion}
@@ -217,6 +220,23 @@ export function OperationBody({
       )}
       <SplitView view={view} operation={operation} />
     </>
+  );
+}
+
+/**
+ * The tags of an expense under its day, in the order of the types, each in the colors of its type and under its current name, only read (decision
+ * `docs/decisions/etiquettes.md`, point 14); nothing for an expense without a tag the group has, a reimbursement carrying none.
+ */
+function OperationTags({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+  const shown = typedTags(operation.tags, view);
+  return shown.length === 0 ? null : (
+    <ul className={styles.tags} aria-label={m.operation_tags()}>
+      {shown.map(({ type, tag }) => (
+        <li key={type.id}>
+          <TagLabel name={tag.name} hue={type.hue} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

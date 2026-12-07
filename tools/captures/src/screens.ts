@@ -1880,11 +1880,113 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
   };
 };
 
+/** Opens the detail of the tagged « Pizzeria » (Resto, Rallye), ready once it shows. */
+const openTaggedExpense = async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  await page.locator('main a[href*="/operations/captures-tagged-"]', { hasText: 'Pizzeria' }).first().click();
+  await page.locator('article').waitFor();
+  await settle(page);
+};
+
+/**
+ * The demo tags (`withTags`) and one more expense, « Fondue », written in two versions through the API: Resto, then Resto and Rallye; its history
+ * with the second version unfolded, or (`restore`) the sheet to restore the first, deleted after the shot.
+ */
+const taggedHistory = (target: 'history' | 'restore'): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  const tagged = withTags(async (page, demo) => {
+    const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as {
+      members: { id: string }[];
+      tags: { id: string; type: string; name: string }[];
+    };
+    const [first, second, third] = group.members.map((member) => member.id);
+    const tagOf = (name: string) => {
+      const found = group.tags.find((tag) => tag.name === name);
+      if (found === undefined) {
+        throw new Error(`no demo tag named ${name}`);
+      }
+      return [found.type, found.id] as const;
+    };
+    const operation = { id: `captures-etiquettes-${crypto.randomUUID()}`, title: 'Fondue', date: '2026-11-29' };
+    const entry = {
+      version: 1,
+      kind: 'expense',
+      payer: second,
+      total: 6_000,
+      lines: [first, second, third].map((member) => ({ member, weight: 1 })),
+    };
+    await sendOperation(demo, {
+      ...operation,
+      revisionId: crypto.randomUUID(),
+      author: second,
+      recordedAt: '2026-11-29T19:40:00Z',
+      tags: Object.fromEntries([tagOf('Resto')]),
+      entry,
+    });
+    written = operation;
+    await sendOperation(demo, {
+      ...operation,
+      revisionId: crypto.randomUUID(),
+      author: first,
+      recordedAt: '2026-11-30T08:05:00Z',
+      tags: Object.fromEntries([tagOf('Resto'), tagOf('Rallye')]),
+      entry,
+    });
+    await chooseFirstMember(page, demo);
+    await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+    const card = target === 'history' ? 'first-child' : 'nth-child(2)';
+    await page.locator(`main ol > li:${card} button`).first().click();
+    await page.locator(`main ol > li:${card} button[aria-expanded="true"]`).waitFor();
+    if (target === 'restore') {
+      await page.locator('main ol > li:nth-child(2) button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+      await page.locator('dialog[open]').waitFor();
+    }
+    await settle(page);
+  });
+  return {
+    reach: tagged.reach,
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+      await tagged.leave?.(demo);
+    },
+  };
+};
+
 /** Opens the screen of the group's tags from its line on the tab Le groupe, ready once the sections of its types are there. */
 const openGroupTags = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
   await page.locator('main a[href$="/moi/groupe/etiquettes"]').click();
   await page.locator('main section h2').first().waitFor();
+  await settle(page);
+};
+
+/** Opens the tag of « Catégorie » named `name` from the screen of the group's tags, ready once its keywords are there. */
+const openTag = async (page: Page, demo: Demo, name: string): Promise<void> => {
+  await openGroupTags(page, demo);
+  await page.locator('main section ul a').filter({ hasText: name }).first().click();
+  await page.locator('main [role="group"]').waitFor();
+  await settle(page);
+};
+
+/** « Transport » opened, given keywords as a person types them, each saved before the next. */
+const openTransport = async (page: Page, demo: Demo): Promise<void> => {
+  await openTag(page, demo, 'Transport');
+  for (const keyword of ['péage', 'essence', 'parking']) {
+    await page.locator('main [role="group"] input').fill(keyword);
+    await page.locator('main [role="group"] input').press('Enter');
+    await page.locator('main [role="group"][aria-busy="false"]').waitFor();
+  }
+  await settle(page);
+};
+
+/** Opens the settings of the type at `index` by « … » on its head, ready once its slider is there. */
+const openTypeSettings = async (page: Page, demo: Demo, index: number): Promise<void> => {
+  await openGroupTags(page, demo);
+  await page.locator('main section a[href*="/etiquettes/types/"]').nth(index).click();
+  await page.locator('main input[type="range"]').waitFor();
   await settle(page);
 };
 
@@ -2277,13 +2379,22 @@ export const screens: readonly Screen[] = [
   { name: 'emoji-import', label: "Import d'un emoji : fond non transparent, nom déjà pris, mots-clés", ...withGroupEmoji(openEmojiImport) },
   { name: 'moi-groupe-etiquettes', label: 'Le groupe, avec des étiquettes', ...withTags(openGroupTab) },
   { name: 'etiquettes-du-groupe', label: 'Étiquettes du groupe : le premier type déplié', ...withTags(openGroupTags) },
+  { name: 'depense-etiquettes', label: 'Une dépense étiquetée : ses étiquettes sous la date', ...withTags(openTaggedExpense) },
+  {
+    name: 'depense-etiquettes-sombre',
+    label: 'Une dépense étiquetée, thème sombre',
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openTaggedExpense(page, demo);
+    }),
+  },
   {
     name: 'etiquettes-du-groupe-lieu',
     label: 'Étiquettes du groupe : un autre type déplié, ses archivées montrées',
     ...withTags(async (page, demo) => {
       await openGroupTags(page, demo);
       await page.locator('main section h2 button').nth(1).click();
-      await page.locator('main section h2 + div > button[aria-expanded]').click();
+      await page.locator('main section > div > button[aria-expanded]').click();
     }),
   },
   {
@@ -2300,7 +2411,7 @@ export const screens: readonly Screen[] = [
     ...withTags(async (page, demo) => {
       await openGroupTags(page, demo);
       await page.route('**/api/groups/*/tags', () => new Promise(() => undefined));
-      await page.locator('main section h2 + div > button:not([aria-expanded])').first().click();
+      await page.locator('main section > div > button:not([aria-expanded])').first().click();
       await page.locator('main section input[type="text"]').fill('resto');
     }),
   },
@@ -2310,6 +2421,70 @@ export const screens: readonly Screen[] = [
     ...withTags(async (page, demo) => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await openGroupTags(page, demo);
+    }),
+  },
+  {
+    name: 'type-reglages',
+    label: "Réglages d'un type : nom, couleur parmi les autres types, aperçu, suppression",
+    ...withTags((page, demo) => openTypeSettings(page, demo, 1)),
+  },
+  {
+    name: 'type-reglages-sombre',
+    label: "Réglages d'un type, thème sombre",
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openTypeSettings(page, demo, 1);
+    }),
+  },
+  {
+    name: 'type-supprimer',
+    label: "Suppression d'un type : ses étiquettes et ses dépenses",
+    ...withTags(async (page, demo) => {
+      await openTypeSettings(page, demo, 0);
+      // The section of my page, hidden under every screen of the group, holds a dialog opener of its own.
+      await page.locator('main button[aria-haspopup="dialog"]:visible').click();
+      await page.locator('dialog[open] h2').waitFor();
+    }),
+  },
+  {
+    name: 'type-nouveau',
+    label: 'Nouveau type : nom tapé, couleur de départ',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      // « Ajouter un type », the last button of the screen.
+      await page.locator('main button:visible').last().click();
+      await page.locator('main input[type="range"]').waitFor();
+      await page.locator('main input[type="text"]').fill('Voyage');
+      await settle(page);
+    }),
+  },
+  { name: 'etiquette-ouverte', label: 'Une étiquette ouverte : type, usage, mots-clés, archiver, supprimer', ...withTags(openTransport) },
+  {
+    name: 'etiquette-ouverte-archivee',
+    label: 'Une étiquette archivée ouverte : désarchiver',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      await page.locator('main section > div > button[aria-expanded]').click();
+      await page.locator('main section ul a').filter({ hasText: 'Livraison' }).click();
+      await page.locator('main [role="group"]').waitFor();
+    }),
+  },
+  {
+    name: 'etiquette-supprimer',
+    label: "Suppression d'une étiquette utilisée : les dépenses nommées",
+    ...withTags(async (page, demo) => {
+      await openTag(page, demo, 'Resto');
+      // The section of my page, hidden under every screen of the group, holds a dialog opener of its own.
+      await page.locator('main button[aria-haspopup="dialog"]:visible').click();
+      await page.locator('dialog[open] h2').waitFor();
+    }),
+  },
+  {
+    name: 'etiquette-ouverte-sombre',
+    label: 'Une étiquette ouverte, thème sombre',
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openTransport(page, demo);
     }),
   },
   { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, aperçu', ...withGroupEmoji(openEmoji, true) },
@@ -3064,6 +3239,8 @@ export const screens: readonly Screen[] = [
   { name: 'historique-remise', label: "Historique d'une dépense : une remise ajoutée", ...discountExpense('history') },
   { name: 'repartition-remise', label: "Répartition d'une dépense avec une remise, rouverte", ...discountExpense('split') },
   { name: 'historique-captures', label: "Historique d'une dépense : une version qui n'ajoute que des captures", ...capturesExpense('history') },
+  { name: 'historique-etiquettes', label: "Historique d'une dépense : une version qui ajoute une étiquette, dépliée", ...taggedHistory('history') },
+  { name: 'restaurer-etiquettes', label: 'Restaurer la version 1 ? sans son étiquette, depuis l’historique', ...taggedHistory('restore') },
   { name: 'restaurer-captures', label: 'Restaurer la version 1 ? sans ses captures, depuis l’historique', ...capturesExpense('restore') },
   {
     name: 'liste-deux-payeurs',
