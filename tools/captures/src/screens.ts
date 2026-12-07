@@ -1888,6 +1888,14 @@ const openTransport = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+/** Opens the settings of the type at `index` by « … » on its head, ready once its slider is there. */
+const openTypeSettings = async (page: Page, demo: Demo, index: number): Promise<void> => {
+  await openGroupTags(page, demo);
+  await page.locator('main section a[href*="/etiquettes/types/"]').nth(index).click();
+  await page.locator('main input[type="range"]').waitFor();
+  await settle(page);
+};
+
 /**
  * The screen to import an emoji, a picture with a background chosen and a name another emoji has typed, keywords as tags; nothing is sent, the
  * import held if it were.
@@ -2292,7 +2300,7 @@ export const screens: readonly Screen[] = [
     ...withTags(async (page, demo) => {
       await openGroupTags(page, demo);
       await page.locator('main section h2 button').nth(1).click();
-      await page.locator('main section h2 + div > button[aria-expanded]').click();
+      await page.locator('main section > div > button[aria-expanded]').click();
     }),
   },
   {
@@ -2309,7 +2317,7 @@ export const screens: readonly Screen[] = [
     ...withTags(async (page, demo) => {
       await openGroupTags(page, demo);
       await page.route('**/api/groups/*/tags', () => new Promise(() => undefined));
-      await page.locator('main section h2 + div > button:not([aria-expanded])').first().click();
+      await page.locator('main section > div > button:not([aria-expanded])').first().click();
       await page.locator('main section input[type="text"]').fill('resto');
     }),
   },
@@ -2321,13 +2329,48 @@ export const screens: readonly Screen[] = [
       await openGroupTags(page, demo);
     }),
   },
+  {
+    name: 'type-reglages',
+    label: "Réglages d'un type : nom, couleur parmi les autres types, aperçu, suppression",
+    ...withTags((page, demo) => openTypeSettings(page, demo, 1)),
+  },
+  {
+    name: 'type-reglages-sombre',
+    label: "Réglages d'un type, thème sombre",
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openTypeSettings(page, demo, 1);
+    }),
+  },
+  {
+    name: 'type-supprimer',
+    label: "Suppression d'un type : ses étiquettes et ses dépenses",
+    ...withTags(async (page, demo) => {
+      await openTypeSettings(page, demo, 0);
+      // The section of my page, hidden under every screen of the group, holds a dialog opener of its own.
+      await page.locator('main button[aria-haspopup="dialog"]:visible').click();
+      await page.locator('dialog[open] h2').waitFor();
+    }),
+  },
+  {
+    name: 'type-nouveau',
+    label: 'Nouveau type : nom tapé, couleur de départ',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      // « Ajouter un type », the last button of the screen.
+      await page.locator('main button:visible').last().click();
+      await page.locator('main input[type="range"]').waitFor();
+      await page.locator('main input[type="text"]').fill('Voyage');
+      await settle(page);
+    }),
+  },
   { name: 'etiquette-ouverte', label: 'Une étiquette ouverte : type, usage, mots-clés, archiver, supprimer', ...withTags(openTransport) },
   {
     name: 'etiquette-ouverte-archivee',
     label: 'Une étiquette archivée ouverte : désarchiver',
     ...withTags(async (page, demo) => {
       await openGroupTags(page, demo);
-      await page.locator('main section h2 + div > button[aria-expanded]').click();
+      await page.locator('main section > div > button[aria-expanded]').click();
       await page.locator('main section ul a').filter({ hasText: 'Livraison' }).click();
       await page.locator('main [role="group"]').waitFor();
     }),
