@@ -1,4 +1,4 @@
-import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType } from '@la-pince/core';
+import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType, TagTypeId } from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -152,6 +152,8 @@ export function GroupHome({
   const [filter, setFilter] = useListFilter(token);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
+  // The type of the block « Par étiquette », kept the same way; the first type with a tag in the filters when unset or no longer in the group.
+  const [statsTagType, setStatsTagType] = useState<TagTypeId | undefined>(undefined);
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
   const groupEmoji = group.emoji ?? NO_EMOJI;
   // Absent from a copy saved before the tags, until the next read.
@@ -368,7 +370,7 @@ export function GroupHome({
           <Balances view={view} />
         </Route>
         <Route path="/statistiques">
-          <Statistics view={view} filter={filter} person={person} />
+          <Statistics view={view} filter={filter} person={person} tagType={statsTagType} onTagType={setStatsTagType} />
         </Route>
         <Route path="/soldes/virements">
           <Transfers view={view} />

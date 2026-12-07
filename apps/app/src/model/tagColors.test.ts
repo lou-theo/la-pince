@@ -9,8 +9,10 @@ import {
   MIN_CONTRAST,
   paletteOf,
   readable,
+  SHADES,
   STRONG_SATURATION,
   tagPalettes,
+  tagShades,
   type Theme,
   THEME_COLORS,
 } from './tagColors.ts';
@@ -78,6 +80,26 @@ describe('tagPalettes', () => {
     const first = tagPalettes(15);
     expect(first).toStrictEqual({ light: paletteOf(15, 'light'), dark: paletteOf(15, 'dark') });
     expect(tagPalettes(15)).toBe(first);
+  });
+});
+
+describe('tagShades', () => {
+  it('gives « Catégorie » the seven blues of its ring, from the strong color towards the white of the card', () => {
+    expect(tagShades(215).light).toStrictEqual(['#2960ae', '#4474b8', '#5f88c2', '#799ccc', '#94b0d7', '#afc3e1', '#cad7eb']);
+  });
+
+  it.each(themes)('starts every hue of the %s theme on its strong color, fading towards the card one way, two neighbours apart', (theme) => {
+    for (const hue of hues) {
+      const shades = tagShades(hue)[theme];
+      expect(shades).toHaveLength(SHADES + 1);
+      expect(shades[0]).toBe(tagPalettes(hue)[theme].strong);
+      const towardCard = shades.map((shade) => contrast(shade, THEME_COLORS[theme].surface));
+      // The ring carries no text: neighbouring slices only have to be told apart, beside the list that names them.
+      for (const [index, next] of shades.slice(1).entries()) {
+        expect(contrast(shades[index] ?? '', next), `hue ${String(hue)}, shade ${String(index)}`).toBeGreaterThanOrEqual(1.15);
+        expect(towardCard[index + 1], `hue ${String(hue)}, shade ${String(index)}`).toBeLessThan(towardCard[index] ?? 0);
+      }
+    }
   });
 });
 

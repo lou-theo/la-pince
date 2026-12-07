@@ -40,6 +40,36 @@ Une ligne s'affiche dès qu'un de ses chiffres est non nul, la personne regardé
 
 Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), au moins 2 px au-dessus de zéro, aucune à zéro ni en dessous, montants affichés en euros entiers, « moins de 1 € » sous 50 centimes à côté d'une barre, la place des montants réservée selon le plus long du bloc ; tableau masqué au centime par bloc (`StatsTable`), les barres cachées aux lecteurs d'écran.
 
+## Par étiquette
+
+Repères : `src/screens/StatsTags.tsx`, `tagSpending` dans `src/model/stats.ts`, `tagShades` dans `src/model/tagColors.ts`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), point 16.
+
+Sixième bloc (`tagSpending`), calculé pour chaque type du groupe : chaque dépense gardée (`countsAsSpending`) compte, à son montant payé, remises déduites, dans la ligne de son étiquette du type, archivée comprise, ou dans « Sans <type> » ; ce sont les montants du groupe, que la personne regardée ne change pas.
+
+Une dépense lit ses étiquettes dans `OperationView.tags`, d'où une étiquette ou un type supprimé, ou une étiquette rangée sous un autre type, versés dans « Sans <type> » ; la lecture passe par `Object.hasOwn`, un type d'identifiant `constructor` lisant sinon le champ du prototype sur une dépense sans lui.
+
+Une étiquette par type et par dépense : la somme des lignes et de « Sans <type> » égale, au centime et en nombre, le total et le nombre des chiffres clés, propriété tirée au hasard dans les tests.
+
+Lignes par montant, puis nombre de dépenses, puis nom ; « Sans <type> » en dernier, masquée quand aucune dépense ne lui revient, le nom du type écrit avec une minuscule initiale (« Sans catégorie »).
+
+Pourcentages par `countPercents` sur les montants de toutes les lignes, une fois : une étiquette garde le sien pliée, dépliée et dans le tableau masqué, la ligne « N autres étiquettes » prenant la somme de ceux qu'elle regroupe.
+
+Le bloc est caché quand aucune dépense gardée ne porte d'étiquette ; il montre le type choisi tant que le groupe l'a, sinon le premier type, dans l'ordre du groupe, qui a une dépense étiquetée dans le filtre ; un type choisi sans étiquette dans le filtre montre un anneau tout « Sans <type> ».
+
+Le type choisi est tenu par `GroupHome` comme la personne regardée : gardé d'un onglet à l'autre, oublié avec un autre groupe ou à la réouverture de l'app.
+
+Changer de type ne remonte pas le bloc, pour que la puce garde le focus que la feuille lui rend en se fermant ; le dépliage vaut pour un type, un autre type s'affichant plié.
+
+Les six premières étiquettes ont chacune leur tranche et leur ligne ; les suivantes forment une tranche et une ligne « N autres étiquettes », que « Voir les N étiquettes » déplie sur place en une ligne chacune, la tranche restant entière ; le tableau masqué donne toujours chaque ligne au centime, archivées dites.
+
+L'anneau, en SVG, trace chaque tranche comme un tiret d'un même cercle, ce qui fait d'une tranche seule un cercle entier ; 1,5 px entre deux tranches, 2 px au moins pour une tranche minuscule, les montants restant exacts dans la liste ; le total et le nombre de dépenses en son milieu ; caché aux lecteurs d'écran, qui lisent le tableau.
+
+Le type se choisit par une puce à son nom, aux couleurs d'une étiquette choisie par l'app, en bout de titre du bloc (`action` de `StatsCard`), qui ouvre la feuille « Répartir par » : une ligne par type, son point, le nombre de ses étiquettes présentes dans l'anneau sous le filtre (« Aucune dans ces filtres » à zéro), la coche du type affiché.
+
+Nuances (`tagShades`) : la couleur forte du type mélangée à la surface de la carte par huitièmes, de 0 à 6, dans chaque thème, posées sur l'élément (`--shade-light`, `--shade-dark`) ; une nuance par étiquette des six premières, la septième, la plus claire, à « N autres étiquettes », « Sans <type> » prenant `--chart-rest`.
+
+Les nuances ne portent aucun texte : les tests leur demandent de s'éloigner de la carte une à une et de garder entre deux voisines un contraste d'au moins 1,15:1, sur toutes les teintes et les deux thèmes, l'information étant redite par la liste.
+
 ## Couleurs
 
 Couleurs des graphiques en variables (`--chart-paid` bleu, ce qu'un membre a payé ; `--chart-share` orange, une part ; `--chart-rest` gris, le reste du groupe, fond qui s'efface plutôt que série ; `--chart-size-0` à `--chart-size-4`, rampe du vert de la marque des petites aux grosses dépenses, foncée vers la fin en clair, claire vers la fin en sombre), une variante par thème.
@@ -53,5 +83,7 @@ Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`, `tools
 En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
 
 Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », « Payé par moi », les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
+
+Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 
 Le corpus n'a qu'un payeur par opération : dans l'en-tête et les Stats, la répartition entre co-payeurs n'est couverte de bout en bout que par l'aller et retour de [historique.md](historique.md) (en-tête et chiffres clés), le reste par les tests de l'app.

@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno } from '../testing/group.ts';
+import { openAsBruno, testTaggedGroup } from '../testing/group.ts';
 
 const token = 'demo-token-of-the-statistics-tests-01234';
 
@@ -372,5 +372,97 @@ describe('statistics tab', () => {
     const partners = screen.getByRole('region', { name: 'Avec qui Alice partage le plus' });
     expect(within(partners).getByText('Aucune dépense partagée dans ces filtres.')).toBeDefined();
     expect(within(partners).queryByRole('table')).toBeNull();
+  });
+});
+
+describe('the block « Par étiquette »', () => {
+  // Beside Alice's shopping (45,00 €, no tag): a supermarket in « Courses » at « Montagne », a restaurant, a film under « Cinéma », archived, an
+  // expense under a tag the group deleted, and a reimbursement.
+  const tagged = [
+    change({
+      id: 'op-market',
+      date: '2026-11-06',
+      title: 'Supermarché',
+      lines: [['m2', 3_000]],
+      tags: { category: 't-groceries', place: 't-mountain' },
+    }),
+    change({ id: 'op-dinner', date: '2026-11-07', title: 'Resto', payer: 'm2', lines: [['m1', 2_400]], tags: { category: 't-restaurant' } }),
+    change({ id: 'op-film', date: '2026-11-08', title: 'Film', lines: [['m3', 1_200]], tags: { category: 't-cinema' } }),
+    change({ id: 'op-old', date: '2026-11-09', title: 'Ancienne', lines: [['m3', 800]], tags: { category: 't-deleted' } }),
+    change({ id: 'op-back', date: '2026-11-10', title: 'Remboursement', kind: 'reimbursement', payer: 'm3', lines: [['m1', 1_000]] }),
+  ];
+  const openTagged = (operations = tagged) => openAsBruno(token, '/statistiques', { more: operations, group: testTaggedGroup });
+  const ring = () => screen.queryByRole('region', { name: 'Par étiquette' });
+
+  it('is left out of a group without tags, and of expenses that carry none', async () => {
+    await open();
+    expect(ring()).toBeNull();
+    expect(screen.getAllByRole('region')).toHaveLength(5);
+  });
+
+  it('is left out while no expense kept carries a tag', async () => {
+    await openTagged(more);
+    expect(screen.getByRole('region', { name: 'La taille des dépenses' })).toBeDefined();
+    expect(ring()).toBeNull();
+  });
+
+  it('splits the expenses by the first type to the cent, its total that of the key figures, an archived tag shown, a deleted one in « Sans »', async () => {
+    await openTagged();
+    // 45,00 + 30,00 + 24,00 + 12,00 + 8,00, the reimbursement left out.
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['119,00 €', '5 dépenses depuis le 5 novembre 2026']);
+    const block = ring();
+    expect([...(block?.querySelectorAll('svg text') ?? [])].map((text) => plain(text.textContent))).toStrictEqual(['119,00 €', '5 dépenses']);
+    expect(block?.querySelector('p')?.textContent).toBe('Dépenses du groupe, hors remboursements.');
+    expect(tableRows('Par étiquette, Catégorie')).toStrictEqual([
+      ['Étiquette', 'Dépenses', 'Montant', 'Part du total'],
+      ['Courses', '1', '30,00 €', '25 %'],
+      ['Restaurant', '1', '24,00 €', '20 %'],
+      ['Cinéma, archivée', '1', '12,00 €', '10 %'],
+      ['Sans catégorie', '2', '53,00 €', '45 %'],
+    ]);
+    expect(listRows('Par étiquette')).toStrictEqual([
+      'Courses1 dépense30,00 €25 %',
+      'Restaurant1 dépense24,00 €20 %',
+      'Cinéma1 dépensearchivée12,00 €10 %',
+      'Sans catégorie2 dépenses53,00 €45 %',
+    ]);
+    // Four slices, the shades of the type then the grey of the rest.
+    expect(block?.querySelectorAll('circle')).toHaveLength(4);
+  });
+
+  it('changes the type from the sheet, keeps it from tab to tab and whoever is shown, the amounts of the group alike', async () => {
+    const { user } = await openTagged();
+    await user.click(screen.getByRole('button', { name: 'Répartition par Catégorie, changer de type' }));
+    const sheet = screen.getByRole('dialog', { name: 'Répartir par' });
+    const types = within(sheet).getAllByRole('button');
+    expect(types.map((type) => plain(type.textContent))).toStrictEqual(['Catégorie3 étiquettes', 'Lieu1 étiquette']);
+    expect(types[0]?.getAttribute('aria-current')).toBe('true');
+    await user.click(within(sheet).getByRole('button', { name: /^Lieu/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const place = [
+      ['Étiquette', 'Dépenses', 'Montant', 'Part du total'],
+      ['Montagne', '1', '30,00 €', '25 %'],
+      ['Sans lieu', '4', '89,00 €', '75 %'],
+    ];
+    expect(tableRows('Par étiquette, Lieu')).toStrictEqual(place);
+
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(tableRows('Par étiquette, Lieu')).toStrictEqual(place);
+    await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
+    expect(tableRows('Par étiquette, Lieu')).toStrictEqual(place);
+  });
+
+  it('follows the filter: « Me concerne » keeps the amounts of the group of my expenses alone', async () => {
+    const { user } = await openAsBruno(token, '/', { more: tagged, group: testTaggedGroup });
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    // Bruno has a share of the shopping (45,00) and of the supermarket (30,00) alone.
+    expect(tableRows('Par étiquette, Catégorie')).toStrictEqual([
+      ['Étiquette', 'Dépenses', 'Montant', 'Part du total'],
+      ['Courses', '1', '30,00 €', '40 %'],
+      ['Sans catégorie', '1', '45,00 €', '60 %'],
+    ]);
   });
 });
