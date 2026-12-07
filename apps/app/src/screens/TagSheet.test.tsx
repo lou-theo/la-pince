@@ -1,13 +1,13 @@
-import { type Operation, operationBatchSchema } from '@la-pince/core';
+import { type GroupResponse, groupResponseSchema, type Operation, operationBatchSchema } from '@la-pince/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { Fetch } from '../sync/client.ts';
 import { fakeServer } from '../testing/fake-server.ts';
-import { testTaggedGroup } from '../testing/group.ts';
+import { tag as testTag, testTaggedGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
-import { cutNetwork } from '../testing/network.ts';
+import { cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-tag-sheet-tests-00000';
@@ -18,10 +18,15 @@ const api = (path: string) => `/api/groups/${token}${path}`;
  * keeps the answer to those it picks until it settles. Gives the server, to write as another phone would, and the revisions posted.
  */
 async function openSheet({
+  group = testTaggedGroup,
   down,
   hold,
-}: { down?: (url: string) => boolean; hold?: (url: string, init?: RequestInit) => Promise<unknown> | undefined } = {}) {
-  const server = fakeServer({ token, group: testTaggedGroup });
+}: {
+  group?: GroupResponse;
+  down?: (url: string) => boolean;
+  hold?: (url: string, init?: RequestInit) => Promise<unknown> | undefined;
+} = {}) {
+  const server = fakeServer({ token, group });
   const posted: Operation[] = [];
   const fetchFn: Fetch = (url, init) => {
     if (down?.(url) === true) {
@@ -48,6 +53,30 @@ async function elsewhere(server: ReturnType<typeof fakeServer>, path: string, me
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   expect(response.ok).toBe(true);
+}
+
+/** Opens the sheet with every creation of a tag held until `release`. */
+async function openHeld() {
+  let release = (): void => undefined;
+  const sending = new Promise<undefined>((resolve) => {
+    release = () => {
+      resolve(undefined);
+    };
+  });
+  const opened = await openSheet({ hold: (url, init) => (url.endsWith('/tags') && init?.method === 'POST' ? sending : undefined) });
+  return { ...opened, release };
+}
+
+/** Waits until the tag of that name is created and the app has read the answer. */
+async function answered(server: ReturnType<typeof fakeServer>, name: string) {
+  await waitFor(() => {
+    expect(server.group().tags?.some((tag) => tag.name === name)).toBe(true);
+  });
+  await waitFor(() => {
+    expect(within(screen.getByRole('dialog', { name: 'Étiquettes' })).queryByRole('button', { name: `Créer « ${name} » dans Lieu` })).toBeNull();
+  });
+  // The answer handled after the render that shows the tag.
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const search = (sheet: HTMLElement) => within(sheet).getByRole('searchbox', { name: 'Chercher ou créer' });
@@ -120,6 +149,23 @@ describe('the search of the sheet of tags', () => {
     expect(within(row()).getByRole('button', { name: 'Montagne, choisie, toucher pour retirer' })).toBeDefined();
   });
 
+  it('says nothing of the network without a type to create in', async () => {
+    const group = groupResponseSchema.parse({
+      ...testTaggedGroup,
+      tags: [...(testTaggedGroup.tags ?? []), testTag('t-mountain-trip', 'category', 'Montagne')],
+    });
+    const { user, sheet } = await openSheet({ group });
+    cutNetwork();
+    await user.type(search(sheet), 'montagne');
+    expect(
+      within(sheet)
+        .getAllByRole('region')
+        .map((region) => region.getAttribute('aria-label')),
+    ).toStrictEqual(['Catégorie', 'Lieu']);
+    expect(within(sheet).queryByRole('button', { name: /^Créer/ })).toBeNull();
+    expect(within(sheet).queryByText(/^Pas de réseau/)).toBeNull();
+  });
+
   it('says under its line a creation lost on the way, the search kept', async () => {
     const { user, sheet, server } = await openSheet({ down: (url) => url.endsWith('/tags') });
     await user.type(search(sheet), 'lac');
@@ -184,28 +230,54 @@ describe('the search of the sheet of tags', () => {
     expect(await within(row()).findByRole('button', { name: 'Lac, choisie, toucher pour retirer' })).toBeDefined();
   });
 
-  it('leaves alone a tag touched while a creation was on its way, and the search typed meanwhile', async () => {
-    let release = (): void => undefined;
-    const sending = new Promise<undefined>((resolve) => {
-      release = () => {
-        resolve(undefined);
-      };
-    });
-    const { user, sheet, server } = await openSheet({
-      hold: (url, init) => (url.endsWith('/tags') && init?.method === 'POST' ? sending : undefined),
-    });
+  it('leaves alone a tag touched while a creation was on its way', async () => {
+    const { user, sheet, server, release } = await openHeld();
     await user.type(search(sheet), 'm');
     await user.click(within(sheet).getByRole('button', { name: 'Créer « M » dans Lieu' }));
     await user.click(within(sheet).getByRole('button', { name: 'Montagne' }));
     release();
-    await waitFor(() => {
-      expect(server.group().tags?.some((tag) => tag.name === 'M')).toBe(true);
-    });
-    await waitFor(() => {
-      expect(within(sheet).getAllByRole('button', { name: /^Créer/ })).toHaveLength(1);
-    });
+    await answered(server, 'M');
     expect(within(row()).getByRole('button', { name: 'Montagne, choisie, toucher pour retirer' })).toBeDefined();
     expect(search(sheet)).toHaveProperty('value', 'm');
+  });
+
+  it('leaves alone the search typed while a creation was on its way', async () => {
+    const { user, sheet, server, release } = await openHeld();
+    await user.type(search(sheet), 'm');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « M » dans Lieu' }));
+    await user.type(search(sheet), 'o');
+    release();
+    await answered(server, 'M');
+    expect(search(sheet)).toHaveProperty('value', 'mo');
+    expect(within(row()).queryByRole('button', { name: /^M,/ })).toBeNull();
+  });
+
+  it('chooses by its id a tag created by a try whose answer was lost, renamed elsewhere before the next try', async () => {
+    let down = false;
+    let lose: ((url: string, init?: RequestInit) => Promise<unknown>) | undefined;
+    const { user, sheet, server } = await openSheet({
+      down: () => down,
+      hold: (url, init) => (url.endsWith('/tags') && init?.method === 'POST' ? lose?.(url, init) : undefined),
+    });
+    // Written, then the answer lost on the way back, the network staying down: the group is not read again.
+    lose = async (url, init) => {
+      lose = undefined;
+      await server.fetch(url, init);
+      down = true;
+      throw new TypeError('Failed to fetch');
+    };
+    await user.type(search(sheet), 'lac');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    await within(sheet).findByRole('alert');
+    const made = server.group().tags?.find((tag) => tag.name === 'Lac');
+    await elsewhere(server, `/tags/${made?.id ?? ''}`, 'PATCH', { name: 'Lac du Bourget' });
+    down = false;
+    restoreNetwork();
+    await waitFor(() => {
+      expect(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }).hasAttribute('disabled')).toBe(false);
+    });
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    expect(await within(row()).findByRole('button', { name: 'Lac du Bourget, choisie, toucher pour retirer' })).toBeDefined();
   });
 
   it('says a type another phone deleted under a creation, its line gone once the group is read again', async () => {
