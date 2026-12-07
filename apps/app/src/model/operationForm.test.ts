@@ -1,4 +1,5 @@
 import {
+  captureVersionSchema,
   type Change,
   changeSchema,
   convertTricount,
@@ -611,6 +612,15 @@ describe('hasChanged', () => {
     ).toBe(false);
     const reimbursement = newReimbursement({ id, title: 'R', today: '2026-11-05', from: bruno, to: alice, amount: 500 });
     expect(hasChanged(reimbursement, apply(reimbursement, { type: 'receiver', member: chloe }))).toBe(true);
+  });
+
+  it('counts the captures a saved expense cites: one taken out is a change, the same ones are not', () => {
+    const [first, second] = [{ version: captureVersionSchema.parse('a'.repeat(22)) }, { version: captureVersionSchema.parse('b'.repeat(22)) }];
+    const initial: FormState = { ...apply(expense(), everyone, { type: 'amount', value: '10' }), captures: [first, second] };
+    expect(hasChanged(initial, { ...initial, captures: [first, second] })).toBe(false);
+    expect(hasChanged(initial, { ...initial, captures: [first] })).toBe(true);
+    const { captures, ...without } = initial;
+    expect(hasChanged(without, { ...without, captures })).toBe(true);
   });
 });
 
