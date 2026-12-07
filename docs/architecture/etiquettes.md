@@ -104,6 +104,8 @@ Les écrans passent par `view.edit` (`GroupEdit`), qui porte les six écritures 
 
 Ces six écritures partent une à la fois (`GroupScreen.tsx`), chaque réponse publiée avant l'envoi de la suivante : deux changements d'une même étiquette (archivée pendant qu'un mot-clé s'enregistre) répondraient sinon dans n'importe quel ordre, le groupe le plus ancien défaisant à l'écran le plus récent, et la liste de mots-clés envoyée ensuite perdrait celui enregistré entre-temps.
 
+Une création d'étiquette refusée pour un nom pris (`tag_name_taken`) ou un type supprimé (`tag_type_unavailable`) ne répond qu'une fois le groupe relu, pour que l'écran juge le refus sur le groupe tel qu'il est : la feuille de la saisie y retrouve l'étiquette qui porte le nom.
+
 La vue du groupe (`GroupView`) donne `tagTypes` et `tags` dans l'ordre du serveur, chaque écran ordonnant les étiquettes lui-même ; une copie gardée avant les étiquettes les donne vides jusqu'à la lecture suivante.
 
 Chaque opération de la vue porte `tags` (`OperationView`) : les étiquettes de sa version courante que le groupe a encore (`knownTags`), archivées comprises, un objet vide sans étiquette ; c'est ce que les écrans montrent et comptent, et une version écrite depuis cet objet omet le champ quand il est vide, le schéma refusant un objet vide.
@@ -304,7 +306,23 @@ Une section par type, « une au choix » : en tête l'étiquette que le type mon
 
 L'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt : une archivée retirée reste à sa place, à choisir de nouveau.
 
-Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition).
+### Recherche et création
+
+Le champ « Chercher ou créer » de la feuille remplace, dès qu'il porte un mot, les sections par les étiquettes trouvées (`sheetSearch`, par `searchTags`), archivées comprises et marquées, sous leur type : les non archivées d'abord, dernières utilisées en tête, puis les archivées par nom ; un type sans résultat n'apparaît pas.
+
+Dessous, « Créer « Lac » dans <type> » pour chaque type où aucune étiquette, archivée comprise, ne porte ce nom (`nameTakenBy`) ; le nom est celui cherché, coupé à 50 caractères, sa première lettre en majuscule (`newTagName`).
+
+Chaque ligne crée par `useCreateTag`, la recherche servant de champ : un essai dont la réponse s'est perdue renvoie le même identifiant pour le même nom.
+
+Hors ligne, les lignes sont grisées sous « Pas de réseau : créer une étiquette demande une connexion. », une étiquette trouvée se choisissant comme d'habitude.
+
+Dès que le groupe montre une étiquette du nom essayé dans ce type, qu'elle vienne de cet essai, d'un autre téléphone qui l'a créée avant (`tag_name_taken`, archivée comprise) ou d'un essai dont la réponse s'est perdue, elle est choisie, la recherche vidée et le focus rendu au champ.
+
+Un autre refus se dit sous sa ligne, la recherche gardée ; un type supprimé ailleurs pendant l'essai quitte les lignes et la feuille dit « Ce type d'étiquette vient d'être supprimé » jusqu'à la frappe suivante.
+
+Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition), `screens/TagSheet.test.tsx` (recherche par nom et mot-clé, archivée marquée et choisie, création et nom en majuscule, hors ligne, réponse perdue, nom pris ailleurs retrouvé même archivé, type supprimé ailleurs).
+
+Le parcours de bout en bout (`tools/e2e/tests/etiquettes-saisie.spec.ts`, groupe `tags-entry` semé par `seedTags`) fait proposer puis présélectionner Transport par le titre, rouvre la dépense avec l'étiquette choisie, en crée une depuis la feuille, et en choisit une hors ligne, relue ensuite sur le serveur.
 
 ## App : détail et historique
 
