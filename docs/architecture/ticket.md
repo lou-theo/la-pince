@@ -614,6 +614,8 @@ Les captures choisies se lisent avec les lectures gardées (`kept` de `useTicket
 
 Ce bandeau dit alors ce que la capture apporte (`addedNote`), ce que l'enregistrement gardera sur l'ensemble (`keptAfterAdding`, « Capture 1 : rien de nouveau, pas gardée. » pour une gardée devenue inutile), le montant tapé gardé face au total lu (« Montant tapé 55,20 €, le ticket dit 65,18 €. », « Prendre 65,18 € ») et les captures choisies non valides.
 
+Quand le montant tapé diffère du total lu, la ligne « Montant tapé 55,20 €, le ticket dit 65,18 €. » avec « Prendre » dit seule l'écart : sous l'en-tête « 2 captures · 9,98 € de trop », la phrase des sommes (« les montants à part font… ») ne s'ajoute pas.
+
 Pendant un ajout, une capture gardée ne se retire pas (ni croix ni poubelle), seules les ajoutées.
 
 Hors ligne sans lecteur, « Annuler l'ajout » remplace « Continuer sans le ticket » et retire les captures ajoutées, la commande relue sur les gardées seules.
