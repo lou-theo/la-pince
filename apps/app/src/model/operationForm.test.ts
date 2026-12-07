@@ -38,11 +38,13 @@ import {
   typedTotal,
   weightOf,
 } from './operationForm.ts';
+import type { TagChoices } from './tagForm.ts';
 
 const alice = memberIdSchema.parse('m1');
 const bruno = memberIdSchema.parse('m2');
 const chloe = memberIdSchema.parse('m3');
 const id = operationIdSchema.parse('op-1');
+const tagChoices = (record: Record<string, string | null>): TagChoices => record as TagChoices;
 const send = { revisionId: revisionIdSchema.parse('rev-1'), author: bruno };
 const apply = (state: FormState, ...actions: FormAction[]) => actions.reduce(formReducer, state);
 const expense = () => newExpense({ id, me: bruno, today: '2026-11-05' });
@@ -621,6 +623,55 @@ describe('hasChanged', () => {
     expect(hasChanged(initial, { ...initial, captures: [first] })).toBe(true);
     const { captures = [], ...without } = initial;
     expect(hasChanged(without, { ...without, captures })).toBe(true);
+    // Tags and captures counted side by side: either one touched is a change.
+    const tagged = apply(initial, { type: 'tags', tags: tagChoices({ category: 'transport' }) });
+    expect(hasChanged(tagged, { ...tagged, captures: [first] })).toBe(true);
+    expect(hasChanged(tagged, apply(tagged, { type: 'tags', tags: tagChoices({ category: null }) }))).toBe(true);
+    expect(hasChanged(tagged, { ...tagged, captures: [first, second] })).toBe(false);
+  });
+
+  it('counts a tag touched, whatever the order of the types, and not a preselection, which the form never keeps', () => {
+    const initial = apply(expense(), { type: 'tags', tags: tagChoices({ category: 'transport', place: 'lake' }) });
+    expect(hasChanged(initial, apply(initial, { type: 'tags', tags: tagChoices({ place: 'lake', category: 'transport' }) }))).toBe(false);
+    expect(hasChanged(initial, apply(initial, { type: 'tags', tags: tagChoices({ category: null, place: 'lake' }) }))).toBe(true);
+    expect(hasChanged(expense(), apply(expense(), { type: 'tags', tags: tagChoices({ category: 'transport' }) }))).toBe(true);
+  });
+});
+
+describe('the tags of the revision', () => {
+  it('writes the tags chosen, and none for a type whose tag was taken out', () => {
+    const form = apply(expense(), { type: 'title', value: 'Péage' }, { type: 'amount', value: '10' });
+    const read = readForm(apply(form, { type: 'tags', tags: tagChoices({ category: 'transport', place: null }) }), send);
+    expect(read.ok && 'tags' in read.value && read.value.tags).toStrictEqual({ category: 'transport' });
+    const none = readForm(apply(form, { type: 'tags', tags: tagChoices({ place: null }) }), send);
+    expect(none.ok && 'tags' in none.value).toBe(false);
+  });
+
+  it('writes no tag on a reimbursement, which the schema would refuse', () => {
+    const reimbursement = newReimbursement({ id, title: 'R', today: '2026-11-05', from: bruno, to: alice, amount: 500 });
+    const read = readForm(apply(reimbursement, { type: 'tags', tags: tagChoices({ category: 'transport' }) }), send);
+    expect(read.ok && 'tags' in read.value).toBe(false);
+  });
+
+  it('opens a change with the tags of its revision as written, those the group does not know included, and saves them again', () => {
+    const entry = { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 500 }] };
+    const tagged = changeSchema.parse({
+      id: 'op-9',
+      revisionId: 'r',
+      title: 'Péage',
+      date: '2026-11-01',
+      seq: 3,
+      createdSeq: 1,
+      entry,
+      tags: { category: 'transport', gone: 'old' },
+    });
+    const [operation] = liveOperations([tagged], new Set(), { tagTypes: [], tags: [] });
+    expect(operation?.tags).toStrictEqual({});
+    const form = operation === undefined ? undefined : editForm(operation);
+    expect(form?.tags).toStrictEqual({ category: 'transport', gone: 'old' });
+    const read = form === undefined ? undefined : readForm(form, send);
+    expect(read?.ok === true && 'tags' in read.value && read.value.tags).toStrictEqual({ category: 'transport', gone: 'old' });
+    expect(editForm(view(change({ id: 'op-2', date: '2026-11-01' }))).tags).toBeUndefined();
   });
 });
 

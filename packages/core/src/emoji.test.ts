@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { emojiSchema, readEmojiSchema } from './emoji.ts';
+import { emojiKey, emojiSchema, readEmojiSchema } from './emoji.ts';
 
 describe('emojiSchema', () => {
   it.each([
@@ -45,5 +45,12 @@ describe('readEmojiSchema', () => {
     expect(readEmojiSchema.parse({ group: 'raclette' })).toStrictEqual({ group: 'raclette' });
     expect(readEmojiSchema.parse({ image: 'x' })).toBeUndefined();
     expect(readEmojiSchema.parse(undefined)).toBeUndefined();
+  });
+});
+
+describe('emojiKey', () => {
+  it('tells an emoji of Unicode from one of the group', () => {
+    expect(emojiKey(emojiSchema.parse('🍕'))).toBe('🍕');
+    expect(emojiKey(emojiSchema.parse({ group: 'e1' }))).toBe('group:e1');
   });
 });

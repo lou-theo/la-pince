@@ -1,6 +1,7 @@
 import {
   type Emoji,
   type EmojiCatalog,
+  emojiKey,
   type GroupEmoji,
   type PastOperation,
   searchWords,
@@ -10,9 +11,6 @@ import {
 } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
-
-/** How two emoji compare: one of Unicode by its characters, one of the group by its identifier. */
-export const emojiKey = (emoji: Emoji): string => (typeof emoji === 'string' ? emoji : `group:${emoji.group}`);
 
 /** The expenses of the group as the suggestion reads them, the oldest first: a reimbursement is not named by its title. */
 export function historyOf(operations: readonly OperationView[]): PastOperation[] {

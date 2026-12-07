@@ -14,7 +14,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { captureToKeep } from '../testing/capture.ts';
-import { openAsBruno as openGroup, testGroup } from '../testing/group.ts';
+import { change } from '../testing/fake-server.ts';
+import { openAsBruno as openGroup, testGroup, testTaggedGroup } from '../testing/group.ts';
 
 // The reader of the page, replaced: each capture is told by its file name, and the core's reading by the captures it is given. Every
 // restaurant, dish and amount below is invented, those of the mock-ups of the import.
@@ -259,6 +260,19 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(false);
     // Nothing to save on this step: the lines read are assigned on the next.
     expect(screen.queryByRole('button', { name: 'Ajouter à parts égales' })).toBeNull();
+  });
+
+  it('weighs the expenses entered from a receipt more for the tags while the receipt is read', async () => {
+    // Two orders of the same day, one from a receipt: a tie that the receipt breaks, the most recent tag winning without it.
+    const title = 'Chez Paulette Burgers';
+    const more = [
+      change({ id: 'op-burgers-1', date: '2026-11-01', title, captures: [{ version: 'a'.repeat(22) }], tags: { category: 't-groceries' } }),
+      change({ id: 'op-burgers-2', date: '2026-11-01', title, tags: { category: 't-restaurant' } }),
+    ];
+    await importingIn({ group: testTaggedGroup, more }, 'paulette.png');
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+    const tags = screen.getByRole('group', { name: 'Étiquettes' });
+    expect(within(tags).getByRole('button', { name: 'Courses, proposée, toucher pour choisir' })).toBeDefined();
   });
 
   it('says the download of the reader on a first use, then the reading', async () => {

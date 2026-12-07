@@ -1,5 +1,6 @@
 import {
   type Emoji,
+  emojiKey,
   type GroupEmoji,
   type GroupEmojiId,
   MAX_EMOJI_IMAGE_SIDE,
@@ -10,7 +11,7 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import { emojiKey, unique } from './emojiPicker.ts';
+import { unique } from './emojiPicker.ts';
 import type { OperationView } from './group.ts';
 
 /** Where a picture is drawn in the square image of an emoji of the group: whole, centered, the rest of the square left transparent. */
