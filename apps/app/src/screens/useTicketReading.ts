@@ -172,16 +172,21 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
       dispatch({ type: 'clear' });
     },
     keep: async (keys) => {
+      // Taken before the first wait: a form left during a reduction frees the files, and the expense is still saved with all its captures.
+      const module = reader.current;
+      const chosen = keys.map((key) => ({
+        key,
+        file: files.current.get(key)?.file,
+        ocr: state.captures.find((capture) => capture.key === key)?.ocr,
+      }));
       const brought: CaptureToKeep[] = [];
       let lost = 0;
       // One after the other: each reduction holds a canvas, which the iPhone caps for the whole page.
-      for (const key of keys) {
-        const entry = files.current.get(key);
-        const ocr = state.captures.find((capture) => capture.key === key)?.ocr;
-        const module = reader.current;
+      for (const { key, file, ocr } of chosen) {
         let kept: Promise<CaptureToKeep | undefined> | undefined = reduced.current.get(key);
-        if (kept === undefined && entry !== undefined && ocr !== undefined && module !== undefined) {
-          kept = module.keepCapture(entry.file, ocr, today).catch(() => undefined);
+        if (kept === undefined && file !== undefined && ocr !== undefined && module !== undefined) {
+          // A reduction that throws is lost like one the browser refuses: the expense is saved without that capture, and says so.
+          kept = module.keepCapture(file, ocr, today).catch(() => undefined);
           reduced.current.set(key, kept);
         }
         const capture = await kept;
