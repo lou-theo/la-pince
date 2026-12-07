@@ -1767,7 +1767,7 @@ const STATS_TAGGED: Tagged = [
 
 // The block « Par étiquette », sixth of the screen.
 const TAG_BLOCK = 5;
-const tagRing = `main section >> nth=${String(TAG_BLOCK)}`;
+const tagRing = `main section:nth-of-type(${String(TAG_BLOCK + 1)})`;
 
 /**
  * The statistics of the first member with the expenses of `STATS_TAGGED`, the block « Par étiquette » under the band, in the dark theme with
