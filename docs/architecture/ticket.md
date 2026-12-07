@@ -336,9 +336,11 @@ Le montant se remplit de même avec le montant avant remise de la commande, et r
 
 Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, à son montant lu, et reste hors du montant d'une lecture suivante.
 
-Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi, au montant que porte sa ligne (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
+Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
 
-Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu) garde ainsi, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant cesse d'être celui de la lecture (`receipt.amount` retiré), une lecture suivante ne le remplace plus, et le bandeau propose le montant du ticket par « Prendre Y ».
+Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu du marqueur `read`) garde, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant devient celui de l'import (`receipt.ownAmount`, à la place de `receipt.amount`), et le bandeau propose le montant du ticket par « Prendre Y ».
+
+Le montant de l'import (`amountOwner`) n'est remplacé par aucune lecture ni pris pour un total payé tapé : seules les remises lues qui arrivent, partent ou changent le déplacent, d'autant (`paidKept`), si bien que le payé ne bouge plus, quels que soient l'ordre des départs et les captures retirées ou remises ; « Prendre Y » le rend à la lecture, et le taper le rend à la personne.
 
 `ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
@@ -476,7 +478,7 @@ Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis e
 
 Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
 
-Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui du ticket, comme pendant l'import.
+Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
 
 Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
 
