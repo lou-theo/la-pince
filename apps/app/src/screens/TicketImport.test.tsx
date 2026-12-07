@@ -55,9 +55,10 @@ const fakeReader = {
     reader.closed += 1;
     return Promise.resolve();
   },
-  keepCapture: (file: File, ocr: ReceiptCaptureOcr) => {
+  keepCapture: (file: File) => {
     reader.reduced.push(file.name);
-    return Promise.resolve(reader.unreduced.has(file.name) ? undefined : captureToKeep(ocr.width));
+    // A seed per reduction: two captures of the same file name still give two JPEGs.
+    return Promise.resolve(reader.unreduced.has(file.name) ? undefined : captureToKeep(reader.reduced.length));
   },
 };
 vi.mock('../ocr/ticketReader.ts', () => ({
@@ -463,6 +464,12 @@ describe('the captures kept with an expense with a receipt', () => {
     expect(screen.queryByText(/non gardée/)).toBeNull();
   });
 
+  it('names every capture that brings nothing new', async () => {
+    await importingIn({ group: withPhotos }, 'paulette.png', 'redite.png', 'redite.png');
+    await screen.findByText('3 captures lues');
+    expect(screen.getByText('Captures 2 et 3 : rien de nouveau, pas gardées.')).toBeDefined();
+  });
+
   it('says the same on the split’s step', async () => {
     const { user } = await importingIn({ group: withPhotos }, 'paulette.png', 'redite.png');
     await screen.findByText('2 captures lues');
@@ -470,6 +477,21 @@ describe('the captures kept with an expense with a receipt', () => {
     expect(screen.getByText('2 captures · total contrôlé')).toBeDefined();
     expect(screen.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
     expect(screen.getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
+  });
+
+  it('keeps ten useful captures at most, says so before, and tells the one left out after the saving', async () => {
+    const { user, posted } = await importingIn({ group: withPhotos }, ...Array.from({ length: 11 }, () => 'paulette.png'));
+    await screen.findByText('11 captures lues');
+    expect(screen.getByText('10 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
+    expect(screen.getByText('1 de plus pas gardée : 10 au plus par dépense.')).toBeDefined();
+    await saved(user);
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    // The one past ten is not even reduced.
+    expect(reader.reduced).toHaveLength(10);
+    expect(posted[0] && 'captures' in posted[0] ? posted[0].captures : undefined).toHaveLength(10);
+    expect(await screen.findByText('1 capture sur 11 non gardée')).toBeDefined();
   });
 
   it('saves the expense without a capture it could not reduce, and says so once on the screen that follows', async () => {
