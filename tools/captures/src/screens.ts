@@ -627,8 +627,8 @@ const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readon
 const readBand = 'form section[aria-live="polite"]:not(:has(progress))';
 
 /** The order of 65,18 € read on one invented capture, the expense filled by it. */
-const readReceipt = async (page: Page, demo: Demo): Promise<void> => {
-  await chooseCaptures(page, demo, [pauletteOrder]);
+const readReceipt = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[])[] = [pauletteOrder]): Promise<void> => {
+  await chooseCaptures(page, demo, captures);
   await page.locator(readBand).waitFor({ timeout: 60_000 });
 };
 
@@ -637,8 +637,7 @@ const readReceipt = async (page: Page, demo: Demo): Promise<void> => {
  * split, the dishes to assign.
  */
 const receiptSplit = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[])[] = [pauletteOrder]): Promise<void> => {
-  await chooseCaptures(page, demo, captures);
-  await page.locator(readBand).waitFor({ timeout: 60_000 });
+  await readReceipt(page, demo, captures);
   for (let added = 0; added < 2; added += 1) {
     await page.locator('form ul button[aria-pressed="false"]').first().click();
   }
