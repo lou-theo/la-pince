@@ -196,7 +196,7 @@ Repères : `apps/app/src/model/tagForm.ts`, `apps/app/src/screens/TagRow.tsx` (`
 
 Le formulaire ne garde que mes gestes (`FormState.tags`, `TagChoices`) : par type, une étiquette choisie, ou `null` pour un type dont j'ai retiré l'étiquette ; un type sans entrée suit le moteur, dont la présélection n'est jamais gardée dans l'état, comme l'emoji suggéré.
 
-Le moteur (`tagSuggestions`) est construit une fois par liste d'opérations, de types et d'étiquettes du groupe, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
+Le moteur (`tagSuggestions`) est construit une fois par dépense ouverte et par liste d'opérations, de types, d'étiquettes et d'emoji du groupe, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
 
 Il garde son dernier résultat par titre, date, emoji et ticket, la saisie le lisant plusieurs fois par rendu.
 
@@ -214,7 +214,7 @@ Une étiquette présélectionnée puis archivée ou supprimée ailleurs dispara�
 
 ### Enregistrement
 
-Ce qui s'enregistre (`savedTags`, passé à `useOperationForm` comme l'emoji) se calcule sur l'état final : les étiquettes choisies que le groupe connaît, puis, sur une nouvelle dépense, les présélections du moteur pour les types sans étiquette choisie ; une présélection posée par une première lettre et perdue ensuite ne s'enregistre pas.
+Ce qui s'enregistre (`savedTags`, passé à `useOperationForm` comme l'emoji) se calcule sur l'état final : les étiquettes choisies que le groupe connaît, puis, sur une nouvelle dépense, les présélections du moteur pour les types sans entrée ; une présélection posée par une première lettre et perdue ensuite ne s'enregistre pas.
 
 `readForm` écrit les entrées non nulles (`revisionTagsOf`) et omet le champ quand il n'en reste aucune ou sur un remboursement, deux cas que le schéma refuse.
 
