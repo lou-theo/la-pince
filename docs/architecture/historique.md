@@ -6,7 +6,7 @@ Historique des modifications d'une opération : ce que chaque version a changé,
 
 `compareRevisions` (`packages/core/src/revisionDiff.ts`) compare deux versions d'une opération pour un membre ; pure, couverte à 100 %.
 
-Elle rend la sorte de la version (`added` pour la première, `changed`, `deleted` pour une suppression, `undeleted` pour une version vivante qui suit une suppression), les libellés qui ont changé, dans l'ordre du résumé (`SUMMARY_ORDER` : titre, emoji, date, montant, qui a payé, répartition, captures), la part du membre (`myShare`) et ce qu'il a payé (`myPayment`), chacun avant et après, 0 sans version, sans part ou sur une suppression.
+Elle rend la sorte de la version (`added` pour la première, `changed`, `deleted` pour une suppression, `undeleted` pour une version vivante qui suit une suppression), les libellés qui ont changé, dans l'ordre du résumé (`SUMMARY_ORDER` : titre, emoji, date, étiquettes, montant, qui a payé, répartition, captures), la part du membre (`myShare`) et ce qu'il a payé (`myPayment`), chacun avant et après, 0 sans version, sans part ou sur une suppression.
 
 Une version vivante qui suit une suppression ne rend ici aucun libellé, faute de version vivante juste avant elle : `revisionHistory` la compare à la dernière.
 
@@ -32,11 +32,13 @@ Les captures du ticket se comparent par leur version, sans lire leurs octets : l
 
 Une version qui ne change que ses captures ne change ni la part ni le paiement de personne, et sa notification est celle de toute modification (`notifications.md`).
 
+Les étiquettes se comparent par leur JSON aux clés triées, un champ absent valant `{}` : le libellé `tags` donne les étiquettes des deux versions entières (`before`, `after`), telles qu'on les lui passe ; le cœur ne connaît pas le groupe, et c'est l'app qui retire avant la comparaison les étiquettes qu'il n'a plus (section Écran).
+
 La nature de l'opération (dépense ou remboursement) ne se compare pas : seul un import peut la changer. Deux versions sans aucune différence rendent une liste vide, ce qu'un enregistrement sans modification produit.
 
 `revisionHistory` rend la différence de chaque version d'une opération à la précédente ; une version vivante qui suit une suppression compare ses libellés à la dernière version vivante d'avant la suppression, sa part et son paiement partant de 0. Comparer une version à restaurer à la version courante, supprimée ou non, revient à prendre la dernière différence de l'historique suivi de cette version.
 
-`sameContent` dit si deux versions ont le même contenu (titre, jour, emoji, saisie et captures prises comme un ensemble, ou deux suppressions de même titre et de même jour), quels qu'en soient l'auteur, l'identifiant, l'heure et la version restaurée : restaurer une version égale à la courante ne changerait rien. Une restauration se reconnaît à son champ `restoredFrom`, jamais à l'égalité de contenu, qu'une modification faite à la main peut aussi retrouver.
+`sameContent` dit si deux versions ont le même contenu (titre, jour, emoji, saisie, étiquettes et captures prises comme un ensemble, ou deux suppressions de même titre et de même jour), quels qu'en soient l'auteur, l'identifiant, l'heure et la version restaurée : restaurer une version égale à la courante ne changerait rien. Une restauration se reconnaît à son champ `restoredFrom`, jamais à l'égalité de contenu, qu'une modification faite à la main peut aussi retrouver.
 
 ## Écran
 
@@ -47,6 +49,8 @@ Route `/operations/:id/historique` sous `/g/:token`, ouverte par la ligne « Ajo
 `operationHistory` (modèle, couvert à 100 %) range par `versionsOf` les versions que le serveur a envoyées (`GroupState.history`, par `seq` croissant) puis celles de la file d'envoi qui ne sont pas encore sur le serveur, comme les écrans les montrent par-dessus la copie du serveur ; une version de la file que le serveur a déjà n'est comptée qu'une fois. Chaque version reçoit son numéro, à partir de 1, une suppression comptant pour une version, et sa différence à la précédente par `revisionHistory`, vue par qui je suis.
 
 Les emoji se comparent tels qu'affichés (`shownEmoji`) : avant `revisionHistory`, l'emoji d'un emoji du groupe supprimé devient son remplaçant, ou rien quand il a été supprimé pour l'emoji par défaut, et un remboursement porte toujours 🤝 ; un emoji du groupe remplacé par le même emoji de Unicode, ou le 🤝 qu'un ré-import pose sur un remboursement, ne fait pas de différence.
+
+Les étiquettes se comparent de même telles qu'affichées (`knownTags`, avec les types et étiquettes du groupe passés à `operationHistory`, `restoration` et `undoOf`) : une étiquette ou un type que le groupe n'a plus ne compte pas, et une version qui n'a changé qu'eux dit « aucun changement » et ne se restaure pas ; sans les étiquettes du groupe, aucune ne compte.
 
 En tête, « titre · montant · version N » : le titre de la dernière version (celui qu'une suppression a gardé), le montant saisi, avant remise, de la dernière version qui a une saisie, le numéro de la dernière version.
 
@@ -71,6 +75,8 @@ Dépliée, une carte finit par « Voir » (« Voir la version N » pour un lecte
 Une suppression écrite avant toute version vivante, que le serveur accepte, n'a rien à montrer : sa carte ne se déplie pas (`HistoryEntry.viewable`).
 
 Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres ; pour les captures, « 2 captures ajoutées », puis « 1 capture retirée », chacune sur sa ligne. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
+
+Les étiquettes s'y déplient en une ligne par type dont l'étiquette change, dans l'ordre des types du groupe ([etiquettes.md](etiquettes.md), section App : détail et historique).
 
 Une remise ajoutée ou retirée s'y lit « « Code promo », remise de 5,00 € », sans signe moins, et un lecteur d'écran entend « Remise ajoutée » ou « Remise retirée » avant elle.
 

@@ -7,11 +7,13 @@ import { iconOf } from '../model/emojiDisplay.ts';
 import { emojiName } from '../model/emojiPicker.ts';
 import { shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
+import { type TagShift, tagShifts } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { AvatarStack } from './AvatarStack.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import styles from './OperationHistory.module.css';
+import { TagLabel } from './TagChip.tsx';
 import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
 /** The word of each field in the summary of a version; a reimbursement says who reimburses and who receives. */
@@ -31,6 +33,8 @@ export function fieldWord(field: ChangedField, kind: Kind): string {
       return (kind === 'expense' ? m.history_field_split : m.history_field_split_reimbursement)();
     case 'captures':
       return m.history_field_captures();
+    case 'tags':
+      return m.history_field_tags();
   }
 }
 
@@ -104,7 +108,44 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
           {change.removed.length === 0 ? null : <span>{capturesRemoved(change.removed.length)}</span>}
         </div>
       );
+    case 'tags': {
+      // Read again at each render: a sheet kept while its restoration is queued may outlive a type deleted meanwhile.
+      const shifts = tagShifts(change.before, change.after, view);
+      return shifts.length === 0 ? null : (
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>{label}</span>
+          {shifts.map((tagShift) => (
+            <TagShiftLine key={tagShift.type.id} shift={tagShift} />
+          ))}
+        </div>
+      );
+    }
   }
+}
+
+/**
+ * The tag of one type a version changed: « + Rallye » added, « − Resto » removed, as the separate amounts say it, or the former one struck and the
+ * new one.
+ */
+function TagShiftLine({ shift }: { readonly shift: TagShift }) {
+  const { hue } = shift.type;
+  if (shift.kind === 'replaced') {
+    return (
+      <span className={styles.shift}>
+        <Becomes before={<TagLabel name={shift.before.name} hue={hue} size="small" struck />} />
+        <TagLabel name={shift.after.name} hue={hue} size="small" />
+      </span>
+    );
+  }
+  return (
+    <span className={styles.tagLine}>
+      <span className={styles.sign} aria-hidden="true">
+        {shift.kind === 'added' ? '+' : '−'}
+      </span>
+      <span className={layout.visuallyHidden}>{(shift.kind === 'added' ? m.history_tag_added : m.history_tag_removed)()} </span>
+      <TagLabel name={shift.tag.name} hue={hue} size="small" />
+    </span>
+  );
 }
 
 const capturesAdded = (count: number) => (count === 1 ? m.history_captures_added_one() : m.history_captures_added({ count: String(count) }));

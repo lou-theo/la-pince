@@ -112,7 +112,7 @@ Table D1 (`apps/server/src/schema.ts`) :
 
 ## Écran Emoji du groupe
 
-Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/screens/GroupEmojiList.tsx`, `apps/app/src/screens/GroupEmojiImport.tsx`, `apps/app/src/screens/GroupEmojiDetail.tsx`, `apps/app/src/screens/GroupEmojiDelete.tsx`, `apps/app/src/screens/KeywordTags.tsx`, `apps/app/src/model/groupEmoji.ts`, `apps/app/src/screens/reduceEmoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 10 à 12 et 20.
+Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/screens/GroupEmojiList.tsx`, `apps/app/src/screens/GroupEmojiImport.tsx`, `apps/app/src/screens/GroupEmojiDetail.tsx`, `apps/app/src/screens/GroupEmojiDelete.tsx`, `apps/app/src/screens/KeywordTags.tsx`, `apps/app/src/model/keywords.ts`, `apps/app/src/model/groupEmoji.ts`, `apps/app/src/screens/reduceEmoji.ts`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 10 à 12 et 20.
 
 La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji vivants, montre les quatre premières images dans l'ordre des noms et ouvre l'écran `/moi/groupe/emoji` ; ligne et routes n'existent que sur une instance qui garde des images (`photos` de la réponse du groupe).
 
@@ -148,7 +148,7 @@ Les tests de bout en bout (`tools/e2e/tests/emoji-du-groupe.spec.ts`) importent 
 
 Une ligne de la liste ouvre `/moi/groupe/emoji/:id` (`GroupEmojiDetail`), sous la même barre d'écran que la liste, sans barre d'onglets, son retour menant à la liste : l'image à 72 px, le nom renommé par le crayon (`RenameField`, le message « Déjà pris par « X » » donné par l'écran), l'usage (« Pas encore utilisé », « Utilisé par N dépenses », « et comme icône du groupe », `describeOpenUse`), les mots-clés, l'image à ses tailles réelles, puis « Remplacer l'image » et « Supprimer l'emoji ».
 
-Chaque mot-clé ajouté ou retiré part aussitôt, la liste entière (`PATCH`), une requête à la fois : un changement fait pendant un envoi attend sa fin, seul le dernier partant ; la liste est dite occupée (`aria-busy`) jusqu'à la réponse, et un échec remet les mots-clés du groupe et dit pourquoi.
+Chaque mot-clé ajouté ou retiré part aussitôt (`SavedKeywords`, que la fiche d'une étiquette reprend), la liste entière (`PATCH`), une requête à la fois : un changement fait pendant un envoi attend sa fin, seul le dernier partant ; la liste est dite occupée (`aria-busy`) jusqu'à la réponse, et un échec remet les mots-clés du groupe et dit pourquoi.
 
 Un changement qui attend encore son tour quand on quitte l'écran est abandonné : parti plus tard, il déferait les mots-clés enregistrés entre-temps par l'écran rouvert.
 
