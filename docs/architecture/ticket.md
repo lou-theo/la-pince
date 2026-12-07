@@ -182,6 +182,8 @@ Hors ligne sans le lecteur gardé (`readerReady`), `loadTicketReader` échoue sa
 
 Le module se construit par `pnpm generate`, et par un plugin de la config Vite de l'app au démarrage d'un build ou du serveur de dev, avant que Vite ne liste `public/`, puis en dev à chaque changement du code de l'app ou du cœur, une construction à la fois : le build des tests de bout en bout et le serveur des captures servent la lecture du code qu'ils testent ; jamais sous Vitest, dont les tests remplacent le lecteur.
 
+Le serveur de dev sert les fichiers de `/lecteur/` tels quels, sans le `?import` que Vite ajoute à un import qu'il ne suit pas et qui lui ferait refuser un fichier de `public/` ; l'outil de captures fait de même pour la version qu'il compare.
+
 Une construction en échec au démarrage empêche Vite de démarrer ; en dev, elle laisse servie la lecture d'avant, et la suivante se tente au prochain changement.
 
 Le module ne garde du cœur que ce que la lecture appelle : sa construction tient tous les modules, du cœur comme de l'app, pour sans effet de bord au chargement (`moduleSideEffects: false`), la lecture n'en attendant aucun.
@@ -403,6 +405,34 @@ Un plat lu sans membre porte un « ? » et « à attribuer » ; enregistrer le d
 Des montants à part au-delà du montant bloquent l'enregistrement, « Corrige l'écart avant d'ajouter » sous le bandeau ; ce qui manque se partage entre les cochés, comme dans toute répartition par montants.
 
 Tests : `ticketCaptures.test.ts` (couverture 100 %) ; `TicketImport.test.tsx`, le lecteur remplacé par un faux qui reconnaît chaque capture à son nom de fichier ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur une capture inventée dessinée par le navigateur du test (`tools/e2e/tests/receipt.ts`) et lue pour de vrai : titre et montant remplis, trois plats attribués, deux partagés, enregistrée telle que lue et ses parts au centime de `computeEffect` sur le détail.
+
+## App : répartition d'un import
+
+Repères : `src/screens/SplitStep.tsx` (`Shares`), `src/screens/TicketBand.tsx` (`SplitBand`, `ReadOn`), `src/screens/ItemSheet.tsx`, `sheetCheck` de `src/model/ticketImport.ts`, `readPlace` de `src/model/ticketCaptures.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
+
+La répartition d'un import montre, dans cet ordre : le rappel de la dépense, le bandeau des captures (vignettes, tuile « + », état du total), « + Montant à part ou remise », l'en-tête des plats, les montants à part et « Part de chacun ».
+
+Pas de champ par membre : les lignes sont la répartition. « Part de chacun », repliée, dit « reste X » (ce qui manque au total, 0,00 € quand il est contrôlé) ou « X de trop » en rouge ; dépliée, chaque coché et sa part, un montant tapé pour un membre avant l'import gardant sa croix.
+
+L'en-tête de la répartition ordinaire (reste, écart) n'y paraît que pour ce qui bloque l'enregistrement sans être dit ailleurs : des remises qui atteignent le montant, un reste à personne.
+
+Au-delà du total, aucune ligne n'est marquée (point 11 de la décision) : le bandeau et « Part de chacun » disent l'écart.
+
+Ce qui manque au total se dit dans le bandeau « va au reste, partagé entre les N ».
+
+La tuile « + » ouvre la galerie : la capture ajoutée se lit sur la répartition même, le bandeau de l'étape de la dépense y prenant la place du sien (lecture, hors ligne, deux commandes, avec leurs sorties) jusqu'à ce que la commande soit relue sur toutes les captures.
+
+Pendant cette lecture, la liste est inerte (champ de formulaire désactivé), une lecture changeant les rangs des lignes que la feuille désigne, et rien ne s'enregistre, sur aucune des deux étapes (`waiting` de `useOperationForm`).
+
+« Continuer sans le ticket » et sa confirmation valent sur les deux étapes ; sur la répartition, le retour en dépense ordinaire rend les onglets.
+
+La feuille d'une ligne lue dit où elle a été lue, « Lu sur la capture 2 » (« Lu sur les captures 1 et 2 »), et montre sa rangée découpée de la capture en mémoire, toute la largeur, ses options comprises (`readPlace` : la capture de plus petit rang, la boîte de la rangée lue, le nombre d'options, la taille de l'image lue) ; « Voir la capture » attend la visionneuse.
+
+Le libellé d'une ligne lue changé dans sa feuille : « Le nom lu reste sur la capture ; le libellé se retouche comme pour tout montant à part. ».
+
+Pendant un import, la feuille dit le total avec le montant tapé (`sheetCheck`) : « Avec 15,50 € : les lignes font le total. », « encore 6,00 € de trop », « il manque 4,50 €, qui va au reste » ; seulement quand le formulaire dépasse le total ou que le montant diffère de celui de la ligne, jamais pour une remise.
+
+Tests : `ticketImport.test.ts` et `ticketCaptures.test.ts` (couverture 100 %) ; `TicketImport.test.tsx` (part de chacun, ce qui manque, feuille d'un plat, capture ajoutée sur la répartition) ; `useTicketReading.test.ts` pour ses deux gardes (formulaire fermé pendant le chargement du lecteur ; lecteur qui ne se charge pas, retenté avec le réseau) ; `depense-avec-ticket.spec.ts`, la ligne lue sur la capture dans la feuille et les parts dépliées égales à celles du détail.
 
 ## App : captures après coup (modèle)
 
