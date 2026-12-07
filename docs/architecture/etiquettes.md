@@ -322,9 +322,11 @@ Dès que le groupe montre l'étiquette essayée, par son identifiant une fois cr
 
 Une frappe dans la recherche ou un toucher sur une étiquette pendant l'envoi l'emporte : la réponse arrivée ensuite ne choisit rien et ne vide pas la recherche.
 
-Un autre refus se dit sous sa ligne, la recherche gardée ; un type supprimé ailleurs pendant l'essai quitte les lignes et la feuille dit « Ce type d'étiquette vient d'être supprimé » jusqu'à la frappe suivante.
+Un autre refus se dit sous sa ligne, la recherche gardée ; un type supprimé ailleurs pendant l'essai quitte les lignes et la feuille dit « Ce type d'étiquette vient d'être supprimé » jusqu'à la frappe ou au toucher suivant.
 
-Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition), `screens/TagSheet.test.tsx` (recherche par nom et mot-clé, archivée marquée et choisie, création et nom en majuscule, hors ligne, réponse perdue, nom pris ailleurs retrouvé même archivé sans message entre-temps, toucher pendant l'envoi qui l'emporte, type supprimé ailleurs).
+Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition).
+
+Tests de la feuille : `screens/TagSheet.test.tsx` (recherche par nom et mot-clé, archivée marquée et choisie, création et nom en majuscule, hors ligne, réponse perdue, nom pris ailleurs retrouvé même archivé sans message entre-temps, toucher ou frappe pendant l'envoi qui l'emporte, étiquette créée par un essai perdu et renommée ailleurs retrouvée par son identifiant, hors ligne sans ligne « Créer » muet, type supprimé ailleurs).
 
 Le parcours de bout en bout (`tools/e2e/tests/etiquettes-saisie.spec.ts`, groupe `tags-entry` semé par `seedTags`) fait proposer puis présélectionner une étiquette par le titre, rouvre la dépense avec l'étiquette choisie, en crée une depuis la feuille, et en choisit une hors ligne, relue ensuite sur le serveur.
 
