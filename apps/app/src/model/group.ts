@@ -51,6 +51,11 @@ export interface OperationView {
    * revision written from it leaves out, the field refusing an empty object.
    */
   readonly tags: RevisionTags;
+  /**
+   * Tags of its current revision as written, those the group does not know included: the form of a change saves them again, a tag created by
+   * another phone being unknown until the group is read again. Absent on a version of the history.
+   */
+  readonly rawTags?: RevisionTags | undefined;
   readonly createdSeq: number;
   readonly entry: Entry;
   readonly effect: Effect;
@@ -128,6 +133,7 @@ export function liveOperations(
         emoji,
         captures,
         tags,
+        rawTags: revision.tags,
         createdSeq,
         entry: revision.entry,
         effect,
