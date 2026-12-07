@@ -118,7 +118,7 @@ Tests : `apps/app/src/sync/client.test.ts` (routes, corps envoyés, rejeux, erre
 
 ## App : étiquettes du groupe
 
-Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `apps/app/src/screens/TagChip.tsx`, `apps/app/src/screens/GroupTags.tsx`, `apps/app/src/screens/useCreateTag.ts`, `GroupTagsLine` dans `apps/app/src/screens/Me.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 5, 11, 17 et 18.
+Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `apps/app/src/screens/TagChip.tsx`, `apps/app/src/screens/GroupTags.tsx`, `apps/app/src/screens/GroupTagDetail.tsx`, `apps/app/src/screens/useCreateTag.ts`, `GroupTagsLine` dans `apps/app/src/screens/Me.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 5, 11, 17 et 18.
 
 ### Couleurs d'un type
 
@@ -180,10 +180,30 @@ Une recherche remplace les sections dépliables par les étiquettes trouvées, s
 
 « Ajouter une étiquette » ouvre un champ à sa place, le nom seul, par `useCreateTag` ; Échap ou « Annuler » le ferment, une création aussi, le focus revenant au bouton ; grisé hors ligne sous le message `EditOffline`, qui nomme les étiquettes.
 
-Les lignes des étiquettes ne mènent nulle part, l'écran n'a ni « … » ni « Ajouter un type ».
+Chaque ligne d'étiquette, archivées et résultats d'une recherche compris, ouvre sa fiche ; l'écran n'a ni « … » ni « Ajouter un type ».
 
-Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne).
+### Fiche d'une étiquette
 
-Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place et sa lecture par un second navigateur (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
+`/moi/groupe/etiquettes/:id` (`GroupTagDetail`), écran plein à sa propre barre comme la liste (`chromeOf`), dont le retour mène à la liste dépliée sur le type de l'étiquette (`?type=`), les archivées repliées.
+
+En tête, le nom renommé par le crayon (`RenameField`), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
+
+Dessous, le nom du type dans sa couleur forte, puis « · N dépenses » ou « · pas encore utilisée », précédé de « archivée » pour une archivée ; le compte est celui de la liste (`tagUses`).
+
+Les mots-clés s'enregistrent un changement à la fois, comme ceux d'un emoji du groupe ([Emoji ouvert](emoji.md#emoji-ouvert)), par le même composant (`SavedKeywords`), avec l'aide « Un titre qui les contient la propose. ».
+
+« Archiver l'étiquette » (« plus proposée ; ses dépenses la gardent ») devient « Désarchiver l'étiquette » (« de nouveau proposée à la saisie ») sur une archivée ; l'envoi part aussitôt, sans confirmation, et un refus se dit au-dessus des commandes.
+
+« Supprimer l'étiquette » dit sous son titre combien de dépenses la perdront, puis ouvre une question : une simple confirmation pour une étiquette qu'aucune dépense ne porte ; sinon « Elle sera retirée de ces N dépenses. Les montants ne changent pas. » et ces dépenses par leur titre et leur jour, les plus récentes d'abord, comptées comme la liste.
+
+La question reste ouverte pendant l'envoi, Échap et le fond sans effet, et y dit un refus ; une fois l'étiquette partie du groupe, l'écran revient à la liste dépliée sur son type, y compris quand la réponse s'est perdue et que le groupe relu la montre supprimée.
+
+Une étiquette absente du groupe, supprimée par un autre téléphone pendant qu'elle est ouverte, emportée avec son type, ou inconnue, montre « Cette étiquette a été supprimée. » et un lien vers la liste.
+
+Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, les mots-clés et les deux commandes sont grisés.
+
+Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne), `screens/GroupTagDetail.test.tsx` (ouverture depuis la liste et retour sur le type, nom pris avant l'envoi et refusé, mots-clés, archivage et retour, suppression simple ou qui nomme les dépenses, refus dans la question, réponse perdue, supprimée ailleurs, hors ligne).
+
+Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
 
 L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
