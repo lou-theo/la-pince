@@ -528,7 +528,7 @@ describe('savedReceiptReducer', () => {
     expect(state.captures).toStrictEqual([{ version: va }]);
     expect(hasChanged(opened, state)).toBe(true);
     const read = readForm(state, { revisionId: revisionIdSchema.parse('rev-3'), author: dave });
-    expect(read.ok && read.value.captures).toStrictEqual([{ version: va }]);
+    expect(read.ok && 'captures' in read.value ? read.value.captures : undefined).toStrictEqual([{ version: va }]);
   });
 
   it('takes out the lines of a capture whose reading is the only one, the others not read on this phone', () => {

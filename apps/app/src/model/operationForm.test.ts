@@ -619,7 +619,7 @@ describe('hasChanged', () => {
     const initial: FormState = { ...apply(expense(), everyone, { type: 'amount', value: '10' }), captures: [first, second] };
     expect(hasChanged(initial, { ...initial, captures: [first, second] })).toBe(false);
     expect(hasChanged(initial, { ...initial, captures: [first] })).toBe(true);
-    const { captures, ...without } = initial;
+    const { captures = [], ...without } = initial;
     expect(hasChanged(without, { ...without, captures })).toBe(true);
   });
 });
