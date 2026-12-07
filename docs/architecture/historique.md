@@ -110,7 +110,7 @@ Une version se restaure quand elle a une saisie et que son contenu, emoji pris t
 
 Sur une opération supprimée, `restoration` dit aussi qui l'a supprimée (`deletion`) et si la version est la dernière vivante (`latest`) ; sa différence compare les libellés à la dernière version vivante, comme l'historique compare une version qui suit une suppression, Ma part partant de 0.
 
-`restorationOf` écrit la restauration : titre, jour, emoji tel qu'écrit (un emoji du groupe supprimé depuis reste lui-même) et saisie de la version, l'auteur « qui je suis » et `restoredFrom`, l'identifiant de la version recopiée ; la file d'envoi y pose l'heure du téléphone, comme sur toute version.
+`restorationOf` écrit la restauration : titre, jour, emoji et étiquettes tels qu'écrits (un emoji du groupe supprimé depuis reste lui-même, une étiquette que le groupe n'a plus aussi), captures et saisie de la version, l'auteur « qui je suis » et `restoredFrom`, l'identifiant de la version recopiée ; la file d'envoi y pose l'heure du téléphone, comme sur toute version.
 
 La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par « Restaurer » ou « Restaurer cette version », dit qui a saisi la version et quand (« La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. Ce qui change : », « celle que j'ai saisie », « celle saisie dans Tricount », au masculin pour un remboursement), puis les libellés qui changent, dépliés comme dans l'historique, les puces de Ma part (ou Envoyé et Reçu), « Tout le groupe verra la modification ; elle s'ajoute à l'historique, rien n'est effacé. », Restaurer et Annuler.
 

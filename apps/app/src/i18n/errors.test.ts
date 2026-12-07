@@ -7,6 +7,7 @@ import {
   notificationErrorMessage,
   photoErrorMessage,
   queueErrorMessage,
+  tagErrorMessage,
 } from './errors.ts';
 
 describe('queueErrorMessage', () => {
@@ -72,5 +73,19 @@ describe('emojiErrorMessage', () => {
     expect(emojiErrorMessage('unreadable')).toBe('Format non pris en charge, choisis une autre image.');
     expect(emojiErrorMessage('not_encoded')).toBe("Ce navigateur n'a pas pu préparer l'image : choisis-en une autre.");
     expect(emojiErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+  });
+});
+
+describe('tagErrorMessage', () => {
+  it('tells why a change of a type of tag or of a tag failed, the caps as the core sets them, and the read errors as a read tells them', () => {
+    expect(tagErrorMessage('tag_type_name_taken')).toBe("Un autre type d'étiquette porte déjà ce nom.");
+    expect(tagErrorMessage('tag_name_taken')).toBe('Une autre étiquette de ce type porte déjà ce nom, peut-être parmi les archivées.');
+    expect(tagErrorMessage('tag_type_not_found')).toBe("Ce type d'étiquette n'existe plus.");
+    expect(tagErrorMessage('tag_not_found')).toBe("Cette étiquette n'existe plus.");
+    expect(tagErrorMessage('tag_type_unavailable')).toBe("Ce type d'étiquette vient d'être supprimé : l'étiquette n'a pas été créée.");
+    expect(tagErrorMessage('too_many_tag_types')).toBe("Le groupe a déjà 10 types d'étiquettes, le plus possible.");
+    expect(tagErrorMessage('too_many_tags')).toBe('Le groupe a déjà 500 étiquettes, le plus possible.');
+    expect(tagErrorMessage('invalid_request')).toBe('Le serveur refuse ce texte : vérifie le nom et les mots-clés, puis réessaie.');
+    expect(tagErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
   });
 });

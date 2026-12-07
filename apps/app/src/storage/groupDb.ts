@@ -101,9 +101,10 @@ export interface GroupDb {
 }
 
 // Format of the copy, raised when a change of the core makes an older copy miss what the server sent (2: the emoji of an operation, which an older
-// app leaves out of the changes it saves; 3: every revision of each operation, an older app keeping the current one alone). A copy of another
-// format is shown, then read again from the start.
-const FORMAT = 3;
+// app leaves out of the changes it saves; 3: every revision of each operation, an older app keeping the current one alone; 4: the tags of an
+// expense, which an app older than them leaves out, a phone asleep since then saving changes through its old shell before it updates). A copy of
+// another format is shown, then read again from the start.
+const FORMAT = 4;
 
 // `read`: the last complete read; `currentMember`: who I am in the group, as chosen on this phone.
 const storedReadSchema = z.strictObject({

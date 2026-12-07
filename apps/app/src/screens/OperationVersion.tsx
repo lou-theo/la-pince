@@ -41,8 +41,14 @@ export function OperationVersion({
   const parsed = useMemo(() => operationIdSchema.safeParse(id), [id]);
   // An address typed by hand may name no operation, or no version.
   const version = useMemo(
-    () => (parsed.success ? operationVersion(parsed.data, view.history.get(parsed.data), view.outbox, revision, view.groupEmoji) : undefined),
-    [parsed, revision, view.history, view.outbox, view.groupEmoji],
+    () =>
+      parsed.success
+        ? operationVersion(parsed.data, view.history.get(parsed.data), view.outbox, revision, view.groupEmoji, {
+            tagTypes: view.tagTypes,
+            tags: view.tags,
+          })
+        : undefined,
+    [parsed, revision, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
   const close = (
     <Link className={layout.iconButton} href={`/operations/${id}/historique`} aria-label={m.version_back()}>

@@ -49,8 +49,8 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     () =>
       operation !== undefined || !parsed.success
         ? undefined
-        : deletedOperation(parsed.data, view.history.get(parsed.data), view.outbox, view.groupEmoji),
-    [operation, parsed, view.history, view.outbox, view.groupEmoji],
+        : deletedOperation(parsed.data, view.history.get(parsed.data), view.outbox, view.groupEmoji, { tagTypes: view.tagTypes, tags: view.tags }),
+    [operation, parsed, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
   const expense = (operation?.kind ?? deleted?.operation.kind) !== 'reimbursement';
   let bar: ReactNode;
