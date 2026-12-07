@@ -1,3 +1,4 @@
+import { CAPTURE_CACHE } from '../storage/captureCache.ts';
 import { forgetLegacyLastGroup, readLegacyLastGroup } from '../storage/device.ts';
 import { deleteGroupDb, type GroupDb, openGroupDb, withEntryLock, withOutboxLock } from '../storage/groupDb.ts';
 import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
@@ -73,7 +74,7 @@ async function runStep(token: string, step: RemovalStep, sources: RemovalSources
       return;
     case 'caches': {
       const prefix = `/api/groups/${encodeURIComponent(token)}/`;
-      for (const name of [PHOTO_CACHE, GROUP_EMOJI_CACHE]) {
+      for (const name of [PHOTO_CACHE, CAPTURE_CACHE, GROUP_EMOJI_CACHE]) {
         const cache = await sources.openCache(name);
         if (cache !== undefined) {
           await dropUnder(cache, prefix);
