@@ -3,6 +3,7 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 
 import { appMessageOf, type AppWindows, notificationOf, notificationWindow, opensInstalledApp, pathOf } from '../model/notification.ts';
+import { isSkipWaitingMessage } from '../model/skipWaiting.ts';
 import { openAppWindows } from '../storage/appWindows.ts';
 import { CAPTURE_CACHE, isCaptureRequest, serveCapture } from '../storage/captureCache.ts';
 import { EMOJI_CATALOG_CACHE, isEmojiCatalogRequest, serveEmojiCatalog } from '../storage/emojiCatalogCache.ts';
@@ -46,6 +47,12 @@ self.addEventListener('install', () => {
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
+});
+// Asked again by the page when Chromium left it installed (`src/update/appUpdate.ts`).
+self.addEventListener('message', (event) => {
+  if (isSkipWaitingMessage(event.data)) {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 async function show(data: PushMessageData | null): Promise<void> {

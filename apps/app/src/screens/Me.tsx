@@ -8,6 +8,7 @@ import { sheetHref } from '../model/back.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { historyOf } from '../model/emojiPicker.ts';
 import { aliveByName } from '../model/groupEmoji.ts';
+import { liveCount, typeNames } from '../model/tags.ts';
 import type { ThemeChoice } from '../storage/device.ts';
 import { AddMember } from './AddMember.tsx';
 import { Avatar } from './Avatar.tsx';
@@ -55,7 +56,7 @@ export function You({ view }: { readonly view: GroupView }): ReactNode {
   );
 }
 
-/** The tab “Le groupe” of my page: its name to rename, its members, each opening their sheet, and a way to add one. */
+/** The tab “Le groupe” of my page: its name to rename, its icon, its emoji and tags, its members, each opening their sheet, and a way to add one. */
 export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode {
   const count = useId();
   const taken = (text: string, self?: MemberId) =>
@@ -82,6 +83,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
       </div>
       <IconChoice view={view} />
       {view.edit.photos ? <GroupEmojiLine view={view} /> : null}
+      <GroupTagsLine view={view} />
       <section className={styles.section} aria-labelledby={count}>
         <h2 id={count} className={styles.sectionTitle}>
           {view.members.length === 1 ? m.members_count_one() : m.members_count({ count: String(view.members.length) })}
@@ -229,6 +231,30 @@ function GroupEmojiLine({ view }: { readonly view: GroupView }) {
           ))}
         </span>
       )}
+      <Chevron />
+    </Link>
+  );
+}
+
+/**
+ * The line of the group's tags (decision `docs/decisions/etiquettes.md`, point 17): how many it offers, archived ones aside, the names of its types,
+ * and the way to their screen, open offline too; on every instance, photos or not, the tags living in the database rather than the image store.
+ */
+function GroupTagsLine({ view }: { readonly view: GroupView }) {
+  const hint = useId();
+  return (
+    <Link
+      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''} ${styles.emojiLine ?? ''}`}
+      href="/moi/groupe/etiquettes"
+      aria-label={m.group_tags()}
+      aria-describedby={hint}
+    >
+      <span className={styles.rowText}>
+        <span className={styles.emojiLineTitle}>{m.group_tags_line({ count: String(liveCount(view.tags)) })}</span>
+        <span id={hint} className={styles.iconHint}>
+          {view.tagTypes.length === 0 ? m.group_tags_no_type() : typeNames(view.tagTypes)}
+        </span>
+      </span>
       <Chevron />
     </Link>
   );

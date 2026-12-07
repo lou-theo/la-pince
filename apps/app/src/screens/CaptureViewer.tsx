@@ -431,11 +431,14 @@ function Absent({ missing, onRemove }: { readonly missing: MissingCapture; reado
         {missing.problem === 'offline' ? m.viewer_offline() : missing.problem === 'notFound' ? m.viewer_not_found() : m.viewer_unreadable()}
       </p>
       {missing.problem === 'notFound' && !lasting ? <p className={styles.absentText}>{m.viewer_not_found_yet()}</p> : null}
-      {lasting ? <p className={styles.absentText}>{m.viewer_lost()}</p> : null}
+      {/* « Retire-la » only where it can be: another capture may hold its removal back. */}
       {lasting && onRemove !== undefined ? (
-        <button className={`${layout.link ?? ''} ${styles.absentRemove ?? ''}`} type="button" onClick={onRemove}>
-          {m.viewer_remove_confirm()}
-        </button>
+        <>
+          <p className={styles.absentText}>{m.viewer_lost()}</p>
+          <button className={`${layout.link ?? ''} ${styles.absentRemove ?? ''}`} type="button" onClick={onRemove}>
+            {m.viewer_remove_confirm()}
+          </button>
+        </>
       ) : null}
     </div>
   );

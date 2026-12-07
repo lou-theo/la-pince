@@ -6,6 +6,7 @@ import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { type SavedReceiptAction, savedReceiptReducer } from '../model/captureViewer.ts';
 import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
+import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
@@ -50,6 +51,11 @@ interface OperationFormOptions {
   readonly savedEmoji?: (state: FormState) => Emoji | undefined;
   /** Captures of a receipt held in the page's memory: lost on leaving, they count as a change. */
   readonly captures?: boolean;
+  /**
+   * The captures of a receipt to keep with the operation, made at its saving, and the number of those that could not be: they are sent with it
+   * (`GroupStore.enqueue`).
+   */
+  readonly keptCaptures?: (() => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>) | undefined;
   /** A reading of captures under way, or stopped before every capture is read: nothing saves until it is over. */
   readonly waiting?: boolean;
 }
@@ -63,7 +69,7 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { steps, savedEmoji, captures = false, waiting = false }: OperationFormOptions = {},
+  { steps, savedEmoji, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import, and of an expense saved with its captures, does what `formReducer` does on a form without read lines.
   const [state, dispatch] = useReducer(savedReceiptReducer, initial);
@@ -107,8 +113,10 @@ export function useOperationForm(
     }
     setSending(true);
     setQueueError(undefined);
+    // Made before the expense is queued, which cites them: a form left meanwhile still saves what it was asked to.
+    const kept = await keptCaptures?.();
     // Queued on the phone and shown at once; the outbox sends it whenever the server answers.
-    const result = await view.enqueue(operation.value);
+    const result = await view.enqueue(operation.value, kept?.captures, kept?.lost);
     if (!mounted.current) {
       return;
     }

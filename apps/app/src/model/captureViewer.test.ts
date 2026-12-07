@@ -287,6 +287,35 @@ describe('reopened', () => {
     expect([withoutB.amount, payersTotal(withoutB)]).toStrictEqual(['60,18', 6018]);
   });
 
+  it('keeps what was paid when a read discount changed by hand leaves a reopened expense, the total read on another capture', () => {
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2500), { role: 'total', text: 'Total', amount: 2000 });
+    const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
+    const PQ = readReceiptOrder([P, Q]);
+    const first = imported(PQ, ['p', 'q']);
+    const index = first.items.findIndex((item) => item.discount === true);
+    const state = reopened(reopen(retype(first, index, { amount: '3,00' })), PQ, ['p', 'q']);
+    expect([state.amount, payersTotal(state), state.receipt?.amount]).toStrictEqual(['25,00', 2200, '25,00']);
+    const withoutQ = withSavedReading(state, readReceiptOrder([P]), ['p']).state;
+    expect([withoutQ.amount, payersTotal(withoutQ), withoutQ.receipt?.amount]).toStrictEqual(['22,00', 2200, undefined]);
+    expect(payersTotal(apply(state, { type: 'removeItem', index }))).toBe(2200);
+  });
+
+  it('keeps a saved amount that discounts take something off, though it is the total printed', () => {
+    // 27,00 € with promos of 5,00 € and 2,00 € (20,00 € printed); the first changed to 7,00 € then taken out: 20,00 € less 2,00 €, 18,00 € paid.
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2700), { role: 'total', text: 'Total', amount: 2000 });
+    const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
+    const R = capture({ role: 'discount', text: 'Remise fidélité', amount: 200 });
+    const first = imported(readReceiptOrder([P, Q, R]), ['p', 'q', 'r']);
+    const index = first.items.findIndex((item) => item.label === 'Code promo');
+    const left = apply(retype(first, index, { amount: '7,00' }), { type: 'removeItem', index });
+    expect([left.amount, payersTotal(left)]).toStrictEqual(['20,00', 1800]);
+    // The dish brought down to the amount, so that the expense saves.
+    const fitted = retype(left, 0, { amount: '20,00' });
+    const PR = readReceiptOrder([P, R]);
+    const again = withSavedReading(reopened(reopen(fitted), PR, ['p', 'r']), PR, ['p', 'r']).state;
+    expect([again.amount, payersTotal(again)]).toStrictEqual(['20,00', 1800]);
+  });
+
   it('tells two separate amounts of the same label apart by their amount, the one of each article', () => {
     const reading = readReceiptOrder([capture(dish('Gyoza', 1001, { quantity: 2 }), { role: 'total', text: 'Total', amount: 1001 })]);
     const saved = { ...expense(), mode: 'amounts' as const, amount: '10,01' };
@@ -568,7 +597,7 @@ describe('savedReceiptReducer', () => {
     const opened = run(saved(), { type: 'reopen', reading: readAB, captures: keys });
     expect(run(opened, { type: 'reopen', reading: { kind: 'nothing', captures: [] }, captures: [] })).toStrictEqual(opened);
     // The promo taken out by hand: it stays out, and off the amount read, whatever comes after.
-    const promo = opened.items.findIndex((item) => item.amount.startsWith('-'));
+    const promo = opened.items.findIndex((item) => item.discount === true);
     const removed = run(opened, { type: 'removeItem', index: promo });
     const again = run(removed, { type: 'reopen', reading: readAB, captures: keys });
     expect(again.receipt).toStrictEqual(removed.receipt);
@@ -587,6 +616,46 @@ describe('savedReceiptReducer', () => {
     expect(typed('59,70').receipt).not.toHaveProperty('amount');
     // The promo, read on `B` and in no line, taken out by hand: off the amount read.
     expect(typed('60,18').receipt?.amount).toBe('60,18');
+  });
+
+  it('keeps what was paid when the capture of a discount changed by hand is taken out, before or after the expense is saved again', () => {
+    const opened = run(saved(), { type: 'reopen', reading: readAB, captures: keys });
+    const promo = opened.items.findIndex((item) => item.discount === true);
+    const corrected = retype(opened, promo, { amount: '3,00' });
+    const paid = payersTotal(corrected);
+    expect(paid).toBe(6218);
+    expect(payersTotal(run(corrected, remove(vb, [A], [va])))).toBe(paid);
+    // Saved with the discount changed, opened again, then the capture taken out.
+    const again = run(saved(corrected), { type: 'reopen', reading: readAB, captures: keys });
+    expect(payersTotal(again)).toBe(paid);
+    expect(payersTotal(run(again, remove(vb, [A], [va])))).toBe(paid);
+    // The reading of the second capture coming after the first.
+    const late = run(
+      saved(corrected),
+      { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] },
+      { type: 'reopen', reading: readAB, captures: keys },
+    );
+    expect(payersTotal(run(late, remove(vb, [A], [va])))).toBe(paid);
+  });
+
+  it('takes the total printed for the own amount of the import as `reopened` does, the reading of its total coming late or not', () => {
+    // 27,00 € with promos of 5,00 € and 2,00 € (20,00 € printed), the first changed then taken out, the dish brought down to the amount.
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2700), { role: 'total', text: 'Total', amount: 2000 });
+    const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
+    const R = capture({ role: 'discount', text: 'Remise fidélité', amount: 200 });
+    const first = imported(readReceiptOrder([P, Q, R]), ['p', 'q', 'r']);
+    const index = first.items.findIndex((item) => item.label === 'Code promo');
+    const fitted = retype(apply(retype(first, index, { amount: '7,00' }), { type: 'removeItem', index }), 0, { amount: '20,00' });
+    const PR = readReceiptOrder([P, R]);
+    const direct = reopened(reopen(fitted), PR, ['p', 'r']);
+    expect(direct.receipt?.ownAmount).toBe('20,00');
+    const late = run(
+      reopen(fitted),
+      { type: 'reopen', reading: readReceiptOrder([R]), captures: ['r'] },
+      { type: 'reopen', reading: PR, captures: ['p', 'r'] },
+    );
+    expect([late.amount, late.receipt?.ownAmount, payersTotal(late)]).toStrictEqual(['20,00', '20,00', 1800]);
+    expect(run(late, { type: 'reopen', reading: PR, captures: ['p', 'r'] }).receipt?.ownAmount).toBe('20,00');
   });
 
   it('keeps what was paid, every share summing to it and the lines read elsewhere, whichever capture is taken out and whoever the dishes were given to', () => {

@@ -8,7 +8,7 @@ import {
   type TotalCheck,
 } from '@la-pince/core';
 
-import { type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
+import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
 import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
 import {
   linesOf,
@@ -189,7 +189,7 @@ interface Unit {
   readonly amount: number;
 }
 
-const markOf = ({ line, unit }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, touched });
+const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, amount, touched });
 
 /** Whether a separate amount typed can be a line of this list: a discount for a discount, an amount to pay for a dish or a fee. */
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
@@ -253,12 +253,17 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
   const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
+  // The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
+  // changed by hand left, which no reading replaces.
+  const { total } = reading.order;
+  const own = !read && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
   return {
     ...state,
     items,
     receipt: {
       ...(orderAmount === undefined ? {} : { orderAmount }),
       ...(read ? { amount: state.amount } : {}),
+      ...(own ? { ownAmount: state.amount } : {}),
       dismissed: left.map((unit) => markOf(unit, false)),
     },
   };
@@ -405,13 +410,15 @@ function rematched(
   const { items, left } = adopt(known, fresh, false);
   const out = [...dismissed, ...left.map((unit) => markOf(unit, false))];
   // The discounts read and taken out by hand come off the amount read, as in `reopened`.
-  const off = lines
-    .filter((line) => line.list === 'discounts')
-    .flatMap((line) => line.amounts.filter((_, unit) => out.some((mark) => mark.unit === unit && sharesSource(mark.sources, line.sources))))
-    .reduce((sum, amount) => sum + amount, 0);
+  const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' ? mark.amount : 0), 0);
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
-  const { amount: read, ...receipt } = state.receipt;
+  const { amount: read, ownAmount: own, ...receipt } = state.receipt;
   const stillRead = read ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
+  // As in `reopened`: the total printed with discounts in the form is the import's own amount, once a reading brings that total.
+  const { total } = reading.order;
+  const ownAmount =
+    own ??
+    (stillRead === undefined && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0 ? state.amount : undefined);
   return {
     ...state,
     items,
@@ -419,6 +426,7 @@ function rematched(
       ...receipt,
       ...(orderAmount === undefined ? {} : { orderAmount }),
       ...(stillRead === undefined ? {} : { amount: stillRead }),
+      ...(ownAmount === undefined ? {} : { ownAmount }),
       dismissed: out,
     },
   };

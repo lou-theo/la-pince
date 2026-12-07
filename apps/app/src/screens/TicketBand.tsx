@@ -1,20 +1,23 @@
-import { MAX_ENTRY_ITEMS, type TotalCheck } from '@la-pince/core';
+import { MAX_ENTRY_ITEMS, MAX_RECEIPT_CAPTURES, type TotalCheck } from '@la-pince/core';
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import { type FormState, typedOf } from '../model/operationForm.ts';
 import { type OrderName, type ReadPlace, readyToSplit, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
-import { totalBanner } from '../model/ticketImport.ts';
+import { keptNote, totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import styles from './TicketBand.module.css';
 import type { MissingCapture } from './useKeptCaptures.ts';
+import { joinNames } from './view.ts';
 
-/** What both bands show of the captures: their pictures, in their order. */
+/** What both bands show of the captures: their pictures, in their order, and what the expense will keep of them. */
 interface Pictures {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
+  /** Whether the instance keeps images, those of the captures with them. */
+  readonly photos: boolean;
 }
 
 /** A capture of the band touched: the viewer opens on it, by its rank in the band, from 0. */
@@ -43,6 +46,7 @@ interface ExpenseBandProps extends Pictures {
 export function ExpenseBand({
   captures,
   picture,
+  photos,
   state,
   onAdd,
   onRemove,
@@ -115,7 +119,7 @@ export function ExpenseBand({
       <Thumbnails captures={captures} picture={picture} {...(onView !== undefined && readyToSplit(captures) ? { onView } : {})} />
       <div className={styles.text}>
         <strong className={styles.title}>{headline(band)}</strong>
-        <ExpenseHint band={band} captures={captures} state={state} onWithout={onWithout} onTakeAmount={onTakeAmount} />
+        <ExpenseHint band={band} captures={captures} photos={photos} state={state} onWithout={onWithout} onTakeAmount={onTakeAmount} />
       </div>
       {band.kind === 'read' ? (
         <button className={styles.add} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
@@ -146,12 +150,14 @@ function headline(band: Exclude<Band, { kind: 'invalid' | 'severalOrders' }>): s
 function ExpenseHint({
   band,
   captures,
+  photos,
   state,
   onWithout,
   onTakeAmount,
 }: {
   readonly band: Exclude<Band, { kind: 'invalid' | 'severalOrders' }>;
   readonly captures: TicketCaptures;
+  readonly photos: boolean;
   readonly state: FormState;
   readonly onWithout: () => void;
   readonly onTakeAmount: () => void;
@@ -191,6 +197,7 @@ function ExpenseHint({
           {note}
         </span>
       ))}
+      <KeptNotes captures={captures} photos={photos} />
       {amount?.kind === 'differs' ? (
         <span className={styles.differs}>
           {amount.typed === undefined
@@ -232,8 +239,14 @@ export function KeptBand({
   captures,
   picture,
   missing,
+  removable,
   onView,
-}: Pictures & { readonly missing: (key: string) => MissingCapture | undefined; readonly onView: OnView }): ReactNode {
+}: Omit<Pictures, 'photos'> & {
+  readonly missing: (key: string) => MissingCapture | undefined;
+  /** Whether a capture can be taken out now: « à retirer » only then. */
+  readonly removable: boolean;
+  readonly onView: OnView;
+}): ReactNode {
   const count = captures.captures.length;
   const absent = captures.captures.flatMap((capture) => {
     const why = missing(capture.key);
@@ -257,7 +270,15 @@ export function KeptBand({
           <span className={styles.hint}>{coming === 1 ? m.saved_captures_coming_one() : m.saved_captures_coming({ count: String(coming) })}</span>
         )}
         {lasting === 0 ? null : (
-          <span className={styles.hint}>{lasting === 1 ? m.saved_captures_lost_one() : m.saved_captures_lost({ count: String(lasting) })}</span>
+          <span className={styles.hint}>
+            {removable
+              ? lasting === 1
+                ? m.saved_captures_lost_one()
+                : m.saved_captures_lost({ count: String(lasting) })
+              : lasting === 1
+                ? m.saved_captures_gone_one()
+                : m.saved_captures_gone({ count: String(lasting) })}
+          </span>
         )}
       </p>
     </section>
@@ -278,7 +299,7 @@ interface SplitBandProps extends Pictures {
  * The band of the captures at the top of the split's step (decision of the import, point 22): the tile that adds a capture, and the state of the
  * total, the lines to pay against the amount of the expense, which an excess forbids to save and a shortfall leaves to the rest.
  */
-export function SplitBand({ captures, picture, state, onAdd, onView, gapError, errorId }: SplitBandProps): ReactNode {
+export function SplitBand({ captures, picture, photos, state, onAdd, onView, gapError, errorId }: SplitBandProps): ReactNode {
   const banner = totalBanner(state);
   if (banner === undefined) {
     return null;
@@ -306,6 +327,7 @@ export function SplitBand({ captures, picture, state, onAdd, onView, gapError, e
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
           <span className={styles.hint}>{hint}</span>
+          <KeptNotes captures={captures} photos={photos} />
         </p>
       </section>
       {gapError ? (
@@ -328,6 +350,40 @@ function splitTexts(check: TotalCheck, label: string, typed: number, gap: string
     case 'unchecked':
       return [m.ticket_split_unchecked({ captures: label }), m.ticket_split_unchecked_hint()];
   }
+}
+
+/**
+ * What the expense will keep of its captures, once read into one order: nothing on an instance without images, else how many, those that bring
+ * nothing new and those past ten (decision of the import, points 13 and 21); never a promise the instance does not keep.
+ */
+function KeptNotes({ captures, photos }: { readonly captures: TicketCaptures; readonly photos: boolean }) {
+  const { reading } = captures;
+  if (reading?.kind !== 'order') {
+    return null;
+  }
+  const note = keptNote(reading, photos);
+  const lines: string[] = [];
+  if (note.kind === 'disabled') {
+    lines.push(note.count === 1 ? m.ticket_kept_disabled_one() : m.ticket_kept_disabled());
+  } else {
+    lines.push(note.kept === 0 ? m.ticket_kept_none() : note.kept === 1 ? m.ticket_kept_one() : m.ticket_kept({ count: String(note.kept) }));
+    if (note.useless.length > 0) {
+      const [rank] = note.useless;
+      lines.push(
+        note.useless.length === 1 ? m.ticket_useless_one({ rank: String(rank) }) : m.ticket_useless({ ranks: joinNames(note.useless.map(String)) }),
+      );
+    }
+    if (note.overCap > 0) {
+      lines.push(
+        (note.overCap === 1 ? m.ticket_over_cap_one : m.ticket_over_cap)({ count: String(note.overCap), max: String(MAX_RECEIPT_CAPTURES) }),
+      );
+    }
+  }
+  return lines.map((line) => (
+    <span key={line} className={styles.hint}>
+      {line}
+    </span>
+  ));
 }
 
 /**
@@ -390,7 +446,7 @@ export function ReadOn({
 }
 
 /** The captures in small, each a button that opens the viewer on it once there is one; otherwise out of a reader of the screen's way. */
-function Thumbnails({ captures, picture, onView }: Pictures & { readonly onView?: OnView }) {
+function Thumbnails({ captures, picture, onView }: Omit<Pictures, 'photos'> & { readonly onView?: OnView }) {
   return (
     <ul className={styles.thumbnails} {...(onView === undefined ? { 'aria-hidden': true } : {})}>
       {captures.captures.map((capture, index) => (

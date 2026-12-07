@@ -24,7 +24,7 @@ import {
   typedSum,
 } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
-import { paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
+import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { CaptureViewing } from './CaptureViewer.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
@@ -126,17 +126,27 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // The captures of a receipt, read on the expense's step.
   const ticket = useTicketReading({ today, online });
   const importing = ticket.state.captures.length > 0 || ticket.state.invalid > 0;
+  const { reading, readingKeys } = ticket.state;
+  // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
+  const keptCaptures =
+    view.edit.photos && reading !== undefined
+      ? async () => {
+          const { kept, useful } = capturesToKeep(reading);
+          const brought = await ticket.keep(kept.flatMap((index) => readingKeys[index] ?? []));
+          return { captures: brought.captures, lost: brought.lost + useful - kept.length };
+        }
+      : undefined;
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     captures: ticket.state.captures.length > 0,
+    keptCaptures,
     // Saved only once every capture is read into one order, the lines then all there; captures all invalid leave nothing to wait for.
     waiting: ticket.state.captures.length > 0 && !readyToSplit(ticket.state),
   });
   const { state, dispatch, errors } = frame;
   // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read
   // over fields still empty.
-  const { reading, readingKeys } = ticket.state;
   useLayoutEffect(() => {
     if (reading !== undefined) {
       dispatch({ type: 'reading', reading, captures: readingKeys, today });
@@ -150,13 +160,19 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     ticket.clear();
     dispatch({ type: 'plain' });
   };
+  // While saving, the captures stay as they were: those to keep are being reduced, and a capture added or taken out then would be lost unsaid.
   const receipt: Receipt = {
     reading: ticket,
     importing,
     openGallery: () => {
-      gallery.current?.click();
+      if (!frame.sending) {
+        gallery.current?.click();
+      }
     },
     leave: () => {
+      if (frame.sending) {
+        return;
+      }
       if (readLines(state) > 0) {
         setLeaving(true);
       } else {
@@ -167,6 +183,9 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       dispatch({ type: 'takeReceiptAmount' });
     },
     remove: (key) => {
+      if (frame.sending) {
+        return;
+      }
       if (ticket.state.captures.length === 1) {
         plain();
       } else {
@@ -194,7 +213,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       onChange={(event: ChangeEvent<HTMLInputElement>) => {
         const files = [...(event.target.files ?? [])];
         event.target.value = '';
-        if (files.length > 0) {
+        if (files.length > 0 && !frame.sending) {
           ticket.add(files);
         }
       }}
@@ -273,7 +292,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
                     onAdd: receipt.openGallery,
                     onRemove: receipt.remove,
                     // A capture added here, read on this step: the band of the expense's step says the reading as it goes.
-                    ...(readyToSplit(ticket.state) ? {} : { reading: <ReceiptBand receipt={receipt} state={state} /> }),
+                    ...(readyToSplit(ticket.state) ? {} : { reading: <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} /> }),
                   },
                 }
               : // Matched with their reading, in amounts: a split saved by shares keeps its tabs (a split by shares after an import is an open
@@ -395,16 +414,19 @@ interface Receipt {
 function ReceiptBand({
   receipt,
   state,
+  photos,
   onView,
 }: {
   readonly receipt: Receipt;
   readonly state: FormState;
+  readonly photos: boolean;
   readonly onView?: (capture: number) => void;
 }) {
   return (
     <ExpenseBand
       captures={receipt.reading.state}
       picture={receipt.reading.picture}
+      photos={photos}
       state={state}
       onAdd={receipt.openGallery}
       onRemove={receipt.remove}
@@ -496,8 +518,16 @@ function ExpenseStep({
           : {})}
       />
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
-        {importing ? <ReceiptBand receipt={receipt} state={state} onView={setViewing} /> : null}
-        {kept === undefined ? null : <KeptBand captures={kept.captures} picture={kept.picture} missing={kept.missing} onView={setViewing} />}
+        {importing ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
+        {kept === undefined ? null : (
+          <KeptBand
+            captures={kept.captures}
+            picture={kept.picture}
+            missing={kept.missing}
+            removable={kept.onRemove !== undefined}
+            onView={setViewing}
+          />
+        )}
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input

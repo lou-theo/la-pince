@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 
+import { skipWaitingMessage } from '../model/skipWaiting.ts';
+
 /** The browser's APIs that bring a new version of the app into the open page, so that tests hand it fake ones. */
 export interface UpdateHost {
-  readonly serviceWorker: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener' | 'getRegistration'>;
+  readonly serviceWorker: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener' | 'getRegistration' | 'ready'>;
   readonly document: Pick<Document, 'visibilityState' | 'addEventListener'>;
   readonly reload: () => void;
 }
@@ -11,6 +13,9 @@ export interface UpdateHost {
 export interface AppUpdate {
   readonly hold: () => () => void;
 }
+
+/** How long a new service worker may stay installed before the page asks it again to take over: it is activated within milliseconds otherwise. */
+export const ASK_AGAIN_MS = 1_000;
 
 /**
  * Brings a new version of the app into the open page: the new service worker takes over as soon as it is installed (`src/sw/sw.ts`), and the page
@@ -52,6 +57,36 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
       if (worker.state === 'activated') {
         activated();
       }
+    });
+  });
+  // Chromium leaves a new service worker installed, despite `skipWaiting`, when a request of the page reaches the old one as it is let go (more
+  // than 48 s seen, five minutes during a preload). Asked again, it takes over at once.
+  const followed = new WeakSet<ServiceWorker>();
+  const askAgain = (worker: ServiceWorker | null) => {
+    if (worker === null || followed.has(worker)) {
+      return;
+    }
+    followed.add(worker);
+    const ask = () => {
+      if (worker.state === 'installed') {
+        worker.postMessage(skipWaitingMessage);
+        setTimeout(ask, ASK_AGAIN_MS);
+      }
+    };
+    // A worker reaches `installed` once: one chain of asks at most.
+    const arm = () => {
+      if (worker.state === 'installed') {
+        setTimeout(ask, ASK_AGAIN_MS);
+      }
+    };
+    arm();
+    worker.addEventListener('statechange', arm);
+  };
+  void host.serviceWorker.ready.then((registration) => {
+    askAgain(registration.waiting);
+    askAgain(registration.installing);
+    registration.addEventListener('updatefound', () => {
+      askAgain(registration.installing);
     });
   });
   host.document.addEventListener('visibilitychange', () => {

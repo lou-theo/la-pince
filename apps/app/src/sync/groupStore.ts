@@ -83,9 +83,10 @@ export interface GroupStore {
   /**
    * Queues a revision on the phone with the instant it was recorded, shows it at once over the server's copy, then tries to send the outbox. The
    * captures of a receipt it brings are encoded once, cited by the revision after those it cites already, and sent before it; the phone short of
-   * room for them, the revision is queued without them.
+   * room for them, the revision is queued without them. `unkept` counts captures of the receipt the screen could not bring (past the most a revision
+   * cites, not reduced), told with those not kept here.
    */
-  readonly enqueue: (operation: Operation, captures?: readonly CaptureToKeep[]) => Promise<QueueResult>;
+  readonly enqueue: (operation: Operation, captures?: readonly CaptureToKeep[], unkept?: number) => Promise<QueueResult>;
   /**
    * Captures not kept since the last `dismissCapturesNotKept`, one report per revision in the order they were found, for the screen to tell and then
    * dismiss; the same array until it changes.
@@ -540,7 +541,7 @@ export function createGroupStore(
     },
     load,
     sync,
-    async enqueue(entered, captures = []) {
+    async enqueue(entered, captures = [], unkept = 0) {
       // The server would refuse it: checked before queuing, so that the person can still change it.
       if (state.status === 'ready' && unknownMembers(entered, new Set(state.group.members.map((member) => member.id))).length > 0) {
         return { ok: false, error: 'unknown_member' };
@@ -592,9 +593,14 @@ export function createGroupStore(
         );
       }
       // Not kept: those past the most a revision cites, and those the phone could not encode or store; one the revision cites already is kept.
-      const lost = encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length;
+      const lost = (encoded === undefined ? captures.length : cited.leftOut.length + brought.length - stored.length) + unkept;
       if (lost > 0) {
-        reportNotKept({ operation: operation.id, revision: operation.revisionId, notKept: lost, total: encoded?.length ?? captures.length });
+        reportNotKept({
+          operation: operation.id,
+          revision: operation.revisionId,
+          notKept: lost,
+          total: (encoded?.length ?? captures.length) + unkept,
+        });
       }
       // A pass may have read the outbox again since the revision was stored.
       if (!outbox.some((entry) => entry.key === key)) {
