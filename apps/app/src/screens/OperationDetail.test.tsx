@@ -3,7 +3,7 @@ import { cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup } from '../testing/group.ts';
+import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import glyph from './EmojiGlyph.module.css';
 import operations from './Operations.module.css';
@@ -313,5 +313,49 @@ describe('a deleted operation opened', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Remboursement supprimé' })).toBeDefined();
     expect(spokenText(screen.getByRole('link', { name: /^Supprimé dans Tricount/ }))).toBe('Supprimé dans TricountHistorique');
     expect(screen.getByText('Chloé a remboursé Alice')).toBeDefined();
+  });
+});
+
+describe('tags of an operation opened', () => {
+  const base = { id: 'op-pizza', date: '2026-11-21', title: 'Pizzas', payer: 'm1', author: 'm1' };
+  /** The tags under the day, as they read, or none without their list. */
+  const tagsShown = () => {
+    const list = screen.queryByRole('list', { name: 'Étiquettes' });
+    return list === null ? null : [...list.children].map(spokenText);
+  };
+
+  it('shows them under the day in the order of the types, an archived one as the others, none the group no longer has, nothing to touch', async () => {
+    const tagged = change({ ...base, tags: { place: 't-mountain', category: 't-cinema', gone: 't-gone' } });
+    await openAsBruno(token, '/operations/op-pizza', { more: [tagged], group: testTaggedGroup });
+    await screen.findByRole('heading', { level: 2, name: 'Pizzas' });
+    expect(tagsShown()).toStrictEqual(['Cinéma', 'Montagne']);
+    expect(screen.getByRole('list', { name: 'Étiquettes' }).querySelector('button, a')).toBeNull();
+  });
+
+  it('shows no list without a tag the group has, nor on a reimbursement', async () => {
+    const more = [
+      change({ ...base, tags: { gone: 't-gone' } }),
+      change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm2', lines: [['m1', 500]], kind: 'reimbursement' }),
+    ];
+    await openAsBruno(token, '/operations/op-pizza', { more, group: testTaggedGroup });
+    await screen.findByRole('heading', { level: 2, name: 'Pizzas' });
+    expect(tagsShown()).toBeNull();
+    cleanup();
+    await openAsBruno(token, '/operations/op-back', { more, group: testTaggedGroup });
+    await screen.findByRole('heading', { level: 2, name: 'Rendu' });
+    expect(tagsShown()).toBeNull();
+  });
+
+  it('shows those of a deleted expense, and those of each version on its screen', async () => {
+    const first = change({ ...base, tags: { category: 't-groceries' } });
+    const second = change({ ...base, tags: { category: 't-restaurant', place: 't-mountain' }, createdSeq: first.createdSeq });
+    const deleted = change({ ...base, deleted: true, createdSeq: first.createdSeq });
+    await openAsBruno(token, '/operations/op-pizza', { more: [first, second, deleted], group: testTaggedGroup });
+    await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' });
+    expect(tagsShown()).toStrictEqual(['Restaurant', 'Montagne']);
+    cleanup();
+    await openAsBruno(token, `/operations/op-pizza/versions/${first.revisionId}`, { more: [first, second, deleted], group: testTaggedGroup });
+    await screen.findByRole('heading', { level: 1, name: 'Version 1 / 3' });
+    expect(tagsShown()).toStrictEqual(['Courses']);
   });
 });

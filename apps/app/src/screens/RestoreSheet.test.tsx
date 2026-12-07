@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup } from '../testing/group.ts';
+import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
 import { OperationHistory } from './OperationHistory.tsx';
@@ -252,6 +252,31 @@ describe('restoring a version', () => {
     await screen.findByRole('heading', { level: 1, name: 'Version 2 / 4' });
     expect(screen.getByRole('button', { name: 'Restaurer cette version' })).toBeDefined();
     expect(third.title).toBe('Dîner du samedi');
+  });
+
+  it('restores the tags as written, one the group no longer has included, and « Annuler » brings back those of the version before', async () => {
+    const [first] = dinner();
+    const base = { id: 'op-dinner', date: '2026-11-21', title: 'Dîner', entry: dinnerEntry(8_401, [wine]), createdSeq: first.createdSeq };
+    const versions = [
+      change({ ...base, author: 'm1', tags: { category: 't-groceries', gone: 't-gone' } }),
+      change({ ...base, author: 'm3', tags: { category: 't-restaurant' } }),
+    ];
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: versions, group: testTaggedGroup });
+    await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    // Only the tags the group has: the one of a type deleted since is not said.
+    expect(spokenText(within(sheet).getByText('Les étiquettes').parentElement ?? document.body)).toBe('Les étiquettesRestaurant devient Courses');
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).toMatchObject({ restoredFrom: versions[0]?.revisionId, tags: { category: 't-groceries', gone: 't-gone' } });
+    await user.click(within(band()).getByRole('button', { name: 'Annuler cette restauration' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(2);
+    });
+    expect(posted[1]).toMatchObject({ restoredFrom: versions[1]?.revisionId, tags: { category: 't-restaurant' } });
   });
 
   it('restores a reimbursement of the import: « celui saisi dans Tricount », what I received', async () => {

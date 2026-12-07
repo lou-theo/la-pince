@@ -131,3 +131,26 @@ export function ArchiveIcon({ className = styles.icon }: { readonly className?: 
     </svg>
   );
 }
+
+/**
+ * A tag only read, on an expense and in its history: tinted, its name in the strong color, nothing to touch (decision `docs/decisions/etiquettes.md`,
+ * point 14). `struck` for the tag a version replaced.
+ */
+export function TagLabel({
+  name,
+  hue,
+  size = 'regular',
+  struck = false,
+}: {
+  readonly name: string;
+  readonly hue: number;
+  /** 26 px under the date of the detail, smaller in a line of the history. */
+  readonly size?: 'regular' | 'small';
+  readonly struck?: boolean;
+}): ReactNode {
+  return (
+    <span className={`${styles.colors ?? ''} ${styles.label ?? ''} ${size === 'small' ? (styles.labelSmall ?? '') : ''}`} style={tagStyle(hue)}>
+      <span className={styles.name}>{struck ? <s>{name}</s> : name}</span>
+    </span>
+  );
+}
