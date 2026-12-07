@@ -656,6 +656,12 @@ describe('the viewer of the captures of an import', () => {
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
     await user.keyboard('{ArrowLeft}');
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
+    // From a line of the capture left, the arrows still slide: the focus kept in the viewer.
+    within(capture(1)).getAllByRole('button')[0]?.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(viewer());
+    await user.keyboard('{ArrowLeft}');
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
     // The head of the receipt first, then a dish ordered twice in one line, its two separate amounts told.
     expect(lineTexts(1)).toStrictEqual([
       'Chez Paulette Burgers',

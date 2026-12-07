@@ -170,12 +170,17 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
         className={styles.viewer}
         aria-labelledby={titleId}
         onClose={onClosed}
+        tabIndex={-1}
         onKeyDown={(event) => {
-          if (event.key === 'ArrowRight' && shown < count - 1) {
-            go(shown + 1, true);
-          } else if (event.key === 'ArrowLeft' && shown > 0) {
-            go(shown - 1, true);
+          const next = event.key === 'ArrowRight' ? shown + 1 : event.key === 'ArrowLeft' ? shown - 1 : undefined;
+          if (next === undefined || next < 0 || next >= count) {
+            return;
           }
+          // The capture left goes inert: a focus left in it would drop to the page, out of reach of the arrows.
+          if (track.current?.contains(document.activeElement) === true) {
+            dialog.current?.focus();
+          }
+          go(next, true);
         }}
       >
         <header className={styles.bar}>
