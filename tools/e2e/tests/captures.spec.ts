@@ -1,9 +1,12 @@
 import {
+  type CaptureVersion,
   captureVersion,
+  changesResponseSchema,
   convertTricount,
   encodeStoredCapture,
   operationBatchResponseSchema,
   operationSchema,
+  readReceiptOrder,
   receiptCaptureReadSchema,
 } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
@@ -11,6 +14,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, openAs, wake } from './app.ts';
+import { keptCapture, pauletteBottom, pauletteTop } from './receipt.ts';
 
 // A reading of an invented order, its boxes in pixels of the JPEG below.
 const reading = receiptCaptureReadSchema.parse({
@@ -107,4 +111,113 @@ test('a capture kept with an expense is preloaded after the group is read, serve
   await page.getByRole('dialog').getByRole('button', { name: 'Retirer', exact: true }).click();
   await expect(page).toHaveURL(`${appUrl()}/`);
   await expect.poll(() => cached(page, [image, `${image}/reading`])).toStrictEqual([false, false]);
+});
+
+test('an expense kept with its captures opens in « Modifier » on another phone, online then offline, and a capture taken out leaves with its lines', async ({
+  browser,
+}, info) => {
+  test.setTimeout(90_000);
+  const token = tokenFor(info.project.name, 'captures-edit');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id ?? '';
+  const [agathe, basile, capucine] = ['Agathe', 'Basile', 'Capucine'].map(idOf);
+  const three = [agathe, basile, capucine];
+
+  // As the outbox of a first phone sends an expense with a receipt: the value of each capture, then the revision that cites them.
+  const id = `e2e-captures-edit-${info.project.name}`;
+  const kept = [await keptCapture(browser, pauletteTop), await keptCapture(browser, pauletteBottom)];
+  const versions: CaptureVersion[] = [];
+  for (const capture of kept) {
+    const value = encodeStoredCapture(capture);
+    const version = await captureVersion(value);
+    const sent = await fetch(`${appUrl()}/api/groups/${token}/operations/${id}/captures/${version}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: value,
+    });
+    expect(sent.status).toBe(204);
+    versions.push(version);
+  }
+  const read = readReceiptOrder(kept.map((capture) => capture.reading));
+  if (read.kind !== 'order') {
+    throw new Error('the two captures read as one order');
+  }
+  const { dishes, fees } = read.order;
+  // The first three dishes each to one, the rest shared by the three.
+  const items = [
+    ...dishes.map((dish, index) => ({
+      label: dish.label,
+      amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
+      members: index < 3 ? [three[index]] : three,
+    })),
+    ...fees.map((fee) => ({ label: fee.label, amount: fee.amount, members: three })),
+  ];
+  const revision = (revisionId: string) =>
+    operationSchema.parse({
+      id,
+      revisionId,
+      title: 'Chez Paulette Burgers',
+      date: '2026-12-04',
+      entry: { version: 2, kind: 'expense', payer: agathe, total: 6518, lines: [], items },
+      captures: versions.map((version) => ({ version })),
+    });
+  const written = await fetch(`${appUrl()}/api/groups/${token}/operations`, {
+    method: 'POST',
+    body: JSON.stringify({ operations: [revision(`${id}-r1`)] }),
+  });
+  expect(operationBatchResponseSchema.parse(await written.json()).results).toMatchObject([{ status: 'written' }]);
+
+  // Another phone opens the group: its captures preloaded in the background, then « Modifier la dépense ».
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await openAs(page, token, 'Basile');
+  const images = versions.map((version) => `/api/groups/${token}/operations/${id}/captures/${version}`);
+  await expect.poll(() => cached(page, [...images, ...images.map((image) => `${image}/reading`)])).toStrictEqual([true, true, true, true]);
+  const edit = `${appUrl()}/g/${token}/operations/${id}/modifier`;
+  const band = page.getByRole('region', { name: '2 captures de la commande' });
+  const viewer = page.getByRole('dialog', { name: /^Capture \d sur \d$/ });
+
+  for (const offline of [false, true]) {
+    await context.setOffline(offline);
+    await page.goto(edit);
+    await expect(band.getByText('gardées avec la dépense')).toBeVisible();
+    await expect(band.getByRole('img', { name: 'Capture 2' })).toBeVisible();
+    await band.getByRole('button', { name: 'Voir la capture 2' }).click();
+    const second = viewer.getByRole('region', { name: 'Capture 2' });
+    await expect(second.getByText('Lu sur la capture 2')).toBeVisible();
+    await expect(second.getByText('compté une fois')).toBeVisible();
+    await expect(second.getByRole('img', { name: 'Capture 2' })).toBeVisible();
+    // A line opens the sheet of its separate amount, as the import's viewer does.
+    await second.getByRole('button', { name: /^Frites patates douces/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+    await expect(sheet.getByText('Lu sur la capture 2')).toBeVisible();
+    await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(sheet).toBeHidden();
+    await viewer.getByRole('button', { name: 'Fermer', exact: true }).click();
+    await expect(viewer).toBeHidden();
+  }
+  await context.setOffline(false);
+
+  // Capture 2 out: its fries and its fees leave, their 9,98 € going to the rest; the version saved cites capture 1 only.
+  await page.goto(edit);
+  await band.getByRole('button', { name: 'Voir la capture 2' }).click();
+  await viewer.getByRole('button', { name: 'Retirer la capture 2' }).click();
+  const removal = page.getByRole('dialog', { name: 'Retirer la capture 2 ?' });
+  await expect(removal.getByText(/^Leur montant \(9,98\s€\) va au reste\.$/u)).toBeVisible();
+  await removal.getByRole('button', { name: 'Retirer la capture', exact: true }).click();
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 1');
+  await viewer.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(page.getByRole('region', { name: '1 capture de la commande' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}/operations/${id}`);
+  await expect
+    .poll(async () => {
+      const changes = changesResponseSchema.parse(await (await fetch(`${appUrl()}/api/groups/${token}/changes`)).json());
+      const last = changes.changes.findLast((change) => change.id === id);
+      return last !== undefined && 'entry' in last && last.entry.version === 2
+        ? { captures: last.captures, labels: last.entry.items?.map((item) => item.label), total: last.entry.total }
+        : undefined;
+    })
+    .toStrictEqual({ captures: [{ version: versions[0] }], labels: items.slice(0, 4).map((item) => item.label), total: 6518 });
+  await context.close();
 });
