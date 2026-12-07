@@ -2,6 +2,7 @@ import { groupIdSchema, memberIdSchema, operationSchema } from '@la-pince/core';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 
+import { CAPTURE_CACHE } from '../storage/captureCache.ts';
 import { deleteGroupDb, openGroupDb } from '../storage/groupDb.ts';
 import { GROUP_EMOJI_CACHE } from '../storage/groupEmojiCache.ts';
 import { type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
@@ -70,6 +71,7 @@ function phone(fail?: 'notifications' | 'database' | 'caches') {
   const done: string[] = [];
   const caches = new Map([
     [PHOTO_CACHE, memoryCache()],
+    [CAPTURE_CACHE, memoryCache()],
     [GROUP_EMOJI_CACHE, memoryCache()],
     ['la-pince-emoji', memoryCache()],
   ]);
@@ -154,9 +156,12 @@ describe('removing a group from the phone', () => {
     const db = await notificationsOf([corse, 'corse'], [ski, 'ski']);
     const { sources, done, caches, opened, subscription } = phone();
     const photo = (group: string) => `https://la-pince.example/api/groups/${group}/members/m1/photos/v1`;
+    const capture = (group: string) => `https://la-pince.example/api/groups/${group}/operations/o1/captures/AAAAAAAAAAAAAAAAAAAAAA`;
     for (const group of [corse, ski]) {
       await caches.get(PHOTO_CACHE)?.put(photo(group), new Response('photo'));
       await caches.get(GROUP_EMOJI_CACHE)?.put(`https://la-pince.example/api/groups/${group}/emoji/e1/images/v1`, new Response('image'));
+      await caches.get(CAPTURE_CACHE)?.put(capture(group), new Response('capture'));
+      await caches.get(CAPTURE_CACHE)?.put(`${capture(group)}/reading`, new Response('{}'));
     }
     await caches.get('la-pince-emoji')?.put('https://la-pince.example/emoji/catalog.json', new Response('{}'));
 
@@ -176,7 +181,8 @@ describe('removing a group from the phone', () => {
     expect(subscription.unsubscribed).toBe(false);
     expect(await databases()).toBe(1);
     expect(await (await openGroupDb(ski)).loadCurrentMember()).toBe('m1');
-    expect(opened).toStrictEqual([PHOTO_CACHE, GROUP_EMOJI_CACHE]);
+    expect(opened).toStrictEqual([PHOTO_CACHE, CAPTURE_CACHE, GROUP_EMOJI_CACHE]);
+    expect(caches.get(CAPTURE_CACHE)?.urls()).toStrictEqual([capture(ski), `${capture(ski)}/reading`]);
     expect(caches.get(PHOTO_CACHE)?.urls()).toStrictEqual([photo(ski)]);
     expect(caches.get(GROUP_EMOJI_CACHE)?.urls()).toStrictEqual([`https://la-pince.example/api/groups/${ski}/emoji/e1/images/v1`]);
     expect(caches.get('la-pince-emoji')?.urls()).toHaveLength(1);

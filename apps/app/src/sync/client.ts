@@ -103,6 +103,16 @@ export function photoUrl(token: string, member: MemberId, version: PhotoVersion)
   return `/api/groups/${encodeURIComponent(token)}/members/${encodeURIComponent(member)}/photos/${version}`;
 }
 
+/** Address of the image of a capture of a receipt kept with an expense, whose bytes never change, its version naming them all. */
+export function captureUrl(token: string, operation: OperationId, version: CaptureVersion): string {
+  return `/api/groups/${encodeURIComponent(token)}/operations/${encodeURIComponent(operation)}/captures/${version}`;
+}
+
+/** Address of the reading of a capture of a receipt, beside its image. */
+export function captureReadingUrl(token: string, operation: OperationId, version: CaptureVersion): string {
+  return `${captureUrl(token, operation, version)}/reading`;
+}
+
 /** Address of a version of the image of an emoji of the group, whose bytes never change. */
 export function groupEmojiImageUrl(token: string, emoji: GroupEmojiId, version: EmojiImageVersion): string {
   return `/api/groups/${encodeURIComponent(token)}/emoji/${encodeURIComponent(emoji)}/images/${version}`;

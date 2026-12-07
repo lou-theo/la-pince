@@ -1,13 +1,14 @@
-import { type ApiError, operationSchema } from '@la-pince/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { type ApiError, captureVersionSchema, operationSchema } from '@la-pince/core';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openGroupDb } from '../storage/groupDb.ts';
 import { addTakenOver, listPhoneGroups, recordOpening } from '../storage/phoneGroups.ts';
 import { pendingRemovals } from '../storage/removalJournal.ts';
-import { json } from '../testing/fake-server.ts';
-import { openAsBruno } from '../testing/group.ts';
+import { change, json } from '../testing/fake-server.ts';
+import { openAsBruno, testGroup } from '../testing/group.ts';
+import { memoryCache } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-group-screen-tests-012';
@@ -32,6 +33,54 @@ describe('screen of a group', () => {
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
     expect(screen.getByRole('link', { name: /^Bruno \(moi\).*15,00/ })).toBeDefined();
+  });
+});
+
+describe('captures of receipts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const version = captureVersionSchema.parse('AAAAAAAAAAAAAAAAAAAAAA');
+  const delivery = () => ({ ...change({ id: 'op-delivery', date: '2026-12-04' }), captures: [{ version }] });
+  const image = `/api/groups/${token}/operations/op-delivery/captures/${version}`;
+  /** The addresses the preload asks for, through the page's fetch, each answered as missing. */
+  function watchPreload(): string[] {
+    vi.stubGlobal('caches', { open: () => Promise.resolve(memoryCache()) });
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      asked.push(new URL(request.url).pathname);
+      return Promise.resolve(new Response('', { status: 404 }));
+    });
+    return asked;
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it('preloads the readings, then the images, of the captures the current revisions cite, once the group is read', async () => {
+    const asked = watchPreload();
+    await openAsBruno(token, '', { more: [delivery()], group: { ...testGroup, photos: true } });
+    await waitFor(() => {
+      expect(asked).toStrictEqual([`${image}/reading`, image]);
+    });
+  });
+
+  it('preloads nothing over the copy shown before a read, nor on an instance that keeps no images', async () => {
+    const asked = watchPreload();
+    await openAsBruno(token, '', { more: [delivery()], group: { ...testGroup, photos: true } });
+    await waitFor(() => {
+      expect(asked).toHaveLength(2);
+    });
+    cleanup();
+    asked.length = 0;
+    // Opened again on the copy kept, the server out of reach: the copy is older than the screen.
+    await openAsBruno(token, '', { more: [delivery()], group: { ...testGroup, photos: true }, down: () => true });
+    await settle();
+    expect(asked).toStrictEqual([]);
+    cleanup();
+
+    await openAsBruno('demo-token-without-images-of-the-screen-0', '', { more: [delivery()] });
+    await settle();
+    expect(asked).toStrictEqual([]);
   });
 });
 

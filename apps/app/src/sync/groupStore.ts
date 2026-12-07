@@ -13,6 +13,7 @@ import {
 } from '@la-pince/core';
 
 import { capturesOf, type EncodedCapture, withCaptures, withoutCapture } from '../model/keptCaptures.ts';
+import { keepSentCapture } from '../storage/captureCache.ts';
 import {
   askPersistentStorage,
   type CompleteRead,
@@ -28,7 +29,7 @@ import {
 import { pendingRemovals } from '../storage/removalJournal.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { type CaptureToKeep, encodeCaptures } from './captures.ts';
-import type { ApiClient, CaptureError, LoadError } from './client.ts';
+import { type ApiClient, type CaptureError, captureUrl, type LoadError } from './client.ts';
 
 export type GroupState =
   | { readonly status: 'loading' }
@@ -601,6 +602,11 @@ export function createGroupStore(
       }
       publishOutbox();
       void flush();
+      // Kept on this phone, under the addresses the server will serve them at, so that their author sees them offline; not waited for, the entry
+      // showing first.
+      for (const { version, value } of stored) {
+        void keepSentCapture(captureUrl(token, operation.id, version), value).catch(() => undefined);
+      }
       return { ok: true };
     },
     start() {
