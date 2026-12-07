@@ -119,8 +119,8 @@ export async function startStack(root: string, browser: Browser): Promise<Stack 
       plugins: [
         {
           name: 'captures-reader-files',
-          configureServer: (server) => {
-            server.middlewares.use(readerAsIs);
+          configureServer: (dev) => {
+            dev.middlewares.use(readerAsIs);
           },
         },
       ],
