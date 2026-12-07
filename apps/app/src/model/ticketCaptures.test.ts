@@ -126,6 +126,13 @@ describe('captures added to those a saved expense keeps', () => {
       count: 1,
     });
   });
+
+  it('forgets those kept once a reading comes without them: the expense lost them all, its next captures an import of its own', () => {
+    const done = capturesReducer(apply({ type: 'add', keys: ['c'] }), { type: 'reading', reading: order, keys: ['a', 'c'], kept: ['a'] });
+    const alone = capturesReducer(done, { type: 'reading', reading: order, keys: ['c'] });
+    expect([done.kept, alone.kept, alone.readingKeys]).toStrictEqual([['a'], undefined, ['c']]);
+    expect(capturesReducer(alone, { type: 'reading', reading: order, keys: ['c'] })).toStrictEqual(alone);
+  });
 });
 
 describe('orderNames', () => {

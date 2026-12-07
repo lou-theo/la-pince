@@ -72,8 +72,15 @@ export function capturesReducer(state: TicketCaptures, action: CapturesAction): 
       return { ...state, trouble: undefined };
     case 'remove':
       return { ...state, captures: state.captures.filter((capture) => capture.key !== action.key), removedLines: action.removedLines };
-    case 'reading':
-      return { ...state, reading: action.reading, readingKeys: action.keys, ...(action.kept === undefined ? {} : { kept: action.kept }) };
+    case 'reading': {
+      // A reading without captures kept clears them: the expense saved may have lost them all, its next captures an import of its own.
+      const read = { ...state, reading: action.reading, readingKeys: action.keys };
+      if (action.kept !== undefined) {
+        return { ...read, kept: action.kept };
+      }
+      const { kept, ...plain } = read;
+      return kept === undefined ? read : plain;
+    }
     case 'acknowledge':
       return { ...state, invalid: 0 };
     case 'clear':
