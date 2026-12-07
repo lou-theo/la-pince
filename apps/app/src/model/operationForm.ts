@@ -57,7 +57,7 @@ export interface ReadMark {
   readonly sources: readonly ReadSource[];
   /** Its rank among the separate amounts of its line, a dish ordered N times giving N whose cents may differ by one. */
   readonly unit: number;
-  /** The amount read, in cents: a discount whose amount the person changed takes off what was paid otherwise than the receipt. */
+  /** The amount read, in cents: the amount typed is compared with it to tell a discount changed by hand, and it comes off the amount read when it leaves. */
   readonly amount: number;
   /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
   readonly touched: boolean;
@@ -69,6 +69,11 @@ export interface ReceiptFill {
   readonly title?: string;
   readonly date?: string;
   readonly amount?: string;
+  /**
+   * The amount the import set to keep what was paid once a read discount changed by hand left the form (decision of the import, point 13): no
+   * reading replaces it, only the read discounts that come, leave or change move it. Never with `amount`.
+   */
+  readonly ownAmount?: string;
   /** The amount of the order read, before discounts; absent without a total read. */
   readonly orderAmount?: number;
   /** Read lines taken out by hand: a later reading does not bring them back. */

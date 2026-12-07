@@ -376,7 +376,7 @@ describe('a read discount changed by hand (decision of the import, point 13)', (
     const { state } = promoChanged();
     const withoutQ = readAgain(state, ['p', 'r']);
     expect([withoutQ.state.amount, payersTotal(withoutQ.state), withoutQ.removedCharges]).toStrictEqual(['22,00', 2200, 1]);
-    expect(withoutQ.state.receipt).toStrictEqual({ orderAmount: 2000, dismissed: [] });
+    expect(withoutQ.state.receipt).toStrictEqual({ orderAmount: 2000, ownAmount: '22,00', dismissed: [] });
     expect(totalBanner(withoutQ.state)?.amount).toStrictEqual({ kind: 'differs', typed: 2200, read: 2000 });
     // A later reading leaves the amount alone; « Prendre » takes the receipt's, which a later reading may then correct again.
     const again = readAgain(withoutQ.state, ['p']).state;
@@ -426,6 +426,68 @@ describe('a read discount changed by hand (decision of the import, point 13)', (
     // For nobody, it took nothing off what was paid: the amount stays the reading's, as for a promo never changed.
     const nobody = apply(promoChanged().state, { type: 'uncheckAll' });
     expect(readAgain(nobody, ['p', 'r']).state.receipt?.amount).toBe('20,00');
+  });
+
+  it("leaves the amount as it is, the import's own, when the promo changed reached it", () => {
+    // A promo of 30,00 € on 25,00 € left nothing to pay, which the entry refuses: no amount keeps that.
+    const { state, index } = promoChanged('30');
+    for (const left of [readAgain(state, ['p', 'r']).state, apply(state, { type: 'removeItem', index })]) {
+      expect([left.amount, left.receipt?.ownAmount]).toStrictEqual(['25,00', '25,00']);
+    }
+    // An amount of 0 the reading wrote, which does not read as a total: nothing to keep either.
+    const zero: FormState = { ...state, amount: '0,00', receipt: { ...state.receipt, amount: '0,00', dismissed: [] } };
+    expect(apply(zero, { type: 'removeItem', index }).amount).toBe('0,00');
+  });
+
+  it('keeps what was paid when the capture of the promo comes back, the promo at its amount read', () => {
+    const withoutQ = readAgain(promoChanged().state, ['p', 'r']).state;
+    const back = readAgain(withoutQ, PQR).state;
+    expect([back.amount, payersTotal(back), back.receipt?.ownAmount]).toStrictEqual(['27,00', 2200, '27,00']);
+    expect(totalBanner(back)?.amount).toStrictEqual({ kind: 'differs', typed: 2700, read: 2500 });
+  });
+
+  /** The order of 27,00 € (20,00 € paid) on P, Q and R: the dish and the total on P, a promo of 5,00 € on Q, another of 2,00 € on R. */
+  const twoPromos = (keys: readonly string[]): ReceiptReading => {
+    const promos = [
+      ...(keys.includes('q') ? [charge('Code promo', 500, [at(keys.indexOf('q'), 0)])] : []),
+      ...(keys.includes('r') ? [charge('Remise fidélité', 200, [at(keys.indexOf('r'), 0)])] : []),
+    ];
+    const off = promos.reduce((sum, promo) => sum + promo.amount, 0);
+    return reading(
+      { dishes: [dish('Plat du jour', [2700], [at(0, 0)])], discounts: promos, total: cents(2000), amount: cents(2000 + off) },
+      keys.length,
+    );
+  };
+  const changedOf = (promo: string) => {
+    const first = withReading(expense(), twoPromos(PQR), { captures: PQR, today: TODAY }).state;
+    return apply(first, { type: 'openItem', index: 1 }, { type: 'item', index: 1, item: { ...lineAt(first, 1), amount: promo } });
+  };
+  const without = (state: FormState, keys: readonly string[]) => withReading(state, twoPromos(keys), { captures: keys, today: TODAY }).state;
+
+  it('keeps the amount it set when it happens to be the total printed, which a later reading never takes for a total paid typed', () => {
+    // 27,00 € less the promo changed to 7,00 € and the other of 2,00 €: 18,00 € paid; without the promo changed, 20,00 €, the total printed.
+    const changed = changedOf('7');
+    for (const left of [without(changed, ['p', 'r']), apply(changed, { type: 'removeItem', index: 1 })]) {
+      expect([left.amount, payersTotal(left)]).toStrictEqual(['20,00', 1800]);
+      const later = without(left, ['p', 'r']);
+      expect([later.amount, payersTotal(later), totalBanner(later)?.amount]).toStrictEqual([
+        '20,00',
+        1800,
+        { kind: 'differs', typed: 2000, read: 2200 },
+      ]);
+    }
+  });
+
+  it('keeps what was paid whatever the order in which the promos leave, by hand or with their capture', () => {
+    const changed = changedOf('3');
+    expect(payersTotal(changed)).toBe(2200);
+    const promoFirst = without(without(changed, ['p', 'r']), ['p']);
+    const otherFirst = without(without(changed, ['p', 'q']), ['p']);
+    const byHand = apply(changed, { type: 'removeItem', index: 1 }, { type: 'removeItem', index: 1 });
+    const byHandOtherFirst = apply(changed, { type: 'removeItem', index: 2 }, { type: 'removeItem', index: 1 });
+    for (const left of [promoFirst, otherFirst, byHand, byHandOtherFirst, withoutReceipt(without(changed, ['p', 'r']))]) {
+      expect([left.amount, payersTotal(left)]).toStrictEqual(['22,00', 2200]);
+    }
   });
 
   it('keeps what was paid to the cent, whatever the promo is changed to and however it leaves', () => {
