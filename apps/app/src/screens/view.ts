@@ -9,22 +9,32 @@ import type {
   MemberUpdate,
   NewGroupEmoji,
   NewMember,
+  NewTag,
+  NewTagType,
   Operation,
   OperationId,
   PhotoUndo,
   Share,
   SuggestedTransfer,
+  Tag,
+  TagId,
+  TagType,
+  TagTypeId,
+  TagTypeUpdate,
+  TagUpdate,
 } from '@la-pince/core';
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { BalanceLine, OperationView } from '../model/group.ts';
-import type { EmojiError, GroupEditError, PhotoError } from '../sync/client.ts';
+import type { EmojiError, GroupEditError, PhotoError, TagError } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 
 export type EditResult = { readonly ok: true } | { readonly ok: false; readonly error: GroupEditError };
 
 export type EmojiResult = { readonly ok: true } | { readonly ok: false; readonly error: EmojiError };
+
+export type TagResult = { readonly ok: true } | { readonly ok: false; readonly error: TagError };
 
 /** A change of photo made, with the undo the server gave for it, absent when there is nothing to put back; or why it failed. */
 export type PhotoResult = { readonly ok: true; readonly undo?: PhotoUndo } | { readonly ok: false; readonly error: PhotoError };
@@ -55,6 +65,18 @@ export interface GroupEdit {
   readonly updateEmoji: (id: GroupEmojiId, update: GroupEmojiUpdate) => Promise<EmojiResult>;
   /** Deletes an emoji of the group, `replacement` shown where it was used, `null` for the default emoji (and the mascot for the icon). */
   readonly deleteEmoji: (id: GroupEmojiId, replacement: Emoji | null) => Promise<EmojiResult>;
+  /** Creates a type of tag whose id was drawn when the screen to create it opened, sent again with each try. */
+  readonly createTagType: (type: NewTagType) => Promise<TagResult>;
+  /** Renames a type of tag or changes its hue. */
+  readonly updateTagType: (id: TagTypeId, update: TagTypeUpdate) => Promise<TagResult>;
+  /** Deletes a type of tag and every tag of it; the expenses keep naming them, shown nowhere (`OperationView.tags`). */
+  readonly deleteTagType: (id: TagTypeId) => Promise<TagResult>;
+  /** Creates a tag in a type, its id drawn when the screen to create it opened, sent again with each try. */
+  readonly createTag: (tag: NewTag) => Promise<TagResult>;
+  /** Renames a tag, replaces its keywords (the whole list), archives it or brings it back. */
+  readonly updateTag: (id: TagId, update: TagUpdate) => Promise<TagResult>;
+  /** Deletes a tag; the expenses keep naming it, shown nowhere. */
+  readonly deleteTag: (id: TagId) => Promise<TagResult>;
 }
 
 /** What the group's screens read: its live operations and balances, the server's copy overlaid with the outbox, seen as “who I am”. */
@@ -72,6 +94,10 @@ export interface GroupView {
   readonly groupEmoji: readonly GroupEmoji[];
   /** Address of the image of an emoji of the group, `undefined` for one deleted. */
   readonly emojiImageOf: (emoji: GroupEmoji) => string | undefined;
+  /** Types of tag of the group alive, in the order they were created, « Catégorie » first until deleted; empty on a copy saved before the tags. */
+  readonly tagTypes: readonly TagType[];
+  /** Tags of the group alive, archived ones included, in the order of their ids: each screen orders them itself. */
+  readonly tags: readonly Tag[];
   /** Queues a revision of an operation on the phone, shown at once, sent as soon as the server answers. */
   readonly enqueue: (operation: Operation) => Promise<QueueResult>;
   /** Operations whose revision waits in the outbox, counted in the balances. */

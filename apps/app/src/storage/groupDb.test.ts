@@ -241,6 +241,7 @@ describe('openGroupDb', () => {
   it.each([
     ['without a format, saved before the emoji', undefined],
     ['of format 2, saved before every revision was kept', 2],
+    ['of format 3, saved before the tags of an expense', 3],
   ])(
     'shows a copy %s with its cursor at 0 and its history short, then replaces it whole with a read from the start, keeping the outbox and who I am',
     async (_, format) => {
