@@ -468,7 +468,7 @@ Tests : `TicketImport.test.tsx`, sur une commande de deux captures du faux lecte
 
 ## App : captures après coup (modèle)
 
-Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reopened`, `withSavedReading`, `capturesKept`, `captureAbsence`, `captureAdding`, `keptTicket`, `savedReceiptReducer`), décision [Import de ticket](../decisions/import-de-ticket.md).
+Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reopened`, `withSavedReading`, `capturesKept`, `captureAbsence`, `captureAdding`, `keptTicket`, `savedReceiptReducer`, `captureRemovable`), décision [Import de ticket](../decisions/import-de-ticket.md).
 
 Ce modèle, sans écran, travaille comme celui de l'import sur le `FormState` de la saisie et la lecture du cœur (`ReceiptReading`), chaque capture désignée par une clé (`captures`) : celle que l'import lui donne pendant la saisie, la version de la capture gardée ensuite.
 
@@ -530,32 +530,44 @@ Les 10 minutes se comptent depuis le premier 404 que le téléphone a vu pour ce
 
 `keptTicket` donne les captures gardées d'une dépense comme l'import tient les siennes (`TicketCaptures`), dans l'ordre de la version, depuis ce que le téléphone a de chacune : sa lecture gardée et la taille de son image ; la taille tient lieu de la lecture d'image (`ocr`), qu'une capture gardée n'a plus, et la commande se relit des seules lectures (`readReceiptOrder`).
 
-`savedReceiptReducer` étend celui de l'import aux captures gardées : `reopen` refait le rapprochement (`reopened`) sur les seules lignes de la dépense, marques de lecture retirées, quand une lecture de capture arrive ; `removeCapture` retire la capture des captures citées et relit la commande sur les restantes (`withSavedReading`), les lignes lues sur elle seule partant et leur montant allant au reste ; la dernière retirée, la dépense redevient ordinaire (`withoutReceipt`).
+`savedReceiptReducer` étend celui de l'import aux captures gardées : `reopen` rapproche la dépense de la lecture de ses captures (`reopened`), et `removeCapture` retire une capture des captures citées en relisant la commande sur les restantes (`withSavedReading`), les lignes lues sur elle seule partant et leur montant allant au reste ; la dernière retirée, la dépense redevient ordinaire (`withoutReceipt`).
+
+Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ensuite (`rematched`) garde telles quelles les lignes déjà lues, gardées ou retirées à la main, avec les sources de la nouvelle lecture : une ligne renommée depuis reste lue ; seules les lignes lues pour la première fois se rapprochent comme à la réouverture.
+
+`captureRemovable` refuse tout retrait tant qu'une capture citée peut encore apporter sa lecture (pas encore chargée, hors ligne sans elle, introuvable depuis peu) : sans elle, on ne sait pas quelles lignes de la capture retirée se lisent aussi ailleurs et restent ; une capture perdue pour de bon ne l'apportera jamais et ne retient pas les autres.
 
 `captureAdding` dit si une capture peut s'ajouter à une dépense enregistrée : refusé tant qu'une capture gardée manque pour un temps, sa lecture étant nécessaire à la fusion ; permis sinon, avec les rangs des captures perdues pour de bon (`lost`), que l'avertissement propose de retirer.
 
-Tests : `captureViewer.test.ts` (couverture 100 %), sur une commande inventée en deux captures lues par `readReceiptOrder` et une commande d'un plat commandé deux fois, avec une propriété : une dépense importée, partagée de toutes les façons entre les cochés, avec ou sans reste partagé par parts, enregistrée, rouverte et relue sur les mêmes captures garde chaque part et le montant payé au centime et n'apporte aucune ligne nouvelle. Une seconde propriété : une capture retirée d'une dépense rouverte, ce qui a été payé et la somme des parts restent égaux.
+Tests : `captureViewer.test.ts` (couverture 100 %), sur une commande inventée en deux captures lues par `readReceiptOrder` et une commande d'un plat commandé deux fois, avec une propriété : une dépense importée, partagée de toutes les façons entre les cochés, avec ou sans reste partagé par parts, enregistrée, rouverte et relue sur les mêmes captures garde chaque part et le montant payé au centime et n'apporte aucune ligne nouvelle.
+
+Une seconde propriété : la capture A ou la B retirée d'une dépense rouverte, partagée de toutes les façons, ce qui a été payé reste, la somme des parts lui reste égale, et les lignes qui restent sont celles lues aussi sur l'autre capture, avec leurs membres et leur montant.
 
 ## App : captures d'une dépense enregistrée dans Modifier
 
-Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` de `src/screens/TicketBand.tsx`, `Absent` de `src/screens/CaptureViewer.tsx`, `src/screens/OperationForm.tsx`, `captureMissingSince` de `src/storage/device.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), points 35, 46 et 48.
+Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` de `src/screens/TicketBand.tsx`, `Absent` de `src/screens/CaptureViewer.tsx`, `src/screens/OperationForm.tsx`, `captureMissingSince` de `src/storage/device.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), points 31, 32 et 35.
 
 « Modifier la dépense » d'une version qui cite des captures charge chacune par `GroupView.loadCapture` (cache des captures, puis réseau), toutes ensemble à l'ouverture ; les versions chargées sont celles de l'ouverture, une capture retirée ensuite ne se recharge pas.
 
-Chaque lecture qui arrive relance le rapprochement des lignes (`reopen`) : la dépense se rouvre en mode import, lignes lues marquées, sans rien changer à ce qui sera enregistré.
+Chaque lecture qui arrive est rapprochée des lignes (`reopen`) : la dépense se rouvre en mode import, lignes lues marquées, sans rien changer à ce qui sera enregistré.
 
-L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent pour un temps (« 1 visible une fois en ligne ») ou pour de bon (« 1 perdue, à retirer ») ; sa carte de répartition et ses boutons restent ceux d'une dépense, sans tuile pour ajouter une capture.
+L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer ») ; sa carte de répartition et ses boutons restent ceux d'une dépense, sans tuile pour ajouter une capture.
 
 Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, sans tuile « + » ; la répartition par parts garde ses onglets et n'a pas de bandeau.
 
 Une capture absente se montre dans la visionneuse par sa raison, à la place de l'image : « Visible une fois en ligne » hors ligne, « Capture introuvable » (avec « Envoyée il y a peu » tant que l'absence est passagère), « Capture illisible » ; sa liste reste quand sa lecture est là, et une capture perdue pour de bon offre « Retirer la capture ».
 
-Le retrait passe par la feuille de l'import (`captureRemoval`) puis `removeCapture` ; la version enregistrée ne cite plus la capture, et une version qui ne change que ses captures compte comme un changement (`hasChanged`), qui demande « Abandonner cette saisie ? » et retient la mise à jour de l'app.
+Le retrait passe par la feuille de l'import (`captureRemoval`) puis `removeCapture`, et la version enregistrée ne cite plus la capture ; la poubelle de la visionneuse et « Retirer la capture » n'y sont offerts que quand `captureRemovable` le permet.
 
-Au retour du réseau, les captures qui manquaient pour un temps se rechargent ; l'absence se juge au chargement, si bien qu'une capture introuvable ne passe « perdue » qu'à un chargement suivant (retour du réseau ou nouvelle ouverture).
+Une version qui ne change que ses captures compte comme un changement (`hasChanged`) : la quitter demande « Abandonner cette saisie ? », et la mise à jour de l'app attend.
+
+Au retour du réseau, les captures qui manquaient pour un temps se rechargent ; une capture introuvable depuis peu se redemande chaque minute, la dernière fois à la fin de ses 10 minutes, où un dernier 404 la dit perdue.
+
+Chaque chargement d'une capture est numéroté : une réponse arrivée après celle d'un chargement plus récent est jetée, pour qu'un échec ancien ne remplace pas une capture montrée.
 
 `captureMissingSince` retient le premier 404 de chaque capture dans le stockage local du téléphone (`la-pince:captures-missing`, clé `opération/version`, les 100 plus récents), en mémoire quand le stockage est refusé ; une capture revue entière l'oublie.
 
-Une image sans taille lisible (pas un JPEG) compte comme illisible ; sur une instance sans KV (`photos` absent du groupe, ou une capture qui répond `disabled`), aucun bandeau ni visionneuse, et la dépense s'enregistre en citant ses captures comme avant.
+Une image sans taille lisible (pas un JPEG) compte comme illisible, sa lecture gardée pour la liste et le rapprochement.
 
-Tests : `KeptCaptures.test.tsx` (bandeau, visionneuse et feuille d'une ligne, retrait puis « Abandonner ? » puis version sans la capture, hors ligne puis réseau revenu, introuvable depuis 20 minutes et retrait proposé, illisible et introuvable passager, instance sans KV) ; `captures.spec.ts` dans Chromium et WebKit : dépense posée par l'API avec deux captures inventées lues pour de vrai, ouverte dans Modifier sur un autre navigateur, en ligne puis hors ligne (servie par le cache), capture 2 retirée et version relue par l'API.
+Sur une instance sans KV (`photos` absent du groupe, ou une capture qui répond `disabled`), ni bandeau ni visionneuse, et la dépense s'enregistre en citant ses captures comme avant.
+
+Tests : `KeptCaptures.test.tsx` (bandeau, visionneuse et feuille d'une ligne, retrait puis « Abandonner ? » puis version sans la capture, hors ligne puis réseau revenu, aucun retrait tant qu'une lecture manque, introuvable depuis 20 minutes et retrait proposé, illisible et introuvable passager, capture redemandée et montrée, instance sans KV) ; `captures.spec.ts` dans Chromium et WebKit : dépense posée par l'API avec deux captures inventées lues pour de vrai, ouverte dans Modifier sur un autre navigateur, en ligne puis hors ligne (servie par le cache), capture 2 retirée et version relue par l'API.
