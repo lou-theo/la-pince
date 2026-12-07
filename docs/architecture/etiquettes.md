@@ -126,7 +126,9 @@ Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `app
 
 Thème clair : teinte HSL(h, 75 %, 92 %) ; couleur forte HSL(h, 62 %, L), L la plus claire, par pas de 0,1 %, qui garde 5:1 (`MIN_CONTRAST`) en texte sur la teinte, sur `--color-background` et `--color-surface` du thème, et sous le blanc d'une étiquette choisie.
 
-Thème sombre, symétrique : teinte HSL(h, 45 %, 20 %) ; couleur forte HSL(h, 62 %, L), L la plus foncée qui garde 5:1 sur la teinte, sur les deux fonds sombres, et sous le texte foncé de l'app (`#1c1917`) d'une étiquette choisie. La luminosité de la teinte sombre a été choisie sur les captures des deux thèmes.
+Thème sombre, symétrique : teinte HSL(h, 45 %, 20 %) ; couleur forte HSL(h, 62 %, L), L la plus foncée qui garde 5:1 sur la teinte, sur les deux fonds sombres, et sous le texte foncé de l'app (`#1c1917`) d'une étiquette choisie.
+
+La luminosité de la teinte sombre est réglée à l'œil sur les deux thèmes, la seule valeur du calcul qui ne vient pas du contraste.
 
 Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#73a0de` en sombre.
 
@@ -156,9 +158,9 @@ Il porte `aria-pressed` (vrai pour `preselected` et `chosen`) et un libellé qui
 
 ### Création d'une étiquette
 
-`useCreateTag(view, type)` crée une étiquette par son seul nom, en ligne seulement : l'identifiant est tiré à l'ouverture du champ et renvoyé à chaque essai, pour qu'un essai dont la réponse s'est perdue retrouve l'étiquette créée.
+`useCreateTag(view, type)` crée une étiquette par son seul nom, en ligne seulement : chaque nom essayé garde l'identifiant de son premier envoi, renvoyé à chaque essai du même nom, pour qu'un essai dont la réponse s'est perdue retrouve l'étiquette créée.
 
-Un nouvel identifiant est tiré après une création, et quand le nom change après un essai en échec : le serveur répond à un identifiant connu comme à un rejeu, sans changer le nom, et l'app croirait créé un nom qu'il n'a pas.
+Un autre nom reçoit un nouvel identifiant : le serveur répond à un identifiant connu comme à un rejeu, sans changer le nom, et l'app croirait créé un nom qu'il n'a pas. Tous sont tirés à nouveau après une création.
 
 Un nom déjà pris dans le type, archivée comprise, se dit sous le champ avant tout envoi (« Déjà prise par « Cinéma », archivée ») et bloque l'envoi, l'étiquette du champ elle-même exceptée.
 
