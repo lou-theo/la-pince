@@ -1,8 +1,8 @@
-import type { Emoji, EmojiCatalog, SuggestionSources } from '@la-pince/core';
+import { type Emoji, type EmojiCatalog, emojiKey, type SuggestionSources } from '@la-pince/core';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { emojiKey, emojiName, type EmojiRow, isSearch, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
+import { emojiName, type EmojiRow, isSearch, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import styles from './EmojiPicker.module.css';
 import layout from './Layout.module.css';
