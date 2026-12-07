@@ -4,7 +4,8 @@ import { useLocation } from 'wouter';
 
 import { emojiErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { addKeyword, aliveByName, nameTakenBy } from '../model/groupEmoji.ts';
+import { aliveByName, nameTakenBy } from '../model/groupEmoji.ts';
+import { addKeyword, EMOJI_KEYWORDS } from '../model/keywords.ts';
 import type { EmojiError } from '../sync/client.ts';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
 import { EditOffline } from './EditOffline.tsx';
@@ -79,7 +80,7 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
 
   const takenBy = nameTakenBy(name, view.groupEmoji, id);
   const full = useMemo(() => aliveByName(view.groupEmoji).length >= MAX_GROUP_EMOJI, [view.groupEmoji]);
-  const fields = newGroupEmojiSchema.safeParse({ id, name, keywords: addKeyword(keywords, keywordDraft) });
+  const fields = newGroupEmojiSchema.safeParse({ id, name, keywords: addKeyword(keywords, keywordDraft, EMOJI_KEYWORDS) });
   const blocked = busy || reducing || !view.edit.online || full || chosen === undefined || !fields.success || takenBy !== undefined;
   const nameMessage = takenBy === undefined ? undefined : m.emoji_import_name_taken({ name: takenBy.name });
   // A name refused by the server is said by the name once the group read again shows who has it.
@@ -260,7 +261,15 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
             </p>
           )}
         </div>
-        <KeywordTags keywords={keywords} onChange={setKeywords} draft={keywordDraft} onDraft={setKeywordDraft} disabled={busy} />
+        <KeywordTags
+          keywords={keywords}
+          onChange={setKeywords}
+          draft={keywordDraft}
+          onDraft={setKeywordDraft}
+          hint={m.emoji_keywords_hint()}
+          limits={EMOJI_KEYWORDS}
+          disabled={busy}
+        />
         {message === undefined ? null : (
           <p className={styles.error} role="alert">
             {message}
