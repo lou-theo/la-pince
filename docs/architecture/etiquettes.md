@@ -115,3 +115,75 @@ Il donne « Catégorie » à la création d'un groupe (`fakeInstance`) et à la 
 Constructeurs des tests (`apps/app/src/testing/group.ts`) : `tagType` et `tag` font un type ou une étiquette comme le serveur les donne, `testTaggedGroup` le groupe des tests avec « Catégorie », le type « Lieu » et quatre étiquettes dont une archivée ; `change({ tags })` (`fake-server.ts`) fait une version étiquetée.
 
 Tests : `apps/app/src/sync/client.test.ts` (routes, corps envoyés, rejeux, erreurs et plafonds contre le faux serveur), `i18n/errors.test.ts`, `model/group.test.ts` et `model/history.test.ts` (étiquettes lues contre le groupe, restauration).
+
+## App : étiquettes du groupe
+
+Repères : `apps/app/src/model/tagColors.ts`, `apps/app/src/model/tags.ts`, `apps/app/src/screens/TagChip.tsx`, `apps/app/src/screens/GroupTags.tsx`, `apps/app/src/screens/useCreateTag.ts`, `GroupTagsLine` dans `apps/app/src/screens/Me.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 5, 11, 17 et 18.
+
+### Couleurs d'un type
+
+`tagPalettes(hue)` tire de la teinte d'un type, pour chaque thème, une teinte de fond (`tint`) et une couleur forte (`strong`), calculées une fois par teinte.
+
+Thème clair : teinte HSL(h, 75 %, 92 %) ; couleur forte HSL(h, 62 %, L), L la plus claire, par pas de 0,1 %, qui garde 5:1 (`MIN_CONTRAST`) en texte sur la teinte, sur `--color-background` et `--color-surface` du thème, et sous le blanc d'une étiquette choisie.
+
+Thème sombre, symétrique : teinte HSL(h, 45 %, 20 %) ; couleur forte HSL(h, 62 %, L), L la plus foncée qui garde 5:1 sur la teinte, sur les deux fonds sombres, et sous le texte foncé de l'app (`#1c1917`) d'une étiquette choisie.
+
+La luminosité de la teinte sombre est réglée à l'œil sur les deux thèmes, la seule valeur du calcul qui ne vient pas du contraste.
+
+Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#73a0de` en sombre.
+
+Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés dans `THEME_COLORS`, qu'un test relit contre `apps/app/src/styles/global.css` et `TagChip.module.css` : changer l'un sans l'autre fait échouer les tests.
+
+Les écrans posent les couleurs des deux thèmes en propriétés CSS sur l'élément (`tagStyle` : `--tag-light-tint`, `--tag-light-strong`, `--tag-dark-tint`, `--tag-dark-strong`), et la classe `tagColors` de `TagChip.module.css` en tire `--tag-tint`, `--tag-strong` et `--tag-on-strong` selon `:root[data-theme='dark']`, sans nouveau rendu au changement de thème.
+
+### Étiquette et nom d'un type
+
+`TagChip` est une étiquette en bouton de 34 px (`size="small"` pour une étiquette seulement lue), à quatre états : `preselected` (fond teinté, bord à 25 % de la couleur forte, étincelle et croix), `suggested` (bord en pointillés, « + »), `chosen` (fond de la couleur forte, coche), `plain` (fond de la surface, bord à 35 % de la couleur forte), pour une liste ou une recherche.
+
+Il porte `aria-pressed` (vrai pour `preselected` et `chosen`) et un libellé qui dit le geste après le nom (« Transport, choisie par l'app, toucher pour retirer ») ; `archived` ajoute une boîte et « archivée », dits aussi au lecteur d'écran.
+
+`TagTypeName` dit le nom d'un type après une pastille, tous deux dans sa couleur forte, en tête de chaque section d'un type.
+
+### Modèle
+
+`liveTagsOf` et `archivedTagsOf` donnent les étiquettes d'un type, non archivées ou archivées, dans l'ordre de leurs noms (sans casse ni accents) ; `searchTags` retrouve une étiquette par le début des mots de son nom ou de ses mots-clés, archivées comprises, comme la recherche des emoji du groupe.
+
+`tagUses(view.operations)` compte, pour chaque étiquette, les dépenses qui la portent (`OperationView.tags`, donc sans étiquette ni type inconnus ou supprimés), en attente comprises, remboursements exclus, et la place de sa dernière utilisation ; calculé une fois par tableau d'opérations, comme les usages des emoji du groupe.
+
+`byRecentUse` ordonne les dernières utilisées en tête, puis les jamais utilisées par nom.
+
+`nameTakenBy` trouve l'étiquette du même type, archivée comprise, qui porte déjà un nom comparé comme le serveur (`memberNameKey`).
+
+`cleanTagName` coupe un nom tapé à `MAX_TAG_NAME_LENGTH` caractères, que le champ ne laisse pas dépasser.
+
+### Création d'une étiquette
+
+`useCreateTag(view, type)` crée une étiquette par son seul nom, en ligne seulement : chaque nom essayé garde l'identifiant de son premier envoi, renvoyé à chaque essai du même nom, pour qu'un essai dont la réponse s'est perdue retrouve l'étiquette créée.
+
+Un autre nom reçoit un nouvel identifiant : le serveur répond à un identifiant connu comme à un rejeu, sans changer le nom, et l'app croirait créé un nom qu'il n'a pas. Tous sont tirés à nouveau après une création.
+
+Un nom déjà pris dans le type, archivée comprise, se dit sous le champ avant tout envoi (« Déjà prise par « Cinéma », archivée ») et bloque l'envoi, l'étiquette du champ elle-même exceptée.
+
+Un refus du serveur se dit par `tagErrorMessage`, le texte tapé restant ; un nom tapé retient la mise à jour de l'app.
+
+### Onglet Le groupe et liste
+
+La ligne « Étiquettes du groupe · N » de l'onglet Le groupe compte les étiquettes non archivées et nomme les types dans leur ordre (« Catégorie, Événement »), ou « Aucun type » ; elle existe sur toute instance, photos ou non, et mène à `/moi/groupe/etiquettes`, écran plein à sa propre barre (`chromeOf`).
+
+L'écran porte une recherche, puis une section par type dans l'ordre des types, bordée à gauche de sa couleur forte : en tête `TagTypeName` et « · N » (étiquettes non archivées), qui plie ou déplie la section (`aria-expanded`).
+
+Un seul type est déplié à la fois, gardé dans l'adresse (`?type=<id>`) pour le retour depuis une étiquette : sans paramètre ou un type que le groupe n'a plus, le premier type ; un paramètre vide, aucun.
+
+Déplié, un type montre ses étiquettes non archivées par nom, chacune avec « N dépenses » ou « pas encore utilisée », puis « Ajouter une étiquette », puis « Archivées · N » quand il en a, qui montre ou cache ses archivées en dessous (« archivée · N dépenses ») ; un type vide montre « · 0 » et l'ajout seul.
+
+Une recherche remplace les sections dépliables par les étiquettes trouvées, sous leur type, archivées marquées, ou « Aucune étiquette pour « … » ».
+
+« Ajouter une étiquette » ouvre un champ à sa place, le nom seul, par `useCreateTag` ; Échap ou « Annuler » le ferment, une création aussi, le focus revenant au bouton ; grisé hors ligne sous le message `EditOffline`, qui nomme les étiquettes.
+
+Les lignes des étiquettes ne mènent nulle part, l'écran n'a ni « … » ni « Ajouter un type ».
+
+Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, contrastes, un pas plus près de la teinte qui en casse un, fonds relus dans `global.css`, texte d'une étiquette choisie relu dans `TagChip.module.css`), `model/tags.test.ts`, `screens/TagChip.test.tsx`, `screens/GroupTags.test.tsx` (ligne de l'onglet, sections, adresse, recherche, ajout, nom pris, refus, réponse perdue, hors ligne).
+
+Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place et sa lecture par un second navigateur (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
+
+L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
