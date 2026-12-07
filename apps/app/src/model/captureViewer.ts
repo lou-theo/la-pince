@@ -283,20 +283,20 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
  * stays one.
  */
 export function withSavedReading(state: FormState, reading: ReceiptReading, captures: readonly string[]): Reading {
-  const known = [...state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...(state.receipt?.dismissed ?? [])];
   const lines = reading.kind === 'order' ? linesOf(reading.order, captures) : [];
+  // A line typed that a capture added took, read nowhere any more: typed again, in its place among those typed, as before the capture came.
+  const typedAgain = state.items.map((item): ItemDraft => {
+    const { read, ...typed } = item;
+    return read?.adopted === true && !lines.some((line) => sharesSource(read.sources, line.sources)) ? typed : item;
+  });
+  const known = [...typedAgain.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...(state.receipt?.dismissed ?? [])];
   const fresh = lines.filter((line) => !known.some((mark) => sharesSource(mark.sources, line.sources)));
-  const { items } = adopt(state.items, fresh, true);
+  const { items } = adopt(typedAgain, fresh, true);
   // No `today`: the day saved was chosen, a reading never replaces it.
   const next = withReading({ ...state, items }, reading, { captures, today: '' });
   // A reading puts the form in a split by amounts, which would share the rest equally instead of by the shares saved.
   const mode = state.mode === 'weights' ? state.mode : next.state.mode;
-  // A line typed that a capture added took, read nowhere any more: typed again, as before the capture came.
-  const typedAgain = state.items.flatMap((item) => {
-    const { read, ...typed } = item;
-    return read?.adopted === true && !lines.some((line) => sharesSource(read.sources, line.sources)) ? [typed] : [];
-  });
-  return { ...next, state: { ...next.state, mode, items: [...next.state.items, ...typedAgain] } };
+  return { ...next, state: { ...next.state, mode } };
 }
 
 /**
@@ -453,13 +453,12 @@ export function addedNote(state: FormState, captures: TicketCaptures): { readonl
  * of its captures (`reopened`), and with a reading that comes later (`rematched`); `removeCapture` takes a capture out (decision of the import,
  * point 32), `reading` and `captures` the order read on those left: the lines read on it alone leave, their amount to the rest, and the next
  * version no longer cites it; the last one out, the expense is a plain one; `addedReading` applies the order read on the captures kept and those
- * added (`withSavedReading`, decision of the import, point 20), or on those kept alone once the added ones are taken out (`added` false), the amount
- * paid and what the reading held of it then given back as they were before the first capture added.
+ * added (`withSavedReading`, decision of the import, point 20), or on those kept alone once the added ones are taken out.
  */
 export type SavedReceiptAction =
   | TicketAction
   | { readonly type: 'reopen'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
-  | { readonly type: 'addedReading'; readonly reading: ReceiptReading; readonly captures: readonly string[]; readonly added: boolean }
+  | { readonly type: 'addedReading'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
   | { readonly type: 'removeCapture'; readonly capture: string; readonly reading: ReceiptReading | undefined; readonly captures: readonly string[] };
 
 /**
@@ -549,19 +548,7 @@ export function savedReceiptReducer(state: FormState, action: SavedReceiptAction
     return { ...withSavedReading(rest, action.reading ?? { kind: 'nothing', captures: [] }, action.captures).state, captures: left };
   }
   if (action.type === 'addedReading') {
-    const next = withSavedReading(state, action.reading, action.captures).state;
-    const before = state.receipt?.beforeAdding;
-    if (action.added) {
-      const beforeAdding = before ?? { amount: state.amount, receipt: state.receipt ?? { dismissed: [] } };
-      return { ...next, receipt: { dismissed: [], ...next.receipt, beforeAdding } };
-    }
-    // The captures added all gone: what was paid, and what the reading held of it, as before they came.
-    return before === undefined ? next : { ...next, amount: before.amount, receipt: before.receipt };
+    return withSavedReading(state, action.reading, action.captures).state;
   }
-  // The import's actions rebuild the fill: what was there before the captures added stays with it.
-  const next = ticketReducer(state, action);
-  const before = state.receipt?.beforeAdding;
-  return before === undefined || next.receipt === undefined || next.receipt.beforeAdding !== undefined
-    ? next
-    : { ...next, receipt: { ...next.receipt, beforeAdding: before } };
+  return ticketReducer(state, action);
 }

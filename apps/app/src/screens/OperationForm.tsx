@@ -76,7 +76,6 @@ interface OperationFormProps {
 // The split's step is an entry of the history on the form's own address: the browser's back, the gesture of a phone and the arrow lead back to
 // the expense's step with what was typed, the form staying mounted.
 const SPLIT_STEP = 'etape=repartition';
-const NO_KEYS: readonly string[] = [];
 
 /** What the entry of the split's step keeps in the history: the form's address, which a reload on that step goes back to. */
 interface SplitEntry {
@@ -157,7 +156,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const saved = stored.length > 0;
   const adding = saved && chosen;
   const importing = !saved && chosen;
-  const { reading, readingKeys, kept: readWith = NO_KEYS } = ticket.state;
+  const { reading, readingKeys } = ticket.state;
   // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
   const keptCaptures =
     view.edit.photos && reading !== undefined
@@ -192,12 +191,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     if (reading === undefined) {
       return;
     }
-    dispatch(
-      saved
-        ? { type: 'addedReading', reading, captures: readingKeys, added: readingKeys.some((key) => !readWith.includes(key)) }
-        : { type: 'reading', reading, captures: readingKeys, today },
-    );
-  }, [reading, readingKeys, readWith, dispatch, today, saved]);
+    dispatch(saved ? { type: 'addedReading', reading, captures: readingKeys } : { type: 'reading', reading, captures: readingKeys, today });
+  }, [reading, readingKeys, dispatch, today, saved]);
   const kept = useKeptCapturesOf(loaded, editing, initial, state, dispatch);
   const gallery = useRef<HTMLInputElement>(null);
   // Captures lost for good, which adding one offers to take out first (point 35).
@@ -237,7 +232,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     ticket.clear();
     if (applied) {
       const alone = keptTicket(stored, loaded.kept);
-      dispatch({ type: 'addedReading', reading: alone.reading ?? { kind: 'nothing', captures: [] }, captures: alone.readingKeys, added: false });
+      dispatch({ type: 'addedReading', reading: alone.reading ?? { kind: 'nothing', captures: [] }, captures: alone.readingKeys });
     }
   };
   // While saving, the captures stay as they were: those to keep are being reduced, and a capture added or taken out then would be lost unsaid.

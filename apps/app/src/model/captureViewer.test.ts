@@ -581,9 +581,8 @@ describe('captures added to a saved expense', () => {
   it('brings the new lines of a capture added, says them, keeps the amount typed and offers the one of the ticket', () => {
     const saved = savedOnA();
     const shown = withAdded(keptTicket(['a'], new Map([['a', { reading: A, size }]])), added(['b'], AB, ['a']));
-    const state = savedReceiptReducer(saved, { type: 'addedReading', reading: AB, captures: ['a', 'b'], added: true });
-    const { receipt, ...read } = withSavedReading(saved, AB, ['a', 'b']).state;
-    expect(state).toStrictEqual({ ...read, receipt: { ...receipt, beforeAdding: { amount: '59,70', receipt: saved.receipt } } });
+    const state = savedReceiptReducer(saved, { type: 'addedReading', reading: AB, captures: ['a', 'b'] });
+    expect(state).toStrictEqual(withSavedReading(saved, AB, ['a', 'b']).state);
     // Tarte fine to assign, both fees and the promo for the members checked: four lines, read on capture 2 alone.
     expect(addedNote(state, shown)).toStrictEqual({ ranks: [2], lines: 4 });
     expect(keptAfterAdding(shown)).toStrictEqual({ kind: 'kept', kept: 2, useless: [], overCap: 0 });
@@ -591,13 +590,17 @@ describe('captures added to a saved expense', () => {
     expect(totalBanner(state)?.amount).toStrictEqual({ kind: 'differs', typed: 5970, read: 6518 });
     expect(savedReceiptReducer(state, { type: 'takeReceiptAmount' }).amount).toBe('65,18');
     // The captures added taken out: the order read on those kept alone takes their lines out.
-    const back = savedReceiptReducer(state, { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'], added: false });
+    const back = savedReceiptReducer(state, { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'] });
     expect([labels(back), back.amount, back.receipt]).toStrictEqual([labels(saved), '59,70', saved.receipt]);
   });
 
-  it("gives back, once the captures added all leave, a line typed that one of them took, and the amount paid before, the ticket's taken or not", () => {
-    const typed = apply(savedOnA(), { type: 'item', index: undefined, item: { label: 'Tarte fine', amount: '4,50', members: [carol] } });
-    const adopting = savedReceiptReducer(typed, { type: 'addedReading', reading: AB, captures: ['a', 'b'], added: true });
+  it('gives back, typed in its place, a line typed that a capture added took, once the captures added all leave', () => {
+    const typed = apply(
+      savedOnA(),
+      { type: 'item', index: undefined, item: { label: 'Tarte fine', amount: '4,50', members: [carol] } },
+      { type: 'item', index: undefined, item: { label: 'Boisson', amount: '3,00', members: [alice] } },
+    );
+    const adopting = savedReceiptReducer(typed, { type: 'addedReading', reading: AB, captures: ['a', 'b'] });
     // Taken as the line of the capture added, not twice.
     expect(adopting.items.filter((item) => item.label === 'Tarte fine').map((item) => [item.members, item.read?.adopted])).toStrictEqual([
       [[carol], true],
@@ -605,18 +608,13 @@ describe('captures added to a saved expense', () => {
     // Not new: the capture added brings the fees and the promo, the tart being typed already.
     const shown = withAdded(keptTicket(['a'], new Map([['a', { reading: A, size }]])), added(['b'], AB, ['a']));
     expect(addedNote(adopting, shown)).toStrictEqual({ ranks: [2], lines: 3 });
-    for (const state of [adopting, savedReceiptReducer(adopting, { type: 'takeReceiptAmount' })]) {
-      const back = savedReceiptReducer(state, { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'], added: false });
-      expect([back.items, back.amount, back.receipt]).toStrictEqual([typed.items, '59,70', typed.receipt]);
-      expect(shares(back)).toStrictEqual(shares(typed));
-    }
-    // Nothing added before: the reading of those kept alone, nothing given back; a form not matched yet, its fill empty before.
-    const alone = { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'], added: false } as const;
-    expect(savedReceiptReducer(typed, alone)).toStrictEqual(withSavedReading(typed, readReceiptOrder([A]), ['a']).state);
-    const { receipt, ...unmatched } = typed;
-    expect(receipt).toBeDefined();
-    const first = savedReceiptReducer(unmatched, { type: 'addedReading', reading: AB, captures: ['a', 'b'], added: true });
-    expect(first.receipt?.beforeAdding).toStrictEqual({ amount: '59,70', receipt: { dismissed: [] } });
+    const alone = { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'] } as const;
+    const back = savedReceiptReducer(adopting, alone);
+    expect([back.items, back.amount, back.receipt]).toStrictEqual([typed.items, '59,70', typed.receipt]);
+    expect(shares(back)).toStrictEqual(shares(typed));
+    // The ticket's amount taken, then the captures added gone with their promo: what was paid stays, as when an import's capture leaves.
+    const taken = savedReceiptReducer(savedReceiptReducer(adopting, { type: 'takeReceiptAmount' }), alone);
+    expect([taken.items, taken.amount, payersTotal(taken)]).toStrictEqual([typed.items, '60,18', 6018]);
   });
 
   it('says a capture added that brings nothing new, and one kept before that an added one makes useless', () => {
@@ -624,7 +622,7 @@ describe('captures added to a saved expense', () => {
     const kept = keptTicket(['a'], new Map([['a', { reading: A, size }]]));
     const nothing = withAdded(kept, added(['c'], readReceiptOrder([A, again]), ['a']));
     expect(keptAfterAdding(nothing)).toStrictEqual({ kind: 'kept', kept: 1, useless: [2], overCap: 0 });
-    const state = savedReceiptReducer(savedOnA(), { type: 'addedReading', reading: readReceiptOrder([A, again]), captures: ['a', 'c'], added: true });
+    const state = savedReceiptReducer(savedOnA(), { type: 'addedReading', reading: readReceiptOrder([A, again]), captures: ['a', 'c'] });
     expect(addedNote(state, nothing)).toStrictEqual({ ranks: [2], lines: 0 });
     // A capture kept with the two burgers only, then the whole top added: the one kept leaves.
     const top = capture(dish('Burger maison', 1390, { options: ['Cheddar'] }), dish('Burger maison', 1390, { options: ['Bacon'] }));
