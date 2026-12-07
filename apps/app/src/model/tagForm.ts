@@ -98,7 +98,7 @@ export interface TagSlotSources extends GroupTagLists {
   readonly editing: boolean;
 }
 
-// Own fields only: a type may be named after a field every object inherits (`constructor`).
+// Own fields only: the id of a type may be that of a field every object inherits (`constructor`).
 const own = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 
