@@ -140,7 +140,8 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
     setCurrent(index);
   };
 
-  useEffect(() => {
+  // Opened before the track is placed below: a closed dialog is not laid out, its track would be 0 wide.
+  useLayoutEffect(() => {
     dialog.current?.showModal();
   }, []);
   // On the capture touched as it opens, and on the one before a capture taken out; never animated.

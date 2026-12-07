@@ -139,10 +139,18 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await page.getByRole('button', { name: 'Passer à la répartition' }).click();
   await expect(page.getByText('2 captures · total contrôlé')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Voir la capture 1' }).click();
+  // Opened on the second capture: the track placed on it once the dialog is laid out, not left on the first.
+  await page.getByRole('button', { name: 'Voir la capture 2' }).click();
   const viewer = page.getByRole('dialog', { name: /^Capture \d sur \d$/ });
-  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 2 sur 2');
   const first = viewer.getByRole('region', { name: 'Capture 1' });
+  await expect(viewer.getByRole('img', { name: 'Capture 2' })).toBeInViewport();
+  await expect(first.getByRole('img', { name: 'Capture 1' })).not.toBeInViewport();
+  await viewer.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(viewer).toBeHidden();
+
+  await page.getByRole('button', { name: 'Voir la capture 1' }).click();
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
   await expect(first.getByRole('img', { name: 'Capture 1' })).toBeVisible();
   await expect(first.getByRole('button', { name: /^Burger classique \(cheddar\)/ })).toBeVisible();
 
