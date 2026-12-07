@@ -1731,6 +1731,25 @@ const openGroupTags = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+/** Opens the tag of « Catégorie » named `name` from the screen of the group's tags, ready once its keywords are there. */
+const openTag = async (page: Page, demo: Demo, name: string): Promise<void> => {
+  await openGroupTags(page, demo);
+  await page.locator('main section ul a').filter({ hasText: name }).first().click();
+  await page.locator('main [role="group"]').waitFor();
+  await settle(page);
+};
+
+/** « Transport » opened, given keywords as a person types them, each saved before the next. */
+const openTransport = async (page: Page, demo: Demo): Promise<void> => {
+  await openTag(page, demo, 'Transport');
+  for (const keyword of ['péage', 'essence', 'parking']) {
+    await page.locator('main [role="group"] input').fill(keyword);
+    await page.locator('main [role="group"] input').press('Enter');
+    await page.locator('main [role="group"][aria-busy="false"]').waitFor();
+  }
+  await settle(page);
+};
+
 /**
  * The screen to import an emoji, a picture with a background chosen and a name another emoji has typed, keywords as tags; nothing is sent, the
  * import held if it were.
@@ -2153,6 +2172,35 @@ export const screens: readonly Screen[] = [
     ...withTags(async (page, demo) => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await openGroupTags(page, demo);
+    }),
+  },
+  { name: 'etiquette-ouverte', label: 'Une étiquette ouverte : type, usage, mots-clés, archiver, supprimer', ...withTags(openTransport) },
+  {
+    name: 'etiquette-ouverte-archivee',
+    label: 'Une étiquette archivée ouverte : désarchiver',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      await page.locator('main section h2 + div > button[aria-expanded]').click();
+      await page.locator('main section ul a').filter({ hasText: 'Livraison' }).click();
+      await page.locator('main [role="group"]').waitFor();
+    }),
+  },
+  {
+    name: 'etiquette-supprimer',
+    label: "Suppression d'une étiquette utilisée : les dépenses nommées",
+    ...withTags(async (page, demo) => {
+      await openTag(page, demo, 'Resto');
+      // The section of my page, hidden under every screen of the group, holds a dialog opener of its own.
+      await page.locator('main button[aria-haspopup="dialog"]:visible').click();
+      await page.locator('dialog[open] h2').waitFor();
+    }),
+  },
+  {
+    name: 'etiquette-ouverte-sombre',
+    label: 'Une étiquette ouverte, thème sombre',
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openTransport(page, demo);
     }),
   },
   { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, aperçu', ...withGroupEmoji(openEmoji, true) },
