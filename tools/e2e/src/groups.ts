@@ -33,6 +33,7 @@ export const scenarios = [
   'removal-pending',
   'detail',
   'history',
+  'history-captures',
   'version',
   'restoration',
   'round-trip',
