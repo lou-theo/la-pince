@@ -35,6 +35,11 @@ describe('a tag', () => {
     expect(container.querySelectorAll('svg')).toHaveLength(1);
   });
 
+  it('says « archivée » after the name in every state', () => {
+    render(<TagChip name="Cinéma" hue={280} state="chosen" archived />);
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Cinéma, archivée, choisie, toucher pour retirer');
+  });
+
   it('calls back on a touch, never when disabled', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

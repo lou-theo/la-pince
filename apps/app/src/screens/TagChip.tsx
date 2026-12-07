@@ -33,7 +33,7 @@ interface TagChipProps {
   /** Hue of the tag's type, which gives its colors. */
   readonly hue: number;
   readonly state: TagChipState;
-  /** 34 px, the height of the entry and its sheet, or smaller where the tag is only read. */
+  /** 34 px, a tag to touch, or smaller where it is only read. */
   readonly size?: 'regular' | 'small';
   /** Marks an archived tag, which a search still finds: a box and « archivée ». */
   readonly archived?: boolean;
@@ -41,17 +41,18 @@ interface TagChipProps {
   readonly disabled?: boolean;
 }
 
-/** What a touch does, said to a screen reader, the name first: « Transport, choisie par l'app, toucher pour retirer ». */
+/** What a touch does, said to a screen reader, the name first and « archivée » after it: « Transport, choisie par l'app, toucher pour retirer ». */
 function labelOf(name: string, state: TagChipState, archived: boolean): string {
+  const said = archived ? m.tag_chip_archived({ name }) : name;
   switch (state) {
     case 'preselected':
-      return m.tag_chip_preselected({ name });
+      return m.tag_chip_preselected({ name: said });
     case 'suggested':
-      return m.tag_chip_suggested({ name });
+      return m.tag_chip_suggested({ name: said });
     case 'chosen':
-      return m.tag_chip_chosen({ name });
+      return m.tag_chip_chosen({ name: said });
     case 'plain':
-      return archived ? m.tag_chip_archived({ name }) : name;
+      return said;
   }
 }
 
@@ -78,7 +79,7 @@ export function TagChip({ name, hue, state, size = 'regular', archived = false, 
   );
 }
 
-/** The name of a type in its strong color after a dot of it, as the head of its section says it in the list and the sheet of the tags. */
+/** The name of a type in its strong color after a dot of it, at the head of its section. */
 export function TagTypeName({ name, hue }: { readonly name: string; readonly hue: number }): ReactNode {
   return (
     <span className={styles.typeName} style={tagStyle(hue)}>

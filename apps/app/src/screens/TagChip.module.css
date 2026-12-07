@@ -87,7 +87,7 @@
   font-size: 0.8125rem;
 }
 
-/* Where a tag is only read: the detail, the summary of the filters. */
+/* Where a tag is only read, not touched. */
 .small {
   gap: 0.1875rem;
   height: 1.625rem;
