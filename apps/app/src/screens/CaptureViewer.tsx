@@ -331,7 +331,9 @@ function Slide({
               const options = rows[frame.row]?.options?.length ?? 0;
               const bottom = Math.min(ocr.height, box.y1 + pad + line * options * 1.6 + (options > 0 ? line / 2 : 0));
               const top = Math.max(0, box.y0 - pad);
-              const left = Math.max(0, box.x0 - pad);
+              // Wider than high: the box of a row ends on its first and last letters.
+              const side = line * 0.5;
+              const left = Math.max(0, box.x0 - side);
               return (
                 <rect
                   key={frame.row}
@@ -339,7 +341,7 @@ function Slide({
                   data-kind={frame.kind}
                   x={left}
                   y={top}
-                  width={Math.min(ocr.width, box.x1 + pad) - left}
+                  width={Math.min(ocr.width, box.x1 + side) - left}
                   height={bottom - top}
                   rx={pad}
                 />
