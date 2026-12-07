@@ -332,7 +332,7 @@ Les actions de la feuille désignent une ligne par son rang, qu'une lecture chan
 
 Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lecture y a écrit (`receipt.title`, `receipt.date`), la date aussi quand elle est encore `today` avant toute lecture : une lecture progressive peut corriger ce qu'elle a rempli, jamais ce que la personne a tapé ou choisi, aujourd'hui compris ; seule une date changée avant toute lecture puis remise à aujourd'hui passe pour la date par défaut.
 
-Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise, quand aucune remise du formulaire n'en retire rien (sinon le payé est déjà en dessous, comme pour une dépense enregistrée après le départ d'une remise corrigée) ; un autre montant tapé reste.
+Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise ; un autre montant tapé reste.
 
 Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, à son montant lu, et reste hors du montant d'une lecture suivante.
 
@@ -479,6 +479,8 @@ Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis e
 Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
 
 Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
+
+Un montant enregistré égal au total imprimé, que des remises du formulaire entament, n'est pas un total payé tapé mais le montant de l'import gardé après le départ d'une remise corrigée : il revient comme tel (`receipt.ownAmount`), qu'aucune lecture ne remplace.
 
 Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
 
