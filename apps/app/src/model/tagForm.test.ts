@@ -137,9 +137,9 @@ describe('tagSlots', () => {
     ]);
   });
 
-  it('shows an archived tag chosen, and leaves a tag chosen then deleted to the suggestion', () => {
+  it('shows an archived tag chosen, and only offers the suggestion of a type whose tag chosen was deleted', () => {
     expect(tagSlots(choices({ category: 'old' }), sources([]))).toStrictEqual([{ type: category, tag: old, state: 'chosen' }]);
-    expect(tagSlots(choices({ category: 'gone' }), sources([suggested('category', 'food')]))).toStrictEqual([
+    expect(tagSlots(choices({ category: 'gone' }), sources([preselected('category', 'food')]))).toStrictEqual([
       { type: category, tag: food, state: 'suggested' },
     ]);
   });
@@ -197,6 +197,8 @@ describe('savedTags', () => {
       place: 'lake',
     });
     expect(savedTags(choices({ category: 'old' }), undefined, sources([]))).toStrictEqual({ category: 'old' });
+    // Nothing takes the place of a tag chosen and deleted without a touch.
+    expect(savedTags(choices({ category: 'gone' }), undefined, sources([preselected('category', 'food')]))).toStrictEqual({});
   });
 });
 

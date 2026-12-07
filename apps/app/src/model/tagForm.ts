@@ -107,8 +107,8 @@ const knownTag = (tags: readonly Tag[], type: TagTypeId, id: TagId) => tags.find
 
 /**
  * What each type of the group shows on the form, in the order of the types, a type showing nothing left out: the tag chosen; for a type whose tag
- * was taken out, its suggestion, offered only; else the suggestion, preselected when the suggestion says so on a new expense. A tag chosen and
- * deleted since leaves its type to the suggestion.
+ * was taken out or whose tag chosen was deleted since, its suggestion, offered only, nothing being put there without a touch; else the suggestion,
+ * preselected when the suggestion says so on a new expense.
  */
 export function tagSlots(choices: TagChoices | undefined, sources: TagSlotSources): TagSlot[] {
   return sources.tagTypes.flatMap((type): TagSlot[] => {
@@ -122,7 +122,7 @@ export function tagSlots(choices: TagChoices | undefined, sources: TagSlotSource
     if (suggestion === undefined || tag === undefined) {
       return [];
     }
-    return [{ type, tag, state: suggestion.preselected && choice !== null && !sources.editing ? 'preselected' : 'suggested' }];
+    return [{ type, tag, state: suggestion.preselected && choice === undefined && !sources.editing ? 'preselected' : 'suggested' }];
   });
 }
 
