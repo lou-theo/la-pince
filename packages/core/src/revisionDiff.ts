@@ -5,6 +5,7 @@ import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.
 import { compareIds, type MemberId } from './ids.ts';
 import { canonicalJson } from './json.ts';
 import { type Operation, operationEffect } from './operation.ts';
+import type { CaptureReference } from './storedCapture.ts';
 
 /** A member's amount in two versions, 0 where they have none; listed only when the two differ. */
 export interface MemberAmounts {
@@ -31,11 +32,13 @@ export type FieldChange =
       readonly members: readonly MemberAmounts[];
       readonly addedItems: readonly EntryItem[];
       readonly removedItems: readonly EntryItem[];
-    };
+    }
+  /** The captures of the receipt one version keeps and the other does not, each in the order of its version. */
+  | { readonly field: 'captures'; readonly added: readonly CaptureReference[]; readonly removed: readonly CaptureReference[] };
 export type ChangedField = FieldChange['field'];
 
 /** Order of the fields in the summary of a version (docs/decisions/detail-et-historique.md, point 2); the labels go here once they exist. */
-export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'amount', 'payers', 'split'];
+export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'amount', 'payers', 'split', 'captures'];
 
 /** An amount of the member in two versions, 0 where they have none. */
 export interface Shift {
@@ -131,6 +134,12 @@ function unmatched(items: readonly EntryItem[], others: readonly EntryItem[]): E
   });
 }
 
+const capturesOf = (revision: LiveRevision): readonly CaptureReference[] => revision.captures ?? [];
+
+/** The captures of `captures` that `others` does not have, by version, a revision keeping each capture once. */
+const missingFrom = (captures: readonly CaptureReference[], others: readonly CaptureReference[]): CaptureReference[] =>
+  captures.filter((capture) => !others.some((other) => other.version === capture.version));
+
 /**
  * The fields that differ between two live versions, compared on the amounts computed per member and not on the way they were entered. Who paid and
  * the split are compared to the version before brought to the new amount, and who paid to what is now paid, so that a new amount alone changes only
@@ -161,6 +170,11 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   const removedItems = unmatched(itemsOf(before.entry), itemsOf(after.entry));
   if (memberShifts(sharesAt(before, was, amount), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
     changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
+  }
+  const addedCaptures = missingFrom(capturesOf(after), capturesOf(before));
+  const removedCaptures = missingFrom(capturesOf(before), capturesOf(after));
+  if (addedCaptures.length > 0 || removedCaptures.length > 0) {
+    changes.push({ field: 'captures', added: addedCaptures, removed: removedCaptures });
   }
   // Pushed in SUMMARY_ORDER, which a test pins.
   return changes;
@@ -204,17 +218,25 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
   });
 }
 
-// shortcut: the captures of a revision are not compared, no version changing them alone yet; to revisit with a capture added to a saved expense.
+// The captures as a set, as `fieldChanges` compares them: the app never reorders the captures of an expense without taking one off.
 const contentOf = (revision: Operation): string =>
   canonicalJson({
     title: revision.title,
     date: revision.date,
-    ...(isLive(revision) ? { emoji: revision.emoji, entry: revision.entry } : { deleted: true }),
+    ...(isLive(revision)
+      ? {
+          emoji: revision.emoji,
+          entry: revision.entry,
+          captures: capturesOf(revision)
+            .map((capture) => capture.version)
+            .toSorted(),
+        }
+      : { deleted: true }),
   });
 
 /**
- * Whether two versions hold the same content (title, day, emoji and entry, or two deletions of the same title and day), whoever entered them and whenever; restoring a
- * version with the same content as the current one would change nothing.
+ * Whether two versions hold the same content (title, day, emoji, entry and captures, or two deletions of the same title and day), whoever entered
+ * them and whenever; restoring a version with the same content as the current one would change nothing.
  */
 export function sameContent(a: Operation, b: Operation): boolean {
   return contentOf(a) === contentOf(b);
