@@ -1,0 +1,163 @@
+import { type Operation, operationBatchSchema } from '@la-pince/core';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import type { Fetch } from '../sync/client.ts';
+import { fakeServer } from '../testing/fake-server.ts';
+import { testTaggedGroup } from '../testing/group.ts';
+import { rememberMember } from '../testing/groupDb.ts';
+import { cutNetwork } from '../testing/network.ts';
+import { renderApp } from '../testing/render.tsx';
+
+const token = 'demo-token-of-the-tag-sheet-tests-00000';
+const api = (path: string) => `/api/groups/${token}${path}`;
+
+/**
+ * Opens a new expense as Bruno on a fake server holding the tagged group, with the sheet of tags open; `down` fails the requests it picks. Gives the
+ * server, to write as another phone would, and the revisions posted.
+ */
+async function openSheet({ down }: { down?: (url: string) => boolean } = {}) {
+  const server = fakeServer({ token, group: testTaggedGroup });
+  const posted: Operation[] = [];
+  const fetchFn: Fetch = (url, init) => {
+    if (down?.(url) === true) {
+      return Promise.reject(new TypeError('Failed to fetch'));
+    }
+    if (url.endsWith('/operations') && init?.method === 'POST' && typeof init.body === 'string') {
+      posted.push(...operationBatchSchema.parse(JSON.parse(init.body)).operations);
+    }
+    return server.fetch(url, init);
+  };
+  await rememberMember(token, 'm2');
+  renderApp(`/g/${token}/nouvelle-depense`, fetchFn);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ajouter une étiquette' }));
+  return { user, server, posted, sheet: screen.getByRole('dialog', { name: 'Étiquettes' }) };
+}
+
+/** Writes to the group as another phone does, the app not reading it yet. */
+async function elsewhere(server: ReturnType<typeof fakeServer>, path: string, method: string, body?: object) {
+  const response = await server.fetch(api(path), {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  expect(response.ok).toBe(true);
+}
+
+const search = (sheet: HTMLElement) => within(sheet).getByRole('searchbox', { name: 'Chercher ou créer' });
+const row = () => screen.getByRole('group', { name: 'Étiquettes' });
+
+/** Closes the sheet, types a title and the amount and saves the expense, and gives the tags of the revision sent. */
+async function save(user: ReturnType<typeof userEvent.setup>, posted: Operation[]) {
+  await user.click(screen.getByRole('button', { name: 'OK' }));
+  await user.type(screen.getByLabelText('Quoi'), 'Sortie');
+  await user.type(screen.getByLabelText('Montant'), '10');
+  await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+  await waitFor(() => {
+    expect(posted).toHaveLength(1);
+  });
+  const [operation] = posted;
+  return operation !== undefined && 'tags' in operation ? operation.tags : undefined;
+}
+
+describe('the search of the sheet of tags', () => {
+  it('finds a tag by its name or a keyword, an archived one marked, and chooses it', async () => {
+    const { user, sheet, posted } = await openSheet();
+    await user.type(search(sheet), 'super');
+    expect(within(sheet).getByRole('region', { name: 'Catégorie' }).textContent).toBe('CatégorieCourses');
+    await user.clear(search(sheet));
+    await user.type(search(sheet), 'cinema');
+    const category = within(sheet).getByRole('region', { name: 'Catégorie' });
+    expect(
+      within(category)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toStrictEqual(['Cinéma, archivée']);
+    expect(within(sheet).queryByRole('region', { name: 'Lieu' })).toBeNull();
+    // The name is the archived one's in its type, accents aside: it may only be created in the other.
+    expect(
+      within(sheet)
+        .getAllByRole('button', { name: /^Créer/ })
+        .map((button) => button.textContent),
+    ).toStrictEqual(['Créer « Cinema » dans Lieu']);
+    await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée' }));
+    expect(within(category).getByRole('button', { name: 'Cinéma, archivée, choisie, toucher pour retirer' })).toBeDefined();
+    expect(await save(user, posted)).toStrictEqual({ category: 't-cinema' });
+  });
+
+  it('creates the name searched in a type, a capital first, then chooses it and empties the search', async () => {
+    const { user, sheet, server, posted } = await openSheet();
+    await user.type(search(sheet), 'lac');
+    expect(
+      within(sheet)
+        .getAllByRole('button', { name: /^Créer/ })
+        .map((button) => button.textContent),
+    ).toStrictEqual(['Créer « Lac » dans Catégorie', 'Créer « Lac » dans Lieu']);
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    await waitFor(() => {
+      expect(search(sheet)).toHaveProperty('value', '');
+    });
+    const created = server.group().tags?.find((tag) => tag.name === 'Lac');
+    expect(created?.type).toBe('place');
+    expect(within(row()).getByRole('button', { name: 'Lac, choisie, toucher pour retirer' })).toBeDefined();
+    expect(document.activeElement).toBe(search(sheet));
+    expect(await save(user, posted)).toStrictEqual({ place: created?.id });
+  });
+
+  it('greys « Créer » without network, saying why, a tag of the group still chosen', async () => {
+    const { user, sheet } = await openSheet();
+    cutNetwork();
+    await user.type(search(sheet), 'mont');
+    expect(within(sheet).getByText(/^Pas de réseau : créer une étiquette demande une connexion\./)).toBeDefined();
+    expect(within(sheet).getByRole('button', { name: 'Créer « Mont » dans Catégorie' }).hasAttribute('disabled')).toBe(true);
+    await user.click(within(sheet).getByRole('button', { name: 'Montagne' }));
+    expect(within(row()).getByRole('button', { name: 'Montagne, choisie, toucher pour retirer' })).toBeDefined();
+  });
+
+  it('says under its line a creation lost on the way, the search kept', async () => {
+    const { user, sheet, server } = await openSheet({ down: (url) => url.endsWith('/tags') });
+    await user.type(search(sheet), 'lac');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+    expect(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }).getAttribute('aria-describedby')).toBe(
+      within(sheet).getByRole('alert').id,
+    );
+    expect(search(sheet)).toHaveProperty('value', 'lac');
+    expect(server.group().tags?.some((tag) => tag.name === 'Lac')).toBe(false);
+  });
+
+  it('chooses the tag another phone created first under the name, archived since, once the group is read again', async () => {
+    const { user, sheet, server, posted } = await openSheet();
+    await user.type(search(sheet), 'lac');
+    await elsewhere(server, '/tags', 'POST', { id: 't-lake', type: 'place', name: 'LAC' });
+    await elsewhere(server, '/tags/t-lake', 'PATCH', { archived: true });
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    expect(await within(row()).findByRole('button', { name: 'LAC, choisie, toucher pour retirer' })).toBeDefined();
+    expect(search(sheet)).toHaveProperty('value', '');
+    expect(within(sheet).queryByRole('alert')).toBeNull();
+    expect(
+      server
+        .group()
+        .tags?.filter((tag) => tag.type === 'place')
+        .map((tag) => tag.name),
+    ).toStrictEqual(['LAC', 'Montagne']);
+    expect(await save(user, posted)).toStrictEqual({ place: 't-lake' });
+  });
+
+  it('says a type another phone deleted under a creation, its line gone once the group is read again', async () => {
+    const { user, sheet, server } = await openSheet();
+    await user.type(search(sheet), 'lac');
+    await elsewhere(server, '/tag-types/place', 'DELETE');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer « Lac » dans Lieu' }));
+    expect((await within(sheet).findByRole('alert')).textContent).toBe("Ce type d'étiquette vient d'être supprimé : l'étiquette n'a pas été créée.");
+    expect(
+      within(sheet)
+        .getAllByRole('button', { name: /^Créer/ })
+        .map((button) => button.textContent),
+    ).toStrictEqual(['Créer « Lac » dans Catégorie']);
+    await user.type(search(sheet), 's');
+    expect(within(sheet).queryByRole('alert')).toBeNull();
+  });
+});

@@ -103,6 +103,12 @@ export function nameTakenBy(tags: readonly Tag[], type: TagTypeId, name: string,
 /** A name as typed, ready to send: trimmed, and cut to the longest a name may be, by characters as the server counts them, never inside one. */
 export const cleanTagName = (typed: string): string => Array.from(typed.trim()).slice(0, MAX_TAG_NAME_LENGTH).join('').trim();
 
+/** The name of a tag created from a search, its first letter a capital (« lac » makes « Lac »), ready to send. */
+export const newTagName = (typed: string): string => {
+  const trimmed = typed.trim();
+  return cleanTagName(trimmed.charAt(0).toLocaleUpperCase('fr-FR') + trimmed.slice(1));
+};
+
 /** The names of the types of the group in their order, as its line on the tab Le groupe says them: « Catégorie, Événement ». */
 export const typeNames = (types: readonly TagType[]): string => types.map((type) => type.name).join(', ');
 

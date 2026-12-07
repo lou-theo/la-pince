@@ -13,6 +13,7 @@ import {
   liveCount,
   liveTagsOf,
   nameTakenBy,
+  newTagName,
   searchTags,
   tagShifts,
   tagUses,
@@ -123,6 +124,15 @@ describe('a name typed', () => {
     const long = `${'é'.repeat(MAX_TAG_NAME_LENGTH - 1)}🍕🍕`;
     expect(Array.from(cleanTagName(long))).toHaveLength(MAX_TAG_NAME_LENGTH);
     expect(cleanTagName(`${'a'.repeat(MAX_TAG_NAME_LENGTH - 1)} b`)).toBe('a'.repeat(MAX_TAG_NAME_LENGTH - 1));
+  });
+
+  it('starts with a capital once created from a search, the rest as typed', () => {
+    expect(newTagName('  lac d’Annecy ')).toBe('Lac d’Annecy');
+    expect(newTagName('été')).toBe('Été');
+    expect(newTagName('SNCF')).toBe('SNCF');
+    expect(newTagName('🍕 pizza')).toBe('🍕 pizza');
+    expect(Array.from(newTagName('a'.repeat(MAX_TAG_NAME_LENGTH + 5)))).toHaveLength(MAX_TAG_NAME_LENGTH);
+    expect(newTagName('  ')).toBe('');
   });
 });
 
