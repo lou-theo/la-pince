@@ -15,7 +15,7 @@ import {
 
 import { resolvedEmoji } from './emojiDisplay.ts';
 import type { OperationView } from './group.ts';
-import { archivedTagsOf, byRecentUse, liveTagsOf, nameTakenBy, newTagName, searchTags, type TagUses } from './tags.ts';
+import { archivedTagsOf, byRecentUse, liveTagsOf, lowerFirst, nameTakenBy, newTagName, searchTags, type TagUses } from './tags.ts';
 
 /**
  * What the form keeps of the tags, by type: a tag chosen, or `null` for a type whose tag was taken out, which then takes no preselection while the
@@ -164,7 +164,7 @@ export function revisionTagsOf(choices: TagChoices | undefined): RevisionTags | 
 
 /** What shows while the form shows no tag: the types of the group, the first as named, the others from a small letter (« Catégorie, événement »). */
 export function tagPlaceholder(types: readonly TagType[]): string {
-  return types.map((type, index) => (index === 0 ? type.name : type.name.charAt(0).toLocaleLowerCase('fr-FR') + type.name.slice(1))).join(', ');
+  return types.map((type, index) => (index === 0 ? type.name : lowerFirst(type.name))).join(', ');
 }
 
 /**

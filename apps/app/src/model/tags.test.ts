@@ -12,6 +12,7 @@ import {
   expensesOf,
   liveCount,
   liveTagsOf,
+  lowerFirst,
   nameTakenBy,
   newTagName,
   searchTags,
@@ -135,6 +136,16 @@ describe('a name typed', () => {
     expect(newTagName('🍕 pizza')).toBe('🍕 pizza');
     expect(Array.from(newTagName('a'.repeat(MAX_TAG_NAME_LENGTH + 5)))).toHaveLength(MAX_TAG_NAME_LENGTH);
     expect(newTagName('  ')).toBe('');
+  });
+});
+
+describe('a type named inside a sentence', () => {
+  it('starts from a small letter, unless its first word is an acronym', () => {
+    expect(lowerFirst('Catégorie')).toBe('catégorie');
+    expect(lowerFirst('Événement du mois')).toBe('événement du mois');
+    expect(lowerFirst('SNCF et cars')).toBe('SNCF et cars');
+    expect(lowerFirst('A7')).toBe('A7');
+    expect(lowerFirst('À')).toBe('à');
   });
 });
 

@@ -5,6 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import { countPercents, type Spent, type TagSpending } from '../model/stats.ts';
 import { SHADES, tagShades } from '../model/tagColors.ts';
+import { lowerFirst } from '../model/tags.ts';
 import sheet from './Statistics.module.css';
 import { expenses, percentText } from './StatsBlocks.tsx';
 import { StatsCard, StatsTable } from './StatsCard.tsx';
@@ -161,9 +162,6 @@ function TypeBlock({
     </StatsCard>
   );
 }
-
-/** « Sans catégorie »: a type's name inside a sentence. */
-const lowerFirst = (name: string) => name.charAt(0).toLocaleLowerCase('fr-FR') + name.slice(1);
 
 const toNumber = (percent: number | 'under1' | undefined) => (typeof percent === 'number' ? percent : 0);
 

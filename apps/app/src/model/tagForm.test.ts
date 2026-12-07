@@ -215,6 +215,8 @@ describe('tagPlaceholder', () => {
   it('names the types, the first as named and the others from a small letter', () => {
     expect(tagPlaceholder([category, event, tagType('place', 'Lieu')])).toBe('Catégorie, événement, lieu');
     expect(tagPlaceholder([event])).toBe('Événement');
+    // An acronym keeps its capitals.
+    expect(tagPlaceholder([category, tagType('train', 'SNCF')])).toBe('Catégorie, SNCF');
   });
 });
 

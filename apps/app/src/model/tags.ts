@@ -161,3 +161,12 @@ export function tagShifts(before: RevisionTags, after: RevisionTags, group: Tagg
     return was === undefined ? [] : [{ type, kind: 'removed', tag: was }];
   });
 }
+
+/**
+ * A type's name inside a sentence, « Sans catégorie »: its first letter in lower case, unless its first word is an acronym (« SNCF », « A7 »), whose
+ * letters are all capitals.
+ */
+export function lowerFirst(name: string): string {
+  const word = name.replace(/\s.*$/su, '');
+  return Array.from(word).length > 1 && word === word.toLocaleUpperCase('fr-FR') ? name : name.charAt(0).toLocaleLowerCase('fr-FR') + name.slice(1);
+}
