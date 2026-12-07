@@ -17,6 +17,7 @@ import { type FormAction, formReducer, type FormState, newExpense, payersTotal, 
 import {
   capturesToKeep,
   dishesHeading,
+  keptNote,
   paidLine,
   readLines,
   readLinesOn,
@@ -651,6 +652,15 @@ describe('capturesToKeep', () => {
     const twelve: ReceiptReading = { kind: 'nothing', captures: Array.from({ length: 12 }, (_, index) => capture(index === 1)) };
     expect(capturesToKeep(twelve)).toStrictEqual({ kept: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], useful: 11 });
     expect(capturesToKeep(both)).toStrictEqual({ kept: [0, 1], useful: 2 });
+  });
+});
+
+describe('keptNote', () => {
+  it('says nothing kept on an instance without images, else how many, those of nothing new and those past ten', () => {
+    const twelve: ReceiptReading = { kind: 'nothing', captures: Array.from({ length: 12 }, (_, index) => capture(index === 1)) };
+    expect(keptNote(twelve, false)).toStrictEqual({ kind: 'disabled', count: 12 });
+    expect(keptNote(twelve, true)).toStrictEqual({ kind: 'kept', kept: 10, useless: [2], overCap: 1 });
+    expect(keptNote(both, true)).toStrictEqual({ kind: 'kept', kept: 2, useless: [], overCap: 0 });
   });
 });
 

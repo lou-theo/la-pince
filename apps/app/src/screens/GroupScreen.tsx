@@ -170,6 +170,7 @@ function GroupLoader({ token }: { readonly token: string }) {
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const capturesNotKept = useSyncExternalStore(store.subscribe, store.capturesNotKept);
   const ready = state.status === 'ready';
   // After each read or edit, the photos this phone lacks, so that they show offline (docs/decisions/photos-stockage.md).
   const group = ready ? state.group : undefined;
@@ -304,6 +305,8 @@ function GroupLoader({ token }: { readonly token: string }) {
             readError={state.readError}
             onRetry={() => void store.sync()}
             enqueue={store.enqueue}
+            capturesNotKept={capturesNotKept}
+            onCapturesNotKeptShown={store.dismissCapturesNotKept}
             edits={edits}
             notifications={{ asks, notifications }}
             created={creation === 'notifications'}

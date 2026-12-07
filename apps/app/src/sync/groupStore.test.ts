@@ -877,6 +877,14 @@ describe('the captures of a receipt', () => {
     expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 3, total: 12 }]);
   });
 
+  it('tells the captures the screen could not bring with those it brought', async () => {
+    const { store, captures, requests } = await captureWatch(2);
+    await store.enqueue(expense('delivery-1'), captures, 3);
+    expect(store.capturesNotKept()).toStrictEqual([{ operation: 'delivery', revision: 'delivery-1', notKept: 3, total: 5 }]);
+    await store.sync();
+    expect(requests.at(-1)).toBe('batch delivery-1 [0,1]');
+  });
+
   it('works in memory when the phone keeps nothing, a capture refused leaving the revisions that cite it', async () => {
     const { store, captures, network, requests, versions } = await captureWatch(2, {
       openDb: () => Promise.reject(new DOMException('denied', 'SecurityError')),
