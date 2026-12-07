@@ -62,3 +62,27 @@ export function withoutCapture(operation: Operation, version: CaptureVersion): O
   }
   return left.length === 0 ? rest : { ...rest, captures: left };
 }
+
+/** A report of captures not kept, by the revision that brought them. */
+export interface NotKeptReport {
+  readonly revision: string;
+  readonly notKept: number;
+  readonly total: number;
+}
+
+/**
+ * The captures not kept out of those brought, told in one band: the reports of a revision add their captures not kept and share its total (each
+ * says every capture it brought), those of several revisions add up.
+ */
+export function notKeptCount(reports: readonly NotKeptReport[]): { readonly notKept: number; readonly total: number } {
+  const byRevision = new Map<string, { notKept: number; total: number }>();
+  for (const { revision, notKept, total } of reports) {
+    const before = byRevision.get(revision);
+    byRevision.set(revision, { notKept: (before?.notKept ?? 0) + notKept, total: Math.max(before?.total ?? 0, total) });
+  }
+  let count = { notKept: 0, total: 0 };
+  for (const revision of byRevision.values()) {
+    count = { notKept: count.notKept + revision.notKept, total: count.total + revision.total };
+  }
+  return count;
+}

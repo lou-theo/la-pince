@@ -3,6 +3,7 @@ import type { ReceiptCaptureOcr, ReceiptReading } from '@la-pince/core';
 import { coreFileFor, READER_LIBRARY, READER_WORKER, type WasmSupport } from '../model/readerFiles.ts';
 import { CURRENT_READER_DIRECTORY, CURRENT_READING, readerReady } from '../storage/readerCache.ts';
 import { wasmSupport } from '../storage/readerPreload.ts';
+import type { CaptureToKeep } from '../sync/captures.ts';
 import type * as CaptureReading from './captureReading.ts';
 import type { EngineWorker, ReadCaptureResult, ReaderHost } from './engine.ts';
 
@@ -18,6 +19,8 @@ export interface TicketReader {
   readonly closeCaptureReader: () => Promise<void>;
   /** Whether the reader's files are kept on this phone: without them, the first capture waits for their download (« Préparation de la lecture »). */
   readonly readerKept: () => Promise<boolean>;
+  /** A capture read made into the one kept with the expense (`reduceCapture`), `undefined` when it cannot be reduced. */
+  readonly keepCapture: (file: Blob, ocr: ReceiptCaptureOcr, today: string) => Promise<CaptureToKeep | undefined>;
 }
 
 interface ReaderLibrary {
@@ -82,6 +85,7 @@ export function loadTicketReader(importReading: (url: string) => Promise<unknown
       readCapture: (file) => reader.read(file),
       closeCaptureReader: () => reader.close(),
       readerKept: () => readerReady(support),
+      keepCapture: reading.keepCapture,
     };
   })().catch((error: unknown) => {
     loaded = undefined;
