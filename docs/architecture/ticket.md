@@ -382,6 +382,12 @@ Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`t
 
 Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes les captures, pour ne jamais dire « lue » sur des champs pas encore remplis.
 
+Pour une capture ajoutée à une dépense enregistrée, `useTicketReading` reçoit les lectures gardées des autres (`kept`) : `readTicket` les place avant celles des captures ajoutées, sans jamais les relire, et `TicketCaptures.kept` donne leurs clés, oubliées à la première lecture qui vient sans elles.
+
+Le lecteur et `ticketBand` ne comptent que les captures ajoutées : « Lecture… capture 2 sur 2 » après une capture gardée.
+
+Une capture ajoutée non reconnue se retrouve par son rang parmi les ajoutées, les lectures gardées passant avant elles.
+
 Une fois la commande lue, les deux bandeaux, de l'étape et de la répartition, disent ce que la dépense gardera de ses captures (`keptNote`) et ne promettent rien que l'instance ne fait pas : sans KV (`photos` du groupe faux), « Captures pas gardées sur cette instance. » ; sinon « 2 captures seront gardées, visibles par tout le groupe. ».
 
 Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 : rien de nouveau, pas gardée. », et les captures utiles au-delà de 10 « 2 de plus pas gardées : 10 au plus par dépense. ».
@@ -494,7 +500,7 @@ Tests : `TicketImport.test.tsx`, sur une commande de deux captures du faux lecte
 
 ## App : captures après coup (modèle)
 
-Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reopened`, `withSavedReading`, `capturesKept`, `captureAbsence`, `captureAdding`, `keptTicket`, `savedReceiptReducer`, `captureRemovable`), décision [Import de ticket](../decisions/import-de-ticket.md).
+Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reopened`, `withSavedReading`, `capturesKept`, `captureAbsence`, `captureAdding`, `keptTicket`, `withAdded`, `keptAfterAdding`, `addedNote`, `savedReceiptReducer`, `captureRemovable`), décision [Import de ticket](../decisions/import-de-ticket.md).
 
 Ce modèle, sans écran, travaille comme celui de l'import sur le `FormState` de la saisie et la lecture du cœur (`ReceiptReading`), chaque capture désignée par une clé (`captures`) : celle que l'import lui donne pendant la saisie, la version de la capture gardée ensuite.
 
@@ -542,7 +548,7 @@ Le rapprochement n'est pas enregistré : il se refait à chaque ouverture.
 
 Une répartition par parts le reste après cette lecture, que `withReading` met en répartition par montants : le reste se partagerait sinon à parts égales au lieu des parts enregistrées.
 
-Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer ; `addedLines` compte les montants à part venus nouveaux (« capture 2 ajoutée : 3 lignes nouvelles »).
+Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer.
 
 Les lignes lues reviennent en tête du formulaire, dans l'ordre de la commande, comme après toute lecture : une capture qui n'apporte rien peut changer l'ordre des montants à part.
 
@@ -550,15 +556,27 @@ Les lignes lues reviennent en tête du formulaire, dans l'ordre de la commande, 
 
 Au-delà de 10 captures utiles, une capture ajoutée est lue et ses lignes entrent dans le formulaire, mais elle n'est pas gardée ; `useful` permet de le dire (« 10 captures sur 11 gardées »).
 
+Au-delà de 10 captures utiles, les captures gardées restent toutes, une inutile comprise : la capture qui montre ses lignes peut être de celles que le plafond laisse ; `overCap` compte les utiles laissées.
+
 La lecture passée à `capturesKept` lit les captures gardées d'abord, puis les ajoutées, pour qu'à égalité la première gardée reste ; une capture gardée absente de la lecture (octets perdus ou pas encore là) n'est pas jugée et reste, jusqu'à son retrait à la main.
 
 `captureAbsence` dit si une capture gardée qui ne se montre pas manque pour un temps ou pour de bon : hors ligne, pour un temps ; introuvable (`404 capture_not_found`) depuis moins de 10 minutes, pour un temps, KV pouvant dire absente une clé écrite ailleurs ; introuvable depuis plus longtemps, ou illisible, pour de bon.
 
 Les 10 minutes se comptent depuis le premier 404 que le téléphone a vu pour cette capture (`missingSince`), sur sa propre horloge : l'heure d'enregistrement de la version (`recordedAt`) est posée à la saisie, hors ligne peut-être, bien avant l'envoi des captures, par l'horloge d'un autre téléphone.
 
-`keptTicket` donne les captures gardées d'une dépense comme l'import tient les siennes (`TicketCaptures`), dans l'ordre de la version, depuis ce que le téléphone a de chacune : sa lecture gardée et la taille de son image ; la taille tient lieu de la lecture d'image (`ocr`), qu'une capture gardée n'a plus, et la commande se relit des seules lectures (`readReceiptOrder`).
+`keptTicket` donne les captures gardées d'une dépense comme l'import tient les siennes (`TicketCaptures`), dans l'ordre de la version, depuis ce que le téléphone a de chacune : sa lecture gardée et la taille de son image ; la taille tient lieu de la lecture d'image (`ocr`), qu'une capture gardée n'a plus, et la commande se relit des seules lectures (`readReceiptOrder`) ; `kept` y porte toutes leurs clés.
 
-`savedReceiptReducer` étend celui de l'import aux captures gardées : `reopen` rapproche la dépense de la lecture de ses captures (`reopened`), et `removeCapture` retire une capture des captures citées en relisant la commande sur les restantes (`withSavedReading`), les lignes lues sur elle seule partant et leur montant allant au reste ; la dernière retirée, la dépense redevient ordinaire (`withoutReceipt`).
+`withAdded` réunit pendant un ajout les captures gardées et celles de l'import, les gardées d'abord, comme les bandeaux et la visionneuse les montrent : la lecture est celle des ajoutées, qui lit les gardées avec elles, ou celle des gardées seules tant que rien n'est lu.
+
+`keptAfterAdding` dit ce que l'enregistrement gardera après un ajout : `capturesKept` sur l'ensemble, gardées comprises, et les rangs dans le bandeau des captures que la lecture dit inutiles, une gardée comme une ajoutée ; rien sans capture ajoutée, une dépense enregistrée gardant déjà ses captures.
+
+`addedNote` dit ce qu'une capture ajoutée apporte : ses rangs dans le bandeau et le nombre de lignes de la commande lues sur les seules ajoutées (« Capture 2 ajoutée : 3 lignes nouvelles. »), sans une ligne déjà tapée à la main que l'ajout reprend.
+
+Une ligne tapée que reprend une capture ajoutée est marquée `adopted` : quand plus aucune ligne lue ne la porte, la capture partie, elle redevient tapée, en tête des lignes tapées (la reprise l'avait rangée parmi les lues), au lieu de partir avec elle ; la marque n'est jamais enregistrée.
+
+Les captures ajoutées parties sans « Prendre » ni ligne retouchée entre-temps, le montant et les parts reviennent au centime à ceux d'avant l'ajout ; après « Prendre », le montant pris est celui de la lecture et suit la règle de l'import : une remise lue sur une capture ajoutée qui part en sort, ce qui a été payé reste.
+
+`savedReceiptReducer` étend celui de l'import aux captures gardées : `reopen` rapproche la dépense de la lecture de ses captures (`reopened`), et `removeCapture` retire une capture des captures citées en relisant la commande sur les restantes (`withSavedReading`), les lignes lues sur elle seule partant et leur montant allant au reste ; la dernière retirée, la dépense redevient ordinaire (`withoutReceipt`) ; `addedReading` applique la lecture d'un ajout, ou celle des gardées seules quand l'ajout est annulé (`withSavedReading`).
 
 Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ensuite (`rematched`) garde telles quelles les lignes déjà lues, gardées ou retirées à la main, avec les sources que la nouvelle lecture leur ajoute, jamais retirées : une ligne renommée depuis reste lue, et une lecture de moins de captures n'oublie rien ; seules les lignes lues pour la première fois se rapprochent comme à la réouverture.
 
@@ -570,7 +588,7 @@ Seules les remises de la lecture qui arrive, retirées à la main, viennent en m
 
 `captureRemovable` refuse tout retrait tant qu'une capture citée peut encore apporter sa lecture (pas encore chargée, hors ligne sans elle, introuvable depuis peu) : sans elle, on ne sait pas quelles lignes de la capture retirée se lisent aussi ailleurs et restent ; une capture perdue pour de bon ne l'apportera jamais et ne retient pas les autres.
 
-`captureAdding` dit si une capture peut s'ajouter à une dépense enregistrée : refusé tant qu'une capture gardée manque pour un temps, sa lecture étant nécessaire à la fusion ; permis sinon, avec les rangs des captures perdues pour de bon (`lost`), que l'avertissement propose de retirer.
+`captureAdding` dit si une capture peut s'ajouter à une dépense enregistrée : refusé tant qu'une capture gardée manque pour un temps, sa lecture étant nécessaire à la fusion ; permis sinon, avec les clés des captures perdues pour de bon (`lost`), que l'avertissement propose de retirer.
 
 Tests : `captureViewer.test.ts` (couverture 100 %), sur une commande inventée en deux captures lues par `readReceiptOrder` et une commande d'un plat commandé deux fois, avec une propriété : une dépense importée, partagée de toutes les façons entre les cochés, avec ou sans reste partagé par parts, enregistrée, rouverte et relue sur les mêmes captures garde chaque part et le montant payé au centime et n'apporte aucune ligne nouvelle.
 
@@ -578,15 +596,29 @@ Une seconde propriété : la capture A ou la B retirée d'une dépense rouverte,
 
 ## App : captures d'une dépense enregistrée dans Modifier
 
-Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` de `src/screens/TicketBand.tsx`, `Absent` de `src/screens/CaptureViewer.tsx`, `src/screens/OperationForm.tsx`, `captureMissingSince` de `src/storage/device.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), points 31, 32 et 35.
+Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` et `KeptNotes` de `src/screens/TicketBand.tsx`, `Absent` de `src/screens/CaptureViewer.tsx`, `src/screens/OperationForm.tsx`, `src/screens/FormFrame.tsx`, `captureMissingSince` de `src/storage/device.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), points 31, 32 et 35.
 
 « Modifier la dépense » d'une version qui cite des captures charge chacune par `GroupView.loadCapture` (cache des captures, puis réseau), toutes ensemble à l'ouverture ; les versions chargées sont celles de l'ouverture, et le bandeau comme la lecture ne montrent que celles que la dépense cite encore.
 
 Chaque lecture qui arrive est rapprochée des lignes (`reopen`) : la dépense se rouvre en mode import, lignes lues marquées, sans rien changer à ce qui sera enregistré.
 
-L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer », « 1 perdue » quand une autre capture retient le retrait) ; sa carte de répartition et ses boutons restent ceux d'une dépense, sans tuile pour ajouter une capture.
+L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer », « 1 perdue » quand une autre capture retient le retrait) ; sa carte de répartition et ses boutons restent ceux d'une dépense.
 
-Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, sans tuile « + » ni ce que l'enregistrement gardera des captures, déjà gardées ; la répartition par parts garde ses onglets et n'a pas de bandeau.
+Le bandeau des captures gardées offre « + Ajouter » quand `captureAdding` le permet, « Ajout possible une fois toutes les captures visibles » tant qu'une capture manque pour un temps ; rien sur une répartition par parts, dont l'étape n'a pas de bandeau des captures où lire l'ajout.
+
+Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, avec « + Ajouter » comme sur l'étape, et, hors ajout, sans dire ce que l'enregistrement gardera des captures, déjà gardées ; la répartition par parts garde ses onglets et n'a pas de bandeau.
+
+« + Ajouter » ouvre la galerie ; quand des captures gardées sont perdues pour de bon, une question le précède : « Retirer et ajouter » les retire (feuille de retrait passée) puis ouvre la galerie, « Ajouter sans la retirer » l'ouvre seulement ; si toutes les gardées sont retirées ainsi, la capture choisie fait un import ordinaire.
+
+Les captures choisies se lisent avec les lectures gardées (`kept` de `useTicketReading`) et la répartition s'ouvre dès qu'elles sont choisies : le bandeau de l'étape de la dépense y dit la lecture en cours, puis le bandeau de la répartition montre gardées et ajoutées (`withAdded`), la lecture s'appliquant par `addedReading`.
+
+Ce bandeau dit alors ce que la capture apporte (`addedNote`), ce que l'enregistrement gardera sur l'ensemble (`keptAfterAdding`, « Capture 1 : rien de nouveau, pas gardée. » pour une gardée devenue inutile), le montant tapé gardé face au total lu (« Montant tapé 55,20 €, le ticket dit 65,18 €. », « Prendre 65,18 € ») et les captures choisies non valides.
+
+Pendant un ajout, une capture gardée ne se retire pas (ni croix ni poubelle), seules les ajoutées.
+
+Hors ligne sans lecteur, « Annuler l'ajout » remplace « Continuer sans le ticket » et retire les captures ajoutées, la commande relue sur les gardées seules.
+
+À l'enregistrement, les captures gardées que la lecture dit inutiles (`leaving` de `capturesKept`) sortent de la version avant sa mise en file (`FormFrame`), les ajoutées utiles sont réduites et mises en file après les gardées, et celles au-delà de 10 utiles sont lues sans être gardées.
 
 Une capture absente se montre dans la visionneuse par sa raison, à la place de l'image : « Visible une fois en ligne » hors ligne, « Capture introuvable » (avec « Envoyée il y a peu » tant que l'absence est passagère), « Capture illisible » ; sa liste reste quand sa lecture est là, et une capture perdue pour de bon offre « Elle ne reviendra pas » et « Retirer la capture » quand le retrait est permis.
 
@@ -605,3 +637,7 @@ Une image servie comme JPEG dont la taille ne se lit pas compte comme illisible,
 Sur une instance sans KV (`photos` absent du groupe, ou une capture qui répond `disabled`), ni bandeau ni visionneuse, et la dépense s'enregistre en citant ses captures comme avant.
 
 Tests : `KeptCaptures.test.tsx` (bandeau, visionneuse et feuille d'une ligne, retrait puis « Abandonner ? » puis version sans la capture, hors ligne puis réseau revenu, aucun retrait tant qu'une lecture manque, introuvable depuis 20 minutes et retrait proposé, illisible et introuvable passager, capture redemandée et montrée, instance sans KV) ; `captures.spec.ts` dans Chromium et WebKit : dépense posée par l'API avec deux captures inventées lues pour de vrai, ouverte dans Modifier sur un autre navigateur, en ligne puis hors ligne (servie par le cache), capture 2 retirée et version relue par l'API.
+
+Tests de l'ajout dans `KeptCaptures.test.tsx` : ajout lu avec ses lignes nouvelles, ajout qui n'apporte rien, capture ajoutée lue puis retirée, « Annuler l'ajout » hors ligne, capture ajoutée non valide, ajout refusé, capture perdue retirée ou non avant l'ajout.
+
+Un second scénario de `captures.spec.ts` pose une dépense avec le haut de la commande seul, au montant de ses plats ; un autre navigateur y ajoute le bas, lu par le vrai lecteur : 3 lignes nouvelles, « Prendre 65,18 € », les frites attribuées, la version relue par l'API cite les deux captures dans l'ordre et garde les lignes enregistrées, et le premier navigateur, ouvert avant, voit les deux captures.
