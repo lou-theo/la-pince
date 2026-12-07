@@ -480,7 +480,7 @@ Un article lu que rien ne rapproche a été retiré à la main : il entre dans `
 
 Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
 
-Un montant enregistré égal au total imprimé, que des remises du formulaire entament, n'est pas un total payé tapé mais le montant de l'import gardé après le départ d'une remise corrigée : il revient comme tel (`receipt.ownAmount`), qu'aucune lecture ne remplace.
+Un montant enregistré égal au total imprimé, que des remises du formulaire entament, est tenu pour le montant de l'import gardé après le départ d'une remise corrigée (`receipt.ownAmount`), qu'aucune lecture ne remplace, même s'il a pu être tapé : la dépense enregistrée ne distingue pas les deux, et une correction voulue l'emporte sur un total payé retapé alors que la remise lue était encore là.
 
 Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
 
