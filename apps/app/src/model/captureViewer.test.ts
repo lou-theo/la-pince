@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import {
   captureAbsence,
   captureAdding,
+  captureRemovable,
   captureRemoval,
   capturesKept,
   captureView,
@@ -551,20 +552,87 @@ describe('savedReceiptReducer', () => {
     expect(lost).not.toHaveProperty('captures');
   });
 
-  it('keeps what was paid and every share summing to it when a capture is taken out, whoever the dishes were given to', () => {
+  it('keeps the lines already read as they are when the reading of more captures comes, a line renamed since included', () => {
+    const once = run(saved(), { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] });
+    const renamed = retype(once, 0, { label: 'Burger du chef' });
+    const again = run(renamed, { type: 'reopen', reading: readAB, captures: keys });
+    expect(lineAt(again, 0).read?.sources.map((source) => source.capture)).toStrictEqual([va]);
+    // Still read on its capture: it leaves with it.
+    expect(labels(run(again, remove(va, [B], [vb])))).not.toContain('Burger du chef');
+    // The same reading again changes nothing, a line taken out by hand staying out.
+    const removed = run(again, { type: 'removeItem', index: 1 });
+    expect(run(removed, { type: 'reopen', reading: readAB, captures: keys })).toStrictEqual(removed);
+  });
+
+  it('keeps what was paid, every share summing to it and the lines read elsewhere, whichever capture is taken out and whoever the dishes were given to', () => {
     fc.assert(
-      fc.property(fc.array(fc.subarray([...four], { minLength: 1 }), { minLength: 5, maxLength: 5 }), (given) => {
+      fc.property(fc.array(fc.subarray([...four], { minLength: 1 }), { minLength: 5, maxLength: 5 }), fc.constantFrom(va, vb), (given, out) => {
         const dished = given.reduce((state, members, index) => retype(state, index, { members }), imported(readAB, keys));
         const opened = run(saved(dished), { type: 'reopen', reading: readAB, captures: keys });
-        const state = run(opened, remove(vb, [A], [va]));
+        const state = run(opened, out === va ? remove(va, [B], [vb]) : remove(vb, [A], [va]));
         const paid = payersTotal(state);
         expect(paid).toBe(payersTotal(opened));
         expect(shares(state)?.reduce((sum, share) => sum + share.amount, 0)).toBe(paid);
-        // What stays keeps its members and its amount.
+        // What stays is what was read on the other capture too, with its members and its amount.
+        const stays = opened.items.filter((item) => item.read?.sources.some((source) => source.capture !== out) ?? true);
         expect(state.items.map(({ label, amount, members }) => [label, amount, members])).toStrictEqual(
-          opened.items.slice(0, 4).map(({ label, amount, members }) => [label, amount, members]),
+          stays.map(({ label, amount, members }) => [label, amount, members]),
         );
       }),
     );
+  });
+});
+
+describe('captureRemovable', () => {
+  const read: KeptCapture = { reading: A };
+  const offline = (key: string) => (key === 'b' ? { absence: 'passing' as const } : undefined);
+
+  it('lets a capture out once every capture cited has brought its reading, or is lost for good', () => {
+    expect(
+      captureRemovable(
+        ['a', 'b'],
+        new Map([
+          ['a', read],
+          ['b', read],
+        ]),
+        () => undefined,
+      ),
+    ).toBe(true);
+    // Offline, its reading already on the phone.
+    expect(
+      captureRemovable(
+        ['a', 'b'],
+        new Map([
+          ['a', read],
+          ['b', read],
+        ]),
+        offline,
+      ),
+    ).toBe(true);
+    expect(
+      captureRemovable(
+        ['a', 'b'],
+        new Map([
+          ['a', read],
+          ['b', {}],
+        ]),
+        () => ({ absence: 'lasting' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('holds every capture back while one may still bring its reading', () => {
+    // Not loaded yet.
+    expect(captureRemovable(['a', 'b'], new Map([['a', read]]), () => undefined)).toBe(false);
+    expect(
+      captureRemovable(
+        ['a', 'b'],
+        new Map([
+          ['a', read],
+          ['b', {}],
+        ]),
+        offline,
+      ),
+    ).toBe(false);
   });
 });
