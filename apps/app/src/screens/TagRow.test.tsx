@@ -115,6 +115,36 @@ describe('the tags of an expense', () => {
     expect(await saveExpense(user, posted)).toStrictEqual({ category: 't-groceries' });
   });
 
+  it('keeps in the sheet an archived tag taken out, to choose it again', async () => {
+    const film = change({ id: 'op-film', date: '2026-11-04', title: 'Film', lines: [['m2', 900]], tags: { category: 't-cinema' } });
+    const { user, posted } = await openAsBruno('/operations/op-film/modifier', { ...tagged, more: [...history, film] });
+    await user.click(within(tagsRow()).getByRole('button', { name: 'Ajouter une étiquette' }));
+    const category = within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('region', { name: 'Catégorie une au choix' });
+    await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée, choisie, toucher pour retirer' }));
+    await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée' }));
+    await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée, choisie, toucher pour retirer' }));
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(tagsOf(posted[0])).toBeUndefined();
+  });
+
+  it('weighs the expenses entered from a receipt more for an expense that keeps its captures', async () => {
+    // Two markets of the same day, one from a receipt: a tie that the receipt breaks, the most recent tag winning without it.
+    const capture = { version: 'a'.repeat(22) };
+    const more = [
+      change({ id: 'op-market-1', date: '2026-11-01', title: 'Marché', captures: [capture], tags: { category: 't-groceries' } }),
+      change({ id: 'op-market-2', date: '2026-11-01', title: 'Marché', tags: { category: 't-restaurant' } }),
+    ];
+    await openAsBruno('/operations/op-market-3/modifier', {
+      group: testTaggedGroup,
+      more: [...more, change({ id: 'op-market-3', date: '2026-11-20', title: 'Marché', lines: [['m2', 800]], captures: [capture] })],
+    });
+    expect(chip('Courses, proposée, toucher pour choisir')).toBeDefined();
+  });
+
   it('on a change, shows its tags chosen, preselects nothing, and saves again a tag of a type deleted since', async () => {
     const pizza = change({
       id: 'op-pizza-3',
