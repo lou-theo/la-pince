@@ -24,11 +24,13 @@ export interface TagCreation {
 }
 
 /**
- * Creates tags of `type` by their name (decision `docs/decisions/etiquettes.md`, point 18: online only). The tag's id is drawn when the field opens and sent again with each try, so that a request whose answer was
- * lost finds the tag it created; a new one is drawn once a tag is created. A name typed holds an update of the app, which would lose it.
+ * Creates tags of `type` by their name (decision `docs/decisions/etiquettes.md`, point 18: online only). Each name tried keeps the id it was first
+ * sent with, so that a request whose answer was lost finds the tag it created; another name gets a new id, since the server answers a known id
+ * as a replay without changing the name. All are drawn anew once a tag is created. A name typed holds an update of the app, which would lose it.
  */
 export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
-  const [id, setId] = useState(drawId);
+  const [fresh, setFresh] = useState(drawId);
+  const [tried, setTried] = useState<ReadonlyMap<string, TagId>>(() => new Map());
   const [typed, setTyped] = useState('');
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -36,6 +38,7 @@ export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
   useHoldUpdate(typed.trim() !== '');
 
   const cleaned = cleanTagName(typed);
+  const id = tried.get(cleaned) ?? fresh;
   // The tag of this field, made by a try whose answer was lost, does not block the try that finds it.
   const taken = nameTakenBy(view.tags, type, cleaned, id);
   const blocked = busy || !view.edit.online || cleaned === '' || taken !== undefined;
@@ -45,11 +48,6 @@ export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
     name: typed,
     setName: (text) => {
       setTyped(text);
-      // The id of a try that failed may have created the tag under the name it sent: another name gets its own id, since the server answers a
-      // known id as a replay without changing the name.
-      if (failure !== undefined) {
-        setId(drawId());
-      }
       setFailure(undefined);
     },
     error,
@@ -68,10 +66,15 @@ export function useCreateTag(view: GroupView, type: TagTypeId): TagCreation {
       setBusy(false);
       if (!result.ok) {
         setFailure(tagErrorMessage(result.error));
+        if (id === fresh) {
+          setTried(new Map(tried).set(cleaned, id));
+          setFresh(drawId());
+        }
         return undefined;
       }
       setTyped('');
-      setId(drawId());
+      setTried(new Map());
+      setFresh(drawId());
       return id;
     },
   };

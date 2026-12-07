@@ -182,7 +182,7 @@ describe('adding a tag', () => {
     expect(screen.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' })).toHaveProperty('value', 'Bar');
   });
 
-  it('sends the same id again after an answer lost, so that the tag the first try created is found', async () => {
+  it('sends the same id again after an answer lost, the name changed and changed back, so that the tag the first try created is found', async () => {
     const server = fakeServer({ token, group: testTaggedGroup, changes });
     const sent: unknown[] = [];
     let lose = true;
@@ -204,6 +204,7 @@ describe('adding a tag', () => {
     await user.click(await screen.findByRole('button', { name: 'Ajouter une étiquette dans Catégorie' }));
     await user.type(screen.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' }), 'Bar{Enter}');
     expect((await screen.findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+    await user.type(screen.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' }), 's{Backspace}');
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(await screen.findByText('Bar')).toBeDefined();
     expect(sent).toHaveLength(2);
