@@ -238,7 +238,7 @@ function GroupEmojiLine({ view }: { readonly view: GroupView }) {
 
 /**
  * The line of the group's tags (decision `docs/decisions/etiquettes.md`, point 17): how many it offers, archived ones aside, the names of its types,
- * and the way to their screen, open offline too; on every instance, the tags living in its base.
+ * and the way to their screen, open offline too; on every instance, photos or not, the tags living in the database rather than the image store.
  */
 function GroupTagsLine({ view }: { readonly view: GroupView }) {
   const hint = useId();

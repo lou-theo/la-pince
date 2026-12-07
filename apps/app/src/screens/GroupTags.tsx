@@ -1,5 +1,5 @@
-import type { Tag, TagType, TagTypeId } from '@la-pince/core';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { MAX_TAG_NAME_LENGTH, type Tag, type TagType, type TagTypeId } from '@la-pince/core';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -15,7 +15,7 @@ import { useCreateTag } from './useCreateTag.ts';
 import type { GroupView } from './view.ts';
 
 const LIST = '/moi/groupe/etiquettes';
-// The type unfolded, kept in the address for the way back from a tag: absent, the first; empty, none.
+// The type unfolded, kept in the address for the way back from a tag: absent or unknown, the first; empty, none.
 const TYPE_PARAM = 'type';
 
 /** How a tag is used, as its line says it: « pas encore utilisée », « 1 dépense », « 28 dépenses ». */
@@ -37,7 +37,8 @@ export function GroupTags({ view }: { readonly view: GroupView }): ReactNode {
   const [, navigate] = useLocation();
   const searchId = useId();
   const requested = new URLSearchParams(useSearch()).get(TYPE_PARAM);
-  const unfolded = requested === null ? view.tagTypes[0]?.id : view.tagTypes.find((type) => type.id === requested)?.id;
+  // A type deleted meanwhile, or unknown, falls back to the first, as no parameter does.
+  const unfolded = requested === '' ? undefined : (view.tagTypes.find((type) => type.id === requested)?.id ?? view.tagTypes[0]?.id);
   const uses = tagUses(view.operations);
   const searching = query.trim() !== '';
   const found = searching ? searchTags(view.tags, query) : [];
@@ -111,7 +112,7 @@ function TypeSection({
   return (
     <section className={`${tagColors} ${styles.type ?? ''}`} style={tagStyle(type.hue)}>
       <h2 className={styles.head}>
-        <button className={styles.toggle} type="button" aria-expanded={unfolded} aria-controls={body} onClick={onToggle}>
+        <button className={styles.toggle} type="button" aria-expanded={unfolded} aria-controls={unfolded ? body : undefined} onClick={onToggle}>
           <span className={styles.title}>
             <TagTypeName name={type.name} hue={type.hue} />{' '}
             <span className={styles.count}>{m.group_tags_type_count({ count: String(live.length) })}</span>
@@ -192,22 +193,23 @@ function Found({
 }
 
 /**
- * « Ajouter une étiquette » in a type, which opens a field in place for its name alone, as the creation on the fly of the entry; greyed without
- * network (decision `docs/decisions/etiquettes.md`, point 18). Escape or « Annuler » close it, and it closes once the tag is created.
+ * « Ajouter une étiquette » in a type, which opens a field in place for its name alone; greyed without network (decision `docs/decisions/etiquettes.md`, point 18). Escape or « Annuler » close it, and it closes once the tag is created.
  */
 function AddTag({ view, type }: { readonly view: GroupView; readonly type: TagType }) {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   // Set when the field closes: the button that comes back takes the focus, which would otherwise fall to the page.
   const refocus = useRef(false);
+  useEffect(() => {
+    if (!open && refocus.current) {
+      refocus.current = false;
+      opener.current?.focus();
+    }
+  }, [open]);
   if (!open) {
     return (
       <button
-        ref={(button) => {
-          if (refocus.current) {
-            refocus.current = false;
-            button?.focus();
-          }
-        }}
+        ref={opener}
         className={styles.add}
         type="button"
         disabled={!view.edit.online}
@@ -255,6 +257,7 @@ function AddTagField({ view, type, onClose }: { readonly view: GroupView; readon
           type="text"
           enterKeyHint="done"
           autoComplete="off"
+          maxLength={MAX_TAG_NAME_LENGTH}
           // Opened by a touch of « Ajouter une étiquette », to type at once.
           autoFocus
           aria-label={m.group_tags_new_name()}

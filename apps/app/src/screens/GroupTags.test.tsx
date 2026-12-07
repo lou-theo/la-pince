@@ -97,6 +97,11 @@ describe('the screen of the group’s tags', () => {
     expect(lines('Catégorie')).toStrictEqual([]);
   });
 
+  it('opens on the first type when the address names one the group no longer has', async () => {
+    await open('/moi/groupe/etiquettes?type=gone');
+    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurantpas encore utilisée']);
+  });
+
   it('shows every tag found under its type by name or keyword, archived ones marked, and says when none is', async () => {
     const { user } = await open('/moi/groupe/etiquettes');
     const search = screen.getByRole('searchbox', { name: 'Chercher une étiquette' });
