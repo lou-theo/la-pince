@@ -14,7 +14,10 @@ import { expect, type Page, test } from '@playwright/test';
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, openAs, wake } from './app.ts';
-import { keptCapture, pauletteBottom, pauletteTop } from './receipt.ts';
+import { keptCapture, pauletteBottom, pauletteTop, receiptCapture } from './receipt.ts';
+
+// The reader of the page reads a capture added for real (Tesseract.js), its download included.
+const READ_TIMEOUT = 60_000;
 
 // A reading of an invented order, its boxes in pixels of the JPEG below.
 const reading = receiptCaptureReadSchema.parse({
@@ -220,4 +223,109 @@ test('an expense kept with its captures opens in « Modifier » on another phone
     })
     .toStrictEqual({ captures: [{ version: versions[0] }], labels: items.slice(0, 4).map((item) => item.label), total: 6518 });
   await context.close();
+});
+
+test('a capture added in « Modifier » to an expense kept with one capture is read after it, brings its new lines only, and reaches another phone', async ({
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const token = tokenFor(info.project.name, 'captures-add');
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => members.find((member) => member.name === name)?.id ?? '';
+  const [agathe, basile, capucine] = ['Agathe', 'Basile', 'Capucine'].map(idOf);
+  const three = [agathe, basile, capucine];
+
+  // A first phone saved the expense with the top of the order only, its amount typed as the sum of its dishes: the fries and the fees not read.
+  const id = `e2e-captures-add-${info.project.name}`;
+  const top = await keptCapture(browser, pauletteTop);
+  const value = encodeStoredCapture(top);
+  const version = await captureVersion(value);
+  const sent = await fetch(`${appUrl()}/api/groups/${token}/operations/${id}/captures/${version}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: value,
+  });
+  expect(sent.status).toBe(204);
+  const read = readReceiptOrder([top.reading]);
+  if (read.kind !== 'order') {
+    throw new Error('the top of the order reads as one order');
+  }
+  const items = read.order.dishes.map((dish, index) => ({
+    label: dish.label,
+    amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
+    members: index < 3 ? [three[index]] : three,
+  }));
+  const operation = operationSchema.parse({
+    id,
+    revisionId: `${id}-r1`,
+    title: 'Chez Paulette Burgers',
+    date: '2026-12-04',
+    entry: { version: 2, kind: 'expense', payer: agathe, total: 5520, lines: [], items },
+    captures: [{ version }],
+  });
+  const written = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
+  expect(operationBatchResponseSchema.parse(await written.json()).results).toMatchObject([{ status: 'written' }]);
+
+  const bottom = await receiptCapture(browser, pauletteBottom);
+  const [basileContext, agatheContext] = [await browser.newContext(), await browser.newContext()];
+  const [page, other] = [await basileContext.newPage(), await agatheContext.newPage()];
+  await openAs(page, token, 'Basile');
+  await openAs(other, token, 'Agathe');
+  const edit = `${appUrl()}/g/${token}/operations/${id}/modifier`;
+
+  // Basile adds the bottom of the order: read after the capture kept, the wrap on both counted once.
+  await page.goto(edit);
+  const kept = page.getByRole('region', { name: '1 capture de la commande' });
+  await expect(kept.getByRole('img', { name: 'Capture 1' })).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await kept.getByRole('button', { name: 'Ajouter une capture' }).click();
+  await (await chooser).setFiles({ name: 'commande-2.png', mimeType: 'image/png', buffer: bottom });
+  await expect(page.getByText('Capture 2 ajoutée : 3 lignes nouvelles.')).toBeVisible({ timeout: READ_TIMEOUT });
+  // The amount typed kept until the one of the ticket is taken.
+  await expect(page.getByText(/Montant tapé 55,20\s€, le ticket dit 65,18\s€\./u)).toBeVisible();
+  await page.getByRole('button', { name: /^Prendre 65,18/u }).click();
+  const split = page.getByRole('region', { name: '2 captures · total contrôlé' });
+  await expect(split.getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeVisible();
+  await expect(page.getByText('1 plat à attribuer')).toBeVisible();
+  await page
+    .getByRole('list', { name: 'Montants à part' })
+    .getByRole('button', { name: /^Frites patates douces/ })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+  await expect(sheet.getByText('Lu sur la capture 2', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Basile (moi)', exact: true }).click();
+  await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.getByText('Tout est attribué')).toBeVisible();
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page).toHaveURL(`${appUrl()}/g/${token}/operations/${id}`);
+
+  // The version saved cites the capture kept first, then the one added; the lines kept as they were, the fries and the fees after them.
+  const saved = async () => {
+    const changes = changesResponseSchema.parse(await (await fetch(`${appUrl()}/api/groups/${token}/changes`)).json());
+    const last = changes.changes.findLast((change) => change.id === id);
+    return last !== undefined && 'entry' in last && last.entry.version === 2 && last.captures?.length === 2 ? last : undefined;
+  };
+  await expect.poll(saved, { timeout: 20_000 }).toBeDefined();
+  const last = await saved();
+  if (last === undefined || !('entry' in last) || last.entry.version !== 2) {
+    throw new Error('the expense saved with its capture added');
+  }
+  expect(last.captures?.[0]).toStrictEqual({ version });
+  expect(last.entry.total).toBe(6518);
+  expect(last.entry.items?.map((item) => [item.label, item.amount, item.members])).toStrictEqual([
+    ...items.map((item) => [item.label, item.amount, item.members]),
+    ['Frites patates douces', 450, [basile]],
+    ['Frais de service', 249, three],
+    ['Frais de livraison', 299, three],
+  ]);
+
+  // Agathe's phone, open meanwhile, reads the new version: its fries on the detail, then the two captures in « Modifier ».
+  await other.goto(`${appUrl()}/g/${token}/operations/${id}`);
+  await wake(other);
+  await expect(other.getByText('Frites patates douces').first()).toBeVisible();
+  await other.goto(edit);
+  const both = other.getByRole('region', { name: '2 captures de la commande' });
+  await expect(both.getByRole('img', { name: 'Capture 2' })).toBeVisible();
+  await basileContext.close();
+  await agatheContext.close();
 });
