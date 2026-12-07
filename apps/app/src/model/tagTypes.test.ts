@@ -109,4 +109,14 @@ describe('the rows of the marks above the slider', () => {
       ]),
     ).toStrictEqual([0, 0]);
   });
+
+  it('places the marks along a bar 264 px wide', () => {
+    // Two marks of 100 px: at hue 200 the second starts at 91 px on a bar of 264 px, over the first; it would start past it on 300 px.
+    expect(
+      markRows([
+        { hue: 0, name: 'Anniversaire' },
+        { hue: 200, name: 'Anniversaire' },
+      ]),
+    ).toStrictEqual([0, 1]);
+  });
 });
