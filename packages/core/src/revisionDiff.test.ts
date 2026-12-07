@@ -24,6 +24,7 @@ interface RevisionFields {
   readonly recordedAt?: string;
   readonly restoredFrom?: string;
   readonly captures?: readonly object[];
+  readonly tags?: Readonly<Record<string, string>>;
   readonly entry?: unknown;
   readonly deleted?: true;
 }
@@ -83,6 +84,9 @@ const dinnerV3 = revision({ title: 'Dîner du samedi', entry: dinner(9001, [wine
 // Captures of the receipt, named by their version alone: the diff never reads their bytes.
 const capture = (letter: string) => ({ version: letter.repeat(22) });
 const withCaptures = (...letters: string[]) => revision({ entry: dinner(8401, [wine]), captures: letters.map(capture) });
+
+// Tags of a revision, by type then tag, invented.
+const withTags = (tags: Readonly<Record<string, string>>) => revision({ entry: dinner(8401, [wine]), tags });
 
 describe('compareRevisions', () => {
   it('finds nothing between versions that differ only by author, revision, time or restoration', () => {
@@ -544,12 +548,43 @@ describe('compareRevisions', () => {
     });
   });
 
+  describe('the tags', () => {
+    it('tells the tags of both versions, a tag added, removed or replaced in its type', () => {
+      expect(compareRevisions(dinnerV1, withTags({ category: 'resto' }), agathe).changes).toStrictEqual([
+        { field: 'tags', before: {}, after: { category: 'resto' } },
+      ]);
+      expect(changeOf(withTags({ category: 'resto', event: 'rally' }), withTags({ category: 'resto' }), 'tags')).toStrictEqual({
+        field: 'tags',
+        before: { category: 'resto', event: 'rally' },
+        after: { category: 'resto' },
+      });
+      expect(changeOf(withTags({ category: 'resto' }), withTags({ category: 'bar' }), 'tags')).toStrictEqual({
+        field: 'tags',
+        before: { category: 'resto' },
+        after: { category: 'bar' },
+      });
+    });
+
+    it('finds nothing between the same tags in another order of types, nor between no field and no tag', () => {
+      expect(fields(withTags({ category: 'resto', event: 'rally' }), withTags({ event: 'rally', category: 'resto' }))).toStrictEqual([]);
+      expect(fields(dinnerV1, revision({ entry: dinner(8401, [wine]) }))).toStrictEqual([]);
+    });
+
+    it('tells the tags and the captures of one version apart', () => {
+      expect(fields(dinnerV1, revision({ entry: dinner(8401, [wine]), tags: { category: 'resto' }, captures: [capture('a')] }))).toStrictEqual([
+        'tags',
+        'captures',
+      ]);
+    });
+  });
+
   it('gives the fields in the order of the summary', () => {
     const before = revision({ entry: evenly(3000, ['agathe', 'basile']) });
     const after = revision({
       title: 'Souper',
       emoji: '🍲',
       date: '2026-11-22',
+      tags: { category: 'resto' },
       captures: [capture('a')],
       entry: evenly(4000, ['agathe', 'capucine'], 'agathe'),
     });
@@ -647,6 +682,12 @@ describe('sameContent', () => {
     expect(sameContent(dinnerV1, withCaptures('a'))).toBe(false);
     expect(sameContent(withCaptures('a'), withCaptures('a', 'b'))).toBe(false);
     expect(sameContent(withCaptures('a', 'b'), withCaptures('b', 'a'))).toBe(true);
+  });
+
+  it('fails on other tags, and holds on the same tags in another order', () => {
+    expect(sameContent(dinnerV1, withTags({ category: 'resto' }))).toBe(false);
+    expect(sameContent(withTags({ category: 'resto' }), withTags({ category: 'bar' }))).toBe(false);
+    expect(sameContent(withTags({ category: 'resto', event: 'rally' }), withTags({ event: 'rally', category: 'resto' }))).toBe(true);
   });
 });
 
