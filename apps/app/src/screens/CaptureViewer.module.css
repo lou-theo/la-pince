@@ -1,12 +1,13 @@
 /* The viewer of the captures of an import, on the whole screen, black around the captures as a gallery of photos. */
 .viewer {
-  /* Rows read, framed by what they were read as (decision of the import, point 23); a discount in the colour of the discounts of the form. */
+  /* Rows read, framed by what they were read as (decision of the import, point 23), on a capture white in both themes: fixed colours, a discount in
+     those of the discounts of the form in the light theme. */
   --frame-dish: #2f6b4f;
   --fill-dish: #d4ecdc;
   --frame-fee: #ca8a04;
   --fill-fee: #fef08a;
-  --frame-discount: var(--color-accent);
-  --fill-discount: var(--color-paid);
+  --frame-discount: #2f6b4f;
+  --fill-discount: #ecf6ef;
   --frame-sum: #dc2626;
   --fill-sum: #fee2e2;
   --frame-info: #2563eb;
@@ -388,4 +389,31 @@ button.line {
 
 .leavingLine + .leavingLine {
   border-top: 1px solid var(--color-border);
+}
+
+.text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
+button.danger {
+  background: var(--color-danger);
+}
+
+.cancel {
+  min-height: 3.125rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

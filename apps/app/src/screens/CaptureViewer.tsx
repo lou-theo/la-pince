@@ -14,7 +14,6 @@ import { CloseIcon } from './FormFrame.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import { LineSheet, type OpenItem } from './LineSheet.tsx';
 import sheet from './Me.module.css';
-import removeStyles from './RemoveGroup.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import type { GroupView } from './view.ts';
 
@@ -210,6 +209,7 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
             </div>
           </div>
           {onRemove === undefined || list[shown] === undefined ? (
+            // Keeps the title in the middle when no capture can be taken out.
             <span className={styles.barButton} />
           ) : (
             <button
@@ -500,10 +500,10 @@ function RemovalSheet({
           {m.viewer_remove_title({ rank: String(rank) })}
         </h2>
         {lines.length === 0 ? (
-          <p className={removeStyles.text}>{m.viewer_remove_none()}</p>
+          <p className={styles.text}>{m.viewer_remove_none()}</p>
         ) : (
           <>
-            <p className={removeStyles.text}>{m.viewer_remove_lines()}</p>
+            <p className={styles.text}>{m.viewer_remove_lines()}</p>
             <ul className={styles.leaving}>
               {lines.map((line) => (
                 <li key={line.items.join()} className={styles.leavingLine}>
@@ -520,11 +520,11 @@ function RemovalSheet({
           </>
         )}
         {toRest > 0 ? (
-          <p className={removeStyles.text}>{(toPay === 1 ? m.viewer_remove_rest_one : m.viewer_remove_rest)({ amount: formatCents(toRest) })}</p>
+          <p className={styles.text}>{(toPay === 1 ? m.viewer_remove_rest_one : m.viewer_remove_rest)({ amount: formatCents(toRest) })}</p>
         ) : null}
-        {last ? <p className={removeStyles.note}>{m.viewer_remove_last()}</p> : null}
+        {last ? <p className={styles.note}>{m.viewer_remove_last()}</p> : null}
         <button
-          className={`${sheet.submit ?? ''} ${removeStyles.danger ?? ''}`}
+          className={`${sheet.submit ?? ''} ${styles.danger ?? ''}`}
           type="button"
           onClick={() => {
             onRemove();
@@ -534,7 +534,7 @@ function RemovalSheet({
           {m.viewer_remove_confirm()}
         </button>
         <button
-          className={removeStyles.cancel}
+          className={styles.cancel}
           type="button"
           onClick={() => {
             dialog.current?.close();
