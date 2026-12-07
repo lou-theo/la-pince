@@ -413,6 +413,29 @@ describe('a capture added to an expense saved with its captures', () => {
     expect(citedBy(posted[0])).toStrictEqual([{ version: first }]);
   });
 
+  it("says the amount typed against the ticket's with « Prendre » alone, not the sums of the gap again", async () => {
+    serve({ [first]: 'kept' });
+    const { user } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    const amount = screen.getByLabelText<HTMLInputElement>('Montant');
+    await user.clear(amount);
+    await user.type(amount, '30');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    const split = await screen.findByRole('region', { name: /^2 captures · 6,89\s€ de trop$/u });
+    expect(within(split).getByText(/^Montant tapé 30,00\s€, le ticket dit 36,89\s€\./u)).toBeDefined();
+    expect(within(split).queryByText(/les montants à part font/u)).toBeNull();
+    await user.click(within(split).getByRole('button', { name: /^Prendre 36,89\s€$/u }));
+    await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+  });
+
   it('takes a capture added and read out from the viewer: its lines leave, the amount typed stays, and nothing is left to save', async () => {
     serve({ [first]: 'kept' });
     const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {

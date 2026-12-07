@@ -341,6 +341,8 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
   const sharing = state.mode === 'amounts' ? state.checked.filter((member) => typedOf(state, member) === '').length : state.checked.length;
   const rest = sharing === 0 ? gap : sharing > 1 ? m.ticket_split_missing_hint({ count: String(sharing) }) : m.ticket_split_missing_hint_one();
   const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
+  // « Montant tapé 55,20 €, le ticket dit 65,18 € » with « Prendre » says the gap already: its sums are not said twice.
+  const differs = onTakeAmount !== undefined && banner.amount.kind === 'differs';
   return (
     <div className={styles.split}>
       <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
@@ -352,7 +354,7 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
         )}
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
-          <span className={styles.hint}>{hint}</span>
+          {differs && hint === gap ? null : <span className={styles.hint}>{hint}</span>}
           {captures.invalid === 0 ? null : <span className={styles.hint}>{invalidNote(captures.invalid)}</span>}
           <KeptNotes captures={captures} photos={photos} state={state} />
           {onTakeAmount === undefined ? null : <AmountDiffers state={state} onTakeAmount={onTakeAmount} />}
