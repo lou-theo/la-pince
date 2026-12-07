@@ -550,7 +550,7 @@ const openStats = async (page: Page, demo: Demo, before?: () => Promise<void>): 
   await chooseFirstMember(page, demo);
   await before?.();
   await page.locator(statsTab).click({ timeout: 2000 });
-  await page.locator('main section svg').waitFor();
+  await page.locator('main section svg').first().waitFor();
 };
 
 /** The grid of the members over the statistics, opened by the button of the person shown. */
@@ -1655,8 +1655,9 @@ const DEMO_TAGS: readonly (readonly [type: number, name: string, archived?: bool
   [1, 'Montagne'],
   [1, 'Vallée du Rhône et Drôme'],
 ];
-// Expenses written for the shots, invented: a title and the names of its tags, by type.
-const DEMO_TAGGED: readonly (readonly [string, readonly string[]])[] = [
+// Expenses written for the shots, invented: a title, the names of its tags, by type, and its amount in cents, 15,00 € unless said.
+type Tagged = readonly (readonly [string, readonly string[], number?])[];
+const DEMO_TAGGED: Tagged = [
   ['Pizzeria', ['Resto', 'Rallye']],
   ['Brasserie', ['Resto', 'Lac d’Annecy']],
   ['Crêperie', ['Resto']],
@@ -1684,7 +1685,7 @@ const sendJson = async (demo: Demo, method: string, path: string, body?: object)
  * A screen of the demo group given invented tags through the API: two types beside « Catégorie », the tags of each, archived ones included, and
  * expenses carrying them, the latest of the list; the expenses, the tags of « Catégorie » and the two types are deleted after the shot.
  */
-const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+const withTags = (then: (page: Page, demo: Demo) => Promise<void>, tagged: Tagged = DEMO_TAGGED): Pick<Screen, 'reach' | 'leave'> => {
   const types: string[] = [];
   const categoryTags: string[] = [];
   const written: { id: string; title: string; date: string }[] = [];
@@ -1711,7 +1712,7 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
       }
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
       const [first, second] = group.members.map((member) => member.id);
-      for (const [title, names] of DEMO_TAGGED) {
+      for (const [title, names, amount = 1_500] of tagged) {
         const operation = { id: `captures-tagged-${crypto.randomUUID()}`, title, date: '2026-11-26' };
         await sendOperation(demo, {
           ...operation,
@@ -1725,7 +1726,7 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
               return entry;
             }),
           ),
-          entry: { version: 1, kind: 'expense', payer: second, lines: [{ member: first, amount: 1_500 }] },
+          entry: { version: 1, kind: 'expense', payer: second, lines: [{ member: first, amount }] },
         });
         written.push(operation);
       }
@@ -1744,6 +1745,57 @@ const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen,
     },
   };
 };
+
+// Expenses of the shots of the block « Par étiquette »: amounts of a group's week end, every tag of « Catégorie » carried, two expenses without one.
+const STATS_TAGGED: Tagged = [
+  ['Pizzeria', ['Resto', 'Rallye'], 8_640],
+  ['Brasserie', ['Resto', 'Lac d’Annecy'], 6_210],
+  ['Crêperie', ['Resto'], 3_480],
+  ['Supermarché', ['Courses', 'Montagne'], 9_215],
+  ['Marché', ['Courses'], 2_760],
+  ['Apéro', ['Bar', 'Rallye'], 4_150],
+  ['Péage A7', ['Transport', 'Rallye', 'Vallée du Rhône et Drôme'], 3_870],
+  ['Essence', ['Transport', 'Vallée du Rhône et Drôme'], 7_320],
+  ['Gîte', ['Logement', 'Montagne'], 24_000],
+  ['Pédalo', ['Week-end au lac', 'Lac d’Annecy'], 2_400],
+  ['Bowling', ['Activités'], 5_600],
+  ['Fleurs', ['Cadeaux'], 2_990],
+  ['Pharmacie', ['Santé'], 1_245],
+  ['Pizza livrée', ['Livraison'], 2_380],
+  ['Glaces', ['Lac d’Annecy'], 1_150],
+];
+
+// The block « Par étiquette », sixth of the screen.
+const TAG_BLOCK = 5;
+const tagRing = `main section >> nth=${String(TAG_BLOCK)}`;
+
+/**
+ * The statistics of the first member with the expenses of `STATS_TAGGED`, the block « Par étiquette » under the band, in the dark theme with
+ * `dark`; `days` keeps them alone, by the days after the demo group's last expense, from the 26th to the 29th of November; `then` acts on the block.
+ */
+const openTagRing = (
+  { days = true, dark = false }: { days?: boolean; dark?: boolean },
+  then?: (page: Page) => Promise<void>,
+): Pick<Screen, 'reach' | 'leave'> =>
+  withTags(async (page, demo) => {
+    if (dark) {
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
+    await openStats(page, demo, async () => {
+      if (days) {
+        await page.locator(filterPills).last().click();
+        await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+        await page.locator(calendarDays).nth(25).click();
+        await page.locator(calendarDays).nth(28).click();
+        await page.locator(applyGrid).click();
+        await page.locator(memberGrid).waitFor({ state: 'detached' });
+        await page.keyboard.press('Escape');
+        await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      }
+    });
+    await scrollToBlock(page, TAG_BLOCK);
+    await then?.(page);
+  }, STATS_TAGGED);
 
 /** Opens the screen of the group's tags from its line on the tab Le groupe, ready once the sections of its types are there. */
 const openGroupTags = async (page: Page, demo: Demo): Promise<void> => {
@@ -2406,6 +2458,38 @@ export const screens: readonly Screen[] = [
       await openStatsFiltered(page, demo);
       await scrollToBlock(page, 3);
     },
+  },
+  { name: 'stats-etiquettes', label: 'Statistiques : par étiquette, dépenses du 26 au 29 novembre', ...openTagRing({}) },
+  { name: 'stats-etiquettes-tout', label: 'Statistiques : par étiquette, sans filtre, « Sans catégorie » la plus grosse part', ...openTagRing({ days: false }) },
+  {
+    name: 'stats-etiquettes-feuille',
+    label: 'Statistiques : par étiquette, la feuille « Répartir par »',
+    ...openTagRing({}, async (page) => {
+      await page.locator(`${tagRing} button[aria-haspopup="dialog"]`).click();
+      await page.locator('dialog[open] ul button').first().waitFor();
+    }),
+  },
+  {
+    name: 'stats-etiquettes-lieu',
+    label: 'Statistiques : par étiquette, le type Lieu choisi',
+    ...openTagRing({}, async (page) => {
+      await page.locator(`${tagRing} button[aria-haspopup="dialog"]`).click();
+      await page.locator('dialog[open] ul button').nth(2).click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    }),
+  },
+  {
+    name: 'stats-etiquettes-beaucoup',
+    label: 'Statistiques : par étiquette, plus de six étiquettes dépliées',
+    ...openTagRing({}, async (page) => {
+      await page.locator(`${tagRing} button[aria-expanded]`).click();
+      await page.locator(`${tagRing} button[aria-expanded="true"]`).scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: 'stats-etiquettes-sombre',
+    label: 'Statistiques : par étiquette, thème sombre',
+    ...openTagRing({ dark: true }),
   },
   { name: 'soldes', label: 'Soldes', reach: openBalances },
   {
