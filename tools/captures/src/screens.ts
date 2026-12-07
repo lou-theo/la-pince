@@ -1820,6 +1820,47 @@ const taggedHistory = (target: 'history' | 'restore'): Pick<Screen, 'reach' | 'l
   };
 };
 
+/**
+ * `withTags`, and a second toll carrying « Transport » alone, so that « Péage » preselects it while « Rallye » and « Vallée du Rhône et Drôme »,
+ * carried by one toll only, are offered; the toll is deleted after the shot.
+ */
+const withTolls = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+  const toll = { id: `captures-toll-${crypto.randomUUID()}`, title: 'Péage A6', date: '2026-11-20' };
+  const tagged = withTags(async (page, demo) => {
+    const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as {
+      members: { id: string }[];
+      tags: { id: string; name: string }[];
+    };
+    const [first] = group.members.map((member) => member.id);
+    const transport = group.tags.find((candidate) => candidate.name === 'Transport')?.id;
+    await sendOperation(demo, {
+      ...toll,
+      revisionId: crypto.randomUUID(),
+      tags: { category: transport },
+      entry: { version: 1, kind: 'expense', payer: first, lines: [{ member: first, amount: 900 }] },
+    });
+    await then(page, demo);
+  });
+  return {
+    reach: tagged.reach,
+    leave: async (demo) => {
+      await sendOperation(demo, { ...toll, revisionId: crypto.randomUUID(), deleted: true });
+      await tagged.leave?.(demo);
+    },
+  };
+};
+
+// The row of the tags of the form, a group as the row of the emoji is, which says whether it is busy.
+const tagsRow = 'form [role="group"]:not([aria-busy])';
+
+/** The form of a new expense titled « Péage », its tags preselected and offered: absent before the form had them. */
+const typeToll = async (page: Page, demo: Demo): Promise<void> => {
+  await openNewExpense(page, demo);
+  await page.locator('form input[type="text"]').first().fill('Péage');
+  await page.locator('form input[inputmode="decimal"]').first().fill('23,40');
+  await page.locator(tagsRow).locator('button[aria-pressed="true"]').first().waitFor({ timeout: 2000 });
+};
+
 /** Opens the screen of the group's tags from its line on the tab Le groupe, ready once the sections of its types are there. */
 const openGroupTags = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
@@ -2755,6 +2796,30 @@ export const screens: readonly Screen[] = [
       await page.locator('form fieldset > ul[aria-label] > li').nth(4).locator(':scope > button').nth(1).click();
       await page.locator('form section[data-gap="false"]').waitFor();
     },
+  },
+  {
+    name: 'saisie-etiquettes',
+    label: 'Nouvelle dépense « Péage » : Transport choisie par l’app, Rallye et un lieu proposés',
+    ...withTolls(typeToll),
+  },
+  {
+    name: 'saisie-etiquettes-feuille',
+    label: 'Nouvelle dépense : feuille des étiquettes, ouverte du « + », Rallye choisie',
+    ...withTolls(async (page, demo) => {
+      await typeToll(page, demo);
+      await page.locator(`${tagsRow} > button[aria-haspopup="dialog"]`).click({ timeout: 2000 });
+      // The tag the second type offers, first of its section: chosen by me.
+      await page.locator('dialog[open] section').nth(1).locator('button').first().click();
+      await page.locator('dialog[open] section').nth(1).locator('button[aria-pressed="true"]').waitFor();
+    }),
+  },
+  {
+    name: 'saisie-etiquettes-sombre',
+    label: 'Nouvelle dépense « Péage », thème sombre',
+    ...withTolls(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await typeToll(page, demo);
+    }),
   },
   {
     name: 'ticket-visionneuse',

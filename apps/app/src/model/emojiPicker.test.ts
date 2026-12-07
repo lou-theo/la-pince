@@ -2,7 +2,7 @@ import { type EmojiCatalog, emojiCatalogSchema, emojiSchema, type GroupEmoji, gr
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { drawnCatalog, emojiKey, emojiName, emojiRows, hasColor, historyOf, isSearch, pickerSections } from './emojiPicker.ts';
+import { drawnCatalog, emojiName, emojiRows, hasColor, historyOf, isSearch, pickerSections } from './emojiPicker.ts';
 import { liveOperations } from './group.ts';
 
 const emoji = (value: unknown) => emojiSchema.parse(value);
@@ -49,13 +49,6 @@ describe('historyOf', () => {
       { title: 'Bières', emoji: '🍻' },
       { title: 'Bières au bar', emoji: '🍻' },
     ]);
-  });
-});
-
-describe('emojiKey', () => {
-  it('tells an emoji of Unicode from one of the group', () => {
-    expect(emojiKey(emoji('🍕'))).toBe('🍕');
-    expect(emojiKey(emoji({ group: 'e1' }))).toBe('group:e1');
   });
 });
 

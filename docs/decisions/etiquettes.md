@@ -41,6 +41,11 @@ Hors du périmètre : un écran ou un mécanisme de l'app pour étiqueter les d�
 20. **Plafonds** (choix de l'assistant, au jugé, constantes du code) : nom de 50 caractères, 20 mots-clés de 30 caractères, comme un emoji du groupe ; 10 types vivants et 500 étiquettes vivantes, archivées comprises, par groupe ; 50 étiquettes au plus sur une version, une version pouvant citer des types supprimés depuis.
 21. **Aucune notification pour les étiquettes du groupe** (choix de l'assistant) : créer, modifier, archiver ou supprimer un type ou une étiquette ne notifie personne, comme une modification du groupe ; une version de dépense qui ne change que ses étiquettes notifie « modifiée », comme tout changement.
 
+### Saisie
+
+22. **Aucune présélection en modification d'une dépense** (07/12, « ok avec la reco ») : les étiquettes que propose l'app y restent en pointillés, à un toucher, pour qu'aucune dépense passée ne s'étiquette en douce à sa modification.
+23. **Une présélection retirée reste proposée** (07/12, « ok avec la reco ») : retirée d'un toucher, l'étiquette reste affichée en pointillés, et son type ne se présélectionne plus pendant cette saisie, quel que soit le titre tapé ensuite. Écartée : une présélection qui revient dès que le titre change, qui ferait retirer la même étiquette plusieurs fois.
+
 ## Coût si faux
 
 - Relâcher « une étiquette par type » plus tard : les statistiques par étiquette compteraient une dépense plusieurs fois, et l'anneau perdrait son sens.
