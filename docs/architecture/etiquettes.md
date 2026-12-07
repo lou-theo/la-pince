@@ -158,6 +158,10 @@ Il porte `aria-pressed` (vrai pour `preselected` et `chosen`) et un libellé qui
 
 `cleanTagName` coupe un nom tapé à `MAX_TAG_NAME_LENGTH` caractères, que le champ ne laisse pas dépasser.
 
+`lowerFirst` écrit le nom d'un type dans une phrase (« Sans catégorie ») : sa première lettre en minuscule, sauf quand son premier mot est un sigle, toutes ses lettres en capitales (« Sans SNCF », « Sans A7 »).
+
+Le filtre par étiquette de la liste et des Stats, sa ligne et sa feuille de choix sont décrits dans [filtres.md](filtres.md), section Étiquettes.
+
 ### Création d'une étiquette
 
 `useCreateTag(view, type)` crée une étiquette par son seul nom, en ligne seulement : chaque nom essayé garde l'identifiant de son premier envoi, renvoyé à chaque essai du même nom, pour qu'un essai dont la réponse s'est perdue retrouve l'étiquette créée.

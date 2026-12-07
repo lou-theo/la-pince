@@ -1,6 +1,6 @@
 # Filtres de la liste
 
-Repères : `src/model/listFilter.ts`, `src/screens/ListFilters.tsx`, `FilterSheet.tsx`, décision [Filtres de la liste](../decisions/filtres-de-la-liste.md).
+Repères : `src/model/listFilter.ts`, `src/screens/ListFilters.tsx`, `FilterSheet.tsx`, `TagFilterSheet.tsx`, décision [Filtres de la liste](../decisions/filtres-de-la-liste.md).
 
 ## Critères
 
@@ -13,6 +13,26 @@ Concernés (part non nulle) : tous ou au moins un ; titre comparé sans casse ni
 Période gardée sous la forme choisie (`Period` de `src/model/dates.ts` : tout, « 30 jours », « Cette année », jours du calendrier dont le dernier facultatif), changée en jours par `periodBounds` contre le jour du téléphone (`localDay`, relu à minuit et au retour de l'app au premier plan par `src/screens/useToday.ts`), pour que « 30 jours » reste les 30 derniers jours passé minuit, puis comparée aux jours des opérations (`YYYY-MM-DD`) comme chaînes, bornes incluses.
 
 Le calendrier (`DatesSheet.tsx`) tient son choix en brouillon (`src/model/calendar.ts`, grille du mois depuis le lundi, réducteur des appuis), appliqué par son bouton du bas seulement.
+
+## Étiquettes
+
+Repères : décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 4, 7 et 15.
+
+`ListFilter.tags` liste les étiquettes choisies, chacune avec son type, `null` pour « Sans <type> » : le filtre garde le type pour que `keeps` n'ait pas à lire le groupe.
+
+Dès qu'une étiquette est choisie, seules les dépenses restent, jamais un remboursement, même sous le type « Remboursements » (« Aucun résultat ») ; dans un type, une dépense qui a l'une des étiquettes choisies, entre types, une dépense qui satisfait chacun.
+
+« Sans <type> » garde une dépense sans étiquette de ce type que le groupe a encore (`OperationView.tags`, lu par `knownTags`) et compte comme une étiquette du type : avec une étiquette du même type, l'une ou l'autre.
+
+`withKnownTags` retire du filtre une étiquette ou un type que le groupe n'a plus, supprimé par un autre téléphone, et rend le même objet quand rien ne part ; `GroupHome` l'applique une fois au filtre gardé en mémoire, seule source de la liste, de son bandeau et des Stats, qui s'élargissent d'autant sans message.
+
+Dans la feuille, « Payé par » et « Concernés » se partagent une ligne en deux colonnes, « Tous » et « Au moins un » sous le titre de la seconde ; la ligne « Étiquettes », avant les montants, montre les étiquettes choisies (`TagChip` pleines, chacune retirée d'un toucher, ou `ChoiceChip` neutre pour « Sans <type> »), ou « Toutes », et un chevron qui ouvre leur feuille.
+
+La ligne n'existe que si le groupe a une étiquette, archivée comprise, « Sans <type> » gardant sinon toutes les dépenses, ou si un choix reste posé.
+
+La feuille des étiquettes (`TagFilterSheet`), une `dialog` par-dessus celle des filtres, porte une recherche (`searchTags`, archivées comprises, sans « Sans <type> », oubliée à la fermeture), puis une section par type (`TagTypeName`) : ses étiquettes par nom, ses archivées après elles marquées « archivée », « Sans <type> » à la fin ; chaque toucher s'applique aussitôt, « OK », Échap ou le fond la ferment.
+
+La ligne et le résumé de la liste ordonnent les choix par type, puis par nom, « Sans <type> » en dernier (`typedChoices`) ; le résumé montre chacun après « Concernés », avec une icône d'étiquette, dans la teinte de son type (« Sans <type> » en neutre), et ne change pas le gros chiffre (`headlineFocus`).
 
 ## Supprimées
 
@@ -48,8 +68,10 @@ Pastilles ou résumé dans le bandeau de la liste, choix de la personne puis « 
 
 ## Tests
 
-Modèle : `listFilter.test.ts` (réglage, supprimées gardées à leur dernière version vivante, fusion par jour, en-tête « hors supprimées » qui ne les compte pas, rien avec « Seules »), `history.test.ts` (`deletedOperations` : suppression par un membre, dans la file, par l'import, opération restaurée, historique pas encore lu).
+Modèle : `listFilter.test.ts` (réglage, supprimées gardées à leur dernière version vivante, fusion par jour, en-tête « hors supprimées » qui ne les compte pas, rien avec « Seules » ; étiquettes : l'une ou l'autre dans un type, les deux entre types, « Sans <type> », remboursement exclu, `withKnownTags`), `tags.test.ts` (`typedChoices`, `lowerFirst`), `history.test.ts` (`deletedOperations` : suppression par un membre, dans la file, par l'import, opération restaurée, historique pas encore lu).
 
-Écran (`ListFilters.test.tsx`) : réglage de la feuille, ligne barrée et son détail, étiquette du résumé, « Tout effacer » ; soldes, résumé de Mes groupes et Stats inchangés avec « Avec », réglage gardé au retour des Stats. Bout en bout (`stats.spec.ts`) : en-tête « Total, hors supprimées » et Stats égaux au calcul de référence avec une supprimée par un membre et une par l'import ajoutées au groupe de démo.
+Écran (`ListFilters.test.tsx`) : réglage de la feuille, ligne barrée et son détail, étiquette du résumé, « Tout effacer » ; ligne « Étiquettes » absente sans étiquette, choix, recherche, résumé, Stats sous le même filtre, type supprimé ailleurs retiré du filtre ; soldes, résumé de Mes groupes et Stats inchangés avec « Avec », réglage gardé au retour des Stats. Bout en bout (`stats.spec.ts`) : en-tête « Total, hors supprimées » et Stats égaux au calcul de référence avec une supprimée par un membre et une par l'import ajoutées au groupe de démo.
 
-Captures : `filtres-supprimees-feuille`, `liste-avec-supprimees`, `liste-seules-supprimees`, `liste-avec-supprimees-sombre`.
+Bout en bout (`etiquettes-filtres.spec.ts`, groupe `tags-filters`, étiquettes de `seedTags`) : Rallye dans la liste, le résumé et les Stats, l'archivée Livraison, « Sans catégorie » sur toutes les dépenses du groupe de démo, aucun résultat parmi les remboursements.
+
+Captures : `filtres-supprimees-feuille`, `liste-avec-supprimees`, `liste-seules-supprimees`, `liste-avec-supprimees-sombre` ; `filtres-etiquettes-ligne`, `filtres-etiquettes-choix`, `filtres-etiquettes-choix-sombre`, `filtres-etiquettes-resume` (sur les étiquettes de `withTags`).
