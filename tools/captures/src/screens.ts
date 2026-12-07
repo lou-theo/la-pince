@@ -2603,11 +2603,13 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'saisie-etiquettes-feuille',
-    label: 'Nouvelle dépense : feuille des étiquettes, ouverte du « + »',
+    label: 'Nouvelle dépense : feuille des étiquettes, ouverte du « + », Rallye choisie',
     ...withTolls(async (page, demo) => {
       await typeToll(page, demo);
       await page.locator(`${tagsRow} > button[aria-haspopup="dialog"]`).click({ timeout: 2000 });
-      await page.locator('dialog[open] section').first().waitFor();
+      // The tag the second type offers, first of its section: chosen by me.
+      await page.locator('dialog[open] section').nth(1).locator('button').first().click();
+      await page.locator('dialog[open] section').nth(1).locator('button[aria-pressed="true"]').waitFor();
     }),
   },
   {
