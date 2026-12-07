@@ -19,7 +19,8 @@ test('the sheet of the types opens from the title of a new expense and closes on
   const sheet = page.getByRole('dialog', { name: 'Type' });
   await title.click();
   await expect(sheet.getByRole('button', { name: 'Dépense', exact: true })).toHaveAttribute('aria-current', 'true');
-  for (const soon of [/^Dépense avec ticket bientôt/, /^Remboursement bientôt$/, /^Revenu bientôt$/]) {
+  await expect(sheet.getByRole('button', { name: /^Dépense avec ticket/ })).toBeEnabled();
+  for (const soon of [/^Remboursement bientôt$/, /^Revenu bientôt$/]) {
     await expect(sheet.getByRole('button', { name: soon })).toBeDisabled();
   }
   // Escape leaves the form as it was.

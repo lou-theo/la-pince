@@ -8,7 +8,7 @@ export default mergeConfig(
   mergeConfig(viteConfig, preset),
   defineConfig({
     test: {
-      include: ['src/**/*.test.{ts,tsx}'],
+      include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
       // Run in a real browser by `vitest.browser.config.ts`.
       exclude: [...configDefaults.exclude, 'src/**/*.browser.test.ts'],
       environment: 'happy-dom',

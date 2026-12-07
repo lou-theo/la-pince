@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+import { readerFilesPlugin } from './scripts/readerFiles.ts';
+
 // French only: the base locale, without cookie or URL detection.
 const paraglide = () => paraglideVitePlugin({ project: './project.inlang', outdir: './src/i18n/paraglide', strategy: ['baseLocale'] });
 
@@ -10,6 +12,7 @@ export default defineConfig({
   plugins: [
     react(),
     paraglide(),
+    readerFilesPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
       // Written by hand, for its push and notificationclick handlers; it precaches the shell like a generated one (`src/sw/sw.ts`).

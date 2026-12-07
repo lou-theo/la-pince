@@ -18,6 +18,7 @@ import {
   dishesHeading,
   paidLine,
   readLines,
+  readLinesOn,
   type TicketAction,
   ticketReducer,
   totalBanner,
@@ -131,6 +132,8 @@ describe('withReading', () => {
     const { state } = imported(apply(expense(), { type: 'amount', value: '57,18' }));
     expect(state.amount).toBe('65,18');
     expect(paidLine(state)).toStrictEqual({ paid: 5718, discounts: 800 });
+    // An amount the discounts reach pays nothing: no line, the split's step says it.
+    expect(paidLine(apply(state, { type: 'amount', value: '8,00' }))).toBeUndefined();
   });
 
   it('corrects, from a later reading, the fields an earlier one filled, never one typed since', () => {
@@ -394,7 +397,7 @@ describe('totalBanner', () => {
   it('checks every line to pay, with or without someone, against the amount typed', () => {
     expect(totalBanner(expense())).toBeUndefined();
     const first = imported().state;
-    expect(totalBanner(first)).toStrictEqual({ check: { state: 'checked' }, amount: { kind: 'receipt' } });
+    expect(totalBanner(first)).toStrictEqual({ check: { state: 'checked' }, toPay: 6518, typed: 6518, amount: { kind: 'receipt' } });
     const over = apply(first, { type: 'item', index: 4, item: { ...lineAt(first, 4), amount: '5,50' } });
     expect(totalBanner(over)?.check).toStrictEqual({ state: 'excess', cents: 100 });
     const under = apply(first, { type: 'removeItem', index: 0 });
@@ -407,7 +410,12 @@ describe('totalBanner', () => {
     expect(totalBanner(forDave)?.check).toStrictEqual({ state: 'excess', cents: 500 });
     expect(totalBanner(apply(forDave, { type: 'tab', mode: 'weights' }))?.check).toStrictEqual({ state: 'checked' });
     const emptied = apply(first, { type: 'amount', value: '' });
-    expect(totalBanner(emptied)).toStrictEqual({ check: { state: 'unchecked' }, amount: { kind: 'differs', typed: undefined, read: 6518 } });
+    expect(totalBanner(emptied)).toStrictEqual({
+      check: { state: 'unchecked' },
+      toPay: 6518,
+      typed: undefined,
+      amount: { kind: 'differs', typed: undefined, read: 6518 },
+    });
   });
 });
 
@@ -424,6 +432,22 @@ describe('capturesToKeep', () => {
     const twelve: ReceiptReading = { kind: 'nothing', captures: Array.from({ length: 12 }, (_, index) => capture(index === 1)) };
     expect(capturesToKeep(twelve)).toStrictEqual({ kept: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], useful: 11 });
     expect(capturesToKeep(both)).toStrictEqual({ kept: [0, 1], useful: 2 });
+  });
+});
+
+describe('readLinesOn', () => {
+  it('counts the read lines seen on that capture only', () => {
+    const state = imported().state;
+    // On A only: the two burgers and the salad; on B only: the tart, both fees and the promo; the pasta is on both.
+    expect([readLinesOn(state, 'a'), readLinesOn(state, 'b'), readLinesOn(expense(), 'a')]).toStrictEqual([3, 4, 0]);
+  });
+});
+
+describe('ticketReducer, reading and back to a plain expense', () => {
+  it('applies a reading as `withReading` does, and goes back to a plain expense as `withoutReceipt` does', () => {
+    const read = apply(expense(), { type: 'reading', reading: both, captures: AB, today: TODAY });
+    expect(read).toStrictEqual(imported().state);
+    expect(apply(read, { type: 'plain' })).toStrictEqual(withoutReceipt(read));
   });
 });
 

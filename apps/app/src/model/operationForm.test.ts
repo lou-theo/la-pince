@@ -330,6 +330,15 @@ describe('the errors of the split’s step', () => {
     expect(onlySplitErrors({ lines: { [alice]: 'zero' }, title: 'required' })).toBe(false);
     expect(onlySplitErrors({ split: 'none_checked' })).toBe(false);
     expect(onlySplitErrors({})).toBe(false);
+    expect(onlySplitErrors({ split: 'too_many_items' })).toBe(true);
+  });
+
+  it('refuses more separate amounts than an entry holds, said as such rather than as a total too large', () => {
+    const item = { label: 'Plat', amount: '1', members: [alice] };
+    const full = apply(expense(), everyone, { type: 'amount', value: '200' }, { type: 'tab', mode: 'amounts' });
+    const hundred = Array.from({ length: 100 }, () => item);
+    expect(readEntry({ ...full, items: hundred }).ok).toBe(true);
+    expect(readEntry({ ...full, items: [...hundred, item] })).toStrictEqual({ ok: false, errors: { split: 'too_many_items' } });
   });
 
   it('reads the total only when it is more than 0, and a share as 0 when the effect leaves the member out', () => {

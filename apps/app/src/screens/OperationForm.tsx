@@ -1,5 +1,5 @@
 import type { Member, MemberId, SuggestionSources } from '@la-pince/core';
-import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -22,6 +22,8 @@ import {
   reachedByDiscounts,
   typedSum,
 } from '../model/operationForm.ts';
+import { readyToSplit } from '../model/ticketCaptures.ts';
+import { paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
 import {
@@ -30,6 +32,7 @@ import {
   Case,
   CloseIcon,
   DateInput,
+  Discard,
   FormBar,
   type FormSteps,
   invalid,
@@ -44,9 +47,12 @@ import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
-import { TypeSheet } from './TypeSheet.tsx';
+import { ExpenseBand } from './TicketBand.tsx';
+import { type ExpenseType, TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
+import { useOnline } from './useOnline.ts';
+import { type TicketReading, useTicketReading } from './useTicketReading.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
 
 interface OperationFormProps {
@@ -111,13 +117,71 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     [view.operations, view.groupEmoji, catalog],
   );
   const rowOf = useMemo(() => emojiRows(sources), [sources]);
+  // The day against which the date box says “aujourd’hui” or “hier”, and a capture without a year is read.
+  const [today] = useState(() => localDay(new Date()));
+  // The captures of a receipt, read on the expense's step.
+  const ticket = useTicketReading({ today, online: useOnline() });
+  const importing = ticket.state.captures.length > 0 || ticket.state.invalid > 0;
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
+    captures: ticket.state.captures.length > 0,
   });
   const { state, dispatch, errors } = frame;
-  // The day against which the date box says “aujourd’hui” or “hier”.
-  const [today] = useState(() => localDay(new Date()));
+  // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read
+  // over fields still empty.
+  const { reading, readingKeys } = ticket.state;
+  useLayoutEffect(() => {
+    if (reading !== undefined) {
+      dispatch({ type: 'reading', reading, captures: readingKeys, today });
+    }
+  }, [reading, readingKeys, dispatch, today]);
+  const gallery = useRef<HTMLInputElement>(null);
+  const receipt: Receipt = {
+    reading: ticket,
+    importing,
+    openGallery: () => {
+      gallery.current?.click();
+    },
+    plain: () => {
+      ticket.clear();
+      dispatch({ type: 'plain' });
+    },
+    remove: (key) => {
+      if (ticket.state.captures.length === 1) {
+        ticket.clear();
+        dispatch({ type: 'plain' });
+      } else {
+        ticket.remove(key, readLinesOn(state, key));
+      }
+    },
+    acknowledge: () => {
+      if (ticket.state.captures.length === 0) {
+        ticket.clear();
+      } else {
+        ticket.acknowledge();
+      }
+    },
+  };
+  // The gallery of the phone, from « Dépense avec ticket » or « + Ajouter »: a gallery closed without a capture leaves the expense as it was.
+  const galleryInput = (
+    <input
+      ref={gallery}
+      className={layout.visuallyHidden}
+      type="file"
+      accept="image/*"
+      multiple
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(event: ChangeEvent<HTMLInputElement>) => {
+        const files = [...(event.target.files ?? [])];
+        event.target.value = '';
+        if (files.length > 0) {
+          ticket.add(files);
+        }
+      }}
+    />
+  );
   // Mounted on the split's step, by a reload or a copied link, the form has lost what was typed: it shows the expense's step, and leaves the split's
   // address for the form's entry before it when there is one, so that the history holds the form once.
   const [reloaded, setReloaded] = useState(splitStep);
@@ -163,31 +227,49 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
             shortName={shortName}
             today={today}
             onBack={() => void historyBack()}
+            {...(importing ? { receipt: { captures: ticket.state, picture: ticket.picture } } : {})}
           />
           <QueueErrorLine error={frame.queueError} />
         </form>
+        {galleryInput}
       </>
     );
   }
 
   const customized = isCustomized(state);
   return (
-    <ExpenseStep
-      view={view}
-      frame={frame}
-      formRef={formRef}
-      members={members}
-      shortName={shortName}
-      today={today}
-      sources={sources}
-      row={rowOf(state.title, state.emoji)}
-      catalogLoad={catalogLoad}
-      heading={editing ? m.form_edit_expense() : m.form_new_expense()}
-      chooseType={!editing}
-      submit={customized || editing ? action : m.form_add_equal()}
-      onSplit={openSplitStep}
-    />
+    <>
+      <ExpenseStep
+        view={view}
+        frame={frame}
+        formRef={formRef}
+        members={members}
+        shortName={shortName}
+        today={today}
+        sources={sources}
+        row={rowOf(state.title, state.emoji)}
+        catalogLoad={catalogLoad}
+        heading={editing ? m.form_edit_expense() : importing ? m.form_type_receipt() : m.form_new_expense()}
+        chooseType={!editing}
+        submit={customized || editing ? action : m.form_add_equal()}
+        onSplit={openSplitStep}
+        receipt={receipt}
+      />
+      {galleryInput}
+    </>
   );
+}
+
+/** What the expense's step does with the captures of a receipt. */
+interface Receipt {
+  readonly reading: TicketReading;
+  /** Whether the expense is one with a receipt: captures chosen, or the message of those nothing was recognized on. */
+  readonly importing: boolean;
+  readonly openGallery: () => void;
+  /** Back to a plain expense: captures and read lines out, what was typed kept. */
+  readonly plain: () => void;
+  readonly remove: (key: string) => void;
+  readonly acknowledge: () => void;
 }
 
 interface ExpenseStepProps {
@@ -209,6 +291,7 @@ interface ExpenseStepProps {
   readonly submit: string;
   /** Opens the split's step. */
   readonly onSplit: () => void;
+  readonly receipt: Receipt;
 }
 
 /**
@@ -229,6 +312,7 @@ function ExpenseStep({
   chooseType,
   submit,
   onSplit,
+  receipt,
 }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
@@ -241,7 +325,21 @@ function ExpenseStep({
   const payers = payersOf(state);
   const payerMessage = payerError(errors, state, view);
   const [types, setTypes] = useState(false);
+  // « Dépense » touched on an expense with read lines: asked first.
+  const [leaving, setLeaving] = useState(false);
+  const { importing } = receipt;
+  const captures = receipt.reading.state.captures.length;
+  const lines = readLines(state);
+  const paid = importing ? paidLine(state) : undefined;
 
+  // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
+  const leave = () => {
+    if (lines > 0) {
+      setLeaving(true);
+    } else {
+      receipt.plain();
+    }
+  };
   return (
     <>
       <FormBar
@@ -258,7 +356,38 @@ function ExpenseStep({
             }
           : {})}
       />
+      {leaving ? (
+        <Discard
+          question={m.ticket_back_confirm({
+            captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
+            lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
+          })}
+          confirm={m.ticket_back_yes()}
+          keepLabel={m.ticket_back_no()}
+          onDiscard={() => {
+            setLeaving(false);
+            receipt.plain();
+          }}
+          onKeep={() => {
+            setLeaving(false);
+          }}
+        />
+      ) : null}
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
+        {importing ? (
+          <ExpenseBand
+            captures={receipt.reading.state}
+            picture={receipt.reading.picture}
+            state={state}
+            onAdd={receipt.openGallery}
+            onRemove={receipt.remove}
+            onAcknowledge={receipt.acknowledge}
+            onWithout={leave}
+            onTakeAmount={() => {
+              dispatch({ type: 'takeReceiptAmount' });
+            }}
+          />
+        ) : null}
         <div className={styles.top}>
           <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
             <input
@@ -293,6 +422,9 @@ function ExpenseStep({
               <span aria-hidden="true">€</span>
             </span>
           </Box>
+          {paid === undefined ? null : (
+            <p className={styles.paidLine}>{m.form_paid_line({ paid: formatCents(paid.paid), discounts: formatCents(paid.discounts) })}</p>
+          )}
         </div>
         <EmojiChoice
           view={view}
@@ -325,17 +457,32 @@ function ExpenseStep({
           </Case>
         </div>
         <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
-        <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />
+        {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
+        {importing ? null : <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />}
         <QueueErrorLine error={frame.queueError} />
-        <div className={styles.actions}>
-          <button className={styles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
-            {frame.sending ? m.form_saving() : submit}
-          </button>
-          {/* Grey under two members, without moving: a split of one member has nothing to precise. */}
-          <button className={styles.secondary} type="button" disabled={frame.sending || (!customized && state.checked.length < 2)} onClick={onSplit}>
-            {customized ? m.form_modify_split() : m.form_precise()}
-          </button>
-        </div>
+        {importing ? (
+          <div className={styles.actions}>
+            {/* The lines read are attributed on the split's step, open once every capture is read into one order. */}
+            <button className={styles.secondary} type="button" disabled={frame.sending || !readyToSplit(receipt.reading.state)} onClick={onSplit}>
+              {m.ticket_to_split()}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <button className={styles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
+              {frame.sending ? m.form_saving() : submit}
+            </button>
+            {/* Grey under two members, without moving: a split of one member has nothing to precise. */}
+            <button
+              className={styles.secondary}
+              type="button"
+              disabled={frame.sending || (!customized && state.checked.length < 2)}
+              onClick={onSplit}
+            >
+              {customized ? m.form_modify_split() : m.form_precise()}
+            </button>
+          </div>
+        )}
       </form>
       {/* Outside the form: its buttons are not the form's own, and those who look for the avatars of « Pour qui » in the form find them alone. */}
       <PayerSheet
@@ -354,6 +501,15 @@ function ExpenseStep({
       />
       {types ? (
         <TypeSheet
+          type={importing ? 'receipt' : 'expense'}
+          onChoose={(type: ExpenseType) => {
+            if (type === 'receipt') {
+              // In the gesture that touched the type: a browser opens the gallery only then.
+              receipt.openGallery();
+            } else {
+              leave();
+            }
+          }}
           onClosed={() => {
             setTypes(false);
           }}

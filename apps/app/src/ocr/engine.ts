@@ -12,11 +12,8 @@ import {
   priceBandArea,
   type Slice,
 } from '../model/ocrGeometry.ts';
-import { coreFileFor, READER_LIBRARY, READER_WORKER, readerDirectory, type WasmSupport } from '../model/readerFiles.ts';
+import type { WasmSupport } from '../model/readerFiles.ts';
 import type { Decoded } from '../screens/reducePhoto.ts';
-import { readerReady } from '../storage/readerCache.ts';
-import { wasmSupport } from '../storage/readerPreload.ts';
-import { READER_DIGEST } from './readerDigest.generated.ts';
 import { decodeCapture, drawArea, releaseCanvas } from './reduceCapture.ts';
 
 /**
@@ -55,9 +52,6 @@ export const PASS_TIMEOUT_MS = 30_000;
 
 /** What the band of the prices is read with: digits, separators, euro, minus and space (docs/architecture/ticket.md). */
 const PRICE_CHARACTERS = '0123456789,.€- ';
-
-/** Engine of Tesseract.js: LSTM only, the one of the cores served. */
-const LSTM_ONLY = 1;
 
 class OfflineError extends Error {}
 
@@ -198,56 +192,4 @@ export function createCaptureReader(host: ReaderHost): CaptureReader {
       return next;
     },
   };
-}
-
-interface ReaderLibrary {
-  readonly createWorker: (language: string, oem: number, options: Readonly<Record<string, unknown>>) => Promise<EngineWorker>;
-}
-
-/**
- * The browser's reader: the library imported from the instance (`/lecteur/<digest>/`, out of the shell), its worker handed the core the page chose
- * and preloaded (`corePath`), loaded at its address under the service worker (`workerBlobURL: false`), without a second copy of the French data in
- * IndexedDB (`cacheMethod: 'none'`).
- */
-export function browserReaderHost(): ReaderHost {
-  const directory = readerDirectory(READER_DIGEST);
-  return {
-    support: wasmSupport,
-    online: () => navigator.onLine,
-    ready: readerReady,
-    createWorker: async (support) => {
-      const library = (await import(/* @vite-ignore */ `${directory}${READER_LIBRARY}`)) as { readonly default: ReaderLibrary };
-      // The library leaves its start waiting forever when the French data fails to load, and only tells `errorHandler`, which ends the wait at
-      // once. shortcut: the web worker it spawned (two for a reading that fails, with its second try) stays alive, with its core, out of reach until the page reloads; a rare case (online, the data
-      // failing); to stop it, the library would have to hand it over before its start ends.
-      let failed: (error: Error) => void = () => undefined;
-      const failure = new Promise<never>((_, reject) => {
-        failed = reject;
-      });
-      const started = library.default.createWorker('fra', LSTM_ONLY, {
-        workerPath: `${directory}${READER_WORKER}`,
-        corePath: `${directory}${coreFileFor(support)}`,
-        langPath: directory,
-        workerBlobURL: false,
-        cacheMethod: 'none',
-        errorHandler: (error: unknown) => {
-          failed(new Error(String(error)));
-        },
-      });
-      return Promise.race([started, failure]);
-    },
-  };
-}
-
-let shared: CaptureReader | undefined;
-
-/** Reads a capture with the reader of the page, started at the first capture. */
-export function readCapture(file: File): Promise<ReadCaptureResult> {
-  shared ??= createCaptureReader(browserReaderHost());
-  return shared.read(file);
-}
-
-/** Stops the worker of the page, once the captures of an expense are read, to give its memory back. */
-export async function closeCaptureReader(): Promise<void> {
-  await shared?.close();
 }

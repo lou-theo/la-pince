@@ -21,7 +21,7 @@ const budgets = {
   shellGrowthKb: 10,
   // Measured at 81 Ko on emojibase-data 18: a version of emojibase adds a few dozen emoji, a new field or language would cross it.
   emojiCatalogKb: 100,
-  // Measured at 2,158 Ko: a size, which does not vary from one run to the next; a core with the legacy engine (2,455 Ko) or the full French model
+  // Measured at 2,166 Ko: a size, which does not vary from one run to the next; a core with the legacy engine (2,455 Ko) or the full French model
   // (7,600 Ko) crosses it.
   readerKb: 2_300,
 };
@@ -108,7 +108,7 @@ test('reader of tickets preloaded, compressed', async () => {
   for (const file of files.filter((other) => !cores.includes(other))) {
     bytes += await size(file);
   }
-  expect(files).toHaveLength(6);
+  expect(files).toHaveLength(7);
   report('lecteur précaché (gzip, cœur le plus lourd)', bytes / 1024, 'Ko', budgets.readerKb);
 });
 

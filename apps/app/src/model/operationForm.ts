@@ -9,6 +9,7 @@ import {
   entryV1Schema,
   entryV2Schema,
   type Kind,
+  MAX_ENTRY_ITEMS,
   MAX_WEIGHT_HUNDREDTHS,
   type MemberId,
   type Operation,
@@ -436,9 +437,11 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
 export type AmountError = 'required' | 'invalid' | 'zero';
 /**
  * What is wrong with the split as a whole; `over` and `unassigned` are those of the split's step, typed and separate amounts above or under the
- * total, and so is `discounts_reach_total`, discounts that take the whole amount entered and leave nothing to pay.
+ * total, and so are `discounts_reach_total`, discounts that take the whole amount entered and leave nothing to pay, and `too_many_items`, more
+ * separate amounts than an entry holds (an order read on a receipt).
  */
-export type SplitError = 'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned' | 'discounts_reach_total';
+export type SplitError =
+  'none_checked' | 'same_member' | 'too_large' | 'several_receivers' | 'over' | 'unassigned' | 'discounts_reach_total' | 'too_many_items';
 
 /**
  * What keeps the line of one member of a customized split from being read: an empty amount without a total, an amount or a number of shares that
@@ -476,7 +479,11 @@ export function onlySplitErrors(errors: FormErrors): boolean {
       (key) =>
         key === 'lines' ||
         key === 'items' ||
-        (key === 'split' && (errors.split === 'over' || errors.split === 'unassigned' || errors.split === 'discounts_reach_total')),
+        (key === 'split' &&
+          (errors.split === 'over' ||
+            errors.split === 'unassigned' ||
+            errors.split === 'discounts_reach_total' ||
+            errors.split === 'too_many_items')),
     )
   );
 }
@@ -828,6 +835,10 @@ export function readEntry(state: FormState): Read<Entry> {
   }
   if (Object.keys(itemErrors).length > 0) {
     errors.items = itemErrors;
+  }
+  // The entry would refuse them, which `too_large` would tell as a total too large: said as what it is (an order read on a receipt).
+  if (state.items.length > MAX_ENTRY_ITEMS) {
+    errors.split = 'too_many_items';
   }
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };

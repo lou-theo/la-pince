@@ -39,6 +39,16 @@
   gap: var(--space-2);
 }
 
+/* Under the amount, an expense with a discount: what was paid and the discount, on the whole row, to the right. */
+.paidLine {
+  grid-column: 1 / -1;
+  margin: calc(-1 * var(--space-1)) 0 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Two boxes of the same width whatever they show: a long name is cut. */
 .cases {
   display: grid;
