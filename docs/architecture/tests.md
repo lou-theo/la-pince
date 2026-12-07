@@ -45,6 +45,6 @@ Le JS de la coquille compressé n'a pas de plafond mais un écart : il ne grossi
 
 Le lecteur des tickets précaché ([installation.md](installation.md), Lecteur des tickets) se mesure tel qu'il est transféré, scripts compressés, données françaises comptées telles quelles, avec le plus lourd des trois cœurs : limite 2 300 Ko, pour 2 166 Ko mesurés ; il protège le téléchargement fait sans que la personne le demande, une fois par version de ces fichiers, et la première lecture d'un téléphone qui ne l'a pas encore, et arrête un passage au modèle français complet (7 600 Ko) ou à un cœur avec l'ancien moteur (2 455 Ko).
 
-Sa limite, environ 1,07 fois la mesure, ne suit pas la règle des deux fois, faite pour des temps : un poids ne varie pas d'un passage à l'autre, et une limite plus haute laisserait passer l'ancien moteur.
+Sa limite, environ 1,06 fois la mesure, ne suit pas la règle des deux fois, faite pour des temps : un poids ne varie pas d'un passage à l'autre, et une limite plus haute laisserait passer l'ancien moteur.
 
 La bibliothèque du lecteur et la lecture des captures, servies sous `/lecteur/` et non dans `assets/`, n'entrent pas dans l'écart du JS de la coquille : ni précachées avec elle ni chargées au démarrage, elles font partie du lecteur, chargé à part.

@@ -166,15 +166,25 @@ Tests : format, plafonds et version dans `storedCapture.test.ts` ; rejeu et KV q
 
 Repères : `src/ocr/engine.ts`, `src/ocr/captureReading.ts`, `browserReaderHost` et `loadTicketReader` de `src/ocr/ticketReader.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
 
-Le lecteur de `createCaptureReader` lit une capture choisie par la personne (`read`) et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
+Le lecteur créé par `createCaptureReader` lit une capture choisie par la personne (`read`) et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
 
 Un seul worker de Tesseract.js par page, démarré à la première capture et gardé pour les suivantes, lues l'une après l'autre ; `close` l'arrête une fois finies les lectures en cours, pour ne pas en relancer une sur un nouveau worker ; les captures ne vivent que dans la mémoire de la page.
 
 La bibliothèque s'importe à son adresse sous `/lecteur/<empreinte>/`, jamais depuis la coquille, qui ne grossit pas du lecteur.
 
-La lecture des captures (`captureReading.ts` : moteur, `readReceipt` du cœur) suit la même règle : `pnpm generate` la construit à part en un module, `lecture.js`, rangé et compté dans l'empreinte avec la bibliothèque ; `loadTicketReader` l'importe à son adresse et lui passe ce qui tient à l'app (`browserReaderHost` : adresse du lecteur, cœur choisi, cache), que le module ne connaît pas, son empreinte devant couvrir ses propres octets.
+La lecture des captures (`captureReading.ts` : moteur, `readReceipt` du cœur) suit la même règle : construite à part en un module (`scripts/readerFiles.ts`), rangé dans le dossier de la bibliothèque sous un nom à sa propre empreinte, `lecture-<empreinte>.js`, que `src/ocr/readerDigest.generated.ts` donne avec celle du dossier.
 
-Le module ne garde du cœur que ce que la lecture appelle : ses schémas zod, construits au chargement, sont déclarés sans effet de bord à sa construction, d'après leur nom en `…Schema`, et la construction échoue si zod y entre quand même ; environ 8 Ko compressés, contre 45 Ko sans ce réglage.
+Son empreinte est à part, celle du dossier ne couvrant que les fichiers de Tesseract.js : un changement du code de lecture ne fait retélécharger que ce module, pas les 2 Mo du reste du lecteur.
+
+`loadTicketReader` l'importe à son adresse et lui passe ce qui tient à l'app (`browserReaderHost` : adresse du lecteur, cœur choisi, cache), que le module ne connaît pas, son empreinte devant couvrir ses propres octets.
+
+Hors ligne sans le lecteur gardé (`readerReady`), `loadTicketReader` échoue sans tenter l'import, qu'un navigateur peut retenir en échec pour cette adresse au retour du réseau (supposé, non essayé) ; un import en échec se retente à l'appel suivant.
+
+Le module se construit par `pnpm generate`, et par un plugin de la config Vite de l'app au démarrage d'un build ou du serveur de dev, puis en dev à chaque changement du code de l'app ou du cœur : le build des tests de bout en bout et le serveur des captures servent la lecture du code qu'ils testent ; jamais sous Vitest, dont les tests remplacent le lecteur.
+
+Le module ne garde du cœur que ce que la lecture appelle : sa construction tient tous les modules, du cœur comme de l'app, pour sans effet de bord au chargement (`moduleSideEffects: false`), la lecture n'en attendant aucun.
+
+Les schémas zod du cœur, construits au chargement, y sont déclarés purs d'après leur nom en `…Schema`, et la construction échoue si zod y entre quand même ; environ 8 Ko compressés, contre 45 Ko sans ces réglages.
 
 Le navigateur décode la capture (`createImageBitmap`, sinon un élément image), orientation EXIF appliquée : une capture HEIC se lit là où il la décode (Safari) ; ailleurs elle est `unreadable`, comme un fichier qui n'est pas une image.
 
@@ -326,7 +336,7 @@ Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes 
 
 Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans elles ; seule une capture non valide est dite « pas gardée ».
 
-Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas ou le moteur qui rende `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
+Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas (`navigator.onLine` faux) ou le moteur qui rend `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
 Un lecteur en échec (`failed`), ou dont la lecture des captures ne se charge pas en ligne, arrête la lecture : « Lecture impossible sur ce téléphone », avec le même lien.
 

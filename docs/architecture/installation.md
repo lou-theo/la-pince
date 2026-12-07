@@ -46,7 +46,7 @@ Le nouveau service worker prend la main dès qu'il est installé, et la page se 
 
 ## Lecteur des tickets
 
-Repères : décision [Import de ticket](../decisions/import-de-ticket.md), point 3 ; `scripts/reader-files.ts`, `src/model/readerFiles.ts`, `src/storage/readerCache.ts`, `src/storage/readerPreload.ts`.
+Repères : décision [Import de ticket](../decisions/import-de-ticket.md), point 3 ; `scripts/readerFiles.ts`, `src/model/readerFiles.ts`, `src/storage/readerCache.ts`, `src/storage/readerPreload.ts`.
 
 Le lecteur est Tesseract.js 7 (Apache-2.0) : sa bibliothèque, chargée par la page, et son worker, qui charge un cœur WebAssembly de `tesseract.js-core` 7 (Apache-2.0) puis les données françaises.
 
@@ -54,7 +54,7 @@ Les données françaises sont le modèle compact de tessdata (`4.0.0_best_int`, 
 
 Les cœurs servis sont les trois variantes LSTM seul (relaxed SIMD, SIMD, sans SIMD), celle sans SIMD pour Safari avant 16.4 ; un téléphone n'en télécharge qu'une.
 
-`pnpm generate` copie ces fichiers et les licences de Tesseract.js et de ses cœurs dans `public/lecteur/<empreinte>/` (ignoré par git), y construit la lecture des captures de l'app (`lecture.js`, [ticket.md](ticket.md)), retire les versions précédentes de ce dossier et écrit l'empreinte dans `src/ocr/readerDigest.generated.ts` : une nouvelle version des fichiers a une nouvelle adresse.
+`pnpm generate` copie ces fichiers et les licences de Tesseract.js et de ses cœurs dans `public/lecteur/<empreinte>/` (ignoré par git), y construit la lecture des captures de l'app, sous un nom à sa propre empreinte ([ticket.md](ticket.md)), retire les versions précédentes de ce dossier et écrit les empreintes dans `src/ocr/readerDigest.generated.ts` : une nouvelle version des fichiers a une nouvelle adresse.
 
 Vite sert ce dossier en développement et le copie tel quel dans le build, hors de `assets/`, et le précache de la coquille l'écarte (`globIgnores` de `vite.config.ts`).
 
@@ -67,6 +67,8 @@ Le cache `la-pince-lecteur` est propre au téléphone, sans groupe : le service 
 Il n'y range qu'une réponse 200 qui n'est pas du HTML, l'instance répondant la page de l'app, en 200, à une adresse inconnue (un fichier absent pendant un déploiement).
 
 Une fois rangé un fichier de l'empreinte de l'app qui sert, il retire ceux des autres empreintes : jamais avant de l'avoir rangé (une réponse coupée ou un stockage plein ferait échouer le rangement), ni pour le fichier d'une ancienne empreinte qu'une page pas encore rechargée demande encore.
+
+De même, une fois rangée la lecture des captures de l'app qui sert, il retire les autres lectures du cache, le reste du lecteur restant.
 
 La page remplit ce cache en arrière-plan, une fois le service worker prêt et la page au repos (`requestIdleCallback`, une seconde là où il manque) : les cinq fichiers du téléphone (bibliothèque, worker, son cœur, données françaises, lecture des captures), l'un après l'autre, environ 4,8 Mo gardés (poids transféré : [tests.md](tests.md), Performance).
 
