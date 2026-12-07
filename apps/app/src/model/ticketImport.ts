@@ -219,9 +219,8 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   // The amount before the discounts the form still has: one taken out by hand no longer comes off what was paid.
   const amountRead = order?.amount === undefined ? undefined : order.amount - dismissedOff;
   const owner = amountOwner(state);
-  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts. Not an amount that discounts in the
-  // form already take something off: what was paid is then less than it (an expense saved after a discount changed by hand left).
-  const paidTyped = owner === 'typed' && order?.total !== undefined && typedCents(state.amount.trim()) === order.total && discountsSum(state) === 0;
+  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts.
+  const paidTyped = owner === 'typed' && order?.total !== undefined && typedCents(state.amount.trim()) === order.total;
   const after = { ...state, items: [...items, ...state.items.filter((item) => item.read === undefined)] };
   // The import's own amount, or a discount the person changed leaving with its capture: what was paid stays theirs.
   const ownAmount = owner === 'own' || (owner === 'reading' && removed.some(corrected)) ? (paidKept(state, after) ?? state.amount) : undefined;

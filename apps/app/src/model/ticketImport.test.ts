@@ -447,6 +447,13 @@ describe('a read discount changed by hand (decision of the import, point 13)', (
     expect([back.amount, payersTotal(back), back.receipt?.ownAmount]).toStrictEqual(['22,00', 2200, '22,00']);
   });
 
+  it('still takes a total paid typed before the import for one, the promo read on a capture before the total', () => {
+    const typed = apply(expense(), { type: 'amount', value: '20' });
+    const promoFirst = withReading(typed, promoReading(['q']), { captures: ['q'], today: TODAY }).state;
+    const totalRead = withReading(promoFirst, promoReading(['q', 'p']), { captures: ['q', 'p'], today: TODAY }).state;
+    expect([totalRead.amount, payersTotal(totalRead)]).toStrictEqual(['25,00', 2000]);
+  });
+
   it('keeps what was paid when the capture of the promo comes back, the promo at its amount read', () => {
     const withoutQ = readAgain(promoChanged().state, ['p', 'r']).state;
     const back = readAgain(withoutQ, PQR).state;
