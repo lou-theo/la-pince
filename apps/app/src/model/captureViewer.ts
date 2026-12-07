@@ -235,6 +235,14 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
 }
 
 /**
+ * The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
+ * changed by hand left, which no reading replaces.
+ */
+function isTotalWithDiscounts(state: FormState, total: number | undefined): boolean {
+  return total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
+}
+
+/**
  * An expense saved with its captures, reopened: its form (`editForm`) with each separate amount matched with a line read on the captures,
  * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the amount telling apart
  * two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount no longer follows the
@@ -253,10 +261,7 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
   const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
-  // The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
-  // changed by hand left, which no reading replaces.
-  const { total } = reading.order;
-  const own = !read && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
+  const own = !read && isTotalWithDiscounts(state, reading.order.total);
   return {
     ...state,
     items,
@@ -414,11 +419,7 @@ function rematched(
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   const { amount: read, ownAmount: own, ...receipt } = state.receipt;
   const stillRead = read ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);
-  // As in `reopened`: the total printed with discounts in the form is the import's own amount, once a reading brings that total.
-  const { total } = reading.order;
-  const ownAmount =
-    own ??
-    (stillRead === undefined && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0 ? state.amount : undefined);
+  const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
   return {
     ...state,
     items,
