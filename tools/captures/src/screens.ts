@@ -632,6 +632,33 @@ const readReceipt = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator(readBand).waitFor({ timeout: 60_000 });
 };
 
+/** The order of 65,18 € read on one invented capture, the expense filled by it, for three members: its split, the dishes to assign. */
+const receiptSplit = async (page: Page, demo: Demo): Promise<void> => {
+  await readReceipt(page, demo);
+  for (let added = 0; added < 2; added += 1) {
+    await page.locator('form ul button[aria-pressed="false"]').first().click();
+  }
+  await page.locator('form button[type="button"]:not([disabled])').last().click();
+  await page.locator('form section[data-gap]').waitFor();
+};
+
+/** The button that opens the sheet of the separate amount at `index` of the split's list. */
+const receiptItem = (page: Page, index: number) => page.locator('form fieldset > ul[aria-label] > li').nth(index).locator(':scope > button').first();
+
+/** Gives the separate amount at `index` to the members at these places of its sheet's grid, its amount replaced by `amount` when given. */
+const assignItem = async (page: Page, index: number, members: readonly number[], amount?: string): Promise<void> => {
+  await receiptItem(page, index).click();
+  const sheet = page.locator('dialog[open]');
+  if (amount !== undefined) {
+    await sheet.locator('input[inputmode="decimal"]').fill(amount);
+  }
+  for (const member of members) {
+    await sheet.locator('ul button[aria-pressed]').nth(member).click();
+  }
+  await sheet.locator('button[type="submit"]').click();
+  await sheet.waitFor({ state: 'detached' });
+};
+
 /**
  * The picker of emoji of a new expense titled « Bières », opened by the last button of the row under the title, which the form before had not:
  * absent there; `search` is typed in its field.
@@ -2326,16 +2353,49 @@ export const screens: readonly Screen[] = [
       await page.locator('form section[role="alert"] button').waitFor({ timeout: 60_000 });
     },
   },
+  { name: 'ticket-repartition', label: 'Dépense avec ticket : la répartition, les plats à attribuer', reach: receiptSplit },
   {
-    name: 'ticket-repartition',
-    label: 'Dépense avec ticket : la répartition, les plats à attribuer',
+    name: 'ticket-feuille-plat',
+    label: "Dépense avec ticket : la feuille d'un plat, la ligne lue sur sa capture",
     reach: async (page: Page, demo: Demo): Promise<void> => {
-      await readReceipt(page, demo);
-      for (let added = 0; added < 2; added += 1) {
-        await page.locator('form ul button[aria-pressed="false"]').first().click();
-      }
-      await page.locator('form button[type="button"]:not([disabled])').last().click();
-      await page.locator('form section[data-gap]').waitFor();
+      await receiptSplit(page, demo);
+      await receiptItem(page, 1).click();
+      await page.locator('dialog[open] ul button[aria-pressed]').nth(1).click();
+      // The row cut out of the capture, which the sheet before did not have: absent there.
+      await page.locator('dialog[open] svg[role="img"]').waitFor({ timeout: 2000 });
+    },
+  },
+  {
+    name: 'ticket-part-de-chacun',
+    label: 'Dépense avec ticket : tout attribué, la part de chacun dépliée',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await receiptSplit(page, demo);
+      await assignItem(page, 0, [0]);
+      // « Partager les 4 à 3 », then « Part de chacun », which the split before did not have: absent there.
+      await page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+      await page.locator('form fieldset button[aria-expanded]').click({ timeout: 2000 });
+      await page.locator('form fieldset ul[id] > li').last().scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: 'ticket-prix-corrige',
+    label: 'Dépense avec ticket : 6,00 € de trop, le prix corrigé dans la feuille du plat',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await receiptSplit(page, demo);
+      await assignItem(page, 2, [1], '21,50');
+      await receiptItem(page, 2).click();
+      await page.locator('dialog[open] input[inputmode="decimal"]').fill('15,50');
+      // What the amount typed makes of the total, which the sheet before did not say: absent there.
+      await page.locator('dialog[open] p[aria-live]:not(:empty)').waitFor({ timeout: 2000 });
+    },
+  },
+  {
+    name: 'ticket-manque',
+    label: 'Dépense avec ticket : un plat retiré, ce qui manque va au reste',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await receiptSplit(page, demo);
+      await page.locator('form fieldset > ul[aria-label] > li').nth(4).locator(':scope > button').nth(1).click();
+      await page.locator('form section[data-gap="false"]').waitFor();
     },
   },
   {

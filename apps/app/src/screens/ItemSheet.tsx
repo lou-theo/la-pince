@@ -26,6 +26,10 @@ interface ItemSheetProps {
   readonly isNew: boolean;
   /** The amount entered when the discounts, this one as the sheet holds it included, reach it (`reachedByDiscounts`); none otherwise. */
   readonly reached: (item: ItemDraft) => number | undefined;
+  /** A read line: where it was read (« Lu sur la capture 2 »); its label retouched, the sheet says the capture keeps the name read. */
+  readonly read?: ReactNode;
+  /** During an import: what the amount being typed makes of the total (« Avec 15,50 € : les lignes font le total. »), when it tells something. */
+  readonly check?: (item: ItemDraft) => string | undefined;
   readonly onDone: (item: ItemDraft) => void;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed: () => void;
@@ -37,7 +41,7 @@ interface ItemSheetProps {
  * discounts stay under the amount entered; Escape or the backdrop leave it as it was. Rendered outside the form of the expense, so that Enter in its
  * fields validates the sheet, not the expense.
  */
-export function ItemSheet({ view, members, shortName, initial, isNew, reached, onDone, onClosed }: ItemSheetProps): ReactNode {
+export function ItemSheet({ view, members, shortName, initial, isNew, reached, read, check, onDone, onClosed }: ItemSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), label: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
@@ -59,6 +63,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
   const reachError = unreadable !== undefined || total === undefined ? undefined : m.form_error_discounts({ amount: formatCents(total) });
   const amountError = unreadable ?? reachError;
   const each = eachText(view, draft);
+  const said = check?.(draft);
   const choose = (picked: readonly MemberId[]) => {
     setChosen(true);
     setDraft({ ...draft, members: picked });
@@ -138,6 +143,15 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, o
           </Box>
         </div>
         <FieldError id={ids.amount} error={reachError} />
+        {read}
+        {read !== undefined && draft.label.trim() !== initial.label.trim() ? (
+          <p className={styles.discountHint}>{m.ticket_label_retouched()}</p>
+        ) : null}
+        {check === undefined ? null : (
+          <p className={styles.sheetCheck} aria-live="polite">
+            {said}
+          </p>
+        )}
         {discount ? <p className={styles.discountHint}>{m.form_discount_hint()}</p> : null}
         <div className={formStyles.splitHead}>
           <span className={formStyles.forWhom}>{m.form_item_for_whom({ count: String(draft.members.length) })}</span>

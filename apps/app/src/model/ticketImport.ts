@@ -348,6 +348,24 @@ export function totalBanner(state: FormState): TotalBanner | undefined {
   };
 }
 
+/**
+ * What a sheet tells of the total while its amount is typed (« Avec 15,50 € : les lignes font le total. »): the state of the total with this
+ * separate amount as the sheet holds it, at `index` or added. Only an amount to pay that reads, on an import whose total is checked, and when it
+ * tells something: the form over its total, or an amount other than the line's.
+ */
+export function sheetCheck(state: FormState, index: number | undefined, draft: ItemDraft): TotalCheck | undefined {
+  const now = totalBanner(state);
+  const cents = typedCents(draft.amount);
+  if (now === undefined || cents === undefined || draft.discount === true || now.check.state === 'unchecked') {
+    return undefined;
+  }
+  const line = index === undefined ? undefined : state.items[index];
+  if (now.check.state !== 'excess' && line !== undefined && line.discount !== true && typedCents(line.amount) === cents) {
+    return undefined;
+  }
+  return totalBanner(formReducer(state, { type: 'item', index, item: draft }))?.check;
+}
+
 /** The line under the amount when the form holds a discount: « X payés, Y de remise ». None without one. */
 export function paidLine(state: FormState): { readonly paid: number; readonly discounts: number } | undefined {
   const total = typedTotal(state);

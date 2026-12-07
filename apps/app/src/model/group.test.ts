@@ -2,6 +2,7 @@ import { type Change, memberIdSchema, memberSchema, type Operation, type Operati
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
+import { testTaggedGroup } from '../testing/group.ts';
 import { groupTotals, liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
@@ -135,6 +136,27 @@ describe('overlay', () => {
     expect(totals.balances).toStrictEqual(balances);
     expect(totals.transfers).toStrictEqual(transfers(balances, members));
     expect(totals.pendingCount).toBe(2);
+  });
+
+  it("reads the tags of each operation against those of the group, the server's and the outbox's alike, none without them", () => {
+    const stored = change({ id: 's', date: '2026-11-01', tags: { category: 't-cinema', place: 't-mountain', gone: 't-x' } });
+    const server = new Map<OperationId, Change>([[stored.id, stored]]);
+    const entered = operationSchema.parse({
+      id: 'n',
+      revisionId: 'r1',
+      title: 'Pain',
+      date: '2026-11-02',
+      // A tag filed under another type than its own is left out.
+      tags: { category: 't-mountain' },
+      entry: { version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm1', amount: 100 }] },
+    });
+    const tagsOf = (operations: readonly { readonly id: OperationId; readonly tags: object }[]) => operations.map(({ id, tags }) => [id, tags]);
+    // An archived tag is still one of the group's.
+    expect(tagsOf(groupTotals(members, server, [entered], testTaggedGroup).operations)).toStrictEqual([
+      ['n', {}],
+      ['s', { category: 't-cinema', place: 't-mountain' }],
+    ]);
+    expect(tagsOf(liveOperations([stored]))).toStrictEqual([['s', {}]]);
   });
 });
 

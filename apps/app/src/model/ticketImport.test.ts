@@ -20,6 +20,7 @@ import {
   paidLine,
   readLines,
   readLinesOn,
+  sheetCheck,
   type TicketAction,
   ticketReducer,
   totalBanner,
@@ -417,6 +418,30 @@ describe('totalBanner', () => {
       typed: undefined,
       amount: { kind: 'differs', typed: undefined, read: 6518 },
     });
+  });
+});
+
+describe('sheetCheck', () => {
+  it('tells the total with the amount of the sheet, when the form is over it or the amount changes', () => {
+    const first = imported().state;
+    const fries = lineAt(first, 4);
+    expect(sheetCheck(expense(), undefined, { label: '', amount: '5', members: [] })).toBeUndefined();
+    // The line as it is, on a total checked: nothing to tell.
+    expect(sheetCheck(first, 4, fries)).toBeUndefined();
+    expect(sheetCheck(first, 4, { ...fries, amount: '5,50' })).toStrictEqual({ state: 'excess', cents: 100 });
+    expect(sheetCheck(first, undefined, { label: 'Café', amount: '2', members: [] })).toStrictEqual({ state: 'excess', cents: 200 });
+    // Over the total, the line as it is tells the gap, and its right price that the lines make the total.
+    const over = apply(first, { type: 'item', index: 4, item: { ...fries, amount: '10,50' } });
+    expect(sheetCheck(over, 4, lineAt(over, 4))).toStrictEqual({ state: 'excess', cents: 600 });
+    expect(sheetCheck(over, 4, { ...lineAt(over, 4), amount: '4,50' })).toStrictEqual({ state: 'checked' });
+    expect(sheetCheck(over, 4, { ...lineAt(over, 4), amount: '4' })).toStrictEqual({ state: 'missing', cents: 50 });
+    // An amount that does not read, a discount, a total not typed: nothing.
+    expect(sheetCheck(over, 4, { ...lineAt(over, 4), amount: '4,5x' })).toBeUndefined();
+    expect(sheetCheck(first, 7, lineAt(first, 7))).toBeUndefined();
+    expect(sheetCheck(apply(first, { type: 'amount', value: '' }), 4, { ...fries, amount: '5' })).toBeUndefined();
+    // A discount turned into an amount to pay is a change of amount.
+    const promo = lineAt(first, 7);
+    expect(sheetCheck(first, 7, { label: promo.label, amount: promo.amount, members: promo.members })).toStrictEqual({ state: 'excess', cents: 800 });
   });
 });
 

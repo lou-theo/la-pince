@@ -60,12 +60,22 @@ test('an expense with a receipt: the order read on an invented capture fills the
   ] as const) {
     await items.getByRole('button', { name: new RegExp(`^${dish.replace(/[()]/g, '\\$&')}`) }).click();
     const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+    // Where it was read: its row cut out of the capture.
+    await expect(sheet.getByText('Lu sur la capture 1', { exact: true })).toBeVisible();
+    await expect(sheet.getByRole('img', { name: 'La ligne lue sur la capture 1' })).toBeVisible();
     await sheet.getByRole('button', { name: member, exact: true }).click();
     await sheet.getByRole('button', { name: 'OK', exact: true }).click();
     await expect(sheet).toBeHidden();
   }
   await page.getByRole('button', { name: 'Partager les 2 à 3' }).click();
   await expect(page.getByText('Tout est attribué')).toBeVisible();
+  // « Part de chacun », folded on what is left, unfolded on the shares the detail will say.
+  const shares = page.getByRole('button', { name: /^Part de chacun/ });
+  await expect(shares).toContainText('reste 0,00');
+  await shares.click();
+  const previewed = await Promise.all(
+    ['Agathe', 'Basile', 'Capucine'].map(async (name) => cents((await page.getByLabel(new RegExp(`^Part de ${name}`)).textContent()) ?? '')),
+  );
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Chez Paulette Burgers' })).toBeVisible();
 
@@ -100,6 +110,7 @@ test('an expense with a receipt: the order read on an invented capture fills the
   );
   const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
   expect(totals).toStrictEqual([shareOf('Agathe'), shareOf('Basile'), shareOf('Capucine')]);
+  expect(previewed).toStrictEqual(totals);
   // Counted apart from the core: each one's dish, and a third of the 21,88 € shared (wrap, fries and the fees), 7,29 € or 7,30 €.
   for (const [index, dish] of [1_390, 1_390, 1_550].entries()) {
     expect([729, 730]).toContain((totals[index] ?? 0) - dish);

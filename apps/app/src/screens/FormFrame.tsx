@@ -56,6 +56,8 @@ interface OperationFormOptions {
    * (`GroupStore.enqueue`).
    */
   readonly keptCaptures?: (() => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>) | undefined;
+  /** A reading of captures under way, or stopped before every capture is read: nothing saves until it is over. */
+  readonly waiting?: boolean;
 }
 
 /**
@@ -67,7 +69,7 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { steps, savedEmoji, captures = false, keptCaptures }: OperationFormOptions = {},
+  { steps, savedEmoji, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import does what `formReducer` does on a form without read lines.
   const [state, dispatch] = useReducer(ticketReducer, initial);
@@ -92,6 +94,9 @@ export function useOperationForm(
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (waiting) {
+      return;
+    }
     setSubmitted(true);
     // Each send is a new revision, its identifier drawn here.
     const operation = readForm(withEmoji(state), { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
@@ -129,7 +134,7 @@ export function useOperationForm(
   return {
     state,
     dispatch,
-    valid: read.ok,
+    valid: read.ok && !waiting,
     // Errors wait for a first attempt to save, so that an empty form does not open in red.
     errors: submitted && !read.ok ? read.errors : {},
     formId,

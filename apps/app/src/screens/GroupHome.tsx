@@ -1,4 +1,4 @@
-import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId } from '@la-pince/core';
+import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType } from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -49,6 +49,8 @@ import { type GroupEdit, type GroupView, isMember } from './view.ts';
 
 // The same empty list at each render: what the form's suggestion reads stays the same until the group changes.
 const NO_EMOJI: readonly GroupEmoji[] = [];
+const NO_TAG_TYPES: readonly TagType[] = [];
+const NO_TAGS: readonly Tag[] = [];
 const NO_DELETED: readonly DeletedOperation[] = [];
 
 interface GroupHomeProps {
@@ -148,11 +150,14 @@ export function GroupHome({
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
   const groupEmoji = group.emoji ?? NO_EMOJI;
+  // Absent from a copy saved before the tags, until the next read.
+  const tagTypes = group.tagTypes ?? NO_TAG_TYPES;
+  const tags = group.tags ?? NO_TAGS;
   // Read through every operation's versions only when the list shows deleted operations.
   const showsDeleted = filter.deleted !== 'hidden' && chrome.filters === 'list';
   const deleted = useMemo(
-    () => (showsDeleted ? deletedOperations(history, outbox, groupEmoji) : NO_DELETED),
-    [showsDeleted, history, outbox, groupEmoji],
+    () => (showsDeleted ? deletedOperations(history, outbox, groupEmoji, { tagTypes, tags }) : NO_DELETED),
+    [showsDeleted, history, outbox, groupEmoji, tagTypes, tags],
   );
   const emojiImageOf = (emoji: GroupEmoji) => (emoji.image === undefined ? undefined : groupEmojiImageUrl(token, emoji.id, emoji.image));
   const icon = <GroupIcon icon={group.icon} view={{ groupEmoji, emojiImageOf, readAt }} />;
@@ -235,6 +240,8 @@ export function GroupHome({
     photoOf,
     groupEmoji,
     emojiImageOf,
+    tagTypes,
+    tags,
     enqueue,
     readAt,
     title: group.title,

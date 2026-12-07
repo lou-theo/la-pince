@@ -154,6 +154,14 @@ export function readerFilesPlugin(): Plugin {
       if (process.env.VITEST !== undefined) {
         return;
       }
+      // Vite adds `?import` to a dynamic import it cannot follow, and then refuses a file of `public/`: the reader is served as it is, as on an
+      // instance.
+      server.middlewares.use((request, _response, next) => {
+        if (request.url?.startsWith('/lecteur/') === true) {
+          request.url = request.url.replace(/\?.*$/, '');
+        }
+        next();
+      });
       server.watcher.add(coreSources);
       server.watcher.on('change', (file) => {
         if (source(file)) {

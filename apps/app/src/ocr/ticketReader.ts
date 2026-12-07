@@ -42,7 +42,7 @@ export function browserReaderHost(): ReaderHost {
     online: () => navigator.onLine,
     ready: readerReady,
     createWorker: async (support: WasmSupport) => {
-      const library = (await import(/* @vite-ignore */ absolute(`${directory}${READER_LIBRARY}`))) as { readonly default: ReaderLibrary };
+      const library = (await import(/* @vite-ignore */ `${directory}${READER_LIBRARY}`)) as { readonly default: ReaderLibrary };
       // The library leaves its start waiting forever when the French data fails to load, and only tells `errorHandler`, which ends the wait at
       // once. shortcut: the web worker it spawned (two for a reading that fails, with its second try) stays alive, with its core, out of reach until the page reloads; a rare case (online, the data
       // failing); to stop it, the library would have to hand it over before its start ends.
@@ -65,9 +65,6 @@ export function browserReaderHost(): ReaderHost {
   };
 }
 
-// The dev server adds `?import` to a dynamic import of a path starting with `/`, and then refuses it as a file of `public/`; a whole address it leaves.
-const absolute = (path: string) => new URL(path, window.location.href).href;
-
 let loaded: Promise<TicketReader> | undefined;
 
 /**
@@ -75,9 +72,7 @@ let loaded: Promise<TicketReader> | undefined;
  * worker for the page, started at the first capture. A failed import is tried again at the next call. Offline without the reader kept, it fails
  * without trying the import, which a browser may remember as failed for that address once the network is back.
  */
-export function loadTicketReader(
-  importReading: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ absolute(url)),
-): Promise<TicketReader> {
+export function loadTicketReader(importReading: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url)): Promise<TicketReader> {
   loaded ??= (async (): Promise<TicketReader> => {
     const support = await wasmSupport();
     if (!navigator.onLine && !(await readerReady(support))) {
