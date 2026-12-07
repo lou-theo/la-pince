@@ -196,7 +196,9 @@ Repères : `apps/app/src/model/tagForm.ts`, `apps/app/src/screens/TagRow.tsx` (`
 
 Le formulaire ne garde que mes gestes (`FormState.tags`, `TagChoices`) : par type, une étiquette choisie, ou `null` pour un type dont j'ai retiré l'étiquette ; un type sans entrée suit le moteur, dont la présélection n'est jamais gardée dans l'état, comme l'emoji suggéré.
 
-Le moteur (`tagSuggestions`) est construit une fois par groupe lu, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures ; il garde son dernier résultat par titre, date, emoji et ticket. Un groupe sans type ne lit rien.
+Le moteur (`tagSuggestions`) est construit une fois par groupe lu, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
+
+Il garde son dernier résultat par titre, date, emoji et ticket, la saisie le lisant plusieurs fois par rendu.
 
 La saisie lui passe son titre, sa date, l'emoji que la rangée enregistrerait, résolu, et `fromReceipt` vrai pendant un import de ticket ou sur une dépense qui garde des captures.
 
@@ -204,7 +206,11 @@ Chaque type montre au plus une étiquette (`tagSlots`), dans l'ordre des types :
 
 Un toucher (`touchSlot`) retire une étiquette présélectionnée ou choisie (le type passe à `null`) et choisit une proposée ; dans la feuille (`touchTag`), toute autre étiquette du type prend la place de celle qu'il montre.
 
-Une étiquette choisie puis supprimée ailleurs disparaît et laisse son type au moteur ; une choisie puis archivée ailleurs reste choisie ; une présélectionnée archivée ou supprimée ailleurs disparaît, le moteur ne proposant que des étiquettes vivantes non archivées.
+Une étiquette choisie puis supprimée ailleurs disparaît et laisse son type au moteur.
+
+Une étiquette choisie puis archivée ailleurs reste choisie.
+
+Une étiquette présélectionnée puis archivée ou supprimée ailleurs disparaît, le moteur ne proposant que des étiquettes vivantes non archivées.
 
 ### Enregistrement
 
@@ -218,8 +224,14 @@ En modification, le formulaire part des étiquettes de la version courante telle
 
 ### Rangée et feuille
 
-La rangée (`ExpenseTags`) suit « Payé par » et « Quand », absente d'un groupe sans type ; les étiquettes passent à la ligne au besoin, le « + » restant au bout de la première ligne ; sans étiquette montrée, un texte d'attente nomme les types, le premier tel quel et les suivants en minuscule initiale (`tagPlaceholder`), et ouvre la feuille comme le « + ».
+La rangée (`ExpenseTags`) suit « Payé par » et « Quand », absente d'un groupe sans type ; les étiquettes passent à la ligne au besoin, le « + » restant au bout de la première ligne.
 
-La feuille (`TagSheet`) applique chaque toucher tout de suite ; « OK », Échap et le fond la ferment. Une section par type, « une au choix » : en tête l'étiquette que le type montre, archivée comprise, puis la proposition quand une autre est choisie, puis les non archivées, dernières utilisées en tête et jamais utilisées par nom (`sheetOrder`) ; l'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt ; un type vide dit « aucune étiquette ».
+Sans étiquette montrée, un texte d'attente nomme les types, le premier tel quel et les suivants en minuscule initiale (`tagPlaceholder`), et ouvre la feuille comme le « + ».
 
-Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien).
+La feuille (`TagSheet`) applique chaque toucher tout de suite ; « OK », Échap et le fond la ferment.
+
+Une section par type, « une au choix » : en tête l'étiquette que le type montre, archivée comprise, puis la proposition quand une autre est choisie, puis les non archivées, dernières utilisées en tête et jamais utilisées par nom (`sheetOrder`) ; un type vide dit « aucune étiquette ».
+
+L'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt : une archivée retirée reste à sa place, à choisir de nouveau.
+
+Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition).

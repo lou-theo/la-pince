@@ -232,8 +232,9 @@ describe('the order of the sheet', () => {
     expect(sheetOrder(typeId('event'), tags, undefined, undefined, uses).map((shown) => shown.name)).toStrictEqual(['Rallye', 'Noël au chalet']);
   });
 
-  it('keeps the order it opened with, a tag gone left out and a tag new put after', () => {
+  it('keeps the order it opened with, an archived tag taken out included, a tag gone left out and a tag new put after', () => {
     const fresh = tag('fresh', 'category', 'Ajoutée');
-    expect(keptOrder([tagId('transport'), tagId('gone'), tagId('food')], [food, fresh, transport])).toStrictEqual([transport, food, fresh]);
+    const opened = [tagId('old'), tagId('transport'), tagId('gone'), tagId('food')];
+    expect(keptOrder(opened, [food, fresh, transport], [...tags, fresh])).toStrictEqual([old, transport, food, fresh]);
   });
 });

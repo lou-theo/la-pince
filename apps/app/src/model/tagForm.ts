@@ -180,10 +180,10 @@ export function sheetOrder(type: TagTypeId, tags: readonly Tag[], slot: TagSlot 
 
 /**
  * The tags of the sheet in the order it opened with, so that a touch never moves a tag under the finger: those of `opened` the group still has,
- * then any the group has gained since, in their own order.
+ * archived ones included (an archived tag taken out stays, to be chosen again), then any of `current` the sheet did not open with, in their order.
  */
-export function keptOrder(opened: readonly TagId[], current: readonly Tag[]): Tag[] {
-  const byId = new Map(current.map((tag) => [tag.id, tag]));
+export function keptOrder(opened: readonly TagId[], current: readonly Tag[], group: readonly Tag[]): Tag[] {
+  const byId = new Map(group.map((tag) => [tag.id, tag]));
   const kept = opened.flatMap((id) => byId.get(id) ?? []);
   return [...kept, ...current.filter((tag) => !opened.includes(tag.id))];
 }

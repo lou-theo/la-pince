@@ -64,7 +64,7 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
         </div>
         {sources.tagTypes.map((type, index) => {
           const slot = slots.find((candidate) => candidate.type.id === type.id);
-          const tags = keptOrder(opened.get(type.id) ?? [], orderOf(type.id));
+          const tags = keptOrder(opened.get(type.id) ?? [], orderOf(type.id), sources.tags);
           const headId = `${titleId}-${String(index)}`;
           return (
             <section key={type.id} className={styles.type} aria-labelledby={headId}>
