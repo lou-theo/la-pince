@@ -1,5 +1,6 @@
 import {
   centsSchema,
+  groupResponseSchema,
   type ReceiptCaptureOcr,
   type ReceiptCaptureReading,
   type ReceiptCharge,
@@ -10,7 +11,8 @@ import {
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { openAsBruno as openGroup } from '../testing/group.ts';
+import { captureToKeep } from '../testing/capture.ts';
+import { openAsBruno as openGroup, testGroup } from '../testing/group.ts';
 
 // The reader of the page, replaced: each capture is told by its file name, and the core's reading by the captures it is given. Every
 // restaurant, dish and amount below is invented, those of the mock-ups of the import.
@@ -21,11 +23,15 @@ const reader = vi.hoisted(() => ({
   /** File names whose reading waits until released. */
   held: new Map<string, () => void>(),
   failures: new Map<string, 'unreadable' | 'offline' | 'failed'>(),
+  /** File names the browser cannot reduce into the capture kept. */
+  unreduced: new Set<string>(),
+  /** File names reduced, one entry per reduction. */
+  reduced: [] as string[],
   closed: 0,
 }));
 
 /** Each capture's file name, as the width of what was read on it, so that the fake reading of the core tells them apart. */
-const CAPTURES = ['paulette.png', 'comptoir.png', 'chat.png', 'promo.png', 'enorme.png'] as const;
+const CAPTURES = ['paulette.png', 'comptoir.png', 'chat.png', 'promo.png', 'enorme.png', 'redite.png'] as const;
 const ocrOf = (name: string): ReceiptCaptureOcr => {
   const width = CAPTURES.indexOf(name as (typeof CAPTURES)[number]) + 1;
   return { width, height: 2000, page: { area: { x0: 0, y0: 0, x1: width, y1: 2000 }, lines: [] }, prices: null };
@@ -49,6 +55,10 @@ const fakeReader = {
     reader.closed += 1;
     return Promise.resolve();
   },
+  keepCapture: (file: File, ocr: ReceiptCaptureOcr) => {
+    reader.reduced.push(file.name);
+    return Promise.resolve(reader.unreduced.has(file.name) ? undefined : captureToKeep(ocr.width));
+  },
 };
 vi.mock('../ocr/ticketReader.ts', () => ({
   loadTicketReader: () => (reader.unloadable ? Promise.reject(new Error('not loaded')) : Promise.resolve(fakeReader)),
@@ -58,7 +68,8 @@ const captureRead = (name: string | undefined): ReceiptCaptureReading => ({
   status: name === 'chat.png' ? 'unrecognized' : 'read',
   platform: 'deliveroo',
   rows: [],
-  useless: name === 'chat.png',
+  // `redite.png` shows nothing the others do not.
+  useless: name === 'chat.png' || name === 'redite.png',
 });
 const cents = (amount: number) => centsSchema.parse(amount);
 const dish = (label: string, amount: number, row: number): ReceiptDish => ({
@@ -132,11 +143,18 @@ afterEach(() => {
   reader.unloadable = false;
   reader.held.clear();
   reader.failures.clear();
+  reader.unreduced.clear();
+  reader.reduced = [];
 });
 
 /** A new expense, its type chosen in the sheet of the title, the captures given to the gallery it opens. */
 async function importing(...names: readonly string[]) {
-  const opened = await openGroup(token, '/nouvelle-depense');
+  return importingIn({}, ...names);
+}
+
+/** As `importing`, on a group opened with `options`. */
+async function importingIn(options: Parameters<typeof openGroup>[2], ...names: readonly string[]) {
+  const opened = await openGroup(token, '/nouvelle-depense', options);
   const { user } = opened;
   await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
   const click = vi.spyOn(gallery(), 'click');
@@ -159,6 +177,8 @@ describe('an expense with a receipt, on the expense’s step', () => {
     reader.held.get('paulette.png')?.();
     expect(await screen.findByText('1 capture lue')).toBeDefined();
     expect(screen.getByText('Vérifie le titre, le montant et la date.')).toBeDefined();
+    // The group's instance keeps no images: the band promises nothing.
+    expect(screen.getByText('Capture pas gardée sur cette instance.')).toBeDefined();
     // The lines read are given on the split's step: no card of a split already precised on the expense's step.
     expect(screen.queryByText('Répartition précisée')).toBeNull();
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '65,18']);
@@ -369,8 +389,9 @@ describe('an expense with a receipt, on the split’s step', () => {
         ],
       },
     });
-    // Nothing of the captures is saved with it in this version.
+    // An instance without images: no capture reduced, none cited.
     expect(posted[0]).not.toHaveProperty('captures');
+    expect(reader.reduced).toStrictEqual([]);
   });
 
   it('says an excess over the receipt in its band and refuses to save it', async () => {
@@ -391,5 +412,76 @@ describe('an expense with a receipt, on the split’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(screen.getByText("Corrige l'écart avant d'ajouter")).toBeDefined();
     expect(posted).toHaveLength(0);
+  });
+});
+
+describe('the captures kept with an expense with a receipt', () => {
+  const withPhotos = groupResponseSchema.parse({ ...testGroup, photos: true });
+
+  /** The order of `importing` assigned on the split's step and saved: a dish to Alice, the others to both checked. */
+  async function saved(user: Awaited<ReturnType<typeof importing>>['user']) {
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: 'Partager les 4 à 2' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+  }
+
+  it('says which captures will be kept, then sends the useful ones, each reduced once, before the expense that cites them', async () => {
+    const sent: string[] = [];
+    const { user, posted } = await importingIn(
+      {
+        group: withPhotos,
+        down: (url, init) => {
+          if (init?.method === 'PUT' && url.includes('/captures/')) {
+            sent.push(url);
+          }
+          return false;
+        },
+      },
+      'paulette.png',
+      'redite.png',
+    );
+    await screen.findByText('2 captures lues');
+    expect(screen.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
+    expect(screen.getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
+    await saved(user);
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(reader.reduced).toStrictEqual(['paulette.png']);
+    expect(sent).toHaveLength(1);
+    const cited = posted[0] && 'captures' in posted[0] ? posted[0].captures : undefined;
+    expect(cited).toHaveLength(1);
+    expect(sent[0]).toContain(`/captures/${cited?.[0]?.version ?? ''}`);
+    // All kept: no band.
+    expect(await screen.findByRole('heading', { name: 'Chez Paulette Burgers' })).toBeDefined();
+    expect(screen.queryByText(/non gardée/)).toBeNull();
+  });
+
+  it('says the same on the split’s step', async () => {
+    const { user } = await importingIn({ group: withPhotos }, 'paulette.png', 'redite.png');
+    await screen.findByText('2 captures lues');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    expect(screen.getByText('2 captures · total contrôlé')).toBeDefined();
+    expect(screen.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
+    expect(screen.getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
+  });
+
+  it('saves the expense without a capture it could not reduce, and says so once on the screen that follows', async () => {
+    reader.unreduced.add('paulette.png');
+    const { user, posted } = await importingIn({ group: withPhotos }, 'paulette.png');
+    await screen.findByText('1 capture lue');
+    await saved(user);
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0]).not.toHaveProperty('captures');
+    expect(await screen.findByText('Capture non gardée')).toBeDefined();
+    expect(screen.getByText('La dépense est enregistrée sans elle.')).toBeDefined();
   });
 });

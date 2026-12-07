@@ -120,7 +120,14 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
         <AvatarStack members={chosen} view={view} />
       </button>
       {receipt === undefined ? null : (
-        <SplitBand captures={receipt.captures} picture={receipt.picture} state={state} gapError={gapError} errorId={ids.gap} />
+        <SplitBand
+          captures={receipt.captures}
+          picture={receipt.picture}
+          photos={view.edit.photos}
+          state={state}
+          gapError={gapError}
+          errorId={ids.gap}
+        />
       )}
       {receipt === undefined ? (
         <div className={styles.tabs} role="tablist">

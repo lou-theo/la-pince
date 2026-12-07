@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef } from 'react';
 
 import { capturesReducer, nextToRead, noCaptures, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { loadTicketReader, type TicketReader } from '../ocr/ticketReader.ts';
+import type { CaptureToKeep } from '../sync/captures.ts';
 import { useMounted } from './useMounted.ts';
 
 interface TicketReadingOptions {
@@ -22,6 +23,11 @@ export interface TicketReading {
   readonly acknowledge: () => void;
   /** Takes out every capture: the expense goes back to a plain one. */
   readonly clear: () => void;
+  /**
+   * The captures to keep with the expense, by their keys, each reduced once whatever the number of tries to save; `lost` counts those that could
+   * not be reduced, nor read, which the expense is saved without.
+   */
+  readonly keep: (keys: readonly string[]) => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>;
 }
 
 type Files = Map<string, { readonly file: File; readonly url: string }>;
@@ -46,6 +52,7 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
   const files = useRef<Files>(new Map());
   const reader = useRef<TicketReader>(undefined);
   const busy = useRef(false);
+  const reduced = useRef(new Map<string, Promise<CaptureToKeep | undefined>>());
   const mounted = useMounted();
 
   useEffect(() => {
@@ -163,6 +170,28 @@ export function useTicketReading({ today, online }: TicketReadingOptions): Ticke
         forget(files.current, key);
       }
       dispatch({ type: 'clear' });
+    },
+    keep: async (keys) => {
+      const brought: CaptureToKeep[] = [];
+      let lost = 0;
+      // One after the other: each reduction holds a canvas, which the iPhone caps for the whole page.
+      for (const key of keys) {
+        const entry = files.current.get(key);
+        const ocr = state.captures.find((capture) => capture.key === key)?.ocr;
+        const module = reader.current;
+        let kept: Promise<CaptureToKeep | undefined> | undefined = reduced.current.get(key);
+        if (kept === undefined && entry !== undefined && ocr !== undefined && module !== undefined) {
+          kept = module.keepCapture(entry.file, ocr, today).catch(() => undefined);
+          reduced.current.set(key, kept);
+        }
+        const capture = await kept;
+        if (capture === undefined) {
+          lost += 1;
+        } else {
+          brought.push(capture);
+        }
+      }
+      return { captures: brought, lost };
     },
   };
 }

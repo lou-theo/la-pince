@@ -23,7 +23,7 @@ import {
   typedSum,
 } from '../model/operationForm.ts';
 import { readyToSplit } from '../model/ticketCaptures.ts';
-import { paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
+import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
 import {
@@ -122,15 +122,25 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // The captures of a receipt, read on the expense's step.
   const ticket = useTicketReading({ today, online: useOnline() });
   const importing = ticket.state.captures.length > 0 || ticket.state.invalid > 0;
+  const { reading, readingKeys } = ticket.state;
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     captures: ticket.state.captures.length > 0,
+    // Kept on an instance that keeps images only: elsewhere the server would refuse each one, which the bands already said.
+    ...(view.edit.photos && reading !== undefined
+      ? {
+          keptCaptures: async () => {
+            const { kept, useful } = capturesToKeep(reading);
+            const brought = await ticket.keep(kept.flatMap((index) => readingKeys[index] ?? []));
+            return { captures: brought.captures, lost: brought.lost + useful - kept.length };
+          },
+        }
+      : {}),
   });
   const { state, dispatch, errors } = frame;
   // Each reading goes to the form as it comes, its fields filling as the captures are read; before the paint, so that the band never says read
   // over fields still empty.
-  const { reading, readingKeys } = ticket.state;
   useLayoutEffect(() => {
     if (reading !== undefined) {
       dispatch({ type: 'reading', reading, captures: readingKeys, today });
@@ -378,6 +388,7 @@ function ExpenseStep({
           <ExpenseBand
             captures={receipt.reading.state}
             picture={receipt.reading.picture}
+            photos={view.edit.photos}
             state={state}
             onAdd={receipt.openGallery}
             onRemove={receipt.remove}

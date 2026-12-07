@@ -20,7 +20,7 @@ import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { BalanceLine, OperationView } from '../model/group.ts';
 import type { EmojiError, GroupEditError, PhotoError } from '../sync/client.ts';
-import type { QueueResult } from '../sync/groupStore.ts';
+import type { GroupStore } from '../sync/groupStore.ts';
 
 export type EditResult = { readonly ok: true } | { readonly ok: false; readonly error: GroupEditError };
 
@@ -72,8 +72,8 @@ export interface GroupView {
   readonly groupEmoji: readonly GroupEmoji[];
   /** Address of the image of an emoji of the group, `undefined` for one deleted. */
   readonly emojiImageOf: (emoji: GroupEmoji) => string | undefined;
-  /** Queues a revision of an operation on the phone, shown at once, sent as soon as the server answers. */
-  readonly enqueue: (operation: Operation) => Promise<QueueResult>;
+  /** Queues a revision of an operation on the phone, shown at once, sent as soon as the server answers, with the captures of a receipt it brings. */
+  readonly enqueue: GroupStore['enqueue'];
   /** Operations whose revision waits in the outbox, counted in the balances. */
   readonly pendingCount: number;
   /** Every version the server sent of each operation, deleted ones included, by increasing seq. */
