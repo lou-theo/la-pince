@@ -1,8 +1,12 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { change } from '../testing/fake-server.ts';
-import { openAsBruno } from '../testing/group.ts';
+import { userEvent } from '@testing-library/user-event';
+
+import { change, fakeServer } from '../testing/fake-server.ts';
+import { openAsBruno, testTaggedGroup } from '../testing/group.ts';
+import { rememberMember } from '../testing/groupDb.ts';
+import { renderApp } from '../testing/render.tsx';
 
 const token = 'demo-token-of-the-list-filter-tests-0123';
 
@@ -480,5 +484,141 @@ describe('deleted operations', () => {
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: /changer de groupe$/ }));
     expect(within(screen.getByRole('dialog', { name: 'Mes groupes' })).getByText(/Je dois 20,00/)).toBeDefined();
+  });
+});
+
+describe('tags of the filters', () => {
+  // Bread without a tag, groceries in the mountains, a restaurant, a cinema whose tag is archived, and a reimbursement.
+  const tagged = [
+    change({ id: 'op-bread', date: '2026-11-05', title: 'Pain', payer: 'm2', lines: [['m2', 300]] }),
+    change({
+      id: 'op-market',
+      date: '2026-11-04',
+      title: 'Marché',
+      payer: 'm1',
+      lines: [['m2', 1_000]],
+      tags: { category: 't-groceries', place: 't-mountain' },
+    }),
+    change({ id: 'op-dinner', date: '2026-11-03', title: 'Dîner', payer: 'm2', lines: [['m1', 2_400]], tags: { category: 't-restaurant' } }),
+    change({ id: 'op-film', date: '2026-11-02', title: 'Film', payer: 'm3', lines: [['m2', 900]], tags: { category: 't-cinema' } }),
+    change({ id: 'op-back', date: '2026-11-01', title: 'Remboursement', kind: 'reimbursement', payer: 'm3', lines: [['m2', 500]] }),
+  ];
+
+  async function openTagged() {
+    const server = fakeServer({ token, group: testTaggedGroup, changes: tagged });
+    await rememberMember(token, 'm2');
+    renderApp(`/g/${token}/`, server.fetch);
+    await screen.findByRole('link', { name: /^Marché/ });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    return { server, user, sheet: screen.getByRole('dialog', { name: 'Filtres' }) };
+  }
+  const tagsLine = (sheet: HTMLElement) => within(sheet).getByRole('region', { name: 'Étiquettes' });
+  const chips = (within_: HTMLElement) =>
+    within(within_)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'))
+      .map((button) => [button.textContent, button.getAttribute('aria-pressed')]);
+
+  it('leaves the line out for a group without a tag', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    expect(within(screen.getByRole('dialog', { name: 'Filtres' })).queryByRole('region', { name: 'Étiquettes' })).toBeNull();
+  });
+
+  it('chooses tags in their sheet, an archived one and « Sans catégorie » included, at once, and drops one from the line', async () => {
+    const { user, sheet } = await openTagged();
+    expect(tagsLine(sheet).textContent).toContain('Toutes');
+    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    const choice = screen.getByRole('dialog', { name: 'Étiquettes' });
+    // A section per type, its tags by name, the archived one after them, « Sans <type> » last.
+    expect(chips(within(choice).getByRole('region', { name: 'Catégorie' }))).toStrictEqual([
+      ['Courses', 'false'],
+      ['Restaurant', 'false'],
+      ['Cinémaarchivée', 'false'],
+      ['Sans catégorie', 'false'],
+    ]);
+    expect(chips(within(choice).getByRole('region', { name: 'Lieu' }))).toStrictEqual([
+      ['Montagne', 'false'],
+      ['Sans lieu', 'false'],
+    ]);
+
+    await user.click(within(choice).getByRole('button', { name: 'Restaurant' }));
+    expect(titles()).toStrictEqual(['Dîner']);
+    expect(within(sheet).getByRole('button', { name: 'Voir 1 dépense' })).toBeDefined();
+    // One or another within a type: the archived cinema, then the expenses without a category, the reimbursement never.
+    await user.click(within(choice).getByRole('button', { name: 'Cinéma, archivée' }));
+    expect(titles()).toStrictEqual(['Dîner', 'Film']);
+    await user.click(within(choice).getByRole('button', { name: 'Sans catégorie' }));
+    expect(titles()).toStrictEqual(['Pain', 'Dîner', 'Film']);
+    expect(within(choice).getByRole('button', { name: 'Sans catégorie, choisie, toucher pour retirer' }).getAttribute('aria-pressed')).toBe('true');
+    // Both types at once.
+    await user.click(within(choice).getByRole('button', { name: 'Sans lieu' }));
+    expect(titles()).toStrictEqual(['Pain', 'Dîner', 'Film']);
+    await user.click(within(choice).getByRole('button', { name: 'Montagne' }));
+    expect(titles()).toStrictEqual(['Pain', 'Dîner', 'Film']);
+    await user.click(within(choice).getByRole('button', { name: 'Sans lieu, choisie, toucher pour retirer' }));
+    expect(titles()).toStrictEqual([]);
+    await user.click(within(choice).getByRole('button', { name: 'Montagne, choisie, toucher pour retirer' }));
+
+    await user.click(within(choice).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog', { name: 'Étiquettes' })).toBeNull();
+    // The line by type, then by name, archived or not, « Sans <type> » last.
+    expect(chips(tagsLine(sheet))).toStrictEqual([
+      ['Cinéma', 'true'],
+      ['Restaurant', 'true'],
+      ['Sans catégorie', 'true'],
+    ]);
+    await user.click(within(tagsLine(sheet)).getByRole('button', { name: 'Restaurant, choisie, toucher pour retirer' }));
+    expect(titles()).toStrictEqual(['Pain', 'Film']);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Cinéma, Sans catégorie' })).toBeDefined();
+  });
+
+  it('finds a tag by its name or keywords, archived ones included, without « Sans <type> », and forgets the search once closed', async () => {
+    const { user, sheet } = await openTagged();
+    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    const choice = screen.getByRole('dialog', { name: 'Étiquettes' });
+    await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'supermar');
+    expect(within(choice).queryByRole('region', { name: 'Lieu' })).toBeNull();
+    expect(chips(choice)).toStrictEqual([['Courses', 'false']]);
+    await user.clear(within(choice).getByRole('searchbox', { name: 'Chercher' }));
+    await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'ciné');
+    expect(chips(choice)).toStrictEqual([['Cinémaarchivée', 'false']]);
+    await user.clear(within(choice).getByRole('searchbox', { name: 'Chercher' }));
+    await user.type(within(choice).getByRole('searchbox', { name: 'Chercher' }), 'zzz');
+    expect(within(choice).getByText('Aucune étiquette pour « zzz »')).toBeDefined();
+    await user.keyboard('{Escape}');
+    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    expect(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole<HTMLInputElement>('searchbox').value).toBe('');
+  });
+
+  it('shows the tag in the summary of the list and narrows the statistics the same way', async () => {
+    const { user, sheet } = await openTagged();
+    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'Restaurant' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Restaurant' }).textContent).toBe('Restaurant');
+    // The tag narrows what is counted, the people choosing the figure: the total of the dinner.
+    expect(heading()).toStrictEqual(['Total', '24,00 €', '1 dépense', 'ma part 0,00 €']);
+
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Restaurant' })).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Chiffres clés' })).getAllByText(/^24,00/).length).toBeGreaterThan(0);
+  });
+
+  it('drops from the filter a type deleted by another phone, the list widening as much', async () => {
+    const { server, user, sheet } = await openTagged();
+    await user.click(within(sheet).getByRole('button', { name: 'Choisir les étiquettes' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'Montagne' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
+    await user.keyboard('{Escape}');
+    expect(titles()).toStrictEqual(['Marché']);
+
+    await server.fetch(`/api/groups/${token}/tag-types/place`, { method: 'DELETE' });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByRole('group', { name: 'Filtrer la liste' })).toBeDefined();
+    expect(titles()).toStrictEqual(['Pain', 'Marché', 'Dîner', 'Film', 'Remboursement']);
   });
 });

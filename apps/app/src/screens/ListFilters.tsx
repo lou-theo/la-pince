@@ -17,11 +17,13 @@ import {
   withoutDeleted,
 } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
+import { lowerFirst, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { FilterSheet } from './FilterSheet.tsx';
 import { CloseIcon } from './FormFrame.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import styles from './ListFilters.module.css';
+import { tagColors, tagStyle } from './TagChip.tsx';
 import { useToday } from './useToday.ts';
 import { type GroupView, meLast, memberOf, shortName } from './view.ts';
 
@@ -192,8 +194,11 @@ function Summary({ lead, view, filter, today, opener, onOpen, onClear }: Summary
           {tags.map((tag, index) => (
             <span
               key={tag.key}
-              className={`${styles.tag ?? ''} ${tag.strong ? (styles.strong ?? '') : ''} ${tag.deleted ? (styles.deletedTag ?? '') : ''}`}
-              style={index >= tags.length - hidden ? { visibility: 'hidden' } : undefined}
+              className={`${styles.tag ?? ''} ${tag.strong ? (styles.strong ?? '') : ''} ${tag.deleted ? (styles.deletedTag ?? '') : ''} ${tag.hue === undefined ? '' : `${tagColors} ${styles.typedTag ?? ''}`}`}
+              style={{
+                ...(tag.hue === undefined ? undefined : tagStyle(tag.hue)),
+                ...(index >= tags.length - hidden ? { visibility: 'hidden' } : undefined),
+              }}
             >
               {tag.content}
             </span>
@@ -217,6 +222,8 @@ interface Tag {
   readonly strong: boolean;
   /** The setting of deletions, in the color of danger. */
   readonly deleted: boolean;
+  /** A tag of the group, in the colors of its type's hue. */
+  readonly hue?: number;
 }
 
 /** One tag per filter set, in the order of the sheet, « Me concerne » first since it has no place there. */
@@ -268,6 +275,22 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
       filter.involved,
     );
   }
+  for (const { type, tag } of typedChoices(filter.tags, view)) {
+    const text = tag === null ? m.filters_tag_none({ type: lowerFirst(type.name) }) : tag.name;
+    tags.push({
+      key: JSON.stringify(['tag', type.id, tag?.id ?? null]),
+      content: (
+        <>
+          <TagOutlineIcon />
+          <span className={styles.tagText}>{text}</span>
+        </>
+      ),
+      text,
+      strong: true,
+      deleted: false,
+      ...(tag === null ? {} : { hue: type.hue }),
+    });
+  }
   const min = amountBound(filter.minAmount);
   if (min !== undefined) {
     value('min', m.filters_tag_min({ amount: formatCents(min) }));
@@ -317,6 +340,24 @@ function CheckIcon() {
       aria-hidden="true"
     >
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function TagOutlineIcon() {
+  return (
+    <svg
+      className={styles.tagIcon}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
+      <circle cx="7.5" cy="7.5" r="1.3" />
     </svg>
   );
 }

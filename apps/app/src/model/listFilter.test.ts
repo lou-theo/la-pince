@@ -1,7 +1,8 @@
-import { memberIdSchema, operationIdSchema } from '@la-pince/core';
+import { memberIdSchema, operationIdSchema, tagIdSchema, tagTypeIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
+import { testTaggedGroup } from '../testing/group.ts';
 import { liveOperations } from './group.ts';
 import { deletedOperations } from './history.ts';
 import {
@@ -17,6 +18,8 @@ import {
   normalized,
   paidByMe,
   togglePaidByMe,
+  toggleTag,
+  withKnownTags,
   withoutDeleted,
 } from './listFilter.ts';
 
@@ -196,6 +199,7 @@ describe('the pills and the sheet', () => {
       { period: { kind: 'last30' } },
       { period: { kind: 'thisYear' } },
       { period: { kind: 'days', from: '2026-01-01' } },
+      { tags: [{ type: tagTypeIdSchema.parse('category'), tag: null }] },
     ];
     for (const criterion of advanced) {
       expect(hasAdvanced({ ...NO_FILTER, ...criterion }, me)).toBe(true);
@@ -404,5 +408,85 @@ describe('deleted operations in the list', () => {
     expect(withoutDeleted(filter)).toStrictEqual({ ...filter, deleted: 'hidden' });
     expect(withoutDeleted(NO_FILTER)).toBe(NO_FILTER);
     expect(isActive(withoutDeleted({ ...NO_FILTER, deleted: 'with' }), me)).toBe(false);
+  });
+});
+
+describe('tags', () => {
+  const category = tagTypeIdSchema.parse('category');
+  const place = tagTypeIdSchema.parse('place');
+  const choice = (type: typeof category, tag: string | null) => ({ type, tag: tag === null ? null : tagIdSchema.parse(tag) });
+  // Groceries (Courses, Montagne), a restaurant (Restaurant), a cinema (Cinéma, archived), an expense without a tag, one whose tag the group no
+  // longer has, and a reimbursement.
+  const group = { tagTypes: testTaggedGroup.tagTypes ?? [], tags: testTaggedGroup.tags ?? [] };
+  const tagged = liveOperations(
+    [
+      change({ id: 'groceries', date: '2026-11-05', payer: 'm1', lines: [['m2', 1_000]], tags: { category: 't-groceries', place: 't-mountain' } }),
+      change({ id: 'restaurant', date: '2026-11-04', payer: 'm1', lines: [['m2', 1_000]], tags: { category: 't-restaurant' } }),
+      change({ id: 'cinema', date: '2026-11-03', payer: 'm1', lines: [['m2', 1_000]], tags: { category: 't-cinema' } }),
+      change({ id: 'plain', date: '2026-11-02', payer: 'm1', lines: [['m2', 1_000]] }),
+      change({ id: 'gone', date: '2026-11-02', payer: 'm1', lines: [['m2', 1_000]], tags: { category: 't-gone' } }),
+      change({ id: 'back', date: '2026-11-01', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] }),
+    ],
+    new Set(),
+    group,
+  );
+  const kept = (tags: ListFilter['tags'], more: Partial<ListFilter> = {}) =>
+    filterOperations(tagged, { ...NO_FILTER, ...more, tags }, me, today).map((operation) => operation.id);
+
+  it('keeps one tag or another within a type, an archived one included, and both types at once', () => {
+    expect(kept([choice(category, 't-restaurant')])).toStrictEqual(['restaurant']);
+    expect(kept([choice(category, 't-restaurant'), choice(category, 't-cinema')])).toStrictEqual(['restaurant', 'cinema']);
+    expect(kept([choice(category, 't-groceries'), choice(place, 't-mountain')])).toStrictEqual(['groceries']);
+    expect(kept([choice(category, 't-restaurant'), choice(place, 't-mountain')])).toStrictEqual([]);
+  });
+
+  it('keeps under « Sans <type> » the expenses without a tag of the type the group has, alone or with a tag of the same type', () => {
+    expect(kept([choice(category, null)])).toStrictEqual(['gone', 'plain']);
+    expect(kept([choice(place, null)])).toStrictEqual(['restaurant', 'cinema', 'gone', 'plain']);
+    expect(kept([choice(category, null), choice(category, 't-cinema')])).toStrictEqual(['cinema', 'gone', 'plain']);
+  });
+
+  it('never keeps a reimbursement, even among the reimbursements alone', () => {
+    expect(kept([choice(place, null)], { kind: 'reimbursement' })).toStrictEqual([]);
+    expect(kept([], { kind: 'reimbursement' })).toStrictEqual(['back']);
+  });
+
+  it('judges a deleted expense on its last version before the deletion', () => {
+    const added = change({ id: 'party', date: '2026-11-04', title: 'Fête', payer: 'm1', lines: [['m2', 3_000]], tags: { category: 't-restaurant' } });
+    const deleted = deletedOperations(
+      new Map([
+        [
+          operationIdSchema.parse('party'),
+          [added, change({ id: 'party', date: '2026-11-04', author: 'm3', deleted: true, createdSeq: added.createdSeq })],
+        ],
+      ]),
+      [],
+      [],
+      group,
+    );
+    const shown = (tags: ListFilter['tags']) =>
+      listing(tagged, deleted, { ...NO_FILTER, deleted: 'with', tags }, me, today).lines.map(({ operation }) => operation.id);
+    expect(shown([choice(category, 't-restaurant')])).toStrictEqual(['party', 'restaurant']);
+    expect(shown([choice(category, null)])).toStrictEqual(['gone', 'plain']);
+  });
+
+  it('chooses a tag or « Sans <type> », and drops it at a second touch', () => {
+    const one = toggleTag(NO_FILTER, choice(category, 't-restaurant'));
+    const two = toggleTag(one, choice(category, null));
+    expect(two.tags).toStrictEqual([choice(category, 't-restaurant'), choice(category, null)]);
+    expect(toggleTag(two, choice(category, 't-restaurant')).tags).toStrictEqual([choice(category, null)]);
+    expect(toggleTag(one, choice(category, 't-restaurant'))).toStrictEqual(NO_FILTER);
+  });
+
+  it('leaves out of the filter a tag or a type the group no longer has, and gives the same filter when nothing goes', () => {
+    const filter = { ...NO_FILTER, tags: [choice(category, 't-restaurant'), choice(place, null), choice(place, 't-mountain')] };
+    expect(withKnownTags(filter, group)).toBe(filter);
+    expect(withKnownTags(NO_FILTER, group)).toBe(NO_FILTER);
+    const withoutPlace = { tagTypes: group.tagTypes.filter((type) => type.id !== place), tags: group.tags.filter((tag) => tag.type !== place) };
+    expect(withKnownTags(filter, withoutPlace).tags).toStrictEqual([choice(category, 't-restaurant')]);
+    const withoutRestaurant = { ...group, tags: group.tags.filter((tag) => tag.id !== 't-restaurant') };
+    expect(withKnownTags(filter, withoutRestaurant).tags).toStrictEqual([choice(place, null), choice(place, 't-mountain')]);
+    // A tag named under another type than its own is unknown too.
+    expect(withKnownTags({ ...NO_FILTER, tags: [choice(place, 't-restaurant')] }, group).tags).toStrictEqual([]);
   });
 });

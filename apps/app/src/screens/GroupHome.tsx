@@ -8,7 +8,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { GroupTotals } from '../model/group.ts';
 import { type DeletedOperation, deletedOperations } from '../model/history.ts';
-import { paidByMe } from '../model/listFilter.ts';
+import { paidByMe, withKnownTags } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { CapturesNotKept, GroupStore } from '../sync/groupStore.ts';
@@ -147,7 +147,7 @@ export function GroupHome({
   const chrome = chromeOf(location);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
-  const [filter, setFilter] = useListFilter(token);
+  const [savedFilter, setFilter] = useListFilter(token);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
@@ -155,6 +155,8 @@ export function GroupHome({
   // Absent from a copy saved before the tags, until the next read.
   const tagTypes = group.tagTypes ?? NO_TAG_TYPES;
   const tags = group.tags ?? NO_TAGS;
+  // The one source of the filter for the list, its band and the statistics: a tag or type deleted from another phone leaves it.
+  const filter = useMemo(() => withKnownTags(savedFilter, { tagTypes, tags }), [savedFilter, tagTypes, tags]);
   // Read through every operation's versions only when the list shows deleted operations.
   const showsDeleted = filter.deleted !== 'hidden' && chrome.filters === 'list';
   const deleted = useMemo(

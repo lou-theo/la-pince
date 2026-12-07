@@ -1,0 +1,59 @@
+.done {
+  composes: sheetDone from './OperationForm.module.css';
+}
+
+/* A type of the sheet: its name, then its tags on as many lines as they need. */
+.type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.head {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+}
+
+/* « Sans <type> »: as tall as a tag, in neutral colors, the text's color behind once chosen. */
+.none {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.0625rem;
+  background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.none[aria-pressed='true'] {
+  padding-left: 0.5rem;
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-weight: 600;
+}
+
+.none svg {
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
