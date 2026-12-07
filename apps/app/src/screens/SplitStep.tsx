@@ -707,9 +707,11 @@ function Shares({
   readonly lineErrors: Readonly<Partial<Record<MemberId, LineError>>>;
   readonly dispatch: (action: FormAction) => void;
 }) {
-  const [unfolded, setUnfolded] = useState(false);
-  // A member's line in error unfolds it, its message being the only place that says what forbids to save.
-  const open = unfolded || chosen.some((member) => lineErrors[member.id] !== undefined);
+  const [open, setOpen] = useState(false);
+  // A member's line in error unfolds it, its message being the only place that says what forbids to save; it stays unfolded once corrected.
+  if (!open && chosen.some((member) => lineErrors[member.id] !== undefined)) {
+    setOpen(true);
+  }
   const listId = useId();
   const check = totalBanner(state)?.check;
   return (
@@ -720,7 +722,7 @@ function Shares({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {
-          setUnfolded(!open);
+          setOpen(!open);
         }}
       >
         <span>{m.ticket_shares()}</span>

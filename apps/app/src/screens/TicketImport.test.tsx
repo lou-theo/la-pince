@@ -443,6 +443,13 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(posted).toHaveLength(0);
     expect(shares.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Part à 0,00 €.')).toBeDefined();
+    // Chloé given the fees again: the message goes, the share of each stays unfolded on her share.
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Frais de service/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Chloé' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByText('Part à 0,00 €.')).toBeNull();
+    expect(shares.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('says what is missing goes to the rest, in the band and in the share of each', async () => {
