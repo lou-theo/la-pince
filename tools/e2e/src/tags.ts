@@ -48,9 +48,10 @@ export async function seedTags(baseUrl: string, token: string): Promise<void> {
   }
   const { members } = groupResponseSchema.parse(await (await fetch(api(''))).json());
   const [payer, other] = members.map((member) => member.id);
+  // Operations and revisions are known across groups: their ids carry the group's, as each browser seeds its own.
   const operations = DEMO_TAGGED.map(([title, tags], index) => ({
-    id: `tagged-${String(index)}`,
-    revisionId: `tagged-${String(index)}-1`,
+    id: `${token}-tagged-${String(index)}`,
+    revisionId: `${token}-tagged-${String(index)}-1`,
     title,
     date: '2026-11-20',
     tags,
