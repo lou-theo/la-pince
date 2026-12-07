@@ -1,7 +1,8 @@
-import type { Effect, MemberId } from '@la-pince/core';
+import type { Effect, MemberId, RevisionTags, Tag, TagId, TagTypeId } from '@la-pince/core';
 
 import { monthName, type Period, periodBounds } from './dates.ts';
 import { myShare } from './group.ts';
+import { byName } from './tags.ts';
 
 /** An operation as the statistics read it: its day, `YYYY-MM-DD`, and its effect. */
 interface Dated {
@@ -279,13 +280,13 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
   };
 }
 
-function entry<V>(map: Map<MemberId, V>, member: MemberId, create: () => V): V {
-  const found = map.get(member);
+function entry<K, V>(map: Map<K, V>, key: K, create: () => V): V {
+  const found = map.get(key);
   if (found !== undefined) {
     return found;
   }
   const created = create();
-  map.set(member, created);
+  map.set(key, created);
   return created;
 }
 
@@ -316,4 +317,57 @@ export function firstRows<T>(rows: readonly T[], limit: number, isPerson: (row: 
   }
   const person = rows.find(isPerson);
   return person === undefined ? first : [...first.slice(0, limit - 1), person];
+}
+
+/** What expenses add up to, in whole cents, and how many they are. */
+export interface Spent {
+  readonly total: number;
+  readonly count: number;
+}
+
+/** The expenses carrying a tag. */
+export interface TagRow extends Spent {
+  readonly tag: Tag;
+}
+
+/**
+ * The expenses split by the tags of a type (decision `docs/decisions/etiquettes.md`, point 16), in amounts of the group, never a member's share: a
+ * tag per type and per expense makes the rows and `without` add up to the total of the key figures, to the cent.
+ */
+export interface TagSpending extends Spent {
+  /** The tags carried, by amount, then count, then name. */
+  readonly rows: readonly TagRow[];
+  /** « Sans <type> »: the expenses without a tag of the type. */
+  readonly without: Spent;
+}
+
+/** The expenses of `operations` by their tag of `type` among `tags`, archived ones included; reimbursements left out, as everywhere in the tab. */
+export function tagSpending(
+  operations: readonly { readonly effect: Effect; readonly tags: RevisionTags }[],
+  type: TagTypeId,
+  tags: readonly Tag[],
+): TagSpending {
+  const named = new Map(byName(tags.filter((tag) => tag.type === type)).map((tag, place) => [tag.id, { tag, place }]));
+  const sums = new Map<TagId, { tag: Tag; place: number; total: number; count: number }>();
+  const without = { total: 0, count: 0 };
+  for (const { effect, tags: carried } of operations) {
+    if (!effect.countsAsSpending) {
+      continue;
+    }
+    // Own fields only: on an expense without the type, a type whose id is `constructor` would read the prototype's.
+    const id = Object.hasOwn(carried, type) ? carried[type] : undefined;
+    const tag = id === undefined ? undefined : named.get(id);
+    const sum = tag === undefined ? without : entry(sums, tag.tag.id, () => ({ ...tag, total: 0, count: 0 }));
+    sum.total += effect.total;
+    sum.count += 1;
+  }
+  const rows = [...sums.values()]
+    .toSorted((a, b) => (a.total !== b.total ? b.total - a.total : a.count !== b.count ? b.count - a.count : a.place - b.place))
+    .map(({ tag, total, count }) => ({ tag, total, count }));
+  return {
+    total: rows.reduce((all, row) => all + row.total, without.total),
+    count: rows.reduce((all, row) => all + row.count, without.count),
+    rows,
+    without,
+  };
 }

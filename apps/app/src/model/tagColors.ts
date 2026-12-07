@@ -97,3 +97,23 @@ export function tagPalettes(hue: number): Readonly<Record<Theme, TagPalette>> {
   palettes.set(hue, computed);
   return computed;
 }
+
+/** Tags of a type with a slice of their own in the ring of the statistics; the others share one more, lighter shade. */
+export const SHADES = 6;
+
+/** `from` mixed with `to` by `weight` of `to`, channel by channel in sRGB, as CSS `color-mix` does, each channel rounded. */
+function mix(from: string, to: string, weight: number): string {
+  const channelOf = (hex: string, start: number) => Number.parseInt(hex.slice(start, start + 2), 16);
+  return `#${[1, 3, 5].map((start) => channel(((1 - weight) * channelOf(from, start) + weight * channelOf(to, start)) / 255)).join('')}`;
+}
+
+/**
+ * The shades of `hue` in both themes, darkest first in the light theme and lightest first in the dark one: the strong color, then mixed with the
+ * card's surface by eighths, so that the first tag stands out and the last ones fade into the card.
+ */
+export function tagShades(hue: number): Readonly<Record<Theme, readonly string[]>> {
+  const { light, dark } = tagPalettes(hue);
+  const shades = (theme: Theme, strong: string) =>
+    Array.from({ length: SHADES + 1 }, (_shade, index) => mix(strong, THEME_COLORS[theme].surface, index / 8));
+  return { light: shades('light', light.strong), dark: shades('dark', dark.strong) };
+}
