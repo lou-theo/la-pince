@@ -290,6 +290,8 @@ interface SplitBandProps extends Pictures {
   /** Opens the gallery for one more capture, read into the order already there; none, no tile to add one. */
   readonly onAdd?: () => void;
   readonly onView: OnView;
+  /** Captures already kept with a saved expense: no word of what saving will keep. */
+  readonly saved?: boolean;
   /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
   readonly gapError: boolean;
   readonly errorId: string;
@@ -299,7 +301,7 @@ interface SplitBandProps extends Pictures {
  * The band of the captures at the top of the split's step (decision of the import, point 22): the tile that adds a capture, and the state of the
  * total, the lines to pay against the amount of the expense, which an excess forbids to save and a shortfall leaves to the rest.
  */
-export function SplitBand({ captures, picture, photos, state, onAdd, onView, gapError, errorId }: SplitBandProps): ReactNode {
+export function SplitBand({ captures, picture, photos, state, onAdd, onView, saved, gapError, errorId }: SplitBandProps): ReactNode {
   const banner = totalBanner(state);
   if (banner === undefined) {
     return null;
@@ -327,7 +329,7 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, gap
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
           <span className={styles.hint}>{hint}</span>
-          <KeptNotes captures={captures} photos={photos} />
+          {saved === true ? null : <KeptNotes captures={captures} photos={photos} />}
         </p>
       </section>
       {gapError ? (

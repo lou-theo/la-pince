@@ -151,6 +151,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
               photos={view.edit.photos}
               state={state}
               {...(receipt.onAdd === undefined ? {} : { onAdd: receipt.onAdd })}
+              {...(receipt.missing === undefined ? {} : { saved: true })}
               onView={(capture) => {
                 setViewing({ capture, overSheet: false });
               }}

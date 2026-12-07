@@ -129,6 +129,18 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     expect(within(sheet).getByText('Lu sur la capture 2')).toBeDefined();
   });
 
+  it('keeps its band on the split, with no word of what saving will keep: the captures are kept already', async () => {
+    serve({ [first]: 'kept', [second]: 'kept' });
+    const { user } = await open();
+    await band();
+    await waitFor(() => {
+      expect(screen.getAllByRole('img', { name: /^Capture \d$/ })).toHaveLength(2);
+    });
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    expect(await screen.findByRole('button', { name: 'Voir la capture 2' })).toBeDefined();
+    expect(screen.queryByText(/sera gardée|seront gardées/)).toBeNull();
+  });
+
   it('takes a capture out: the lines read on it alone leave, their amount to the rest, and the version saved no longer cites it', async () => {
     serve({ [first]: 'kept', [second]: 'kept' });
     const { user, posted } = await open();

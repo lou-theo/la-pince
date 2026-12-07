@@ -584,7 +584,7 @@ Chaque lecture qui arrive est rapprochée des lignes (`reopen`) : la dépense se
 
 L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer », « 1 perdue » quand une autre capture retient le retrait) ; sa carte de répartition et ses boutons restent ceux d'une dépense, sans tuile pour ajouter une capture.
 
-Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, sans tuile « + » ; la répartition par parts garde ses onglets et n'a pas de bandeau.
+Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, sans tuile « + » ni ce que l'enregistrement gardera des captures, déjà gardées ; la répartition par parts garde ses onglets et n'a pas de bandeau.
 
 Une capture absente se montre dans la visionneuse par sa raison, à la place de l'image : « Visible une fois en ligne » hors ligne, « Capture introuvable » (avec « Envoyée il y a peu » tant que l'absence est passagère), « Capture illisible » ; sa liste reste quand sa lecture est là, et une capture perdue pour de bon offre « Elle ne reviendra pas » et « Retirer la capture » quand le retrait est permis.
 
