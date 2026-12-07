@@ -352,7 +352,7 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 
 `paidLine` donne la ligne « X payés, Y de remise » sous le montant dès que le formulaire porte une remise attribuée que le montant dépasse.
 
-`capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total pour « 10 captures sur 12 gardées ».
+`capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total, pour dire les utiles au-delà de 10 (`keptNote`) et les compter non gardées (`unkept`).
 
 `withoutReceipt` ramène à une dépense ordinaire : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation, `readLinesOn` celles lues sur une seule capture, qui partiraient avec elle.
 
@@ -383,6 +383,8 @@ Une fois la commande lue, les deux bandeaux, de l'étape et de la répartition, 
 Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 : rien de nouveau, pas gardée. », et les captures utiles au-delà de 10 « 2 de plus pas gardées : 10 au plus par dépense. ».
 
 À l'enregistrement, sur une instance qui garde les images seulement, les captures de `capturesToKeep` sont réduites par `keepCapture`, l'une après l'autre (chacune tient un canvas, que l'iPhone plafonne pour la page), chacune une fois, sa réduction gardée en mémoire pour un nouvel essai d'enregistrement, puis passées à `enqueue` ; les utiles au-delà de 10 et celles que le navigateur n'a pas pu réduire vont dans `unkept`.
+
+Pendant l'enregistrement, les captures restent ce qu'elles sont : la galerie ne s'ouvre pas, ni la croix d'une capture ni le retour en dépense ordinaire ne font rien, une capture ajoutée ou retirée pendant les réductions étant sinon perdue sans le dire.
 
 Sur une instance sans KV, aucune capture n'est réduite ni envoyée : le serveur refuserait chacune, ce que les bandeaux ont déjà dit.
 

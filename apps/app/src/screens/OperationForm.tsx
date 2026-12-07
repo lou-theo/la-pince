@@ -155,13 +155,19 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     ticket.clear();
     dispatch({ type: 'plain' });
   };
+  // While saving, the captures stay as they were: those to keep are being reduced, and a capture added or taken out then would be lost unsaid.
   const receipt: Receipt = {
     reading: ticket,
     importing,
     openGallery: () => {
-      gallery.current?.click();
+      if (!frame.sending) {
+        gallery.current?.click();
+      }
     },
     leave: () => {
+      if (frame.sending) {
+        return;
+      }
       if (readLines(state) > 0) {
         setLeaving(true);
       } else {
@@ -172,6 +178,9 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       dispatch({ type: 'takeReceiptAmount' });
     },
     remove: (key) => {
+      if (frame.sending) {
+        return;
+      }
       if (ticket.state.captures.length === 1) {
         plain();
       } else {
@@ -199,7 +208,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       onChange={(event: ChangeEvent<HTMLInputElement>) => {
         const files = [...(event.target.files ?? [])];
         event.target.value = '';
-        if (files.length > 0) {
+        if (files.length > 0 && !frame.sending) {
           ticket.add(files);
         }
       }}

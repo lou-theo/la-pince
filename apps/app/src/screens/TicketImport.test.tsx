@@ -20,7 +20,7 @@ const reader = vi.hoisted(() => ({
   kept: true,
   /** Whether the reading of the captures fails to load, as from a server without it or offline before the phone kept it. */
   unloadable: false,
-  /** File names whose reading waits until released. */
+  /** File names whose reading waits until released; `reduce:` and a file name, its reduction at the saving. */
   held: new Map<string, () => void>(),
   failures: new Map<string, 'unreadable' | 'offline' | 'failed'>(),
   /** File names the browser cannot reduce into the capture kept. */
@@ -55,10 +55,19 @@ const fakeReader = {
     reader.closed += 1;
     return Promise.resolve();
   },
-  keepCapture: (file: File) => {
+  keepCapture: async (file: File) => {
     reader.reduced.push(file.name);
     // A seed per reduction: two captures of the same file name still give two JPEGs.
-    return Promise.resolve(reader.unreduced.has(file.name) ? undefined : captureToKeep(reader.reduced.length));
+    const seed = reader.reduced.length;
+    const held = `reduce:${file.name}`;
+    await new Promise<void>((release) => {
+      if (reader.held.has(held)) {
+        reader.held.set(held, release);
+      } else {
+        release();
+      }
+    });
+    return reader.unreduced.has(file.name) ? undefined : captureToKeep(seed);
   },
 };
 vi.mock('../ocr/ticketReader.ts', () => ({
@@ -651,6 +660,26 @@ describe('the captures kept with an expense with a receipt', () => {
     expect(reader.reduced).toHaveLength(10);
     expect(posted[0] && 'captures' in posted[0] ? posted[0].captures : undefined).toHaveLength(10);
     expect(await screen.findByText('1 capture sur 11 non gardée')).toBeDefined();
+  });
+
+  it('leaves the captures as they are while those to keep are reduced', async () => {
+    reader.held.set('reduce:paulette.png', () => undefined);
+    const { user, posted } = await importingIn({ group: withPhotos }, 'paulette.png');
+    await screen.findByText('1 capture lue');
+    await saved(user);
+    await waitFor(() => {
+      expect(reader.reduced).toStrictEqual(['paulette.png']);
+    });
+    const click = vi.spyOn(gallery(), 'click');
+    await user.click(screen.getByRole('button', { name: 'Ajouter une capture' }));
+    expect(click).not.toHaveBeenCalled();
+    await user.upload(gallery(), picture('promo.png'));
+    reader.held.get('reduce:paulette.png')?.();
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(posted[0] && 'captures' in posted[0] ? posted[0].captures : undefined).toHaveLength(1);
+    expect(reader.reduced).toStrictEqual(['paulette.png']);
   });
 
   it('saves the expense without a capture it could not reduce, and says so once on the screen that follows', async () => {
