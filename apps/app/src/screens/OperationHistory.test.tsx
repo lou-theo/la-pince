@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup } from '../testing/group.ts';
+import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
 import { OperationHistory } from './OperationHistory.tsx';
@@ -172,6 +172,43 @@ describe('history of an operation', () => {
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 2' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
     expect(spokenText(within(sheet).getByText('Les captures').parentElement ?? document.body)).toBe('Les captures1 capture ajoutée');
+  });
+
+  it('says a version that changed the tags the group has, unfolds them type by type, and restores it', async () => {
+    const [added] = dinner();
+    if (added === undefined) {
+      throw new Error('the dinner has a first version');
+    }
+    const base = { id: 'op-dinner', date: '2026-11-21', title: 'Dîner', entry: dinnerEntry(8_401, [wine]), createdSeq: added.createdSeq };
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', {
+      group: testTaggedGroup,
+      more: [
+        change({ ...base, author: 'm1', tags: { category: 't-groceries' } }),
+        change({ ...base, author: 'm3', tags: { category: 't-groceries', place: 't-mountain' } }),
+        change({ ...base, author: 'm2', tags: { category: 't-restaurant' } }),
+        // A tag of a type the group no longer has: nothing that shows.
+        change({ ...base, author: 'm1', tags: { category: 't-restaurant', gone: 't-gone' } }),
+      ],
+    });
+    expect((await versions()).map(([text]) => text?.split(' · 84')[0])).toStrictEqual([
+      'Alice · aucun changementVersion 4',
+      'Moi · les étiquettesVersion 3',
+      'Chloé · les étiquettesVersion 2',
+      'Alice a ajouté la dépenseVersion 1',
+    ]);
+    const unfolded = async (name: RegExp) => {
+      const card = screen.getByRole('button', { name });
+      await user.click(card);
+      return spokenText(within(card.parentElement ?? document.body).getByText('Les étiquettes').parentElement ?? document.body);
+    };
+    // In the order of the types: « Catégorie » replaced, then « Lieu » removed.
+    expect(await unfolded(/^Moi · les étiquettes/)).toBe('Les étiquettesCourses devient RestaurantÉtiquette retirée : Montagne');
+    expect(await unfolded(/^Chloé · les étiquettes/)).toBe('Les étiquettesÉtiquette ajoutée : Montagne');
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 2' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
+    expect(spokenText(within(sheet).getByText('Les étiquettes').parentElement ?? document.body)).toBe(
+      'Les étiquettesRestaurant devient CoursesÉtiquette ajoutée : Montagne',
+    );
   });
 
   it('unfolds the version that added the operation on the way to its screen, named by its id', async () => {

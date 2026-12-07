@@ -213,3 +213,23 @@ Tests : `model/tagColors.test.ts` (toutes les teintes dans les deux thèmes, con
 Les tests de bout en bout sèment des types, des étiquettes, archivée comprise, et des dépenses étiquetées inventés par l'API (`seedTags`, `tools/e2e/src/tags.ts`, groupe `group-tags`), et vérifient comptes, pliage, ajout en place, sa lecture par un second navigateur, qui renomme l'étiquette, lui donne un mot-clé, l'archive puis la supprime, et la suppression lue par le premier (`tools/e2e/tests/etiquettes-du-groupe.spec.ts`).
 
 L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
+
+## App : détail et historique
+
+Repères : `TagLabel` dans `apps/app/src/screens/TagChip.tsx`, `OperationTags` dans `apps/app/src/screens/OperationDetail.tsx`, `apps/app/src/screens/VersionDiff.tsx`, `typedTags` et `tagShifts` dans `apps/app/src/model/tags.ts`, `asShown` dans `apps/app/src/model/history.ts`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 7 et 14.
+
+`TagLabel` est une étiquette seulement lue, en `span` : fond teinté, nom dans la couleur forte du type, sans bord ; 26 px au détail, 22 px (`size="small"`) dans l'historique, `struck` barrant le nom de l'étiquette qu'une version a remplacée. Aucun de ses usages ne se touche.
+
+Au détail (`OperationBody`, donc aussi l'écran d'une version et le détail d'une supprimée), les étiquettes de la dépense (`OperationView.tags`) forment une liste « Étiquettes » sous le jour, dans l'ordre des types du groupe (`typedTags`), chacune sous son nom actuel, une archivée comme les autres ; rien sans étiquette, ni sur un remboursement.
+
+Dans l'historique, le libellé `tags` se dit « les étiquettes », après la date dans le résumé ; déplié, il donne une ligne par type dont l'étiquette change, dans l'ordre des types (`tagShifts`) : « + Rallye » pour une ajoutée, « − Resto » pour une retirée, comme les montants à part, et l'ancienne barrée, une flèche, la nouvelle pour un remplacement, un type ne portant qu'une étiquette. Un lecteur d'écran entend « Étiquette ajoutée : Rallye », « Étiquette retirée : Resto », « Resto devient Bar ».
+
+Les étiquettes se comparent telles que le groupe les a encore (`asShown`, [historique.md](historique.md)) : une version qui ne change que des étiquettes ou des types supprimés depuis dit « aucun changement » et ne se restaure pas, et un renommage montre le nom actuel dans toutes les versions.
+
+Une version qui ne diffère de la courante que par ses étiquettes connues se restaure ; sa feuille ne liste que les étiquettes connues, mais la restauration recopie les étiquettes telles qu'écrites (`restorationOf`), une archivée revenant sur la dépense, une supprimée revenant aussi, invisible et sans effet.
+
+Tests : `model/tags.test.ts` (`typedTags`, `tagShifts`), `model/history.test.ts` (étiquettes connues comparées, supprimées sans libellé ni restauration, annulation), `screens/OperationDetail.test.tsx` (ordre des types, archivée, inconnue absente, remboursement, supprimée, écran d'une version), `screens/OperationHistory.test.tsx` (libellé, dépli, « aucun changement », feuille), `screens/RestoreSheet.test.tsx` (étiquettes recopiées telles qu'écrites, « Annuler »), `screens/TagChip.test.tsx` (`TagLabel`), et dans le cœur `revisionDiff.test.ts` (ajout, retrait, remplacement, ordre des clés, champ absent lu `{}`, `sameContent`), l'égalité d'un champ absent et d'aucune étiquette connue étant éprouvée par `history.test.ts`.
+
+Bout en bout (`tools/e2e/tests/etiquettes-historique.spec.ts`, groupe `tags-history`) : une dépense posée par l'API en deux versions (Resto, puis Resto et Rallye) montre ses deux étiquettes au détail, l'historique dit « Basile · les étiquettes » et « Étiquette ajoutée : Rallye » déplié, la version 1 se restaure (« Étiquette retirée : Rallye ») et le détail ne montre plus que Resto ; « Catégorie » supprimé par l'API, le détail relu n'a plus d'étiquette.
+
+Captures : `depense-etiquettes`, `depense-etiquettes-sombre` (la « Pizzeria » de `withTags`), `historique-etiquettes` (une « Fondue » dont la version 2 ajoute Rallye, dépliée) et `restaurer-etiquettes` (sa feuille de restauration de la version 1).

@@ -66,17 +66,19 @@ const isLive = (revision: Operation): revision is LiveRevision => 'entry' in rev
 const amountOf = (revision: LiveRevision): Cents => enteredAmount({ entry: revision.entry, effect: computeEffect(revision.id, revision.entry) });
 
 /**
- * A version with its emoji as the screens show it (`shownEmoji`): an emoji of the group deleted since gives its replacement, or none when it was
- * deleted for the default emoji, and a reimbursement always shows 🤝; two versions whose emoji show the same say no change of emoji (decision
- * `docs/decisions/emoji.md`, points 14 and 15).
+ * A version with its emoji and tags as the screens show them. The emoji by `shownEmoji`: an emoji of the group deleted since gives its replacement,
+ * or none when it was deleted for the default emoji, and a reimbursement always shows 🤝; two versions whose emoji show the same say no change of
+ * emoji (decision `docs/decisions/emoji.md`, points 14 and 15). The tags by `knownTags`: a tag or a type the group no longer has counts for nothing,
+ * a version that changed only those saying no change (decision `docs/decisions/etiquettes.md`, point 7).
  */
-function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[]): Operation {
+function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[], groupTags: GroupTags): Operation {
   if (!isLive(revision)) {
     return revision;
   }
-  const { emoji, ...rest } = revision;
+  const { emoji, tags, ...rest } = revision;
   const shown = shownEmoji({ kind: revision.entry.kind, emoji }, groupEmoji);
-  return shown === undefined ? rest : { ...rest, emoji: shown };
+  const known = knownTags(tags, groupTags);
+  return { ...rest, ...(shown === undefined ? {} : { emoji: shown }), ...(Object.keys(known).length === 0 ? {} : { tags: known }) };
 }
 
 /**
@@ -84,20 +86,21 @@ function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[]): Operat
  * nothing (decision `docs/decisions/detail-et-historique.md`, points 7 and 11). The current version is never restorable, nor a deletion; every
  * version with an entry of a deleted operation is, restoring it bringing the operation back.
  */
-function restorable(versions: readonly Operation[], index: number, groupEmoji: readonly GroupEmoji[]): boolean {
+function restorable(versions: readonly Operation[], index: number, groupEmoji: readonly GroupEmoji[], groupTags: GroupTags): boolean {
   const revision = versions[index];
   const current = versions.at(-1);
   return (
     revision !== undefined &&
     current !== undefined &&
     isLive(revision) &&
-    (!isLive(current) || !sameContent(asShown(revision, groupEmoji), asShown(current, groupEmoji)))
+    (!isLive(current) || !sameContent(asShown(revision, groupEmoji, groupTags), asShown(current, groupEmoji, groupTags)))
   );
 }
 
 /**
  * The history of an operation seen by `member`: the versions the server sent (`revisions`, by increasing seq), then those of the outbox not on the
- * server yet, as the screens show them over the server's copy; `undefined` for an operation the phone does not know.
+ * server yet, as the screens show them over the server's copy; `undefined` for an operation the phone does not know. The tags are compared as the
+ * group still has them, none without them.
  */
 export function operationHistory(
   id: OperationId,
@@ -105,6 +108,7 @@ export function operationHistory(
   outbox: readonly Operation[],
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): OperationHistory | undefined {
   const { versions, sent } = versionsOf(id, revisions, outbox);
   const last = versions.at(-1);
@@ -114,7 +118,7 @@ export function operationHistory(
     return undefined;
   }
   const diffs = revisionHistory(
-    versions.map((revision) => asShown(revision, groupEmoji)),
+    versions.map((revision) => asShown(revision, groupEmoji, groupTags)),
     member,
   );
   const numberOf = new Map(versions.map((revision, index) => [revision.revisionId, index + 1]));
@@ -131,7 +135,7 @@ export function operationHistory(
       total: isLive(revision) ? amountOf(revision) : undefined,
       pending: index >= sent.length,
       viewable: content !== undefined,
-      restorable: restorable(versions, index, groupEmoji),
+      restorable: restorable(versions, index, groupEmoji, groupTags),
       restoredFrom: isLive(revision) && revision.restoredFrom !== undefined ? numberOf.get(revision.restoredFrom) : undefined,
     };
   });
@@ -215,7 +219,7 @@ export function operationVersion(
     recordedAt,
     deleted: !isLive(revision),
     content: content.revisionId,
-    restorable: restorable(versions, index, groupEmoji),
+    restorable: restorable(versions, index, groupEmoji, groupTags),
     operation: {
       id,
       title,
@@ -317,7 +321,7 @@ export interface Restoration {
   readonly deletion: { readonly author: MemberId | undefined } | undefined;
   /** It is the last version before the deletion of a deleted operation: restoring it brings the operation back as it was. */
   readonly latest: boolean;
-  /** The version restored as it was written, its emoji as written: an emoji of the group deleted since stays itself. */
+  /** The version restored as it was written, its emoji and tags as written: an emoji of the group deleted since stays itself, and so does a tag. */
   readonly source: LiveRevision;
   /** The current version, which the restoration follows: undoing the restoration restores it. */
   readonly current: RevisionId;
@@ -325,7 +329,8 @@ export interface Restoration {
 
 /**
  * Restoring the version `revisionId` of an operation, seen by `member`, against its current version; `undefined` when that version cannot be
- * restored (unknown, current, a deletion, or equal to the current one).
+ * restored (unknown, current, a deletion, or equal to the current one). The tags are compared as the group still has them, none without them; the
+ * version written copies them as they are (`restorationOf`).
  */
 export function restoration(
   id: OperationId,
@@ -334,24 +339,26 @@ export function restoration(
   revisionId: RevisionId,
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): Restoration | undefined {
   const { versions } = versionsOf(id, revisions, outbox);
   const index = versions.findIndex((candidate) => candidate.revisionId === revisionId);
   const source = versions[index];
   const current = versions.at(-1);
-  if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji)) {
+  if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji, groupTags)) {
     return undefined;
   }
   const lastLive = versions.slice(index + 1).findLast(isLive) ?? source;
   const deleted = !isLive(current);
-  const diff = compareRevisions(asShown(current, groupEmoji), asShown(source, groupEmoji), member);
+  const shown = (revision: Operation) => asShown(revision, groupEmoji, groupTags);
+  const diff = compareRevisions(shown(current), shown(source), member);
   return {
     number: index + 1,
     author: source.author,
     recordedAt: source.recordedAt,
     kind: source.entry.kind,
     // As the history says it (`revisionHistory`): the fields against the last version before the deletion, my share from 0.
-    diff: deleted ? { ...diff, changes: compareRevisions(asShown(lastLive, groupEmoji), asShown(source, groupEmoji), member).changes } : diff,
+    diff: deleted ? { ...diff, changes: compareRevisions(shown(lastLive), shown(source), member).changes } : diff,
     total: amountOf(source),
     deletion: deleted ? { author: current.author } : undefined,
     latest: deleted && lastLive.revisionId === source.revisionId,
@@ -374,6 +381,7 @@ export function undoOf(
   { restored, previous }: { readonly restored: RevisionId; readonly previous: RevisionId },
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags = NO_GROUP_TAGS,
 ): Undo | undefined {
   const { versions } = versionsOf(id, revisions, outbox);
   const current = versions.at(-1);
@@ -384,7 +392,7 @@ export function undoOf(
   if (!isLive(before)) {
     return { kind: 'delete', operation: current };
   }
-  const target = restoration(id, revisions, outbox, previous, member, groupEmoji);
+  const target = restoration(id, revisions, outbox, previous, member, groupEmoji, groupTags);
   return target === undefined ? undefined : { kind: 'restore', target };
 }
 
