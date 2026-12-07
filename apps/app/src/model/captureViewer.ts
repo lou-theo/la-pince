@@ -284,7 +284,7 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
  */
 export function withSavedReading(state: FormState, reading: ReceiptReading, captures: readonly string[]): Reading {
   const lines = reading.kind === 'order' ? linesOf(reading.order, captures) : [];
-  // A line typed that a capture added took, read nowhere any more: typed again, in its place among those typed, as before the capture came.
+  // A line typed that a capture added took, read nowhere any more: typed again, as before the capture came.
   const typedAgain = state.items.map((item): ItemDraft => {
     const { read, ...typed } = item;
     return read?.adopted === true && !lines.some((line) => sharesSource(read.sources, line.sources)) ? typed : item;
