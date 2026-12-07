@@ -1,7 +1,7 @@
 import type { ReceiptCaptureOcr, ReceiptReading } from '@la-pince/core';
 
-import { coreFileFor, READER_LIBRARY, READER_READING, READER_WORKER, type WasmSupport } from '../model/readerFiles.ts';
-import { CURRENT_READER_DIRECTORY, readerReady } from '../storage/readerCache.ts';
+import { coreFileFor, READER_LIBRARY, READER_WORKER, type WasmSupport } from '../model/readerFiles.ts';
+import { CURRENT_READER_DIRECTORY, CURRENT_READING, readerReady } from '../storage/readerCache.ts';
 import { wasmSupport } from '../storage/readerPreload.ts';
 import type * as CaptureReading from './captureReading.ts';
 import type { EngineWorker, ReadCaptureResult, ReaderHost } from './engine.ts';
@@ -66,17 +66,22 @@ let loaded: Promise<TicketReader> | undefined;
 
 /**
  * The reader of the page: the reading of the captures imported at its address beside the library (`captureReading.ts`, out of the shell), one
- * worker for the page, started at the first capture. A failed import is tried again at the next call.
+ * worker for the page, started at the first capture. A failed import is tried again at the next call. Offline without the reader kept, it fails
+ * without trying the import, which a browser may remember as failed for that address once the network is back.
  */
-export function loadTicketReader(): Promise<TicketReader> {
+export function loadTicketReader(importReading: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url)): Promise<TicketReader> {
   loaded ??= (async (): Promise<TicketReader> => {
-    const reading = (await import(/* @vite-ignore */ `${CURRENT_READER_DIRECTORY}${READER_READING}`)) as typeof CaptureReading;
+    const support = await wasmSupport();
+    if (!navigator.onLine && !(await readerReady(support))) {
+      throw new Error('offline without the reader kept');
+    }
+    const reading = (await importReading(CURRENT_READING)) as typeof CaptureReading;
     const reader = reading.createCaptureReader(browserReaderHost());
     return {
       readTicket: reading.readTicket,
       readCapture: (file) => reader.read(file),
       closeCaptureReader: () => reader.close(),
-      readerKept: async () => readerReady(await wasmSupport()),
+      readerKept: () => readerReady(support),
     };
   })().catch((error: unknown) => {
     loaded = undefined;
