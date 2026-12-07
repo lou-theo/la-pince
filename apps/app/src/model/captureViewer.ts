@@ -1,6 +1,6 @@
 import { MAX_RECEIPT_CAPTURES, type ReceiptReading, type ReceiptRow, type ReceiptRowRole, type TotalCheck } from '@la-pince/core';
 
-import { type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
+import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
 import { linesOf, type OrderLine, type Reading, sharesSource, totalBanner, withReading } from './ticketImport.ts';
 
 // The captures of an expense with a receipt once they are kept or shown: the viewer of a capture and what it lists, taking a capture out, an expense
@@ -169,7 +169,7 @@ interface Unit {
   readonly amount: number;
 }
 
-const markOf = ({ line, unit }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, touched });
+const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ list: line.list, sources: line.sources, unit, amount, touched });
 
 /** Whether a separate amount typed can be a line of this list: a discount for a discount, an amount to pay for a dish or a fee. */
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
@@ -233,12 +233,17 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
   const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
+  // The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
+  // changed by hand left, which no reading replaces.
+  const { total } = reading.order;
+  const own = !read && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
   return {
     ...state,
     items,
     receipt: {
       ...(orderAmount === undefined ? {} : { orderAmount }),
       ...(read ? { amount: state.amount } : {}),
+      ...(own ? { ownAmount: state.amount } : {}),
       dismissed: left.map((unit) => markOf(unit, false)),
     },
   };

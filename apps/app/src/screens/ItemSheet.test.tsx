@@ -11,7 +11,7 @@ describe('the switch of a separate amount', () => {
   it('keeps where a line read on a receipt comes from, switched to an amount to pay and back', async () => {
     const user = userEvent.setup();
     const view = { me: 'm2', members: testGroup.members, nameOf: () => 'Bruno', photoOf: () => undefined, readAt: 0 } as unknown as GroupView;
-    const read = { list: 'discounts', sources: [{ capture: 'capture-1', row: 4 }], unit: 300, touched: true } as const;
+    const read = { list: 'discounts', sources: [{ capture: 'capture-1', row: 4 }], unit: 300, amount: 500, touched: true } as const;
     const initial: ItemDraft = { label: 'Code promo', amount: '3,00', members: testGroup.members.map((member) => member.id), discount: true, read };
     const onDone = vi.fn<(item: ItemDraft) => void>();
     render(
