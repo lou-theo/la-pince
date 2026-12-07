@@ -39,7 +39,7 @@ export function chromeOf(location: string): Chrome {
     path === '/moi/groupe' ||
     path === '/moi/groupe/emoji' ||
     emojiOpened ||
-    /^\/moi\/groupe\/etiquettes(\/[^/]+)?$/.test(path)
+    /^\/moi\/groupe\/etiquettes(\/types)?(\/[^/]+)?$/.test(path)
   ) {
     return { section: path === '/moi' ? 'me' : 'members', nav: false, screenBar: true, filters: undefined };
   }
