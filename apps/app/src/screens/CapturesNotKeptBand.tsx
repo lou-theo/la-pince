@@ -1,13 +1,11 @@
 import { type ReactNode, useEffect } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { notKeptCount } from '../model/keptCaptures.ts';
 import type { CapturesNotKept } from '../sync/groupStore.ts';
 import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
 
-interface Count {
-  readonly notKept: number;
-  readonly total: number;
-}
+type Count = ReturnType<typeof notKeptCount>;
 
 /**
  * The band that tells captures of a receipt not kept with their expense (refused, quota of the day spent, past ten), once: shown on the first
@@ -26,21 +24,18 @@ export function CapturesNotKeptBand({
   readonly shown: boolean;
   readonly nav: boolean;
 }): ReactNode {
-  const [band, setBand] = useBand<Count>();
+  // The reports themselves, not their sum: a revision may be told again, by each capture refused, with the same total.
+  const [told, setTold] = useBand<readonly CapturesNotKept[]>();
   useEffect(() => {
     if (shown && reports.length > 0) {
-      setBand((before) =>
-        reports.reduce(
-          (count, report) => ({ notKept: count.notKept + report.notKept, total: count.total + report.total }),
-          before ?? { notKept: 0, total: 0 },
-        ),
-      );
+      setTold((before) => [...(before ?? []), ...reports]);
       onShown();
     }
-  }, [shown, reports, onShown, setBand]);
-  if (band === undefined || !shown) {
+  }, [shown, reports, onShown, setTold]);
+  if (told === undefined || !shown) {
     return null;
   }
+  const band = notKeptCount(told);
   return (
     <Band nav={nav} alert>
       <BandTitle>{notKeptTitle(band)}</BandTitle>
