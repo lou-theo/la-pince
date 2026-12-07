@@ -82,7 +82,7 @@ Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de b
 
 ## Mise à jour de l'app
 
-Repères : `src/update/appUpdate.ts`.
+Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`.
 
 Le navigateur cherche une nouvelle version au lancement de l'app, et la page la redemande à chaque retour au premier plan, une app installée pouvant rester ouverte en arrière-plan des jours.
 
@@ -92,11 +92,13 @@ Ce qui serait perdu retient le rechargement (`useHoldUpdate`, `holdUpdate`) jusq
 
 Le rechargement perd en revanche les bandeaux « Annuler » et les filtres de la liste, gardés en mémoire.
 
-Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` : lecteur de tickets, photos, captures des tickets, images des emoji du groupe) portent l'en-tête `X-La-Pince-Preload`, et le service worker les laisse au réseau : sous Chromium, un nouveau service worker trouvé pendant que l'ancien répond à de telles requêtes reste en attente, malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien, cinq minutes plus tard (mesuré ; cause interne au navigateur non établie).
+Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` : lecteur de tickets, photos, captures des tickets, images des emoji du groupe) portent l'en-tête `X-La-Pince-Preload`, et le service worker les laisse au réseau, ce qui l'occupe sans doute moins longtemps (supposé, non mesuré) : un nouveau service worker trouvé pendant que l'ancien répond lui-même à de telles requêtes reste « installed » sous Chromium (mesuré : 15 essais sur 15, fichiers du lecteur ralentis à 100 ms ; aucun quand elles vont au réseau).
+
+Sous Chromium, une requête de la page envoyée à l'instant où l'ancien service worker est arrêté pour céder la place, quelle qu'elle soit, le fait redémarrer et laisse le nouveau « installed », malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien (mesuré : plus de 48 s, cinq minutes lors d'un préchargement ; arrivé aussi sur les lectures du groupe qu'envoie un retour au premier plan ; cause interne au navigateur non établie) ; un nouveau `skipWaiting` l'active aussitôt. La page suit donc chaque nouveau service worker : resté « installed » une seconde, alors qu'il est activé en quelques millisecondes d'ordinaire, elle lui demande de reprendre la main (`skipWaitingMessage`), puis chaque seconde tant qu'il le reste.
 
 ### Test de bout en bout
 
-Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes.
+Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
 
 ## Icônes
 
