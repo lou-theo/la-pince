@@ -550,12 +550,13 @@ export function savedReceiptReducer(state: FormState, action: SavedReceiptAction
   }
   if (action.type === 'addedReading') {
     const next = withSavedReading(state, action.reading, action.captures).state;
-    const before = state.receipt?.beforeAdding ?? { amount: state.amount, receipt: state.receipt ?? { dismissed: [] } };
+    const before = state.receipt?.beforeAdding;
     if (action.added) {
-      return { ...next, receipt: { ...(next.receipt ?? { dismissed: [] }), beforeAdding: before } };
+      const beforeAdding = before ?? { amount: state.amount, receipt: state.receipt ?? { dismissed: [] } };
+      return { ...next, receipt: { dismissed: [], ...next.receipt, beforeAdding } };
     }
     // The captures added all gone: what was paid, and what the reading held of it, as before they came.
-    return state.receipt?.beforeAdding === undefined ? next : { ...next, amount: before.amount, receipt: before.receipt };
+    return before === undefined ? next : { ...next, amount: before.amount, receipt: before.receipt };
   }
   // The import's actions rebuild the fill: what was there before the captures added stays with it.
   const next = ticketReducer(state, action);

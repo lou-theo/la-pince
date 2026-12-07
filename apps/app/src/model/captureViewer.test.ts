@@ -610,6 +610,13 @@ describe('captures added to a saved expense', () => {
       expect([back.items, back.amount, back.receipt]).toStrictEqual([typed.items, '59,70', typed.receipt]);
       expect(shares(back)).toStrictEqual(shares(typed));
     }
+    // Nothing added before: the reading of those kept alone, nothing given back; a form not matched yet, its fill empty before.
+    const alone = { type: 'addedReading', reading: readReceiptOrder([A]), captures: ['a'], added: false } as const;
+    expect(savedReceiptReducer(typed, alone)).toStrictEqual(withSavedReading(typed, readReceiptOrder([A]), ['a']).state);
+    const { receipt, ...unmatched } = typed;
+    expect(receipt).toBeDefined();
+    const first = savedReceiptReducer(unmatched, { type: 'addedReading', reading: AB, captures: ['a', 'b'], added: true });
+    expect(first.receipt?.beforeAdding).toStrictEqual({ amount: '59,70', receipt: { dismissed: [] } });
   });
 
   it('says a capture added that brings nothing new, and one kept before that an added one makes useless', () => {
