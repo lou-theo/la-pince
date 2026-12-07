@@ -377,7 +377,7 @@ export type SavedReceiptAction =
 
 /**
  * A form already matched, once the reading of more of its captures comes (loaded after the others): the lines already read, kept or taken out by
- * hand, stay as they are, their sources those of the new reading, so that a line renamed since keeps its mark; the lines read for the first time
+ * hand, stay as they are, with the sources the new reading adds, so that a line renamed since keeps its mark; the lines read for the first time
  * are matched as `reopened` does, one that none matches taken out by hand.
  */
 function rematched(
@@ -390,7 +390,11 @@ function rematched(
   }
   const lines = linesOf(reading.order, captures);
   const lineOf = (mark: ReadMark) => lines.find((line) => line.list === mark.list && sharesSource(mark.sources, line.sources));
-  const refresh = (mark: ReadMark): ReadMark => ({ ...mark, sources: lineOf(mark)?.sources ?? mark.sources });
+  // Sources added, never dropped: a reading of fewer captures, one reloaded without its reading, does not forget where a line was read.
+  const refresh = (mark: ReadMark): ReadMark => {
+    const added = (lineOf(mark)?.sources ?? []).filter((source) => !sharesSource(mark.sources, [source]));
+    return added.length === 0 ? mark : { ...mark, sources: [...mark.sources, ...added] };
+  };
   const known = state.items.map((item) => (item.read === undefined ? item : { ...item, read: refresh(item.read) }));
   const dismissed = [...state.receipt.dismissed.map(refresh)];
   const fresh = lines.filter(
@@ -400,7 +404,11 @@ function rematched(
   );
   const { items, left } = adopt(known, fresh, false);
   const out = [...dismissed, ...left.map((unit) => markOf(unit, false))];
-  const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' ? (lineOf(mark)?.amounts[mark.unit] ?? 0) : 0), 0);
+  // The discounts read and taken out by hand come off the amount read, as in `reopened`.
+  const off = lines
+    .filter((line) => line.list === 'discounts')
+    .flatMap((line) => line.amounts.filter((_, unit) => out.some((mark) => mark.unit === unit && sharesSource(mark.sources, line.sources))))
+    .reduce((sum, amount) => sum + amount, 0);
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   const { amount: read, ...receipt } = state.receipt;
   const stillRead = read ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined);

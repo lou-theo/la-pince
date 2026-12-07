@@ -564,6 +564,31 @@ describe('savedReceiptReducer', () => {
     expect(run(removed, { type: 'reopen', reading: readAB, captures: keys })).toStrictEqual(removed);
   });
 
+  it('keeps its marks whatever reading comes after, the amount read less the discounts taken out by hand', () => {
+    const opened = run(saved(), { type: 'reopen', reading: readAB, captures: keys });
+    expect(run(opened, { type: 'reopen', reading: { kind: 'nothing', captures: [] }, captures: [] })).toStrictEqual(opened);
+    // The promo taken out by hand: it stays out, and off the amount read, whatever comes after.
+    const promo = opened.items.findIndex((item) => item.amount.startsWith('-'));
+    const removed = run(opened, { type: 'removeItem', index: promo });
+    const again = run(removed, { type: 'reopen', reading: readAB, captures: keys });
+    expect(again.receipt).toStrictEqual(removed.receipt);
+    expect(payersTotal(again)).toBe(payersTotal(removed));
+    // A reading of fewer captures, without the total: the marks stay as they were.
+    const partial = run(removed, { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] });
+    expect(partial.items).toStrictEqual(removed.items);
+    expect(partial.receipt?.dismissed).toStrictEqual(removed.receipt?.dismissed);
+  });
+
+  it('takes the amount typed for the one read only when they are the same, once the total comes with a later reading', () => {
+    const typed = (amount: string) => {
+      const state = { ...reopen(apply(onlyA(), { type: 'amount', value: amount })), captures: [{ version: va }, { version: vb }] };
+      return run(state, { type: 'reopen', reading: readReceiptOrder([A]), captures: [va] }, { type: 'reopen', reading: readAB, captures: keys });
+    };
+    expect(typed('59,70').receipt).not.toHaveProperty('amount');
+    // The promo, read on `B` and in no line, taken out by hand: off the amount read.
+    expect(typed('60,18').receipt?.amount).toBe('60,18');
+  });
+
   it('keeps what was paid, every share summing to it and the lines read elsewhere, whichever capture is taken out and whoever the dishes were given to', () => {
     fc.assert(
       fc.property(fc.array(fc.subarray([...four], { minLength: 1 }), { minLength: 5, maxLength: 5 }), fc.constantFrom(va, vb), (given, out) => {
