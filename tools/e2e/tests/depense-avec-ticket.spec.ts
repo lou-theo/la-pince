@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, cents, openAs, openTab } from './app.ts';
-import { pauletteOrder, receiptCapture } from './receipt.ts';
+import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
 const READ_TIMEOUT = 60_000;
@@ -114,4 +114,64 @@ test('an expense with a receipt: the order read on an invented capture fills the
     expect([729, 730]).toContain((totals[index] ?? 0) - dish);
   }
   expect(totals.reduce((sum, share) => sum + share, 0)).toBe(6_518);
+});
+
+test('the viewer of the captures: two invented captures read as one order, slid from one to the other, a line opened, a capture taken out', async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const token = tokenFor(info.project.name, 'ticket-viewer');
+  const captures = [await receiptCapture(browser, pauletteTop), await receiptCapture(browser, pauletteBottom)];
+  await openAs(page, token, 'Agathe');
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('dialog', { name: 'Type' })
+    .getByRole('button', { name: /^Dépense avec ticket/ })
+    .click();
+  await (await chooser).setFiles(captures.map((buffer, index) => ({ name: `commande-${String(index + 1)}.png`, mimeType: 'image/png', buffer })));
+  await expect(page.getByText('2 captures lues', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
+  // The wrap on both captures counted once: the lines land on the total.
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
+  await page.getByRole('button', { name: 'Passer à la répartition' }).click();
+  await expect(page.getByText('2 captures · total contrôlé')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Voir la capture 1' }).click();
+  const viewer = page.getByRole('dialog', { name: /^Capture \d sur 2$/ });
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
+  const first = viewer.getByRole('region', { name: 'Capture 1' });
+  await expect(first.getByRole('img', { name: 'Capture 1' })).toBeVisible();
+  await expect(first.getByRole('button', { name: /^Burger classique \(cheddar\)/ })).toBeVisible();
+
+  // Slid by the wheel of a trackpad, as a finger would: the browser's own scrolling, which stops on the next capture.
+  await first.getByRole('img', { name: 'Capture 1' }).hover();
+  await page.mouse.wheel(600, 0);
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 2 sur 2');
+  const second = viewer.getByRole('region', { name: 'Capture 2' });
+  await expect(second.getByText('compté une fois')).toBeVisible();
+
+  // A line touched opens its separate amount over the viewer, closed back to it.
+  await second.getByRole('button', { name: /^Frites patates douces/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+  await sheet.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
+  await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(viewer).toBeVisible();
+
+  // Taken out: the lines read on it only leave, their amount to the rest; the order read again on the first.
+  await viewer.getByRole('button', { name: 'Retirer la capture 2' }).click();
+  const removal = page.getByRole('dialog', { name: 'Retirer la capture 2 ?' });
+  await expect(removal.getByRole('listitem')).toHaveText([/^Frites patates douces/, /^Frais de service/, /^Frais de livraison/]);
+  await expect(removal.getByText(/^Leur montant \(9,98\s€\) va au reste\.$/u)).toBeVisible();
+  await removal.getByRole('button', { name: 'Retirer la capture', exact: true }).click();
+  await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 1');
+  await viewer.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(viewer).toBeHidden();
+  const items = page.getByRole('list', { name: 'Montants à part' });
+  await expect(items.getByRole('button', { name: /^Frites patates douces/ })).toHaveCount(0);
+  await expect(items.getByRole('button', { name: /^Wrap végétarien/ })).toHaveCount(1);
+  await expect(page.getByText(/^1 capture · il manque 9,98\s€$/u)).toBeVisible();
 });
