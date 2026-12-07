@@ -1466,10 +1466,12 @@ const keptExpense = ({
         const adding = page.locator('form section[aria-label] button[aria-label="Ajouter une capture"]');
         if (add === 'ask') {
           await adding.click({ timeout: 5000 });
-          await page.locator('dialog[open]').waitFor({ timeout: 2000 });
+          await page.locator('[role="alert"] button').first().waitFor({ timeout: 2000 });
           return;
         }
         const chooser = page.waitForEvent('filechooser');
+        // Awaited below: a version without the tile fails at its click first.
+        chooser.catch(() => undefined);
         await adding.click({ timeout: 5000 });
         await (await chooser).setFiles(await receiptCapture(browser, pauletteBottom, 'capture-2.png'));
         await page.locator('form section[data-gap] ul img').nth(1).waitFor({ timeout: 60_000 });
