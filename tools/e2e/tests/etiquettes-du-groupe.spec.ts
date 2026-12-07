@@ -1,0 +1,53 @@
+import { expect, type Page, test } from '@playwright/test';
+
+import { tokenFor } from '../src/groups.ts';
+import { seedTags } from '../src/tags.ts';
+import { appUrl, fillField, openAs } from './app.ts';
+
+/** Opens the screen of the group's tags from my page, as a person does. */
+async function openTags(page: Page, member: string): Promise<void> {
+  await page.getByRole('link', { name: `Je suis ${member}`, exact: true }).click();
+  await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
+  await page.getByRole('link', { name: 'Étiquettes du groupe', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Étiquettes du groupe' })).toBeVisible();
+}
+
+const section = (page: Page, type: string) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${type}`) }) });
+
+test('the group’s tags, counted on the expenses, unfolded a type at a time, and a tag added in place that reaches another browser', async ({
+  page,
+  browser,
+}, info) => {
+  const token = tokenFor(info.project.name, 'group-tags');
+  await seedTags(appUrl(), token);
+  await openAs(page, token, 'Agathe');
+  await page.getByRole('link', { name: 'Je suis Agathe', exact: true }).click();
+  await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
+  const line = page.getByRole('link', { name: 'Étiquettes du groupe', exact: true });
+  await expect(line).toContainText('Étiquettes du groupe · 5');
+  await expect(line).toContainText('Catégorie, Événement, Lieu');
+  await line.click();
+
+  const category = section(page, 'Catégorie');
+  await expect(page.getByRole('heading', { level: 2, name: 'Catégorie · 3' })).toBeVisible();
+  await expect(category.getByRole('listitem')).toHaveText(['Courses1 dépense', 'Resto2 dépenses', 'Transport1 dépense']);
+  await category.getByRole('button', { name: 'Archivées · 1' }).click();
+  await expect(category.getByRole('listitem').last()).toHaveText('Livraisonarchivée · 1 dépense');
+
+  await section(page, 'Lieu').getByRole('button', { name: /^Lieu/ }).click();
+  await expect(page).toHaveURL(/\/moi\/groupe\/etiquettes\?type=place$/);
+  await expect(category.getByRole('listitem')).toHaveCount(0);
+  await section(page, 'Lieu').getByRole('button', { name: 'Ajouter une étiquette dans Lieu' }).click();
+  await fillField(page.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' }), 'Plage');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(section(page, 'Lieu').getByRole('listitem')).toHaveText(['Lac d’Annecy1 dépense', 'Plagepas encore utilisée']);
+
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await openAs(second, token, 'Basile');
+  await openTags(second, 'Basile');
+  await second.getByRole('searchbox', { name: 'Chercher une étiquette' }).fill('pla');
+  await expect(section(second, 'Lieu').getByRole('listitem')).toHaveText(['Plagepas encore utilisée']);
+  await other.close();
+});
