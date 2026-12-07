@@ -82,3 +82,43 @@ test('the group’s tags, counted on the expenses, unfolded a type at a time, an
   await page.reload();
   await expect(section(page, 'Lieu').getByRole('listitem')).toHaveText(['Lac d’Annecy1 dépense']);
 });
+
+test('a type added with its color, its hue changed by the keys and read by another browser, which deletes it', async ({ page, browser }, info) => {
+  const token = tokenFor(info.project.name, 'group-tags');
+  await seedTags(appUrl(), token);
+  await openAs(page, token, 'Agathe');
+  await openTags(page, 'Agathe');
+  await page.getByRole('button', { name: 'Ajouter un type', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nouveau type' })).toBeVisible();
+  await fillField(page.getByRole('textbox', { name: 'Nom du type' }), 'Voyage');
+  await page.getByRole('slider', { name: 'Couleur' }).fill('100');
+  await page.getByRole('button', { name: 'Créer le type', exact: true }).click();
+  await expect(page).toHaveURL(/\/moi\/groupe\/etiquettes\?type=/);
+  await expect(section(page, 'Voyage').getByRole('button', { name: /^Voyage/ })).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByRole('link', { name: 'Réglages du type Voyage' }).click();
+  const slider = page.getByRole('slider', { name: 'Couleur' });
+  await expect(slider).toHaveValue('100');
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/tag-types/'));
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('101');
+  expect((await saved).ok()).toBe(true);
+
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await openAs(second, token, 'Basile');
+  await openTags(second, 'Basile');
+  await second.getByRole('link', { name: 'Réglages du type Voyage' }).click();
+  await expect(second.getByRole('slider', { name: 'Couleur' })).toHaveValue('101');
+  await expect(second.getByText('aucune étiquette, aucune dépense')).toBeVisible();
+  await second.getByRole('button', { name: /^Supprimer le type/ }).click();
+  await expect(second.getByRole('dialog')).toContainText("Il n'a aucune étiquette.");
+  await second.getByRole('dialog').getByRole('button', { name: 'Supprimer le type', exact: true }).click();
+  await expect(second).toHaveURL(/\/moi\/groupe\/etiquettes$/);
+  await expect(section(second, 'Voyage')).toHaveCount(0);
+  await other.close();
+
+  // The first browser, still on the settings, reads the deletion at its next reading of the group.
+  await page.reload();
+  await expect(page.getByText('Ce type a été supprimé.')).toBeVisible();
+});
