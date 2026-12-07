@@ -152,6 +152,8 @@ const MORE_ROOM = 2.75;
 /** The filters set, as small square tags on one line, those beyond the room hidden and counted in « +N », the first one always shown. */
 function Summary({ lead, view, filter, today, opener, onOpen, onClear }: SummaryProps) {
   const tags = summaryTags(view, filter, today);
+  // What the tags say, which a filter or a tag renamed by another phone can change without changing their number.
+  const texts = tags.map((tag) => tag.text).join('\n');
   const box = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState(0);
   // Measured against the whole width of the button, which « +N » does not change: tags keep their place on one line, those hidden included.
@@ -178,7 +180,7 @@ function Summary({ lead, view, filter, today, opener, onOpen, onClear }: Summary
     return () => {
       observer.disconnect();
     };
-  }, [opener, tags.length, filter]);
+  }, [opener, texts]);
   return (
     <div className={styles.summary}>
       {lead}
