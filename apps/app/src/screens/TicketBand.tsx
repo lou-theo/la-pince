@@ -82,7 +82,7 @@ export function ExpenseBand({
             {captures.captures.map((capture, index) => (
               <li key={capture.key} className={styles.largeItem}>
                 <Thumbnail url={picture(capture.key)} rank={index + 1} />
-                {/* Those a saved expense keeps are not of the other order: the one added is. */}
+                {/* No cross on a capture the expense keeps: it is of the order saved, the other order being the one added. */}
                 {captures.kept?.includes(capture.key) === true ? null : (
                   <button
                     className={styles.remove}

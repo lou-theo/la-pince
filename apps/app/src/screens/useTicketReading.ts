@@ -47,14 +47,14 @@ function forget(files: Files, key: string): void {
   }
 }
 
+const NONE: NonNullable<TicketReadingOptions['kept']> = [];
+
 /**
  * The reading of the captures of an expense with a receipt (decision of the import, point 3): one capture at a time by the reader of the
  * page, imported at the first capture; after each, the order read on all those read so far (`state.reading`), for the form, whose fields fill as
  * the reading goes. Offline without the reader kept, the reading waits for the network; the reader is stopped when the form goes. The captures live in the
  * memory of the page only.
  */
-const NONE: NonNullable<TicketReadingOptions['kept']> = [];
-
 export function useTicketReading({ today, online, kept = NONE }: TicketReadingOptions): TicketReading {
   const [state, dispatch] = useReducer(capturesReducer, noCaptures);
   const files = useRef<Files>(new Map());
