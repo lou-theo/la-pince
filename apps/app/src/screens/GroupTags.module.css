@@ -1,0 +1,231 @@
+.search {
+  background: var(--color-surface);
+}
+
+/* The sections of the types, closer to each other than the blocks of a screen. */
+.types {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* A type: a card edged with its strong color. */
+.type {
+  overflow: hidden;
+  border-left: 4px solid var(--tag-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.head {
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* The head of a type, which folds or unfolds it: its name in its color, how many tags it offers, and the arrow. */
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0 var(--space-1) 0 0.875rem;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A search's section, which never folds. */
+.foundHead {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 0.875rem;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.fold {
+  flex: none;
+  width: 2rem;
+  height: 1.125rem;
+  color: var(--color-muted);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A tag: its whole name, how it is used. */
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Never cut: the names of a type tell its tags apart. */
+.name {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.use {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+/* « Ajouter une étiquette », a line of the accent. */
+.add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 0.875rem;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.add:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.plus {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* The field of a new tag, in place of « Ajouter une étiquette ». */
+.addForm {
+  padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.addInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  /* 16 px at least: iOS zooms into a smaller field. */
+  font-size: 1rem;
+}
+
+.addInput:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.addInput[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.addSubmit {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addSubmit:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.addCancel {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.addCancel svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.addError {
+  margin: var(--space-2) 0 0;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+
+/* « Archivées · N », smaller and muted, which shows the archived tags below it. */
+.archivedToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 var(--space-1) 0 0.875rem;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archivedIcon {
+  display: block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2;
+}
+
+.archivedLabel {
+  flex: 1;
+}

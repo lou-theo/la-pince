@@ -1633,6 +1633,126 @@ const openGroupEmoji = async (page: Page, demo: Demo): Promise<void> => {
   await settle(page);
 };
 
+// Tags drawn for the shots, invented: the types beside « Catégorie », by name and hue, then the tags of each type, an archived one marked.
+const DEMO_TAG_TYPES: readonly (readonly [string, number])[] = [
+  ['Événement', 276],
+  ['Lieu', 15],
+];
+const DEMO_TAGS: readonly (readonly [type: number, name: string, archived?: boolean])[] = [
+  [-1, 'Activités'],
+  [-1, 'Bar'],
+  [-1, 'Cadeaux'],
+  [-1, 'Courses'],
+  [-1, 'Logement'],
+  [-1, 'Resto'],
+  [-1, 'Santé'],
+  [-1, 'Transport'],
+  [-1, 'Livraison', true],
+  [0, 'Rallye'],
+  [0, 'Anniversaire'],
+  [0, 'Week-end au lac', true],
+  [1, 'Lac d’Annecy'],
+  [1, 'Montagne'],
+  [1, 'Vallée du Rhône et Drôme'],
+];
+// Expenses written for the shots, invented: a title and the names of its tags, by type.
+const DEMO_TAGGED: readonly (readonly [string, readonly string[]])[] = [
+  ['Pizzeria', ['Resto', 'Rallye']],
+  ['Brasserie', ['Resto', 'Lac d’Annecy']],
+  ['Crêperie', ['Resto']],
+  ['Supermarché', ['Courses', 'Montagne']],
+  ['Marché', ['Courses']],
+  ['Apéro', ['Bar', 'Rallye']],
+  ['Péage A7', ['Transport', 'Rallye', 'Vallée du Rhône et Drôme']],
+  ['Essence', ['Transport', 'Vallée du Rhône et Drôme']],
+  ['Gîte', ['Logement', 'Montagne']],
+  ['Pédalo', ['Week-end au lac', 'Lac d’Annecy']],
+  ['Pizza livrée', ['Livraison']],
+];
+
+const sendJson = async (demo: Demo, method: string, path: string, body?: object): Promise<void> => {
+  const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}${path}`, {
+    method,
+    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${path} refused: ${String(response.status)} ${await response.text()}`);
+  }
+};
+
+/**
+ * A screen of the demo group given invented tags through the API: two types beside « Catégorie », the tags of each, archived ones included, and
+ * expenses carrying them, the latest of the list; the expenses, the tags of « Catégorie » and the two types are deleted after the shot.
+ */
+const withTags = (then: (page: Page, demo: Demo) => Promise<void>): Pick<Screen, 'reach' | 'leave'> => {
+  const types: string[] = [];
+  const categoryTags: string[] = [];
+  const written: { id: string; title: string; date: string }[] = [];
+  return {
+    reach: async (page, demo) => {
+      for (const [name, hue] of DEMO_TAG_TYPES) {
+        const id = `captures-${crypto.randomUUID()}`;
+        await sendJson(demo, 'POST', '/tag-types', { id, name, hue });
+        types.push(id);
+      }
+      const ids = new Map<string, readonly [type: string, id: string]>();
+      for (const [place, name, archived = false] of DEMO_TAGS) {
+        const type = types[place] ?? 'category';
+        const id = `captures-${crypto.randomUUID()}`;
+        await sendJson(demo, 'POST', '/tags', { id, type, name });
+        // Kept for the cleanup before the archiving, which may fail and leave the name taken for the next shot.
+        if (type === 'category') {
+          categoryTags.push(id);
+        }
+        if (archived) {
+          await sendJson(demo, 'PATCH', `/tags/${id}`, { archived: true });
+        }
+        ids.set(name, [type, id]);
+      }
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second] = group.members.map((member) => member.id);
+      for (const [title, names] of DEMO_TAGGED) {
+        const operation = { id: `captures-tagged-${crypto.randomUUID()}`, title, date: '2026-11-26' };
+        await sendOperation(demo, {
+          ...operation,
+          revisionId: crypto.randomUUID(),
+          tags: Object.fromEntries(
+            names.map((name) => {
+              const entry = ids.get(name);
+              if (entry === undefined) {
+                throw new Error(`no demo tag named ${name}`);
+              }
+              return entry;
+            }),
+          ),
+          entry: { version: 1, kind: 'expense', payer: second, lines: [{ member: first, amount: 1_500 }] },
+        });
+        written.push(operation);
+      }
+      await then(page, demo);
+    },
+    leave: async (demo) => {
+      for (const operation of written.splice(0)) {
+        await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), deleted: true });
+      }
+      for (const id of categoryTags.splice(0)) {
+        await sendJson(demo, 'DELETE', `/tags/${id}`);
+      }
+      for (const id of types.splice(0)) {
+        await sendJson(demo, 'DELETE', `/tag-types/${id}`);
+      }
+    },
+  };
+};
+
+/** Opens the screen of the group's tags from its line on the tab Le groupe, ready once the sections of its types are there. */
+const openGroupTags = async (page: Page, demo: Demo): Promise<void> => {
+  await openGroupTab(page, demo);
+  await page.locator('main a[href$="/moi/groupe/etiquettes"]').click();
+  await page.locator('main section h2').first().waitFor();
+  await settle(page);
+};
+
 /**
  * The screen to import an emoji, a picture with a background chosen and a name another emoji has typed, keywords as tags; nothing is sent, the
  * import held if it were.
@@ -2020,6 +2140,43 @@ export const screens: readonly Screen[] = [
     }),
   },
   { name: 'emoji-import', label: "Import d'un emoji : fond non transparent, nom déjà pris, mots-clés", ...withGroupEmoji(openEmojiImport) },
+  { name: 'moi-groupe-etiquettes', label: 'Le groupe, avec des étiquettes', ...withTags(openGroupTab) },
+  { name: 'etiquettes-du-groupe', label: 'Étiquettes du groupe : le premier type déplié', ...withTags(openGroupTags) },
+  {
+    name: 'etiquettes-du-groupe-lieu',
+    label: 'Étiquettes du groupe : un autre type déplié, ses archivées montrées',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      await page.locator('main section h2 button').nth(1).click();
+      await page.locator('main section h2 + div > button[aria-expanded]').click();
+    }),
+  },
+  {
+    name: 'etiquettes-du-groupe-recherche',
+    label: 'Étiquettes du groupe : recherche « lac », une archivée',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      await page.locator('main input[type="search"]').fill('lac');
+    }),
+  },
+  {
+    name: 'etiquettes-du-groupe-ajout',
+    label: 'Étiquettes du groupe : ajout en place, nom déjà pris',
+    ...withTags(async (page, demo) => {
+      await openGroupTags(page, demo);
+      await page.route('**/api/groups/*/tags', () => new Promise(() => undefined));
+      await page.locator('main section h2 + div > button:not([aria-expanded])').first().click();
+      await page.locator('main section input[type="text"]').fill('resto');
+    }),
+  },
+  {
+    name: 'etiquettes-du-groupe-sombre',
+    label: 'Étiquettes du groupe, thème sombre',
+    ...withTags(async (page, demo) => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openGroupTags(page, demo);
+    }),
+  },
   { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, aperçu', ...withGroupEmoji(openEmoji, true) },
   {
     name: 'emoji-ouvert-sombre',

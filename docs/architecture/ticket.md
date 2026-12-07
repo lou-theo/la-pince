@@ -218,15 +218,19 @@ Une bande en échec laisse la page lue, `prices` à `null` ; une bande lue reste
 
 La lecture se fait sur l'original, jamais sur la capture gardée : la version réduite changeait la lecture d'une commande sur cinq du banc.
 
+`keepCapture`, du module de lecture, fait d'une capture lue celle gardée avec la dépense : le JPEG de `reduceCapture`, sa lecture par `readReceiptCapture` contre le même jour que la commande, et la largeur de l'original ; rangée dans ce module et non dans la coquille, qui ne grossit ni de la réduction ni de la lecture.
+
 Le moteur rend donc ses boîtes en pixels de l'original ; la lecture gardée les attend en pixels du JPEG réduit, et leur conversion, par le rapport des deux largeurs, revient à l'envoi des captures (file d'envoi de l'app).
 
 Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
 
 ## App : file d'envoi des captures
 
-Repères : `src/sync/captures.ts`, `enqueue` et `capturesNotKept` de `src/sync/groupStore.ts`, magasin `captures` de `src/storage/groupDb.ts`, `src/model/keptCaptures.ts`, décision [Captures d'un ticket : stockage et contrat](../decisions/captures-stockage.md), points c, d et f.
+Repères : `src/sync/captures.ts`, `enqueue` et `capturesNotKept` de `src/sync/groupStore.ts`, `src/screens/CapturesNotKeptBand.tsx`, magasin `captures` de `src/storage/groupDb.ts`, `src/model/keptCaptures.ts`, décision [Captures d'un ticket : stockage et contrat](../decisions/captures-stockage.md), points c, d et f.
 
 `enqueue(operation, captures)` met en file une dépense avec ses captures (`CaptureToKeep`) : pour chacune, sa lecture (`readReceiptCapture`), la largeur de l'original lu (`ReceiptCaptureOcr.width`) et le JPEG de `reduceCapture` ; sans captures, la mise en file ne change pas.
+
+Un troisième argument, `unkept`, compte les captures que l'écran n'a pas pu apporter (utiles au-delà de 10, ou que le navigateur n'a pas pu réduire) : elles s'ajoutent au compte rendu de la version, aux non gardées comme au total.
 
 Une capture à la lecture `unrecognized` est refusée par le serveur (`400`) et comptée non gardée : l'écran n'en passe pas, `capturesToKeep` les laissant de côté.
 
@@ -260,7 +264,7 @@ Les comptes d'une même version s'additionnent, sur toutes les captures qu'elle 
 
 L'écran le vide (`dismissCapturesNotKept`) une fois le bandeau montré : sans quoi la liste grandit à chaque dépense qui perd des captures.
 
-Il est notifié par `subscribe`, comme le groupe, et rend le même tableau tant qu'il ne change pas, comme le veut `useSyncExternalStore` ; l'écran du groupe en fait le bandeau éphémère « 2 captures sur 3 non gardées », au parcours d'import.
+Il est notifié par `subscribe`, comme le groupe, et rend le même tableau tant qu'il ne change pas, comme le veut `useSyncExternalStore` ; l'écran du groupe en fait un bandeau (`CapturesNotKeptBand`, section « App : lecture sur l'étape de la dépense »).
 
 Limites, déduites du code : seule la fenêtre qui envoie a le compte rendu, gardé en mémoire et perdu au rechargement de la page ; une capture refusée à une passe qui suit un rechargement est dite par la fenêtre qui fait cette passe.
 
@@ -308,7 +312,7 @@ Tests : `captureCache.test.ts` (route, types gardés, plafond par capture, captu
 
 Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
 
-Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et `editForm` ne les remet pas : une dépense rouverte les retrouve par rapprochement (`reopened`, section suivante).
+Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, montant lu, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et `editForm` ne les remet pas : une dépense rouverte les retrouve par rapprochement (`reopened`, section suivante).
 
 `withReading(state, reading, { captures, today })` applique une lecture (`ReceiptReading` du cœur) : `captures` donne une clé stable à chaque capture de la lecture, dans son ordre, pour qu'une ligne se retrouve d'une lecture à la suivante quand une capture est ajoutée ou retirée, les rangs des captures changeant.
 
@@ -334,9 +338,13 @@ Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lec
 
 Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise ; un autre montant tapé reste.
 
-Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, et reste hors du montant d'une lecture suivante.
+Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, à son montant lu, et reste hors du montant d'une lecture suivante.
 
-Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui du ticket ; un montant tapé ne bouge pas.
+Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
+
+Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu du marqueur `read`) garde, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant devient celui de l'import (`receipt.ownAmount`, à la place de `receipt.amount`), et le bandeau propose le montant du ticket par « Prendre Y ».
+
+Le montant de l'import (`amountOwner`) n'est remplacé par aucune lecture ni pris pour un total payé tapé : seules les remises lues qui arrivent, partent ou changent le déplacent, d'autant (`paidKept`), une remise tapée à la main ne changeant que le payé, comme sur tout montant tapé, si bien que le payé ne bouge plus, quels que soient l'ordre des départs et les captures retirées ou remises ; « Prendre Y » le rend à la lecture, et le taper le rend à la personne.
 
 `ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
@@ -348,7 +356,7 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 
 `paidLine` donne la ligne « X payés, Y de remise » sous le montant dès que le formulaire porte une remise attribuée que le montant dépasse.
 
-`capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total pour « 10 captures sur 12 gardées ».
+`capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total, pour dire les utiles au-delà de 10 (`keptNote`) et les compter non gardées (`unkept`).
 
 `withoutReceipt` ramène à une dépense ordinaire : les lignes lues et `receipt` retirés, titre, montant (moins les remises lues s'il est celui de la lecture), date, payeurs, cochés et lignes tapées gardés, en parts égales s'il ne reste rien à répartir par montants ; `readLines` compte les lignes lues pour la confirmation, `readLinesOn` celles lues sur une seule capture, qui partiraient avec elle.
 
@@ -374,7 +382,21 @@ Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`t
 
 Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes les captures, pour ne jamais dire « lue » sur des champs pas encore remplis.
 
-Rien ne dit que les captures lues sont gardées : la dépense s'enregistre sans elles ; seule une capture non valide est dite « pas gardée ».
+Une fois la commande lue, les deux bandeaux, de l'étape et de la répartition, disent ce que la dépense gardera de ses captures (`keptNote`) et ne promettent rien que l'instance ne fait pas : sans KV (`photos` du groupe faux), « Captures pas gardées sur cette instance. » ; sinon « 2 captures seront gardées, visibles par tout le groupe. ».
+
+Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 : rien de nouveau, pas gardée. », et les captures utiles au-delà de 10 « 2 de plus pas gardées : 10 au plus par dépense. ».
+
+À l'enregistrement, sur une instance qui garde les images seulement, les captures de `capturesToKeep` sont réduites par `keepCapture`, l'une après l'autre (chacune tient un canvas, que l'iPhone plafonne pour la page), chacune une fois, sa réduction gardée en mémoire pour un nouvel essai d'enregistrement, puis passées à `enqueue` ; les utiles au-delà de 10 et celles que le navigateur n'a pas pu réduire vont dans `unkept`.
+
+Pendant l'enregistrement, les captures restent ce qu'elles sont : la galerie ne s'ouvre pas, ni la croix d'une capture ni le retour en dépense ordinaire ne font rien, une capture ajoutée ou retirée pendant les réductions étant sinon perdue sans le dire.
+
+Sur une instance sans KV, aucune capture n'est réduite ni envoyée : le serveur refuserait chacune, ce que les bandeaux ont déjà dit.
+
+Le compte rendu des captures non gardées (`capturesNotKept` : refus, quota du jour, au-delà de 10, réduction impossible) s'affiche une fois dans un bandeau en bas de l'écran du groupe, jamais sur un formulaire, qui garde tout l'écran : « 1 capture sur 3 non gardée », « Les 2 captures non gardées » ou « Capture non gardée », puis « La dépense est enregistrée sans elle. » ou « sans elles. » ; le total compte les captures que la dépense devait garder, pas celles dites sans rien de nouveau.
+
+Montré, le compte rendu est vidé (`dismissCapturesNotKept`) ; un compte rendu qui arrive pendant que le bandeau est à l'écran s'y ajoute, et le bandeau part au bout de 15 secondes (`useBand`).
+
+Une même version peut se dire plusieurs fois, à chaque capture refusée l'une après l'autre, avec le même total : le bandeau réunit les comptes rendus d'une version sous son total avant de les additionner (`notKeptCount`).
 
 Hors ligne sans le lecteur gardé, que ce soit sa lecture des captures qui ne se charge pas (`navigator.onLine` faux ; un navigateur qui se dit en ligne sans réseau voit « Lecture impossible ») ou le moteur qui rend `offline`, la lecture s'arrête, le bandeau compte les captures en attente, dit pourquoi et offre « Continuer sans le ticket » (`withoutReceipt`, avec la confirmation du retour en dépense quand des lignes lues partiraient) ; elle reprend quand le réseau revient, au passage seulement, pour qu'un navigateur qui se dit hors ligne ne relance pas la lecture sans fin.
 
@@ -405,6 +427,8 @@ Un plat lu sans membre porte un « ? » et « à attribuer » ; enregistrer le d
 Des montants à part au-delà du montant bloquent l'enregistrement, « Corrige l'écart avant d'ajouter » sous le bandeau ; ce qui manque se partage entre les cochés, comme dans toute répartition par montants.
 
 Tests : `ticketCaptures.test.ts` (couverture 100 %) ; `TicketImport.test.tsx`, le lecteur remplacé par un faux qui reconnaît chaque capture à son nom de fichier ; `depense-avec-ticket.spec.ts` dans Chromium et WebKit, sur une capture inventée dessinée par le navigateur du test (`tools/e2e/tests/receipt.ts`) et lue pour de vrai : titre et montant remplis, trois plats attribués, deux partagés, enregistrée telle que lue et ses parts au centime de `computeEffect` sur le détail.
+
+Tests des captures gardées : `keptNote` dans `ticketImport.test.ts` ; `TicketImport.test.tsx` (bandeaux des deux étapes, capture inutile ni réduite ni envoyée, plafond de 10, capture envoyée avant la dépense qui la cite, instance sans KV qui n'en envoie aucune, réduction impossible dite par le bandeau de l'écran qui suit) ; `groupStore.test.ts` pour `unkept` ; `keptCaptures.test.ts` pour `notKeptCount` ; `depense-avec-ticket.spec.ts` relit la capture gardée par l'API, son JPEG et sa lecture aux boîtes en pixels du JPEG.
 
 ## App : répartition d'un import
 
@@ -504,7 +528,9 @@ Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis e
 
 Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
 
-Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui du ticket, comme pendant l'import.
+Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
+
+Un montant enregistré égal au total imprimé, que des remises du formulaire entament, est tenu pour le montant de l'import gardé après le départ d'une remise corrigée (`receipt.ownAmount`), qu'aucune lecture ne remplace, même s'il a pu être tapé : la dépense enregistrée ne distingue pas les deux, et une correction voulue l'emporte sur un total payé retapé alors que la remise lue était encore là.
 
 Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
 

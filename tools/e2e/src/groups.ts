@@ -28,6 +28,7 @@ export const scenarios = [
   'emoji',
   'group-emoji',
   'group-icon',
+  'group-tags',
   'emoji-import',
   'emoji-open',
   'phone-groups',

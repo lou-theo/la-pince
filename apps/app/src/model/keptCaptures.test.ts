@@ -2,7 +2,7 @@ import { type CaptureVersion, captureVersionSchema, MAX_RECEIPT_CAPTURES, type O
 import { describe, expect, it } from 'vitest';
 
 import { readingOf } from '../testing/capture.ts';
-import { capturesOf, readingInKeptPixels, withCaptures, withoutCapture } from './keptCaptures.ts';
+import { capturesOf, notKeptCount, readingInKeptPixels, withCaptures, withoutCapture } from './keptCaptures.ts';
 
 const version = (index: number): CaptureVersion => captureVersionSchema.parse(`capture-${String(index).padStart(14, '0')}`);
 const expense = (captures?: readonly CaptureVersion[]): Operation =>
@@ -63,5 +63,14 @@ describe('withoutCapture', () => {
       expect(withoutCapture(operation, version(1))).toBe(operation);
     }
     expect(capturesOf(deletion)).toStrictEqual([]);
+  });
+});
+
+describe('notKeptCount', () => {
+  it('adds the captures not kept of a revision under its total, and adds the revisions', () => {
+    expect(notKeptCount([])).toStrictEqual({ notKept: 0, total: 0 });
+    // Two captures of three refused one after the other, told apart; then another expense that lost its only capture.
+    const first = { revision: 'r1', notKept: 1, total: 3 };
+    expect(notKeptCount([first, first, { revision: 'r2', notKept: 1, total: 1 }])).toStrictEqual({ notKept: 3, total: 4 });
   });
 });
