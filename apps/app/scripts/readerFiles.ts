@@ -12,6 +12,7 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { build, type Plugin, type Rolldown } from 'vite';
 
 import { READER_CORES, READER_LANGUAGE, READER_LIBRARY, READER_WORKER, readingFile } from '../src/model/readerFiles.ts';
+import { oneAtATime } from './oneAtATime.ts';
 
 const require = createRequire(import.meta.url);
 const library = (file: string) => join(dirname(require.resolve('tesseract.js/package.json')), file);
@@ -103,47 +104,48 @@ export async function writeReaderFiles(): Promise<void> {
     }
   }
   for (const [name, bytes] of [...contents, [readingName, reading] as const]) {
-    writeFileSync(join(directory, name), bytes);
+    writeUnchanged(join(directory, name), bytes);
   }
 
   const text =
     "// Written by `scripts/readerFiles.ts` (`pnpm generate`, the app's Vite config): the digest of the reader's files, served under\n" +
     '// `/lecteur/<digest>/`, and the name of the reading of the captures among them.\n' +
     `export const READER_DIGEST = '${digest}';\nexport const READER_READING = '${readingName}';\n`;
-  // Unchanged, not written again: the dev server would reload the page for nothing.
-  let previous = '';
+  mkdirSync(dirname(generated), { recursive: true });
+  writeUnchanged(generated, Buffer.from(text));
+}
+
+// An unchanged file is not written again: the dev server would reload the page for nothing, and a page downloading a core would read it cut.
+function writeUnchanged(path: string, bytes: Buffer): void {
+  let previous: Buffer | undefined;
   try {
-    previous = readFileSync(generated, 'utf8');
+    previous = readFileSync(path);
   } catch {
     // Not written yet.
   }
-  if (previous !== text) {
-    mkdirSync(dirname(generated), { recursive: true });
-    writeFileSync(generated, text);
+  if (previous?.equals(bytes) !== true) {
+    writeFileSync(path, bytes);
   }
 }
 
 /**
- * Keeps the reading of the captures in step with its code wherever Vite runs the app: built at the start of a build or a dev server (the build of
- * the end-to-end tests, the captures' dev server), and again in development when the code it is built from changes. Not under Vitest, whose tests
- * replace the reader.
+ * Keeps the reading of the captures in step with its code wherever Vite runs the app: built with the config of a build or a dev server (the build
+ * of the end-to-end tests, the captures' dev server), before Vite lists the files of `public/`, which a dev server serves only once listed; then
+ * again in development when the code it is built from changes. A build that fails stops Vite from starting. Not under Vitest, whose tests replace
+ * the reader.
  */
 export function readerFilesPlugin(): Plugin {
-  let running = Promise.resolve();
-  const write = () => {
-    running = running.then(writeReaderFiles);
-    return running;
-  };
+  const write = oneAtATime(writeReaderFiles);
   // What the module is built from: the app's code, but not the files this plugin writes, nor the texts Paraglide compiles for it, which would start
   // it again.
   const source = (file: string) =>
     (file.startsWith(join(app, 'src') + sep) || file.startsWith(coreSources + sep)) &&
     file !== generated &&
     !file.startsWith(join(app, 'src', 'i18n') + sep) &&
-    !file.endsWith('.test.ts');
+    !/\.test\.tsx?$/.test(file);
   return {
     name: 'la-pince-reader-files',
-    async buildStart() {
+    async config() {
       if (process.env.VITEST === undefined) {
         await write();
       }
