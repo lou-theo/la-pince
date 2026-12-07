@@ -130,6 +130,8 @@ describe('a name typed', () => {
     expect(newTagName('  lac d’Annecy ')).toBe('Lac d’Annecy');
     expect(newTagName('été')).toBe('Été');
     expect(newTagName('SNCF')).toBe('SNCF');
+    expect(newTagName('iPhone')).toBe('iPhone');
+    expect(newTagName('eBay achats')).toBe('eBay achats');
     expect(newTagName('🍕 pizza')).toBe('🍕 pizza');
     expect(Array.from(newTagName('a'.repeat(MAX_TAG_NAME_LENGTH + 5)))).toHaveLength(MAX_TAG_NAME_LENGTH);
     expect(newTagName('  ')).toBe('');
