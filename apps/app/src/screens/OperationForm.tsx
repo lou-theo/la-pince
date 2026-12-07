@@ -57,6 +57,7 @@ import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
+import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand } from './TicketBand.tsx';
 import { type ExpenseType, TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
@@ -173,9 +174,11 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
           return { captures: brought.captures, lost: brought.lost + useful - kept.length };
         }
       : undefined;
+  const tags = useTagForm({ view, initial, editing, receipt: importing, emojiOf: (current) => rowOf(current.title, current.emoji).selected });
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
+    savedTags: tags.saved,
     captures: ticket.state.captures.length > 0,
     keptCaptures,
     // Saved only once every capture is read into one order, the lines then all there; captures all invalid leave nothing to wait for.
@@ -445,6 +448,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         today={today}
         sources={sources}
         row={rowOf(state.title, state.emoji)}
+        tags={tags}
         catalogLoad={catalogLoad}
         heading={editing ? m.form_edit_expense() : importing ? m.form_type_receipt() : m.form_new_expense()}
         chooseType={!editing}
@@ -589,6 +593,7 @@ interface ExpenseStepProps {
   readonly sources: SuggestionSources;
   /** The row under the title, for the title and the emoji chosen. */
   readonly row: EmojiRow;
+  readonly tags: TagForm;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
   /** Whether the title opens the sheet of the types, on a new expense only. */
@@ -617,6 +622,7 @@ function ExpenseStep({
   today,
   sources,
   row,
+  tags,
   catalogLoad,
   heading,
   chooseType,
@@ -741,6 +747,7 @@ function ExpenseStep({
             <DateInput id={ids.date} value={state.date} error={dateError} dispatch={dispatch} />
           </Case>
         </div>
+        <ExpenseTags form={tags} state={state} dispatch={dispatch} />
         <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
         {importing ? null : <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />}

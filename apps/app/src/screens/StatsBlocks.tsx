@@ -142,7 +142,7 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
   const sizes = figures.sizes.map((count, index) => ({
     count,
     label: sizeLabel(index),
-    percent: percents[index] === 'under1' ? m.stats_percent_under_one() : m.stats_percent({ percent: String(percents[index]) }),
+    percent: percentText(percents[index]),
   }));
   return (
     <StatsCard title={title} note={m.stats_sizes_note({ median: formatCents(figures.median), mean: formatCents(figures.mean) })}>
@@ -170,8 +170,14 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
   );
 }
 
-function expenses(count: number): string {
+/** « 0 dépense », « 1 dépense », « 12 dépenses ». */
+export function expenses(count: number): string {
   return count === 0 ? m.stats_paid_none() : count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) });
+}
+
+/** « 25 % », or « moins de 1 % » for a share above zero that rounds to nothing. */
+export function percentText(percent: number | 'under1' | undefined): string {
+  return percent === 'under1' ? m.stats_percent_under_one() : m.stats_percent({ percent: String(percent ?? 0) });
 }
 
 /** « Moins de 10 € », « 10 à 25 € », « 100 € et plus ». */

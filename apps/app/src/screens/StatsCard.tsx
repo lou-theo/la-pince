@@ -20,19 +20,24 @@ type StatsCardProps = (
   readonly note?: string | undefined;
   /** What each color of the block means, under its title. */
   readonly legend?: readonly { readonly color: ChartColor; readonly label: string }[];
+  /** A control at the end of the title's line. */
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 };
 
 /** A block of the statistics: a white card, its title and the legend of its colors. */
 export function StatsCard(props: StatsCardProps): ReactNode {
   const titleId = useId();
-  const { note, legend, children } = props;
+  const { note, legend, action, children } = props;
   return (
     <section className={styles.card} {...('title' in props ? { 'aria-labelledby': titleId } : { 'aria-label': props.label })}>
       {'title' in props ? (
-        <h2 id={titleId} className={styles.title}>
-          {props.title}
-        </h2>
+        <div className={styles.head}>
+          <h2 id={titleId} className={styles.title}>
+            {props.title}
+          </h2>
+          {action}
+        </div>
       ) : null}
       {note === undefined ? null : <p className={styles.cardNote}>{note}</p>}
       {legend === undefined ? null : (
