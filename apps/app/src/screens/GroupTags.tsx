@@ -1,7 +1,8 @@
-import { MAX_TAG_NAME_LENGTH, type Tag, type TagType, type TagTypeId } from '@la-pince/core';
+import { MAX_TAG_NAME_LENGTH, MAX_TAG_TYPES, type Tag, type TagType, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 
+import { tagErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { archivedTagsOf, byName, expensesOf, liveTagsOf, searchTags, type TagUses, tagUses } from '../model/tags.ts';
 import { Chevron } from './Chevron.tsx';
@@ -19,6 +20,12 @@ export const TAGS_LIST = '/moi/groupe/etiquettes';
 // The type unfolded, kept in the address for the way back from a tag: absent or unknown, the first; empty, none.
 const TYPE_PARAM = 'type';
 
+/** The settings of a type being created, an address no type takes, their ids being drawn as UUIDs. */
+export const NEW_TYPE = `${TAGS_LIST}/types/nouveau`;
+
+/** The settings of a type. */
+export const typeSettingsAddress = (type: TagType): string => `${TAGS_LIST}/types/${encodeURIComponent(type.id)}`;
+
 /** The address of the list with `type` unfolded, or none for an empty one. */
 export const typeAddress = (type: TagTypeId | ''): string => `${TAGS_LIST}?${new URLSearchParams({ [TYPE_PARAM]: type }).toString()}`;
 
@@ -33,8 +40,9 @@ export function describeUse(uses: TagUses, tag: Tag): string {
 
 /**
  * The screen of the group's tags (decision `docs/decisions/etiquettes.md`, point 17), open from the tab Le groupe: a search, then a section per type
- * in its color, one unfolded at a time on its tags in the order of their names, the way to add one and its archived tags; a search shows every tag
- * found under its type instead, archived ones marked. Open offline too, where adding needs the network.
+ * in its color, one unfolded at a time on its tags in the order of their names, the way to add one and its archived tags, « … » leading to its
+ * settings; « Ajouter un type » at the bottom. A search shows every tag found under its type instead, archived ones marked. Open offline too, where
+ * adding needs the network.
  */
 export function GroupTags({ view }: { readonly view: GroupView }): ReactNode {
   const [query, setQuery] = useState('');
@@ -91,6 +99,29 @@ export function GroupTags({ view }: { readonly view: GroupView }): ReactNode {
           </div>
         </>
       )}
+      {searching ? null : <AddType view={view} />}
+    </>
+  );
+}
+
+/** « Ajouter un type », which opens the settings of a new type; greyed without network, or once the group has as many types as it may. */
+function AddType({ view }: { readonly view: GroupView }) {
+  const [, navigate] = useLocation();
+  const full = view.tagTypes.length >= MAX_TAG_TYPES;
+  return (
+    <>
+      <button
+        className={styles.addType}
+        type="button"
+        disabled={!view.edit.online || full}
+        onClick={() => {
+          navigate(NEW_TYPE);
+        }}
+      >
+        <PlusIcon />
+        {m.tag_type_add()}
+      </button>
+      {full ? <p className={layout.muted}>{tagErrorMessage('too_many_tag_types')}</p> : null}
     </>
   );
 }
@@ -115,15 +146,22 @@ function TypeSection({
   const archived = archivedTagsOf(view.tags, type.id);
   return (
     <section className={`${tagColors} ${styles.type ?? ''}`} style={tagStyle(type.hue)}>
-      <h2 className={styles.head}>
-        <button className={styles.toggle} type="button" aria-expanded={unfolded} aria-controls={unfolded ? body : undefined} onClick={onToggle}>
-          <span className={styles.title}>
-            <TagTypeName name={type.name} hue={type.hue} />{' '}
-            <span className={styles.count}>{m.group_tags_type_count({ count: String(live.length) })}</span>
-          </span>
-          <FoldIcon unfolded={unfolded} />
-        </button>
-      </h2>
+      <div className={styles.headRow}>
+        <h2 className={styles.head}>
+          <button className={styles.toggle} type="button" aria-expanded={unfolded} aria-controls={unfolded ? body : undefined} onClick={onToggle}>
+            <span className={styles.title}>
+              <TagTypeName name={type.name} hue={type.hue} />{' '}
+              <span className={styles.count}>{m.group_tags_type_count({ count: String(live.length) })}</span>
+            </span>
+            <FoldIcon unfolded={unfolded} />
+          </button>
+        </h2>
+        <Link className={styles.settingsLink} href={typeSettingsAddress(type)} aria-label={m.tag_type_settings({ name: type.name })}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+        </Link>
+      </div>
       {unfolded ? (
         <div id={body}>
           <TagLines tags={live} uses={uses} />
