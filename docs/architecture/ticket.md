@@ -308,7 +308,7 @@ Tests : `captureCache.test.ts` (route, types gardés, plafond par capture, captu
 
 Repères : `src/model/ticketImport.ts` (`withReading`, `ticketReducer`, `dishesHeading`, `totalBanner`, `paidLine`, `capturesToKeep`, `readLines`, `withoutReceipt`), `ReadMark` et `ReceiptFill` de `src/model/operationForm.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
 
-Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et `editForm` ne les remet pas : une dépense rouverte les retrouve par rapprochement (`reopened`, section suivante).
+Le modèle de l'import travaille sur le `FormState` de la saisie, sans écran : une ligne lue est un montant à part (`ItemDraft`) qui porte un marqueur `read` (liste de la commande, captures et rangées où elle a été lue, rang parmi les articles de sa ligne, montant lu, retouchée ou non), et le formulaire porte `receipt`, ce que la lecture a rempli ; ni l'un ni l'autre n'est enregistré, `readForm` et `hasChanged` les ignorent, et `editForm` ne les remet pas : une dépense rouverte les retrouve par rapprochement (`reopened`, section suivante).
 
 `withReading(state, reading, { captures, today })` applique une lecture (`ReceiptReading` du cœur) : `captures` donne une clé stable à chaque capture de la lecture, dans son ordre, pour qu'une ligne se retrouve d'une lecture à la suivante quand une capture est ajoutée ou retirée, les rangs des captures changeant.
 
@@ -334,9 +334,13 @@ Titre et date se remplissent quand le champ est vide ou dit encore ce qu'une lec
 
 Le montant se remplit de même avec le montant avant remise de la commande, et remplace aussi un montant tapé qui vaut exactement le total imprimé, après remise ; un autre montant tapé reste.
 
-Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, et reste hors du montant d'une lecture suivante.
+Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, à son montant lu, et reste hors du montant d'une lecture suivante.
 
-Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui du ticket ; un montant tapé ne bouge pas.
+Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
+
+Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu du marqueur `read`) garde, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant devient celui de l'import (`receipt.ownAmount`, à la place de `receipt.amount`), et le bandeau propose le montant du ticket par « Prendre Y ».
+
+Le montant de l'import (`amountOwner`) n'est remplacé par aucune lecture ni pris pour un total payé tapé : seules les remises lues qui arrivent, partent ou changent le déplacent, d'autant (`paidKept`), une remise tapée à la main ne changeant que le payé, comme sur tout montant tapé, si bien que le payé ne bouge plus, quels que soient l'ordre des départs et les captures retirées ou remises ; « Prendre Y » le rend à la lecture, et le taper le rend à la personne.
 
 `ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
@@ -474,7 +478,9 @@ Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis e
 
 Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
 
-Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui du ticket, comme pendant l'import.
+Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
+
+Un montant enregistré égal au total imprimé, que des remises du formulaire entament, est tenu pour le montant de l'import gardé après le départ d'une remise corrigée (`receipt.ownAmount`), qu'aucune lecture ne remplace, même s'il a pu être tapé : la dépense enregistrée ne distingue pas les deux, et une correction voulue l'emporte sur un total payé retapé alors que la remise lue était encore là.
 
 Un montant ainsi tenu pour celui de la lecture est remplacé par une lecture suivante qui lit un autre montant avant remise.
 

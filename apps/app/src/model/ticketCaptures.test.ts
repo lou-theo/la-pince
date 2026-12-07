@@ -151,7 +151,7 @@ describe('readPlace', () => {
       { status: 'read', platform: 'deliveroo', rows: [], useless: false },
     ],
   };
-  const mark = (...sources: { capture: string; row: number }[]) => ({ list: 'dishes' as const, sources, unit: 0, touched: false });
+  const mark = (...sources: { capture: string; row: number }[]) => ({ list: 'dishes' as const, sources, unit: 0, amount: 1290, touched: false });
 
   it('gives the ranks of the captures a line was read on, and the row of the first cut out of its picture', () => {
     const both = apply(
