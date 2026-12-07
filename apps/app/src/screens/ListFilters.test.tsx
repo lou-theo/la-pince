@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -628,5 +628,30 @@ describe('tags of the filters', () => {
     window.dispatchEvent(new Event('online'));
     expect(await screen.findByRole('group', { name: 'Filtrer la liste' })).toBeDefined();
     expect(titles()).toStrictEqual(['Pain', 'Marché', 'Dîner', 'Film', 'Remboursement']);
+  });
+
+  it('keeps the sheet of the tags open while its last choice is dropped in a group left without a tag', async () => {
+    // A place without any tag: once another phone deletes the categories, « Sans lieu » is the only choice left.
+    const group = { ...testTaggedGroup, tags: (testTaggedGroup.tags ?? []).filter((tag) => tag.type === 'category') };
+    const server = fakeServer({ token, group, changes: tagged });
+    await rememberMember(token, 'm2');
+    renderApp(`/g/${token}/`, server.fetch);
+    await screen.findByRole('link', { name: /^Marché/ });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(screen.getByRole('button', { name: /Choisir les étiquettes$/ }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'Sans lieu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
+
+    await server.fetch(`/api/groups/${token}/tag-types/category`, { method: 'DELETE' });
+    window.dispatchEvent(new Event('online'));
+    await user.click(screen.getByRole('button', { name: /Choisir les étiquettes$/ }));
+    const choice = screen.getByRole('dialog', { name: 'Étiquettes' });
+    await waitFor(() => {
+      expect(chips(choice)).toStrictEqual([['Sans lieu', 'true']]);
+    });
+    await user.click(within(choice).getByRole('button', { name: 'Sans lieu, choisie, toucher pour retirer' }));
+    expect(screen.getByRole('dialog', { name: 'Étiquettes' })).toBe(choice);
+    expect(within(screen.getByRole('dialog', { name: 'Filtres' })).queryByRole('region', { name: 'Étiquettes' })).toBeNull();
   });
 });

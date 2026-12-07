@@ -155,8 +155,7 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
             )}
           </People>
         </div>
-        {/* No tag in the group, « Sans <type> » would keep everything: the line shows once a tag exists, archived ones included. */}
-        {view.tags.length > 0 || filter.tags.length > 0 ? <TagsRow view={view} filter={filter} onChange={onChange} /> : null}
+        <TagsRow view={view} filter={filter} onChange={onChange} />
         <div className={styles.pair}>
           <AmountBox
             label={m.filters_min()}
@@ -412,38 +411,45 @@ function TagsRow({ view, filter, onChange }: TagsRowProps) {
   const sheet = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const chosen = typedChoices(filter.tags, view);
+  // No tag in the group, « Sans <type> » would keep everything: the line shows once a tag exists, archived ones included. The sheet stays mounted
+  // without it, open while its last choice is dropped in a group whose tags another phone deleted.
+  const shown = view.tags.length > 0 || filter.tags.length > 0;
   return (
-    <section className={styles.tagsRow} aria-labelledby={titleId}>
-      <h3 id={titleId} className={styles.rowTitle}>
-        {m.filters_tags()}
-      </h3>
-      <div className={styles.tagsChosen}>
-        {chosen.map((choice) => (
-          <ChoiceChip
-            key={JSON.stringify([choice.type.id, choice.tag?.id ?? null])}
-            choice={choice}
-            chosen
+    <>
+      {shown ? (
+        <section className={styles.tagsRow} aria-labelledby={titleId}>
+          <h3 id={titleId} className={styles.rowTitle}>
+            {m.filters_tags()}
+          </h3>
+          <div className={styles.tagsChosen}>
+            {chosen.map((choice) => (
+              <ChoiceChip
+                key={JSON.stringify([choice.type.id, choice.tag?.id ?? null])}
+                choice={choice}
+                chosen
+                onClick={() => {
+                  onChange(toggleTag(filter, choiceOf(choice)));
+                }}
+              />
+            ))}
+          </div>
+          <button
+            className={styles.tagsOpen}
+            type="button"
+            // The word shown kept in the name, for a voice command that says it.
+            aria-label={chosen.length === 0 ? `${m.filters_tags_all()}, ${m.filters_tags_choose()}` : m.filters_tags_choose()}
+            aria-haspopup="dialog"
             onClick={() => {
-              onChange(toggleTag(filter, choiceOf(choice)));
+              sheet.current?.showModal();
             }}
-          />
-        ))}
-      </div>
-      <button
-        className={styles.tagsOpen}
-        type="button"
-        // The word shown kept in the name, for a voice command that says it.
-        aria-label={chosen.length === 0 ? `${m.filters_tags_all()}, ${m.filters_tags_choose()}` : m.filters_tags_choose()}
-        aria-haspopup="dialog"
-        onClick={() => {
-          sheet.current?.showModal();
-        }}
-      >
-        {chosen.length === 0 ? m.filters_tags_all() : null}
-        <Chevron />
-      </button>
+          >
+            {chosen.length === 0 ? m.filters_tags_all() : null}
+            <Chevron />
+          </button>
+        </section>
+      ) : null}
       <TagFilterSheet dialog={sheet} view={view} filter={filter} onChange={onChange} />
-    </section>
+    </>
   );
 }
 
