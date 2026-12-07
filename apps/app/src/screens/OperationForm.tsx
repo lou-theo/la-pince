@@ -454,8 +454,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
+        question={leavingQuestion}
       />
-      {leavingQuestion}
       {galleryInput}
     </>
   );
@@ -600,6 +600,8 @@ interface ExpenseStepProps {
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
+  /** A question under the bar, as the split's step asks it: down the page, the actions held at the bottom would cover its answers. */
+  readonly question: ReactNode;
 }
 
 /**
@@ -622,6 +624,7 @@ function ExpenseStep({
   onSplit,
   receipt,
   kept,
+  question,
 }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
@@ -657,6 +660,7 @@ function ExpenseStep({
             }
           : {})}
       />
+      {question}
       <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
         {shown ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
         {kept === undefined ? null : (
