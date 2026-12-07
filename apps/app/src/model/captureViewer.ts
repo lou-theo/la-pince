@@ -46,7 +46,8 @@ const INFO_ORDER: readonly ReceiptRowRole[] = ['title', 'orderNumber', 'date'];
 const isInfo = (role: ReceiptRowRole) => INFO_ORDER.includes(role);
 const isSum = (role: ReceiptRowRole) => role === 'total' || role === 'subtotal';
 
-function frameKind(role: ReceiptRowRole, alreadyRead: boolean): FrameKind {
+/** How a row is framed on its capture, and marked in the list under it. */
+export function frameKind(role: ReceiptRowRole, alreadyRead: boolean): FrameKind {
   if (alreadyRead) {
     return 'alreadyRead';
   }
