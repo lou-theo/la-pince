@@ -91,10 +91,17 @@ const amountOwner = (state: FormState): 'reading' | 'own' | 'typed' =>
         ? 'own'
         : 'typed';
 
-/** The amount of `after` that keeps what was paid in `before`: moved by the discounts that came, left or changed. None when it would not read. */
+/** What the read discounts for someone take off what was paid; one typed by hand moves only what was paid, as on any amount typed. */
+const readDiscountsSum = (state: FormState) =>
+  state.items.reduce(
+    (sum, item) => sum + (item.discount === true && item.read !== undefined && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0),
+    0,
+  );
+
+/** The amount of `after` that keeps what was paid in `before`: moved by the read discounts that came, left or changed. None when it would not read. */
 function paidKept(before: FormState, after: FormState): string | undefined {
   const total = typedTotal(before);
-  const amount = total === undefined ? undefined : total + discountsSum(after) - discountsSum(before);
+  const amount = total === undefined ? undefined : total + readDiscountsSum(after) - readDiscountsSum(before);
   return amount === undefined || amount <= 0 ? undefined : centsToInput(amount);
 }
 
@@ -212,8 +219,9 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   // The amount before the discounts the form still has: one taken out by hand no longer comes off what was paid.
   const amountRead = order?.amount === undefined ? undefined : order.amount - dismissedOff;
   const owner = amountOwner(state);
-  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts.
-  const paidTyped = owner === 'typed' && order?.total !== undefined && typedCents(state.amount.trim()) === order.total;
+  // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts. Not an amount that discounts in the
+  // form already take something off: what was paid is then less than it (an expense saved after a discount changed by hand left).
+  const paidTyped = owner === 'typed' && order?.total !== undefined && typedCents(state.amount.trim()) === order.total && discountsSum(state) === 0;
   const after = { ...state, items: [...items, ...state.items.filter((item) => item.read === undefined)] };
   // The import's own amount, or a discount the person changed leaving with its capture: what was paid stays theirs.
   const ownAmount = owner === 'own' || (owner === 'reading' && removed.some(corrected)) ? (paidKept(state, after) ?? state.amount) : undefined;

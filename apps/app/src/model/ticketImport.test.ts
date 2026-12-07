@@ -439,6 +439,14 @@ describe('a read discount changed by hand (decision of the import, point 13)', (
     expect(apply(zero, { type: 'removeItem', index }).amount).toBe('0,00');
   });
 
+  it('moves its own amount by the read discounts only, a discount typed by hand moving what was paid as on any amount', () => {
+    const own = readAgain(promoChanged().state, ['p', 'r']).state;
+    const typed = apply(own, { type: 'item', index: undefined, item: { label: 'Bon', amount: '1', members: [dave], discount: true } });
+    expect([typed.amount, payersTotal(typed)]).toStrictEqual(['22,00', 2100]);
+    const back = apply(typed, { type: 'removeItem', index: typed.items.length - 1 });
+    expect([back.amount, payersTotal(back), back.receipt?.ownAmount]).toStrictEqual(['22,00', 2200, '22,00']);
+  });
+
   it('keeps what was paid when the capture of the promo comes back, the promo at its amount read', () => {
     const withoutQ = readAgain(promoChanged().state, ['p', 'r']).state;
     const back = readAgain(withoutQ, PQR).state;

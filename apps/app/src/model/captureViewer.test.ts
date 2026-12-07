@@ -286,6 +286,22 @@ describe('reopened', () => {
     expect(payersTotal(apply(state, { type: 'removeItem', index }))).toBe(2200);
   });
 
+  it('keeps a saved amount that discounts take something off, though it is the total printed', () => {
+    // 27,00 € with promos of 5,00 € and 2,00 € (20,00 € printed); the first changed to 7,00 € then taken out: 20,00 € less 2,00 €, 18,00 € paid.
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2700), { role: 'total', text: 'Total', amount: 2000 });
+    const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
+    const R = capture({ role: 'discount', text: 'Remise fidélité', amount: 200 });
+    const first = imported(readReceiptOrder([P, Q, R]), ['p', 'q', 'r']);
+    const index = first.items.findIndex((item) => item.label === 'Code promo');
+    const left = apply(retype(first, index, { amount: '7,00' }), { type: 'removeItem', index });
+    expect([left.amount, payersTotal(left)]).toStrictEqual(['20,00', 1800]);
+    // The dish brought down to the amount, so that the expense saves.
+    const fitted = retype(left, 0, { amount: '20,00' });
+    const PR = readReceiptOrder([P, R]);
+    const again = withSavedReading(reopened(reopen(fitted), PR, ['p', 'r']), PR, ['p', 'r']).state;
+    expect([again.amount, payersTotal(again)]).toStrictEqual(['20,00', 1800]);
+  });
+
   it('tells two separate amounts of the same label apart by their amount, the one of each article', () => {
     const reading = readReceiptOrder([capture(dish('Gyoza', 1001, { quantity: 2 }), { role: 'total', text: 'Total', amount: 1001 })]);
     const saved = { ...expense(), mode: 'amounts' as const, amount: '10,01' };
