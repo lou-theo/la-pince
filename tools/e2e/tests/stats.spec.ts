@@ -3,8 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { heading, type ReferenceFilter, stats } from '../src/reference.ts';
-import { appUrl, openAs } from './app.ts';
+import { heading, type ReferenceFilter, stats, tagOfTitle, type TagRules, tagStats } from '../src/reference.ts';
+import { appUrl, cents, openAs } from './app.ts';
 import { readHeading, readStats } from './figures.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
@@ -255,4 +255,127 @@ test('deleted expenses shown in the list leave the heading and the statistics of
   await expect(deletedLine).toHaveCount(0);
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await checkHeading(page, {}, 'Agathe');
+});
+
+// Tags invented for the test, set on the corpus by its titles: « Catégorie » with an archived tag, and a second type.
+const TAGS = [
+  { id: 't-groceries', type: 'category', name: 'Courses' },
+  { id: 't-food', type: 'category', name: 'Resto' },
+  { id: 't-fuel', type: 'category', name: 'Transport' },
+  { id: 't-films', type: 'category', name: 'Sorties' },
+  { id: 't-evening', type: 'moment', name: 'Soir' },
+  { id: 't-noon', type: 'moment', name: 'Midi' },
+] as const;
+// The hidden table says « <name>, archivée » for an archived tag.
+const CATEGORY: TagRules = [
+  ['courses', 'Courses'],
+  ['pizza', 'Resto'],
+  ['kebab', 'Resto'],
+  ['essence', 'Transport'],
+  ['ciné', 'Sorties, archivée'],
+];
+const MOMENT: TagRules = [
+  ['apéro', 'Soir'],
+  ['bière', 'Soir'],
+  ['kebab', 'Midi'],
+];
+
+/** Rows of the hidden table of the block « Par étiquette » for `type`: name, number of expenses, amount in cents, percent. */
+async function readTags(page: Page, type: string): Promise<(readonly [string, number, number, number | 'under1'])[]> {
+  const rows = await page.evaluate((caption) => {
+    const table = [...document.querySelectorAll<HTMLTableElement>('main table')].find((each) => each.caption?.textContent === caption);
+    return table === undefined
+      ? undefined
+      : [...(table.tBodies[0]?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s/g, ' ')));
+  }, `Par étiquette, ${type}`);
+  if (rows === undefined) {
+    throw new Error(`no block « Par étiquette » for ${type}`);
+  }
+  return rows.map(([name = '', count = '', amount = '', percent = '']) => [
+    name,
+    Number(count),
+    cents(amount),
+    percent.startsWith('moins de 1') ? 'under1' : Number(percent.replace(/\D/g, '')),
+  ]);
+}
+
+async function checkTags(page: Page, type: string, expected: ReturnType<typeof tagStats>): Promise<void> {
+  // A reference reduced to « Sans » would pass by luck.
+  expect(expected.length).toBeGreaterThan(1);
+  await expect(async () => {
+    expect(await readTags(page, type)).toStrictEqual(expected);
+  }).toPass({ timeout: 10_000 });
+}
+
+async function chooseType(page: Page, current: string, next: string) {
+  await page.getByRole('button', { name: `Répartition par ${current}, changer de type` }).click();
+  await page
+    .getByRole('dialog', { name: 'Répartir par' })
+    .getByRole('button', { name: new RegExp(`^${next}`) })
+    .click();
+}
+
+test('the block « Par étiquette » adds up the demo group tagged by its titles to the cent, under filters, for two types and two people', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  const token = tokenFor(info.project.name, 'stats-tags');
+  const api = (path: string) => `${appUrl()}/api/groups/${token}${path}`;
+  const write = async (method: string, path: string, body?: object) => {
+    const response = await fetch(api(path), { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    expect(response.ok, `${method} ${path}`).toBe(true);
+  };
+  await write('POST', '/tag-types', { id: 'moment', name: 'Moment', hue: 40 });
+  for (const tag of TAGS) {
+    await write('POST', '/tags', tag);
+  }
+  await write('PATCH', '/tags/t-films', { archived: true });
+  // New revisions of the corpus's expenses, their entry as imported, with the tags their titles give.
+  const idOf = (name: string | undefined) => TAGS.find((tag) => `${tag.name}, archivée` === name || tag.name === name)?.id;
+  const revisions = convertTricount(demoGroup(token)).operations.flatMap(({ id, title, date, entry }) => {
+    const category = idOf(tagOfTitle(title, CATEGORY));
+    const moment = idOf(tagOfTitle(title, MOMENT));
+    const tags = { ...(category === undefined ? {} : { category }), ...(moment === undefined ? {} : { moment }) };
+    return Object.keys(tags).length === 0 ? [] : [{ id, title, date, entry, revisionId: crypto.randomUUID(), tags }];
+  });
+  for (let start = 0; start < revisions.length; start += 50) {
+    await send(token, revisions.slice(start, start + 50));
+  }
+
+  await openAs(page, token, 'Agathe');
+  await tab(page, 'Stats');
+  await checkTags(page, 'Catégorie', tagStats({}, 'Agathe', CATEGORY, 'Sans catégorie'));
+  await chooseType(page, 'Catégorie', 'Moment');
+  await checkTags(page, 'Moment', tagStats({}, 'Agathe', MOMENT, 'Sans moment'));
+  // Another member shown: the amounts of the group alike.
+  await choosePerson(page, 'moi', 'Gaspard');
+  await checkTags(page, 'Moment', tagStats({}, 'Agathe', MOMENT, 'Sans moment'));
+
+  // « 30 jours » from the tab, then « Me concerne » from the list: « Moment », chosen again, kept from tab to tab.
+  await chooseType(page, 'Moment', 'Catégorie');
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: '30 jours' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await checkTags(page, 'Catégorie', tagStats({ from: '2026-10-31', to: TODAY }, 'Agathe', CATEGORY, 'Sans catégorie'));
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await chooseType(page, 'Catégorie', 'Moment');
+  await tab(page, 'Dépenses');
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await tab(page, 'Stats');
+  await checkTags(page, 'Moment', tagStats({ involvesMe: true }, 'Agathe', MOMENT, 'Sans moment'));
+
+  // A tag deleted, read again with the group at the reopening, which forgets the filter: its expenses go to « Sans catégorie ».
+  await write('DELETE', '/tags/t-fuel');
+  await page.reload();
+  await checkTags(
+    page,
+    'Catégorie',
+    tagStats(
+      {},
+      'Agathe',
+      CATEGORY.filter(([, tag]) => tag !== 'Transport'),
+      'Sans catégorie',
+    ),
+  );
 });

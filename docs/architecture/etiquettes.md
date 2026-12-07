@@ -140,6 +140,8 @@ Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés d
 
 Les écrans posent les couleurs des deux thèmes en propriétés CSS sur l'élément (`tagStyle` : `--tag-light-tint`, `--tag-light-strong`, `--tag-dark-tint`, `--tag-dark-strong`), et la classe `tagColors` de `TagChip.module.css` en tire `--tag-tint`, `--tag-strong` et `--tag-on-strong` selon `:root[data-theme='dark']`, sans nouveau rendu au changement de thème.
 
+Les nuances d'un type dans l'anneau des Stats (`tagShades`) sont décrites dans [statistiques.md](statistiques.md), section Par étiquette.
+
 ### Étiquette et nom d'un type
 
 `TagChip` est une étiquette en bouton de 34 px (`size="small"` pour une étiquette seulement lue), à quatre états : `preselected` (fond teinté, bord à 25 % de la couleur forte, étincelle et croix), `suggested` (bord en pointillés, « + »), `chosen` (fond de la couleur forte, coche), `plain` (fond de la surface, bord à 35 % de la couleur forte), pour une liste ou une recherche.

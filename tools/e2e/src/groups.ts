@@ -57,6 +57,7 @@ export const scenarios = [
   'guests',
   'guests-refusal',
   'arrival',
+  'stats-tags',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export const browsers = ['chromium', 'webkit'] as const;
