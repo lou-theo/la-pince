@@ -26,7 +26,9 @@ import type {
 
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import type { CaptureAddress } from '../model/capturesOnPhone.ts';
 import type { BalanceLine, OperationView } from '../model/group.ts';
+import type { CaptureState } from '../sync/captureLoader.ts';
 import type { EmojiError, GroupEditError, PhotoError, TagError } from '../sync/client.ts';
 import type { QueueResult } from '../sync/groupStore.ts';
 
@@ -115,6 +117,8 @@ export interface GroupView {
   /** Icon of the group as stored, `undefined` for none; shown resolved (`iconOf`). */
   readonly icon: Emoji | undefined;
   readonly edit: GroupEdit;
+  /** The image and the reading of a capture kept with an expense, from this phone or the server; `disabled` on an instance that keeps none. */
+  readonly loadCapture: (capture: CaptureAddress) => Promise<CaptureState>;
 }
 
 /** Items in the order their members were added to the group, a member missing from the group's list last. */

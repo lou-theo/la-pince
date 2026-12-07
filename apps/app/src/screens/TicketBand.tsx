@@ -9,6 +9,7 @@ import { totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import styles from './TicketBand.module.css';
+import type { MissingCapture } from './useKeptCaptures.ts';
 
 /** What both bands show of the captures: their pictures, in their order. */
 interface Pictures {
@@ -223,10 +224,42 @@ function ordersText(orders: readonly OrderName[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * The band of the captures kept with a saved expense, at the top of « Modifier la dépense »: their pictures, each opening the viewer, how many
+ * are kept, and those this phone cannot show, for a while or for good (decision of the import, point 35).
+ */
+export function KeptBand({
+  captures,
+  picture,
+  missing,
+  onView,
+}: Pictures & { readonly missing: (key: string) => MissingCapture | undefined; readonly onView: OnView }): ReactNode {
+  const count = captures.captures.length;
+  const absences = captures.captures.map((capture) => missing(capture.key)?.absence);
+  const passing = absences.filter((absence) => absence === 'passing').length;
+  const lasting = absences.filter((absence) => absence === 'lasting').length;
+  const title = count === 1 ? m.saved_captures_one() : m.saved_captures({ count: String(count) });
+  return (
+    <section className={styles.band} aria-label={title}>
+      <Thumbnails captures={captures} picture={picture} onView={onView} />
+      <p className={styles.text}>
+        <strong className={styles.title}>{title}</strong>
+        <span className={styles.hint}>{count === 1 ? m.saved_captures_kept_one() : m.saved_captures_kept()}</span>
+        {passing === 0 ? null : (
+          <span className={styles.hint}>{passing === 1 ? m.saved_captures_offline_one() : m.saved_captures_offline({ count: String(passing) })}</span>
+        )}
+        {lasting === 0 ? null : (
+          <span className={styles.hint}>{lasting === 1 ? m.saved_captures_lost_one() : m.saved_captures_lost({ count: String(lasting) })}</span>
+        )}
+      </p>
+    </section>
+  );
+}
+
 interface SplitBandProps extends Pictures {
   readonly state: FormState;
-  /** Opens the gallery for one more capture, read into the order already there. */
-  readonly onAdd: () => void;
+  /** Opens the gallery for one more capture, read into the order already there; none, no tile to add one. */
+  readonly onAdd?: () => void;
   readonly onView: OnView;
   /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
   readonly gapError: boolean;
@@ -257,9 +290,11 @@ export function SplitBand({ captures, picture, state, onAdd, onView, gapError, e
     <div className={styles.split}>
       <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
         <Thumbnails captures={captures} picture={picture} onView={onView} />
-        <button className={`${styles.addTile ?? ''} ${styles.smallTile ?? ''}`} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
-          <span aria-hidden="true">+</span>
-        </button>
+        {onAdd === undefined ? null : (
+          <button className={`${styles.addTile ?? ''} ${styles.smallTile ?? ''}`} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
+            <span aria-hidden="true">+</span>
+          </button>
+        )}
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
           <span className={styles.hint}>{hint}</span>
