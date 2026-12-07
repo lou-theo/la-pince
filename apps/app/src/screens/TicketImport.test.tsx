@@ -6,6 +6,8 @@ import {
   type ReceiptDish,
   type ReceiptOrder,
   type ReceiptReading,
+  type ReceiptReadingRow,
+  type ReceiptRowRole,
 } from '@la-pince/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +27,7 @@ const reader = vi.hoisted(() => ({
 }));
 
 /** Each capture's file name, as the width of what was read on it, so that the fake reading of the core tells them apart. */
-const CAPTURES = ['paulette.png', 'comptoir.png', 'chat.png', 'promo.png', 'enorme.png'] as const;
+const CAPTURES = ['paulette.png', 'comptoir.png', 'chat.png', 'promo.png', 'enorme.png', 'haut.png', 'bas.png'] as const;
 const ocrOf = (name: string): ReceiptCaptureOcr => {
   const width = CAPTURES.indexOf(name as (typeof CAPTURES)[number]) + 1;
   return { width, height: 2000, page: { area: { x0: 0, y0: 0, x1: width, y1: 2000 }, lines: [] }, prices: null };
@@ -90,7 +92,66 @@ const paulette: ReceiptOrder = {
   check: { state: 'checked' },
 };
 
+// An order in two captures for the viewer: the head of the receipt, its dishes, one ordered twice, and the wrap at the bottom of the first,
+// seen again at the top of the second, with the fries, a fee and the total.
+const readRow = (role: ReceiptRowRole, text: string, y: number, more: Partial<ReceiptReadingRow> = {}): ReceiptReadingRow => ({
+  role,
+  box: { x0: 0, y0: y, x1: 1, y1: y + 60 },
+  text,
+  alreadyRead: false,
+  ...more,
+});
+const top: readonly ReceiptReadingRow[] = [
+  readRow('title', 'Chez Paulette Burgers', 100),
+  readRow('orderNumber', '4821', 200),
+  readRow('date', 'Livrée le 4 déc. à 20:41', 300, { day: '2026-12-04' }),
+  readRow('dish', 'Burger classique', 600, { amount: cents(1390), options: ['Cheddar'], line: { list: 'dishes', index: 0 } }),
+  readRow('dish', 'Gyoza', 800, { amount: cents(1300), quantity: 2, line: { list: 'dishes', index: 1 } }),
+  readRow('dish', 'Wrap végétarien', 1000, { amount: cents(1190), line: { list: 'dishes', index: 2 } }),
+];
+const bottom: readonly ReceiptReadingRow[] = [
+  readRow('dish', 'Wrap végétarien', 100, { amount: cents(1190), alreadyRead: true, line: { list: 'dishes', index: 2 } }),
+  readRow('dish', 'Frites patates douces', 200, { amount: cents(450), line: { list: 'dishes', index: 3 } }),
+  readRow('fee', 'Frais de livraison', 300, { amount: cents(299), line: { list: 'fees', index: 0 } }),
+  readRow('total', 'Total', 400, { amount: cents(4629) }),
+];
+
+function twoCaptures(names: readonly (string | undefined)[]): ReceiptReading {
+  const both = names.includes('bas.png');
+  const captures = names.map((name): ReceiptCaptureReading => ({
+    status: 'read',
+    platform: 'deliveroo',
+    rows: name === 'bas.png' ? bottom : top,
+    useless: false,
+  }));
+  const wrap = {
+    label: 'Wrap végétarien',
+    quantity: 1,
+    amounts: [cents(1190)],
+    sources: [{ capture: 0, row: 5 }, ...(both ? [{ capture: 1, row: 0 }] : [])],
+  };
+  const order: ReceiptOrder = {
+    platform: 'deliveroo',
+    title: 'Chez Paulette Burgers',
+    date: '2026-12-04',
+    orderNumber: '4821',
+    dishes: [
+      dish('Burger classique (cheddar)', 1390, 3),
+      { label: 'Gyoza', quantity: 2, amounts: [cents(650), cents(650)], sources: [{ capture: 0, row: 4 }] },
+      wrap,
+      ...(both ? [{ ...dish('Frites patates douces', 450, 1), sources: [{ capture: 1, row: 1 }] }] : []),
+    ],
+    fees: both ? [{ ...charge('Frais de livraison', 299, 2), sources: [{ capture: 1, row: 2 }] }] : [],
+    discounts: [],
+    ...(both ? { total: cents(4629), amount: cents(4629), check: { state: 'checked' } } : { check: { state: 'unchecked' } }),
+  };
+  return { kind: 'order', order, captures };
+}
+
 function readingOf(names: readonly (string | undefined)[]): ReceiptReading {
+  if (names.includes('haut.png')) {
+    return twoCaptures(names);
+  }
   const captures = names.map(captureRead);
   if (names.includes('chat.png') || names.length === 0) {
     return { kind: 'nothing', captures };
@@ -550,5 +611,140 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(screen.getByRole('tablist')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Part de chacun/ })).toBeNull();
     expect(posted).toHaveLength(0);
+  });
+});
+
+describe('the viewer of the captures of an import', () => {
+  /** The order in two captures read, on the split's step. */
+  async function onTheSplit() {
+    const opened = await importing('haut.png', 'bas.png');
+    await screen.findByText('2 captures lues');
+    await opened.user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    return opened;
+  }
+  const viewer = () => screen.getByRole('dialog', { name: /^Capture \d sur \d$/ });
+  const capture = (rank: number) => within(viewer()).getByRole('region', { name: `Capture ${String(rank)}` });
+  const lineTexts = (rank: number) =>
+    within(capture(rank))
+      .getAllByRole('listitem')
+      .filter((item) => item.closest('ul')?.getAttribute('aria-label') === null)
+      .map((item) => shown(item.textContent));
+
+  it('opens from the band on the capture touched, its rows framed, what was read on it listed, and goes from one capture to the other', async () => {
+    const { user } = await onTheSplit();
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 2' }));
+    expect(viewer().getAttribute('aria-labelledby')).not.toBeNull();
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+    expect(shown(within(capture(2)).getByRole('heading', { level: 2 }).parentElement?.textContent ?? '')).toBe('Lu sur la capture 24 lignes');
+    // The wrap read at the bottom of the first capture, counted once; the fee and the total, in their colours.
+    expect(lineTexts(2)).toStrictEqual([
+      shown(`Wrap végétariencompté une fois11,90${nbsp}€`),
+      shown(`Frites patates douces4,50${nbsp}€`),
+      shown(`Frais de livraison2,99${nbsp}€`),
+      shown(`Total46,29${nbsp}€`),
+    ]);
+    expect([...capture(2).querySelectorAll('rect')].map((frame) => frame.dataset.kind)).toStrictEqual(['alreadyRead', 'dish', 'fee', 'sum']);
+    expect(within(capture(2)).getByRole('list', { name: 'Légende' }).textContent).toBe('PlatFraisTotalInfosDéjà lu');
+
+    await user.click(within(viewer()).getByRole('button', { name: 'Aller à la capture 1' }));
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
+    // The head of the receipt first, then a dish ordered twice in one line, its two separate amounts told.
+    expect(lineTexts(1)).toStrictEqual([
+      'Chez Paulette Burgers',
+      'Commande n° 4821',
+      '4 déc.',
+      shown(`Burger classique (cheddar)13,90${nbsp}€`),
+      shown(`Gyoza2 × 6,50${nbsp}€13,00${nbsp}€`),
+      shown(`Wrap végétarien11,90${nbsp}€`),
+    ]);
+    // A dish framed with its option under it.
+    const cheddar = capture(1).querySelectorAll('rect')[3];
+    expect(Number(cheddar?.getAttribute('height'))).toBeGreaterThan(60 + 60 * 1.6);
+
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByRole('dialog', { name: /^Capture/ })).toBeNull();
+  });
+
+  it('opens the separate amount of a line touched, over the viewer, and says the total again once it is changed', async () => {
+    const { user } = await onTheSplit();
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 1' }));
+    await user.click(within(capture(1)).getByRole('button', { name: /^Gyoza/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    // From the viewer, the sheet has no way back to it: the viewer is under it.
+    expect(within(sheet).getByText('Lu sur la capture 1')).toBeDefined();
+    expect(within(sheet).queryByRole('button', { name: 'Voir la capture' })).toBeNull();
+    const amount = within(sheet).getByLabelText<HTMLInputElement>('Montant');
+    expect(amount.value).toBe('6,50');
+    await user.clear(amount);
+    await user.type(amount, '7,50');
+    await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog', { name: 'Montant à part' })).toBeNull();
+    // Back on the viewer, the line says what the form says now, no mark on it, the excess in the head of the list.
+    expect(lineTexts(1)[4]).toBe(shown(`Gyoza2 lignes14,00${nbsp}€`));
+    expect(shown(within(capture(1)).getByRole('heading', { level: 2 }).parentElement?.textContent ?? '')).toBe(
+      shown(`Lu sur la capture 16 lignes · 1,00${nbsp}€ de trop`),
+    );
+    // The head of the receipt opens nothing.
+    expect(within(capture(1)).queryByRole('button', { name: /^Chez Paulette/ })).toBeNull();
+  });
+
+  it('opens from the sheet of a read line on its capture, over the sheet, with nothing to touch', async () => {
+    const { user } = await onTheSplit();
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Frites patates douces/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Voir la capture' }));
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+    expect(within(viewer()).queryByRole('button', { name: /^Retirer/ })).toBeNull();
+    expect(within(capture(2)).queryByRole('button', { name: /^Frites/ })).toBeNull();
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    expect(screen.getByRole('dialog', { name: 'Montant à part' })).toBeDefined();
+  });
+
+  it('takes a capture out, says the lines that leave with it and where their amount goes, then reads the order again', async () => {
+    const { user } = await onTheSplit();
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 2' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Retirer la capture 2' }));
+    const removal = screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' });
+    // The wrap, read on the first capture too, stays.
+    expect(
+      within(removal)
+        .getAllByRole('listitem')
+        .map((item) => shown(item.textContent)),
+    ).toStrictEqual([shown(`Frites patates douces4,50${nbsp}€`), shown(`Frais de livraison2,99${nbsp}€`)]);
+    expect(within(removal).getByText(shown(`Leur montant (7,49${nbsp}€) va au reste.`))).toBeDefined();
+    await user.click(within(removal).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog', { name: /^Retirer/ })).toBeNull();
+    expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
+
+    await user.click(within(viewer()).getByRole('button', { name: 'Retirer la capture 2' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' })).getByRole('button', { name: 'Retirer la capture' }));
+    // Back on the capture before, the order read on it alone.
+    expect(await within(viewer()).findByText('Capture 1 sur 1')).toBeDefined();
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    const items = screen.getByRole('list', { name: 'Montants à part' });
+    expect(within(items).queryByRole('button', { name: /^Frites/ })).toBeNull();
+    expect(within(items).queryByRole('button', { name: /^Frais de livraison/ })).toBeNull();
+    expect(within(items).getByRole('button', { name: /^Wrap végétarien/ })).toBeDefined();
+    // Their amount goes to the rest.
+    expect(screen.getByText(shown(`1 capture · il manque 7,49${nbsp}€`))).toBeDefined();
+  });
+
+  it('opens from the band of the expense’s step, and its last capture taken out leaves a plain expense', async () => {
+    const { user } = await importing('haut.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Voir la capture 1' }));
+    // A line touched opens its sheet on this step too.
+    await user.click(within(capture(1)).getByRole('button', { name: /^Wrap végétarien/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Retirer la capture 1' }));
+    const removal = screen.getByRole('dialog', { name: 'Retirer la capture 1 ?' });
+    expect(within(removal).getByText("C'est la seule capture : la dépense redevient une dépense sans ticket.")).toBeDefined();
+    await user.click(within(removal).getByRole('button', { name: 'Retirer la capture' }));
+    expect(screen.queryByRole('dialog', { name: /^Capture/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' })).toBeDefined();
+    expect(field('Quoi').value).toBe('Chez Paulette Burgers');
   });
 });

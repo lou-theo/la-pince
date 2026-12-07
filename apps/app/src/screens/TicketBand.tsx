@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatCents } from '../model/money.ts';
 import { type FormState, typedOf } from '../model/operationForm.ts';
-import { type OrderName, type ReadPlace, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
+import { type OrderName, type ReadPlace, readyToSplit, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { totalBanner } from '../model/ticketImport.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
@@ -15,6 +15,9 @@ interface Pictures {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
 }
+
+/** A capture of the band touched: the viewer opens on it, by its rank in the band, from 0. */
+type OnView = (capture: number) => void;
 
 interface ExpenseBandProps extends Pictures {
   readonly state: FormState;
@@ -27,6 +30,8 @@ interface ExpenseBandProps extends Pictures {
   readonly onWithout: () => void;
   /** « Prendre Y »: the amount read in place of the one typed. */
   readonly onTakeAmount: () => void;
+  /** Once the captures are read into one order. */
+  readonly onView?: OnView;
 }
 
 /**
@@ -34,7 +39,17 @@ interface ExpenseBandProps extends Pictures {
  * reader waiting for the network or failing, two orders mixed, or the captures read with what to check; nothing recognized, the band is its
  * message alone.
  */
-export function ExpenseBand({ captures, picture, state, onAdd, onRemove, onAcknowledge, onWithout, onTakeAmount }: ExpenseBandProps): ReactNode {
+export function ExpenseBand({
+  captures,
+  picture,
+  state,
+  onAdd,
+  onRemove,
+  onAcknowledge,
+  onWithout,
+  onTakeAmount,
+  onView,
+}: ExpenseBandProps): ReactNode {
   const band = ticketBand(captures);
   if (band.kind === 'invalid') {
     return (
@@ -96,7 +111,7 @@ export function ExpenseBand({ captures, picture, state, onAdd, onRemove, onAckno
   const stopped = band.kind === 'offline' || band.kind === 'failed';
   return (
     <section className={`${styles.band ?? ''} ${stopped ? (styles.warning ?? '') : ''}`} aria-live="polite" aria-label={headline(band)}>
-      <Thumbnails captures={captures} picture={picture} />
+      <Thumbnails captures={captures} picture={picture} {...(onView !== undefined && readyToSplit(captures) ? { onView } : {})} />
       <div className={styles.text}>
         <strong className={styles.title}>{headline(band)}</strong>
         <ExpenseHint band={band} captures={captures} state={state} onWithout={onWithout} onTakeAmount={onTakeAmount} />
@@ -212,6 +227,7 @@ interface SplitBandProps extends Pictures {
   readonly state: FormState;
   /** Opens the gallery for one more capture, read into the order already there. */
   readonly onAdd: () => void;
+  readonly onView: OnView;
   /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
   readonly gapError: boolean;
   readonly errorId: string;
@@ -221,7 +237,7 @@ interface SplitBandProps extends Pictures {
  * The band of the captures at the top of the split's step (decision of the import, point 22): the tile that adds a capture, and the state of the
  * total, the lines to pay against the amount of the expense, which an excess forbids to save and a shortfall leaves to the rest.
  */
-export function SplitBand({ captures, picture, state, onAdd, gapError, errorId }: SplitBandProps): ReactNode {
+export function SplitBand({ captures, picture, state, onAdd, onView, gapError, errorId }: SplitBandProps): ReactNode {
   const banner = totalBanner(state);
   if (banner === undefined) {
     return null;
@@ -240,7 +256,7 @@ export function SplitBand({ captures, picture, state, onAdd, gapError, errorId }
   return (
     <div className={styles.split}>
       <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
-        <Thumbnails captures={captures} picture={picture} />
+        <Thumbnails captures={captures} picture={picture} onView={onView} />
         <button className={`${styles.addTile ?? ''} ${styles.smallTile ?? ''}`} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
           <span aria-hidden="true">+</span>
         </button>
@@ -273,9 +289,17 @@ function splitTexts(check: TotalCheck, label: string, typed: number, gap: string
 
 /**
  * In the sheet of a read line, where it was read: « Lu sur la capture 2 », and its row cut out of the capture, a little above it and the options
- * under it, the capture's whole width.
+ * under it, the capture's whole width; « Voir la capture » opens the viewer on it.
  */
-export function ReadOn({ place, picture }: { readonly place: ReadPlace; readonly picture: (key: string) => string | undefined }): ReactNode {
+export function ReadOn({
+  place,
+  picture,
+  onView,
+}: {
+  readonly place: ReadPlace;
+  readonly picture: (key: string) => string | undefined;
+  readonly onView?: OnView;
+}): ReactNode {
   const [first = 1] = place.ranks;
   const ranks = place.ranks.map(String);
   const last = ranks.pop() ?? '';
@@ -299,20 +323,49 @@ export function ReadOn({ place, picture }: { readonly place: ReadPlace; readonly
   }
   return (
     <div className={styles.readOn}>
-      <p className={styles.readOnLabel}>
-        {ranks.length === 0 ? m.ticket_read_on({ rank: last }) : m.ticket_read_on_several({ ranks: m.ticket_and({ first: ranks.join(', '), last }) })}
-      </p>
+      <div className={styles.readOnHead}>
+        <p className={styles.readOnLabel}>
+          {ranks.length === 0
+            ? m.ticket_read_on({ rank: last })
+            : m.ticket_read_on_several({ ranks: m.ticket_and({ first: ranks.join(', '), last }) })}
+        </p>
+        {onView === undefined ? null : (
+          <button
+            className={`${layout.link ?? ''} ${styles.viewLink ?? ''}`}
+            type="button"
+            onClick={() => {
+              onView(first - 1);
+            }}
+          >
+            {m.ticket_view_capture()}
+          </button>
+        )}
+      </div>
       {cut}
     </div>
   );
 }
 
-function Thumbnails({ captures, picture }: Pictures) {
+/** The captures in small, each a button that opens the viewer on it once there is one; otherwise out of a reader of the screen's way. */
+function Thumbnails({ captures, picture, onView }: Pictures & { readonly onView?: OnView }) {
   return (
-    <ul className={styles.thumbnails} aria-hidden="true">
+    <ul className={styles.thumbnails} {...(onView === undefined ? { 'aria-hidden': true } : {})}>
       {captures.captures.map((capture, index) => (
         <li key={capture.key}>
-          <Thumbnail url={picture(capture.key)} rank={index + 1} />
+          {onView === undefined ? (
+            <Thumbnail url={picture(capture.key)} rank={index + 1} />
+          ) : (
+            <button
+              className={styles.view}
+              type="button"
+              aria-label={m.ticket_view({ rank: String(index + 1) })}
+              onClick={() => {
+                onView(index);
+              }}
+            >
+              <Thumbnail url={picture(capture.key)} rank={index + 1} />
+            </button>
+          )}
         </li>
       ))}
     </ul>
