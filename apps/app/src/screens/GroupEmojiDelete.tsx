@@ -1,9 +1,9 @@
-import type { Emoji, GroupEmoji, SuggestionSources } from '@la-pince/core';
+import { type Emoji, emojiKey, type GroupEmoji, type SuggestionSources } from '@la-pince/core';
 import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 
 import { emojiErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { emojiKey, emojiName, historyOf } from '../model/emojiPicker.ts';
+import { emojiName, historyOf } from '../model/emojiPicker.ts';
 import { type EmojiUse, replacementChoices } from '../model/groupEmoji.ts';
 import type { EmojiError } from '../sync/client.ts';
 import { EmojiGlyph } from './EmojiGlyph.tsx';

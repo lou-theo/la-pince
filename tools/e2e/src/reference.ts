@@ -296,3 +296,42 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
     mean: Math.floor((2 * total + totals.length) / (2 * totals.length)),
   };
 }
+
+/** Tags set on the corpus by its titles, per type: the first rule whose word is in a title, compared as the search does, gives its tag. */
+export type TagRules = readonly (readonly [word: string, tag: string])[];
+
+/** The tag `rules` give a title, if any. */
+export const tagOfTitle = (title: string, rules: TagRules): string | undefined => rules.find(([word]) => folded(title).includes(folded(word)))?.[1];
+
+const byNames = new Intl.Collator('fr-FR', { sensitivity: 'base', numeric: true });
+
+/**
+ * The block « Par étiquette » of a type under `filter`, set by `me` (docs/decisions/etiquettes.md, point 16): the expenses kept by the tag `rules`
+ * give their titles, in amounts of the group, by amount, then count, then name, and `without` last when it counts any; each row its name, its
+ * number of expenses, its amount and its whole percent of the total, the percents adding up to 100.
+ */
+export function tagStats(
+  filter: ReferenceFilter,
+  me: string,
+  rules: TagRules,
+  without: string,
+): (readonly [string, number, number, number | 'under1'])[] {
+  const kept = reference.operations.filter((operation) => operation.spending && keeps(operation, filter, me));
+  const rows = new Map<string, { count: number; total: number }>();
+  let rest = { count: 0, total: 0 };
+  for (const operation of kept) {
+    const tag = tagOfTitle(operation.title, rules);
+    const row = tag === undefined ? rest : (rows.get(tag) ?? { count: 0, total: 0 });
+    const counted = { count: row.count + 1, total: row.total + operation.total };
+    if (tag === undefined) {
+      rest = counted;
+    } else {
+      rows.set(tag, counted);
+    }
+  }
+  const sorted = [...rows]
+    .toSorted(([a, first], [b, second]) => firstOf(second.total - first.total, second.count - first.count, byNames.compare(a, b)))
+    .concat(rest.count === 0 ? [] : [[without, rest]]);
+  const percents = percentsOf(sorted.map(([, row]) => row.total));
+  return sorted.map(([name, row], index) => [name, row.count, row.total, percents[index] ?? 0]);
+}

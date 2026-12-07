@@ -1,4 +1,4 @@
-import type { MemberId } from '@la-pince/core';
+import type { MemberId, TagTypeId } from '@la-pince/core';
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -17,6 +17,7 @@ import {
   sharePercent,
   type StatsSpan,
   statsSpan,
+  tagSpending,
 } from '../model/stats.ts';
 import { Avatar } from './Avatar.tsx';
 import layout from './Layout.module.css';
@@ -24,6 +25,7 @@ import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
 import { ExpenseSizes, PaidAndShares, Partners } from './StatsBlocks.tsx';
 import { StatsCard, StatsTable } from './StatsCard.tsx';
+import { TagRing } from './StatsTags.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useToday } from './useToday.ts';
 import { useWidth } from './useWidth.ts';
@@ -35,13 +37,16 @@ interface StatisticsProps {
   readonly filter: ListFilter;
   /** Whose share and payments the figures show: me, or a member of the group. */
   readonly person: MemberId;
+  /** The type the block « Par étiquette » was set to, and the change of it. */
+  readonly tagType: TagTypeId | undefined;
+  readonly onTagType: (type: TagTypeId) => void;
 }
 
 /**
  * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
- * paid for what share, who `person` shares the most with, and the sizes of the expenses.
+ * paid for what share, who `person` shares the most with, the sizes of the expenses and their tags.
  */
-export function Statistics({ view, filter: listFilter, person }: StatisticsProps): ReactNode {
+export function Statistics({ view, filter: listFilter, person, tagType, onTagType }: StatisticsProps): ReactNode {
   const today = useToday();
   // Deleted operations never count, whatever the list shows (decision `docs/decisions/detail-et-historique.md`, point 10).
   const filter = useMemo(() => withoutDeleted(listFilter), [listFilter]);
@@ -57,6 +62,10 @@ export function Statistics({ view, filter: listFilter, person }: StatisticsProps
         view.members.map((member) => member.id),
       ),
     [kept, person, view.members],
+  );
+  const tagBlocks = useMemo(
+    () => view.tagTypes.map((type) => ({ type, spending: tagSpending(kept, type.id, view.tags) })),
+    [kept, view.tagTypes, view.tags],
   );
   if (span === undefined) {
     const empty = view.operations.length === 0 || !isActive(filter, view.me);
@@ -113,6 +122,7 @@ export function Statistics({ view, filter: listFilter, person }: StatisticsProps
       <PaidAndShares view={view} person={person} figures={blocks} />
       <Partners view={view} person={person} figures={blocks} />
       <ExpenseSizes figures={blocks} />
+      <TagRing blocks={tagBlocks} chosen={tagType} onChoose={onTagType} />
     </div>
   );
 }

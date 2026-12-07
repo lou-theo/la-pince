@@ -1,10 +1,9 @@
-import { type Emoji, type GroupEmoji, MAX_EMOJI_NAME_LENGTH } from '@la-pince/core';
+import { type Emoji, emojiKey, type GroupEmoji, MAX_EMOJI_NAME_LENGTH } from '@la-pince/core';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { emojiErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { emojiKey } from '../model/emojiPicker.ts';
 import { type EmojiUse, emojiUseOf, emojiUses, nameTakenBy } from '../model/groupEmoji.ts';
 import { EMOJI_KEYWORDS } from '../model/keywords.ts';
 import type { EmojiError } from '../sync/client.ts';

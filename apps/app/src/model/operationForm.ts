@@ -21,6 +21,7 @@ import {
 
 import { enteredAmount, type OperationView } from './group.ts';
 import { centsToInput } from './money.ts';
+import { revisionTagsOf, type TagChoices } from './tagForm.ts';
 
 /**
  * How an expense is split: the same share for each member checked; amounts typed for some members, the others sharing what is left equally; or
@@ -117,6 +118,8 @@ export interface FormState {
   readonly captures?: Captures;
   /** During an import of a receipt, what its reading filled. */
   readonly receipt?: ReceiptFill;
+  /** The tags touched, by type, or those of the expense opened as written (`tagForm.ts`); absent for none. */
+  readonly tags?: TagChoices;
 }
 
 export type FormAction =
@@ -131,7 +134,8 @@ export type FormAction =
   /** A separate amount added at the end, or the one at `index` replaced, keeping its rank. */
   | { readonly type: 'item'; readonly index: number | undefined; readonly item: ItemDraft }
   | { readonly type: 'removeItem'; readonly index: number }
-  | { readonly type: 'emoji'; readonly emoji: Emoji };
+  | { readonly type: 'emoji'; readonly emoji: Emoji }
+  | { readonly type: 'tags'; readonly tags: TagChoices };
 
 const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => key !== member)) as Record<MemberId, T>;
@@ -146,6 +150,8 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       return { ...state, [action.type]: action.value };
     case 'emoji':
       return { ...state, emoji: action.emoji };
+    case 'tags':
+      return { ...state, tags: action.tags };
     case 'payer':
       return { ...state, payer: action.member, coPayers: [] };
     case 'togglePayer': {
@@ -353,6 +359,8 @@ export function editForm(operation: OperationView): FormState {
     date: operation.date,
     ...(operation.emoji === undefined ? {} : { emoji: operation.emoji }),
     ...(operation.captures === undefined ? {} : { captures: operation.captures }),
+    // As written, tags the group does not know included: a copy of those it knows would lose one created by another phone since the group was read.
+    ...(operation.rawTags === undefined ? {} : { tags: operation.rawTags }),
     payer: entry.payer,
     coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
     // The amount entered, before the discounts: the effect's total is what was paid.
@@ -436,7 +444,8 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
           : [];
     const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted(), item.discount ?? false]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
-    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null]);
+    const tags = Object.entries(form.tags ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
+    return JSON.stringify([form.title, form.date, form.amount, form.payer, coPayers, mode, checked, lines, items, form.emoji ?? null, tags]);
   };
   return meaning(initial) !== meaning(state);
 }
@@ -897,6 +906,7 @@ export function previewEffect(state: FormState): Effect | undefined {
 export function readForm(state: FormState, { revisionId, author }: { revisionId: RevisionId; author: MemberId }): Read<Operation> {
   const entry = readEntry(state);
   const title = operationTitleSchema.safeParse(state.title.trim());
+  const tags = revisionTagsOf(state.tags);
   const operation = operationSchema.safeParse({
     id: state.id,
     revisionId,
@@ -905,6 +915,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     author,
     ...(state.emoji === undefined ? {} : { emoji: state.emoji }),
     ...(state.captures === undefined ? {} : { captures: state.captures }),
+    ...(tags === undefined || state.kind === 'reimbursement' ? {} : { tags }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {

@@ -1,8 +1,10 @@
-import { changeSchema, convertTricount, memberIdSchema } from '@la-pince/core';
+import { changeSchema, convertTricount, memberIdSchema, tagTypeIdSchema } from '@la-pince/core';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
+import { tag, tagType } from '../testing/group.ts';
 import { spendingFigures } from './figures.ts';
 import { liveOperations, type OperationView } from './group.ts';
 import { filterOperations, NO_FILTER } from './listFilter.ts';
@@ -18,6 +20,7 @@ import {
   sharePercent,
   SIZE_BOUNDS,
   statsSpan,
+  tagSpending,
 } from './stats.ts';
 
 const alice = memberIdSchema.parse('m1');
@@ -700,5 +703,161 @@ describe('firstRows', () => {
     expect(firstRows(rows, 3, (row) => row === 'e')).toStrictEqual(['a', 'b', 'e']);
     expect(firstRows(rows, 3, (row) => row === 'z')).toStrictEqual(['a', 'b', 'c']);
     expect(firstRows(rows, 8, (row) => row === 'e')).toStrictEqual(rows);
+  });
+});
+
+describe('tagSpending', () => {
+  // « Catégorie », « Lieu », and a type whose id is that of a field every object inherits.
+  const groupTags = {
+    tagTypes: [tagType('category', 'Catégorie'), tagType('place', 'Lieu'), tagType('constructor', 'Ambiance')],
+    tags: [
+      tag('t-groceries', 'category', 'Courses'),
+      tag('t-restaurant', 'category', 'Restaurant'),
+      tag('t-cinema', 'category', 'Cinéma', { archived: true }),
+      tag('t-bar', 'category', 'Bar'),
+      tag('t-mountain', 'place', 'Montagne'),
+      tag('t-calm', 'constructor', 'Calme'),
+    ],
+  };
+  const category = tagTypeIdSchema.parse('category');
+  const place = tagTypeIdSchema.parse('place');
+  const mood = tagTypeIdSchema.parse('constructor');
+  const operations = [
+    ...liveOperations(
+      [
+        change({ id: 'market', date: '2026-11-01', lines: [['m1', 3_000]], tags: { category: 't-groceries', place: 't-mountain' } }),
+        change({ id: 'dinner', date: '2026-11-02', lines: [['m2', 1_250]], tags: { category: 't-restaurant', constructor: 't-calm' } }),
+        change({ id: 'film', date: '2026-11-03', lines: [['m3', 1_250]], tags: { category: 't-cinema' } }),
+        // As much as the film and the dinner, in two expenses.
+        change({ id: 'drink', date: '2026-11-03', lines: [['m3', 600]], tags: { category: 't-bar' } }),
+        change({ id: 'drinks', date: '2026-11-04', lines: [['m2', 650]], tags: { category: 't-bar' } }),
+        // 5,00 € paid of 20,00, the promo code counted as the shares are, never twice.
+        changeSchema.parse({ ...pizzas(), tags: { category: 't-groceries' } }),
+        // Two payers, nothing about it in the tags.
+        change({
+          id: 'hotel',
+          date: '2026-11-05',
+          entry: {
+            version: 2,
+            kind: 'expense',
+            payer: 'm1',
+            coPayers: [{ member: 'm2', amount: 4_000 }],
+            total: 10_000,
+            lines: [{ member: 'm1', amount: 10_000 }],
+          },
+        }),
+        // A tag the group deleted, and a tag of « Lieu » filed under « Catégorie »: neither is read.
+        change({ id: 'gone', date: '2026-11-06', lines: [['m1', 700]], tags: { category: 't-gone' } }),
+        change({ id: 'misfiled', date: '2026-11-07', lines: [['m1', 300]], tags: { category: 't-mountain' } }),
+      ],
+      new Set(),
+      groupTags,
+    ),
+  ];
+  // A reimbursement never carries a tag; one that would is still left out.
+  const back = liveOperations([change({ id: 'back', date: '2026-11-08', kind: 'reimbursement', lines: [['m2', 900]] })])[0];
+  const all = back === undefined ? operations : [...operations, { ...back, tags: { [category]: groupTags.tags[0]?.id } } as OperationView];
+
+  it('splits the expenses by the tag of a type to the cent, by amount, then count, then name, the others in « Sans »', () => {
+    const spending = tagSpending(all, category, groupTags.tags);
+    expect(spending.rows.map(({ tag: { name }, total, count }) => [name, total, count])).toStrictEqual([
+      ['Courses', 3_500, 2],
+      ['Bar', 1_250, 2],
+      ['Cinéma', 1_250, 1],
+      ['Restaurant', 1_250, 1],
+    ]);
+    // The hotel, the deleted tag and the misfiled one.
+    expect(spending.without).toStrictEqual({ total: 11_000, count: 3 });
+    expect(spending.total).toBe(18_250);
+    expect(spending.count).toBe(9);
+    expect(spendingFigures(all, alice)).toMatchObject({ total: spending.total, count: spending.count });
+  });
+
+  it('reads each type apart, an expense in the ring of each, and an id of an inherited field as any other', () => {
+    expect(tagSpending(all, place, groupTags.tags)).toMatchObject({
+      rows: [{ total: 3_000, count: 1 }],
+      without: { total: 15_250, count: 8 },
+    });
+    expect(tagSpending(all, mood, groupTags.tags)).toMatchObject({
+      rows: [{ tag: { name: 'Calme' }, total: 1_250, count: 1 }],
+      without: { total: 17_000, count: 8 },
+    });
+  });
+
+  it('has a single row for a type every expense carries, and none, all in « Sans », for a type none carries or without a tag', () => {
+    const market = operations.filter((operation) => operation.id === 'market');
+    expect(tagSpending(market, place, groupTags.tags)).toMatchObject({ rows: [{ total: 3_000 }], without: { total: 0, count: 0 } });
+    expect(tagSpending(market, mood, groupTags.tags)).toStrictEqual({ total: 3_000, count: 1, rows: [], without: { total: 3_000, count: 1 } });
+    expect(tagSpending([], category, groupTags.tags)).toStrictEqual({ total: 0, count: 0, rows: [], without: { total: 0, count: 0 } });
+  });
+
+  it('adds up to the key figures for every type, its percents to 100, over expenses tagged at random', () => {
+    const tagIds = [...groupTags.tags.map((each) => each.id), 't-gone'];
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            amount: fc.integer({ min: 1, max: 5_000_000 }),
+            reimbursement: fc.boolean(),
+            tags: fc.dictionary(fc.constantFrom('category', 'place', 'constructor', 'deleted-type'), fc.constantFrom(...tagIds)),
+          }),
+          { maxLength: 30 },
+        ),
+        (drawn) => {
+          const views = liveOperations(
+            drawn.map(({ amount, reimbursement, tags }, index) =>
+              change({
+                id: `op-${String(index)}`,
+                date: '2026-11-01',
+                lines: [['m2', amount]],
+                kind: reimbursement ? 'reimbursement' : 'expense',
+                ...(Object.keys(tags).length === 0 ? {} : { tags }),
+              }),
+            ),
+            new Set(),
+            groupTags,
+          );
+          const figures = spendingFigures(views, alice);
+          for (const type of groupTags.tagTypes) {
+            const spending = tagSpending(views, type.id, groupTags.tags);
+            expect(sum([...spending.rows.map((row) => row.total), spending.without.total])).toBe(figures.total);
+            expect(sum([...spending.rows.map((row) => row.count), spending.without.count])).toBe(figures.count);
+            expect(spending).toMatchObject({ total: figures.total, count: figures.count });
+            const percents = countPercents([...spending.rows.map((row) => row.total), spending.without.total]);
+            // No percent at all without an expense.
+            expect(sum(percents.map((percent) => (percent === 'under1' ? 0 : percent)))).toBe(figures.count === 0 ? 0 : 100);
+          }
+        },
+      ),
+    );
+  });
+
+  it('gives the sums of the expenses of the demo group tagged by their titles', () => {
+    const titles = { pizza: 't-restaurant', courses: 't-groceries' } as const;
+    const tagged = liveOperations(
+      convertTricount(corpus).operations.map((operation) => {
+        const rule = Object.entries(titles).find(([word]) => operation.title.toLowerCase().includes(word));
+        return changeSchema.parse({
+          ...operation,
+          revisionId: 'r',
+          seq: 1,
+          createdSeq: 1,
+          ...(rule === undefined ? {} : { tags: { category: rule[1] } }),
+        });
+      }),
+      new Set(),
+      groupTags,
+    );
+    const spentOn = (word: string) =>
+      spendingFigures(
+        tagged.filter((operation) => operation.title.toLowerCase().includes(word)),
+        alice,
+      );
+    const spending = tagSpending(tagged, category, groupTags.tags);
+    const rowOf = (name: string) => spending.rows.find((row) => row.tag.name === name);
+    expect(rowOf('Restaurant')).toMatchObject({ total: spentOn('pizza').total, count: spentOn('pizza').count });
+    expect(rowOf('Courses')).toMatchObject({ total: spentOn('courses').total, count: spentOn('courses').count });
+    expect(spending.rows.length).toBe(2);
+    expect(spending.total).toBe(spendingFigures(tagged, alice).total);
   });
 });

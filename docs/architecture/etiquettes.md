@@ -138,6 +138,8 @@ Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés d
 
 Les écrans posent les couleurs des deux thèmes en propriétés CSS sur l'élément (`tagStyle` : `--tag-light-tint`, `--tag-light-strong`, `--tag-dark-tint`, `--tag-dark-strong`), et la classe `tagColors` de `TagChip.module.css` en tire `--tag-tint`, `--tag-strong` et `--tag-on-strong` selon `:root[data-theme='dark']`, sans nouveau rendu au changement de thème.
 
+Les nuances d'un type dans l'anneau des Stats (`tagShades`) sont décrites dans [statistiques.md](statistiques.md), section Par étiquette.
+
 ### Étiquette et nom d'un type
 
 `TagChip` est une étiquette en bouton de 34 px (`size="small"` pour une étiquette seulement lue), à quatre états : `preselected` (fond teinté, bord à 25 % de la couleur forte, étincelle et croix), `suggested` (bord en pointillés, « + »), `chosen` (fond de la couleur forte, coche), `plain` (fond de la surface, bord à 35 % de la couleur forte), pour une liste ou une recherche.
@@ -261,6 +263,54 @@ Les tests de bout en bout sèment des types, des étiquettes, archivée comprise
 Le même fichier crée un type avec sa teinte, change la teinte au clavier, la fait lire par un second navigateur qui supprime le type, et fait lire la suppression par le premier.
 
 L'outil de captures sème de même des étiquettes inventées et des dépenses qui les portent dans le groupe de démo, retirées après chaque capture (`withTags`, `tools/captures/src/screens.ts`), sans toucher au corpus.
+
+## App : saisie
+
+Repères : `apps/app/src/model/tagForm.ts`, `apps/app/src/screens/TagRow.tsx` (`useTagForm`, `ExpenseTags`), `apps/app/src/screens/TagSheet.tsx`, décision [Étiquettes des dépenses](../decisions/etiquettes.md), points 11, 12, 22 et 23.
+
+### Gestes et présélection
+
+Le formulaire ne garde que mes gestes (`FormState.tags`, `TagChoices`) : par type, une étiquette choisie, ou `null` pour un type dont j'ai retiré l'étiquette ; un type sans entrée suit le moteur, dont la présélection n'est jamais gardée dans l'état, comme l'emoji suggéré.
+
+Le moteur (`tagSuggestions`) est construit une fois par dépense ouverte et par liste d'opérations, de types, d'étiquettes et d'emoji du groupe, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
+
+Il garde son dernier résultat par titre, date, emoji et ticket, la saisie le lisant plusieurs fois par rendu.
+
+La saisie lui passe son titre, sa date, l'emoji que la rangée enregistrerait, résolu, et `fromReceipt` vrai pendant un import de ticket ou sur une dépense qui garde des captures.
+
+Chaque type montre au plus une étiquette (`tagSlots`), dans l'ordre des types : la choisie ; pour un type à `null` ou dont la choisie a été supprimée, la proposition du moteur en pointillés ; sinon la proposition, présélectionnée quand le moteur le dit sur une nouvelle dépense, en pointillés en modification.
+
+Un toucher (`touchSlot`) retire une étiquette présélectionnée ou choisie (le type passe à `null`) et choisit une proposée ; dans la feuille (`touchTag`), toute autre étiquette du type prend la place de celle qu'il montre.
+
+Une étiquette choisie puis supprimée ailleurs disparaît ; son type ne reçoit plus de présélection, la proposition du moteur restant en pointillés : rien ne prend sa place sans un toucher.
+
+Une étiquette choisie puis archivée ailleurs reste choisie.
+
+Une étiquette présélectionnée puis archivée ou supprimée ailleurs disparaît, le moteur ne proposant que des étiquettes vivantes non archivées.
+
+### Enregistrement
+
+Ce qui s'enregistre (`savedTags`, passé à `useOperationForm` comme l'emoji) se calcule sur l'état final : les étiquettes choisies que le groupe connaît, puis, sur une nouvelle dépense, les présélections du moteur pour les types sans entrée ; une présélection posée par une première lettre et perdue ensuite ne s'enregistre pas.
+
+`readForm` écrit les entrées non nulles (`revisionTagsOf`) et omet le champ quand il n'en reste aucune ou sur un remboursement, deux cas que le schéma refuse.
+
+En modification, le formulaire part des étiquettes de la version courante telles qu'écrites (`OperationView.rawTags`), types et étiquettes inconnus compris, invisibles, et les réenregistre : une étiquette créée par un autre téléphone entre la lecture du groupe et celle des changements serait sinon effacée. Un choix fait dans le formulaire et supprimé depuis, lui, est retiré.
+
+`hasChanged` compte un geste sur une étiquette, jamais une présélection.
+
+### Rangée et feuille
+
+La rangée (`ExpenseTags`) suit « Payé par » et « Quand », absente d'un groupe sans type ; les étiquettes passent à la ligne au besoin, le « + » restant au bout de la première ligne.
+
+Sans étiquette montrée, un texte d'attente nomme les types, le premier tel quel et les suivants en minuscule initiale (`tagPlaceholder`), et ouvre la feuille comme le « + ».
+
+La feuille (`TagSheet`) applique chaque toucher tout de suite ; « OK », Échap et le fond la ferment.
+
+Une section par type, « une au choix » : en tête l'étiquette que le type montre, archivée comprise, puis la proposition quand une autre est choisie, puis les non archivées, dernières utilisées en tête et jamais utilisées par nom (`sheetOrder`) ; un type vide dit « aucune étiquette ».
+
+L'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt : une archivée retirée reste à sa place, à choisir de nouveau.
+
+Tests : `model/tagForm.test.ts` (100 %), `model/operationForm.test.ts` (champ écrit, remboursement, copie brute, `hasChanged`), `screens/TagRow.test.tsx` (rangée absente, type vide, présélection enregistrée, retrait qui tient, remplacement dans la feuille et son ordre, modification qui garde un type supprimé et ne présélectionne rien, archivée retirée qui reste dans la feuille, ticket qui pèse sur la proposition).
 
 ## App : détail et historique
 
