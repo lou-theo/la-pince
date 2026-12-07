@@ -1,4 +1,4 @@
-import { changesResponseSchema, computeEffect, convertTricount } from '@la-pince/core';
+import { changesResponseSchema, computeEffect, convertTricount, receiptCaptureReadSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
@@ -35,6 +35,8 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
+  // The local server keeps images: the capture will be kept with the expense.
+  await expect(page.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeVisible();
 
   // Three of the group, checked after the reading: the fees read follow them.
   await page.getByRole('button', { name: 'Personne', exact: true }).click();
@@ -103,4 +105,20 @@ test('an expense with a receipt: the order read on an invented capture fills the
     expect([729, 730]).toContain((totals[index] ?? 0) - dish);
   }
   expect(totals.reduce((sum, share) => sum + share, 0)).toBe(6_518);
+
+  // The capture kept: cited by the expense, its reduced JPEG and its reading read back from the server.
+  expect(saved.captures).toHaveLength(1);
+  const version = saved.captures?.[0]?.version ?? '';
+  const captureUrl = `${appUrl()}/api/groups/${token}/operations/${saved.id}/captures/${version}`;
+  const image = await fetch(captureUrl);
+  expect(image.status).toBe(200);
+  expect(image.headers.get('Content-Type')).toBe('image/jpeg');
+  const jpeg = new Uint8Array(await image.arrayBuffer());
+  expect([jpeg[0], jpeg[1]]).toStrictEqual([0xff, 0xd8]);
+  const reading = receiptCaptureReadSchema.parse(await (await fetch(`${captureUrl}/reading`)).json());
+  expect(reading.status).toBe('read');
+  expect(reading.rows.filter((row) => row.role === 'dish').map((row) => row.amount)).toStrictEqual([1_390, 1_390, 1_550, 1_190, 450]);
+  // Its boxes in pixels of the JPEG kept, 720 px wide at most.
+  expect(Math.max(...reading.rows.map((row) => row.box.x1))).toBeLessThanOrEqual(720);
+  await expect(page.getByText(/non gardée/)).toHaveCount(0);
 });
