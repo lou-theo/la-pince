@@ -296,7 +296,7 @@ Chargeur (`loadCapture({ token, photos, operation, version })`) : demande la lec
 
 Une capture `offline` ou `not_found` porte la partie déjà là (`reading`, `image`) : la visionneuse garde la liste d'une capture dont la lecture est là.
 
-Une absence `not_found` est passagère juste après l'envoi (KV montre une écriture faite ailleurs jusqu'à environ une minute plus tard, et garde en cache l'absence d'une clé) et définitive ensuite : le chargeur ne juge pas, c'est à l'appelant de trancher par l'heure d'enregistrement de la version qui la cite (`recordedAt`), au seuil de 10 minutes du point 35 de la décision.
+Une absence `not_found` est passagère juste après l'envoi (KV montre une écriture faite ailleurs jusqu'à environ une minute plus tard, et garde en cache l'absence d'une clé) et définitive ensuite : le chargeur ne juge pas, c'est à l'appelant de trancher (`captureAbsence`), au seuil de 10 minutes du point 35 de la décision.
 
 Limite, déduite du code : une capture mise en file puis refusée par le serveur peut rester dans le cache sous une adresse qu'aucune version ne cite (quand aucun préchargement ne l'a vue citée avant le refus), jusqu'au rechargement de la page ou à sa sortie par le plafond.
 
@@ -532,7 +532,7 @@ Les 10 minutes se comptent depuis le premier 404 que le téléphone a vu pour ce
 
 `savedReceiptReducer` étend celui de l'import aux captures gardées : `reopen` rapproche la dépense de la lecture de ses captures (`reopened`), et `removeCapture` retire une capture des captures citées en relisant la commande sur les restantes (`withSavedReading`), les lignes lues sur elle seule partant et leur montant allant au reste ; la dernière retirée, la dépense redevient ordinaire (`withoutReceipt`).
 
-Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ensuite (`rematched`) garde telles quelles les lignes déjà lues, gardées ou retirées à la main, avec les sources de la nouvelle lecture : une ligne renommée depuis reste lue ; seules les lignes lues pour la première fois se rapprochent comme à la réouverture.
+Sur une dépense déjà rapprochée, la lecture d'autres captures qui arrive ensuite (`rematched`) garde telles quelles les lignes déjà lues, gardées ou retirées à la main, avec les sources que la nouvelle lecture leur ajoute, jamais retirées : une ligne renommée depuis reste lue, et une lecture de moins de captures n'oublie rien ; seules les lignes lues pour la première fois se rapprochent comme à la réouverture.
 
 `captureRemovable` refuse tout retrait tant qu'une capture citée peut encore apporter sa lecture (pas encore chargée, hors ligne sans elle, introuvable depuis peu) : sans elle, on ne sait pas quelles lignes de la capture retirée se lisent aussi ailleurs et restent ; une capture perdue pour de bon ne l'apportera jamais et ne retient pas les autres.
 
@@ -546,7 +546,7 @@ Une seconde propriété : la capture A ou la B retirée d'une dépense rouverte,
 
 Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` de `src/screens/TicketBand.tsx`, `Absent` de `src/screens/CaptureViewer.tsx`, `src/screens/OperationForm.tsx`, `captureMissingSince` de `src/storage/device.ts`, décision [Import de ticket](../decisions/import-de-ticket.md), points 31, 32 et 35.
 
-« Modifier la dépense » d'une version qui cite des captures charge chacune par `GroupView.loadCapture` (cache des captures, puis réseau), toutes ensemble à l'ouverture ; les versions chargées sont celles de l'ouverture, une capture retirée ensuite ne se recharge pas.
+« Modifier la dépense » d'une version qui cite des captures charge chacune par `GroupView.loadCapture` (cache des captures, puis réseau), toutes ensemble à l'ouverture ; les versions chargées sont celles de l'ouverture, et le bandeau comme la lecture ne montrent que celles que la dépense cite encore.
 
 Chaque lecture qui arrive est rapprochée des lignes (`reopen`) : la dépense se rouvre en mode import, lignes lues marquées, sans rien changer à ce qui sera enregistré.
 
@@ -562,11 +562,11 @@ Une version qui ne change que ses captures compte comme un changement (`hasChang
 
 Au retour du réseau, les captures qui manquaient pour un temps se rechargent ; une capture introuvable depuis peu se redemande chaque minute, la dernière fois à la fin de ses 10 minutes, où un dernier 404 la dit perdue.
 
-Chaque chargement d'une capture est numéroté : une réponse arrivée après celle d'un chargement plus récent est jetée, pour qu'un échec ancien ne remplace pas une capture montrée.
+Chaque chargement d'une capture est numéroté : dès qu'un chargement plus récent est parti, la réponse d'un plus ancien est jetée, pour qu'un échec ancien ne remplace pas une capture montrée.
 
 `captureMissingSince` retient le premier 404 de chaque capture dans le stockage local du téléphone (`la-pince:captures-missing`, clé `opération/version`, les 100 plus récents), en mémoire quand le stockage est refusé ; une capture revue entière l'oublie.
 
-Une image sans taille lisible (pas un JPEG) compte comme illisible, sa lecture gardée pour la liste et le rapprochement.
+Une image servie comme JPEG dont la taille ne se lit pas compte comme illisible, sa lecture gardée pour la liste et le rapprochement ; une capture que le chargeur dit illisible n'a pas de lecture.
 
 Sur une instance sans KV (`photos` absent du groupe, ou une capture qui répond `disabled`), ni bandeau ni visionneuse, et la dépense s'enregistre en citant ses captures comme avant.
 

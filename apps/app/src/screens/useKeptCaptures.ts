@@ -64,7 +64,7 @@ export function useKeptCaptures({
   useEffect(() => {
     current.current = loaded;
   }, [loaded]);
-  // Each load of a capture numbered: an answer that comes after a later one's is dropped, not shown over it.
+  // Each load of a capture numbered: once a later one has started, an earlier answer is dropped, never shown over it.
   const loads = useRef(new Map<string, number>());
   // Frozen with the first `loadCapture` and `operation`: `GroupHome` builds a new `loadCapture` at each render, which would load again each time.
   const [load] = useState(() => async (wanted: readonly CaptureVersion[]) => {
