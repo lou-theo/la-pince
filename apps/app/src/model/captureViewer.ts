@@ -1,7 +1,26 @@
-import { MAX_RECEIPT_CAPTURES, type ReceiptReading, type ReceiptRow, type ReceiptRowRole, type TotalCheck } from '@la-pince/core';
+import {
+  MAX_RECEIPT_CAPTURES,
+  readReceiptOrder,
+  type ReceiptCaptureRead,
+  type ReceiptReading,
+  type ReceiptRow,
+  type ReceiptRowRole,
+  type TotalCheck,
+} from '@la-pince/core';
 
 import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
-import { linesOf, type OrderLine, type Reading, sharesSource, totalBanner, withReading } from './ticketImport.ts';
+import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
+import {
+  linesOf,
+  type OrderLine,
+  type Reading,
+  sharesSource,
+  type TicketAction,
+  ticketReducer,
+  totalBanner,
+  withoutReceipt,
+  withReading,
+} from './ticketImport.ts';
 
 // The captures of an expense with a receipt once they are kept or shown: the viewer of a capture and what it lists, taking a capture out, an expense
 // saved with its captures reopened and matched with their readings, a capture added to it, which captures it keeps, and a kept capture that is missing.
@@ -216,6 +235,14 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
 }
 
 /**
+ * The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
+ * changed by hand left, which no reading replaces.
+ */
+function isTotalWithDiscounts(state: FormState, total: number | undefined): boolean {
+  return total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
+}
+
+/**
  * An expense saved with its captures, reopened: its form (`editForm`) with each separate amount matched with a line read on the captures,
  * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the amount telling apart
  * two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount no longer follows the
@@ -234,10 +261,7 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
   const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
-  // The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
-  // changed by hand left, which no reading replaces.
-  const { total } = reading.order;
-  const own = !read && total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
+  const own = !read && isTotalWithDiscounts(state, reading.order.total);
   return {
     ...state,
     items,
@@ -297,7 +321,7 @@ export type CaptureProblem = 'offline' | 'notFound' | 'unreadable';
 export type CaptureAbsence = 'passing' | 'lasting';
 
 // KV may answer that a key written in another place is missing for about a minute, and keeps that answer in its cache: ten minutes cover it.
-const PASSING_ABSENCE_MS = 10 * 60 * 1000;
+export const PASSING_ABSENCE_MS = 10 * 60 * 1000;
 
 /**
  * Whether a kept capture is missing for a while or for good: offline, for a while; not found for less than ten minutes since `missingSince`, when
@@ -322,4 +346,130 @@ export function captureAdding(
     return { kind: 'refused' };
   }
   return { kind: 'allowed', lost: absences.flatMap((absence, index) => (absence === 'lasting' ? [index] : [])) };
+}
+
+/** A capture a saved expense keeps, as this phone has it: its reading kept and the size of its picture, each once there. */
+export interface KeptCapture {
+  readonly reading?: ReceiptCaptureRead;
+  readonly size?: { readonly width: number; readonly height: number };
+}
+
+/**
+ * The captures `cited` by a saved expense, by their versions, as the bands and the viewer show them: each one read once its picture is there, its
+ * picture's size standing for what an import's reader gives (a kept reading has its boxes in the pixels of that picture); the order read again
+ * from the readings this phone has, without reading any image, none without a reading.
+ */
+export function keptTicket(cited: readonly string[], kept: ReadonlyMap<string, KeptCapture>): TicketCaptures {
+  const captures = cited.map((key): TicketCapture => {
+    const size = kept.get(key)?.size;
+    return size === undefined
+      ? { key }
+      : { key, ocr: { ...size, page: { area: { x0: 0, y0: 0, x1: size.width, y1: size.height }, lines: [] }, prices: null } };
+  });
+  const read = cited.flatMap((key) => {
+    const reading = kept.get(key)?.reading;
+    return reading === undefined ? [] : [{ key, reading }];
+  });
+  const readingKeys = read.map(({ key }) => key);
+  return { ...noCaptures, captures, readingKeys, ...(read.length === 0 ? {} : { reading: readReceiptOrder(read.map(({ reading }) => reading)) }) };
+}
+
+/**
+ * What « Modifier la dépense » does beside the import's actions, on an expense saved with its captures: `reopen` matches the form with the reading
+ * of its captures (`reopened`), and with a reading that comes later (`rematched`); `removeCapture` takes a capture out (decision of the import,
+ * point 32), `reading` and `captures` the order read on those left: the lines read on it alone leave, their amount to the rest, and the next
+ * version no longer cites it; the last one out, the expense is a plain one.
+ */
+export type SavedReceiptAction =
+  | TicketAction
+  | { readonly type: 'reopen'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
+  | { readonly type: 'removeCapture'; readonly capture: string; readonly reading: ReceiptReading | undefined; readonly captures: readonly string[] };
+
+/**
+ * A form already matched, once the reading of more of its captures comes (loaded after the others): the lines already read, kept or taken out by
+ * hand, stay as they are, with the sources the new reading adds, so that a line renamed since keeps its mark; the lines read for the first time
+ * are matched as `reopened` does, one that none matches taken out by hand.
+ */
+function rematched(
+  state: FormState & { readonly receipt: NonNullable<FormState['receipt']> },
+  reading: ReceiptReading,
+  captures: readonly string[],
+): FormState {
+  if (reading.kind !== 'order') {
+    return state;
+  }
+  const lines = linesOf(reading.order, captures);
+  const lineOf = (mark: ReadMark) => lines.find((line) => line.list === mark.list && sharesSource(mark.sources, line.sources));
+  // Sources added, never dropped: a reading of fewer captures, one reloaded without its reading, does not forget where a line was read.
+  const refresh = (mark: ReadMark): ReadMark => {
+    const added = (lineOf(mark)?.sources ?? []).filter((source) => !sharesSource(mark.sources, [source]));
+    return added.length === 0 ? mark : { ...mark, sources: [...mark.sources, ...added] };
+  };
+  const known = state.items.map((item) => (item.read === undefined ? item : { ...item, read: refresh(item.read) }));
+  const dismissed = [...state.receipt.dismissed.map(refresh)];
+  const fresh = lines.filter(
+    (line) =>
+      !dismissed.some((mark) => sharesSource(mark.sources, line.sources)) &&
+      !known.some((item) => item.read !== undefined && sharesSource(item.read.sources, line.sources)),
+  );
+  const { items, left } = adopt(known, fresh, false);
+  const out = [...dismissed, ...left.map((unit) => markOf(unit, false))];
+  // The discounts read and taken out by hand come off the amount read, as in `reopened`: those of this reading only.
+  const off = out.reduce((sum, mark) => sum + (mark.list === 'discounts' && lineOf(mark) !== undefined ? mark.amount : 0), 0);
+  const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
+  const { amount: read, ownAmount: own, ...receipt } = state.receipt;
+  // The amount read on fewer captures is no longer the order's once another capture changes it: it is matched again, as in `reopened`. A reading
+  // of fewer captures than a line was read on, one reloaded without its reading, changes nothing of it.
+  const fewer = [...state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...state.receipt.dismissed].some((mark) =>
+    mark.sources.every((source) => !captures.includes(source.capture)),
+  );
+  const changed = !fewer && orderAmount !== undefined && orderAmount !== state.receipt.orderAmount;
+  const kept = read !== undefined && (!changed || typedCents(read) === orderAmount) ? read : undefined;
+  // The import's own amount, once known, is never the amount read again: a reading of fewer captures can bring the same amount.
+  const stillRead =
+    own === undefined ? (kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined)) : undefined;
+  const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
+  return {
+    ...state,
+    items,
+    receipt: {
+      ...receipt,
+      ...(orderAmount === undefined ? {} : { orderAmount }),
+      ...(stillRead === undefined ? {} : { amount: stillRead }),
+      ...(ownAmount === undefined ? {} : { ownAmount }),
+      dismissed: out,
+    },
+  };
+}
+
+/**
+ * Whether a capture can be taken out of a saved expense: not while a capture it cites may still bring its reading (not loaded yet, offline without
+ * it, not found for a while), the lines read on the others needed to know which of its lines show elsewhere and stay (point 32); a capture lost for
+ * good never brings its reading, and does not hold the others back.
+ */
+export function captureRemovable(
+  cited: readonly string[],
+  kept: ReadonlyMap<string, KeptCapture>,
+  missing: (key: string) => { readonly absence: CaptureAbsence } | undefined,
+): boolean {
+  return cited.every((key) => kept.has(key) && (kept.get(key)?.reading !== undefined || missing(key)?.absence !== 'passing'));
+}
+
+export function savedReceiptReducer(state: FormState, action: SavedReceiptAction): FormState {
+  if (action.type === 'reopen') {
+    const { receipt } = state;
+    return receipt === undefined
+      ? reopened(state, action.reading, action.captures)
+      : rematched({ ...state, receipt }, action.reading, action.captures);
+  }
+  if (action.type === 'removeCapture') {
+    const { captures = [], ...rest } = state;
+    const left = captures.filter((capture) => capture.version !== action.capture);
+    if (left.length === 0) {
+      return withoutReceipt(rest);
+    }
+    // Without a reading left, the lines read are those of the capture taken out alone: a reading of nothing takes them out.
+    return { ...withSavedReading(rest, action.reading ?? { kind: 'nothing', captures: [] }, action.captures).state, captures: left };
+  }
+  return ticketReducer(state, action);
 }

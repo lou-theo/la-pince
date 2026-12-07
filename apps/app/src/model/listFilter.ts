@@ -1,4 +1,4 @@
-import { type Kind, type MemberId, withoutAccents } from '@la-pince/core';
+import { type Kind, type MemberId, type Tag, type TagId, type TagType, type TagTypeId, withoutAccents } from '@la-pince/core';
 
 import { type Standing, standing } from './balances.ts';
 import { type Period, periodBounds } from './dates.ts';
@@ -32,6 +32,17 @@ export interface ListFilter {
    * the import deleted stay hidden.
    */
   readonly deleted: 'hidden' | 'with' | 'only';
+  /**
+   * Tags chosen, each under its type, `null` for « Sans <type> » (decision `docs/decisions/etiquettes.md`, point 15): one or another within a type,
+   * every type at once, expenses only.
+   */
+  readonly tags: readonly TagChoice[];
+}
+
+/** A tag chosen in the filters, or `null` for the expenses without a tag of the type. */
+export interface TagChoice {
+  readonly type: TagTypeId;
+  readonly tag: TagId | null;
 }
 
 export const NO_FILTER: ListFilter = {
@@ -45,6 +56,7 @@ export const NO_FILTER: ListFilter = {
   maxAmount: '',
   period: { kind: 'all' },
   deleted: 'hidden',
+  tags: [],
 };
 
 /** The filter as the statistics read it: they never count a deleted operation, whatever the list shows. */
@@ -77,8 +89,36 @@ export function hasAdvanced(filter: ListFilter, me: MemberId): boolean {
     amountBound(filter.minAmount) !== undefined ||
     amountBound(filter.maxAmount) !== undefined ||
     filter.period.kind !== 'all' ||
-    filter.deleted !== 'hidden'
+    filter.deleted !== 'hidden' ||
+    filter.tags.length > 0
   );
+}
+
+/** Whether `choice` is among the tags chosen. */
+export const hasTag = (filter: ListFilter, { type, tag }: TagChoice): boolean =>
+  filter.tags.some((chosen) => chosen.type === type && chosen.tag === tag);
+
+/** Chooses a tag, or « Sans <type> » for `null`, or drops it when it is chosen. */
+export function toggleTag(filter: ListFilter, choice: TagChoice): ListFilter {
+  return {
+    ...filter,
+    tags: hasTag(filter, choice)
+      ? filter.tags.filter((chosen) => chosen.type !== choice.type || chosen.tag !== choice.tag)
+      : [...filter.tags, { type: choice.type, tag: choice.tag }],
+  };
+}
+
+/**
+ * The filter without the tags and types the group no longer has, deleted from another phone meanwhile: the list widens as much, instead of keeping
+ * a tag it can no longer name. The same object when nothing goes, for the memos that depend on it.
+ */
+export function withKnownTags(filter: ListFilter, group: { readonly tagTypes: readonly TagType[]; readonly tags: readonly Tag[] }): ListFilter {
+  const known = filter.tags.filter(
+    ({ type, tag }) =>
+      group.tagTypes.some((candidate) => candidate.id === type) &&
+      (tag === null || group.tags.some((candidate) => candidate.id === tag && candidate.type === type)),
+  );
+  return known.length === filter.tags.length ? filter : { ...filter, tags: known };
 }
 
 /** Whether any filter narrows the list. */
@@ -107,6 +147,17 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
   // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
   // « Me concerne » narrows them like any other criterion.
   const either = filter.involvesMe && paidByMe(filter, me);
+  const tagsByType = new Map<TagTypeId, (TagId | null)[]>();
+  for (const { type, tag } of filter.tags) {
+    tagsByType.set(type, [...(tagsByType.get(type) ?? []), tag]);
+  }
+  // `operation.tags` holds only the tags the group still has, an unknown one counting as none. « Sans » reads own fields only: a type whose id is
+  // `constructor` would find the prototype's.
+  const tagged = (operation: OperationView) =>
+    operation.kind === 'expense' &&
+    [...tagsByType].every(([type, chosen]) =>
+      chosen.some((tag) => (tag === null ? !Object.hasOwn(operation.tags, type) : operation.tags[type] === tag)),
+    );
   return (operation) => {
     const { total } = operation.effect;
     const paidBy = filter.payers.some((member) => isPayer(operation.effect, member));
@@ -115,6 +166,9 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
         return false;
       }
     } else if ((filter.involvesMe && !involves(operation, me)) || (filter.payers.length > 0 && !paidBy)) {
+      return false;
+    }
+    if (tagsByType.size > 0 && !tagged(operation)) {
       return false;
     }
     if (filter.involved.length > 0) {

@@ -41,6 +41,7 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
     photoOf: () => undefined,
     groupEmoji: [],
     emojiImageOf: () => undefined,
+    loadCapture: () => Promise.resolve({ status: 'disabled' }),
     tagTypes: [],
     tags: [],
     edit: {

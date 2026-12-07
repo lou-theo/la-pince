@@ -4,8 +4,8 @@ import { useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { type SavedReceiptAction, savedReceiptReducer } from '../model/captureViewer.ts';
 import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
-import { type TicketAction, ticketReducer } from '../model/ticketImport.ts';
 import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
@@ -21,7 +21,7 @@ const draft = revisionIdSchema.parse('draft');
 /** What the form of an operation shares with every form: its state, its errors once a save was tried, saving and leaving. */
 export interface OperationFormFrame {
   readonly state: FormState;
-  readonly dispatch: (action: TicketAction) => void;
+  readonly dispatch: (action: SavedReceiptAction) => void;
   /** Whether the form reads as an operation, which greys the button while it does not. */
   readonly valid: boolean;
   readonly errors: FormErrors;
@@ -73,8 +73,8 @@ export function useOperationForm(
   formRef: RefObject<HTMLFormElement | null>,
   { steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
-  // The reducer of an import does what `formReducer` does on a form without read lines.
-  const [state, dispatch] = useReducer(ticketReducer, initial);
+  // The reducer of an import, and of an expense saved with its captures, does what `formReducer` does on a form without read lines.
+  const [state, dispatch] = useReducer(savedReceiptReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
   const [opened] = useState(initial);
   const [submitted, setSubmitted] = useState(false);

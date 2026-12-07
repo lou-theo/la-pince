@@ -1,6 +1,7 @@
+import { captureVersion, encodeStoredCapture, readReceiptOrder } from '@la-pince/core';
 import type { Page } from 'playwright';
 
-import { nouillesOrder, pauletteBottom, pauletteOrder, pauletteTop, receiptCapture, type ReceiptLine } from './receipt.ts';
+import { keptCapture, nouillesOrder, pauletteBottom, pauletteOrder, pauletteTop, receiptCapture, type ReceiptLine } from './receipt.ts';
 
 export interface Demo {
   /** Where the app answers, with the API behind its proxy. */
@@ -456,6 +457,34 @@ const fillFilterSheet = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator(applyGrid).click();
   await page.locator('dialog[open] input[inputmode="decimal"]').first().fill('20');
 };
+
+/**
+ * The sheet of the filters over the demo tags (`withTags`), the sheet of the tags opened from the line « Étiquettes » and « Rallye » chosen in it,
+ * then that sheet closed (`line`), or the filters too, over the list filtered (`list`).
+ */
+const taggedFilters = (shown: 'choice' | 'line' | 'list', dark = false): Pick<Screen, 'reach' | 'leave'> =>
+  withTags(async (page, demo) => {
+    if (dark) {
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
+    await openFilterSheet(page, demo);
+    // The chevron of the line, the one opener right under a section of the sheet.
+    await page.locator('dialog[open] section > button[aria-haspopup="dialog"]').click();
+    const choice = page.locator('dialog[open] dialog[open]');
+    await choice.waitFor();
+    // The second type, « Événement ».
+    await choice.locator('section').nth(1).locator('button').filter({ hasText: 'Rallye' }).click();
+    await choice.locator('button[aria-pressed="true"]').waitFor();
+    if (shown === 'choice') {
+      return;
+    }
+    await choice.locator('h2 + button').click();
+    await choice.waitFor({ state: 'hidden' });
+    if (shown === 'list') {
+      await page.locator('dialog[open] > div > button:last-child').click();
+      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+    }
+  });
 
 /** The list under those filters, the sheet closed by its last button: the summary in the band, the heading over the list. */
 const filteredList = async (page: Page, demo: Demo): Promise<void> => {
@@ -1355,6 +1384,117 @@ const capturesExpense = (target: 'history' | 'restore'): Pick<Screen, 'reach' | 
       if (target === 'restore') {
         await page.locator('main ol > li:nth-child(2) button[aria-haspopup="dialog"]').click({ timeout: 2000 });
         await page.locator('dialog[open]').waitFor();
+      }
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/**
+ * The order of 65,18 € kept with its two invented captures, as a phone sends it: the value of each capture, then the expense that cites them, its
+ * first three dishes each to one member and the rest to the first three, paid by the first; sent through the API under a new id at each shot,
+ * deleted after it, and opened in « Modifier la dépense ». `second` serves the second capture as offline (its picture failing) or as missing on the
+ * server since twenty minutes; `rank` opens the viewer on that capture, `remove` asks to take it out from there.
+ */
+const keptExpense = ({ second, rank, remove = false }: { second?: 'offline' | 'lost'; rank?: number; remove?: boolean } = {}): Pick<
+  Screen,
+  'reach' | 'leave'
+> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const browser = page.context().browser();
+      if (browser === null) {
+        throw new Error('no browser to draw the captures');
+      }
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const three = group.members.slice(0, 3).map((member) => member.id);
+      const operation = { id: `captures-gardees-${crypto.randomUUID()}`, title: 'Chez Paulette Burgers', date: '2026-12-04' };
+      const kept = [await keptCapture(browser, pauletteTop), await keptCapture(browser, pauletteBottom)];
+      const versions: string[] = [];
+      for (const capture of kept) {
+        const value = encodeStoredCapture(capture);
+        const version = await captureVersion(value);
+        const response = await fetch(`${demo.appUrl}/api/groups/${demo.token}/operations/${operation.id}/captures/${version}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: value,
+        });
+        if (!response.ok) {
+          throw new Error(`capture not kept: ${String(response.status)}`);
+        }
+        versions.push(version);
+      }
+      const read = readReceiptOrder(kept.map((capture) => capture.reading));
+      if (read.kind !== 'order') {
+        throw new Error('the two captures read as one order');
+      }
+      const items = [
+        ...read.order.dishes.map((dish, index) => ({
+          label: dish.label,
+          amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
+          members: index < 3 ? three.slice(index, index + 1) : three,
+        })),
+        ...read.order.fees.map((fee) => ({ label: fee.label, amount: fee.amount, members: three })),
+      ];
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: three[0],
+        recordedAt: '2026-12-04T19:50:00Z',
+        captures: versions.map((version) => ({ version })),
+        entry: {
+          version: 2,
+          kind: 'expense',
+          payer: three[0],
+          total: items.reduce((sum, item) => sum + item.amount, 0),
+          lines: [],
+          items,
+        },
+      });
+      written = operation;
+      const [, other] = versions;
+      if (second !== undefined && other !== undefined) {
+        // Through the context, which also routes the requests of the service worker that preloads the captures. Offline, its picture only, its
+        // reading on the phone already; lost, both.
+        await page
+          .context()
+          .route(new RegExp(`/captures/${other}${second === 'offline' ? '' : '(/reading)?'}$`), (route) =>
+            second === 'offline'
+              ? route.abort('internetdisconnected')
+              : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'capture_not_found' }) }),
+          );
+        if (second === 'lost') {
+          const key = `${operation.id}/${other}`;
+          await page.addInitScript((missing) => {
+            localStorage.setItem('la-pince:captures-missing', JSON.stringify({ [missing]: Date.now() - 20 * 60_000 }));
+          }, key);
+        }
+      }
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/modifier`);
+      const thumbnails = page.locator('form section[aria-label]:not([data-gap]) ul button');
+      await thumbnails.nth(1).waitFor({ timeout: 5000 });
+      if (second === undefined) {
+        await page.locator('form section[aria-label] ul img').nth(1).waitFor();
+      }
+      if (rank === undefined) {
+        return;
+      }
+      await thumbnails.nth(rank - 1).click();
+      await page.locator('dialog[open] section:not([inert])').waitFor({ timeout: 2000 });
+      await page.waitForFunction((index) => {
+        const track = document.querySelector('dialog[open] section:not([inert])')?.parentElement;
+        return track !== null && track !== undefined && Math.abs(track.scrollLeft - index * track.clientWidth) < 1;
+      }, rank - 1);
+      if (remove) {
+        await page.locator('dialog[open] header button').last().click();
+        await page.locator('dialog[open]').nth(1).waitFor({ timeout: 2000 });
       }
     },
     leave: async (demo) => {
@@ -2294,6 +2434,10 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'filtres-supprimees-feuille', label: 'Feuille des filtres : supprimées « Avec »', reach: deletedList(1, { sheet: true }) },
+  { name: 'filtres-etiquettes-ligne', label: 'Feuille des filtres : la ligne Étiquettes, Rallye choisie', ...taggedFilters('line') },
+  { name: 'filtres-etiquettes-choix', label: 'Choix des étiquettes du filtre : Rallye choisie', ...taggedFilters('choice') },
+  { name: 'filtres-etiquettes-choix-sombre', label: 'Choix des étiquettes du filtre, thème sombre', ...taggedFilters('choice', true) },
+  { name: 'filtres-etiquettes-resume', label: 'Liste filtrée sur Rallye : résumé et en-tête', ...taggedFilters('list') },
   {
     name: 'liste-avec-supprimees',
     label: 'Liste avec les supprimées : barrées parmi les autres, en-tête « hors supprimées »',
@@ -2934,6 +3078,36 @@ export const screens: readonly Screen[] = [
     name: 'ticket-visionneuse-ecart',
     label: 'Dépense avec ticket : la visionneuse, un prix mal tapé, 6,00 € de trop',
     reach: (page, demo) => openViewer(page, demo, 1, () => assignItem(page, 2, [1], '21,50')),
+  },
+  {
+    name: 'modifier-captures',
+    label: 'Modifier une dépense avec ticket : le bandeau des deux captures gardées',
+    ...keptExpense(),
+  },
+  {
+    name: 'modifier-captures-visionneuse',
+    label: 'Modifier une dépense avec ticket : la visionneuse, capture 2 et ses lignes lues',
+    ...keptExpense({ rank: 2 }),
+  },
+  {
+    name: 'modifier-captures-retrait',
+    label: 'Modifier une dépense avec ticket : retirer la capture 2',
+    ...keptExpense({ rank: 2, remove: true }),
+  },
+  {
+    name: 'modifier-captures-hors-ligne',
+    label: 'Modifier une dépense avec ticket : la capture 2 pas sur ce téléphone, hors ligne',
+    ...keptExpense({ second: 'offline' }),
+  },
+  {
+    name: 'modifier-captures-hors-ligne-visionneuse',
+    label: 'Modifier une dépense avec ticket : la capture 2 hors ligne, dans la visionneuse',
+    ...keptExpense({ second: 'offline', rank: 2 }),
+  },
+  {
+    name: 'modifier-captures-perdue',
+    label: 'Modifier une dépense avec ticket : la capture 2 introuvable depuis 20 minutes, à retirer',
+    ...keptExpense({ second: 'lost', rank: 2 }),
   },
   {
     name: 'ticket-visionneuse-retrait',

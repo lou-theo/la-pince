@@ -38,6 +38,7 @@ import layout from './Layout.module.css';
 import { LineSheet, type OpenItem } from './LineSheet.tsx';
 import styles from './SplitStep.module.css';
 import { SplitBand } from './TicketBand.tsx';
+import type { MissingCapture } from './useKeptCaptures.ts';
 import { type GroupView, payerNames } from './view.ts';
 
 interface SplitStepProps {
@@ -59,10 +60,12 @@ interface SplitStepProps {
 interface SplitReceipt {
   readonly captures: TicketCaptures;
   readonly picture: (key: string) => string | undefined;
-  /** Opens the gallery for one more capture. */
-  readonly onAdd: () => void;
-  /** Takes a capture out from the viewer, the order then read again on those left. */
-  readonly onRemove: (key: string) => void;
+  /** Opens the gallery for one more capture; none, no capture can be added. */
+  readonly onAdd?: () => void;
+  /** Takes a capture out from the viewer, the order then read again on those left; none, no capture can be taken out. */
+  readonly onRemove?: (key: string) => void;
+  /** Captures kept with a saved expense: why one is not shown whole. */
+  readonly missing?: (key: string) => MissingCapture | undefined;
   /**
    * The band of the expense's step while a capture added here is read, or the reading stopped or paused: the lines wait for the order read on
    * every capture, untouchable meanwhile, a reading changing the places of the sheet's line.
@@ -147,7 +150,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
               picture={receipt.picture}
               photos={view.edit.photos}
               state={state}
-              onAdd={receipt.onAdd}
+              {...(receipt.onAdd === undefined ? {} : { onAdd: receipt.onAdd })}
+              {...(receipt.missing === undefined ? {} : { saved: true })}
               onView={(capture) => {
                 setViewing({ capture, overSheet: false });
               }}
