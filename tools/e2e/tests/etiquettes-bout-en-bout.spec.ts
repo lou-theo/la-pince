@@ -92,7 +92,11 @@ test('a tag created from the entry, preselected offline, seen on another phone w
 
   // The other phone, at its next sync: the expense entered offline with its tag, the change of the first in its history.
   await openTab(second, 'Dépenses');
-  await wake(second);
+  // Woken again until it shows: a wake that falls during a reading already on its way joins it, and may miss the expense.
+  await expect(async () => {
+    await wake(second);
+    await expect(second.locator(`a[href$="/operations/${offline}"]`)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await second.locator(`a[href$="/operations/${offline}"]`).click();
   const seen = second.getByRole('list', { name: 'Étiquettes' }).getByRole('listitem');
   await expect(seen).toHaveText(['Montagne']);
