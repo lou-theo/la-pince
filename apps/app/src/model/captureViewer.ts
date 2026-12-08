@@ -136,13 +136,13 @@ export function captureView(
     const amounts = new Set(given.map(amountOf));
     const each = amounts.size === 1 ? [...amounts][0] : undefined;
     const description =
-      row.role !== 'dish'
-        ? undefined
-        : first === undefined
-          ? line !== undefined && 'quantity' in line
-            ? choicesDescription(line.options ?? [])
-            : undefined
-          : first.description?.trim();
+      first === undefined
+        ? line !== undefined && 'quantity' in line
+          ? choicesDescription(line.options ?? [])
+          : undefined
+        : row.role === 'dish'
+          ? first.description?.trim()
+          : undefined;
     lines.push({
       row: index,
       role: row.role,
