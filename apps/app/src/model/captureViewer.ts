@@ -196,36 +196,38 @@ const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ 
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
 
 /**
- * What tells apart, over all the articles, separate amounts of the same list and label: description and amount, then either, then neither. A line
- * read without a description tells nothing apart by it without the amount, and without the description only a separate amount without one is
- * taken: otherwise two dishes of the same name, one of them taken out or its capture not loaded yet, would cross.
+ * The passes over all the articles that take a separate amount of the same list and label. A saved one reopened (`reopening`) has the description
+ * read, as its label, the amount telling apart two of the same: a description retouched does not match, so that two dishes of the same name and
+ * price never cross, even with the capture of one not loaded yet. A line typed taken by a line read for the first time (`adding`) has its amount,
+ * one of the same description first, then any.
  */
-const PASSES = [
-  { byDescription: true, byAmount: true },
-  { byDescription: true, byAmount: false },
-  { byDescription: false, byAmount: true },
-  { byDescription: false, byAmount: false },
-] as const;
+const PASSES = {
+  reopening: [
+    { byDescription: true, byAmount: true },
+    { byDescription: true, byAmount: false },
+  ],
+  adding: [
+    { byDescription: true, byAmount: true },
+    { byDescription: false, byAmount: true },
+  ],
+} as const;
 
 /**
- * The separate amounts not read that the articles of `lines` take, each once, in the order's order: one of the same list and label, the one of the
- * article's description and amount first over all the articles (two dishes of the same name and price, decision of the import, point 31), then as
- * `PASSES` goes on, `sameAmount` keeping only those of the article's amount. One taken is read and retouched (a line of the person's own); `left`
- * gives the articles that took none.
+ * The separate amounts not read that the articles of `lines` take, each once, in the order's order, as `PASSES` goes (decision of the import,
+ * point 31), `sameAmount` for a line typed taken by a line read for the first time. One taken is read and retouched (a line of the person's own);
+ * `left` gives the articles that took none.
  */
 function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmount: boolean): { items: ItemDraft[]; left: Unit[] } {
   const units = lines.flatMap((line) => line.amounts.map((amount, unit): Unit => ({ line, unit, amount })));
   const taken = new Map<number, Unit>();
-  const take = (unit: Unit, { byDescription, byAmount }: (typeof PASSES)[number]) => {
+  const take = (unit: Unit, { byDescription, byAmount }: { readonly byDescription: boolean; readonly byAmount: boolean }) => {
     const place = items.findIndex(
       (item, index) =>
         item.read === undefined &&
         !taken.has(index) &&
         fitsList(item, unit.line.list) &&
         item.label.trim() === unit.line.label.trim() &&
-        (byDescription
-          ? (byAmount || unit.line.description !== undefined) && (item.description ?? '').trim() === (unit.line.description ?? '').trim()
-          : (item.description ?? '').trim() === '') &&
+        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '').trim()) &&
         (!byAmount || typedCents(item.amount) === unit.amount),
     );
     if (place >= 0) {
@@ -236,7 +238,7 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
     const used = new Set(taken.values());
     return units.filter((unit) => !used.has(unit));
   };
-  for (const pass of PASSES.filter(({ byAmount }) => !sameAmount || byAmount)) {
+  for (const pass of sameAmount ? PASSES.adding : PASSES.reopening) {
     for (const unit of left()) {
       take(unit, pass);
     }

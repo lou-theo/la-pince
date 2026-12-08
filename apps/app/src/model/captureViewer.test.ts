@@ -344,17 +344,20 @@ describe('reopened', () => {
     // The one with bacon left at another price: its description still finds its line, before any of the same label.
     const repriced = reopened(reopen(retype(apply(imported(), { type: 'removeItem', index: 0 }), 0, { amount: '14,00' })), AB, ['a', 'b']);
     expect(repriced.items[0]?.read?.sources).toStrictEqual([{ capture: 'a', row: 4 }]);
-    // A dish without choices taken out, the other of the same name its description cleared: no description is no match without the amount.
-    const P = capture({ role: 'title', text: 'Pizzeria Inventée' }, dish('Pizza', 1200), dish('Pizza', 1500, { options: ['Grande'] }), {
+    // A dish with choices taken out, the one of the same name without choices at another price: it keeps its own line, not the other's.
+    const P = capture({ role: 'title', text: 'Pizzeria Inventée' }, dish('Pizza', 1500, { options: ['Grande'] }), dish('Pizza', 1200), {
       role: 'total',
       text: 'Total',
       amount: 2700,
     });
     const pizzas = readReceiptOrder([P]);
-    const cleared = retype(apply(imported(pizzas, ['p']), { type: 'removeItem', index: 0 }), 0, { description: '' });
-    const left = reopened(reopen(cleared), pizzas, ['p']);
+    const repricedPizza = retype(apply(imported(pizzas, ['p']), { type: 'removeItem', index: 0 }), 0, { amount: '13,00' });
+    const left = reopened(reopen(repricedPizza), pizzas, ['p']);
     expect(left.items[0]?.read?.sources).toStrictEqual([{ capture: 'p', row: 2 }]);
     expect(left.receipt?.dismissed.map((mark) => mark.sources)).toStrictEqual([[{ capture: 'p', row: 1 }]]);
+    // A dish without description does not take the line of one with choices, of the same name and price.
+    const plain = apply(expense(), { type: 'item', index: undefined, item: { label: 'Burger maison', amount: '13,90', members: [alice] } });
+    expect(reopened(plain, cheddarAlone, ['c']).items[0]?.read).toBeUndefined();
   });
 
   it('matches a discount with a discount only, and reads nothing outside an order', () => {
@@ -392,10 +395,17 @@ describe('withSavedReading', () => {
   });
 
   it('takes a line typed by hand of the same label and amount as a new one, and brings a new one beside a typed line of another amount', () => {
-    const typed = (amount: string) =>
-      apply(imported(readReceiptOrder([A]), ['a']), { type: 'item', index: undefined, item: { label: 'Tarte fine', amount, members: [carol] } });
+    const typed = (amount: string, description?: string) =>
+      apply(imported(readReceiptOrder([A]), ['a']), {
+        type: 'item',
+        index: undefined,
+        item: { label: 'Tarte fine', ...(description === undefined ? {} : { description }), amount, members: [carol] },
+      });
     const same = withSavedReading(savedOnA(typed('4,50')), AB, ['a', 'b']);
     expect(labels(same.state).filter((label) => label === 'Tarte fine')).toHaveLength(1);
+    // A description typed does not keep the line read from taking it: the same dish, not twice.
+    const described = withSavedReading(savedOnA(typed('4,50', 'Sans sucre')), AB, ['a', 'b']);
+    expect(described.state.items.filter((item) => item.label === 'Tarte fine').map((item) => item.description)).toStrictEqual(['Sans sucre']);
     expect(same.state.items.find((item) => item.label === 'Tarte fine')).toMatchObject({ members: [carol], read: { touched: true } });
     const other = withSavedReading(savedOnA(typed('4,00')), AB, ['a', 'b']);
     expect(other.state.items.filter((item) => item.label === 'Tarte fine').map((item) => item.amount)).toStrictEqual(['4,50', '4,00']);

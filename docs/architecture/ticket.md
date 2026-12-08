@@ -568,11 +568,9 @@ Une somme donne le montant que la commande a retenu, l'autre lecture du total qu
 
 `reopened` rapproche une dépense enregistrée avec ses captures, rouverte par `editForm`, de la lecture de ses captures gardées : chaque montant à part est rapproché d'un article d'une ligne lue de même rubrique (une remise d'une remise, un montant à payer d'un plat ou d'un frais) et de même libellé, espaces de bord ignorés.
 
-La description puis le montant départagent deux montants à part de même libellé, en quatre passes sur tous les articles : même description et même montant, même description, même montant, puis même libellé seul ; deux plats de même nom et même prix ne se croisent pas.
+La description compte comme le libellé : un montant à part n'est rapproché que d'une ligne de même description (aucune des deux, ou la même), pour que deux plats de même nom et même prix ne se croisent pas, même quand la capture de l'un n'est pas encore chargée (hors ligne).
 
-Sans la description, seul un montant à part sans description est rapproché : un plat dont l'autre de même nom et même prix a été retiré à la main ne prend pas sa ligne, même quand sa propre capture n'est pas encore chargée (hors ligne).
-
-Une ligne lue sans description ne départage rien par elle sans le montant : un plat sans choix ne prend pas, à un autre prix, le plat de même nom dont la description a été effacée.
+Le montant départage deux montants à part de même libellé et même description : une première passe rapproche les articles des montants à part de même montant, une seconde les articles restants de tout montant à part de même libellé et même description.
 
 Un libellé ou une description retouchés ne se rapprochent pas, leur ligne reste tapée.
 
@@ -596,7 +594,7 @@ Le rapprochement n'est pas enregistré : il se refait à chaque ouverture.
 
 Une répartition par parts le reste après cette lecture, que `withReading` met en répartition par montants : le reste se partagerait sinon à parts égales au lieu des parts enregistrées.
 
-Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, celui de même description d'abord, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer.
+Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, celui de même description d'abord, sinon un autre quelle que soit sa description, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer.
 
 Les lignes lues reviennent en tête du formulaire, dans l'ordre de la commande, comme après toute lecture : une capture qui n'apporte rien peut changer l'ordre des montants à part.
 
