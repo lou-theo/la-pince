@@ -14,7 +14,7 @@ const MAX_LINES = 100;
 export const MAX_ENTRY_ITEMS = 100;
 // Same bound as an operation's title.
 const MAX_ITEM_LABEL_LENGTH = 100;
-// Room for the choices of a dish read on a receipt (« Oignons, Cordon bleu, Curry ×2 »), twice the label.
+// Room for the choices of a dish read on a receipt (« Oignons, Cordon bleu, Curry ×2 »), which run longer than its name.
 export const MAX_ITEM_DESCRIPTION_LENGTH = 200;
 
 const positiveCentsSchema = centsSchema.refine((amount) => amount > 0, 'zero_amount');

@@ -170,7 +170,7 @@ describe('a separate amount', () => {
         apply(initial, { type: 'item', index: 0, item: { label: 'Burger', description: 'Bacon', amount: '10', members: [alice] } }),
       ),
     ).toBe(true);
-    // A description left blank says the same as none.
+    // Taking a description away is a change; a blank one says the same as none.
     expect(hasChanged(initial, apply(initial, { type: 'item', index: 0, item: { label: 'Burger', amount: '10', members: [alice] } }))).toBe(true);
     const none = apply(forFour('40'), item('10', [alice], 'Burger'));
     expect(

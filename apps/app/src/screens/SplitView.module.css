@@ -6,7 +6,7 @@
   font-weight: 600;
 }
 
-/* Under a name: each one's part of a separate amount, or a member's part of them. */
+/* Under a name: the description of a separate amount and each one's part of it, or a member's part of them. */
 .sub {
   display: block;
   color: var(--color-muted);
@@ -16,15 +16,6 @@
 
 .unnamed {
   color: var(--color-muted);
-}
-
-/* Under the label of a separate amount, in full: what it holds (the choices of a dish). */
-.description {
-  display: block;
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-  font-weight: 400;
-  overflow-wrap: anywhere;
 }
 
 /* What the split says above the lines, and « total » over their column. */
