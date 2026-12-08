@@ -205,7 +205,7 @@ const PASSES = [
 
 /**
  * The separate amounts not read that the articles of `lines` take, each once, in the order's order: one of the same list and label, the one of the
- * article's description and amount first over all the articles (two dishes of the same name and price, decision of the import, point 37), then as
+ * article's description and amount first over all the articles (two dishes of the same name and price, decision of the import, point 31), then as
  * `PASSES` goes on, `sameAmount` keeping only those of the article's amount. One taken is read and retouched (a line of the person's own); `left`
  * gives the articles that took none.
  */
@@ -219,7 +219,7 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
         !taken.has(index) &&
         fitsList(item, unit.line.list) &&
         item.label.trim() === unit.line.label.trim() &&
-        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '')) &&
+        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '').trim()) &&
         (!byAmount || typedCents(item.amount) === unit.amount),
     );
     if (place >= 0) {

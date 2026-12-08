@@ -338,6 +338,9 @@ describe('reopened', () => {
       ['Bacon, sans oignons', [{ capture: 'a', row: 4 }]],
     ]);
     expect(retyped.receipt?.dismissed).toStrictEqual([]);
+    // The one with bacon left at another price: its description still finds its line, before any of the same label.
+    const repriced = reopened(reopen(retype(apply(imported(), { type: 'removeItem', index: 0 }), 0, { amount: '14,00' })), AB, ['a', 'b']);
+    expect(repriced.items[0]?.read?.sources).toStrictEqual([{ capture: 'a', row: 4 }]);
   });
 
   it('matches a discount with a discount only, and reads nothing outside an order', () => {
