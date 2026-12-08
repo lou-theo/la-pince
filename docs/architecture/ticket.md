@@ -526,6 +526,8 @@ Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert
 
 Sous l'image, la liste de `captureView` : « Lu sur la capture N », « 7 lignes » et l'état du total quand il ne tombe pas juste (« 6,00 € de trop » en rouge, « il manque 4,50 € »), puis chaque ligne avec sa pastille, son libellé (le jour en quelques lettres, le numéro en « Commande n° 4821 »), un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, une remise sans signe avec le mot « remise ».
 
+Sous le libellé d'un plat, sa description en petit et en gris, sur deux lignes au plus (`description` de `captureView`) : celle de son premier montant à part, comme son libellé, ou ses choix lus quand aucun montant à part ne lui est rapproché (retiré à la main, ou description retouchée sur une dépense rouverte) ; deux plats de même nom s'y distinguent comme dans la répartition ; frais et remises n'en montrent pas.
+
 Une ligne qui porte des montants à part s'ouvre au toucher sur la feuille du premier d'entre eux (`LineSheet`, la même que depuis la liste de la répartition, marquée retouchée de même), par-dessus la visionneuse, qui la retrouve à jour une fois la feuille fermée ; la feuille n'y offre pas « Voir la capture », la visionneuse étant dessous.
 
 Pendant la relecture d'une commande, après un retrait, les lignes ne se touchent pas : une lecture change les rangs que la feuille désigne.
