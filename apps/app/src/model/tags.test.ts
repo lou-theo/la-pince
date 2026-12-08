@@ -15,6 +15,7 @@ import {
   liveTagsOf,
   lowerFirst,
   nameTakenBy,
+  newTagName,
   searchTags,
   tagShifts,
   tagUses,
@@ -127,6 +128,17 @@ describe('a name typed', () => {
     expect(Array.from(cleanTagName(long))).toHaveLength(MAX_TAG_NAME_LENGTH);
     expect(cleanTagName(`${'a'.repeat(MAX_TAG_NAME_LENGTH - 1)} b`)).toBe('a'.repeat(MAX_TAG_NAME_LENGTH - 1));
   });
+
+  it('starts with a capital once created from a search, the rest as typed', () => {
+    expect(newTagName('  lac d’Annecy ')).toBe('Lac d’Annecy');
+    expect(newTagName('été')).toBe('Été');
+    expect(newTagName('SNCF')).toBe('SNCF');
+    expect(newTagName('iPhone')).toBe('iPhone');
+    expect(newTagName('eBay achats')).toBe('eBay achats');
+    expect(newTagName('🍕 pizza')).toBe('🍕 pizza');
+    expect(Array.from(newTagName('a'.repeat(MAX_TAG_NAME_LENGTH + 5)))).toHaveLength(MAX_TAG_NAME_LENGTH);
+    expect(newTagName('  ')).toBe('');
+  });
 });
 
 describe('the names of the types', () => {
@@ -205,6 +217,7 @@ describe('the tags chosen in the filters', () => {
     expect(lowerFirst('TVA réduite')).toBe('TVA réduite');
     expect(lowerFirst('A7')).toBe('A7');
     expect(lowerFirst('X')).toBe('x');
+    expect(lowerFirst('À')).toBe('à');
     expect(lowerFirst('')).toBe('');
   });
 });

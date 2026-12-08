@@ -104,6 +104,16 @@ export function nameTakenBy(tags: readonly Tag[], type: TagTypeId, name: string,
 /** A name as typed, ready to send: trimmed, and cut to the longest a name may be, by characters as the server counts them, never inside one. */
 export const cleanTagName = (typed: string): string => Array.from(typed.trim()).slice(0, MAX_TAG_NAME_LENGTH).join('').trim();
 
+/**
+ * The name of a tag created from a search, ready to send: a first word typed all in lower case takes a capital (« lac » makes « Lac »), one with a
+ * capital of its own staying as typed (« iPhone »).
+ */
+export const newTagName = (typed: string): string => {
+  const trimmed = typed.trim();
+  const first = trimmed.replace(/\s.*$/su, '');
+  return cleanTagName(first === first.toLocaleLowerCase('fr-FR') ? trimmed.charAt(0).toLocaleUpperCase('fr-FR') + trimmed.slice(1) : trimmed);
+};
+
 /** The names of the types of the group in their order, as its line on the tab Le groupe says them: « Catégorie, Événement ». */
 export const typeNames = (types: readonly TagType[]): string => types.map((type) => type.name).join(', ');
 

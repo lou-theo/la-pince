@@ -31,3 +31,67 @@
   color: var(--color-muted);
   font-size: 0.9375rem;
 }
+
+/* Creating the tag searched, one line per type that may hold it. */
+.create {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.create li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.createButton {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 0.875rem;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.createButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.createButton svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.createType {
+  color: var(--tag-strong);
+}
+
+.offline,
+.error {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.offline {
+  color: var(--color-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.create .error {
+  padding: 0 0.875rem var(--space-2);
+}

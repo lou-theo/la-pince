@@ -32,6 +32,7 @@ export const scenarios = [
   'group-icon',
   'group-tags',
   'tags-history',
+  'tags-entry',
   'tags-filters',
   'emoji-import',
   'emoji-open',

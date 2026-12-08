@@ -15,7 +15,7 @@ import {
 
 import { resolvedEmoji } from './emojiDisplay.ts';
 import type { OperationView } from './group.ts';
-import { byRecentUse, liveTagsOf, type TagUses } from './tags.ts';
+import { archivedTagsOf, byRecentUse, liveTagsOf, lowerFirst, nameTakenBy, newTagName, searchTags, type TagUses } from './tags.ts';
 
 /**
  * What the form keeps of the tags, by type: a tag chosen, or `null` for a type whose tag was taken out, which then takes no preselection while the
@@ -164,7 +164,7 @@ export function revisionTagsOf(choices: TagChoices | undefined): RevisionTags | 
 
 /** What shows while the form shows no tag: the types of the group, the first as named, the others from a small letter (« Catégorie, événement »). */
 export function tagPlaceholder(types: readonly TagType[]): string {
-  return types.map((type, index) => (index === 0 ? type.name : type.name.charAt(0).toLocaleLowerCase('fr-FR') + type.name.slice(1))).join(', ');
+  return types.map((type, index) => (index === 0 ? type.name : lowerFirst(type.name))).join(', ');
 }
 
 /**
@@ -176,6 +176,31 @@ export function sheetOrder(type: TagTypeId, tags: readonly Tag[], slot: TagSlot 
     (tag, index, all): tag is Tag => tag !== undefined && all.findIndex((other) => other?.id === tag.id) === index,
   );
   return [...head, ...byRecentUse(liveTagsOf(tags, type), uses).filter((tag) => !head.includes(tag))];
+}
+
+/** What a search of the sheet shows: the types with a tag found, then the types the name searched may be created in. */
+export interface SheetSearch {
+  readonly found: readonly { readonly type: TagType; readonly tags: readonly Tag[] }[];
+  /** The name a tag created from the search would have. */
+  readonly name: string;
+  /** The types where no tag has that name, archived ones included: those it may be created in. */
+  readonly creatable: readonly TagType[];
+}
+
+/**
+ * A search of the sheet (decision `docs/decisions/etiquettes.md`, point 12): under each type in their order, the tags found, archived ones included,
+ * those not archived first, the last used first, then the archived by name; a type without a tag found is left out.
+ */
+export function sheetSearch(group: GroupTagLists, query: string, uses: TagUses): SheetSearch {
+  const matches = searchTags(group.tags, query);
+  const name = newTagName(query);
+  return {
+    found: group.tagTypes
+      .map((type) => ({ type, tags: [...byRecentUse(liveTagsOf(matches, type.id), uses), ...archivedTagsOf(matches, type.id)] }))
+      .filter((section) => section.tags.length > 0),
+    name,
+    creatable: name === '' ? [] : group.tagTypes.filter((type) => nameTakenBy(group.tags, type.id, name) === undefined),
+  };
 }
 
 /**

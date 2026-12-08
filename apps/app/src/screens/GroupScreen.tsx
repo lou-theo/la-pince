@@ -136,8 +136,16 @@ function GroupLoader({ token }: { readonly token: string }) {
     // keyword is saved) would otherwise answer in either order, the later group shown first then undone by the earlier one, and the next list
     // of keywords sent from it would drop the one saved in between.
     let tagEdits: Promise<unknown> = Promise.resolve();
-    const tagShown = <E extends string>(send: () => Promise<ApiResult<GroupResponse, E>>) => {
-      const next = tagEdits.then(async () => shown(await send()));
+    // `readFirst`: refusals answered once the group is read again, the screen judging them from the group as it is now (a name taken finds its tag).
+    const tagShown = <E extends string>(send: () => Promise<ApiResult<GroupResponse, E>>, readFirst: readonly E[] = []) => {
+      const next = tagEdits.then(async () => {
+        const result = await send();
+        if (!result.ok && readFirst.includes(result.error)) {
+          await store.reread();
+          return result;
+        }
+        return shown(result);
+      });
       tagEdits = next.catch(() => undefined);
       return next;
     };
@@ -164,7 +172,7 @@ function GroupLoader({ token }: { readonly token: string }) {
       createTagType: (type) => tagShown(() => client.createTagType(token, type)),
       updateTagType: (id, update) => tagShown(() => client.updateTagType(token, id, update)),
       deleteTagType: (id) => tagShown(() => client.deleteTagType(token, id)),
-      createTag: (tag) => tagShown(() => client.createTag(token, tag)),
+      createTag: (tag) => tagShown(() => client.createTag(token, tag), ['tag_name_taken', 'tag_type_unavailable']),
       updateTag: (id, update) => tagShown(() => client.updateTag(token, id, update)),
       deleteTag: (id) => tagShown(() => client.deleteTag(token, id)),
     };

@@ -21,6 +21,7 @@ import {
   revisionTagsOf,
   savedTags,
   sheetOrder,
+  sheetSearch,
   type TagChoices,
   tagHistory,
   tagPlaceholder,
@@ -214,6 +215,8 @@ describe('tagPlaceholder', () => {
   it('names the types, the first as named and the others from a small letter', () => {
     expect(tagPlaceholder([category, event, tagType('place', 'Lieu')])).toBe('Catégorie, événement, lieu');
     expect(tagPlaceholder([event])).toBe('Événement');
+    // An acronym keeps its capitals.
+    expect(tagPlaceholder([category, tagType('train', 'SNCF')])).toBe('Catégorie, SNCF');
   });
 });
 
@@ -238,5 +241,35 @@ describe('the order of the sheet', () => {
     const fresh = tag('fresh', 'category', 'Ajoutée');
     const opened = [tagId('old'), tagId('transport'), tagId('gone'), tagId('food')];
     expect(keptOrder(opened, [food, fresh, transport], [...tags, fresh])).toStrictEqual([old, transport, food, fresh]);
+  });
+});
+
+describe('the search of the sheet', () => {
+  const uses = tagUses(operations());
+  const names = (search: ReturnType<typeof sheetSearch>) =>
+    search.found.map((section) => [section.type.name, section.tags.map((shown) => shown.name)]);
+
+  it('shows the tags found under their type, the archived after the others, and creates the name in every type without it', () => {
+    const plane = tag('plane', 'category', 'Avion');
+    const search = sheetSearch({ tagTypes, tags: [...tags, plane] }, 'a', uses);
+    expect(names(search)).toStrictEqual([
+      ['Catégorie', ['Avion', 'Ancienne']],
+      ['Événement', ['Noël au chalet']],
+    ]);
+    expect(search.name).toBe('A');
+    expect(search.creatable).toStrictEqual([category, event]);
+  });
+
+  it('creates a name in no type that has it, an archived tag holding its name, case and accents aside', () => {
+    expect(sheetSearch(group, 'BAR', uses).creatable).toStrictEqual([event]);
+    expect(sheetSearch(group, 'ancienne', uses).creatable).toStrictEqual([event]);
+    expect(sheetSearch(group, 'noel au chalet', uses).creatable).toStrictEqual([category]);
+  });
+
+  it('gives a name with a capital first, and nothing to create without one', () => {
+    const search = sheetSearch(group, '  lac ', uses);
+    expect(search.found).toStrictEqual([]);
+    expect(search.name).toBe('Lac');
+    expect(sheetSearch(group, '   ', uses).creatable).toStrictEqual([]);
   });
 });

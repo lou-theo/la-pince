@@ -3069,6 +3069,17 @@ export const screens: readonly Screen[] = [
     }),
   },
   {
+    name: 'saisie-etiquettes-recherche',
+    label: 'Nouvelle dépense : recherche « lac » dans la feuille des étiquettes, une archivée, et créer dans chaque type',
+    ...withTolls(async (page, demo) => {
+      await typeToll(page, demo);
+      await page.locator(`${tagsRow} > button[aria-haspopup="dialog"]`).click({ timeout: 2000 });
+      // The search of the sheet, which the sheet before did not have: absent there.
+      await page.locator('dialog[open] input[type="search"]').fill('lac', { timeout: 2000 });
+      await page.locator('dialog[open] ul button').first().waitFor();
+    }),
+  },
+  {
     name: 'saisie-etiquettes-sombre',
     label: 'Nouvelle dépense « Péage », thème sombre',
     ...withTolls(async (page, demo) => {

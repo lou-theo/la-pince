@@ -50,7 +50,7 @@ Une dépense lit ses étiquettes dans `OperationView.tags`, d'où une étiquette
 
 Une étiquette par type et par dépense : la somme des lignes et de « Sans <type> » égale, au centime et en nombre, le total et le nombre des chiffres clés, propriété tirée au hasard dans les tests.
 
-Lignes par montant, puis nombre de dépenses, puis nom ; « Sans <type> » en dernier, masquée quand aucune dépense ne lui revient, le nom du type écrit avec une minuscule initiale (« Sans catégorie »).
+Lignes par montant, puis nombre de dépenses, puis nom ; « Sans <type> » en dernier, masquée quand aucune dépense ne lui revient, le nom du type écrit avec une minuscule initiale (« Sans catégorie »), un sigle gardé (`lowerFirst`, `apps/app/src/model/tags.ts`).
 
 Pourcentages par `countPercents` sur les montants de toutes les lignes, une fois : une étiquette garde le sien pliée, dépliée et dans le tableau masqué, la ligne « N autres étiquettes » prenant la somme de ceux qu'elle regroupe.
 
