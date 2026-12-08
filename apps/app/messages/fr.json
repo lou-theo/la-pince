@@ -1058,6 +1058,7 @@
   "ticket_failed": "Lecture impossible sur ce téléphone",
   "ticket_failed_reason": "Le lecteur n'a pas pu lire les captures.",
   "ticket_without": "Continuer sans le ticket",
+  "ticket_cancel_add": "Annuler l'ajout",
   "ticket_read_one": "1 capture lue",
   "ticket_read": "{count} captures lues",
   "ticket_check": "Vérifie le titre, le montant et la date.",
@@ -1110,6 +1111,10 @@
   "ticket_useless": "Captures {ranks} : rien de nouveau, pas gardées.",
   "ticket_over_cap_one": "1 de plus pas gardée : {max} au plus par dépense.",
   "ticket_over_cap": "{count} de plus pas gardées : {max} au plus par dépense.",
+  "ticket_added_one": "Capture {rank} ajoutée : {lines}.",
+  "ticket_added": "Captures {ranks} ajoutées : {lines}.",
+  "ticket_added_lines_one": "1 ligne nouvelle",
+  "ticket_added_lines": "{count} lignes nouvelles",
   "captures_not_kept_only": "Capture non gardée",
   "captures_not_kept_all": "Les {count} captures non gardées",
   "captures_not_kept_one": "1 capture sur {total} non gardée",
@@ -1178,5 +1183,11 @@
   "saved_captures_coming_one": "1 attendue d'ici quelques minutes",
   "saved_captures_coming": "{count} attendues d'ici quelques minutes",
   "saved_captures_gone_one": "1 perdue",
-  "saved_captures_gone": "{count} perdues"
+  "saved_captures_gone": "{count} perdues",
+  "saved_captures_add_later": "Ajout possible une fois toutes les captures visibles",
+  "saved_add_lost_one": "La capture {rank} est perdue et ne reviendra pas : la retirer avant d'ajouter ?",
+  "saved_add_lost": "Les captures {ranks} sont perdues et ne reviendront pas : les retirer avant d'ajouter ?",
+  "saved_add_lost_remove": "Retirer et ajouter",
+  "saved_add_lost_keep_one": "Ajouter sans la retirer",
+  "saved_add_lost_keep": "Ajouter sans les retirer"
 }

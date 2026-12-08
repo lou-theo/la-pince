@@ -62,6 +62,8 @@ export interface ReadMark {
   readonly amount: number;
   /** Opened or changed in its sheet: a new reading keeps it as it is, and a fee or a discount no longer follows the members checked. */
   readonly touched: boolean;
+  /** A separate amount typed that a capture added to a saved expense took as its line: typed again, not taken out, once that capture leaves. */
+  readonly adopted?: true;
 }
 
 /** What the reading of a receipt put in the form (`ticketImport.ts`), never saved. */

@@ -1399,12 +1399,16 @@ const capturesExpense = (target: 'history' | 'restore'): Pick<Screen, 'reach' | 
  * The order of 65,18 € kept with its two invented captures, as a phone sends it: the value of each capture, then the expense that cites them, its
  * first three dishes each to one member and the rest to the first three, paid by the first; sent through the API under a new id at each shot,
  * deleted after it, and opened in « Modifier la dépense ». `second` serves the second capture as offline (its picture failing) or as missing on the
- * server since twenty minutes; `rank` opens the viewer on that capture, `remove` asks to take it out from there.
+ * server since twenty minutes; `rank` opens the viewer on that capture, `remove` asks to take it out from there. `add` touches « + Ajouter »:
+ * `read` keeps the top capture alone, its amount the sum of its dishes, and adds the bottom one, read on the split; `ask` stops on the question
+ * of the capture lost.
  */
-const keptExpense = ({ second, rank, remove = false }: { second?: 'offline' | 'lost'; rank?: number; remove?: boolean } = {}): Pick<
-  Screen,
-  'reach' | 'leave'
-> => {
+const keptExpense = ({
+  second,
+  rank,
+  remove = false,
+  add,
+}: { second?: 'offline' | 'lost'; rank?: number; remove?: boolean; add?: 'read' | 'ask' } = {}): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string } | undefined;
   return {
     reach: async (page, demo) => {
@@ -1415,7 +1419,7 @@ const keptExpense = ({ second, rank, remove = false }: { second?: 'offline' | 'l
       const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
       const three = group.members.slice(0, 3).map((member) => member.id);
       const operation = { id: `captures-gardees-${crypto.randomUUID()}`, title: 'Chez Paulette Burgers', date: '2026-12-04' };
-      const kept = [await keptCapture(browser, pauletteTop), await keptCapture(browser, pauletteBottom)];
+      const kept = await Promise.all((add === 'read' ? [pauletteTop] : [pauletteTop, pauletteBottom]).map((lines) => keptCapture(browser, lines)));
       const versions: string[] = [];
       for (const capture of kept) {
         const value = encodeStoredCapture(capture);
@@ -1479,9 +1483,28 @@ const keptExpense = ({ second, rank, remove = false }: { second?: 'offline' | 'l
       await chooseFirstMember(page, demo);
       await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/modifier`);
       const thumbnails = page.locator('form section[aria-label]:not([data-gap]) ul button');
-      await thumbnails.nth(1).waitFor({ timeout: 5000 });
+      await thumbnails.nth(kept.length - 1).waitFor({ timeout: 5000 });
       if (second === undefined) {
-        await page.locator('form section[aria-label] ul img').nth(1).waitFor();
+        await page
+          .locator('form section[aria-label] ul img')
+          .nth(kept.length - 1)
+          .waitFor();
+      }
+      if (add !== undefined) {
+        const adding = page.locator('form section[aria-label] button[aria-label="Ajouter une capture"]');
+        if (add === 'ask') {
+          await adding.click({ timeout: 5000 });
+          await page.locator('[role="alert"] button').first().waitFor({ timeout: 2000 });
+          return;
+        }
+        const chooser = page.waitForEvent('filechooser');
+        // Awaited below: a version without the tile fails at its click first.
+        chooser.catch(() => undefined);
+        await adding.click({ timeout: 5000 });
+        await (await chooser).setFiles(await receiptCapture(browser, pauletteBottom, 'capture-2.png'));
+        await page.locator('form section[data-gap] ul img').nth(1).waitFor({ timeout: 60_000 });
+        await page.getByText(/ajoutée :/).waitFor({ timeout: 60_000 });
+        return;
       }
       if (rank === undefined) {
         return;
@@ -3108,6 +3131,16 @@ export const screens: readonly Screen[] = [
     name: 'modifier-captures-perdue',
     label: 'Modifier une dépense avec ticket : la capture 2 introuvable depuis 20 minutes, à retirer',
     ...keptExpense({ second: 'lost', rank: 2 }),
+  },
+  {
+    name: 'modifier-captures-ajout',
+    label: 'Modifier une dépense avec ticket : la capture 2 ajoutée, lue sur la répartition, ses lignes nouvelles et le montant du ticket à prendre',
+    ...keptExpense({ add: 'read' }),
+  },
+  {
+    name: 'modifier-captures-ajout-perdue',
+    label: 'Modifier une dépense avec ticket : ajouter une capture, la capture 2 perdue proposée au retrait avant',
+    ...keptExpense({ second: 'lost', add: 'ask' }),
   },
   {
     name: 'ticket-visionneuse-retrait',

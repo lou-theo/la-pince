@@ -2,6 +2,7 @@ import { MAX_ENTRY_ITEMS, MAX_RECEIPT_CAPTURES, type TotalCheck } from '@la-pinc
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { addedNote, keptAfterAdding } from '../model/captureViewer.ts';
 import { formatCents } from '../model/money.ts';
 import { type FormState, typedOf } from '../model/operationForm.ts';
 import { type OrderName, type ReadPlace, readyToSplit, type TicketBand as Band, ticketBand, type TicketCaptures } from '../model/ticketCaptures.ts';
@@ -22,6 +23,9 @@ interface Pictures {
 
 /** A capture of the band touched: the viewer opens on it, by its rank in the band, from 0. */
 type OnView = (capture: number) => void;
+
+/** Captures nothing was recognized on, taken out: « 1 capture non valide, pas gardée. ». */
+const invalidNote = (count: number) => (count === 1 ? m.ticket_invalid_some_one() : m.ticket_invalid_some({ count: String(count) }));
 
 interface ExpenseBandProps extends Pictures {
   readonly state: FormState;
@@ -78,16 +82,19 @@ export function ExpenseBand({
             {captures.captures.map((capture, index) => (
               <li key={capture.key} className={styles.largeItem}>
                 <Thumbnail url={picture(capture.key)} rank={index + 1} />
-                <button
-                  className={styles.remove}
-                  type="button"
-                  aria-label={m.ticket_remove({ rank: String(index + 1) })}
-                  onClick={() => {
-                    onRemove(capture.key);
-                  }}
-                >
-                  <CloseIcon />
-                </button>
+                {/* No cross on a capture the expense keeps: it is of the order saved, the other order being the one added. */}
+                {captures.kept?.includes(capture.key) === true ? null : (
+                  <button
+                    className={styles.remove}
+                    type="button"
+                    aria-label={m.ticket_remove({ rank: String(index + 1) })}
+                    onClick={() => {
+                      onRemove(capture.key);
+                    }}
+                  >
+                    <CloseIcon />
+                  </button>
+                )}
               </li>
             ))}
             <li>
@@ -166,8 +173,9 @@ function ExpenseHint({
     return (
       <>
         <span className={styles.hint}>{band.kind === 'offline' ? m.ticket_offline_reason() : m.ticket_failed_reason()}</span>
+        {/* Captures added to a saved expense: the way out takes them out, the expense staying as it was. */}
         <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
-          {m.ticket_without()}
+          {captures.kept === undefined ? m.ticket_without() : m.ticket_cancel_add()}
         </button>
       </>
     );
@@ -177,16 +185,13 @@ function ExpenseHint({
     return <progress className={styles.progress} max={1} value={done} aria-hidden="true" />;
   }
   const notes = [
-    ...(captures.invalid === 0
-      ? []
-      : [captures.invalid === 1 ? m.ticket_invalid_some_one() : m.ticket_invalid_some({ count: String(captures.invalid) })]),
+    ...(captures.invalid === 0 ? [] : [invalidNote(captures.invalid)]),
     ...(captures.removedLines === 0
       ? []
       : [captures.removedLines === 1 ? m.ticket_removed_one() : m.ticket_removed({ count: String(captures.removedLines) })]),
   ];
   // Every line counts against the ceiling, those typed by hand and kept by the reading too, as at the saving.
   const lines = state.items.length;
-  const amount = totalBanner(state)?.amount;
   return (
     <>
       <span className={styles.hint}>
@@ -197,19 +202,25 @@ function ExpenseHint({
           {note}
         </span>
       ))}
-      <KeptNotes captures={captures} photos={photos} />
-      {amount?.kind === 'differs' ? (
-        <span className={styles.differs}>
-          {amount.typed === undefined
-            ? m.ticket_amount_missing({ read: formatCents(amount.read) })
-            : m.ticket_amount_differs({ typed: formatCents(amount.typed), read: formatCents(amount.read) })}{' '}
-          <button className={layout.link} type="button" onClick={onTakeAmount}>
-            {m.ticket_take({ amount: formatCents(amount.read) })}
-          </button>
-        </span>
-      ) : null}
+      <KeptNotes captures={captures} photos={photos} state={state} />
+      <AmountDiffers state={state} onTakeAmount={onTakeAmount} />
     </>
   );
+}
+
+/** The amount typed against the one read (decision of the import, point 27): « Montant tapé 60,00 €, le ticket dit 65,18 € », with « Prendre ». */
+function AmountDiffers({ state, onTakeAmount }: { readonly state: FormState; readonly onTakeAmount: () => void }) {
+  const amount = totalBanner(state)?.amount;
+  return amount?.kind === 'differs' ? (
+    <span className={styles.differs}>
+      {amount.typed === undefined
+        ? m.ticket_amount_missing({ read: formatCents(amount.read) })
+        : m.ticket_amount_differs({ typed: formatCents(amount.typed), read: formatCents(amount.read) })}{' '}
+      <button className={layout.link} type="button" onClick={onTakeAmount}>
+        {m.ticket_take({ amount: formatCents(amount.read) })}
+      </button>
+    </span>
+  ) : null;
 }
 
 /** Several orders by their names: « A et B », « A, B et C ». */
@@ -241,11 +252,17 @@ export function KeptBand({
   missing,
   removable,
   onView,
+  onAdd,
 }: Omit<Pictures, 'photos'> & {
   readonly missing: (key: string) => MissingCapture | undefined;
   /** Whether a capture can be taken out now: « à retirer » only then. */
   readonly removable: boolean;
   readonly onView: OnView;
+  /**
+   * Opens the gallery for one more capture (decision of the import, point 20); `null` while it is refused, a capture kept that may still come
+   * being needed to read the new one with it (point 35); none, no capture can be added.
+   */
+  readonly onAdd?: (() => void) | null;
 }): ReactNode {
   const count = captures.captures.length;
   const absent = captures.captures.flatMap((capture) => {
@@ -280,7 +297,14 @@ export function KeptBand({
                 : m.saved_captures_gone({ count: String(lasting) })}
           </span>
         )}
+        {onAdd === null ? <span className={styles.hint}>{m.saved_captures_add_later()}</span> : null}
       </p>
+      {onAdd === undefined || onAdd === null ? null : (
+        <button className={styles.add} type="button" aria-label={m.ticket_add_label()} onClick={onAdd}>
+          <span aria-hidden="true">+ </span>
+          {m.ticket_add()}
+        </button>
+      )}
     </section>
   );
 }
@@ -290,8 +314,8 @@ interface SplitBandProps extends Pictures {
   /** Opens the gallery for one more capture, read into the order already there; none, no tile to add one. */
   readonly onAdd?: () => void;
   readonly onView: OnView;
-  /** Captures already kept with a saved expense: no word of what saving will keep. */
-  readonly saved?: boolean;
+  /** « Prendre Y », the amount read in place of the one typed, once captures are added to a saved expense: their reading is done on this step. */
+  readonly onTakeAmount?: () => void;
   /** « Corrige l'écart avant d'ajouter », once a save was tried with lines above the amount. */
   readonly gapError: boolean;
   readonly errorId: string;
@@ -301,7 +325,7 @@ interface SplitBandProps extends Pictures {
  * The band of the captures at the top of the split's step (decision of the import, point 22): the tile that adds a capture, and the state of the
  * total, the lines to pay against the amount of the expense, which an excess forbids to save and a shortfall leaves to the rest.
  */
-export function SplitBand({ captures, picture, photos, state, onAdd, onView, saved, gapError, errorId }: SplitBandProps): ReactNode {
+export function SplitBand({ captures, picture, photos, state, onAdd, onView, onTakeAmount, gapError, errorId }: SplitBandProps): ReactNode {
   const banner = totalBanner(state);
   if (banner === undefined) {
     return null;
@@ -317,6 +341,8 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, sav
   const sharing = state.mode === 'amounts' ? state.checked.filter((member) => typedOf(state, member) === '').length : state.checked.length;
   const rest = sharing === 0 ? gap : sharing > 1 ? m.ticket_split_missing_hint({ count: String(sharing) }) : m.ticket_split_missing_hint_one();
   const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
+  // « Montant tapé 55,20 €, le ticket dit 65,18 € » with « Prendre » says the gap already: its sums are not said twice.
+  const differs = onTakeAmount !== undefined && banner.amount.kind === 'differs';
   return (
     <div className={styles.split}>
       <section className={styles.band} data-gap={check.state === 'excess'} data-invalid={gapError} aria-label={title}>
@@ -328,8 +354,10 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, sav
         )}
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
-          <span className={styles.hint}>{hint}</span>
-          {saved === true ? null : <KeptNotes captures={captures} photos={photos} />}
+          {differs && hint === gap ? null : <span className={styles.hint}>{hint}</span>}
+          {captures.invalid === 0 ? null : <span className={styles.hint}>{invalidNote(captures.invalid)}</span>}
+          <KeptNotes captures={captures} photos={photos} state={state} />
+          {onTakeAmount === undefined ? null : <AmountDiffers state={state} onTakeAmount={onTakeAmount} />}
         </p>
       </section>
       {gapError ? (
@@ -356,15 +384,29 @@ function splitTexts(check: TotalCheck, label: string, typed: number, gap: string
 
 /**
  * What the expense will keep of its captures, once read into one order: nothing on an instance without images, else how many, those that bring
- * nothing new and those past ten (decision of the import, points 13 and 21); never a promise the instance does not keep.
+ * nothing new and those past ten (decision of the import, points 13 and 21); never a promise the instance does not keep. On a saved expense, only
+ * once captures are added: what they brought, and what it will keep of them all, those kept before included (point 19).
  */
-function KeptNotes({ captures, photos }: { readonly captures: TicketCaptures; readonly photos: boolean }) {
+function KeptNotes({ captures, photos, state }: { readonly captures: TicketCaptures; readonly photos: boolean; readonly state: FormState }) {
   const { reading } = captures;
   if (reading?.kind !== 'order') {
     return null;
   }
-  const note = keptNote(reading, photos);
+  const note = captures.kept === undefined ? keptNote(reading, photos) : keptAfterAdding(captures);
+  if (note === undefined) {
+    return null;
+  }
   const lines: string[] = [];
+  const added = addedNote(state, captures);
+  if (added !== undefined && added.lines > 0) {
+    const brought = added.lines === 1 ? m.ticket_added_lines_one() : m.ticket_added_lines({ count: String(added.lines) });
+    const [rank] = added.ranks;
+    lines.push(
+      added.ranks.length === 1
+        ? m.ticket_added_one({ rank: String(rank), lines: brought })
+        : m.ticket_added({ ranks: joinNames(added.ranks.map(String)), lines: brought }),
+    );
+  }
   if (note.kind === 'disabled') {
     lines.push(note.count === 1 ? m.ticket_kept_disabled_one() : m.ticket_kept_disabled());
   } else {
