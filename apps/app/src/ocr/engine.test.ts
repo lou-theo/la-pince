@@ -117,6 +117,18 @@ describe('createCaptureReader', () => {
     expect(receiptCaptureOcrSchema.parse(result.ocr)).toStrictEqual(result.ocr);
   });
 
+  it('fails a reading whose measure breaks otherwise than by pixels refused, rather than read it without its ink', async () => {
+    stubPicture();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect: () => undefined,
+      drawImage: () => undefined,
+      getImageData: () => null,
+    } as unknown as CanvasRenderingContext2D);
+    const log = newLog();
+    const result = await createCaptureReader(fakeHost(log, { createWorker: () => Promise.resolve(withWords(fakeWorker(log))) })).read(file());
+    expect(result).toStrictEqual({ ok: false, error: 'failed' });
+  });
+
   it('reads the page without its ink when the browser does not give its pixels', async () => {
     stubPicture({ readable: false });
     const log = newLog();

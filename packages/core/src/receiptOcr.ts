@@ -14,9 +14,10 @@ export interface OcrBox {
 }
 
 /**
- * What the pixels of a word's box say of its text, each a whole number from 0 to 100, measured by the app on the page read: `contrast`, how far the text stands
- * from the background of its box, whatever the theme (100 black on white or white on black, about 50 a mid grey on either); `chroma`, how coloured
- * the text is (0 for grey, black or white); `fill`, the share of the box the text covers (a letter leaves most of its box empty, an emoji fills it).
+ * What the pixels of a word's box say of its text, each a whole number from 0 to 100, measured by the app on the page read: `contrast`, how far
+ * the text stands from the background of its box, whatever the theme (100 black on white or white on black, about 50 a mid grey on either);
+ * `chroma`, how coloured the text is (0 for grey, black or white); `fill`, the share of the box the text covers (a letter leaves most of its box
+ * empty, an emoji fills it).
  */
 export interface OcrInk {
   readonly contrast: number;

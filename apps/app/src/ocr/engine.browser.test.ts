@@ -180,7 +180,8 @@ describe('the reader in a real browser', () => {
     const measured = performance.now() - measuring;
     releaseCanvas(canvas);
     await annotate(`ink of ${String(ocr.page.lines.length)} lines: ${String(Math.round(measured))} ms, reading: ${String(Math.round(reading))} ms`);
-    // A ceiling far above the measure, a few tens of milliseconds where the reading takes seconds: a timing on a shared machine is no bound to test.
+    // A ceiling far above the measure (7 ms in Chromium, 22 in WebKit, against 0.6 s for the reading, on a laptop): a timing on a shared machine is no
+    // bound to test.
     expect(measured).toBeLessThan(2_000);
   });
 
