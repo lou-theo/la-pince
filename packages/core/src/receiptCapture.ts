@@ -111,6 +111,8 @@ const MISREAD_PRICE = /\s+\S*\d\S*(?:\s?[€E])?\s*$/u;
 const HEADING = /^recu$/u;
 // The row of the delivery date, preferred to another date of the header (a restaurant named after a day).
 const DELIVERED = /\blivr(?:ee?|aison)\b/u;
+// A delivery date that opens its row, after what the restaurant's logo is read as: only then do the restaurant and the date share its edge.
+const LOGO_THEN_DELIVERED = /^(?:\S{1,3}\s+){0,2}livr(?:ee?|aison)\b/u;
 // A row that dates the order, never its restaurant, though a restaurant can be named after a day.
 const ORDER_EVENT = /\b(?:commandee?|livree?|passee?)\b/u;
 
@@ -333,7 +335,9 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
 
   const date = dates.find(({ row }) => DELIVERED.test(row.key)) ?? dates[0];
   // The restaurant and its delivery date start at the same edge, right of the restaurant's logo, which the page reads as letters (“008”).
-  const column = date?.row.words.words.find((word) => DELIVERED.test(keyText(word.text)))?.box.x0 ?? 0;
+  const dateRow = date?.row.words;
+  const opened = dateRow !== undefined && LOGO_THEN_DELIVERED.test(keyText(cleanText(dateRow.text)));
+  const column = (opened ? dateRow.words.find((word) => DELIVERED.test(keyText(word.text))) : undefined)?.box.x0 ?? 0;
   if (date !== undefined) {
     const dated = wordsFrom(date.row.words, column);
     keep(dated.box, { role: 'date', text: cutText(cleanText(dated.text), MAX_RECEIPT_TEXT_LENGTH), day: date.day });

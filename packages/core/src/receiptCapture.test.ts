@@ -217,6 +217,11 @@ describe('readReceiptCapture on Deliveroo', () => {
       { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
     ]);
     expect(read([{ text: '008' }, { text: 'Livrée 4 décembre 2026', indent: 3 }]).rows.map((row) => row.role)).toStrictEqual(['date']);
+    // A date that « Livrée » does not open keeps its words, and the restaurant above it.
+    expect(withoutBoxes(read([{ text: 'Le Comptoir' }, { text: 'Commandée le 3 déc. Livrée le 4 déc.' }]))).toStrictEqual([
+      { role: 'title', text: 'Le Comptoir' },
+      { role: 'date', text: 'Commandée le 3 déc. Livrée le 4 déc.', day: '2026-12-03' },
+    ]);
   });
 
   it('takes no title from a row that is itself a date', () => {
