@@ -3,7 +3,19 @@ import { z } from 'zod';
 import { type Cents, centsSchema } from './amount.ts';
 import type { OcrBox, ReceiptCaptureOcr } from './receiptOcr.ts';
 import { groupRows, type ReceiptRowWords, unionBox, verticalOverlap, wordHeight, wordsOf } from './receiptRows.ts';
-import { cleanText, cutText, EXTRA_AT_END, keyText, optionText, readDate, type ReadPrice, readQuantity, readRowPrice } from './receiptText.ts';
+import {
+  choicesOf,
+  cleanText,
+  cutText,
+  EXTRA_AT_END,
+  hasGroupBar,
+  keyText,
+  optionText,
+  readDate,
+  type ReadPrice,
+  readQuantity,
+  readRowPrice,
+} from './receiptText.ts';
 import { isWellFormed } from './text.ts';
 
 /** Same bound as the label of a separate amount and the title of an operation. */
@@ -20,6 +32,12 @@ const PRICE_COLUMN = 3;
 const SAME_START = 0.5;
 const CONTINUATION_GAP = 1;
 const SAME_SIZE = 0.2;
+// Uber Eats sets the question of a choice (« Sauces au choix ») this far right of its answers, which show their price at their left.
+const QUESTION_INDENT = 0.75;
+// Uber Eats writes a dish's choices as one sentence: its lines lie this close, closer than two sentences or two answers.
+const SENTENCE_GAP = 0.75;
+// A bar of the app hides what scrolls under it: a row this close above it is its icons.
+const BAR_GAP = 0.75;
 
 export const receiptPlatformSchema = z.enum(['deliveroo', 'uberEats', 'unknown']);
 export type ReceiptPlatform = z.infer<typeof receiptPlatformSchema>;
@@ -95,6 +113,13 @@ const STATUS_BAR = /^\d{1,2}[:h]\d{2}\b/u;
 // A short first word mixing signs with a letter or a digit, “C3)”: an icon read as text before a keyword.
 const ICON = /^\S{1,3}\s+/u;
 const SIGN = /[^\p{L}\p{N}]/u;
+// What the bars of an app show under a dish's options, compared on a key text: the search field, the tabs at the bottom (three of their words at
+// least), Android's buttons (the back arrow read as « < »), and the links that fold the options.
+const SEARCH_BAR = /(?:^|\s)rechercher(?:\s|$)/u;
+const TAB_WORDS: ReadonlySet<string> = new Set(['accueil', 'courses', 'parcourir', 'commandes', 'compte', 'panier', 'offres', 'favoris', 'profil']);
+const MIN_TABS = 3;
+const SYSTEM_BAR = /(?:^|\s)<(?:\s|$)/u;
+const SHOW_MORE = /^afficher (?:plus|moins)\b/u;
 
 /** The row as keywords are compared: lower case, without accents, without the icon read before them. */
 function keywords(text: string): string {
@@ -225,8 +250,47 @@ interface DishInProgress {
   readonly quantity: number;
   readonly name: string[];
   readonly boxes: OcrBox[];
-  readonly options: string[];
+  readonly options: ReceiptRowWords[];
   last: ReceiptRowWords;
+}
+
+function isAppBar(row: ReceiptRowWords): boolean {
+  const key = keyText(cleanText(row.text));
+  return SEARCH_BAR.test(key) || SYSTEM_BAR.test(row.text) || key.split(' ').filter((word) => TAB_WORDS.has(word)).length >= MIN_TABS;
+}
+
+/**
+ * The choices the rows under a dish show, without what is no choice: a bar of the app and what lies under it, the links that fold the options,
+ * Uber Eats's questions, set right of the answers that show a price at their left; Uber Eats's sentence of choices joined over its lines, then cut
+ * at its commas.
+ */
+function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: ReceiptPlatform): string[] {
+  const bar = rows.findIndex(isAppBar);
+  const [above, barRow] = bar > 0 ? rows.slice(bar - 1, bar + 1) : [];
+  const icons = above !== undefined && barRow !== undefined && barRow.box.y0 - above.box.y1 <= BAR_GAP * unit ? 1 : 0;
+  const shown = (bar === -1 ? rows : rows.slice(0, bar - icons)).filter((row) => !SHOW_MORE.test(keyText(cleanText(row.text))));
+  const answers = shown.filter((row) => readRowPrice(row.text) !== undefined);
+  const answersStart = Math.min(...answers.map((row) => row.box.x0));
+  const choices = shown.filter((row) => row.box.x0 < answersStart + QUESTION_INDENT * unit);
+  const sentences: { text: string; last: ReceiptRowWords }[] = [];
+  // Never an answer nor a Deliveroo option, each a choice of its own.
+  const inSentence = (row: ReceiptRowWords) => readRowPrice(row.text) === undefined && !hasGroupBar(row.text);
+  for (const row of choices) {
+    const sentence = sentences.at(-1);
+    const goesOn =
+      platform === 'uberEats' &&
+      sentence !== undefined &&
+      inSentence(sentence.last) &&
+      inSentence(row) &&
+      row.box.y0 - sentence.last.box.y1 <= SENTENCE_GAP * unit;
+    if (goesOn) {
+      sentence.text = `${sentence.text} ${optionText(row.text)}`;
+      sentence.last = row;
+    } else {
+      sentences.push({ text: optionText(row.text), last: row });
+    }
+  }
+  return sentences.flatMap((sentence) => choicesOf(sentence.text)).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
 }
 
 /**
@@ -238,6 +302,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   const words = wordsOf(capture.page.lines);
   const unit = wordHeight(words);
   const rows = readPrices(capture, groupRows(words), unit);
+  const platform = platformOf(rows.map((row) => row.key));
   const read: { readonly top: number; readonly row: ReceiptRow }[] = [];
   const keep = (box: OcrBox, row: Omit<ReceiptRow, 'box'>) => read.push({ top: box.y0, row: { ...row, box } });
   let footer = false;
@@ -249,7 +314,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
     if (dish === undefined) {
       return;
     }
-    const options = dish.options.filter((option) => option !== '').slice(0, MAX_OPTIONS);
+    const options = choicesUnder(dish.options, unit, platform).slice(0, MAX_OPTIONS);
     keep(unionBox(dish.boxes), {
       role: 'dish',
       text: cutText(dish.name.join(' '), MAX_RECEIPT_TEXT_LENGTH),
@@ -314,6 +379,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       const { last } = dish;
       const continues =
         dish.options.length === 0 &&
+        !hasGroupBar(row.words.text) &&
         Math.abs(cleanStart(row.words) - nameStart(dish.words)) <= SAME_START * unit &&
         row.words.box.y0 - last.box.y1 <= CONTINUATION_GAP * unit &&
         Math.abs(row.words.height - dish.words.height) <= SAME_SIZE * dish.words.height;
@@ -321,7 +387,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
         dish.name.push(cleanText(row.words.text));
         dish.boxes.push(box);
       } else {
-        dish.options.push(cutText(optionText(row.words.text), MAX_RECEIPT_TEXT_LENGTH));
+        dish.options.push(row.words);
       }
       dish.last = row.words;
       return;
@@ -355,7 +421,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   const sorted = read.sort((left, right) => left.top - right.top).map(({ row }) => row);
   return {
     status: sorted.length > 0 ? 'read' : 'unrecognized',
-    platform: platformOf(rows.map((row) => row.key)),
+    platform,
     rows: sorted.slice(0, MAX_ROWS),
   };
 }

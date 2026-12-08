@@ -17,6 +17,11 @@ export interface ReceiptDish {
   readonly quantity: number;
   /** One per line, each above 0. */
   readonly amounts: readonly Cents[];
+  /**
+   * The choices shown under it, read on every capture where it was, without the questions they answer nor their group (« Barbecue » for
+   * « SAUCE | Barbecue »), each once, a choice shown several times followed by its number (« Curry ×2 »); absent when none.
+   */
+  readonly options?: readonly string[];
   /** Every capture where it was read, the first one first: a dish read on a capture added later only is new. */
   readonly sources: readonly ReceiptSource[];
 }

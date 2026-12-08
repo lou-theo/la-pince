@@ -84,10 +84,34 @@ export function cleanText(text: string): string {
   return words.slice(first, last + 1).join(' ');
 }
 
-/** The text of an option without the prices it shows, which are already counted in its dish. */
+// The bar between an option's group and its choice, read as a word: Deliveroo's « SAUCE | Barbecue ».
+const GROUP_BAR = /(?:^|\s)\|(?:\s|$)/u;
+const UP_TO_GROUP_BAR = /^.*(?:^|\s)\|(?:\s|$)/u;
+
+/** Whether a row shows an option's group and its choice, « SAUCE | Barbecue », never the name of a dish. */
+export function hasGroupBar(text: string): boolean {
+  return GROUP_BAR.test(text);
+}
+
+/** The text of an option without the prices it shows, which are already counted in its dish, nor the group of its choice (« SAUCE | »). */
 export function optionText(text: string): string {
-  const withoutBrackets = text.replace(PRICE_IN_BRACKETS, ' ').replace(EXTRA_AT_END, '');
+  const withoutBrackets = text.replace(UP_TO_GROUP_BAR, '').replace(PRICE_IN_BRACKETS, ' ').replace(EXTRA_AT_END, '');
   return cleanText(readRowPrice(withoutBrackets)?.rest ?? withoutBrackets).replaceAll(' ,', ',');
+}
+
+// A word of one or two characters mixing a letter or a digit with a sign, « Æ# », « à) », « Q. »: an emoji read as text. Only at the ends of a
+// choice, where no word of a menu looks like it; a letter alone, which an emoji is also read as, could be a word and stays.
+const EMOJI_WORD = /^(?=.*[\p{L}\p{N}])(?=.*[^\p{L}\p{N}'’-])\S{1,2}$/u;
+
+/** The choices an option's text lists, separated by commas, without the emoji read as text at their ends. */
+export function choicesOf(text: string): string[] {
+  return text.split(',').flatMap((part) => {
+    const words = cleanText(part).split(' ');
+    const first = words.findIndex((word) => !EMOJI_WORD.test(word));
+    const last = words.findLastIndex((word) => !EMOJI_WORD.test(word));
+    const choice = cleanText(words.slice(first, last + 1).join(' '));
+    return choice === '' ? [] : [choice];
+  });
 }
 
 /** At most `max` characters, cut at the end of a word when there is one, without an ellipsis. */

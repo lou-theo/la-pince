@@ -21,7 +21,8 @@ function orderOf(reading: ReceiptReading): ReceiptOrder {
 }
 
 /** What a dish or a charge amounts to, without where it was read. */
-const dishes = (order: ReceiptOrder) => order.dishes.map(({ label, quantity, amounts }) => ({ label, quantity, amounts }));
+const dishes = (order: ReceiptOrder) =>
+  order.dishes.map(({ label, quantity, amounts, options }) => ({ label, quantity, amounts, ...(options === undefined ? {} : { options }) }));
 const charges = (list: ReceiptOrder['fees']) => list.map(({ label, amount }) => ({ label, amount }));
 
 // Every name, number and amount below is invented, those of the mock-ups of the import.
@@ -54,9 +55,9 @@ const pauletteBottom = (withFries = true) =>
   capture([{ text: '20:43', size: 0.7 }, { text: '< Commande n° 4821' }, ...wrap, ...(withFries ? fries : []), ...pauletteFooter]);
 
 const pauletteDishes = (menuCents = 1550) => [
-  { label: 'Burger classique (cheddar)', quantity: 1, amounts: [cents(1390)] },
-  { label: 'Burger classique (bacon)', quantity: 1, amounts: [cents(1390)] },
-  { label: 'Menu poulet croustillant', quantity: 1, amounts: [cents(menuCents)] },
+  { label: 'Burger classique (cheddar)', quantity: 1, amounts: [cents(1390)], options: ['Cheddar'] },
+  { label: 'Burger classique (bacon)', quantity: 1, amounts: [cents(1390)], options: ['Bacon'] },
+  { label: 'Menu poulet croustillant', quantity: 1, amounts: [cents(menuCents)], options: ['Sauce barbecue'] },
   { label: 'Wrap végétarien', quantity: 1, amounts: [cents(1190)] },
   { label: 'Frites patates douces', quantity: 1, amounts: [cents(450)] },
 ];
@@ -183,6 +184,16 @@ describe('readReceipt on an order cut in two captures', () => {
     const top = capture([...pauletteHeader, ...deliverooDish(1, 'Burger maison', '13,90 €')]);
     const bottom = capture([{ text: '1 x Burger maison', price: '13,90 €' }, { text: '(et ses frites)', indent: 2.5, space: 0.3 }, ...fries]);
     expect(orderOf(read(top, bottom)).dishes.map((dish) => dish.label)).toStrictEqual(['Burger maison (et ses frites)', 'Frites patates douces']);
+  });
+
+  it('keeps the whole options of a dish whose last option a capture cut, or whose last options another capture lost', () => {
+    const tacos = (options: readonly string[]) => capture([...pauletteHeader, ...deliverooDish(1, 'Tacos', '9,90 €', options)]);
+    const options = ['SAUCE | Curry', 'VIANDE | Kebab'];
+    const whole = [{ label: 'Tacos', quantity: 1, amounts: [cents(990)], options: ['Curry', 'Kebab'] }];
+    expect(dishes(orderOf(read(tacos(['SAUCE | Curry', 'VIANDE | Ke']), tacos(options))))).toStrictEqual(whole);
+    expect(dishes(orderOf(read(tacos(options), tacos(['SAUCE | Curry']))))).toStrictEqual(whole);
+    // Another option than the last one differing makes two dishes.
+    expect(orderOf(read(tacos(['SAUCE | Cu', 'VIANDE | Kebab']), tacos(options))).dishes).toHaveLength(2);
   });
 
   it('marks useless a capture of the header alone and one where nothing was read, and still reads what the header says', () => {
@@ -410,6 +421,14 @@ describe('readReceipt on a single capture', () => {
     expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Pizza (grande)', 'Pizza (moyenne, tomate)', 'Pizza (crème)']);
   });
 
+  it('lists a choice shown several times once, followed by its number, within 100 characters', () => {
+    const long = `${'Sauce '.repeat(16)}Bbq`;
+    const order = orderOf(
+      read(capture(deliverooDish(1, 'Tacos à composer', '9,90 €', ['SAUCE | Curry', 'VIANDE | Kebab', 'SAUCE | curry', `SAUCE | ${long}`, long]))),
+    );
+    expect(order.dishes[0]?.options).toStrictEqual(['Curry ×2', 'Kebab', `${'Sauce '.repeat(16).trim()} ×2`]);
+  });
+
   it('gives no title to a Deliveroo order whose restaurant was not read', () => {
     const order = orderOf(read(capture([{ text: 'Votre commande (1 produit)' }, ...deliverooDish(1, 'Pizza reine', '12,00 €')])));
     expect(order.platform).toBe('deliveroo');
@@ -586,14 +605,15 @@ describe('readReceipt properties', () => {
     return { dishes: dishes(order), fees: charges(order.fees), total: order.total, check: order.check };
   };
 
-  it('reads an order cut in overlapping captures, given in any order, as the whole capture', () => {
+  it('reads an order cut in overlapping captures, given in any order, as the whole capture, an option cut at the bottom of one included', () => {
     fc.assert(
       fc.property(
         orderArbitrary,
         fc.integer({ min: 1, max: 4 }),
         fc.array(fc.integer({ min: 0, max: 2 }), { minLength: 4, maxLength: 4 }),
+        fc.array(fc.integer({ min: 1, max: 20 }), { minLength: 4, maxLength: 4 }),
         fc.integer({ min: 0, max: 1000 }),
-        (order, wanted, extras, seed) => {
+        (order, wanted, extras, kept, seed) => {
           const rows = rowsOf(order);
           const priced = rows.flatMap((row, index) => (row.price === undefined ? [] : [index]));
           // Cut at priced rows, each capture overlapping the next by that row at least.
@@ -602,7 +622,11 @@ describe('readReceipt properties', () => {
           const pieces = starts.map((start, index) => {
             const next = starts[index + 1];
             const end = next === undefined ? rows.length : Math.min(rows.length, next + 1 + Number(extras[index]));
-            return capture(rows.slice(start, end));
+            // The bottom of a capture can cut an option in the middle of a word: what is left of it starts the whole option.
+            const piece = rows
+              .slice(start, end)
+              .map((row, at) => (at === end - start - 1 && row.price === undefined ? { ...row, text: row.text.slice(0, Number(kept[index])) } : row));
+            return capture(piece);
           });
           const shuffled = pieces.map((piece, index) => ({ piece, key: (index * 7919 + seed) % 101 })).sort((left, right) => left.key - right.key);
           expect(comparable(read(...shuffled.map(({ piece }) => piece)))).toStrictEqual(comparable(read(capture(rows))));
