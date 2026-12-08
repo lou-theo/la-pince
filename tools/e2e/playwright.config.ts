@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: 'tests',
   globalSetup: './src/global-setup.ts',
   // Each scenario that writes has its own group per browser (src/groups.ts); 3 leaves the fourth core of a runner of a public repository to
-  // the Worker.
+  // the stack (Worker, app server).
   workers: 3,
   forbidOnly: ci,
   timeout: 60_000,
