@@ -119,6 +119,41 @@ describe('withReading', () => {
     expect(state.mode).toBe('amounts');
   });
 
+  it('gives a dish its choices as description, joined by commas and cut at a comma within 200 characters, and none to fees and discounts', () => {
+    const long = (word: string) => `${word} `.repeat(9).trim();
+    const options = [long('Oignons'), long('Cornichons'), long('Tomates')];
+    const read = reading({
+      dishes: [
+        { ...dish('Burger maison', [1390, 1390], [at(0, 0)]), options: ['Cheddar', 'Curry ×2'] },
+        { ...dish('Tacos', [990], [at(0, 1)]), options },
+      ],
+      fees: [charge('Frais de service', 249, [at(0, 2)])],
+      discounts: [charge('Code promo', 300, [at(0, 3)])],
+    });
+    const { state } = imported(expense(), read, ['a']);
+    expect(state.items.map((item) => item.description)).toStrictEqual([
+      'Cheddar, Curry ×2',
+      'Cheddar, Curry ×2',
+      `${long('Oignons')}, ${long('Cornichons')}`,
+      undefined,
+      undefined,
+    ]);
+    expect(`${long('Oignons')}, ${long('Cornichons')}, ${long('Tomates')}`.length).toBeGreaterThan(200);
+    // 200 characters exactly are kept, one more cuts the last choice.
+    const fitting = (first: number) => reading({ dishes: [{ ...dish('Tacos', [990], [at(0, 0)]), options: ['a'.repeat(first), 'b'.repeat(99)] }] });
+    const described = (first: number) => imported(expense(), fitting(first), ['a']).state.items[0]?.description;
+    expect([described(99)?.length, described(100)]).toStrictEqual([200, 'a'.repeat(100)]);
+  });
+
+  it('gives a dish never retouched the description of a later reading, a dish retouched keeping its own', () => {
+    const burgers = (options: readonly string[]) => reading({ dishes: [{ ...dish('Burger maison', [1390, 1390], [at(0, 0)]), options }] });
+    const first = imported(expense(), burgers(['Cheddar']), ['a']).state;
+    const retouched = apply(first, { type: 'item', index: 0, item: { ...lineAt(first, 0), description: 'Sans oignons' } });
+    const { state } = imported(retouched, burgers(['Cheddar', 'Oignons']), ['a']);
+    expect(state.items.map((item) => item.description)).toStrictEqual(['Sans oignons', 'Cheddar, Oignons']);
+    expect(imported(state, burgers([]), ['a']).state.items.map((item) => item.description)).toStrictEqual(['Sans oignons', undefined]);
+  });
+
   it('fills an empty title, the day of today and an empty amount with what was read, the amount before the promo', () => {
     const { state } = imported();
     expect([state.title, state.date, state.amount]).toStrictEqual(['Le Comptoir Inventé', '2026-12-04', '65,18']);

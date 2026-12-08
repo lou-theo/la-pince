@@ -55,8 +55,8 @@ const pauletteBottom = (withFries = true) =>
   capture([{ text: '20:43', size: 0.7 }, { text: '< Commande n° 4821' }, ...wrap, ...(withFries ? fries : []), ...pauletteFooter]);
 
 const pauletteDishes = (menuCents = 1550) => [
-  { label: 'Burger classique (cheddar)', quantity: 1, amounts: [cents(1390)], options: ['Cheddar'] },
-  { label: 'Burger classique (bacon)', quantity: 1, amounts: [cents(1390)], options: ['Bacon'] },
+  { label: 'Burger classique', quantity: 1, amounts: [cents(1390)], options: ['Cheddar'] },
+  { label: 'Burger classique', quantity: 1, amounts: [cents(1390)], options: ['Bacon'] },
   { label: 'Menu poulet croustillant', quantity: 1, amounts: [cents(menuCents)], options: ['Sauce barbecue'] },
   { label: 'Wrap végétarien', quantity: 1, amounts: [cents(1190)] },
   { label: 'Frites patates douces', quantity: 1, amounts: [cents(450)] },
@@ -451,7 +451,7 @@ describe('readReceipt on a single capture', () => {
     expect(order.check).toStrictEqual({ state: 'checked' });
   });
 
-  it('gives the same label to dishes of the same name and options, and one apart to a dish without options', () => {
+  it('gives dishes of the same name their name alone, whatever their options', () => {
     const order = orderOf(
       read(
         capture([
@@ -461,21 +461,11 @@ describe('readReceipt on a single capture', () => {
         ]),
       ),
     );
-    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Crêpe (chantilly)', 'Crêpe (chantilly)', 'Crêpe']);
-  });
-
-  it('tells dishes apart by the fewest options, the one most others lack first', () => {
-    const options = (base: string, size: string) => ['Taille', size, 'Base', base];
-    const order = orderOf(
-      read(
-        capture([
-          ...deliverooDish(1, 'Pizza', '12,00 €', options('Tomate', 'Grande')),
-          ...deliverooDish(1, 'Pizza', '12,00 €', options('Tomate', 'Moyenne')),
-          ...deliverooDish(1, 'Pizza', '12,00 €', options('Crème', 'Moyenne')),
-        ]),
-      ),
-    );
-    expect(order.dishes.map((dish) => dish.label)).toStrictEqual(['Pizza (grande)', 'Pizza (moyenne, tomate)', 'Pizza (crème)']);
+    expect(order.dishes.map(({ label, options }) => ({ label, options }))).toStrictEqual([
+      { label: 'Crêpe', options: ['Chantilly'] },
+      { label: 'Crêpe', options: ['Chantilly'] },
+      { label: 'Crêpe', options: undefined },
+    ]);
   });
 
   it('lists a choice shown several times once, followed by its number, within 100 characters', () => {

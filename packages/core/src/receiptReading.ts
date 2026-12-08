@@ -12,7 +12,7 @@ export interface ReceiptSource {
 
 /** A dish of the order: `quantity` separate amounts of the same label, which add up to the price of its row. */
 export interface ReceiptDish {
-  /** At most 100 characters, unique between different dishes by the option that tells them apart (« Burger (bacon) »). */
+  /** Its name alone, at most 100 characters: two dishes of the same name have the same label, their options telling them apart. */
   readonly label: string;
   readonly quantity: number;
   /** One per line, each above 0. */

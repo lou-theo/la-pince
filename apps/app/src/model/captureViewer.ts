@@ -11,6 +11,7 @@ import {
 import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
 import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
 import {
+  choicesDescription,
   type KeptNote,
   linesOf,
   type OrderLine,
@@ -43,6 +44,11 @@ export interface ViewerLine {
   readonly role: ReceiptRowRole;
   /** A line of the order: its label in the form, or as read once taken out of the form; anything else, as printed. */
   readonly label: string;
+  /**
+   * A dish: the description of its first separate amount in the form, as its label, or its choices read when none of the form is matched with it
+   * (decision of the import, point 23).
+   */
+  readonly description?: string;
   /** A date: the day read, in ISO. */
   readonly day?: string;
   /** Its line was counted on another capture (« compté une fois »). */
@@ -129,10 +135,19 @@ export function captureView(
     const amount = first === undefined ? (isSum(row.role) ? (sums[row.role] ?? row.amount) : undefined) : sumOf(given);
     const amounts = new Set(given.map(amountOf));
     const each = amounts.size === 1 ? [...amounts][0] : undefined;
+    const description =
+      first === undefined
+        ? line !== undefined && 'quantity' in line
+          ? choicesDescription(line.options ?? [])
+          : undefined
+        : row.role === 'dish'
+          ? first.description?.trim()
+          : undefined;
     lines.push({
       row: index,
       role: row.role,
       label: first?.label ?? line?.label ?? row.text,
+      ...(description === undefined || description === '' ? {} : { description }),
       ...(row.day === undefined ? {} : { day: row.day }),
       alreadyRead: row.alreadyRead,
       ...(amount === undefined ? {} : { amount }),
@@ -196,20 +211,38 @@ const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ 
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
 
 /**
- * The separate amounts not read that the articles of `lines` take, each once, in the order's order: one of the same list and label, the one of the
- * article's amount first over all the articles, then, unless `sameAmount`, any of them. One taken is read and retouched (a line of the person's
- * own); `left` gives the articles that took none.
+ * The passes over all the articles that take a separate amount of the same list and label. A saved one reopened (`reopening`) has the description
+ * read, as its label, the amount telling apart two of the same: a description retouched does not match, so that two dishes of the same name and
+ * price never cross, even with the capture of one not loaded yet. A line typed taken by a line read for the first time (`adding`) has its amount,
+ * one of the same description first, then any.
+ */
+const PASSES = {
+  reopening: [
+    { byDescription: true, byAmount: true },
+    { byDescription: true, byAmount: false },
+  ],
+  adding: [
+    { byDescription: true, byAmount: true },
+    { byDescription: false, byAmount: true },
+  ],
+} as const;
+
+/**
+ * The separate amounts not read that the articles of `lines` take, each once, in the order's order, as `PASSES` goes (decision of the import,
+ * point 31), `sameAmount` for a line typed taken by a line read for the first time. One taken is read and retouched (a line of the person's own);
+ * `left` gives the articles that took none.
  */
 function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmount: boolean): { items: ItemDraft[]; left: Unit[] } {
   const units = lines.flatMap((line) => line.amounts.map((amount, unit): Unit => ({ line, unit, amount })));
   const taken = new Map<number, Unit>();
-  const take = (unit: Unit, byAmount: boolean) => {
+  const take = (unit: Unit, { byDescription, byAmount }: { readonly byDescription: boolean; readonly byAmount: boolean }) => {
     const place = items.findIndex(
       (item, index) =>
         item.read === undefined &&
         !taken.has(index) &&
         fitsList(item, unit.line.list) &&
         item.label.trim() === unit.line.label.trim() &&
+        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '').trim()) &&
         (!byAmount || typedCents(item.amount) === unit.amount),
     );
     if (place >= 0) {
@@ -220,11 +253,10 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
     const used = new Set(taken.values());
     return units.filter((unit) => !used.has(unit));
   };
-  for (const unit of units) {
-    take(unit, true);
-  }
-  for (const unit of sameAmount ? [] : left()) {
-    take(unit, false);
+  for (const pass of sameAmount ? PASSES.adding : PASSES.reopening) {
+    for (const unit of left()) {
+      take(unit, pass);
+    }
   }
   return {
     items: items.map((item, index) => {
@@ -245,10 +277,11 @@ function isTotalWithDiscounts(state: FormState, total: number | undefined): bool
 
 /**
  * An expense saved with its captures, reopened: its form (`editForm`) with each separate amount matched with a line read on the captures,
- * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the amount telling apart
- * two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount no longer follows the
- * members checked. A line read that none matches was taken out by hand: it does not come back with a later reading, nor counts in the amount read.
- * The separate amounts keep their order, so that the form reopened unchanged says what was saved. A form already matched stays as it is.
+ * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the description and
+ * the amount telling apart two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount
+ * no longer follows the members checked. A line read that none matches was taken out by hand: it does not come back with a later reading, nor
+ * counts in the amount read. The separate amounts keep their order, so that the form reopened unchanged says what was saved. A form already
+ * matched stays as it is.
  */
 export function reopened(state: FormState, reading: ReceiptReading, captures: readonly string[]): FormState {
   if (state.receipt !== undefined) {

@@ -691,6 +691,35 @@ const assignItem = async (page: Page, index: number, members: readonly number[],
   await sheet.waitFor({ state: 'detached' });
 };
 
+/** « Partager les N à M »: the dishes still without anyone given to the members checked. */
+const shareTheRest = (page: Page) => page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+
+/**
+ * The order of 65,18 € read on one invented capture, its first dish given to the first member and the others shared by « Partager les 4 à 3 »,
+ * saved by the form, then shown in its detail; deleted after the shot, by the id the detail's address gives.
+ */
+const savedReceipt = (): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      await receiptSplit(page, demo);
+      await assignItem(page, 0, [0]);
+      await shareTheRest(page);
+      await page.locator('button[type="submit"][aria-disabled="false"]').first().click({ timeout: 2000 });
+      await page.waitForURL(/\/operations\/[^/]+$/, { timeout: 10_000 });
+      const id = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
+      written = { id, title: 'Chez Paulette Burgers', date: '2026-12-04' };
+      await page.locator('article').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
 /**
  * The viewer of the captures of the order read on two captures, opened from the band of its split on capture `rank` (from 1), which the split
  * before did not open: absent there.
@@ -1513,6 +1542,8 @@ const keptExpense = ({
       const items = [
         ...read.order.dishes.map((dish, index) => ({
           label: dish.label,
+          // Its choices, as the import fills its description; those of the demo are too short to be cut at 200 characters.
+          ...(dish.options === undefined ? {} : { description: dish.options.join(', ') }),
           amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
           members: index < 3 ? three.slice(index, index + 1) : three,
         })),
@@ -3091,14 +3122,15 @@ export const screens: readonly Screen[] = [
       await page.locator('dialog[open] svg[role="img"]').waitFor({ timeout: 2000 });
     },
   },
+  { name: 'ticket-enregistree', label: 'Dépense avec ticket : enregistrée, son détail', ...savedReceipt() },
   {
     name: 'ticket-part-de-chacun',
     label: 'Dépense avec ticket : tout attribué, la part de chacun dépliée',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await receiptSplit(page, demo);
       await assignItem(page, 0, [0]);
-      // « Partager les 4 à 3 », then « Part de chacun », which the split before did not have: absent there.
-      await page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+      // « Part de chacun », which the split before did not have: absent there.
+      await shareTheRest(page);
       await page.locator('form fieldset button[aria-expanded]').click({ timeout: 2000 });
       await page.locator('form fieldset ul[id] > li').last().scrollIntoViewIfNeeded();
     },
