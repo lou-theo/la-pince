@@ -47,6 +47,11 @@ interface Line {
   readonly amounts: readonly Cents[];
   /** Where it was seen, the capture placed first in the order first. */
   readonly sources: readonly ReceiptSource[];
+  /**
+   * A dish the bottom of an Uber Eats capture cuts, the last row read on it: its last option may be a sentence that goes on under the cut, or a
+   * question whose answers are there. Deliveroo writes a choice a line, which a cut takes whole or leaves out.
+   */
+  readonly cut: boolean;
 }
 
 /** The items of both lists at the same places, as far as the shorter goes. */
@@ -88,9 +93,25 @@ function sameStart(left: string, right: string): boolean {
   return editDistance(one.slice(0, length), other.slice(0, length)) <= Math.floor(length / CHARACTERS_PER_ERROR);
 }
 
-/** Whether two lists of options can be the same dish's, the shorter cut at the bottom of a capture. */
-function sameOptionsStart(left: readonly string[], right: readonly string[]): boolean {
-  return zip(left, right).every(([one, other]) => letters(one) === letters(other));
+/**
+ * Whether two lists of options can be the same dish's, the shorter cut at the bottom of a capture. The last option of a cut dish may be the start
+ * of the other's, its sentence going on under the cut, or anything when the other list is longer: a question whose answers lie under the cut.
+ */
+function sameOptionsStart(left: Line, right: Line): boolean {
+  const unsure = (line: Line, other: Line, index: number, start: string, whole: string) =>
+    line.cut && index === line.options.length - 1 && (whole.startsWith(start) || other.options.length > line.options.length);
+  return zip(left.options, right.options).every(([one, other], index) => {
+    const [mine, theirs] = [letters(one), letters(other)];
+    return mine === theirs || unsure(left, right, index, mine, theirs) || unsure(right, left, index, theirs, mine);
+  });
+}
+
+/** The options of one line from two readings of it: those of the one no capture cuts, or the longer. */
+function wholeOptions(upper: Line, lower: Line): readonly string[] {
+  if (upper.cut !== lower.cut) {
+    return upper.cut ? lower.options : upper.options;
+  }
+  return lower.options.length > upper.options.length ? lower.options : upper.options;
 }
 
 function sharesAmount(left: Line, right: Line): boolean {
@@ -105,7 +126,7 @@ function sameLine(left: Line, right: Line): boolean {
   if (isSum(left.role)) {
     return true;
   }
-  return left.quantity === right.quantity && sameStart(left.text, right.text) && sameOptionsStart(left.options, right.options);
+  return left.quantity === right.quantity && sameStart(left.text, right.text) && sameOptionsStart(left, right);
 }
 
 /** One line from two readings of it: the longer label and options, the amounts both allow, the first one's retained. */
@@ -113,7 +134,8 @@ function mergeLines(upper: Line, lower: Line): Line {
   return {
     ...upper,
     text: lower.text.length > upper.text.length ? lower.text : upper.text,
-    options: lower.options.length > upper.options.length ? lower.options : upper.options,
+    options: wholeOptions(upper, lower),
+    cut: upper.cut && lower.cut,
     amounts: upper.amounts.filter((amount) => lower.amounts.includes(amount)),
     sources: [...upper.sources, ...lower.sources],
   };
@@ -148,6 +170,7 @@ function linesOf(read: ReceiptCaptureRead, capture: number): Line[] {
         options: row.options ?? [],
         amounts: amountsOf(row, read.platform),
         sources: [{ capture, row: index }],
+        cut: read.platform === 'uberEats' && row.role === 'dish' && index === read.rows.length - 1,
       },
     ];
   });
@@ -361,6 +384,24 @@ function dishLabels(dishes: readonly Line[]): string[] {
   });
 }
 
+/** A dish's choices, each once in the order first shown, a choice shown several times followed by its number (« Curry ×2 »). */
+function countedChoices(options: readonly string[]): string[] {
+  const counted: { readonly choice: string; readonly key: string; count: number }[] = [];
+  for (const choice of options) {
+    const key = letters(choice);
+    const same = counted.find((other) => other.key === key);
+    if (same === undefined) {
+      counted.push({ choice, key, count: 1 });
+    } else {
+      same.count += 1;
+    }
+  }
+  return counted.map(({ choice, count }) => {
+    const times = count === 1 ? '' : ` ×${String(count)}`;
+    return `${cutText(choice, MAX_RECEIPT_TEXT_LENGTH - times.length)}${times}`;
+  });
+}
+
 const sameSource = (left: ReceiptSource, right: ReceiptSource) => left.capture === right.capture && left.row === right.row;
 
 /**
@@ -492,7 +533,14 @@ export function readReceiptOrder(reads: readonly ReceiptCaptureRead[]): ReceiptR
   const dishes: ReceiptDish[] = zip(dishLines, dishLabels(dishLines)).map(([line, label]) => {
     // Less than a cent a line: the quantity was misread, the row is one line.
     const quantity = retained(line) < line.quantity ? 1 : line.quantity;
-    return { label, quantity, amounts: splitLinePrice(retained(line), quantity), sources: line.sources };
+    const options = countedChoices(line.options);
+    return {
+      label,
+      quantity,
+      amounts: splitLinePrice(retained(line), quantity),
+      ...(options.length === 0 ? {} : { options }),
+      sources: line.sources,
+    };
   });
   const charges = (role: LineRole): ReceiptCharge[] =>
     ofRole(role).map((line) => ({ label: cutText(line.text, MAX_RECEIPT_TEXT_LENGTH), amount: retained(line), sources: line.sources }));

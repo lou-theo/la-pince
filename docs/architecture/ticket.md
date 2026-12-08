@@ -50,7 +50,25 @@ Le total lu est celui du ticket, déjà après remise, et la lecture d'une captu
 
 Un plat porte sa quantité (« 2 x », « 2x », ou le seul nombre chez Uber Eats, 1 sans nombre lu) et le prix de toute sa rangée ; `splitLinePrice` le répartit en autant de lignes égales, les centimes restants aux premières.
 
-Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au plat ou au frais suivant ; une rangée qui commence au même bord que le nom, juste dessous et en lettres de même taille, continue le nom.
+Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au plat ou au frais suivant ; une rangée qui commence au même bord que le nom, juste dessous et en lettres de même taille, continue le nom, sauf si elle montre le groupe d'un choix (« SAUCE | Barbecue »).
+
+Les options d'un plat sont la liste de ses choix, tirée de ces seules rangées sans prix de colonne : sur une capture, rôles et montants n'en dépendent pas ; elles servent à reconnaître un plat d'une capture à l'autre (section suivante).
+
+Une option qui montre son groupe (« SAUCE | Barbecue », barre lue comme un mot) donne le choix seul (« Barbecue »).
+
+Uber Eats pose une question (« Sauces au choix ») au-dessus de ses réponses, qui montrent leur prix hors de la colonne des prix (« Poivre 0,00 € ») : quand un plat a de telles réponses, sur toute plateforme, une option qui commence trois quarts de hauteur de mot ou plus à droite de la plus à gauche d'entre elles est une question, retirée.
+
+Uber Eats écrit les choix d'un plat en une phrase coupée sur plusieurs lignes : sur une capture Uber Eats, une ligne à trois quarts de hauteur de mot au plus sous la précédente la poursuit, sauf une réponse ou une option à groupe, chacune un choix à part ; ailleurs, Deliveroo montrant un choix par ligne aussi serrées, chaque ligne est une option.
+
+Les lignes d'une phrase se joignent telles que lues, avant le retrait des prix, pour qu'un supplément entre parenthèses coupé sur deux lignes en soit encore un.
+
+Chaque option se coupe ensuite à ses virgules, un choix par morceau, sauf la virgule d'un nombre (« 0,5 L »).
+
+Un mot d'un ou deux caractères mêlant une lettre ou un chiffre à un signe (« Æ# », « à) », « Q. »), en tête ou en fin d'un choix, est un emoji lu comme du texte et en est retiré ; une lettre seule et un mot aux signes qu'écrit un menu (« 0% », « n° », « +1 », « l’ », « 2-3 ») restent.
+
+Une barre de l'application sous les options les arrête, et la rangée à trois quarts de hauteur de mot au plus au-dessus d'elle (ses icônes) part avec : champ « Rechercher », onglets du bas (trois mots au moins parmi accueil, courses, parcourir, commandes, compte, panier, offres, favoris, profil), boutons d'Android (le retour lu « < »).
+
+Les liens « Afficher plus » et « Afficher moins » ne sont pas des options.
 
 Le numéro (« Commande n° », 30 caractères au plus) se lit sur toute rangée sans prix.
 
@@ -74,7 +92,7 @@ Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 
 `receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères bien formés, confiance de 0 à 100, coordonnées positives.
 
-Tests : `receiptText.test.ts` (prix, quantité, date, libellés), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
+Tests : `receiptText.test.ts` (prix, quantité, date, libellés, choix), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
 
 ## Cœur : lecture d'une commande sur plusieurs captures
 
@@ -87,6 +105,10 @@ La sortie est une commande (`order`), plusieurs commandes mêlées (`severalOrde
 Les lignes d'une capture sont ses rangées à montant : plats, frais, remises, sous-total et total ; une rangée de titre, de numéro ou de date n'en est pas une, l'en-tête fixe d'Uber Eats se répétant sur chaque capture.
 
 Deux lignes de deux captures sont la même quand elles ont le même rôle, un montant en commun parmi leurs deux lectures, et pour un plat, un frais ou une remise la même quantité, un libellé de même début (une lettre ou un chiffre d'écart sur dix, accents et casse ignorés) et des options dont la liste la plus courte commence l'autre : un plat coupé au bas d'une capture se poursuit en haut de la suivante.
+
+Le plat qu'une capture Uber Eats coupe (sa dernière rangée lue) peut finir sur le début d'une phrase de choix, qui se poursuit sous la coupe, ou sur une question dont les réponses sont sous la coupe : sa dernière option n'a qu'à commencer celle d'en face (« Frites de » face à « Frites de patates douces »), ou n'a pas à lui ressembler quand la liste d'en face est plus longue ; la fusion garde les options de la capture qui le montre entier. Deliveroo, un choix par ligne, qu'une coupe prend entier ou laisse, n'a pas ce cas.
+
+Deux plats Uber Eats de même nom et même prix, l'un dernière rangée lue d'une capture (même suivi d'une rangée que la lecture ne garde pas, comme « Paiement » sans prix lu), l'autre en haut d'une capture qui ne recouvre pas la première, se fondent si le dernier choix du premier commence celui du second, ou si le second en a davantage : le total montre alors un manque.
 
 Fusion : les captures se joignent deux à deux là où elles se recouvrent le plus longtemps, la fin de l'une sur le début de l'autre ou l'une entière dans l'autre, dans les deux sens, quel que soit l'ordre où elles ont été données ; le recouvrement le plus long d'abord, jusqu'à ce qu'aucune ne recouvre plus une autre.
 
@@ -112,6 +134,8 @@ Le montant de la commande (`amount`) est le total plus les remises, le ticket im
 
 Un plat porte son libellé, sa quantité, ses montants déjà découpés par `splitLinePrice` (une ligne par article, au même libellé) et ses `sources`, chaque capture et rangée où il a été lu, celles des captures gardées d'abord, dans l'ordre de la commande : un plat dont toutes les sources sont sur une capture ajoutée après coup est nouveau.
 
+Un plat porte aussi ses choix (`options`, absent sans choix), ceux de la liste gardée par la fusion : chacun une fois, dans l'ordre où il apparaît, un choix montré plusieurs fois suivi de son nombre (« Curry ×2 »), 100 caractères au plus nombre compris.
+
 Un prix de rangée inférieur à un centime par article est une quantité mal lue : la rangée donne une ligne.
 
 Deux plats de même nom aux options différentes se distinguent par le moins d'options possible, en minuscules entre parenthèses, celle qui manque au plus d'autres plats d'abord (« Burger classique (cheddar) », « Burger classique (bacon) ») ; deux plats de même nom et mêmes options gardent le même libellé, c'est le même produit.
@@ -128,7 +152,7 @@ Chaque rangée d'une capture dit si elle était « Déjà lue » (sa ligne vue d
 
 Une capture est inutile (`useless`, pas gardée avec la dépense) quand rien n'y a été reconnu, ou quand chacune de ses lignes figure sur une autre capture gardée, le montant retenu figurant parmi les montants que sa rangée y permet (ses deux lectures, et le prix de la rangée pour un plat de plusieurs articles hors Deliveroo ; une capture dont seule la lecture permettait le prix retenu reste), jugé sur l'ensemble, celle qui a le moins de lignes puis la plus tardive retirée d'abord ; une capture d'en-tête seul n'a aucune ligne et n'est pas gardée.
 
-Tests : `receiptOrder.test.ts` sur des captures inventées aux montants des maquettes (commande en deux captures dans les deux ordres, prix mal lu corrigé, écart en plus et en moins, capture inutile, deux commandes, quantité, doublon retiré par le total ou le sous-total, combinaisons ambiguës ou trop nombreuses, prix d'un article, remise), avec trois propriétés : une commande coupée en captures qui se recouvrent, données dans n'importe quel ordre, se lit comme la capture entière ; la lecture ne dépend pas de la taille ; un prix mal lu par une seule des deux lectures est corrigé quand le total est visible.
+Tests : `receiptOrder.test.ts` sur des captures inventées aux montants des maquettes (commande en deux captures dans les deux ordres, prix mal lu corrigé, écart en plus et en moins, capture inutile, deux commandes, quantité, doublon retiré par le total ou le sous-total, combinaisons ambiguës ou trop nombreuses, prix d'un article, remise), avec trois propriétés : une commande coupée en captures qui se recouvrent, données dans n'importe quel ordre, une phrase de choix d'Uber Eats coupée au bas de l'une comprise, se lit comme la capture entière, choix compris ; la lecture ne dépend pas de la taille ; un prix mal lu par une seule des deux lectures est corrigé quand le total est visible.
 
 ## Contrat et serveur : captures gardées
 

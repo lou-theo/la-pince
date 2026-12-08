@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanText, cutText, optionText, readDate, readQuantity, readRowPrice, readTrailingPrice } from './receiptText.ts';
+import { choicesOf, cleanText, cutText, hasGroupBar, optionText, readDate, readQuantity, readRowPrice, readTrailingPrice } from './receiptText.ts';
 
 describe('readTrailingPrice', () => {
   it.each([
@@ -85,6 +85,38 @@ describe('optionText', () => {
     expect(optionText('Frites 1,50 €')).toBe('Frites');
     expect(optionText('Bacon (1,00 €), Oignons (0,50 €)')).toBe('Bacon, Oignons');
     expect(optionText('Cheddar')).toBe('Cheddar');
+  });
+
+  it('keeps the choice of a row that shows its group, not a bar inside a word', () => {
+    expect(optionText('SAUCE | Barbecue')).toBe('Barbecue');
+    expect(optionText('VIANDE | Cordon bleu (1,00 €)')).toBe('Cordon bleu');
+    expect(optionText('Fish|Chips')).toBe('Fish|Chips');
+    expect([hasGroupBar('SAUCE | Barbecue'), hasGroupBar('| Barbecue'), hasGroupBar('Fish|Chips')]).toStrictEqual([true, true, false]);
+  });
+});
+
+describe('choicesOf', () => {
+  it('cuts the text at its commas, without the emoji read as text at the ends of each choice', () => {
+    expect(choicesOf('Cheesy Burger Æ#, Frites de Patates Douces à)')).toStrictEqual(['Cheesy Burger', 'Frites de Patates Douces']);
+    expect(choicesOf('Q. Sauce, , @')).toStrictEqual(['Sauce']);
+    expect(choicesOf('Æ#')).toStrictEqual([]);
+  });
+
+  it('keeps a number with a decimal comma in one choice', () => {
+    expect(choicesOf('Coca-Cola 0,33 L, Glaçons,Citron')).toStrictEqual(['Coca-Cola 0,33 L', 'Glaçons', 'Citron']);
+  });
+
+  it('keeps a letter alone, a short word with a sign a menu writes, and a sign inside a choice', () => {
+    expect(choicesOf('Sauce Q, Tenders x4, Pommes 2-3, Mayo l’, Fish & Chips, Bière 0%, Frites +1, Table n°')).toStrictEqual([
+      'Sauce Q',
+      'Tenders x4',
+      'Pommes 2-3',
+      'Mayo l’',
+      'Fish & Chips',
+      'Bière 0%',
+      'Frites +1',
+      'Table n°',
+    ]);
   });
 });
 

@@ -44,7 +44,7 @@ describe('readReceiptCapture on Deliveroo', () => {
       { role: 'orderNumber', text: '4821' },
       { role: 'title', text: 'Le Comptoir Imaginaire' },
       { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
-      { role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar', 'SAUCE Barbecue'], amount: cents(1390) },
+      { role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar', 'Barbecue'], amount: cents(1390) },
       { role: 'dish', text: 'Menu poulet croustillant', quantity: 2, options: ['Frites'], amount: cents(2780) },
       { role: 'dish', text: 'Limonade', quantity: 1, amount: cents(350) },
       { role: 'fee', text: 'Frais de service', amount: cents(249) },
@@ -69,6 +69,26 @@ describe('readReceiptCapture on Deliveroo', () => {
     expect(withoutBoxes(reading)).toStrictEqual([
       { role: 'dish', text: 'Burger maison (et ses frites)', quantity: 1, options: ['Cheddar'], amount: cents(1390) },
     ]);
+  });
+
+  it('reads a row of an option’s group and its choice as the choice alone, never as the rest of the name', () => {
+    const reading = read([
+      { text: '1 x Tacos à composer', price: '9,90 €' },
+      { text: 'SAUCE | Curry', indent: 2.5, space: 0.3 },
+      { text: 'VIANDE | Kebab', indent: 2.5, space: 0.3 },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'dish', text: 'Tacos à composer', quantity: 1, options: ['Curry', 'Kebab'], amount: cents(990) },
+    ]);
+  });
+
+  it('leaves out of the options Android’s buttons at the bottom of the capture and what is under them', () => {
+    const reading = read([
+      ...deliverooDish(1, 'Burger', '9,00 €', ['Cheddar']),
+      { text: '||| O <', indent: 6, space: 2 },
+      { text: 'Bacon', indent: 3, size: 0.75 },
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger', quantity: 1, options: ['Cheddar'], amount: cents(900) }]);
   });
 
   it('keeps a non-zero tip as a fee, and any other priced row under the dishes', () => {
@@ -274,6 +294,65 @@ describe('readReceiptCapture on Uber Eats', () => {
       { role: 'fee', text: 'Frais de livraison', amount: cents(499) },
       { role: 'fee', text: 'Frais de service', amount: cents(411) },
     ]);
+  });
+
+  it('keeps the answers to the questions of a dish, set right of the answers that show their price at their left, without the questions', () => {
+    const question = (text: string): FixtureRow => ({ text, indent: 3.5, size: 0.75, space: 1 });
+    const answer = (text: string, space = 1): FixtureRow => ({ text: `${text} 0,00 €`, indent: 2, size: 0.75, space });
+    const reading = read([
+      { text: '€ Reçu' },
+      ...uberEatsDish(1, 'Tacos à composer', '9,70 €'),
+      question('Sauces au choix'),
+      answer('Curry'),
+      answer('Poivre', 0.4),
+      question('Viande 1 au choix'),
+      { text: 'Kebab 1,00 €', indent: 2, size: 0.75, space: 1 },
+      question('Extras'),
+    ]);
+    expect(reading.rows[0]?.options).toStrictEqual(['Curry', 'Poivre', 'Kebab']);
+  });
+
+  it('joins the lines of the sentence of a dish’s choices, cut at its commas, and keeps the choices of other sentences apart', () => {
+    const line = (text: string, space: number): FixtureRow => ({ text, indent: 2, size: 0.75, space });
+    const rows = [
+      ...uberEatsDish(1, 'Menu burger', '15,50 €'),
+      line('Burger simple, Frites de', 0.4),
+      line('patates douces (0,60 €), Sauce', 0.4),
+      line('barbecue', 0.4),
+      line('Cheddar Æ# (1,00 €)', 1.2),
+      { text: 'Sous-total', price: '15,50 €' },
+    ];
+    expect(read([{ text: '€ Reçu' }, ...rows]).rows[0]?.options).toStrictEqual([
+      'Burger simple',
+      'Frites de patates douces',
+      'Sauce barbecue',
+      'Cheddar',
+    ]);
+    // Elsewhere, each line is a choice: Deliveroo shows one a line, as close.
+    expect(read(rows).rows[0]?.options).toStrictEqual(['Burger simple', 'Frites de', 'patates douces', 'Sauce', 'barbecue', 'Cheddar']);
+  });
+
+  it('joins a sentence before taking out its extras, one cut over two lines included', () => {
+    const line = (text: string): FixtureRow => ({ text, indent: 2, size: 0.75, space: 0.4 });
+    const reading = read([
+      { text: '€ Reçu' },
+      ...uberEatsDish(1, 'Menu burger', '15,50 €'),
+      line('Burger, Cheddar (1,'),
+      line('00 €), Frites'),
+      { text: 'Sous-total', price: '15,50 €' },
+    ]);
+    expect(reading.rows[0]?.options).toStrictEqual(['Burger', 'Cheddar', 'Frites']);
+  });
+
+  it('leaves out of the options the bars of the app, the icons above them and what is under them, and the links that fold the options', () => {
+    const option = (text: string, space = 1): FixtureRow => ({ text, indent: 2, size: 0.75, space });
+    const rows = (bar: FixtureRow[]) => read([...uberEatsDish(1, 'Burger', '9,00 €'), option('Cheddar'), option('Afficher moins'), ...bar]);
+    const tabs = rows([option('Bacon'), option('A) Q =', 3), option('Accueil Courses Parcourir Commandes Compte', 0), option('Oignons')]);
+    expect(tabs.rows[0]?.options).toStrictEqual(['Cheddar', 'Bacon']);
+    expect(rows([option('Bacon'), option('mn Q Rechercher', 3)]).rows[0]?.options).toStrictEqual(['Cheddar', 'Bacon']);
+    // Two words of the tabs are a choice; a bar right under the dish leaves no option.
+    expect(rows([option('Accueil compte')]).rows[0]?.options).toStrictEqual(['Cheddar', 'Accueil compte']);
+    expect(read([...uberEatsDish(1, 'Burger', '9,00 €'), option('Rechercher')]).rows[0]).not.toHaveProperty('options');
   });
 
   it('reads the order screen whose dishes show no price: its number and total only', () => {
