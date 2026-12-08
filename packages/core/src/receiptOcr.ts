@@ -14,7 +14,7 @@ export interface OcrBox {
 }
 
 /**
- * What the pixels of a word's box say of its text, each from 0 to 100, measured by the app on the page read: `contrast`, how far the text stands
+ * What the pixels of a word's box say of its text, each a whole number from 0 to 100, measured by the app on the page read: `contrast`, how far the text stands
  * from the background of its box, whatever the theme (100 black on white or white on black, about 50 a mid grey on either); `chroma`, how coloured
  * the text is (0 for grey, black or white); `fill`, the share of the box the text covers (a letter leaves most of its box empty, an emoji fills it).
  */
@@ -76,7 +76,8 @@ const coordinateSchema = z.number().nonnegative();
 const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
 const ocrTextSchema = z.string().max(MAX_OCR_TEXT_LENGTH).refine(isWellFormed, 'malformed_text');
 const shareSchema = z.number().min(0).max(100);
-const ocrInkSchema = z.strictObject({ contrast: shareSchema, chroma: shareSchema, fill: shareSchema });
+const inkShareSchema = shareSchema.int();
+const ocrInkSchema = z.strictObject({ contrast: inkShareSchema, chroma: inkShareSchema, fill: inkShareSchema });
 const ocrWordSchema = z.strictObject({ text: ocrTextSchema, box: ocrBoxSchema, confidence: shareSchema, ink: ocrInkSchema.exactOptional() });
 const ocrLineSchema = z.strictObject({
   text: ocrTextSchema,

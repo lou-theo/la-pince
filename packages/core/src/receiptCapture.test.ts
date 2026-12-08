@@ -447,6 +447,7 @@ describe('receiptCaptureOcrSchema', () => {
       receiptCaptureOcrSchema.safeParse({ ...capture, page: { ...capture.page, lines: [{ ...line, words: [{ ...word, ink }] }] } }).success;
     expect(page({ contrast: 92, chroma: 0, fill: 21 })).toBe(true);
     expect(page({ contrast: 101, chroma: 0, fill: 21 })).toBe(false);
+    expect(page({ contrast: 92.5, chroma: 0, fill: 21 })).toBe(false);
     expect(page({ contrast: 92, fill: 21 })).toBe(false);
     expect(page({ contrast: 92, chroma: 0, fill: 21, colour: 'grey' })).toBe(false);
     expect(page(undefined)).toBe(false);
