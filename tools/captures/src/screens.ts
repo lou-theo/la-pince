@@ -691,6 +691,9 @@ const assignItem = async (page: Page, index: number, members: readonly number[],
   await sheet.waitFor({ state: 'detached' });
 };
 
+/** « Partager les N à M »: the dishes still without anyone given to the members checked. */
+const shareTheRest = (page: Page) => page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+
 /**
  * The order of 65,18 € read on one invented capture, its first dish given to the first member and the others shared by « Partager les 4 à 3 »,
  * saved by the form, then shown in its detail; deleted after the shot, by the id the detail's address gives.
@@ -701,7 +704,7 @@ const savedReceipt = (): Pick<Screen, 'reach' | 'leave'> => {
     reach: async (page, demo) => {
       await receiptSplit(page, demo);
       await assignItem(page, 0, [0]);
-      await page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+      await shareTheRest(page);
       await page.locator('button[type="submit"][aria-disabled="false"]').first().click({ timeout: 2000 });
       await page.waitForURL(/\/operations\/[^/]+$/, { timeout: 10_000 });
       const id = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
@@ -1539,7 +1542,7 @@ const keptExpense = ({
       const items = [
         ...read.order.dishes.map((dish, index) => ({
           label: dish.label,
-          // Its choices, as the import fills its description.
+          // Its choices, as the import fills its description; those of the demo are too short to be cut at 200 characters.
           ...(dish.options === undefined ? {} : { description: dish.options.join(', ') }),
           amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
           members: index < 3 ? three.slice(index, index + 1) : three,
@@ -3126,8 +3129,8 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await receiptSplit(page, demo);
       await assignItem(page, 0, [0]);
-      // « Partager les 4 à 3 », then « Part de chacun », which the split before did not have: absent there.
-      await page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+      // « Part de chacun », which the split before did not have: absent there.
+      await shareTheRest(page);
       await page.locator('form fieldset button[aria-expanded]').click({ timeout: 2000 });
       await page.locator('form fieldset ul[id] > li').last().scrollIntoViewIfNeeded();
     },
