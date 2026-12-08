@@ -121,9 +121,9 @@ export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me
   );
 }
 
-/** A member's balance over every operation, reimbursements included: what they paid less their shares. */
-export function balanceOf(member: string): number {
-  return sum(reference.operations.map((operation) => (operation.payer === member ? operation.total : 0) - shareOf(operation, member)));
+/** A member's balance over every operation, reimbursements included, and the operations a scenario `added`: what they paid less their shares. */
+export function balanceOf(member: string, added: readonly ReferenceOperation[] = []): number {
+  return sum([...reference.operations, ...added].map((operation) => (operation.payer === member ? operation.total : 0) - shareOf(operation, member)));
 }
 
 /** What the list says above its lines. */
@@ -306,17 +306,18 @@ export const tagOfTitle = (title: string, rules: TagRules): string | undefined =
 const byNames = new Intl.Collator('fr-FR', { sensitivity: 'base', numeric: true });
 
 /**
- * The block « Par étiquette » of a type under `filter`, set by `me` (docs/decisions/etiquettes.md, point 16): the expenses kept by the tag `rules`
- * give their titles, in amounts of the group, by amount, then count, then name, and `without` last when it counts any; each row its name, its
- * number of expenses, its amount and its whole percent of the total, the percents adding up to 100.
+ * The block « Par étiquette » of a type under `filter`, set by `me` (docs/decisions/etiquettes.md, point 16): the expenses kept, the corpus's and those
+ * a scenario `added`, by the tag `rules` give their titles, in amounts of the group, by amount, then count, then name, and `without` last when it
+ * counts any; each row its name, its number of expenses, its amount and its whole percent of the total, the percents adding up to 100.
  */
 export function tagStats(
   filter: ReferenceFilter,
   me: string,
   rules: TagRules,
   without: string,
+  added: readonly ReferenceOperation[] = [],
 ): (readonly [string, number, number, number | 'under1'])[] {
-  const kept = reference.operations.filter((operation) => operation.spending && keeps(operation, filter, me));
+  const kept = [...reference.operations, ...added].filter((operation) => operation.spending && keeps(operation, filter, me));
   const rows = new Map<string, { count: number; total: number }>();
   let rest = { count: 0, total: 0 };
   for (const operation of kept) {

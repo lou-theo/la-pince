@@ -4,8 +4,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, type ReferenceFilter, stats, tagOfTitle, type TagRules, tagStats } from '../src/reference.ts';
-import { appUrl, cents, openAs } from './app.ts';
-import { readHeading, readStats } from './figures.ts';
+import { appUrl, openAs } from './app.ts';
+import { readHeading, readStats, readTags } from './figures.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
 const TODAY = '2026-11-29';
@@ -279,25 +279,6 @@ const MOMENT: TagRules = [
   ['bière', 'Soir'],
   ['kebab', 'Midi'],
 ];
-
-/** Rows of the hidden table of the block « Par étiquette » for `type`: name, number of expenses, amount in cents, percent. */
-async function readTags(page: Page, type: string): Promise<(readonly [string, number, number, number | 'under1'])[]> {
-  const rows = await page.evaluate((caption) => {
-    const table = [...document.querySelectorAll<HTMLTableElement>('main table')].find((each) => each.caption?.textContent === caption);
-    return table === undefined
-      ? undefined
-      : [...(table.tBodies[0]?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s/g, ' ')));
-  }, `Par étiquette, ${type}`);
-  if (rows === undefined) {
-    throw new Error(`no block « Par étiquette » for ${type}`);
-  }
-  return rows.map(([name = '', count = '', amount = '', percent = '']) => [
-    name,
-    Number(count),
-    cents(amount),
-    percent.startsWith('moins de 1') ? 'under1' : Number(percent.replace(/\D/g, '')),
-  ]);
-}
 
 async function checkTags(page: Page, type: string, expected: ReturnType<typeof tagStats>): Promise<void> {
   // A reference reduced to « Sans » would pass by luck.

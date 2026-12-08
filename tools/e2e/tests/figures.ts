@@ -137,3 +137,22 @@ export async function readStats(page: Page): Promise<StatsRead> {
     mean: cents(mean),
   };
 }
+
+/** Rows of the hidden table of the block « Par étiquette » for `type`: name, number of expenses, amount in cents, percent. */
+export async function readTags(page: Page, type: string): Promise<(readonly [string, number, number, number | 'under1'])[]> {
+  const rows = await page.evaluate((caption) => {
+    const table = [...document.querySelectorAll<HTMLTableElement>('main table')].find((each) => each.caption?.textContent === caption);
+    return table === undefined
+      ? undefined
+      : [...(table.tBodies[0]?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s/g, ' ')));
+  }, `Par étiquette, ${type}`);
+  if (rows === undefined) {
+    throw new Error(`no block « Par étiquette » for ${type}`);
+  }
+  return rows.map(([name = '', count = '', spent = '', part = '']) => [
+    name,
+    Number(count),
+    cents(spent),
+    part.startsWith('moins de 1') ? 'under1' : Number(part.replace(/\D/g, '')),
+  ]);
+}
