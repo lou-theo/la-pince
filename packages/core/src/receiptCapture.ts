@@ -155,6 +155,14 @@ function nameStart(row: ReceiptRowWords): number {
   return name?.box.x0 ?? row.box.x0;
 }
 
+/** The words of `row` that end right of `start`, those left of it being an icon read as text; no text when none does. */
+function wordsFrom(row: ReceiptRowWords, start: number): { readonly text: string; readonly box: OcrBox } {
+  const words = row.words.filter((word) => word.box.x1 > start);
+  return words.length === 0
+    ? { text: '', box: row.box }
+    : { text: words.map((word) => word.text).join(' '), box: unionBox(words.map((word) => word.box)) };
+}
+
 /** Left edge of a row, after the signs an icon leaves. */
 function cleanStart(row: ReceiptRowWords): number {
   const first = row.words.find((word) => /[\p{L}\p{N}]/u.test(word.text));
@@ -324,16 +332,20 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   closeDish();
 
   const date = dates.find(({ row }) => DELIVERED.test(row.key)) ?? dates[0];
+  // The restaurant and its delivery date start at the same edge, right of the restaurant's logo, which the page reads as letters (“008”).
+  const column = date?.row.words.words.find((word) => DELIVERED.test(keyText(word.text)))?.box.x0 ?? 0;
   if (date !== undefined) {
-    keep(date.row.words.box, { role: 'date', text: cutText(cleanText(date.row.words.text), MAX_RECEIPT_TEXT_LENGTH), day: date.day });
+    const dated = wordsFrom(date.row.words, column);
+    keep(dated.box, { role: 'date', text: cutText(cleanText(dated.text), MAX_RECEIPT_TEXT_LENGTH), day: date.day });
   }
   // The restaurant is the row just above the delivery date, on Deliveroo; Uber Eats's receipt shows none.
   const above = date === undefined ? undefined : rows[date.index - 1];
-  const title = above === undefined ? '' : cleanText(above.words.text);
+  const named = above === undefined ? undefined : wordsFrom(above.words, column);
+  const title = named === undefined ? '' : cleanText(named.text);
   const datesOrder = above !== undefined && ORDER_EVENT.test(above.key) && dates.some(({ row }) => row === above);
   const usable = above !== undefined && above.price === undefined && /\p{L}/u.test(title) && !datesOrder;
-  if (usable && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title) && !HEADING.test(above.key)) {
-    keep(above.words.box, { role: 'title', text: cutText(title, MAX_RECEIPT_TEXT_LENGTH) });
+  if (usable && named !== undefined && !ORDER_NUMBER.test(title) && !STATUS_BAR.test(title) && !HEADING.test(above.key)) {
+    keep(named.box, { role: 'title', text: cutText(title, MAX_RECEIPT_TEXT_LENGTH) });
   }
 
   const sorted = read.sort((left, right) => left.top - right.top).map(({ row }) => row);
