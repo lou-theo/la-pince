@@ -126,17 +126,21 @@ export async function synced(page: Page): Promise<void> {
   await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
 }
 
+/** Opens a new expense from the expenses tab, by the add button, and types its title (`fillTitle`). */
+export async function startExpense(page: Page, title: string): Promise<void> {
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await fillTitle(page, title);
+}
+
 /**
- * Enters an expense split equally between some members, from the expenses tab, by the add button and the grid of avatars; paid by who I am, or by
- * `paidBy`, chosen in the sheet of « Payé par ».
+ * Ends the expense `startExpense` opened: its amount split equally between some members by the grid of avatars, paid by who I am, or by `paidBy`,
+ * chosen in the sheet of « Payé par »; saved, its detail shown.
  */
-export async function enterExpense(
+export async function finishExpense(
   page: Page,
   expense: { readonly title: string; readonly amount: string; readonly between: readonly string[]; readonly paidBy?: string },
 ): Promise<void> {
-  await openTab(page, 'Dépenses');
-  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await fillTitle(page, expense.title);
   await page.getByLabel('Montant', { exact: true }).fill(expense.amount);
   if (expense.paidBy !== undefined) {
     await page.getByRole('button', { name: /^Payé par / }).click();
@@ -152,4 +156,13 @@ export async function enterExpense(
   }
   await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
   await expect(page.getByRole('heading', { name: expense.title })).toBeVisible();
+}
+
+/** Enters an expense split equally between some members, from the expenses tab (`startExpense`, `finishExpense`). */
+export async function enterExpense(
+  page: Page,
+  expense: { readonly title: string; readonly amount: string; readonly between: readonly string[]; readonly paidBy?: string },
+): Promise<void> {
+  await startExpense(page, expense.title);
+  await finishExpense(page, expense);
 }
