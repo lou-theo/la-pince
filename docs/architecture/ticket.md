@@ -8,7 +8,15 @@ Le cœur lit une capture sans rien savoir du moteur de lecture : il reçoit `Rec
 
 Chaque capture arrive lue deux fois : la page entière (`page`), puis la bande des prix au bord droit, agrandie et lue en chiffres seuls (`prices`, `null` si cette lecture a échoué), toutes deux ramenées au repère de l'original par l'app.
 
-Un mot de la page peut porter son encre (`ink`, `OcrInk`) : trois entiers de 0 à 100, `contrast`, `chroma` et `fill`, que l'app mesure sur les pixels (section du moteur) ; le schéma refuse une encre incomplète, fractionnaire ou hors bornes, et aucune règle de lecture ne la lit.
+Un mot de la page peut porter son encre (`ink`, `OcrInk`) : trois entiers de 0 à 100, `contrast`, `chroma` et `fill`, que l'app mesure sur les pixels (section du moteur) ; le schéma refuse une encre incomplète, fractionnaire ou hors bornes.
+
+Les règles qui lisent l'encre ne décident que du nom d'un plat, de sa suite, de ses choix et des questions d'Uber Eats : rôles, montants, quantités, totaux, titre et date se lisent sur le texte tel que lu et n'en dépendent pas.
+
+Un mot sans encre (lecture d'avant la mesure, pixels refusés par le navigateur) n'est jamais un emoji, et une rangée sans encre retombe sur les seules règles du texte.
+
+L'encre se compare à celle de la même capture, jamais à un gris fixe, pour qu'un thème ou la lumière d'un écran n'y change rien : une rangée est plus pâle qu'une autre quand son contraste est sous 85 % du sien.
+
+Le contraste d'une rangée est la médiane de ses mots de lettres, sans quantité (« 1 x », grise sur Android, noire sur iPhone) ni emoji.
 
 `modifiedAt`, l'instant de la capture, s'écrit avec le décalage du téléphone (`2026-12-04T20:41:00+01:00`) : ses dix premiers caractères donnent le jour local, qu'un instant en UTC décalerait d'un jour après minuit ; le schéma refuse un instant en `Z`.
 
@@ -52,11 +60,15 @@ Un plat porte sa quantité (« 2 x », « 2x », ou le seul nombre chez Uber Eat
 
 Sous un plat, les rangées sans prix sont ses options, sans leurs prix, jusqu'au plat ou au frais suivant ; une rangée qui commence au même bord que le nom, juste dessous et en lettres de même taille, continue le nom, sauf si elle montre le groupe d'un choix (« SAUCE | Barbecue »).
 
+Une rangée plus pâle que le nom du plat ne le continue jamais : c'est un choix, gris chez Deliveroo, même aussi grand et aussi proche que la suite du nom ; une suite du nom a son encre.
+
 Les options d'un plat sont la liste de ses choix, tirée de ces seules rangées sans prix de colonne : sur une capture, rôles et montants n'en dépendent pas ; elles servent à reconnaître un plat d'une capture à l'autre (section suivante).
 
 Une option qui montre son groupe (« SAUCE | Barbecue », barre lue comme un mot) donne le choix seul (« Barbecue »).
 
 Uber Eats pose une question (« Sauces au choix ») au-dessus de ses réponses, qui montrent leur prix hors de la colonne des prix (« Poivre 0,00 € ») : quand un plat a de telles réponses, sur toute plateforme, une option qui commence trois quarts de hauteur de mot ou plus à droite de la plus à gauche d'entre elles est une question, retirée.
+
+Quand l'encre de la rangée et des réponses est mesurée, une telle option n'est une question que si les réponses sont plus pâles qu'elle (question noire, réponses grises chez Uber Eats) ; sinon c'est un choix, gardé.
 
 Uber Eats écrit les choix d'un plat en une phrase coupée sur plusieurs lignes : sur une capture Uber Eats, une ligne à trois quarts de hauteur de mot au plus sous la précédente la poursuit, sauf une réponse ou une option à groupe, chacune un choix à part ; ailleurs, Deliveroo montrant un choix par ligne aussi serrées, chaque ligne est une option.
 
@@ -65,6 +77,18 @@ Les lignes d'une phrase se joignent telles que lues, avant le retrait des prix, 
 Chaque option se coupe ensuite à ses virgules, un choix par morceau, sauf la virgule d'un nombre (« 0,5 L »).
 
 Un mot d'un ou deux caractères mêlant une lettre ou un chiffre à un signe (« Æ# », « à) », « Q. »), en tête ou en fin d'un choix, est un emoji lu comme du texte et en est retiré ; une lettre seule et un mot aux signes qu'écrit un menu (« 0% », « n° », « +1 », « l’ », « 2-3 ») restent.
+
+Par l'encre, un mot coloré (`chroma` de 20 ou plus, les lettres restant noires, grises ou blanches) de deux lettres au plus est un emoji, que la lecture rend en signes et en une ou deux lettres ; un mot plus long est en lettres de couleur ou posé sur un aplat de couleur à peine plus large que lui, que la mesure prend pour le texte.
+
+Par l'encre aussi, un mot noir qui remplit sa boîte (`fill` de 58 ou plus), presque carré (largeur de 0,8 à 1,25 fois sa hauteur) et haut des trois quarts de sa rangée au moins est un emoji (un cœur noir) ; la barre « | », une puce et « ! », étroits ou bas, n'en sont pas.
+
+Un emoji repéré par l'encre est retiré du nom d'un plat, de la suite du nom et des choix, où qu'il soit, sans toucher à la quantité lue devant le nom.
+
+Sur une capture Uber Eats, un emoji termine aussi un choix : l'application en écrit un devant la virgule que la lecture perd souvent (« Frites 🥔, Sauce ») ; ailleurs, un choix par ligne, il est seulement retiré.
+
+Sous un plat, une rangée faite d'emoji seuls n'est ni la suite du nom ni un choix.
+
+Les barres de l'application et les réponses d'Uber Eats se repèrent sur le texte tel que lu, avant ce retrait : le retour d'Android, carré et plein, a la signature d'un emoji noir, et un prix coloré celle d'un emoji coloré.
 
 Une barre de l'application sous les options les arrête, et la rangée à trois quarts de hauteur de mot au plus au-dessus d'elle (ses icônes) part avec : champ « Rechercher », onglets du bas (trois mots au moins parmi accueil, courses, parcourir, commandes, compte, panier, offres, favoris, profil), boutons d'Android (le retour lu « < »).
 
@@ -92,7 +116,7 @@ Une capture où rien n'est lu est `unrecognized` et n'est pas gardée.
 
 `receiptCaptureOcrSchema` borne ce que le moteur a lu : 500 lignes, 100 mots par ligne, textes de 500 caractères bien formés, confiance de 0 à 100, coordonnées positives.
 
-Tests : `receiptText.test.ts` (prix, quantité, date, libellés, choix), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
+Tests : `receiptText.test.ts` (prix, quantité, date, libellés, choix), `receiptCapture.test.ts` sur des captures inventées par `receiptFixtures.ts`, qui pose les rangées comme les applications (libellé à gauche, prix aligné à droite, options plus petites et en retrait, deux lectures, encre de chaque mot au besoin : noire, grise, emoji coloré ou noir), avec une propriété : la même capture à toute échelle, libellé et prix en une ligne ou en deux, se lit de même.
 
 ## Cœur : lecture d'une commande sur plusieurs captures
 

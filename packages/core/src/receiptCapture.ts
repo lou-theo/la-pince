@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { type Cents, centsSchema } from './amount.ts';
-import type { OcrBox, ReceiptCaptureOcr } from './receiptOcr.ts';
-import { groupRows, type ReceiptRowWords, unionBox, verticalOverlap, wordHeight, wordsOf } from './receiptRows.ts';
+import type { OcrBox, OcrWord, ReceiptCaptureOcr } from './receiptOcr.ts';
+import { groupRows, median, type ReceiptRowWords, unionBox, verticalOverlap, wordHeight, wordsOf } from './receiptRows.ts';
 import {
   choicesOf,
   cleanText,
@@ -38,6 +38,22 @@ const QUESTION_INDENT = 0.75;
 const SENTENCE_GAP = 0.75;
 // A bar of the app hides what scrolls under it: a row this close above it is its icons.
 const BAR_GAP = 0.75;
+
+// The ink the app measured on the words (`OcrWord.ink`), compared within the capture, never to a fixed grey, so that a theme or a screen's light
+// does not matter. A row whose contrast is under this share of another's is paler: a dish's choices in grey under its name, an answer in grey
+// under Uber Eats's question.
+const PALER = 0.85;
+// Letters are black, grey or white: a word this coloured is an emoji read as text, which the engine reads as two letters at most; a longer word is
+// in coloured letters, or on a coloured background a little wider than it, which the ink measures as the text.
+const EMOJI_CHROMA = 20;
+const EMOJI_LETTERS = 2;
+// A black emoji (a heart, 62 to 63) fills its box as no letter does (45 at most), a box about square and about as high as its row; a bar, a bullet
+// or « ! » is narrow or low.
+const BLACK_EMOJI_FILL = 58;
+const SQUARE = { min: 0.8, max: 1.25 };
+const BLACK_EMOJI_HEIGHT = 0.75;
+// The quantity before a dish's name, « 1x » or Deliveroo's « x »: grey on Android, black on an iPhone, so never the ink of the name.
+const QUANTITY_WORD = /^\d{0,2}[x×X]$/u;
 
 export const receiptPlatformSchema = z.enum(['deliveroo', 'uberEats', 'unknown']);
 export type ReceiptPlatform = z.infer<typeof receiptPlatformSchema>;
@@ -96,6 +112,46 @@ interface ReadRow {
   readonly other: ReadPrice | undefined;
   /** The row without its price. */
   readonly label: string;
+  /** The label without the emoji read as text, which the name of a dish leaves out. */
+  readonly labelWithoutEmoji: string;
+}
+
+/** Whether a word is an emoji read as text, by its ink: never without one. */
+function isEmoji(word: OcrWord, row: ReceiptRowWords): boolean {
+  const { ink, box } = word;
+  if (ink === undefined) {
+    return false;
+  }
+  if (ink.chroma >= EMOJI_CHROMA) {
+    return (word.text.match(/\p{L}/gu)?.length ?? 0) <= EMOJI_LETTERS;
+  }
+  const height = box.y1 - box.y0;
+  const shape = (box.x1 - box.x0) / height;
+  return ink.fill >= BLACK_EMOJI_FILL && shape >= SQUARE.min && shape <= SQUARE.max && height >= BLACK_EMOJI_HEIGHT * row.height;
+}
+
+/**
+ * The row's text with each emoji read as text replaced by `mark`, as many times as it has characters: a part of the row's text cut by its length
+ * cuts the same part of this one.
+ */
+function withoutEmoji(row: ReceiptRowWords, mark: string): string {
+  return row.words.map((word) => (isEmoji(word, row) ? mark.repeat(word.text.trim().length) : word.text.trim())).join(' ');
+}
+
+/** A word of a dish's name: of letters, not its quantity nor an emoji. */
+function isNameWord(word: OcrWord, row: ReceiptRowWords): boolean {
+  return /\p{L}/u.test(word.text) && !QUANTITY_WORD.test(word.text.trim()) && !isEmoji(word, row);
+}
+
+/** The contrast of a row's text, the median of its words of a name; none without ink. */
+function contrastOf(row: ReceiptRowWords): number | undefined {
+  const contrasts = row.words.flatMap((word) => (word.ink !== undefined && isNameWord(word, row) ? [word.ink.contrast] : []));
+  return contrasts.length === 0 ? undefined : median(contrasts);
+}
+
+/** Whether `contrast` is paler than `reference`; never when either was not measured. */
+function isPaler(contrast: number | undefined, reference: number | undefined): boolean {
+  return contrast !== undefined && reference !== undefined && contrast < PALER * reference;
 }
 
 // Keywords at the start of a row, compared without case nor accents.
@@ -151,9 +207,14 @@ function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[]
   const inColumn = ({ row, read }: ReturnType<typeof priced>) =>
     read !== undefined && row.box.x1 >= column - PRICE_COLUMN * unit ? read : undefined;
   return pageReads.map((page) => {
+    // The label is the start of the row's text; its emoji, marked as bullets, `cleanText` drops.
+    const labelled = (length: number) => ({
+      label: cleanText(page.row.text.slice(0, length)),
+      labelWithoutEmoji: cleanText(withoutEmoji(page.row, '•').slice(0, length)),
+    });
     // An option's extra, which the band reads without its plus.
     if (EXTRA_AT_END.test(page.row.text)) {
-      return { words: page.row, key: keywords(page.row.text), price: undefined, other: undefined, label: cleanText(page.row.text) };
+      return { words: page.row, key: keywords(page.row.text), price: undefined, other: undefined, ...labelled(page.row.text.length) };
     }
     const fromPage = inColumn(page);
     // A band row meeting two rows of the page cannot tell which one it prices.
@@ -171,14 +232,14 @@ function readPrices(capture: ReceiptCaptureOcr, rows: readonly ReceiptRowWords[]
     const price = retained === undefined || sign === undefined ? undefined : { ...retained, negative: sign.negative, apart: sign.apart };
     const other = bandPrice !== undefined && fromPage !== undefined && fromPage.price.cents !== bandPrice.cents ? fromPage.price : undefined;
     // A row priced by the band alone ends with the price the page misread (“16,250 €”), which is no part of its label.
-    const label = cleanText(fromPage?.rest ?? (price === undefined ? page.row.text : page.row.text.replace(MISREAD_PRICE, '')));
-    return { words: page.row, key: keywords(page.row.text), price, other, label };
+    const label = fromPage?.rest ?? (price === undefined ? page.row.text : page.row.text.replace(MISREAD_PRICE, ''));
+    return { words: page.row, key: keywords(page.row.text), price, other, ...labelled(label.length) };
   });
 }
 
 /** Left edge of a dish's name, after its quantity. */
 function nameStart(row: ReceiptRowWords): number {
-  const name = row.words.find((word) => /\p{L}/u.test(word.text) && !/^\d{0,2}[x×X]$/u.test(word.text.trim()));
+  const name = row.words.find((word) => isNameWord(word, row));
   return name?.box.x0 ?? row.box.x0;
 }
 
@@ -190,9 +251,9 @@ function wordsFrom(row: ReceiptRowWords, start: number): { readonly text: string
     : { text: words.map((word) => word.text).join(' '), box: unionBox(words.map((word) => word.box)) };
 }
 
-/** Left edge of a row, after the signs an icon leaves. */
+/** Left edge of a row, after the signs an icon leaves and the emoji. */
 function cleanStart(row: ReceiptRowWords): number {
-  const first = row.words.find((word) => /[\p{L}\p{N}]/u.test(word.text));
+  const first = row.words.find((word) => /[\p{L}\p{N}]/u.test(word.text) && !isEmoji(word, row));
   return first?.box.x0 ?? row.box.x0;
 }
 
@@ -246,6 +307,8 @@ function platformOf(keys: readonly string[]): ReceiptPlatform {
 
 interface DishInProgress {
   readonly words: ReceiptRowWords;
+  /** The contrast of its name. */
+  readonly contrast: number | undefined;
   readonly amounts: Pick<ReceiptRow, 'amount' | 'otherReading'>;
   readonly quantity: number;
   readonly name: string[];
@@ -272,7 +335,20 @@ function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: 
   const answers = shown.filter((row) => readRowPrice(row.text) !== undefined);
   // Without an answer, Infinity: every row is kept.
   const answersStart = Math.min(...answers.map((row) => row.box.x0));
-  const choices = shown.filter((row) => row.box.x0 < answersStart + QUESTION_INDENT * unit);
+  const answersContrasts = answers.flatMap((row) => contrastOf(row) ?? []);
+  const answersContrast = answersContrasts.length === 0 ? undefined : median(answersContrasts);
+  // A question stands right of the answers and, when the ink was measured, darker than them.
+  const isQuestion = (row: ReceiptRowWords) => {
+    const contrast = contrastOf(row);
+    return (
+      row.box.x0 >= answersStart + QUESTION_INDENT * unit &&
+      (contrast === undefined || answersContrast === undefined || isPaler(answersContrast, contrast))
+    );
+  };
+  const choices = shown.filter((row) => !isQuestion(row));
+  // An emoji ends a choice on Uber Eats, which writes one before the comma its reading often loses (« Frites 🥔, Sauce »); elsewhere, a choice a
+  // line, it is only taken out. Never before the bars are found nor the answers, an icon of a bar or a coloured price looking like one.
+  const emojiMark = platform === 'uberEats' ? ',' : '•';
   // The rows of a sentence are joined as read, so that an extra between brackets cut over two lines (« (1, » then « 00 €) ») is still one.
   const sentences: { text: string; last: ReceiptRowWords }[] = [];
   // Never an answer nor a Deliveroo option, each a choice of its own.
@@ -286,10 +362,10 @@ function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: 
       inSentence(row) &&
       row.box.y0 - sentence.last.box.y1 <= SENTENCE_GAP * unit;
     if (goesOn) {
-      sentence.text = `${sentence.text} ${row.text}`;
+      sentence.text = `${sentence.text} ${withoutEmoji(row, emojiMark)}`;
       sentence.last = row;
     } else {
-      sentences.push({ text: row.text, last: row });
+      sentences.push({ text: withoutEmoji(row, emojiMark), last: row });
     }
   }
   return sentences.flatMap((sentence) => choicesOf(optionText(sentence.text))).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
@@ -350,12 +426,19 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
         return;
       }
       const quantity = readQuantity(row.label);
+      // The quantity read on the label as printed, the name on the label without its emoji: the same quantity taken off its start, never one read
+      // anew (« 4 fromages » after an emoji read as « 2 »).
+      const printed = quantity === undefined ? '' : row.label.slice(0, row.label.length - quantity.rest.length);
+      const { labelWithoutEmoji } = row;
+      const name = cleanText(`${labelWithoutEmoji} `.startsWith(printed) ? labelWithoutEmoji.slice(printed.length) : labelWithoutEmoji);
       firstDish ??= index;
       dish = {
         words: row.words,
+        contrast: contrastOf(row.words),
         amounts,
         quantity: quantity?.quantity ?? 1,
-        name: [cleanText(quantity?.rest ?? row.label)],
+        // A name of emoji only leaves no empty part before the rest of the name.
+        name: name === '' && cleanText(quantity?.rest ?? row.label) !== '' ? [] : [name],
         boxes: [box],
         options: [],
         last: row.words,
@@ -378,15 +461,23 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       return;
     }
     if (dish !== undefined) {
+      const withoutItsEmoji = cleanText(withoutEmoji(row.words, '•'));
+      // A row of emoji only is neither the rest of the name nor a choice, but the next row is measured from it.
+      if (withoutItsEmoji === '' && cleanText(row.words.text) !== '') {
+        dish.last = row.words;
+        return;
+      }
       const { last } = dish;
+      // A row paler than the name is a choice, though as large and as close as the rest of the name.
       const continues =
         dish.options.length === 0 &&
         !hasGroupBar(row.words.text) &&
         Math.abs(cleanStart(row.words) - nameStart(dish.words)) <= SAME_START * unit &&
         row.words.box.y0 - last.box.y1 <= CONTINUATION_GAP * unit &&
-        Math.abs(row.words.height - dish.words.height) <= SAME_SIZE * dish.words.height;
+        Math.abs(row.words.height - dish.words.height) <= SAME_SIZE * dish.words.height &&
+        !isPaler(contrastOf(row.words), dish.contrast);
       if (continues) {
-        dish.name.push(cleanText(row.words.text));
+        dish.name.push(withoutItsEmoji);
         dish.boxes.push(box);
       } else {
         dish.options.push(row.words);
