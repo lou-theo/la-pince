@@ -238,7 +238,7 @@ describe('split of an operation opened', () => {
       ],
     });
     expect([...screen.getByRole('list', { name: 'Montants à part' }).children].map(spokenText)).toStrictEqual([
-      `Burger${description}pour Chloé20,00 €`,
+      `Burger${description}pour Chloé20,00\u00a0€`,
       'Sans nomPressionpour Alice10,00 €',
     ]);
   });

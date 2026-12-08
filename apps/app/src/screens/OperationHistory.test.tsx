@@ -158,8 +158,8 @@ describe('history of an operation', () => {
     await user.click(second);
     const [items] = within(second.parentElement ?? document.body).getAllByRole('list');
     expect([...(items?.children ?? [])].map(spokenText)).toStrictEqual([
-      `Montant à part ajouté : « Vin », 24,00 €Côtes du Rhône pour Chloé et moi`,
-      `Montant à part retiré : « Vin », 24,00 € pour Chloé et moi`,
+      `Montant à part ajouté : « Vin », 24,00\u00a0€Côtes du Rhône pour Chloé et moi`,
+      `Montant à part retiré : « Vin », 24,00\u00a0€ pour Chloé et moi`,
     ]);
   });
 
