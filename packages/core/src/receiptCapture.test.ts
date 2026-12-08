@@ -208,6 +208,22 @@ describe('readReceiptCapture on Deliveroo', () => {
     ]);
   });
 
+  it('leaves out of the title and the date what the restaurant’s logo, at their left, is read as', () => {
+    // The logo stands before the column where the restaurant and the date start: “008” and “es” end half a word height before it.
+    const reading = read([{ text: 'Commande n° 4821' }, { text: '008 Le Comptoir Imaginaire' }, { text: 'es Livrée 4 décembre 2026', indent: 1.5 }]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'orderNumber', text: '4821' },
+      { role: 'title', text: 'Le Comptoir Imaginaire' },
+      { role: 'date', text: 'Livrée 4 décembre 2026', day: '2026-12-04' },
+    ]);
+    expect(read([{ text: '008' }, { text: 'Livrée 4 décembre 2026', indent: 3 }]).rows.map((row) => row.role)).toStrictEqual(['date']);
+    // A date that « Livrée » does not open keeps its words, and the restaurant above it.
+    expect(withoutBoxes(read([{ text: 'Le Comptoir' }, { text: 'Commandée le 3 déc. Livrée le 4 déc.' }]))).toStrictEqual([
+      { role: 'title', text: 'Le Comptoir' },
+      { role: 'date', text: 'Commandée le 3 déc. Livrée le 4 déc.', day: '2026-12-03' },
+    ]);
+  });
+
   it('takes no title from a row that is itself a date', () => {
     const reading = read([{ text: 'Le Comptoir' }, { text: 'Commandée le 3 déc.' }, { text: 'Livrée le 4 déc.' }]);
     expect(withoutBoxes(reading)).toStrictEqual([{ role: 'date', text: 'Livrée le 4 déc.', day: '2026-12-04' }]);
