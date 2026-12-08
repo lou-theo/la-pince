@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_CENTS } from './amount.ts';
-import { entrySchema, entryV1Schema, entryV2Schema, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
+import { entrySchema, entryV1Schema, entryV2Schema, MAX_ITEM_DESCRIPTION_LENGTH, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
 
 const base = { version: 1, kind: 'expense', payer: 'alice' };
 
@@ -142,6 +142,10 @@ describe('entryV2Schema', () => {
     ],
     ['a separate amount and an equal split of the rest', { total: 10000, lines: [{ member: 'alice', weightHundredths: 100 }], items: [bottle] }],
     ['a separate amount without a label', { total: 2500, lines: [], items: [{ amount: 2500, members: ['bob'] }] }],
+    [
+      'a separate amount with a description of 200',
+      { total: 2500, lines: [], items: [{ label: 'Burger', description: 'a'.repeat(MAX_ITEM_DESCRIPTION_LENGTH), amount: 2500, members: ['bob'] }] },
+    ],
     ['separate amounts covering the whole total, without lines', { total: 3000, lines: [], items: [bottle, { amount: 500, members: ['dave'] }] }],
     ['fixed amounts covering what the separate amounts leave', { total: 3000, lines: [{ member: 'dave', amount: 500 }], items: [bottle] }],
     [
@@ -314,6 +318,8 @@ describe('entryV2Schema', () => {
     ['a separate amount without members', { total: 100, lines: [], items: [{ amount: 100, members: [] }] }],
     ['an empty label', { total: 100, lines: [], items: [{ label: '', amount: 100, members: ['bob'] }] }],
     ['a label longer than 100', { total: 100, lines: [], items: [{ label: 'a'.repeat(101), amount: 100, members: ['bob'] }] }],
+    ['an empty description', { total: 100, lines: [], items: [{ description: '', amount: 100, members: ['bob'] }] }],
+    ['a description longer than 200', { total: 100, lines: [], items: [{ description: 'a'.repeat(201), amount: 100, members: ['bob'] }] }],
     ['a discount below the cap', { total: MAX_CENTS, lines: everyone, items: [discount(MAX_CENTS + 1)] }],
     ['a discount in euros', { total: 2000, lines: everyone, items: [discount(12.5)] }],
     ['an unknown field in a separate amount', { total: 100, lines: [], items: [{ amount: 100, members: ['bob'], weight: 1 }] }],

@@ -28,6 +28,7 @@ export {
   type Kind,
   kindSchema,
   MAX_ENTRY_ITEMS,
+  MAX_ITEM_DESCRIPTION_LENGTH,
   MAX_WEIGHT,
   MAX_WEIGHT_HUNDREDTHS,
   paidOf,

@@ -350,6 +350,26 @@ describe('POST /api/groups/:token/operations', () => {
     expect((await read(token)).changes).toMatchObject([expenseV2('v1', 'v1-r1')]);
   });
 
+  const withDescription = (id: string, description: string) => {
+    const base = expenseV2(id, `${id}-r1`);
+    return { ...base, entry: { ...base.entry, items: [{ label: 'Burger', description, amount: 300, members: ['bob'] }] } };
+  };
+
+  it('writes the description of a separate amount and serves it back, and rejects an empty one or one longer than 200', async () => {
+    const { token } = await newGroup();
+    const results = await send(token, [
+      withDescription('desc1', 'Cheddar, Frites ×2'),
+      withDescription('desc2', ''),
+      withDescription('desc3', 'a'.repeat(201)),
+    ]);
+    expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual([
+      'written',
+      'invalid_operation',
+      'invalid_operation',
+    ]);
+    expect((await read(token)).changes).toMatchObject([withDescription('desc1', 'Cheddar, Frites ×2')]);
+  });
+
   const withCoPayer = (id: string, member: string, amount = 400) => {
     const base = expenseV2(id, `${id}-r1`);
     return { ...base, entry: { ...base.entry, coPayers: [{ member, amount }] } };
