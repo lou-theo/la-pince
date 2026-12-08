@@ -139,6 +139,30 @@ describe('history of an operation', () => {
     expect(spokenText(items ?? document.body)).toBe('Remise ajoutée : « Code promo », remise de 15,00 € pour Alice, Chloé et moi');
   });
 
+  it('says the description under each separate amount added and removed, a description changed alone telling the two lines apart', async () => {
+    const [added] = dinner();
+    if (added === undefined) {
+      throw new Error('the dinner has a first version');
+    }
+    const described = change({
+      id: 'op-dinner',
+      date: '2026-11-21',
+      title: 'Dîner',
+      author: 'm3',
+      recordedAt: '2026-11-22T20:05:00Z',
+      entry: dinnerEntry(8_401, [{ ...wine, description: 'Côtes du Rhône' }]),
+      createdSeq: added.createdSeq,
+    });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: [added, described] });
+    const second = await screen.findByRole('button', { name: /^Chloé · la répartition/ });
+    await user.click(second);
+    const [items] = within(second.parentElement ?? document.body).getAllByRole('list');
+    expect([...(items?.children ?? [])].map(spokenText)).toStrictEqual([
+      `Montant à part ajouté : « Vin », 24,00\u00a0€Côtes du Rhône pour Chloé et moi`,
+      `Montant à part retiré : « Vin », 24,00\u00a0€ pour Chloé et moi`,
+    ]);
+  });
+
   it('says a version that changed only the captures, unfolds the captures added and removed, and restores it', async () => {
     const [added] = dinner();
     if (added === undefined) {

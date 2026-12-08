@@ -224,6 +224,25 @@ describe('split of an operation opened', () => {
     expect(split.lines).toStrictEqual(['Moidont 5,00 € de remise5,00 €', 'Alicedont 5,00 € de remise5,00 €', 'Chloédont 5,00 € de remise5,00 €']);
   });
 
+  it('shows the description of a separate amount in full under its label, « Sans nom » staying without a label', async () => {
+    const description = 'Cheddar, Bacon, Oignons frits, Sauce barbecue, Frites maison ×2, Salade sans tomate, Pain brioché, Cuisson à point';
+    await splitOf({
+      version: 2,
+      kind: 'expense',
+      payer: 'm2',
+      total: 3_000,
+      lines: [],
+      items: [
+        { label: 'Burger', description, amount: 2_000, members: ['m3'] },
+        { description: 'Pression', amount: 1_000, members: ['m1'] },
+      ],
+    });
+    expect([...screen.getByRole('list', { name: 'Montants à part' }).children].map(spokenText)).toStrictEqual([
+      `Burger${description}pour Chloé20,00\u00a0€`,
+      'Sans nomPressionpour Alice10,00 €',
+    ]);
+  });
+
   it('names the one member an expense is for', async () => {
     const split = await splitOf({ version: 1, kind: 'expense', payer: 'm1', lines: [{ member: 'm2', amount: 2_000 }] });
     expect(split.heading).toBe('Pour moi');

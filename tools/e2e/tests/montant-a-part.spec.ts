@@ -12,7 +12,7 @@ const operationOf = async (token: string, title: string): Promise<Operation | un
   return changes.findLast((change) => change.title === title);
 };
 
-test('a restaurant with a separate amount typed on the screen is saved in version 2, with balances in another browser equal to the core’s; whole shares stay in version 1', async ({
+test('a restaurant with a separate amount typed on the screen, its description too, is saved in version 2, with balances in another browser equal to the core’s; whole shares stay in version 1', async ({
   page,
   browser,
 }, info) => {
@@ -36,6 +36,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   const sheet = page.getByRole('dialog', { name: 'Montant à part' });
   await sheet.getByLabel('Quoi (facultatif)', { exact: true }).fill('Bouteille');
   await sheet.getByLabel('Montant', { exact: true }).fill('25');
+  await sheet.getByLabel('Description (facultatif)', { exact: true }).fill('Côtes du Rhône');
   for (const member of ['Agathe (moi)', 'Basile']) {
     await sheet.getByRole('button', { name: member, exact: true }).click();
   }
@@ -44,7 +45,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   await expect(sheet).toBeHidden();
   const items = page.getByRole('list', { name: 'Montants à part' }).getByRole('listitem');
   await expect(items).toHaveCount(1);
-  await expect(items.first()).toContainText('Bouteille');
+  await expect(items.first()).toContainText('BouteilleCôtes du Rhône');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Resto du montant à part' })).toBeVisible();
   await synced(page);
@@ -56,7 +57,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   expect(resto.entry).toMatchObject({
     version: 2,
     total: 9_000,
-    items: [{ label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
+    items: [{ label: 'Bouteille', description: 'Côtes du Rhône', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
   });
 
   // Computed again by another browser from what the server holds: the core's balances, to the cent.
@@ -66,7 +67,7 @@ test('a restaurant with a separate amount typed on the screen is saved in versio
   // Its detail says the split as typed: the bottle apart, what is left equally, each total the core's share to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${resto.id}`);
   const split = page.getByRole('region', { name: 'Répartition' });
-  await expect(split.getByRole('list', { name: 'Montants à part' })).toContainText('Bouteille');
+  await expect(split.getByRole('list', { name: 'Montants à part' })).toContainText('BouteilleCôtes du Rhône');
   await expect(split.getByRole('list', { name: 'Montants à part' })).toContainText('12,50 € chacun');
   await expect(split.getByText(/^Reste 65,00\s€ à 3 · 21,67\s€ chacun$/)).toBeVisible();
   const totals = (await split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem').allTextContents()).map((line) =>

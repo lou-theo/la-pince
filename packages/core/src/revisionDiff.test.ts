@@ -248,6 +248,13 @@ describe('compareRevisions', () => {
         addedItems: [{ ...wine, label: 'Rouge' }],
         removedItems: [wine],
       });
+      const described = revision({ entry: dinner(8401, [{ ...wine, description: 'Côtes du Rhône' }]) });
+      expect(changeOf(dinnerV1, described, 'split')).toStrictEqual({
+        field: 'split',
+        members: [],
+        addedItems: [{ ...wine, description: 'Côtes du Rhône' }],
+        removedItems: [wine],
+      });
       const withMembers = (members: string[], amounts: Record<string, number>) =>
         revision({
           entry: {

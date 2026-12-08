@@ -6,7 +6,7 @@
   font-weight: 600;
 }
 
-/* Under a name: each one's part of a separate amount, or a member's part of them. */
+/* Under a name: the description of a separate amount and each one's part of it, or a member's part of them. */
 .sub {
   display: block;
   color: var(--color-muted);

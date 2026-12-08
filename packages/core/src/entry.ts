@@ -14,6 +14,8 @@ const MAX_LINES = 100;
 export const MAX_ENTRY_ITEMS = 100;
 // Same bound as an operation's title.
 const MAX_ITEM_LABEL_LENGTH = 100;
+// Room for the choices of a dish read on a receipt (« Oignons, Cordon bleu, Curry ×2 »), which run longer than its name.
+export const MAX_ITEM_DESCRIPTION_LENGTH = 200;
 
 const positiveCentsSchema = centsSchema.refine((amount) => amount > 0, 'zero_amount');
 
@@ -49,6 +51,8 @@ const itemAmountSchema = z
 export const entryItemSchema = z.strictObject({
   /** What the amount paid for; absent when none was typed, never an empty text. */
   label: textSchema(MAX_ITEM_LABEL_LENGTH).optional(),
+  /** What it holds beyond its label (the choices of a dish), shown under it; absent when none was typed, never an empty text. */
+  description: textSchema(MAX_ITEM_DESCRIPTION_LENGTH).optional(),
   amount: itemAmountSchema,
   members: z.array(memberIdSchema).min(1).max(MAX_LINES),
 });

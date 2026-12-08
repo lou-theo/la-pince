@@ -26,6 +26,10 @@ Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la sais
 
 Un montant à part se saisit dans une feuille (`<dialog>` modal rendu par un portail dans `document.body`, hors du formulaire de la dépense) : React faisant remonter les événements d'un portail à ses ancêtres de composants, son envoi est arrêté (`stopPropagation`), sans quoi « OK » enregistrerait la dépense.
 
+Sous « Quoi » et le montant, la feuille porte « Description (facultatif) », 200 caractères au plus (`MAX_ITEM_DESCRIPTION_LENGTH` du cœur).
+
+La description s'écrit espaces de bord retirés et reste absente si elle est vide (`itemOf`) ; elle compte comme un changement (`hasChanged`), et la bascule « À payer / Remise », qui reconstruit le brouillon champ par champ, la garde.
+
 Plus de 100 montants à part (`MAX_ENTRY_ITEMS` du cœur) sont refusés avant l'envoi : erreur `too_many_items` du formulaire, dite sur l'étape de la répartition avec le nombre à retirer.
 
 Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part, et cocher un membre ne l'ajoute à aucun, remises comprises.
@@ -43,6 +47,8 @@ Une remise se saisit et se rouvre en montant à part marqué remise (`ItemDraft.
 Le montant d'une remise s'affiche en couleur d'accent, dans sa feuille comme sur sa ligne, qui porte le mot « remise » et « 5,00 € de moins chacun », ou « 15,00 € de moins pour Isidore » (« pour moi ») quand elle n'a qu'un membre, rien quand chaque part s'arrondit à 0 (`eachText`) ; sa croix se lit « Retirer la remise … ».
 
 La ligne d'un montant à part met son libellé, sur deux lignes au plus, à côté de son montant, et dessous, sur toute la largeur, montant compris, les avatars de ses membres, son « chacun » et le mot « remise » : sur un téléphone de 390 px, « 3,75 € de moins chacun » y tient sur une ligne ; son montant se lit en dernier, après ses membres.
+
+Sous le libellé, ou sous « Sans nom » quand il n'y en a pas, la ligne d'un montant à part met sa description, en petit et en gris, sur deux lignes au plus avec « … ».
 
 Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés par moi »), sous le montant saisi.
 

@@ -24,7 +24,7 @@ Une saisie que le nouveau total rendrait invalide (des montants qui ne s'additio
 
 Limite connue : quand seul le montant change et qu'un reste à partager apparaît ou disparaît à côté des montants à part (montant porté au-delà des montants à part qui le couvraient, ou ramené à leur somme), le formulaire ajoute ou retire des lignes à poids et l'historique dit « la répartition » en plus du montant ; aucun montant n'est faux, et la fréquence de ce cas n'est pas mesurée.
 
-La répartition change aussi quand un montant à part est ajouté, retiré, renommé ou donné à d'autres membres, même sans effet sur les parts ; les montants à part se comparent par leur nom, leur montant et leurs membres triés, chacun apparié une seule fois. Un centime restant qui passe d'un membre à un autre change la répartition, les soldes bougeant.
+La répartition change aussi quand un montant à part est ajouté, retiré, renommé ou donné à d'autres membres, même sans effet sur les parts ; les montants à part se comparent par tous leurs champs (nom, description, montant) et leurs membres triés, chacun apparié une seule fois. Un centime restant qui passe d'un membre à un autre change la répartition, les soldes bougeant.
 
 Le détail de chaque libellé reste brut : paiements ou parts de la version d'avant contre ceux de la nouvelle, seulement les membres dont le montant bouge, triés par identifiant ; pour la répartition, les montants à part ajoutés et retirés, dans l'ordre de leur saisie, un montant à part modifié comptant pour un retiré et un ajouté.
 
@@ -75,6 +75,8 @@ Dépliée, une carte finit par « Voir » (« Voir la version N » pour un lecte
 Une suppression écrite avant toute version vivante, que le serveur accepte, n'a rien à montrer : sa carte ne se déplie pas (`HistoryEntry.viewable`).
 
 Dépliée, une carte donne chaque libellé : le titre, l'emoji, la date ou le montant d'avant barré, une flèche, le nouveau en gras ; pour qui a payé et la répartition, une ligne par membre dont le montant bouge, moi en premier et ma ligne surlignée, ancien montant barré et nouveau ; puis les montants à part ajoutés (« + ») et retirés (« − »), « « nom », montant » (« Sans nom » sans nom) et les avatars de leurs membres ; pour les captures, « 2 captures ajoutées », puis « 1 capture retirée », chacune sur sa ligne. Un lecteur d'écran entend « 84,01 € devient 90,01 € », l'emoji lui-même ou le nom d'un emoji du groupe (« emoji par défaut » sans emoji), et les prénoms des membres d'un montant à part.
+
+Sous chaque ligne « + » ou « − » d'un montant à part, sa description, en petit et en gris : une description changée seule donne un retiré et un ajouté de même nom et même montant, que seule la description distingue, sans appariement en une ligne « description modifiée ».
 
 Les étiquettes s'y déplient en une ligne par type dont l'étiquette change, dans l'ordre des types du groupe ([etiquettes.md](etiquettes.md), section App : détail et historique).
 
