@@ -37,6 +37,8 @@ export type SplitMode = 'equal' | 'amounts' | 'weights';
 export interface ItemDraft {
   /** What it is, optional: empty or spaces only, it is saved without a label. */
   readonly label: string;
+  /** What it holds beyond its label (the choices of a dish), optional as the label; absent, none typed. */
+  readonly description?: string;
   readonly amount: string;
   /** Among the members checked: unchecking a member takes them out of every separate amount. */
   readonly members: readonly MemberId[];
@@ -338,6 +340,7 @@ interface NeutralCoPayer {
 /** A separate amount as an entry holds it. */
 interface NeutralItem {
   readonly label?: string;
+  readonly description?: string;
   readonly amount: number;
   readonly members: readonly MemberId[];
 }
@@ -408,6 +411,7 @@ function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>)
     ...base,
     items: items.map((item) => ({
       label: item.label ?? '',
+      ...(item.description === undefined ? {} : { description: item.description }),
       amount: centsToInput(Math.abs(item.amount)),
       members: [...item.members],
       ...(item.amount < 0 ? { discount: true } : {}),
@@ -444,7 +448,13 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
         : mode === 'amounts'
           ? checked.map((member) => typedOf(form, member))
           : [];
-    const items = form.items.map((item) => [item.label.trim(), item.amount.trim(), item.members.toSorted(), item.discount ?? false]);
+    const items = form.items.map((item) => [
+      item.label.trim(),
+      (item.description ?? '').trim(),
+      item.amount.trim(),
+      item.members.toSorted(),
+      item.discount ?? false,
+    ]);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
     // A capture taken out of a saved expense changes what its next version cites.
     const captures = form.captures?.map((capture) => capture.version) ?? [];
@@ -665,10 +675,16 @@ function writeEntry(
   return entry.success ? entry.data : undefined;
 }
 
-/** A separate amount as saved from the cents typed: its label trimmed, absent when empty; below zero for a discount. */
+/** A separate amount as saved from the cents typed: its label and description trimmed, each absent when empty; below zero for a discount. */
 function itemOf(item: ItemDraft, cents: number): NeutralItem {
   const label = item.label.trim();
-  return { ...(label === '' ? {} : { label }), amount: item.discount === true ? -cents : cents, members: item.members };
+  const description = (item.description ?? '').trim();
+  return {
+    ...(label === '' ? {} : { label }),
+    ...(description === '' ? {} : { description }),
+    amount: item.discount === true ? -cents : cents,
+    members: item.members,
+  };
 }
 
 /**

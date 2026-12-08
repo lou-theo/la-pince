@@ -5,11 +5,12 @@ import { editForm, weightHundredthsOf } from './operationForm.ts';
 import { perShare, splitHeading } from './split.ts';
 
 /**
- * A separate amount as the detail shows it: its label (none says « Sans nom »), amount, members and each one's part of it, a rounded hint. A
+ * A separate amount as the detail shows it: its label (none says « Sans nom ») and description, amount, members and each one's part of it, a rounded hint. A
  * discount says so, its amount and parts above zero: the word « remise » tells it apart, never a minus.
  */
 export interface DetailItem {
   readonly label: string | undefined;
+  readonly description: string | undefined;
   readonly amount: number;
   readonly members: readonly MemberId[];
   readonly each: number;
@@ -72,6 +73,7 @@ export function detailSplit(operation: OperationView): DetailSplit {
   // The entry's own separate amounts: a form that can only say the entry by typing every share folds them into those shares.
   const items = (operation.entry.version === 2 ? (operation.entry.items ?? []) : []).map((item): DetailItem => ({
     label: item.label,
+    description: item.description,
     amount: Math.abs(item.amount),
     members: item.members,
     each: perShare(Math.abs(item.amount), item.members.length),

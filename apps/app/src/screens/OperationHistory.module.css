@@ -273,6 +273,13 @@ button.summary {
   overflow-wrap: anywhere;
 }
 
+/* Under a separate amount added or removed: its description, which tells apart two lines that differ by it only. */
+.itemDescription {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
 /* Under a card unfolded, the way to the screen of the version and to restore it, across the card. */
 .actions {
   display: flex;

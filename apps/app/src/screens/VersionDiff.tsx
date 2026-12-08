@@ -198,6 +198,7 @@ function Members({
                       // A discount is said by its word, never a minus (docs/decisions/import-de-ticket.md, point 13).
                       amount: formatCents(Math.abs(item.amount)),
                     })}
+                    {item.description === undefined ? null : <span className={styles.itemDescription}>{item.description}</span>}
                     <span className={layout.visuallyHidden}>
                       {' '}
                       {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}

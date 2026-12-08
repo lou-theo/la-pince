@@ -100,14 +100,14 @@ describe('the split of the detail', () => {
         { member: 'capucine', weightHundredths: 100 },
       ],
       items: [
-        { label: 'Vin', amount: 2_400, members: ['capucine', 'agathe'] },
+        { label: 'Vin', description: 'Côtes du Rhône', amount: 2_400, members: ['capucine', 'agathe'] },
         { amount: 600, members: ['agathe', 'basile', 'capucine'] },
       ],
     });
     const split = detailSplit(operation);
     expect(split.items).toStrictEqual([
-      { label: 'Vin', amount: 2_400, members: ['capucine', 'agathe'], each: 1_200, discount: false },
-      { label: undefined, amount: 600, members: ['agathe', 'basile', 'capucine'], each: 200, discount: false },
+      { label: 'Vin', description: 'Côtes du Rhône', amount: 2_400, members: ['capucine', 'agathe'], each: 1_200, discount: false },
+      { label: undefined, description: undefined, amount: 600, members: ['agathe', 'basile', 'capucine'], each: 200, discount: false },
     ]);
     expect(split.heading).toStrictEqual({ kind: 'weights', weights: '3,5', perShare: 1_715, rest: 6_001 });
     expect(split.lines.map((line) => [line.member, line.hundredths, line.typed, line.separate])).toStrictEqual([
@@ -246,7 +246,9 @@ describe('the split of the detail', () => {
         items: [{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'] }],
       }),
     );
-    expect(split.items).toStrictEqual([{ label: 'Vin', amount: 1_000, members: ['agathe', 'capucine'], each: 500, discount: false }]);
+    expect(split.items).toStrictEqual([
+      { label: 'Vin', description: undefined, amount: 1_000, members: ['agathe', 'capucine'], each: 500, discount: false },
+    ]);
     expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 5_000 });
     expect(split.lines.map((line) => [line.member, line.typed, line.total, line.separate])).toStrictEqual([
       ['agathe', undefined, 3_000, 500],
@@ -289,7 +291,7 @@ describe('the split of the detail', () => {
     const operation = pizzas(['agathe', 'basile', 'capucine', 'dorian']);
     const split = detailSplit(operation);
     expect(split.items).toStrictEqual([
-      { label: 'Code promo', amount: 1_500, members: ['agathe', 'basile', 'capucine', 'dorian'], each: 375, discount: true },
+      { label: 'Code promo', description: undefined, amount: 1_500, members: ['agathe', 'basile', 'capucine', 'dorian'], each: 375, discount: true },
     ]);
     expect(split.heading).toStrictEqual({ kind: 'left', amount: 2_000, count: 4, each: 500 });
     expect(split.lines.map((line) => [line.member, line.total, line.separate, line.discount])).toStrictEqual([

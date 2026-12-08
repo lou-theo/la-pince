@@ -676,6 +676,7 @@
   "form_summary_discounts": "{count} remises",
   "form_summary_items_and_discounts": "{count} montants à part et remises",
   "form_item_label": "Quoi (facultatif)",
+  "form_item_description": "Description (facultatif)",
   "form_item_for_whom": "Pour qui · {count}",
   "form_item_remove": "Retirer le montant à part {name}",
   "form_share_rest": "Partager à {count}",

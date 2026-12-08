@@ -338,7 +338,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
 }
 
 /**
- * A separate amount: who shares it, what it is, each one's part and its amount, in the accent colour for a discount; a touch opens it again, the
+ * A separate amount: who shares it, what it is and its description, each one's part and its amount, in the accent colour for a discount; a touch opens it again, the
  * cross takes it away. `over` marks it: an amount to pay beyond the total, or a discount once the discounts reach the amount entered.
  */
 function ItemLine({
@@ -361,6 +361,7 @@ function ItemLine({
   readonly onRemove: () => void;
 }) {
   const name = item.label.trim() === '' ? m.operation_item_unnamed() : item.label.trim();
+  const description = (item.description ?? '').trim();
   const cents = typedCents(item.amount);
   const each = eachText(view, item);
   const sharing = members.filter((member) => item.members.includes(member.id));
@@ -376,7 +377,10 @@ function ItemLine({
           onOpen(event.currentTarget);
         }}
       >
-        <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+        <span className={styles.itemLabel}>
+          <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
+          {description === '' ? null : <span className={styles.itemDescription}>{description}</span>}
+        </span>
         <span className={styles.itemWho}>
           {toAssign ? (
             <>

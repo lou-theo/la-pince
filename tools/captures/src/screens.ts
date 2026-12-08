@@ -797,20 +797,25 @@ const addItemButton = 'form [role="tabpanel"] > button';
 /** Opens the sheet of a new separate amount and fills it: what it is, its amount, and the members at the given places of its grid. */
 const fillItemSheet = async (
   page: Page,
-  { label, amount, members }: { label: string; amount: string; members: readonly number[] },
+  { label, amount, members, description }: { label: string; amount: string; members: readonly number[]; description?: string },
 ): Promise<void> => {
   await page.locator(addItemButton).click({ timeout: 2000 });
-  await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill(label);
+  // The label first, then the description, which the build of `--avant` lacks: it is typed only where there is one.
+  const texts = page.locator('dialog[open] input[type="text"]:not([inputmode])');
+  await texts.first().fill(label);
   await page.locator('dialog[open] input[inputmode="decimal"]').fill(amount);
+  if (description !== undefined && (await texts.count()) > 1) {
+    await texts.nth(1).fill(description);
+  }
   for (const place of members) {
     await page.locator('dialog[open] ul button').nth(place).click();
   }
 };
 
-/** The restaurant of the mock-ups: a bottle of 28,00 for the first three of four, the rest to the four. */
+/** The restaurant of the mock-ups: a bottle of 28,00 for the first three of four, with its description, the rest to the four. */
 const restoWithBottle = async (page: Page, demo: Demo): Promise<void> => {
   await splitOf(page, demo);
-  await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2] });
+  await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2], description: 'Côtes du Rhône, 75 cl' });
   await page.locator('dialog[open] button[type="submit"]').click();
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
 };
@@ -825,7 +830,7 @@ const fillDiscountSheet = async (
 ): Promise<void> => {
   await page.locator(addItemButton).click({ timeout: 2000 });
   await page.locator('dialog[open] [role="group"] button').nth(1).click({ timeout: 2000 });
-  await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill(label);
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').first().fill(label);
   await page.locator('dialog[open] input[inputmode="decimal"]').fill(amount);
   if (members !== undefined) {
     const grid = page.locator('dialog[open] ul button');
@@ -1347,6 +1352,73 @@ const discountExpense = (target: 'detail' | 'list' | 'history' | 'split'): Pick<
 };
 
 /**
+ * Burgers of 40,00 € for the first three members, paid by the second, then the description of each burger and of a sauce without a label added by
+ * the third a day later: a classic burger for the first, a long description, a veggie one for the third, the sauce for the second, the rest to the
+ * three. Sent through the API under a new id at each shot, deleted after it. `target` reaches its detail, or its history with the second version
+ * unfolded; the build of `--avant`, before separate amounts had a description, refuses the second version: its detail shows the first one, and
+ * its history is absent.
+ */
+const describedExpense = (target: 'detail' | 'history'): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const operation = { id: `captures-description-${crypto.randomUUID()}`, title: 'Burgers livrés', date: '2026-12-04' };
+      const entry = (described: boolean) => ({
+        version: 2,
+        kind: 'expense',
+        payer: second,
+        total: 4_000,
+        lines: [first, second, third].map((member) => ({ member, weightHundredths: 100 })),
+        items: [
+          {
+            label: 'Burger classique',
+            ...(described ? { description: 'Cheddar, Bacon, Oignons frits, Sauce barbecue, Frites maison ×2, Cuisson à point' } : {}),
+            amount: 1_450,
+            members: [first],
+          },
+          { label: 'Burger veggie', ...(described ? { description: 'Galette de pois chiches, Sans oignons' } : {}), amount: 1_350, members: [third] },
+          { ...(described ? { description: 'Sauce curry ×2' } : {}), amount: 300, members: [second] },
+        ],
+      });
+      await sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: second,
+        recordedAt: '2026-12-04T19:40:00Z',
+        entry: entry(false),
+      });
+      written = operation;
+      const described = sendOperation(demo, {
+        ...operation,
+        revisionId: crypto.randomUUID(),
+        author: third,
+        recordedAt: '2026-12-05T09:15:00Z',
+        entry: entry(true),
+      });
+      // The detail of the build of `--avant`, which refuses descriptions, shows the first version: the same burgers, without them.
+      await (target === 'detail' ? described.catch(() => undefined) : described);
+      await chooseFirstMember(page, demo);
+      if (target === 'history') {
+        await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
+        await page.locator('main ol > li:first-child button').first().click();
+        await page.locator('main ol > li:first-child button[aria-expanded="true"]').waitFor();
+        return;
+      }
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
+      await page.locator('article').waitFor();
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
+/**
  * Crêpes of 24,00 € for the first three members, paid by the second, then two captures of the receipt added by the third a day later, their bytes
  * never sent: the history reads the references alone. Sent through the API under a new id at each shot, deleted after it. `target` reaches the
  * history with both versions unfolded, or the sheet that restores the first one; the build of `--avant`, which cannot restore a version that differs only by its captures, lacks that shot.
@@ -1627,7 +1699,7 @@ export async function splitJourney(page: Page, demo: Demo): Promise<void> {
   await page.waitForTimeout(1200);
   await page.locator(addItemButton).click();
   await page.waitForTimeout(600);
-  await page.locator('dialog[open] input[type="text"]:not([inputmode])').pressSequentially('Bouteille', { delay: 50 });
+  await page.locator('dialog[open] input[type="text"]:not([inputmode])').first().pressSequentially('Bouteille', { delay: 50 });
   await page.locator('dialog[open] input[inputmode="decimal"]').pressSequentially('28', { delay: 80 });
   for (const place of [0, 1, 2]) {
     await page.locator('dialog[open] ul button').nth(place).click();
@@ -3264,7 +3336,7 @@ export const screens: readonly Screen[] = [
     label: 'Feuille « Montant à part » : bouteille de 28,00 pour trois des quatre',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await splitOf(page, demo);
-      await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2] });
+      await fillItemSheet(page, { label: 'Bouteille', amount: '28,00', members: [0, 1, 2], description: 'Côtes du Rhône, 75 cl' });
     },
   },
   { name: 'montant-a-part', label: 'Étape « Répartition » : la bouteille à part, le reste aux quatre, le total de chacun', reach: restoWithBottle },
@@ -3434,6 +3506,8 @@ export const screens: readonly Screen[] = [
   { name: 'liste-remise', label: 'Liste : une remise qui dépasse ma part', ...discountExpense('list') },
   { name: 'historique-remise', label: "Historique d'une dépense : une remise ajoutée", ...discountExpense('history') },
   { name: 'repartition-remise', label: "Répartition d'une dépense avec une remise, rouverte", ...discountExpense('split') },
+  { name: 'depense-description', label: 'Dépense dont les montants à part ont une description : détail', ...describedExpense('detail') },
+  { name: 'historique-description', label: "Historique d'une dépense : des descriptions ajoutées, dépliée", ...describedExpense('history') },
   { name: 'historique-captures', label: "Historique d'une dépense : une version qui n'ajoute que des captures", ...capturesExpense('history') },
   { name: 'historique-etiquettes', label: "Historique d'une dépense : une version qui ajoute une étiquette, dépliée", ...taggedHistory('history') },
   { name: 'restaurer-etiquettes', label: 'Restaurer la version 1 ? sans son étiquette, depuis l’historique', ...taggedHistory('restore') },
