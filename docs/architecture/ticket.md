@@ -166,7 +166,7 @@ Tests : format, plafonds et version dans `storedCapture.test.ts` ; rejeu et KV q
 
 ## App : moteur de lecture et capture gardée
 
-Repères : `src/ocr/engine.ts`, `src/ocr/captureReading.ts`, `browserReaderHost` et `loadTicketReader` de `src/ocr/ticketReader.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
+Repères : `src/ocr/engine.ts`, `src/ocr/captureReading.ts`, `browserReaderHost` et `loadTicketReader` de `src/ocr/ticketReader.ts`, `src/ocr/reduceCapture.ts`, `src/model/ocrGeometry.ts`, `src/model/ocrInk.ts`, `readerReady` de `src/storage/readerCache.ts` ; fichiers du lecteur, précache et options passées au worker : [installation.md](installation.md), Lecteur des tickets.
 
 Le lecteur créé par `createCaptureReader` lit une capture choisie par la personne (`read`) et rend son `ReceiptCaptureOcr`, ou l'erreur que l'écran dira : `unreadable`, `offline` ou `failed`.
 
@@ -204,6 +204,20 @@ Une capture de plus de 3 000 px de haut se lit en tranches de 3 000 px qui se ch
 
 Les boîtes reviennent aux pixels de la capture d'origine (décalage de la zone, division par son agrandissement), bornées à la zone ; textes coupés à 500 caractères sans couper un caractère en deux, confiance ramenée entre 0 et 100, 100 mots par ligne et 500 lignes par lecture : les bornes de `receiptCaptureOcrSchema`.
 
+Chaque mot de la page porte son encre (`ink`, `OcrInk` du cœur), mesurée par `measureLine` sur le canvas de la page déjà dessiné, une fois la zone lue et avant de le vider : la bande des prix, agrandie et lue en chiffres seuls, n'en porte pas.
+
+L'encre donne trois nombres de 0 à 100 : `contrast`, l'écart entre le texte et son fond (100 noir sur blanc comme blanc sur noir, 50 environ pour un gris moyen, quel que soit le thème) ; `chroma`, la couleur du texte (0 pour un gris, du noir ou du blanc) ; `fill`, la part de sa boîte que le texte couvre, une lettre en laissant la plus grande part vide et un emoji la remplissant.
+
+Le fond d'un mot est la couleur médiane du bord de sa boîte élargie d'un quart de sa hauteur : la boîte du moteur longe les barres des capitales, voire en coupe le haut, et son propre bord prendrait le texte pour le fond.
+
+Un pixel de la boîte est du texte à 24 niveaux du fond ou plus (le bruit d'un JPEG sur un aplat reste en dessous) ; `contrast` est l'écart du cœur du texte, les 10 % de ses pixels les plus éloignés du fond, ses bords étant lissés dans le fond ; `fill` compte les pixels à la moitié de cet écart ou plus, et `chroma` est l'écart médian entre leur canal le plus haut et le plus bas.
+
+Les pixels se lisent une ligne à la fois (`getImageData` sur la boîte de la ligne et sa marge), jamais la page entière une seconde fois, l'iPhone plafonnant la mémoire des canvas d'une page.
+
+Un navigateur qui refuse les pixels laisse la tranche se lire sans encre ; le cœur prend l'encre facultative, et aucune règle de lecture ne la lit encore.
+
+`ocrInk.ts` n'importe que des types, pour qu'un script sous Node mesure la même encre sur les pixels bruts d'une capture.
+
 `modifiedAt` est la date de modification du fichier (`File.lastModified`) sur l'horloge du téléphone, avec son décalage (`localInstant`), absente hors des années 1000 à 9999.
 
 Sans les données françaises, Tesseract.js laisse le démarrage en attente pour toujours et ne le dit qu'à son `errorHandler`, que le moteur lui passe pour échouer aussitôt (essayé : moins d'une demi-seconde) ; le worker web déjà lancé reste alors vivant jusqu'au rechargement de la page, la bibliothèque ne le rendant qu'au démarrage fini : deux par lecture en échec, avec le nouvel essai.
@@ -224,7 +238,7 @@ La lecture se fait sur l'original, jamais sur la capture gardée : la version r�
 
 Le moteur rend donc ses boîtes en pixels de l'original ; la lecture gardée les attend en pixels du JPEG réduit, et leur conversion, par le rapport des deux largeurs, revient à l'envoi des captures (file d'envoi de l'app).
 
-Tests : `ocrGeometry.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
+Tests : `ocrGeometry.test.ts` et `ocrInk.test.ts` (couverture 100 %), `reduceCapture.test.ts` et `engine.test.ts` sous happy-dom, un faux worker à la place de Tesseract.js ; `engine.browser.test.ts` dans Chromium et WebKit ([tests.md](tests.md), Dans un navigateur), sur des captures dessinées par le test, jamais une vraie : une commande lue en deux passes, mots et prix à leur place sur la capture ; une capture de 6 600 px dont chaque ligne vient une fois, celle du chevauchement comprise ; l'encre d'un nom au-dessus de ses choix en gris, sur fond clair et sur fond sombre ; le temps de la mesure de l'encre, sous le dixième de la lecture ; un fichier qui n'est pas une image ; la capture gardée, un JPEG de 720 px de large.
 
 ## App : file d'envoi des captures
 
