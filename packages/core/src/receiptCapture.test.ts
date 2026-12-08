@@ -344,16 +344,6 @@ describe('readReceiptCapture on Uber Eats', () => {
     expect(reading.rows[0]?.options).toStrictEqual(['Burger', 'Cheddar', 'Frites']);
   });
 
-  it('leaves out the last sentence or question of a dish the bottom of an Uber Eats capture cuts, and keeps a last answer', () => {
-    const line = (text: string, space = 1): FixtureRow => ({ text, indent: 2, size: 0.75, space });
-    const cut = (...options: FixtureRow[]) => read([{ text: '€ Reçu' }, ...uberEatsDish(1, 'Menu burger', '15,50 €'), ...options]).rows[0];
-    expect(cut(line('Cheddar (1,00 €)'), line('Burger simple, Frites de'))?.options).toStrictEqual(['Cheddar']);
-    expect(cut({ text: 'Sauces au choix', indent: 3.5, size: 0.75 })).not.toHaveProperty('options');
-    expect(cut(line('Curry 0,00 €'))?.options).toStrictEqual(['Curry']);
-    // Elsewhere, a line is a whole choice.
-    expect(read([...uberEatsDish(1, 'Menu burger', '15,50 €'), line('Cheddar')]).rows[0]?.options).toStrictEqual(['Cheddar']);
-  });
-
   it('leaves out of the options the bars of the app, the icons above them and what is under them, and the links that fold the options', () => {
     const option = (text: string, space = 1): FixtureRow => ({ text, indent: 2, size: 0.75, space });
     const rows = (bar: FixtureRow[]) => read([...uberEatsDish(1, 'Burger', '9,00 €'), option('Cheddar'), option('Afficher moins'), ...bar]);

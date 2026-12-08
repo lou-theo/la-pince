@@ -186,26 +186,65 @@ describe('readReceipt on an order cut in two captures', () => {
     expect(orderOf(read(top, bottom)).dishes.map((dish) => dish.label)).toStrictEqual(['Burger maison (et ses frites)', 'Frites patates douces']);
   });
 
-  it('reads the choices of an Uber Eats dish whose sentence or question the bottom of a capture cuts on the next capture, in any order', () => {
+  it('reads the choices of an Uber Eats dish whose sentence the bottom of a capture cuts on the next capture, in any order', () => {
     const line = (text: string, space = 0.4): FixtureRow => ({ text, indent: 2, size: 0.75, space });
-    const question = (text: string): FixtureRow => ({ text, indent: 3.5, size: 0.75, space: 1 });
-    const menuBurger = uberEatsDish(1, 'Menu burger', '15,50 €');
-    const tacos = uberEatsDish(1, 'Tacos', '9,90 €');
-    const footer: FixtureRow[] = [{ text: 'Sous-total', price: '25,40 €' }];
-    const sentence = [line('Burger simple, Frites de', 1), line('patates douces')];
-    const answers = [question('Sauces au choix'), line('Curry 0,00 €', 1), line('Poivre 0,00 €')];
-    const expected = [
-      { label: 'Menu burger', quantity: 1, amounts: [cents(1550)], options: ['Burger simple', 'Frites de patates douces'] },
-      { label: 'Tacos', quantity: 1, amounts: [cents(990)], options: ['Curry', 'Poivre'] },
-    ];
     const reçu = { text: '€ Reçu' };
-    const cutSentence = capture([reçu, ...menuBurger, line('Burger simple, Frites de', 1)]);
-    const cutQuestion = capture([reçu, ...menuBurger, ...sentence, ...tacos, question('Sauces au choix')]);
-    const rest = capture([reçu, ...menuBurger, ...sentence, ...tacos, ...answers, ...footer]);
-    for (const top of [cutSentence, cutQuestion]) {
-      expect(dishes(orderOf(read(top, rest)))).toStrictEqual(expected);
-      expect(dishes(orderOf(read(rest, top)))).toStrictEqual(expected);
-    }
+    const menuBurger = uberEatsDish(1, 'Menu burger', '15,50 €');
+    const top = capture([reçu, ...uberEatsDish(1, 'Salade', '9,90 €'), ...menuBurger, line('Burger simple, Frites de', 1)]);
+    const bottom = capture([
+      reçu,
+      ...menuBurger,
+      line('Burger simple, Frites de', 1),
+      line('patates douces'),
+      { text: 'Sous-total', price: '25,40 €' },
+    ]);
+    const expected = [
+      { label: 'Salade', quantity: 1, amounts: [cents(990)] },
+      { label: 'Menu burger', quantity: 1, amounts: [cents(1550)], options: ['Burger simple', 'Frites de patates douces'] },
+    ];
+    expect(dishes(orderOf(read(top, bottom)))).toStrictEqual(expected);
+    expect(dishes(orderOf(read(bottom, top)))).toStrictEqual(expected);
+    const whole = [...menuBurger, line('Burger simple, Frites de', 1), line('patates douces')];
+    // A capture that shows the whole order, the cut one wholly within it.
+    const all = capture([reçu, ...uberEatsDish(1, 'Salade', '9,90 €'), ...whole, { text: 'Sous-total', price: '25,40 €' }]);
+    expect(dishes(orderOf(read(all, top)))).toStrictEqual(expected);
+    // Only the last option of the dish the cut ends on; elsewhere than on Uber Eats, each line is a choice, which a cut takes whole.
+    const notLast = capture([reçu, ...menuBurger, line('Burger simple, Frites de', 1), ...uberEatsDish(1, 'Salade', '9,90 €')]);
+    expect(orderOf(read(notLast, capture([reçu, ...whole]))).dishes).toHaveLength(3);
+    expect(dishes(orderOf(read(capture([...menuBurger, line('Burger simple, Frites de', 1)]), capture(whole))))).toStrictEqual([
+      { label: 'Menu burger', quantity: 1, amounts: [cents(1550)], options: ['Burger simple', 'Frites de', 'patates douces'] },
+    ]);
+  });
+
+  it('reads the answers of an Uber Eats dish whose question the bottom of a capture cuts from them, in any order', () => {
+    const reçu = { text: '€ Reçu' };
+    const tacos = uberEatsDish(1, 'Tacos', '9,70 €');
+    const question = { text: 'Sauces au choix', indent: 3.5, size: 0.75, space: 1 };
+    const answer = (text: string): FixtureRow => ({ text: `${text} 0,00 €`, indent: 2, size: 0.75, space: 1 });
+    const top = capture([reçu, ...uberEatsDish(1, 'Burger', '12,00 €'), ...tacos, question]);
+    const bottom = capture([reçu, ...tacos, question, answer('Curry'), answer('Poivre'), ...uberEatsDish(1, 'Frites', '3,00 €')]);
+    const expected = [
+      { label: 'Burger', quantity: 1, amounts: [cents(1200)] },
+      { label: 'Tacos', quantity: 1, amounts: [cents(970)], options: ['Curry', 'Poivre'] },
+      { label: 'Frites', quantity: 1, amounts: [cents(300)] },
+    ];
+    expect(dishes(orderOf(read(top, bottom)))).toStrictEqual(expected);
+    expect(dishes(orderOf(read(bottom, top)))).toStrictEqual(expected);
+  });
+
+  it('keeps apart two Uber Eats dishes of the same name and price on two captures that share no line, a cut one included', () => {
+    const line = (text: string): FixtureRow => ({ text, indent: 2, size: 0.75, space: 1 });
+    const reçu = { text: '€ Reçu' };
+    const top = capture([
+      reçu,
+      { text: 'Total', price: '8,00 €' },
+      ...uberEatsDish(1, 'Pizza', '3,00 €'),
+      ...uberEatsDish(1, 'Coca', '2,50 €'),
+      line('Zero'),
+    ]);
+    const bottom = capture([reçu, ...uberEatsDish(1, 'Coca', '2,50 €'), line('Normal'), { text: 'Sous-total', price: '8,00 €' }]);
+    expect(orderOf(read(top, bottom)).check).toStrictEqual({ state: 'checked' });
+    expect(orderOf(read(bottom, top)).check).toStrictEqual({ state: 'checked' });
   });
 
   it('keeps apart two dishes of the same name and price on two captures whose last choices differ, the one a start of the other', () => {

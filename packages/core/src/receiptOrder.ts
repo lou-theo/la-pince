@@ -47,6 +47,11 @@ interface Line {
   readonly amounts: readonly Cents[];
   /** Where it was seen, the capture placed first in the order first. */
   readonly sources: readonly ReceiptSource[];
+  /**
+   * A dish the bottom of an Uber Eats capture cuts, the last row read on it: its last option may be a sentence that goes on under the cut, or a
+   * question whose answers are there. Deliveroo writes a choice a line, which a cut takes whole or leaves out.
+   */
+  readonly cut: boolean;
 }
 
 /** The items of both lists at the same places, as far as the shorter goes. */
@@ -88,9 +93,25 @@ function sameStart(left: string, right: string): boolean {
   return editDistance(one.slice(0, length), other.slice(0, length)) <= Math.floor(length / CHARACTERS_PER_ERROR);
 }
 
-/** Whether two lists of options can be the same dish's, the shorter cut at the bottom of a capture. */
-function sameOptionsStart(left: readonly string[], right: readonly string[]): boolean {
-  return zip(left, right).every(([one, other]) => letters(one) === letters(other));
+/**
+ * Whether two lists of options can be the same dish's, the shorter cut at the bottom of a capture. The last option of a cut dish may be the start
+ * of the other's, its sentence going on under the cut, or anything when the other list is longer: a question whose answers lie under the cut.
+ */
+function sameOptionsStart(left: Line, right: Line): boolean {
+  const unsure = (line: Line, other: Line, index: number, start: string, whole: string) =>
+    line.cut && index === line.options.length - 1 && (whole.startsWith(start) || other.options.length > line.options.length);
+  return zip(left.options, right.options).every(([one, other], index) => {
+    const [mine, theirs] = [letters(one), letters(other)];
+    return mine === theirs || unsure(left, right, index, mine, theirs) || unsure(right, left, index, theirs, mine);
+  });
+}
+
+/** The options of one line from two readings of it: those of the one no capture cuts, or the longer. */
+function wholeOptions(upper: Line, lower: Line): readonly string[] {
+  if (upper.cut !== lower.cut) {
+    return upper.cut ? lower.options : upper.options;
+  }
+  return lower.options.length > upper.options.length ? lower.options : upper.options;
 }
 
 function sharesAmount(left: Line, right: Line): boolean {
@@ -105,7 +126,7 @@ function sameLine(left: Line, right: Line): boolean {
   if (isSum(left.role)) {
     return true;
   }
-  return left.quantity === right.quantity && sameStart(left.text, right.text) && sameOptionsStart(left.options, right.options);
+  return left.quantity === right.quantity && sameStart(left.text, right.text) && sameOptionsStart(left, right);
 }
 
 /** One line from two readings of it: the longer label and options, the amounts both allow, the first one's retained. */
@@ -113,7 +134,8 @@ function mergeLines(upper: Line, lower: Line): Line {
   return {
     ...upper,
     text: lower.text.length > upper.text.length ? lower.text : upper.text,
-    options: lower.options.length > upper.options.length ? lower.options : upper.options,
+    options: wholeOptions(upper, lower),
+    cut: upper.cut && lower.cut,
     amounts: upper.amounts.filter((amount) => lower.amounts.includes(amount)),
     sources: [...upper.sources, ...lower.sources],
   };
@@ -148,6 +170,7 @@ function linesOf(read: ReceiptCaptureRead, capture: number): Line[] {
         options: row.options ?? [],
         amounts: amountsOf(row, read.platform),
         sources: [{ capture, row: index }],
+        cut: read.platform === 'uberEats' && row.role === 'dish' && index === read.rows.length - 1,
       },
     ];
   });

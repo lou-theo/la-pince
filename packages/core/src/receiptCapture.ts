@@ -262,10 +262,9 @@ function isAppBar(row: ReceiptRowWords): boolean {
 /**
  * The choices the rows under a dish show, without what is no choice: a bar of the app and what lies under it, the links that fold the options,
  * Uber Eats's questions, set right of the answers that show a price at their left; Uber Eats's sentence of choices joined over its lines, then cut
- * at its commas. On Uber Eats, a dish the bottom of the capture cuts (`cut`) leaves out its last sentence, which may go on under the cut or be a
- * question whose answers are there: the next capture shows the dish whole, and the shorter list merges with it.
+ * at its commas.
  */
-function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: ReceiptPlatform, cut: boolean): string[] {
+function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: ReceiptPlatform): string[] {
   const bar = rows.findIndex(isAppBar);
   const [above, barRow] = bar > 0 ? rows.slice(bar - 1, bar + 1) : [];
   const icons = above !== undefined && barRow !== undefined && barRow.box.y0 - above.box.y1 <= BAR_GAP * unit ? 1 : 0;
@@ -293,9 +292,7 @@ function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: 
       sentences.push({ text: row.text, last: row });
     }
   }
-  const last = sentences.at(-1);
-  const whole = cut && platform === 'uberEats' && last !== undefined && inSentence(last.last) ? sentences.slice(0, -1) : sentences;
-  return whole.flatMap((sentence) => choicesOf(optionText(sentence.text))).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
+  return sentences.flatMap((sentence) => choicesOf(optionText(sentence.text))).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
 }
 
 /**
@@ -315,12 +312,11 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   const dates: { readonly index: number; readonly row: ReadRow; readonly day: string }[] = [];
   let firstDish: number | undefined;
 
-  // `cut`: no row closes the dish, the bottom of the capture does.
-  const closeDish = (cut = false) => {
+  const closeDish = () => {
     if (dish === undefined) {
       return;
     }
-    const options = choicesUnder(dish.options, unit, platform, cut).slice(0, MAX_OPTIONS);
+    const options = choicesUnder(dish.options, unit, platform).slice(0, MAX_OPTIONS);
     keep(unionBox(dish.boxes), {
       role: 'dish',
       text: cutText(dish.name.join(' '), MAX_RECEIPT_TEXT_LENGTH),
@@ -403,7 +399,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       dates.push({ index, row, day });
     }
   });
-  closeDish(true);
+  closeDish();
 
   const date = dates.find(({ row }) => DELIVERED.test(row.key)) ?? dates[0];
   // The restaurant and its delivery date start at the same edge, right of the restaurant's logo, which the page reads as letters (“008”).
