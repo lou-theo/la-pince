@@ -2,8 +2,10 @@ import {
   type ApiError,
   captureVersionSchema,
   memberIdSchema,
+  type Operation,
   operationIdSchema,
   readReceiptOrder,
+  type ReceiptCaptureOcr,
   type ReceiptCaptureRead,
   receiptCaptureReadSchema,
   revisionIdSchema,
@@ -13,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { newExpense, readForm } from '../model/operationForm.ts';
 import { type TicketAction, ticketReducer } from '../model/ticketImport.ts';
+import { captureToKeep } from '../testing/capture.ts';
 import { change, json } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testGroup } from '../testing/group.ts';
 import { cutNetwork, restoreNetwork } from '../testing/network.ts';
@@ -47,6 +50,44 @@ const bottom = receiptCaptureReadSchema.parse({
   ],
 });
 const [first, second] = [captureVersionSchema.parse('a'.repeat(22)), captureVersionSchema.parse('b'.repeat(22))];
+
+// The reader of the page, replaced: a capture added is told by its file name, read as one of the captures above, merged with those kept by the core.
+const added: Record<string, ReceiptCaptureRead | undefined> = {
+  'bas.png': bottom,
+  'haut.png': top,
+};
+const reader = vi.hoisted(() => ({ offline: false }));
+vi.mock('../ocr/ticketReader.ts', () => {
+  const names: string[] = [];
+  const ocrOf = (name: string): ReceiptCaptureOcr => {
+    if (!names.includes(name)) {
+      names.push(name);
+    }
+    const width = names.indexOf(name) + 1;
+    return { width, height: 2000, page: { area: { x0: 0, y0: 0, x1: width, y1: 2000 }, lines: [] }, prices: null };
+  };
+  let reductions = 0;
+  return {
+    loadTicketReader: () =>
+      Promise.resolve({
+        readerKept: () => Promise.resolve(true),
+        readCapture: (file: File) => Promise.resolve(reader.offline ? { ok: false, error: 'offline' } : { ok: true, ocr: ocrOf(file.name) }),
+        readTicket: (captures: readonly ReceiptCaptureOcr[], _today: string, kept: readonly ReceiptCaptureRead[] = []) =>
+          readReceiptOrder([
+            ...kept,
+            ...captures.map(
+              (capture) =>
+                added[names[capture.width - 1] ?? ''] ?? receiptCaptureReadSchema.parse({ status: 'unrecognized', platform: 'unknown', rows: [] }),
+            ),
+          ]),
+        closeCaptureReader: () => Promise.resolve(),
+        keepCapture: () => {
+          reductions += 1;
+          return Promise.resolve(captureToKeep(reductions));
+        },
+      }),
+  };
+});
 const token = 'demo-token-of-the-kept-captures-tests-01';
 const alice = memberIdSchema.parse('m1');
 const members = [alice, memberIdSchema.parse('m2'), memberIdSchema.parse('m3')];
@@ -272,5 +313,232 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     await waitFor(() => {
       expect(posted).toMatchObject([{ title: 'Livraison', captures: [{ version: first }, { version: second }] }]);
     });
+  });
+});
+
+/** The expense as an import of the top capture alone saved it: both dishes given to all three, the amount typed, the total being on the bottom one. */
+function deliveryOnTop() {
+  const opened: TicketAction[] = [
+    { type: 'checkAll', members },
+    { type: 'reading', reading: readReceiptOrder([top]), captures: [first], today: '2026-12-04' },
+    { type: 'assignAll' },
+    { type: 'amount', value: '36,89' },
+  ];
+  const state = opened.reduce(ticketReducer, newExpense({ id: operationIdSchema.parse('op-delivery'), me: alice, today: '2026-12-04' }));
+  const read = readForm(state, { revisionId: revisionIdSchema.parse('rev-delivery'), author: alice });
+  if (!read.ok) {
+    throw new Error(JSON.stringify(read.errors));
+  }
+  const operation = read.value;
+  return change({
+    id: operation.id,
+    date: operation.date,
+    title: operation.title,
+    entry: 'entry' in operation ? operation.entry : {},
+    captures: [{ version: first }],
+  });
+}
+
+const gallery = () => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]');
+  if (input === null) {
+    throw new Error('no gallery');
+  }
+  return input;
+};
+const picture = (name: string) => new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
+const citedBy = (operation: Operation | undefined) => (operation !== undefined && 'entry' in operation ? operation.captures : undefined);
+const itemsOf = (operation: unknown) =>
+  typeof operation === 'object' && operation !== null && 'entry' in operation
+    ? (operation as { entry: { items?: { label: string; members: string[] }[] } }).entry.items
+    : undefined;
+
+describe('a capture added to an expense saved with its captures', () => {
+  afterEach(() => {
+    reader.offline = false;
+  });
+
+  it('is read on the split with those kept: its new lines only, the dish it brings to assign, and the version cites it after them', async () => {
+    serve({ [first]: 'kept' });
+    const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    // Read on the split's step: both captures, the total now checked against the amount typed.
+    const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    expect(within(split).getByText('Capture 2 ajoutée : 2 lignes nouvelles.')).toBeDefined();
+    expect(within(split).getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
+    expect(screen.getByText('1 plat à attribuer')).toBeDefined();
+    // Neither cross nor bin on the capture kept while the one added waits to be saved.
+    await user.click(within(split).getByRole('button', { name: 'Voir la capture 1' }));
+    expect(within(viewer()).queryByRole('button', { name: 'Retirer la capture 1' })).toBeNull();
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    await user.click(screen.getByRole('button', { name: /^Le partager à/ }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    const [saved] = posted;
+    expect(citedBy(saved)?.map((capture) => capture.version)[0]).toBe(first);
+    expect(citedBy(saved)).toHaveLength(2);
+    expect(itemsOf(saved)?.map((item) => [item.label, item.members.length])).toStrictEqual([
+      ['Burger maison', 3],
+      ['Poulet croustillant', 3],
+      ['Tarte fine', 3],
+      ['Frais de livraison', 3],
+    ]);
+  });
+
+  it('says a capture that brings nothing new, kept with nothing, the version citing those kept alone', async () => {
+    serve({ [first]: 'kept' });
+    const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('haut.png'));
+    const split = await screen.findByRole('region', { name: /^2 captures · / });
+    expect(within(split).getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
+    expect(within(split).getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(citedBy(posted[0])).toStrictEqual([{ version: first }]);
+  });
+
+  it("says the amount typed against the ticket's with « Prendre » alone, not the sums of the gap again", async () => {
+    serve({ [first]: 'kept' });
+    const { user } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    const amount = screen.getByLabelText<HTMLInputElement>('Montant');
+    await user.clear(amount);
+    await user.type(amount, '30');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    const split = await screen.findByRole('region', { name: /^2 captures · 6,89\s€ de trop$/u });
+    expect(within(split).getByText(/^Montant tapé 30,00\s€, le ticket dit 36,89\s€\./u)).toBeDefined();
+    expect(within(split).queryByText(/les montants à part font/u)).toBeNull();
+    await user.click(within(split).getByRole('button', { name: /^Prendre 36,89\s€$/u }));
+    await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+  });
+
+  it('takes a capture added and read out from the viewer: its lines leave, the amount typed stays, and nothing is left to save', async () => {
+    serve({ [first]: 'kept' });
+    const { user } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    await user.click(within(split).getByRole('button', { name: 'Voir la capture 2' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Retirer la capture 2' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' })).getByRole('button', { name: 'Retirer la capture' }));
+    await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
+    // Back to those kept alone: the dish and the fee it brought gone, the amount saved as it was, its rest as before.
+    await screen.findByRole('region', { name: /^1 capture · il manque 7,49\s€$/u });
+    expect(screen.queryByText('1 plat à attribuer')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tarte fine/u })).toBeNull();
+    // Nothing left to save: the form closes without asking, as one opened and left as it was.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByText(/^Abandonner/u)).toBeNull();
+    expect(screen.queryByLabelText('Quoi')).toBeNull();
+  });
+
+  it("takes the captures added out with « Annuler l'ajout » when the reader cannot read them offline", async () => {
+    serve({ [first]: 'kept' });
+    reader.offline = true;
+    const { user, posted } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('bas.png'));
+    expect(await screen.findByText('1 capture en attente')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Continuer sans le ticket' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: "Annuler l'ajout" }));
+    expect(await screen.findByRole('region', { name: /^1 capture · / })).toBeDefined();
+    expect(screen.queryByText("Annuler l'ajout")).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    expect(citedBy(posted[0])).toStrictEqual([{ version: first }]);
+  });
+
+  it('says a capture added that is not valid, kept with nothing, those kept staying as they were', async () => {
+    serve({ [first]: 'kept' });
+    const { user } = await openGroup(token, '/operations/op-delivery/modifier', {
+      more: [deliveryOnTop()],
+      group: { ...testGroup, photos: true },
+    });
+    const kept = await screen.findByRole('region', { name: '1 capture de la commande' });
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.upload(gallery(), picture('chat.png'));
+    const split = await screen.findByRole('region', { name: /^1 capture · / });
+    expect(within(split).getByText('1 capture non valide, pas gardée.')).toBeDefined();
+  });
+
+  it('refuses to add while a capture kept may still come', async () => {
+    serve({ [first]: 'kept', [second]: 'offline' });
+    await open();
+    const kept = await band();
+    expect(within(kept).getByText('1 visible une fois en ligne')).toBeDefined();
+    expect(within(kept).getByText('Ajout possible une fois toutes les captures visibles')).toBeDefined();
+    expect(within(kept).queryByRole('button', { name: 'Ajouter une capture' })).toBeNull();
+  });
+
+  it('offers to take out a capture lost for good before adding one, then reads the new one with those left', async () => {
+    serve({ [first]: 'kept', [second]: 'missing' });
+    localStorage.setItem('la-pince:captures-missing', JSON.stringify({ [`op-delivery/${second}`]: Date.now() - 20 * 60_000 }));
+    const { user, posted } = await open();
+    const kept = await band();
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    expect(screen.getByText("La capture 2 est perdue et ne reviendra pas : la retirer avant d'ajouter ?")).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Retirer et ajouter' }));
+    await user.upload(gallery(), picture('bas.png'));
+    const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
+    expect(within(split).getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    const [saved] = posted;
+    expect(citedBy(saved)?.[0]).toStrictEqual({ version: first });
+    expect(citedBy(saved)?.map((capture) => capture.version)).not.toContain(second);
+    expect(citedBy(saved)).toHaveLength(2);
+  });
+
+  it('adds without taking out the capture lost, when asked', async () => {
+    serve({ [first]: 'kept', [second]: 'missing' });
+    localStorage.setItem('la-pince:captures-missing', JSON.stringify({ [`op-delivery/${second}`]: Date.now() - 20 * 60_000 }));
+    const { user } = await open();
+    const kept = await band();
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter sans la retirer' }));
+    await user.upload(gallery(), picture('haut.png'));
+    expect(await screen.findByRole('region', { name: /^3 captures · / })).toBeDefined();
   });
 });

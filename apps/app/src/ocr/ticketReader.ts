@@ -1,4 +1,4 @@
-import type { ReceiptCaptureOcr, ReceiptReading } from '@la-pince/core';
+import type { ReceiptCaptureOcr, ReceiptCaptureRead, ReceiptReading } from '@la-pince/core';
 
 import { coreFileFor, READER_LIBRARY, READER_WORKER, type WasmSupport } from '../model/readerFiles.ts';
 import { CURRENT_READER_DIRECTORY, CURRENT_READING, readerReady } from '../storage/readerCache.ts';
@@ -11,8 +11,8 @@ export type { ReadCaptureResult } from './engine.ts';
 
 /** What the import of a receipt asks of the reader, loaded when a first capture is chosen. */
 export interface TicketReader {
-  /** The order read on the captures, in the order they were chosen. */
-  readonly readTicket: (captures: readonly ReceiptCaptureOcr[], today: string) => ReceiptReading;
+  /** The order read on the captures, in the order they were chosen, after the readings of those a saved expense keeps. */
+  readonly readTicket: (captures: readonly ReceiptCaptureOcr[], today: string, kept?: readonly ReceiptCaptureRead[]) => ReceiptReading;
   /** Reads a capture with the reader of the page, started at the first capture. */
   readonly readCapture: (file: File) => Promise<ReadCaptureResult>;
   /** Stops the worker of the page, once the captures of an expense are read, to give its memory back. */

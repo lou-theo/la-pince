@@ -1,10 +1,11 @@
-import { type Emoji, revisionIdSchema, type RevisionTags } from '@la-pince/core';
+import { type CaptureVersion, type Emoji, revisionIdSchema, type RevisionTags } from '@la-pince/core';
 import { type ReactNode, type RefObject, type SubmitEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { type SavedReceiptAction, savedReceiptReducer } from '../model/captureViewer.ts';
+import { withoutCapture } from '../model/keptCaptures.ts';
 import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
 import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
@@ -55,9 +56,10 @@ interface OperationFormOptions {
   readonly captures?: boolean;
   /**
    * The captures of a receipt to keep with the operation, made at its saving, and the number of those that could not be: they are sent with it
-   * (`GroupStore.enqueue`).
+   * (`GroupStore.enqueue`); `leaving`, captures a saved expense kept that bring nothing the others do not, which the version no longer cites.
    */
-  readonly keptCaptures?: (() => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number }>) | undefined;
+  readonly keptCaptures?:
+    (() => Promise<{ readonly captures: readonly CaptureToKeep[]; readonly lost: number; readonly leaving?: readonly CaptureVersion[] }>) | undefined;
   /** A reading of captures under way, or stopped before every capture is read: nothing saves until it is over. */
   readonly waiting?: boolean;
 }
@@ -119,7 +121,8 @@ export function useOperationForm(
     // Made before the expense is queued, which cites them: a form left meanwhile still saves what it was asked to.
     const kept = await keptCaptures?.();
     // Queued on the phone and shown at once; the outbox sends it whenever the server answers.
-    const result = await view.enqueue(operation.value, kept?.captures, kept?.lost);
+    const cited = (kept?.leaving ?? []).reduce(withoutCapture, operation.value);
+    const result = await view.enqueue(cited, kept?.captures, kept?.lost);
     if (!mounted.current) {
       return;
     }

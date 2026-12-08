@@ -1,4 +1,4 @@
-import { readReceipt, readReceiptCapture, type ReceiptCaptureOcr, type ReceiptReading } from '@la-pince/core';
+import { readReceiptCapture, readReceiptOrder, type ReceiptCaptureOcr, type ReceiptCaptureRead, type ReceiptReading } from '@la-pince/core';
 
 import type { CaptureToKeep } from '../sync/captures.ts';
 import { reduceCapture } from './reduceCapture.ts';
@@ -8,9 +8,12 @@ import { reduceCapture } from './reduceCapture.ts';
 
 export { createCaptureReader } from './engine.ts';
 
-/** The order read on the captures, in the order they were chosen. */
-export function readTicket(captures: readonly ReceiptCaptureOcr[], today: string): ReceiptReading {
-  return readReceipt(captures, { today });
+/**
+ * The order read on the captures, in the order they were chosen, after those a saved expense keeps (`kept`, their readings kept with them, never
+ * read again), so that the lines of a capture added after them come new.
+ */
+export function readTicket(captures: readonly ReceiptCaptureOcr[], today: string, kept: readonly ReceiptCaptureRead[] = []): ReceiptReading {
+  return readReceiptOrder([...kept, ...captures.map((capture) => readReceiptCapture(capture, { today }))]);
 }
 
 /**

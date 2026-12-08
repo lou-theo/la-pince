@@ -28,10 +28,9 @@ export interface ViewerReceipt {
    * capture kept may still bring its reading (`captureRemovable`).
    */
   readonly onRemove?: (key: string) => void;
-  /**
-   * Captures kept with a saved expense: why one is not shown whole (decision of the import, point 35). Never read again, their lines are always
-   * there to touch. None during an import.
-   */
+  /** Whether `onRemove` takes this capture out: those a saved expense keeps wait while captures added to it are read with them. None, every one. */
+  readonly removable?: (key: string) => boolean;
+  /** Captures kept with a saved expense: why one is not shown whole (decision of the import, point 35). None during an import. */
   readonly missing?: (key: string) => MissingCapture | undefined;
 }
 
@@ -131,6 +130,7 @@ interface CaptureViewerProps {
  */
 function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClosed }: CaptureViewerProps): ReactNode {
   const { captures, picture, missing } = receipt;
+  const removable = (key: string | undefined) => onRemove !== undefined && key !== undefined && (receipt.removable?.(key) ?? true);
   const dialog = useRef<HTMLDialogElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -171,7 +171,8 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
     }
   }, [count]);
 
-  const ready = missing !== undefined || readyToSplit(captures);
+  // Captures kept are never read again, their lines there to touch; those added wait for the order read on them all.
+  const ready = readyToSplit(captures);
   // The sheet beside the viewer, not in it: React would carry its `close` up to the viewer's.
   return createPortal(
     <>
@@ -223,7 +224,7 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
               ))}
             </div>
           </div>
-          {onRemove === undefined || list[shown] === undefined ? (
+          {!removable(list[shown]?.key) ? (
             // Keeps the title in the middle when no capture can be taken out.
             <span className={styles.barButton} />
           ) : (
@@ -267,7 +268,7 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
                 active={index === shown}
                 // While the order is read again, the lines wait: a reading changes the ranks the sheet holds.
                 {...(onLine === undefined || !ready ? {} : { onLine })}
-                {...(onRemove === undefined
+                {...(!removable(capture.key)
                   ? {}
                   : {
                       onRemove: () => {

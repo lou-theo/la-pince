@@ -11,6 +11,7 @@ import {
 import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
 import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
 import {
+  type KeptNote,
   linesOf,
   type OrderLine,
   type Reading,
@@ -23,7 +24,7 @@ import {
 } from './ticketImport.ts';
 
 // The captures of an expense with a receipt once they are kept or shown: the viewer of a capture and what it lists, taking a capture out, an expense
-// saved with its captures reopened and matched with their readings, a capture added to it, which captures it keeps, and a kept capture that is missing.
+// saved with its captures reopened and matched with their readings, captures added to it, which captures it keeps, and a kept capture that is missing.
 
 /** How a row read on a capture is framed: by what it was read as, the total and the subtotal alike, or « Déjà lu » when another capture showed it. */
 export type FrameKind = 'dish' | 'fee' | 'discount' | 'sum' | 'info' | 'alreadyRead';
@@ -228,7 +229,7 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
   return {
     items: items.map((item, index) => {
       const unit = taken.get(index);
-      return unit === undefined ? item : { ...item, read: markOf(unit, true) };
+      return unit === undefined ? item : { ...item, read: { ...markOf(unit, true), ...(sameAmount ? { adopted: true as const } : {}) } };
     }),
     left: left(),
   };
@@ -279,36 +280,49 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
  * kept, from their readings kept, with those added (`readReceiptOrder`), `captures` the key of each: the lines already in the form stay as they
  * are, those read nowhere any more leave; a line read for the first time takes a separate amount typed of the same list, label and amount rather
  * than coming twice, otherwise it comes new, a dish to assign. Its day stays the one saved, whatever the reading says, and a split by shares
- * stays one. `addedLines` counts the separate amounts that came new (« capture 2 ajoutée : 3 lignes nouvelles »).
+ * stays one.
  */
-export function withSavedReading(state: FormState, reading: ReceiptReading, captures: readonly string[]): Reading & { readonly addedLines: number } {
-  const known = [...state.items.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...(state.receipt?.dismissed ?? [])];
+export function withSavedReading(state: FormState, reading: ReceiptReading, captures: readonly string[]): Reading {
   const lines = reading.kind === 'order' ? linesOf(reading.order, captures) : [];
+  // A line typed that a capture added took, read nowhere any more: typed again, as before the capture came.
+  const typedAgain = state.items.map((item): ItemDraft => {
+    const { read, ...typed } = item;
+    return read?.adopted === true && !lines.some((line) => sharesSource(read.sources, line.sources)) ? typed : item;
+  });
+  const known = [...typedAgain.flatMap((item) => (item.read === undefined ? [] : [item.read])), ...(state.receipt?.dismissed ?? [])];
   const fresh = lines.filter((line) => !known.some((mark) => sharesSource(mark.sources, line.sources)));
-  const { items, left } = adopt(state.items, fresh, true);
+  const { items } = adopt(typedAgain, fresh, true);
   // No `today`: the day saved was chosen, a reading never replaces it.
   const next = withReading({ ...state, items }, reading, { captures, today: '' });
   // A reading puts the form in a split by amounts, which would share the rest equally instead of by the shares saved.
   const mode = state.mode === 'weights' ? state.mode : next.state.mode;
-  return { ...next, state: { ...next.state, mode }, addedLines: next.addedDishes + left.filter((unit) => unit.line.list !== 'dishes').length };
+  return { ...next, state: { ...next.state, mode } };
 }
 
 /**
  * The captures a saved expense keeps once a capture is added or taken out: `stored` those it kept, in their order, then those `reading` read
  * for the first time, each by its key in `captures`; a capture whose lines all show on the others kept is not kept, judged over them all, those
  * kept before included, as `reading` judges them (`useless`), so `reading` reads the captures kept first, then those added. A capture kept whose reading is
- * missing (`captureAbsence`) is not judged and stays until taken out by hand. The first `MAX_RECEIPT_CAPTURES` useful are kept; `leaving` gives
- * those kept before that are not any more, `useful` the number of useful ones (« 10 captures sur 12 gardées »).
+ * missing (`captureAbsence`) is not judged and stays until taken out by hand. The first `MAX_RECEIPT_CAPTURES` useful are kept; past them, those
+ * kept before all stay, useless or not, since the capture that shows their lines may be one left out; `leaving` gives those kept before that are
+ * not any more, `useful` the number of useful ones (« 10 captures sur 12 gardées »), `overCap` those of them left out.
  */
 export function capturesKept({ stored, reading, captures }: { stored: readonly string[]; reading: ReceiptReading; captures: readonly string[] }): {
   readonly kept: readonly string[];
   readonly leaving: readonly string[];
   readonly useful: number;
+  readonly overCap: number;
 } {
   const useless = (key: string) => reading.captures[captures.indexOf(key)]?.useless === true;
-  const useful = [...stored, ...captures.filter((key) => !stored.includes(key))].filter((key) => !useless(key));
-  const kept = useful.slice(0, MAX_RECEIPT_CAPTURES);
-  return { kept, leaving: stored.filter((key) => !kept.includes(key)), useful: useful.length };
+  const added = captures.filter((key) => !stored.includes(key) && !useless(key));
+  const useful = [...stored.filter((key) => !useless(key)), ...added];
+  const kept = useful.length > MAX_RECEIPT_CAPTURES ? [...stored, ...added].slice(0, MAX_RECEIPT_CAPTURES) : useful;
+  return {
+    kept,
+    leaving: stored.filter((key) => !kept.includes(key)),
+    useful: useful.length,
+    overCap: useful.filter((key) => !kept.includes(key)).length,
+  };
 }
 
 /**
@@ -336,16 +350,19 @@ export function captureAbsence(problem: CaptureProblem, { missingSince, now }: {
 }
 
 /**
- * Whether a capture can be added to a saved expense, given what is missing of each capture it keeps (none for one shown): refused while one is
- * missing for a while, its reading needed to merge the new one; otherwise allowed, with a warning that offers to take out those `lost` for good.
+ * Whether a capture can be added to a saved expense, given what this phone has of each capture it `cited` (`kept`, by its version) and why one is
+ * missing: refused while one is not loaded yet or missing for a while, its reading needed to merge the new one; otherwise allowed, with a warning
+ * that offers to take out those `lost` for good, by their versions.
  */
 export function captureAdding(
-  absences: readonly (CaptureAbsence | undefined)[],
-): { readonly kind: 'refused' } | { readonly kind: 'allowed'; readonly lost: readonly number[] } {
-  if (absences.includes('passing')) {
+  cited: readonly string[],
+  kept: ReadonlyMap<string, KeptCapture>,
+  missing: (key: string) => { readonly absence: CaptureAbsence } | undefined,
+): { readonly kind: 'refused' } | { readonly kind: 'allowed'; readonly lost: readonly string[] } {
+  if (cited.some((key) => !kept.has(key) || missing(key)?.absence === 'passing')) {
     return { kind: 'refused' };
   }
-  return { kind: 'allowed', lost: absences.flatMap((absence, index) => (absence === 'lasting' ? [index] : [])) };
+  return { kind: 'allowed', lost: cited.filter((key) => missing(key)?.absence === 'lasting') };
 }
 
 /** A capture a saved expense keeps, as this phone has it: its reading kept and the size of its picture, each once there. */
@@ -371,18 +388,77 @@ export function keptTicket(cited: readonly string[], kept: ReadonlyMap<string, K
     return reading === undefined ? [] : [{ key, reading }];
   });
   const readingKeys = read.map(({ key }) => key);
-  return { ...noCaptures, captures, readingKeys, ...(read.length === 0 ? {} : { reading: readReceiptOrder(read.map(({ reading }) => reading)) }) };
+  return {
+    ...noCaptures,
+    captures,
+    readingKeys,
+    kept: cited,
+    ...(read.length === 0 ? {} : { reading: readReceiptOrder(read.map(({ reading }) => reading)) }),
+  };
+}
+
+/**
+ * The captures of a saved expense with those added to it, as the bands and the viewer show them: those it keeps (`keptTicket`), then those added,
+ * in the order they were chosen; the order read on them all once an added one is read, until then the one read on those kept.
+ */
+export function withAdded(kept: TicketCaptures, added: TicketCaptures): TicketCaptures {
+  const { reading, readingKeys } = added.reading === undefined ? kept : added;
+  return {
+    ...added,
+    ...(reading === undefined ? {} : { reading }),
+    readingKeys,
+    captures: [...kept.captures, ...added.captures],
+    kept: kept.captures.map((capture) => capture.key),
+  };
+}
+
+/**
+ * What the bands say a saved expense will keep of its captures once some are added (decision of the import, point 19), judged over them all, those
+ * kept before included (`capturesKept`): how many, the ranks in the band of those that bring nothing new, a capture kept before among them leaving
+ * the version, and the useful ones past ten. None while no capture is added: those kept are kept already, nothing changes.
+ */
+export function keptAfterAdding(captures: TicketCaptures): KeptNote | undefined {
+  const { kept: stored, reading, readingKeys } = captures;
+  if (stored === undefined || reading === undefined || captures.captures.every((capture) => stored.includes(capture.key))) {
+    return undefined;
+  }
+  const { kept, overCap } = capturesKept({ stored, reading, captures: readingKeys });
+  const useless = captures.captures.flatMap((capture, index) =>
+    reading.captures[readingKeys.indexOf(capture.key)]?.useless === true && !kept.includes(capture.key) ? [index + 1] : [],
+  );
+  return { kind: 'kept', kept: kept.length, useless, overCap };
+}
+
+/**
+ * The captures added to a saved expense, by their ranks in the band, and the read lines of the form seen on them alone, those they brought
+ * (« Capture 2 ajoutée : 3 lignes nouvelles »), a line typed that they took (`adopted`) not among them; none while no capture is added.
+ */
+export function addedNote(state: FormState, captures: TicketCaptures): { readonly ranks: readonly number[]; readonly lines: number } | undefined {
+  const { kept } = captures;
+  const added = captures.captures.flatMap((capture, index) =>
+    kept === undefined || kept.includes(capture.key) ? [] : [{ ...capture, rank: index + 1 }],
+  );
+  if (added.length === 0) {
+    return undefined;
+  }
+  const keys = added.map((capture) => capture.key);
+  const lines = state.items.filter(
+    ({ read }) => read !== undefined && read.adopted !== true && read.sources.every((source) => keys.includes(source.capture)),
+  ).length;
+  return { ranks: added.map((capture) => capture.rank), lines };
 }
 
 /**
  * What « Modifier la dépense » does beside the import's actions, on an expense saved with its captures: `reopen` matches the form with the reading
  * of its captures (`reopened`), and with a reading that comes later (`rematched`); `removeCapture` takes a capture out (decision of the import,
  * point 32), `reading` and `captures` the order read on those left: the lines read on it alone leave, their amount to the rest, and the next
- * version no longer cites it; the last one out, the expense is a plain one.
+ * version no longer cites it; the last one out, the expense is a plain one; `addedReading` applies the order read on the captures kept and those
+ * added (`withSavedReading`, decision of the import, point 20), or on those kept alone once the added ones are taken out.
  */
 export type SavedReceiptAction =
   | TicketAction
   | { readonly type: 'reopen'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
+  | { readonly type: 'addedReading'; readonly reading: ReceiptReading; readonly captures: readonly string[] }
   | { readonly type: 'removeCapture'; readonly capture: string; readonly reading: ReceiptReading | undefined; readonly captures: readonly string[] };
 
 /**
@@ -470,6 +546,9 @@ export function savedReceiptReducer(state: FormState, action: SavedReceiptAction
     }
     // Without a reading left, the lines read are those of the capture taken out alone: a reading of nothing takes them out.
     return { ...withSavedReading(rest, action.reading ?? { kind: 'nothing', captures: [] }, action.captures).state, captures: left };
+  }
+  if (action.type === 'addedReading') {
+    return withSavedReading(state, action.reading, action.captures).state;
   }
   return ticketReducer(state, action);
 }
