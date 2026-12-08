@@ -1,8 +1,9 @@
+import { operationIdSchema } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { balanceOf, reference, type ReferenceOperation, type TagRules, tagStats } from '../src/reference.ts';
-import { balances, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { balances, finishExpense, openAs, openTab, startExpense, synced, wake } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
 const TITLE = 'Raclette au chalet';
@@ -11,34 +12,29 @@ const RULES: TagRules = [[TITLE, 'Montagne']];
 
 const row = (page: Page) => page.getByRole('group', { name: 'Étiquettes', exact: true });
 
-/** Opens a new expense and types its title, once its form holds the catalog of emoji. */
-async function newExpense(page: Page): Promise<void> {
-  await openTab(page, 'Dépenses');
-  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await fillTitle(page, TITLE);
-}
-
-/** Types the amount, shares it equally between `between`, paid by who I am, and saves, the detail of the expense shown; gives its identifier. */
+/** Ends the expense of the title, paid by who I am, split equally between `between`; gives its identifier, from the address of its detail. */
 async function save(page: Page, amount: string, between: readonly string[]): Promise<string> {
-  await page.getByLabel('Montant', { exact: true }).fill(amount);
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
-  for (const member of between) {
-    await page.getByRole('button', { name: new RegExp(`^${member}( \\(moi\\))?$`) }).click();
-  }
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
-  await expect(page.getByRole('heading', { name: TITLE })).toBeVisible();
-  return new URL(page.url()).pathname.split('/').at(-1) ?? '';
+  await finishExpense(page, { title: TITLE, amount, between });
+  return operationIdSchema.parse(new URL(page.url()).pathname.split('/').at(-1));
 }
 
-/** The same expense as the reference counts it, outside the app: amounts that split equally to the cent, paid by Agathe. */
-const expense = (total: number, between: readonly string[]): ReferenceOperation => ({
-  title: TITLE,
-  day: new Date().toISOString().slice(0, 10),
-  spending: true,
-  total,
-  payer: 'Agathe',
-  shares: new Map(between.map((member) => [member, total / between.length])),
-});
+/**
+ * The same expense as the reference counts it, outside the app, paid by Agathe: amounts that split equally to the cent, the rule of the cent over
+ * being the core's (`offline.spec.ts`). Its day counts in no check, the scenario setting no period.
+ */
+function expense(total: number, between: readonly string[]): ReferenceOperation {
+  if (total % between.length !== 0) {
+    throw new Error(`${String(total)} does not split to the cent between ${String(between.length)}`);
+  }
+  return {
+    title: TITLE,
+    day: '2026-12-01',
+    spending: true,
+    total,
+    payer: 'Agathe',
+    shares: new Map(between.map((member) => [member, total / between.length])),
+  };
+}
 
 test('a tag created from the entry, preselected offline, seen on another phone with its list, statistics and balances to the cent, then its type deleted there, amounts and balances unchanged', async ({
   page,
@@ -55,8 +51,11 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await openAs(page, token, 'Agathe');
 
   // The group has « Catégorie » alone, empty: the first expense, saved without a tag, gets « Montagne » created from the sheet of its change.
-  await newExpense(page);
-  await expect(row(page).getByRole('button', { name: /, (proposée|choisie)/ })).toHaveCount(0);
+  await startExpense(page, TITLE);
+  // Nothing to offer: the waiting text, which names the type, and the « + » alone.
+  await expect(row(page).getByRole('button', { name: 'Catégorie', exact: true })).toBeVisible();
+  await expect(row(page).getByRole('button', { name: 'Ajouter une étiquette' })).toBeVisible();
+  await expect(row(page).getByRole('button')).toHaveCount(2);
   const first = await save(page, '48,60', ['Agathe', 'Basile', 'Capucine']);
   await page.getByRole('link', { name: 'Modifier' }).click();
   await row(page).getByRole('button', { name: 'Ajouter une étiquette' }).click();
@@ -70,14 +69,19 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await expect(shown).toHaveText(['Montagne']);
 
   // One past expense of the title carries it: only offered, chosen by a touch.
-  await newExpense(page);
+  await startExpense(page, TITLE);
   await row(page).getByRole('button', { name: 'Montagne, proposée, toucher pour choisir' }).click();
   await save(page, '31,50', ['Agathe', 'Basile']);
   await expect(shown).toHaveText(['Montagne']);
 
+  // The other phone opens the group now, so that the expense entered offline reaches it by its sync.
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await openAs(second, token, 'Basile');
+
   // Offline, two of two: the app chooses it, saved without a touch and sent when the network comes back.
   await context.setOffline(true);
-  await newExpense(page);
+  await startExpense(page, TITLE);
   await expect(row(page).getByRole('button', { name: "Montagne, choisie par l'app, toucher pour retirer" })).toBeVisible();
   const offline = await save(page, '27,00', ['Agathe', 'Basile', 'Capucine']);
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
@@ -86,10 +90,9 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await wake(page);
   await synced(page);
 
-  // The other phone: the expense entered offline with its tag, the change of the first in its history.
-  const other = await browser.newContext();
-  const second = await other.newPage();
-  await openAs(second, token, 'Basile');
+  // The other phone, at its next sync: the expense entered offline with its tag, the change of the first in its history.
+  await openTab(second, 'Dépenses');
+  await wake(second);
   await second.locator(`a[href$="/operations/${offline}"]`).click();
   const seen = second.getByRole('list', { name: 'Étiquettes' }).getByRole('listitem');
   await expect(seen).toHaveText(['Montagne']);
@@ -107,10 +110,11 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   const expected = new Map(reference.members.map((member) => [member, balanceOf(member, added)]));
   expect(await balances(second)).toStrictEqual(expected);
   const total = (operations: readonly ReferenceOperation[]) => operations.reduce((sum, operation) => sum + operation.total, 0);
-  const shareOf = (member: string) => added.reduce((sum, operation) => sum + (operation.shares.get(member) ?? 0), 0);
+  const addedShareOf = (member: string) => added.reduce((sum, operation) => sum + (operation.shares.get(member) ?? 0), 0);
   const groupTotal = total(reference.operations.filter((operation) => operation.spending)) + total(added);
 
-  // The statistics without a filter: the three expenses under « Montagne », the corpus's under « Sans catégorie ».
+  // The statistics without a filter: the three expenses under « Montagne », the corpus's under « Sans catégorie ». `toPass` as in `stats.spec.ts`: a
+  // render on its way may not have the form of the texts yet.
   await openTab(second, 'Stats');
   await expect(async () => {
     expect(await readTags(second, 'Catégorie')).toStrictEqual(tagStats({}, 'Basile', RULES, 'Sans catégorie', added));
@@ -130,13 +134,13 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await filters.getByRole('button', { name: 'Voir 3 dépenses' }).click();
   await expect(second.getByRole('main').locator('a[href*="/operations/"]')).toHaveCount(3);
   await expect(async () => {
-    expect(await readHeading(second)).toStrictEqual({ label: 'Total', amount: total(added), count: 3, detail: shareOf('Basile') });
+    expect(await readHeading(second)).toStrictEqual({ label: 'Total', amount: total(added), count: 3, detail: addedShareOf('Basile') });
   }).toPass({ timeout: 10_000 });
   await openTab(second, 'Stats');
   await expect(second.getByRole('button', { name: 'Modifier les filtres : Montagne' })).toBeVisible();
   await expect(async () => {
     const { figures } = await readStats(second);
-    expect(figures).toMatchObject({ total: total(added), count: 3, share: shareOf('Basile'), paid: 0, paidCount: 0 });
+    expect(figures).toMatchObject({ total: total(added), count: 3, share: addedShareOf('Basile'), paid: 0, paidCount: 0 });
     expect(await readTags(second, 'Catégorie')).toStrictEqual([['Montagne', 3, total(added), 100]]);
   }).toPass({ timeout: 10_000 });
 
@@ -154,12 +158,22 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await expect(second.getByText('Aucun type', { exact: true })).toBeVisible();
   await second.getByRole('link', { name: 'Retour au groupe' }).click();
 
-  // The filter left with its tag: the whole list again, my balance over it; no block « Par étiquette », the same total; no tag on the expense.
+  // The filter left with its tag: the whole list again, my balance over it, no line « Étiquettes » in the sheet; the three expenses, found by their
+  // title, of the same total and share; no block « Par étiquette » and the same total in the tab; no tag on the expense.
   await openTab(second, 'Dépenses');
   await expect(second.getByRole('button', { name: /^Modifier les filtres/ })).toHaveCount(0);
   await expect(async () => {
     expect(await readHeading(second)).toStrictEqual({ kind: 'balance', balance: balanceOf('Basile', added) });
   }).toPass({ timeout: 10_000 });
+  await second.getByRole('button', { name: 'Filtres' }).click();
+  await expect(filters.getByRole('searchbox')).toBeVisible();
+  await expect(filters.getByRole('region', { name: 'Étiquettes' })).toHaveCount(0);
+  await filters.getByRole('searchbox').fill('raclette');
+  await filters.getByRole('button', { name: 'Voir 3 dépenses' }).click();
+  await expect(async () => {
+    expect(await readHeading(second)).toStrictEqual({ label: 'Total', amount: total(added), count: 3, detail: addedShareOf('Basile') });
+  }).toPass({ timeout: 10_000 });
+  await second.getByRole('button', { name: 'Retirer les filtres' }).click();
   await openTab(second, 'Stats');
   await expect(async () => {
     expect((await readStats(second)).figures.total).toBe(groupTotal);
@@ -179,6 +193,6 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await expect(page.getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Étiquettes' })).toHaveCount(0);
   expect(await balances(page)).toStrictEqual(expected);
-  await newExpense(page);
+  await startExpense(page, TITLE);
   await expect(row(page)).toHaveCount(0);
 });
