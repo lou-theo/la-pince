@@ -132,13 +132,13 @@ Le montant de la commande (`amount`) est le total plus les remises, le ticket im
 
 `check` compare les plats et frais à ce montant (`totalCheck`) : `checked`, `excess` ou `missing` avec l'écart en centimes, `unchecked` sans total ; `totalCheck(sum, amount)` est exporté pour être rappelé après chaque retouche, avec les lignes à payer et le montant tapé.
 
-Un plat porte son libellé, sa quantité, ses montants déjà découpés par `splitLinePrice` (une ligne par article, au même libellé) et ses `sources`, chaque capture et rangée où il a été lu, celles des captures gardées d'abord, dans l'ordre de la commande : un plat dont toutes les sources sont sur une capture ajoutée après coup est nouveau.
+Un plat porte son libellé (son nom seul), sa quantité, ses montants déjà découpés par `splitLinePrice` (une ligne par article, au même libellé) et ses `sources`, chaque capture et rangée où il a été lu, celles des captures gardées d'abord, dans l'ordre de la commande : un plat dont toutes les sources sont sur une capture ajoutée après coup est nouveau.
 
 Un plat porte aussi ses choix (`options`, absent sans choix), ceux de la liste gardée par la fusion : chacun une fois, dans l'ordre où il apparaît, un choix montré plusieurs fois suivi de son nombre (« Curry ×2 »), 100 caractères au plus nombre compris.
 
 Un prix de rangée inférieur à un centime par article est une quantité mal lue : la rangée donne une ligne.
 
-Deux plats de même nom aux options différentes se distinguent par le moins d'options possible, en minuscules entre parenthèses, celle qui manque au plus d'autres plats d'abord (« Burger classique (cheddar) », « Burger classique (bacon) ») ; deux plats de même nom et mêmes options gardent le même libellé, c'est le même produit.
+Deux plats de même nom gardent le même libellé, quelles que soient leurs options : le choix qui les sépare se lit dans la description que l'import en tire (section « App : modèle de l'import »).
 
 Frais et remises sont deux listes à part, à montant positif, une remise étant marquée par sa liste.
 
@@ -362,7 +362,9 @@ Un plat commandé N fois donne N montants à part au même libellé, aux montant
 
 Une lecture suivante (lecture progressive capture par capture, capture ajoutée ou retirée avant l'enregistrement) reprend pour chaque article d'une ligne de la commande un des montants à part du formulaire qui ont une rangée en commun avec elle : celui de son rang parmi les articles de la ligne (`unit`), le plus précieux quand plusieurs l'ont (retouché, puis attribué, puis jamais touché, puis retiré à la main), à défaut le meilleur des autres : un plat de 10,01 € pour deux garde ses 5,01 € et 5,00 € à leur place quand l'un est retiré.
 
-Une ligne jamais retouchée prend le libellé et le montant lus (un prix corrigé par une seconde capture), un plat garde ses membres, un frais ou une remise prend les cochés ; une ligne retouchée reste telle quelle.
+Un plat lu reçoit pour description ses choix (`options` du cœur) joints par « , », autant qu'il en tient dans les 200 caractères d'une description, coupés à une virgule ; un plat sans choix, un frais et une remise lus n'en ont pas.
+
+Une ligne jamais retouchée prend le libellé, la description et le montant lus (un prix corrigé par une seconde capture), un plat garde ses membres, un frais ou une remise prend les cochés ; une ligne retouchée reste telle quelle.
 
 Quand la lecture joint deux lignes en une (un doublon retiré par le total d'une capture ajoutée) ou relit une quantité plus basse, la ligne retouchée ou attribuée reste, à la place d'une ligne jamais touchée ou retirée à la main.
 
@@ -566,7 +568,7 @@ Une somme donne le montant que la commande a retenu, l'autre lecture du total qu
 
 `reopened` rapproche une dépense enregistrée avec ses captures, rouverte par `editForm`, de la lecture de ses captures gardées : chaque montant à part est rapproché d'un article d'une ligne lue de même rubrique (une remise d'une remise, un montant à payer d'un plat ou d'un frais) et de même libellé, espaces de bord ignorés.
 
-Le montant départage deux montants à part de même libellé : une première passe rapproche les articles des montants à part de même montant, une seconde les articles restants de tout montant à part de même libellé.
+La description puis le montant départagent deux montants à part de même libellé, en quatre passes sur tous les articles : même description et même montant, même description, même montant, puis tout montant à part de même libellé ; deux plats de même nom et même prix ne se croisent pas, et une description retouchée garde le rapprochement par le libellé.
 
 Un libellé retouché ne se rapproche pas, sa ligne reste tapée.
 
@@ -590,7 +592,7 @@ Le rapprochement n'est pas enregistré : il se refait à chaque ouverture.
 
 Une répartition par parts le reste après cette lecture, que `withReading` met en répartition par montants : le reste se partagerait sinon à parts égales au lieu des parts enregistrées.
 
-Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer.
+Avant cette lecture, une ligne lue pour la première fois prend un montant à part tapé de même rubrique, libellé et montant, celui de même description d'abord, plutôt que de venir en double ; sinon elle arrive nouvelle, un plat à attribuer.
 
 Les lignes lues reviennent en tête du formulaire, dans l'ordre de la commande, comme après toute lecture : une capture qui n'apporte rien peut changer l'ordre des montants à part.
 
