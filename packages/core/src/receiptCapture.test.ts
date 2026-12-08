@@ -440,14 +440,12 @@ describe('readReceiptCapture with two readings', () => {
 });
 
 describe('readReceiptCapture with the ink of the words', () => {
-  /** The capture as read where the app could not read the pixels. */
-  const withoutInk = (capture: ReceiptCaptureOcr): ReceiptCaptureOcr => ({
+  const mapWords = (capture: ReceiptCaptureOcr, change: (word: OcrWord) => OcrWord): ReceiptCaptureOcr => ({
     ...capture,
-    page: {
-      ...capture.page,
-      lines: capture.page.lines.map((line) => ({ ...line, words: line.words.map(({ text, box, confidence }) => ({ text, box, confidence })) })),
-    },
+    page: { ...capture.page, lines: capture.page.lines.map((line) => ({ ...line, words: line.words.map(change) })) },
   });
+  /** The capture as read where the app could not read the pixels. */
+  const withoutInk = (capture: ReceiptCaptureOcr) => mapWords(capture, ({ text, box, confidence }) => ({ text, box, confidence }));
   const named = (text: string, price: string, quantityInk = GREY_INK): FixtureRow => ({
     text: `1 x ${text}`,
     price,
@@ -488,28 +486,59 @@ describe('readReceiptCapture with the ink of the words', () => {
   it('measures the name without its quantity, grey on Android and black on an iPhone, and against the capture’s own ink', () => {
     const choice = { ...GREY_INK, contrast: 72 };
     for (const quantityInk of [GREY_INK, BLACK_INK]) {
-      expect(read([named('Burger', '9,00 €', quantityInk), under('Cheddar', choice)]).rows[0]).toMatchObject({
-        text: 'Burger',
-        options: ['Cheddar'],
-      });
+      expect(withoutBoxes(read([named('Burger', '9,00 €', quantityInk), under('Cheddar', choice)]))).toStrictEqual([
+        { role: 'dish', text: 'Burger', quantity: 1, options: ['Cheddar'], amount: cents(900) },
+      ]);
     }
     // A dim capture: what is near the name's ink goes on with it, what is paler is a choice, whatever grey either is.
     const dim = (contrast: number): OcrInk => ({ ...BLACK_INK, contrast });
     const reading = read([{ text: '1 x Burger', price: '9,00 €', ink: dim(60) }, under('maison', dim(57)), under('Cheddar', dim(45))]);
-    expect(reading.rows[0]).toMatchObject({ text: 'Burger maison', options: ['Cheddar'] });
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar'], amount: cents(900) }]);
   });
 
-  it('takes the emoji read as text out of a dish’s name, wherever they are, and out of its choices, each ending a choice', () => {
-    const reading = read([
+  it('takes the emoji read as text out of a dish’s name, wherever they are, and out of its choices, ending a choice on Uber Eats only', () => {
+    const rows = [
       named('Menu Æ# burger Æ#', '15,90 €'),
       under('Jack Ÿÿ', BLACK_INK, { Ÿÿ: BLACK_EMOJI_INK }),
       under('Frites Æ# Sauce', GREY_INK, { 'Æ#': EMOJI_INK }),
       under('Ÿÿ', BLACK_INK, { Ÿÿ: BLACK_EMOJI_INK }),
       under('Æ# Cheddar Æ# (1,00 €)', GREY_INK, { 'Æ#': EMOJI_INK }),
+    ];
+    expect(withoutBoxes(read(rows))).toStrictEqual([
+      { role: 'dish', text: 'Menu burger Jack', quantity: 1, options: ['Frites Sauce', 'Cheddar'], amount: cents(1590) },
     ]);
-    expect(withoutBoxes(reading)).toStrictEqual([
-      { role: 'dish', text: 'Menu burger Jack', quantity: 1, options: ['Frites', 'Sauce', 'Cheddar'], amount: cents(1590) },
+    // Uber Eats writes an emoji before the comma between two choices, which the reading often loses.
+    expect(read([{ text: '€ Reçu', ink: BLACK_INK }, ...rows]).rows[0]?.options).toStrictEqual(['Frites', 'Sauce', 'Cheddar']);
+  });
+
+  it('reads a row of emoji only as nothing, neither the rest of the name nor a choice, and a name of emoji only as no name', () => {
+    const emoji = (row: FixtureRow) => ({ ...row, inks: { ...row.inks, Ÿÿ: BLACK_EMOJI_INK } });
+    const reading = read([
+      named('Burger', '9,00 €'),
+      emoji(under('Ÿÿ', BLACK_INK)),
+      under('maison', BLACK_INK),
+      emoji(under('Ÿÿ', GREY_INK)),
+      under('Cheddar', GREY_INK),
     ]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar'], amount: cents(900) }]);
+    const nameless = read([
+      emoji({ text: '1 x Ÿÿ', price: '9,00 €', ink: BLACK_INK, inks: { x: GREY_INK } }),
+      { ...under('Wrap', BLACK_INK), indent: 1 },
+    ]);
+    expect(withoutBoxes(nameless)).toStrictEqual([{ role: 'dish', text: 'Wrap', quantity: 1, amount: cents(900) }]);
+  });
+
+  it('measures where a name starts and how dark it is without its emoji', () => {
+    const reading = read([named('Æ# Burger', '9,00 €'), under('Æ# maison', BLACK_INK, { 'Æ#': EMOJI_INK }), under('Cheddar', GREY_INK)]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: 'Burger maison', quantity: 1, options: ['Cheddar'], amount: cents(900) }]);
+    // Two emoji as pale as the choices would otherwise make the name as pale as them.
+    const pale = read([named('Wrap Æ# Æ#', '9,00 €'), under('Cheddar', GREY_INK)]);
+    expect(withoutBoxes(pale)).toStrictEqual([{ role: 'dish', text: 'Wrap', quantity: 1, options: ['Cheddar'], amount: cents(900) }]);
+  });
+
+  it('keeps the name of a dish as read after its quantity, though an emoji was read as the quantity', () => {
+    const reading = read([{ text: '2 4 fromages', price: '18,00 €', ink: BLACK_INK, inks: { '2': EMOJI_INK } }]);
+    expect(withoutBoxes(reading)).toStrictEqual([{ role: 'dish', text: '4 fromages', quantity: 2, amount: cents(1800) }]);
   });
 
   it('keeps what only looks like an emoji: a bar, a narrow or a low sign, a wide word, a word on a coloured background, a word not that full', () => {
@@ -518,14 +547,20 @@ describe('readReceiptCapture with the ink of the words', () => {
       under('SAUCE | Curry', GREY_INK, { '|': { ...GREY_INK, fill: 100 } }),
       under('Frites Q8 maison', GREY_INK, { Q8: BLACK_EMOJI_INK }),
       under('Burger ABCD', GREY_INK, { ABCD: BLACK_EMOJI_INK }),
-      under('Nouveau OK', GREY_INK, { Nouveau: { ...EMOJI_INK, fill: 95 }, OK: { ...BLACK_EMOJI_INK, fill: 50 } }),
+      // A word in coloured letters or on a coloured background as the ink measures it, a black word not that full.
+      under('Nouveau OK', GREY_INK, { Nouveau: { ...EMOJI_INK, fill: 71 }, OK: { ...BLACK_EMOJI_INK, fill: 50 } }),
     ]);
-    const low = (word: OcrWord): OcrWord => (word.text === 'Q8' ? { ...word, box: { ...word.box, y1: word.box.y0 + 5 } } : word);
-    const lowered = { ...capture, page: { ...capture.page, lines: capture.page.lines.map((line) => ({ ...line, words: line.words.map(low) })) } };
-    expect(readReceiptCapture(lowered, today).rows[0]).toMatchObject({
-      text: 'Menu ! burger',
-      options: ['Curry', 'Frites Q8 maison', 'Burger ABCD', 'Nouveau OK'],
-    });
+    // A bullet: square and full, but low in its row.
+    const low = (word: OcrWord): OcrWord => (word.text === 'Q8' ? { ...word, box: { ...word.box, x1: word.box.x0 + 5, y1: word.box.y0 + 5 } } : word);
+    expect(withoutBoxes(readReceiptCapture(mapWords(capture, low), today))).toStrictEqual([
+      {
+        role: 'dish',
+        text: 'Menu ! burger',
+        quantity: 1,
+        options: ['Curry', 'Frites Q8 maison', 'Burger ABCD', 'Nouveau OK'],
+        amount: cents(1590),
+      },
+    ]);
   });
 
   it('takes as Uber Eats’s question a row set right of the answers only when it is darker than them', () => {
@@ -543,8 +578,14 @@ describe('readReceiptCapture with the ink of the words', () => {
       question('Sauces au choix', BLACK_INK),
       answer('Curry', answerInk),
       question('Supplément fromage', GREY_INK),
+      // A question whose ink was not measured: set right of the answers is enough.
+      { text: 'Extras', indent: 3.5, size: 0.75, space: 1 },
     ];
     expect(read(rows(GREY_INK)).rows[0]?.options).toStrictEqual(['Curry', 'Supplément fromage']);
+    // A coloured price leaves the answer an answer.
+    const greenPrice = { ...GREY_INK, chroma: 60 };
+    const coloured = rows(GREY_INK).map((row) => (row.text === 'Curry 0,00 €' ? { ...row, inks: { '0,00': greenPrice, '€': greenPrice } } : row));
+    expect(read(coloured).rows[0]?.options).toStrictEqual(['Curry', 'Supplément fromage']);
     // Answers without ink: set right of them is enough, as without any ink.
     expect(read(rows()).rows[0]?.options).toStrictEqual(['Curry']);
     expect(readReceiptCapture(withoutInk(fixtureCapture(rows(GREY_INK))), today).rows[0]?.options).toStrictEqual(['Curry']);
