@@ -121,6 +121,26 @@ describe('adaptLines', () => {
     const pass = { area: box(0, 0, 100, 100), lines: [first, second].filter((kept) => kept !== undefined) };
     expect(receiptCaptureOcrSchema.safeParse({ width: 100, height: 100, page: pass, prices: null }).success).toBe(true);
   });
+
+  it('gives each word the ink measured for it, asked for the lines kept only, a word without text dropped with its own', () => {
+    const black = { contrast: 100, chroma: 0, fill: 30 };
+    const grey = { contrast: 50, chroma: 0, fill: 28 };
+    const asked: string[] = [];
+    const read = blocks(
+      line('Burger | Frites', box(0, 0, 100, 20), [word('Burger'), word(' '), word('|'), word('Frites')]),
+      line('elsewhere', box(0, 200, 100, 220)),
+    );
+    const [kept, ...others] = adaptLines(read, drawingOf(pageArea(100, 0, 100), 1), whole(100), (engineLine) => {
+      asked.push(engineLine.text);
+      return [black, grey, undefined, grey];
+    });
+    expect(asked).toStrictEqual(['Burger | Frites']);
+    expect(others).toStrictEqual([]);
+    expect(kept?.words.map((adapted) => adapted.ink)).toStrictEqual([black, undefined, grey]);
+    expect(kept?.words.map((adapted) => 'ink' in adapted)).toStrictEqual([true, false, true]);
+    const pass = { area: box(0, 0, 100, 100), lines: [kept] };
+    expect(receiptCaptureOcrSchema.safeParse({ width: 100, height: 100, page: pass, prices: null }).success).toBe(true);
+  });
 });
 
 describe('joinSlices', () => {

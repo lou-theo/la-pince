@@ -13,11 +13,24 @@ export interface OcrBox {
   readonly y1: number;
 }
 
-/** A word read, with its box and the engine's confidence, from 0 to 100. */
+/**
+ * What the pixels of a word's box say of its text, each a whole number from 0 to 100, measured by the app on the page read: `contrast`, how far
+ * the text stands from the background of its box, whatever the theme (100 black on white or white on black, about 50 a mid grey on either);
+ * `chroma`, how coloured the text is (0 for grey, black or white); `fill`, the share of the box the text covers (a letter leaves most of its box
+ * empty, an emoji fills it).
+ */
+export interface OcrInk {
+  readonly contrast: number;
+  readonly chroma: number;
+  readonly fill: number;
+}
+
+/** A word read, with its box and the engine's confidence, from 0 to 100; `ink` when the app could read the pixels of its box. */
 export interface OcrWord {
   readonly text: string;
   readonly box: OcrBox;
   readonly confidence: number;
+  readonly ink?: OcrInk;
 }
 
 /** A line as the engine grouped it: one row of a receipt can come as one line or as several (label, price), which the reader regroups. */
@@ -63,11 +76,14 @@ export const PRICE_BAND_START = 0.55;
 const coordinateSchema = z.number().nonnegative();
 const ocrBoxSchema = z.strictObject({ x0: coordinateSchema, y0: coordinateSchema, x1: coordinateSchema, y1: coordinateSchema });
 const ocrTextSchema = z.string().max(MAX_OCR_TEXT_LENGTH).refine(isWellFormed, 'malformed_text');
-const ocrWordSchema = z.strictObject({ text: ocrTextSchema, box: ocrBoxSchema, confidence: z.number().min(0).max(100) });
+const shareSchema = z.number().min(0).max(100);
+const inkShareSchema = shareSchema.int();
+const ocrInkSchema = z.strictObject({ contrast: inkShareSchema, chroma: inkShareSchema, fill: inkShareSchema });
+const ocrWordSchema = z.strictObject({ text: ocrTextSchema, box: ocrBoxSchema, confidence: shareSchema, ink: ocrInkSchema.exactOptional() });
 const ocrLineSchema = z.strictObject({
   text: ocrTextSchema,
   box: ocrBoxSchema,
-  confidence: z.number().min(0).max(100),
+  confidence: shareSchema,
   words: z.array(ocrWordSchema).max(MAX_OCR_WORDS),
 });
 const ocrPassSchema = z.strictObject({ area: ocrBoxSchema, lines: z.array(ocrLineSchema).max(MAX_OCR_LINES) });

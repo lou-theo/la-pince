@@ -184,6 +184,7 @@ export {
   MAX_OCR_TEXT_LENGTH,
   MAX_OCR_WORDS,
   type OcrBox,
+  type OcrInk,
   type OcrLine,
   type OcrPass,
   type OcrWord,

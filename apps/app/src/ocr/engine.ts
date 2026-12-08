@@ -1,4 +1,4 @@
-import type { OcrLine, ReceiptCaptureOcr } from '@la-pince/core';
+import type { OcrInk, OcrLine, ReceiptCaptureOcr } from '@la-pince/core';
 
 import { localInstant } from '../model/dates.ts';
 import {
@@ -6,12 +6,14 @@ import {
   captureSlices,
   drawingOf,
   type EngineBlock,
+  type EngineLine,
   joinSlices,
   pageArea,
   PRICE_BAND_SCALE,
   priceBandArea,
   type Slice,
 } from '../model/ocrGeometry.ts';
+import { measureLine } from '../model/ocrInk.ts';
 import type { WasmSupport } from '../model/readerFiles.ts';
 import type { Decoded } from '../screens/reducePhoto.ts';
 import { decodeCapture, drawArea, releaseCanvas } from './reduceCapture.ts';
@@ -54,6 +56,31 @@ export const PASS_TIMEOUT_MS = 30_000;
 const PRICE_CHARACTERS = '0123456789,.€- ';
 
 class OfflineError extends Error {}
+
+/** The browser would not give the pixels of a canvas (no context, memory of the canvases, a canvas tainted). */
+class PixelsUnreadable extends Error {}
+
+/** The ink of the words of a line, measured on the canvas the page was drawn on, one line of pixels read at a time. */
+function inkOn(canvas: HTMLCanvasElement): (line: EngineLine) => (OcrInk | undefined)[] {
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    throw new PixelsUnreadable();
+  }
+  const read = (x: number, y: number, width: number, height: number) => {
+    try {
+      return context.getImageData(x, y, width, height);
+    } catch {
+      throw new PixelsUnreadable();
+    }
+  };
+  return (line) =>
+    measureLine(
+      read,
+      line.bbox,
+      line.words.map((word) => word.bbox),
+      canvas,
+    );
+}
 
 /** `promise`, or an error past `ms`; a value that comes too late goes to `late`. */
 function withTimeout<T>(promise: Promise<T>, ms: number, late: (value: T) => void): Promise<T> {
@@ -117,7 +144,18 @@ export function createCaptureReader(host: ReaderHost): CaptureReader {
     const canvas = drawArea(capture, drawing);
     try {
       const { data } = await withTimeout(engine.recognize(canvas, {}, { blocks: true }), PASS_TIMEOUT_MS, () => undefined);
-      return adaptLines(data.blocks ?? [], drawing, slice);
+      const blocks = data.blocks ?? [];
+      if (!band) {
+        try {
+          return adaptLines(blocks, drawing, slice, inkOn(canvas));
+        } catch (error) {
+          // The slice reads without its ink, never with the ink of some of its lines only; any other error is a reading that failed.
+          if (!(error instanceof PixelsUnreadable)) {
+            throw error;
+          }
+        }
+      }
+      return adaptLines(blocks, drawing, slice);
     } finally {
       releaseCanvas(canvas);
     }
