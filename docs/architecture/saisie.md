@@ -26,7 +26,9 @@ Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la sais
 
 Un montant à part se saisit dans une feuille (`<dialog>` modal rendu par un portail dans `document.body`, hors du formulaire de la dépense) : React faisant remonter les événements d'un portail à ses ancêtres de composants, son envoi est arrêté (`stopPropagation`), sans quoi « OK » enregistrerait la dépense.
 
-Sous « Quoi » et le montant, la feuille porte « Description (facultatif) », 200 caractères au plus (`MAX_ITEM_DESCRIPTION_LENGTH` du cœur) : la description s'écrit espaces de bord retirés et reste absente si elle est vide (`itemOf`), compte comme un changement (`hasChanged`), et la bascule « À payer / Remise », qui reconstruit le brouillon champ par champ, la garde.
+Sous « Quoi » et le montant, la feuille porte « Description (facultatif) », 200 caractères au plus (`MAX_ITEM_DESCRIPTION_LENGTH` du cœur).
+
+La description s'écrit espaces de bord retirés et reste absente si elle est vide (`itemOf`) ; elle compte comme un changement (`hasChanged`), et la bascule « À payer / Remise », qui reconstruit le brouillon champ par champ, la garde.
 
 Plus de 100 montants à part (`MAX_ENTRY_ITEMS` du cœur) sont refusés avant l'envoi : erreur `too_many_items` du formulaire, dite sur l'étape de la répartition avec le nombre à retirer.
 

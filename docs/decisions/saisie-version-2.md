@@ -4,7 +4,7 @@
 
 06/12/2026, remise et part négative (décision [Import de ticket](import-de-ticket.md), points 13 et 14), choix de l'assistant dans le plan validé par le mainteneur : la remise est un montant à part négatif de la version 2, sans version 3, et la règle du centime promet des parts identiques sur toute saisie acceptée avant (point Règle du centime).
 
-08/12/2026, description d'un montant à part (décision [Import de ticket](import-de-ticket.md), point 37), choix de l'assistant accepté par l'orchestrateur du chantier : une clé facultative du montant à part de la version 2, sans version 3 ni lecture livrée avant l'écriture.
+08/12/2026, description d'un montant à part (décision [Import de ticket](import-de-ticket.md), point 37), description voulue par le mainteneur (« ok reco ») ; sa forme est un choix de l'assistant : une clé facultative du montant à part de la version 2, sans version 3 ni lecture livrée avant l'écriture.
 
 ## Décision
 
@@ -32,7 +32,7 @@ Une saisie version 2 (`entryV2Schema`) se lit à côté de la version 1, gardée
 - **Liste `payers` où le premier prend le reste** : la position d'un élément aurait un sens et il faudrait une règle « un seul sans montant » ; avec `payer` plus `coPayers`, une dépense à un seul payeur s'écrit sans `coPayers`, `payer` gardant son sens de la version 1.
 - **Garder `weight` avec une unité qui dépend de la version** : un code qui teste `'weight' in line` lirait 150 parts.
 - **Remise en drapeau** (`discount: true` sur un montant positif) : une clé de plus pour dire ce que le signe dit déjà ; avec un montant signé, la part d'un membre reste la somme de ses montants à part divisés par leur nombre de membres, sans cas à part, et la différence entre deux versions reste une soustraction.
-- **Descriptions dans un tableau à la racine de la version**, aligné sur `items` et lu en tolérant comme l'emoji : un téléphone pas à jour lirait la page, mais effacerait les descriptions en silence à sa première modification, et l'alignement par position se romprait au premier montant à part ajouté ou retiré.
+- **Descriptions dans un tableau à la racine de la version**, aligné sur `items` : une clé inconnue à la racine d'une version est ignorée par un téléphone qui ne la connaît pas, qui lirait donc la page, mais effacerait les descriptions en silence à sa première modification, et l'alignement par position se romprait au premier montant à part ajouté ou retiré.
 - **Remise en version 3** : une troisième version à lire partout pour une seule clé, alors qu'une saisie sans remise garde ses parts au centime ; les téléphones pas à jour ne sont pas à ménager (décision [Import de ticket](import-de-ticket.md), point 7).
 - **Remise qui s'ajoute au reste à répartir**, le total restant le montant payé : écartée par le mainteneur le 06/12 (« ça ne fait pas de sens de saisir une promo supérieure au montant saisi en step 1 qui est le montant de la dépense plutôt que le montant payé »).
 - **Toujours écrire la version 2** : plus simple, mais chaque dépense deviendrait illisible pour un téléphone pas encore rouvert.
