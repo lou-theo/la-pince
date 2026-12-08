@@ -1355,7 +1355,8 @@ const discountExpense = (target: 'detail' | 'list' | 'history' | 'split'): Pick<
  * Burgers of 40,00 € for the first three members, paid by the second, then the description of each burger and of a sauce without a label added by
  * the third a day later: a classic burger for the first, a long description, a veggie one for the third, the sauce for the second, the rest to the
  * three. Sent through the API under a new id at each shot, deleted after it. `target` reaches its detail, or its history with the second version
- * unfolded; the build of `--avant`, before separate amounts had a description, refuses the second version: both shots are absent there.
+ * unfolded; the build of `--avant`, before separate amounts had a description, refuses the second version: its detail shows the first one, and
+ * its history is absent.
  */
 const describedExpense = (target: 'detail' | 'history'): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string } | undefined;
@@ -1389,13 +1390,15 @@ const describedExpense = (target: 'detail' | 'history'): Pick<Screen, 'reach' | 
         entry: entry(false),
       });
       written = operation;
-      await sendOperation(demo, {
+      const described = sendOperation(demo, {
         ...operation,
         revisionId: crypto.randomUUID(),
         author: third,
         recordedAt: '2026-12-05T09:15:00Z',
         entry: entry(true),
       });
+      // The detail of the build of `--avant`, which refuses descriptions, shows the first version: the same burgers, without them.
+      await (target === 'detail' ? described.catch(() => undefined) : described);
       await chooseFirstMember(page, demo);
       if (target === 'history') {
         await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}/historique`);
