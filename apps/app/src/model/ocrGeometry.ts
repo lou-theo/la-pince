@@ -4,6 +4,7 @@ import {
   MAX_OCR_TEXT_LENGTH,
   MAX_OCR_WORDS,
   type OcrBox,
+  type OcrInk,
   type OcrLine,
   type OcrWord,
   PRICE_BAND_START,
@@ -127,15 +128,26 @@ function boundedConfidence(confidence: number): number {
   return Number.isFinite(confidence) ? Math.min(100, Math.max(0, confidence)) : 0;
 }
 
-function adaptWord(word: EngineWord, drawing: Drawing): OcrWord {
-  return { text: boundedText(word.text), box: toCapture(word.bbox, drawing), confidence: boundedConfidence(word.confidence) };
+function adaptWord(word: EngineWord, drawing: Drawing, ink: OcrInk | undefined): OcrWord {
+  return {
+    text: boundedText(word.text),
+    box: toCapture(word.bbox, drawing),
+    confidence: boundedConfidence(word.confidence),
+    ...(ink === undefined ? {} : { ink }),
+  };
 }
 
 /**
  * The lines the engine read on a drawing, in the pixels of the capture and within the bounds of `receiptCaptureOcrSchema`: lines and words without
- * text dropped, those whose middle falls outside the slice's share (`keepFrom` to `keepTo`) left to the slice next to it.
+ * text dropped, those whose middle falls outside the slice's share (`keepFrom` to `keepTo`) left to the slice next to it. `inkOf` gives the ink
+ * of the words of a line kept, in their order (`measureLine`), the page only; its error stops the adaptation, for the caller to adapt again without.
  */
-export function adaptLines(blocks: readonly EngineBlock[], drawing: Drawing, slice: Slice): OcrLine[] {
+export function adaptLines(
+  blocks: readonly EngineBlock[],
+  drawing: Drawing,
+  slice: Slice,
+  inkOf?: (line: EngineLine) => readonly (OcrInk | undefined)[],
+): OcrLine[] {
   const lines: OcrLine[] = [];
   for (const line of blocks.flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines))) {
     const box = toCapture(line.bbox, drawing);
@@ -144,8 +156,9 @@ export function adaptLines(blocks: readonly EngineBlock[], drawing: Drawing, sli
     if (text === '' || middle < slice.keepFrom || middle >= slice.keepTo) {
       continue;
     }
+    const inks = inkOf?.(line) ?? [];
     const words = line.words
-      .map((word) => adaptWord(word, drawing))
+      .map((word, index) => adaptWord(word, drawing, inks[index]))
       .filter((word) => word.text !== '')
       .slice(0, MAX_OCR_WORDS);
     lines.push({ text, box, confidence: boundedConfidence(line.confidence), words });

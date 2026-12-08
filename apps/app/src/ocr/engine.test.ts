@@ -54,6 +54,22 @@ function fakeHost(log: Log, overrides: Partial<ReaderHost> = {}, fail?: () => bo
   };
 }
 
+/** `worker`, each line it reads made of one word, at the line's place. */
+function withWords(worker: EngineWorker): EngineWorker {
+  return {
+    ...worker,
+    recognize: async (canvas, options, output) => {
+      const { data } = await worker.recognize(canvas, options, output);
+      const blocks = (data.blocks ?? []).map((block) => ({
+        paragraphs: block.paragraphs.map((paragraph) => ({
+          lines: paragraph.lines.map((line) => ({ ...line, words: [{ text: line.text, confidence: line.confidence, bbox: line.bbox }] })),
+        })),
+      }));
+      return { data: { blocks } };
+    },
+  };
+}
+
 const newLog = (): Log => ({ calls: [], started: 0, terminated: 0 });
 // 4 December 2026 at 20:41 in Paris, 09:41 at UTC-10 where the tests run.
 const file = (name = 'capture.png') => new File([new Uint8Array([1])], name, { type: 'image/png', lastModified: Date.UTC(2026, 11, 4, 19, 41) });
@@ -85,6 +101,29 @@ describe('createCaptureReader', () => {
       lines: [{ text: '22,39', box: { x0: 649, y0: 5, x1: 744, y1: 25 }, confidence: 91, words: [] }],
     });
     expect(ocr.modifiedAt).toBe('2026-12-04T09:41:00-10:00');
+  });
+
+  it('measures the ink of the words of the page, a line of pixels at a time, never of the band', async () => {
+    const { read } = stubPicture({ width: 1170, height: 2532 });
+    const log = newLog();
+    const result = await createCaptureReader(fakeHost(log, { createWorker: () => Promise.resolve(withWords(fakeWorker(log))) })).read(file());
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+    expect(read).toStrictEqual([[0, 0, 210, 60]]);
+    // The stubbed canvas gives black pixels only: a word without text.
+    expect(result.ocr.page.lines[0]?.words[0]?.ink).toStrictEqual({ contrast: 0, chroma: 0, fill: 0 });
+    expect(result.ocr.prices?.lines[0]?.words[0]).not.toHaveProperty('ink');
+    expect(receiptCaptureOcrSchema.parse(result.ocr)).toStrictEqual(result.ocr);
+  });
+
+  it('reads the page without its ink when the browser does not give its pixels', async () => {
+    stubPicture({ readable: false });
+    const log = newLog();
+    const result = await createCaptureReader(fakeHost(log, { createWorker: () => Promise.resolve(withWords(fakeWorker(log))) })).read(file());
+    expect(result.ok && result.ocr.page.lines[0]?.words).toStrictEqual([
+      { text: 'Total 22,39 €', box: { x0: 10, y0: 10, x1: 200, y1: 50 }, confidence: 91 },
+    ]);
   });
 
   it('reads a very tall capture slice by slice, both passes, each line in the pixels of the whole capture', async () => {

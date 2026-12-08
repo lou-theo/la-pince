@@ -15,9 +15,10 @@ export function syntheticJpeg(seed: number, side = 256): Uint8Array<ArrayBuffer>
 
 /**
  * The browser's decoding and canvas, which happy-dom has not: a picture decodes as `width` × `height` (or fails, `decodes: false`), the canvas
- * reads its pixels as `alpha` gives each one's opacity, and encodes to the bytes `encode` gives for each quality, as `type`. Gives the widths of
- * the canvases drawn, where each drawing went (`x`, `y`, width and height on its canvas) and the qualities asked, and how many decoded pictures were closed;
- * undone by `vi.restoreAllMocks` and `vi.unstubAllGlobals`.
+ * reads its pixels as `alpha` gives each one's opacity (black otherwise), or refuses to (`readable: false`), and encodes to the bytes `encode`
+ * gives for each quality, as `type`. Gives the widths of the canvases drawn, where each drawing went (`x`, `y`, width and height on its canvas),
+ * the areas of pixels read (`x`, `y`, width and height) and the qualities asked, and how many decoded pictures were closed; undone by
+ * `vi.restoreAllMocks` and `vi.unstubAllGlobals`.
  */
 export function stubPicture({
   width = 1200,
@@ -26,6 +27,7 @@ export function stubPicture({
   encode = () => syntheticJpeg(1),
   type = 'image/jpeg',
   alpha = () => 255,
+  readable = true,
 }: {
   width?: number;
   height?: number;
@@ -33,10 +35,18 @@ export function stubPicture({
   encode?: (quality: number) => Uint8Array<ArrayBuffer>;
   type?: string;
   alpha?: (x: number, y: number) => number;
-} = {}): { readonly drawn: number[]; readonly placed: number[][]; readonly qualities: number[]; readonly closed: () => number } {
+  readable?: boolean;
+} = {}): {
+  readonly drawn: number[];
+  readonly placed: number[][];
+  readonly read: number[][];
+  readonly qualities: number[];
+  readonly closed: () => number;
+} {
   let closed = 0;
   const drawn: number[] = [];
   const placed: number[][] = [];
+  const read: number[][] = [];
   const qualities: number[] = [];
   vi.stubGlobal(
     'createImageBitmap',
@@ -59,7 +69,11 @@ export function stubPicture({
       // The last four numbers: where the drawing goes on the canvas.
       placed.push(args.slice(-4));
     },
-    getImageData: (_x: number, _y: number, sw: number, sh: number) => {
+    getImageData: (x: number, y: number, sw: number, sh: number) => {
+      if (!readable) {
+        throw new DOMException('', 'SecurityError');
+      }
+      read.push([x, y, sw, sh]);
       const data = new Uint8ClampedArray(sw * sh * 4);
       for (let index = 0; index < sw * sh; index += 1) {
         data[index * 4 + 3] = alpha(index % sw, Math.floor(index / sw));
@@ -78,7 +92,7 @@ export function stubPicture({
     qualities.push(quality ?? 1);
     callback(new Blob([encode(quality ?? 1)], { type }));
   });
-  return { drawn, placed, qualities, closed: () => closed };
+  return { drawn, placed, read, qualities, closed: () => closed };
 }
 
 /** A cache in memory, keys in the order they were put, as the Cache API keeps them; a relative address resolves against the page's. */

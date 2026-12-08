@@ -1,8 +1,10 @@
 import { receiptCaptureOcrSchema } from '@la-pince/core';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { drawingOf, pageArea } from '../model/ocrGeometry.ts';
+import { measureLine } from '../model/ocrInk.ts';
 import { createCaptureReader, type ReadCaptureResult } from './engine.ts';
-import { reduceCapture } from './reduceCapture.ts';
+import { decodeCapture, drawArea, reduceCapture, releaseCanvas } from './reduceCapture.ts';
 import { browserReaderHost } from './ticketReader.ts';
 
 // Captures drawn by the test, invented: never a real capture, which holds the names and orders of real people.
@@ -10,9 +12,11 @@ interface Row {
   readonly label: string;
   readonly price?: string;
   readonly y: number;
+  /** The colour of the row's text, near black by default. */
+  readonly colour?: string;
 }
 
-async function drawnCapture(width: number, height: number, rows: readonly Row[], lastModified: number): Promise<File> {
+async function drawnCapture(width: number, height: number, rows: readonly Row[], lastModified: number, background = '#fff'): Promise<File> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -20,12 +24,12 @@ async function drawnCapture(width: number, height: number, rows: readonly Row[],
   if (context === null) {
     throw new Error('no canvas');
   }
-  context.fillStyle = '#fff';
+  context.fillStyle = background;
   context.fillRect(0, 0, width, height);
-  context.fillStyle = '#1c1c1c';
   context.font = '44px sans-serif';
   context.textBaseline = 'middle';
   for (const row of rows) {
+    context.fillStyle = row.colour ?? '#1c1c1c';
     context.textAlign = 'left';
     context.fillText(row.label, 60, row.y);
     if (row.price !== undefined) {
@@ -110,6 +114,72 @@ describe('the reader in a real browser', () => {
     const last = ocr.page.lines.find((line) => line.text.includes('Plat numéro 30'));
     expect(last?.box.y0).toBeGreaterThan(6340);
     expect(texts(ocr.prices?.lines ?? []).filter((text) => text.includes('9,90'))).toHaveLength(1);
+  });
+
+  it('measures the ink of the words of the page: a name stands out from its choices in grey, on a light background as on a dark one', async () => {
+    const themes = [
+      { background: '#fff', name: '#1c1c1c', choice: '#828282' },
+      { background: '#121212', name: '#f2f2f2', choice: '#9e9e9e' },
+    ];
+    for (const { background, name, choice } of themes) {
+      const rows = [
+        { label: '1 x Burger maison', price: '12,90 €', y: 600, colour: name },
+        { label: 'Sauce | Barbecue', y: 680, colour: choice },
+        { label: '2 x Frites', price: '7,00 €', y: 800, colour: name },
+        { label: 'Taille | Grande', y: 880, colour: choice },
+      ];
+      const ocr = await readOk(await drawnCapture(1170, 2532, rows, Date.now(), background));
+      const words = ocr.page.lines.flatMap((line) => line.words);
+      const contrasts = (wanted: readonly string[]) => words.filter((word) => wanted.includes(word.text)).map((word) => word.ink?.contrast ?? -1);
+      const names = contrasts(['Burger', 'maison', 'Frites']);
+      const choices = contrasts(['Sauce', 'Barbecue', 'Taille', 'Grande']);
+      expect(names.length).toBeGreaterThanOrEqual(2);
+      expect(choices.length).toBeGreaterThanOrEqual(2);
+      expect(Math.min(...names) - Math.max(...choices)).toBeGreaterThan(20);
+      for (const word of words) {
+        expect(word.ink?.chroma).toBeLessThanOrEqual(5);
+        expect(word.ink?.fill).toBeLessThan(50);
+      }
+      // The band, read on its own canvas, is not measured.
+      expect(ocr.prices?.lines.flatMap((line) => line.words).some((word) => word.ink !== undefined)).toBe(false);
+    }
+  });
+
+  it('adds to the reading of a page only the time of reading its pixels line by line', async ({ annotate }) => {
+    const rows = Array.from({ length: 24 }, (_, index) => ({
+      label: index % 2 === 0 ? `1 x Plat numéro ${String(index + 1)}` : 'Sauce | Barbecue, Cheddar',
+      ...(index % 2 === 0 ? { price: `${String(index + 10)},50 €` } : {}),
+      y: 200 + index * 90,
+      colour: index % 2 === 0 ? '#1c1c1c' : '#828282',
+    }));
+    const file = await drawnCapture(1170, 2532, rows, Date.now());
+    const started = performance.now();
+    const ocr = await readOk(file);
+    const reading = performance.now() - started;
+    // The same work as the engine's: the page drawn, then its lines measured one after the other, in the boxes read.
+    const capture = await decodeCapture(file);
+    if (capture === undefined) {
+      throw new Error('not decoded');
+    }
+    const canvas = drawArea(capture, drawingOf(pageArea(capture.width, 0, capture.height), 1));
+    capture.close();
+    const context = canvas.getContext('2d');
+    if (context === null) {
+      throw new Error('no canvas');
+    }
+    const measuring = performance.now();
+    for (const line of ocr.page.lines) {
+      measureLine(
+        (x, y, width, height) => context.getImageData(x, y, width, height),
+        line.box,
+        line.words.map((word) => word.box),
+        canvas,
+      );
+    }
+    const measured = performance.now() - measuring;
+    releaseCanvas(canvas);
+    await annotate(`ink of ${String(ocr.page.lines.length)} lines: ${String(Math.round(measured))} ms, reading: ${String(Math.round(reading))} ms`);
+    expect(measured).toBeLessThan(reading / 10);
   });
 
   it('says a file that is no picture is unreadable', async () => {
