@@ -150,6 +150,8 @@ test('an expense kept with its captures opens in « Modifier » on another phone
   const items = [
     ...dishes.map((dish, index) => ({
       label: dish.label,
+      // Its choices, as the import fills its description.
+      ...(dish.options === undefined ? {} : { description: dish.options.join(', ') }),
       amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
       members: index < 3 ? [three[index]] : three,
     })),
@@ -252,6 +254,7 @@ test('a capture added in « Modifier » to an expense kept with one capture is r
   }
   const items = read.order.dishes.map((dish, index) => ({
     label: dish.label,
+    ...(dish.options === undefined ? {} : { description: dish.options.join(', ') }),
     amount: dish.amounts.reduce((sum, amount) => sum + amount, 0),
     members: index < 3 ? [three[index]] : three,
   }));
