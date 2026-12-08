@@ -195,21 +195,31 @@ const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ 
 /** Whether a separate amount typed can be a line of this list: a discount for a discount, an amount to pay for a dish or a fee. */
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
 
+/** What tells apart, over all the articles, separate amounts of the same list and label: description and amount, then either, then neither. */
+const PASSES = [
+  { byDescription: true, byAmount: true },
+  { byDescription: true, byAmount: false },
+  { byDescription: false, byAmount: true },
+  { byDescription: false, byAmount: false },
+] as const;
+
 /**
  * The separate amounts not read that the articles of `lines` take, each once, in the order's order: one of the same list and label, the one of the
- * article's amount first over all the articles, then, unless `sameAmount`, any of them. One taken is read and retouched (a line of the person's
- * own); `left` gives the articles that took none.
+ * article's description and amount first over all the articles (two dishes of the same name and price, decision of the import, point 37), then as
+ * `PASSES` goes on, `sameAmount` keeping only those of the article's amount. One taken is read and retouched (a line of the person's own); `left`
+ * gives the articles that took none.
  */
 function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmount: boolean): { items: ItemDraft[]; left: Unit[] } {
   const units = lines.flatMap((line) => line.amounts.map((amount, unit): Unit => ({ line, unit, amount })));
   const taken = new Map<number, Unit>();
-  const take = (unit: Unit, byAmount: boolean) => {
+  const take = (unit: Unit, { byDescription, byAmount }: (typeof PASSES)[number]) => {
     const place = items.findIndex(
       (item, index) =>
         item.read === undefined &&
         !taken.has(index) &&
         fitsList(item, unit.line.list) &&
         item.label.trim() === unit.line.label.trim() &&
+        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '')) &&
         (!byAmount || typedCents(item.amount) === unit.amount),
     );
     if (place >= 0) {
@@ -220,11 +230,10 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
     const used = new Set(taken.values());
     return units.filter((unit) => !used.has(unit));
   };
-  for (const unit of units) {
-    take(unit, true);
-  }
-  for (const unit of sameAmount ? [] : left()) {
-    take(unit, false);
+  for (const pass of PASSES.filter(({ byAmount }) => !sameAmount || byAmount)) {
+    for (const unit of left()) {
+      take(unit, pass);
+    }
   }
   return {
     items: items.map((item, index) => {
@@ -245,10 +254,11 @@ function isTotalWithDiscounts(state: FormState, total: number | undefined): bool
 
 /**
  * An expense saved with its captures, reopened: its form (`editForm`) with each separate amount matched with a line read on the captures,
- * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the amount telling apart
- * two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount no longer follows the
- * members checked. A line read that none matches was taken out by hand: it does not come back with a later reading, nor counts in the amount read.
- * The separate amounts keep their order, so that the form reopened unchanged says what was saved. A form already matched stays as it is.
+ * `captures` giving the key of each capture of `reading`, of the same list (a discount for a discount) and the same label, the description and
+ * the amount telling apart two of the same label. One matched is read and retouched: a later reading keeps it as it is, and a fee or a discount
+ * no longer follows the members checked. A line read that none matches was taken out by hand: it does not come back with a later reading, nor
+ * counts in the amount read. The separate amounts keep their order, so that the form reopened unchanged says what was saved. A form already
+ * matched stays as it is.
  */
 export function reopened(state: FormState, reading: ReceiptReading, captures: readonly string[]): FormState {
   if (state.receipt !== undefined) {

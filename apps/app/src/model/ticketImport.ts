@@ -1,4 +1,12 @@
-import { MAX_RECEIPT_CAPTURES, type ReceiptOrder, type ReceiptReading, type ReceiptSource, type TotalCheck, totalCheck } from '@la-pince/core';
+import {
+  MAX_ITEM_DESCRIPTION_LENGTH,
+  MAX_RECEIPT_CAPTURES,
+  type ReceiptOrder,
+  type ReceiptReading,
+  type ReceiptSource,
+  type TotalCheck,
+  totalCheck,
+} from '@la-pince/core';
 
 import { centsToInput } from './money.ts';
 import {
@@ -19,10 +27,14 @@ import {
 // The form of an expense with a receipt: the lines of the order read on its captures become separate amounts, dishes to assign, fees and discounts
 // for the members checked; a later reading (a capture added or taken out before saving) keeps what the person did with the lines already there.
 
-/** A line of the order, in the form's terms: one amount per separate amount it gives (a dish ordered N times gives N). */
+/**
+ * A line of the order, in the form's terms: one amount per separate amount it gives (a dish ordered N times gives N), a dish's choices in its
+ * description.
+ */
 export interface OrderLine {
   readonly list: ReadMark['list'];
   readonly label: string;
+  readonly description?: string;
   readonly amounts: readonly number[];
   readonly sources: readonly ReadSource[];
 }
@@ -43,6 +55,18 @@ const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 /** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 17). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
 
+/** A dish's choices joined by commas, as many as fit in a description, cut at a comma; none without a choice. */
+function choicesDescription(options: readonly string[]): string | undefined {
+  const kept: string[] = [];
+  for (const option of options) {
+    if ([...kept, option].join(', ').length > MAX_ITEM_DESCRIPTION_LENGTH) {
+      break;
+    }
+    kept.push(option);
+  }
+  return kept.length === 0 ? undefined : kept.join(', ');
+}
+
 export function linesOf(order: ReceiptOrder, captures: readonly string[]): OrderLine[] {
   const sources = (read: readonly ReceiptSource[]) =>
     read.map((source) => {
@@ -54,7 +78,16 @@ export function linesOf(order: ReceiptOrder, captures: readonly string[]): Order
     });
   const { dishes, fees, discounts } = order;
   return [
-    ...dishes.map((dish) => ({ list: 'dishes' as const, label: dish.label, amounts: dish.amounts, sources: sources(dish.sources) })),
+    ...dishes.map((dish) => {
+      const description = choicesDescription(dish.options ?? []);
+      return {
+        list: 'dishes' as const,
+        label: dish.label,
+        ...(description === undefined ? {} : { description }),
+        amounts: dish.amounts,
+        sources: sources(dish.sources),
+      };
+    }),
     ...fees.map((fee) => ({ list: 'fees' as const, label: fee.label, amounts: [fee.amount], sources: sources(fee.sources) })),
     ...discounts.map((discount) => ({
       list: 'discounts' as const,
@@ -158,10 +191,10 @@ function matched(own: readonly Kept[], count: number): (Kept | undefined)[] {
 /**
  * The form once a reading of the captures is applied, `captures` giving the key of each capture of the reading, in its order. Each separate amount
  * of a line of the order takes one of those already in the form for that line (a source in common), as `matched` chooses: two lines the reading
- * now joins, or a quantity read lower, keep what the person did. Read lines come first, in
- * the order's order, then those typed by hand. A line never retouched takes the label and amount read, a fee or a discount the members checked; a
- * retouched one stays as it is; one the reading no longer has goes. Title and day are filled when empty or as a reading wrote them, the day also
- * when it is still `today` before any reading; the amount too, or when it is the total paid after discounts, replaced by the amount before them.
+ * now joins, or a quantity read lower, keep what the person did. Read lines come first, in the order's order, then those typed by hand. A line
+ * never retouched takes the label, description and amount read, a fee or a discount the members checked; a retouched one stays as it is; one the
+ * reading no longer has goes. Title and day are filled when empty or as a reading wrote them, the day also when it is still `today` before any
+ * reading; the amount too, or when it is the total paid after discounts, replaced by the amount before them.
  * The amount read counts only the discounts the form keeps, and a read discount that leaves the form comes off an amount still the reading's; one
  * changed by hand makes it the import's own, which keeps what was paid (`amountOwner`). Several orders mixed change nothing.
  */
@@ -202,6 +235,7 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
         addedDishes += kept === undefined && line.list === 'dishes' ? 1 : 0;
         items.push({
           label: line.label,
+          ...(line.description === undefined ? {} : { description: line.description }),
           amount: centsToInput(amount),
           members: line.list === 'dishes' ? [...(kept?.item.members ?? [])] : [...state.checked],
           ...(line.list === 'discounts' ? { discount: true } : {}),

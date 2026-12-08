@@ -100,8 +100,8 @@ const paulette: ReceiptOrder = {
   date: '2026-12-04',
   orderNumber: '4821',
   dishes: [
-    dish('Burger classique (cheddar)', 1390, 0),
-    dish('Burger classique (bacon)', 1390, 1),
+    { ...dish('Burger classique', 1390, 0), options: ['Cheddar', 'Sauce barbecue'] },
+    { ...dish('Burger classique', 1390, 1), options: ['Bacon'] },
     dish('Menu poulet croustillant', 1550, 2),
     dish('Wrap végétarien', 1190, 3),
     dish('Frites patates douces', 450, 4),
@@ -158,7 +158,7 @@ function twoCaptures(names: readonly (string | undefined)[]): ReceiptReading {
     date: '2026-12-04',
     orderNumber: '4821',
     dishes: [
-      dish('Burger classique (cheddar)', 1390, 3),
+      { ...dish('Burger classique', 1390, 3), options: ['Cheddar'] },
       { label: 'Gyoza', quantity: 2, amounts: [cents(650), cents(650)], sources: [{ capture: 0, row: 4 }] },
       wrap,
       ...(both ? [{ ...dish('Frites patates douces', 450, 1), sources: [{ capture: 1, row: 1 }] }] : []),
@@ -448,7 +448,7 @@ describe('an expense with a receipt, on the split’s step', () => {
 
     // A dish given to someone in its sheet, the others to the members checked in one touch.
     const items = screen.getByRole('list', { name: 'Montants à part' });
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
     await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));
@@ -466,8 +466,8 @@ describe('an expense with a receipt, on the split’s step', () => {
         version: 2,
         total: 6518,
         items: [
-          { label: 'Burger classique (cheddar)', amount: 1390, members: ['m1'] },
-          { label: 'Burger classique (bacon)', amount: 1390, members: ['m2', 'm1'] },
+          { label: 'Burger classique', description: 'Cheddar, Sauce barbecue', amount: 1390, members: ['m1'] },
+          { label: 'Burger classique', description: 'Bacon', amount: 1390, members: ['m2', 'm1'] },
           { label: 'Menu poulet croustillant', amount: 1550, members: ['m2', 'm1'] },
           { label: 'Wrap végétarien', amount: 1190, members: ['m2', 'm1'] },
           { label: 'Frites patates douces', amount: 450, members: ['m2', 'm1'] },
@@ -512,7 +512,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(shares.getAttribute('aria-expanded')).toBe('false');
     expect(shown(shares.textContent)).toBe(shown(`Part de chacunreste 0,00${nbsp}€`));
     const items = screen.getByRole('list', { name: 'Montants à part' });
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
     await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));
@@ -528,7 +528,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     const items = screen.getByRole('list', { name: 'Montants à part' });
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const cheddar = screen.getByRole('dialog', { name: 'Montant à part' });
     await user.click(within(cheddar).getByRole('button', { name: 'Alice' }));
     await user.click(within(cheddar).getByRole('button', { name: 'OK' }));
@@ -592,7 +592,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     await screen.findByText('1 capture lue');
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     const items = screen.getByRole('list', { name: 'Montants à part' });
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
     expect(within(sheet).getByText('Lu sur la capture 1')).toBeDefined();
     expect(within(sheet).getByRole('img', { name: 'La ligne lue sur la capture 1' })).toBeDefined();
@@ -608,7 +608,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     // Over the total, no line is marked: the band and the share of each say it.
     expect(shown(screen.getByRole('button', { name: /^Part de chacun/ }).textContent)).toBe(shown(`Part de chacun6,00${nbsp}€ de trop`));
     expect(document.querySelectorAll('[data-over="true"]')).toHaveLength(1);
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\) maison/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique maison Cheddar/ }));
     const again = screen.getByRole('dialog', { name: 'Montant à part' });
     expect(within(again).getByText(shown(`Avec 19,90${nbsp}€ : encore 6,00${nbsp}€ de trop.`))).toBeDefined();
     await user.clear(within(again).getByLabelText('Montant'));
@@ -621,7 +621,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     await screen.findByText('1 capture lue');
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     // Every dish given: the expense could be saved, but for the capture then added.
-    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
     await user.click(within(sheet).getByRole('button', { name: 'Tous' }));
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));
@@ -712,7 +712,7 @@ describe('the viewer of the captures of an import', () => {
       'Chez Paulette Burgers',
       'Commande n° 4821',
       '4 déc.',
-      shown(`Burger classique (cheddar)13,90${nbsp}€`),
+      shown(`Burger classique13,90${nbsp}€`),
       shown(`Gyoza2 × 6,50${nbsp}€13,00${nbsp}€`),
       shown(`Wrap végétarien11,90${nbsp}€`),
     ]);
@@ -816,7 +816,7 @@ describe('the captures kept with an expense with a receipt', () => {
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     const items = screen.getByRole('list', { name: 'Montants à part' });
-    await user.click(within(items).getByRole('button', { name: /^Burger classique \(cheddar\)/ }));
+    await user.click(within(items).getByRole('button', { name: /^Burger classique Cheddar/ }));
     const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
     await user.click(within(sheet).getByRole('button', { name: 'Alice' }));
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));

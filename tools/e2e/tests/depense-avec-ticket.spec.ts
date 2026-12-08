@@ -53,12 +53,13 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await expect(page.getByText("À attribuer avant d'ajouter", { exact: true })).toHaveCount(5);
 
   const items = page.getByRole('list', { name: 'Montants à part' });
+  // Two dishes of the same name, told apart by the choices read under their name, in their description.
   for (const [dish, member] of [
-    ['Burger classique (cheddar)', 'Agathe (moi)'],
-    ['Burger classique (bacon)', 'Basile'],
-    ['Menu poulet croustillant', 'Capucine'],
+    [/^Burger classique\s*Cheddar/, 'Agathe (moi)'],
+    [/^Burger classique\s*Bacon/, 'Basile'],
+    [/^Menu poulet croustillant/, 'Capucine'],
   ] as const) {
-    await items.getByRole('button', { name: new RegExp(`^${dish.replace(/[()]/g, '\\$&')}`) }).click();
+    await items.getByRole('button', { name: dish }).click();
     const sheet = page.getByRole('dialog', { name: 'Montant à part' });
     // Where it was read: its row cut out of the capture.
     await expect(sheet.getByText('Lu sur la capture 1', { exact: true })).toBeVisible();
@@ -94,9 +95,9 @@ test('an expense with a receipt: the order read on an invented capture fills the
     version: 2,
     total: 6_518,
     items: [
-      { label: 'Burger classique (cheddar)', amount: 1_390, members: [idOf('Agathe')] },
-      { label: 'Burger classique (bacon)', amount: 1_390, members: [idOf('Basile')] },
-      { label: 'Menu poulet croustillant', amount: 1_550, members: [idOf('Capucine')] },
+      { label: 'Burger classique', description: 'Cheddar', amount: 1_390, members: [idOf('Agathe')] },
+      { label: 'Burger classique', description: 'Bacon', amount: 1_390, members: [idOf('Basile')] },
+      { label: 'Menu poulet croustillant', description: 'Sauce barbecue', amount: 1_550, members: [idOf('Capucine')] },
       { label: 'Wrap végétarien', amount: 1_190, members: three },
       { label: 'Frites patates douces', amount: 450, members: three },
       { label: 'Frais de service', amount: 249, members: three },
@@ -170,7 +171,7 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await page.getByRole('button', { name: 'Voir la capture 1' }).click();
   await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
   await expect(first.getByRole('img', { name: 'Capture 1' })).toBeVisible();
-  await expect(first.getByRole('button', { name: /^Burger classique \(cheddar\)/ })).toBeVisible();
+  await expect(first.getByRole('button', { name: /^Burger classique/ }).first()).toBeVisible();
 
   // Slid by the wheel of a trackpad, as a finger would: the browser's own scrolling, which stops on the next capture.
   await first.getByRole('img', { name: 'Capture 1' }).hover();

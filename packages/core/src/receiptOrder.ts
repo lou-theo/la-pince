@@ -357,33 +357,6 @@ function settle(lines: readonly Line[]): Line[] {
   });
 }
 
-/**
- * The labels of the dishes: a dish's label, and for dishes of the same name with other options, the fewest options that tell it apart from each,
- * in lower case between brackets (« Burger (cheddar) », « Burger (bacon) »). Dishes of the same name and options keep the same label.
- */
-function dishLabels(dishes: readonly Line[]): string[] {
-  return dishes.map((dish) => {
-    const sameName = dishes.filter((other) => keyText(other.text) === keyText(dish.text));
-    const optionKeys = (line: Line) => line.options.map(letters);
-    let left = sameName.filter((other) => optionKeys(other).join('|') !== optionKeys(dish).join('|'));
-    const chosen: string[] = [];
-    for (;;) {
-      const lacking = (option: string) => left.filter((other) => !optionKeys(other).includes(letters(option))).length;
-      const best = dish.options.reduce<string | undefined>(
-        (found, option) => (lacking(option) > (found === undefined ? 0 : lacking(found)) ? option : found),
-        undefined,
-      );
-      if (best === undefined) {
-        break;
-      }
-      chosen.push(best);
-      left = left.filter((other) => optionKeys(other).includes(letters(best)));
-    }
-    const label = chosen.length === 0 ? dish.text : `${dish.text} (${chosen.map((option) => option.toLowerCase()).join(', ')})`;
-    return cutText(label, MAX_RECEIPT_TEXT_LENGTH);
-  });
-}
-
 /** A dish's choices, each once in the order first shown, a choice shown several times followed by its number (« Curry ×2 »). */
 function countedChoices(options: readonly string[]): string[] {
   const counted: { readonly choice: string; readonly key: string; count: number }[] = [];
@@ -530,12 +503,12 @@ export function readReceiptOrder(reads: readonly ReceiptCaptureRead[]): ReceiptR
   const retained = (line: Line) => first(line.amounts);
   const ofRole = (role: LineRole) => lines.filter((line) => line.role === role);
   const dishLines = ofRole('dish');
-  const dishes: ReceiptDish[] = zip(dishLines, dishLabels(dishLines)).map(([line, label]) => {
+  const dishes: ReceiptDish[] = dishLines.map((line) => {
     // Less than a cent a line: the quantity was misread, the row is one line.
     const quantity = retained(line) < line.quantity ? 1 : line.quantity;
     const options = countedChoices(line.options);
     return {
-      label,
+      label: cutText(line.text, MAX_RECEIPT_TEXT_LENGTH),
       quantity,
       amounts: splitLinePrice(retained(line), quantity),
       ...(options.length === 0 ? {} : { options }),
