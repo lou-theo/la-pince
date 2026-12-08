@@ -1,7 +1,7 @@
 import type { OcrBox, OcrInk } from '@la-pince/core';
 
-// The ink of the words read (`OcrInk`), measured on the pixels of the page drawn for the engine. Types only from elsewhere, so that a script under
-// Node imports this file by its path and measures the same on the raw pixels of a capture.
+// The ink of the words read (`OcrInk`), measured on the pixels of the page drawn for the engine. Types only from elsewhere: Node loads this file
+// by its path, without a build, to measure the same on the raw pixels of a capture.
 
 /** Pixels as a canvas (`ImageData`) or `sharp` (`raw`, alpha ensured) give them: red, green, blue and alpha, a byte each, in rows `width` long. */
 export interface Pixels {
@@ -56,12 +56,15 @@ function backgroundMargin(height: number): number {
 }
 
 /**
- * The ink of the text in `box` (pixels of `pixels`, cut to them), `undefined` for a box without a pixel. The background is the middle colour of the
+ * The ink of the text in `box` (pixels of `pixels`, cut to them), `undefined` for a box without a pixel. The background is the median colour of the
  * edge of the box widened by `backgroundMargin` (cut to the pixels); a pixel of the box is text when it stands `INK_NOISE` or more from it, in the
  * root mean square of its three channels. `contrast` is the distance of the core of the text (`CORE_SHARE`); `fill`, the share of the box at half
- * that distance or more; `chroma`, the middle spread between the highest and lowest channel of those pixels. A box without text gives zeros.
+ * that distance or more; `chroma`, the median spread between the highest and lowest channel of those pixels. A box without text gives zeros.
  */
 export function measureInk({ data, width }: Pixels, box: OcrBox): OcrInk | undefined {
+  if (box.x1 <= box.x0 || box.y1 <= box.y0) {
+    return undefined;
+  }
   const height = Math.floor(data.length / 4 / width);
   const x0 = Math.max(0, Math.floor(box.x0));
   const y0 = Math.max(0, Math.floor(box.y0));
@@ -87,7 +90,7 @@ export function measureInk({ data, width }: Pixels, box: OcrBox): OcrInk | undef
       edgeCount += 1;
     }
   }
-  const [red0, green0, blue0] = edge.map((histogram) => median(histogram, edgeCount)) as [number, number, number];
+  const [red0, green0, blue0] = [median(edge[0], edgeCount), median(edge[1], edgeCount), median(edge[2], edgeCount)];
 
   const total = (x1 - x0) * (y1 - y0);
   const distances = new Uint8Array(total);
@@ -127,33 +130,28 @@ export function measureInk({ data, width }: Pixels, box: OcrBox): OcrInk | undef
   return { contrast: percent(core, LEVELS - 1), chroma: percent(median(bySpread, filled), LEVELS - 1), fill: percent(filled, total) };
 }
 
-/** A box of the drawing as the engine gives it. */
-interface DrawnBox {
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
-}
-
 /** Reads `width` × `height` pixels of the drawing from `x`, `y` (`getImageData`); throws when the browser cannot. */
 export type ReadPixels = (x: number, y: number, width: number, height: number) => Pixels;
 
 /**
- * The ink of each word of a line read on a drawing `size` large, in the order of `words`: the pixels of the line and of the margin where the
- * background of its words is taken only, read at once, so that the page is never held whole a second time (iPhone caps the memory of the canvases
+ * The ink of each word of a line read on a drawing `size` large, in the order of `words`: the pixels of the line, of its words and of the margin
+ * where their background is taken only, read at once, so that the page is never held whole a second time (iPhone caps the memory of the canvases
  * of a page).
  */
 export function measureLine(
   read: ReadPixels,
-  line: DrawnBox,
-  words: readonly DrawnBox[],
+  line: OcrBox,
+  words: readonly OcrBox[],
   size: { readonly width: number; readonly height: number },
 ): (OcrInk | undefined)[] {
-  const margin = backgroundMargin(Math.ceil(line.y1) - Math.floor(line.y0));
-  const x = Math.max(0, Math.floor(line.x0) - margin);
-  const y = Math.max(0, Math.floor(line.y0) - margin);
-  const width = Math.min(size.width, Math.ceil(line.x1) + margin) - x;
-  const height = Math.min(size.height, Math.ceil(line.y1) + margin) - y;
+  // The line and its words together: the engine may give a word a box past its line's.
+  const [x0, y0] = [Math.min(line.x0, ...words.map((word) => word.x0)), Math.min(line.y0, ...words.map((word) => word.y0))];
+  const [x1, y1] = [Math.max(line.x1, ...words.map((word) => word.x1)), Math.max(line.y1, ...words.map((word) => word.y1))];
+  const margin = backgroundMargin(Math.ceil(y1) - Math.floor(y0));
+  const x = Math.max(0, Math.floor(x0) - margin);
+  const y = Math.max(0, Math.floor(y0) - margin);
+  const width = Math.min(size.width, Math.ceil(x1) + margin) - x;
+  const height = Math.min(size.height, Math.ceil(y1) + margin) - y;
   if (width <= 0 || height <= 0) {
     return words.map(() => undefined);
   }

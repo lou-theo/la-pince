@@ -68,6 +68,9 @@ describe('measureInk', () => {
     expect(measureInk(pixels, box(10, 10, 30, 22))).toStrictEqual(measureInk(pixels, box(10, 10, 20, 15)));
     expect(measureInk(pixels, box(25, 0, 40, 10))).toBeUndefined();
     expect(measureInk(pixels, box(5, 5, 5, 10))).toBeUndefined();
+    // Empty or upside down before rounding, which would make them a pixel wide.
+    expect(measureInk(pixels, box(11.5, 11, 11.5, 14))).toBeUndefined();
+    expect(measureInk(pixels, box(11.8, 11, 11.2, 14))).toBeUndefined();
   });
 });
 
@@ -96,10 +99,17 @@ describe('measureLine', () => {
     expect(inks.map((ink) => ink?.contrast)).toStrictEqual([100, 50]);
   });
 
+  it('reads a word whose box runs past its line', () => {
+    const { reads, read } = reading();
+    const wide = box(34, 10, 56, 22);
+    expect(measureLine(read, box(10, 10, 30, 22), [wide], { width: 60, height: 30 })).toStrictEqual([measureInk(page, wide)]);
+    expect(reads).toStrictEqual([[7, 7, 52, 18]]);
+  });
+
   it('cuts the line to the drawing, and reads nothing for a line outside it', () => {
     const { reads, read } = reading();
     expect(measureLine(read, box(-5, -5, 80, 40), [word], { width: 60, height: 30 })).toStrictEqual([measureInk(page, word)]);
-    expect(measureLine(read, box(70, 0, 80, 10), [word], { width: 60, height: 30 })).toStrictEqual([undefined]);
+    expect(measureLine(read, box(70, 0, 80, 10), [box(72, 0, 78, 10)], { width: 60, height: 30 })).toStrictEqual([undefined]);
     expect(reads).toStrictEqual([[0, 0, 60, 30]]);
   });
 });
