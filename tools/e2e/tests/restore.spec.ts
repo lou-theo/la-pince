@@ -19,8 +19,9 @@ const seqOf = async (token: string, title: string): Promise<number | undefined> 
 test('after the database is restored behind a phone, the phone drops what the server lost and gets what was written since', async ({
   page,
   browser,
-}, info) => {
-  const token = tokenFor(info.project.name, 'restore');
+  browserName,
+}) => {
+  const token = tokenFor(browserName, 'restore');
   await openAs(page, token, 'Agathe');
   const other = await browser.newContext();
   const second = await other.newPage();
