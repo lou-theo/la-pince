@@ -102,13 +102,20 @@ describe('choicesOf', () => {
     expect(choicesOf('Æ#')).toStrictEqual([]);
   });
 
-  it('keeps a letter alone, a word with an apostrophe or a hyphen, and a sign inside a choice', () => {
-    expect(choicesOf('Sauce Q, Tenders x4, Pommes 2-3, Mayo l’, Fish & Chips')).toStrictEqual([
+  it('keeps a number with a decimal comma in one choice', () => {
+    expect(choicesOf('Coca-Cola 0,33 L, Glaçons,Citron')).toStrictEqual(['Coca-Cola 0,33 L', 'Glaçons', 'Citron']);
+  });
+
+  it('keeps a letter alone, a short word with a sign a menu writes, and a sign inside a choice', () => {
+    expect(choicesOf('Sauce Q, Tenders x4, Pommes 2-3, Mayo l’, Fish & Chips, Bière 0%, Frites +1, Table n°')).toStrictEqual([
       'Sauce Q',
       'Tenders x4',
       'Pommes 2-3',
       'Mayo l’',
       'Fish & Chips',
+      'Bière 0%',
+      'Frites +1',
+      'Table n°',
     ]);
   });
 });

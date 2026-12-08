@@ -15,8 +15,9 @@ export interface ReadPrice {
 // glued to a letter (“S5,99 €”) is refused rather than guessed, so that the other reading of the capture decides.
 const PRICE_AT_END = /(?:^|[\s:])([-\u2212\u2013\u2014]\s?)?(\d{1,4}[,.]\d{2}|\d{1,3} \d{2}(?= ?[€E]$)|\d{3,6}(?= ?[€E]$))(?: ?[€E])?$/u;
 
-// A price between brackets, “(1,00 €)”: the extra of an option, already counted in its dish.
-const PRICE_IN_BRACKETS = /\(\s*[-+]?\d{1,4}[,.]\d{2}\s*[€E]?\s*\)/gu;
+// A price between brackets, “(1,00 €)”: the extra of an option, already counted in its dish; a space after its comma where a sentence's lines
+// were joined (“(1, 00 €)”).
+const PRICE_IN_BRACKETS = /\(\s*[-+]?\d{1,4}[,.]\s?\d{2}\s*[€E]?\s*\)/gu;
 
 /** An option's extra closing a row, “+1,00 €”: already in its dish's price, even when written in the column of the prices. */
 export const EXTRA_AT_END = /\+\s?\d{1,4}[,.]\d{2}\s?[€E]?\s*$/u;
@@ -100,12 +101,15 @@ export function optionText(text: string): string {
 }
 
 // A word of one or two characters mixing a letter or a digit with a sign, « Æ# », « à) », « Q. »: an emoji read as text. Only at the ends of a
-// choice, where no word of a menu looks like it; a letter alone, which an emoji is also read as, could be a word and stays.
-const EMOJI_WORD = /^(?=.*[\p{L}\p{N}])(?=.*[^\p{L}\p{N}'’-])\S{1,2}$/u;
+// choice, and never with the signs a menu writes in a short word (« 0% », « n° », « +1 », « l’ », « 2-3 »); a letter alone, which an emoji is also
+// read as, could be a word and stays.
+const EMOJI_WORD = /^(?=.*[\p{L}\p{N}])(?=.*[^\p{L}\p{N}'’%°+-])\S{1,2}$/u;
+// A comma between two choices, not in a number (« 0,5 L »).
+const CHOICE_COMMA = /,(?!\d)|(?<!\d),/u;
 
-/** The choices an option's text lists, separated by commas, without the emoji read as text at their ends. */
+/** The choices an option's text lists, separated by commas, not those of a number, without the emoji read as text at their ends. */
 export function choicesOf(text: string): string[] {
-  return text.split(',').flatMap((part) => {
+  return text.split(CHOICE_COMMA).flatMap((part) => {
     const words = cleanText(part).split(' ');
     const first = words.findIndex((word) => !EMOJI_WORD.test(word));
     const last = words.findLastIndex((word) => !EMOJI_WORD.test(word));

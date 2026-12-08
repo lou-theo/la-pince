@@ -70,7 +70,7 @@ export const receiptRowSchema = z.strictObject({
   otherReading: positiveCentsSchema.optional(),
   /** A dish: how many were ordered, 1 when the row shows no number. */
   quantity: z.int().min(1).max(99).optional(),
-  /** A dish: the options shown under it, without their prices, which are in the dish's. */
+  /** A dish: the choices shown under it (see `choicesUnder`), without their prices, which are in the dish's. */
   options: z.array(receiptTextSchema).max(MAX_OPTIONS).optional(),
   /** A date: the day, in ISO. */
   day: z.iso.date().optional(),
@@ -113,8 +113,8 @@ const STATUS_BAR = /^\d{1,2}[:h]\d{2}\b/u;
 // A short first word mixing signs with a letter or a digit, “C3)”: an icon read as text before a keyword.
 const ICON = /^\S{1,3}\s+/u;
 const SIGN = /[^\p{L}\p{N}]/u;
-// What the bars of an app show under a dish's options, compared on a key text: the search field, the tabs at the bottom (three of their words at
-// least), Android's buttons (the back arrow read as « < »), and the links that fold the options.
+// What the bars of an app show under a dish's options: the search field, the tabs at the bottom (three of their words at least), compared on a
+// key text; Android's buttons, the back arrow read as « < », on the text as read, the key text keeping no sign; the links that fold the options.
 const SEARCH_BAR = /(?:^|\s)rechercher(?:\s|$)/u;
 const TAB_WORDS: ReadonlySet<string> = new Set(['accueil', 'courses', 'parcourir', 'commandes', 'compte', 'panier', 'offres', 'favoris', 'profil']);
 const MIN_TABS = 3;
@@ -262,16 +262,19 @@ function isAppBar(row: ReceiptRowWords): boolean {
 /**
  * The choices the rows under a dish show, without what is no choice: a bar of the app and what lies under it, the links that fold the options,
  * Uber Eats's questions, set right of the answers that show a price at their left; Uber Eats's sentence of choices joined over its lines, then cut
- * at its commas.
+ * at its commas. On Uber Eats, a dish the bottom of the capture cuts (`cut`) leaves out its last sentence, which may go on under the cut or be a
+ * question whose answers are there: the next capture shows the dish whole, and the shorter list merges with it.
  */
-function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: ReceiptPlatform): string[] {
+function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: ReceiptPlatform, cut: boolean): string[] {
   const bar = rows.findIndex(isAppBar);
   const [above, barRow] = bar > 0 ? rows.slice(bar - 1, bar + 1) : [];
   const icons = above !== undefined && barRow !== undefined && barRow.box.y0 - above.box.y1 <= BAR_GAP * unit ? 1 : 0;
   const shown = (bar === -1 ? rows : rows.slice(0, bar - icons)).filter((row) => !SHOW_MORE.test(keyText(cleanText(row.text))));
   const answers = shown.filter((row) => readRowPrice(row.text) !== undefined);
+  // Without an answer, Infinity: every row is kept.
   const answersStart = Math.min(...answers.map((row) => row.box.x0));
   const choices = shown.filter((row) => row.box.x0 < answersStart + QUESTION_INDENT * unit);
+  // The rows of a sentence are joined as read, so that an extra between brackets cut over two lines (« (1, » then « 00 €) ») is still one.
   const sentences: { text: string; last: ReceiptRowWords }[] = [];
   // Never an answer nor a Deliveroo option, each a choice of its own.
   const inSentence = (row: ReceiptRowWords) => readRowPrice(row.text) === undefined && !hasGroupBar(row.text);
@@ -284,13 +287,15 @@ function choicesUnder(rows: readonly ReceiptRowWords[], unit: number, platform: 
       inSentence(row) &&
       row.box.y0 - sentence.last.box.y1 <= SENTENCE_GAP * unit;
     if (goesOn) {
-      sentence.text = `${sentence.text} ${optionText(row.text)}`;
+      sentence.text = `${sentence.text} ${row.text}`;
       sentence.last = row;
     } else {
-      sentences.push({ text: optionText(row.text), last: row });
+      sentences.push({ text: row.text, last: row });
     }
   }
-  return sentences.flatMap((sentence) => choicesOf(sentence.text)).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
+  const last = sentences.at(-1);
+  const whole = cut && platform === 'uberEats' && last !== undefined && inSentence(last.last) ? sentences.slice(0, -1) : sentences;
+  return whole.flatMap((sentence) => choicesOf(optionText(sentence.text))).map((choice) => cutText(choice, MAX_RECEIPT_TEXT_LENGTH));
 }
 
 /**
@@ -310,11 +315,12 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
   const dates: { readonly index: number; readonly row: ReadRow; readonly day: string }[] = [];
   let firstDish: number | undefined;
 
-  const closeDish = () => {
+  // `cut`: no row closes the dish, the bottom of the capture does.
+  const closeDish = (cut = false) => {
     if (dish === undefined) {
       return;
     }
-    const options = choicesUnder(dish.options, unit, platform).slice(0, MAX_OPTIONS);
+    const options = choicesUnder(dish.options, unit, platform, cut).slice(0, MAX_OPTIONS);
     keep(unionBox(dish.boxes), {
       role: 'dish',
       text: cutText(dish.name.join(' '), MAX_RECEIPT_TEXT_LENGTH),
@@ -397,7 +403,7 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
       dates.push({ index, row, day });
     }
   });
-  closeDish();
+  closeDish(true);
 
   const date = dates.find(({ row }) => DELIVERED.test(row.key)) ?? dates[0];
   // The restaurant and its delivery date start at the same edge, right of the restaurant's logo, which the page reads as letters (“008”).

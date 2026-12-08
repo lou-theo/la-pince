@@ -18,7 +18,7 @@ export interface ReceiptDish {
   /** One per line, each above 0. */
   readonly amounts: readonly Cents[];
   /**
-   * The choices shown under it, read on every capture where it was, without the questions they answer nor their group (« Barbecue » for
+   * The choices shown under it, of the list the merge of the captures kept, without the questions they answer nor their group (« Barbecue » for
    * « SAUCE | Barbecue »), each once, a choice shown several times followed by its number (« Curry ×2 »); absent when none.
    */
   readonly options?: readonly string[];
