@@ -60,7 +60,7 @@ Sans année, la date est la plus récente qui ne dépasse ni le jour de la captu
 
 Le restaurant est la rangée sans prix juste au-dessus de la date (Deliveroo la montre ainsi), jamais le numéro, la barre d'état, une autre date de la commande (« Commandée le 3 déc. ») ni l'en-tête « Reçu » d'Uber Eats.
 
-Le restaurant et la date de livraison commencent au même bord, à droite du logo du restaurant, que la page lit comme du texte (« 008 ») : les mots de ces deux rangées qui finissent avant le mot « Livrée » sont écartés, une rangée qui n'a rien au-delà ne donnant aucun restaurant.
+Le restaurant et la date de livraison commencent au même bord, à droite du logo du restaurant, que la page lit comme du texte (« 008 ») : les mots de ces deux rangées qui finissent avant le mot « Livrée » ou « Livraison », quand il ouvre la rangée de la date après au plus deux mots courts, sont écartés, une rangée qui n'a rien au-delà ne donnant aucun restaurant.
 
 La barre d'état du téléphone (heure en tête), que la bande peut lire comme un prix, est ignorée.
 
