@@ -356,12 +356,18 @@ Captures : `depense-etiquettes`, `depense-etiquettes-sombre` (la « Pizzeria » 
 
 ## Parcours de bout en bout
 
-Repères : `tools/e2e/tests/etiquettes-bout-en-bout.spec.ts`, groupe `tags-end-to-end` (le groupe de démo, sans étiquette, « Catégorie » seul et vide), sur Chromium et WebKit.
+Repères : `tools/e2e/tests/etiquettes-bout-en-bout.spec.ts`, groupe `tags-end-to-end` (le groupe de démo, sans étiquette, « Catégorie » seul et vide), sur Chromium et WebKit ; une section à part, le parcours traversant la saisie, le détail, l'historique, les filtres, les Stats et les réglages d'un type.
 
 Sur le premier navigateur, une dépense enregistrée sans étiquette reçoit à sa modification une étiquette créée depuis la feuille de la saisie ; une deuxième dépense du même titre la montre seulement proposée, choisie d'un toucher ; une troisième, saisie hors ligne, la montre choisie par l'app et s'enregistre sans geste, envoyée au retour du réseau.
 
-Sur le second navigateur, la dépense saisie hors ligne montre l'étiquette au détail, et l'historique de la première dit « les étiquettes », « Étiquette ajoutée » déplié.
+Le second navigateur, ouvert avant la saisie hors ligne, reçoit la troisième dépense par sa synchronisation et montre l'étiquette au détail ; l'historique de la première dit « les étiquettes », « Étiquette ajoutée » déplié.
 
-Soldes, en-tête de la liste filtrée sur l'étiquette (total, nombre, ma part), chiffres clés des Stats filtrés et sans filtre, et bloc « Par étiquette » (l'étiquette et « Sans catégorie », puis l'étiquette seule sous le filtre) égalent au centime la référence des Stats (`tools/e2e/src/reference.ts`, [statistiques.md](statistiques.md)), à qui le parcours passe ses trois dépenses, de montants qui se partagent au centime près sans reste.
+Les soldes et le bloc « Par étiquette » sans filtre (l'étiquette et « Sans catégorie ») égalent au centime la référence des Stats (`balanceOf` et `tagStats` de `tools/e2e/src/reference.ts`), à qui le parcours passe ses trois dépenses, de montants qui se partagent sans reste.
 
-« Catégorie » supprimé depuis ses réglages sur le second navigateur, l'alerte nomme les trois dépenses et la disparition de la section de la saisie ; puis le filtre posé sur l'étiquette est retiré, le bloc « Par étiquette » disparaît, le détail n'a plus d'étiquette, et soldes, solde de l'en-tête et total des Stats restent ceux d'avant au centime ; le premier navigateur, relu, n'a plus d'étiquette au détail ni de section Étiquettes à la saisie, avec les mêmes soldes.
+Le total des Stats sans filtre, l'en-tête de la liste filtrée sur l'étiquette (total, nombre, ma part), les chiffres clés des Stats sous ce filtre (total, nombre, ma part, payé) et son bloc « Par étiquette », l'étiquette seule, égalent des sommes des trois dépenses faites dans le spec.
+
+« Catégorie » supprimé depuis ses réglages sur le second navigateur, l'alerte dit que l'étiquette sera retirée des 3 dépenses et que la section disparaît de la saisie.
+
+Après la suppression, le filtre posé sur l'étiquette est retiré, la feuille des filtres n'a plus de ligne « Étiquettes », le bloc « Par étiquette » disparaît et le détail n'a plus d'étiquette ; soldes, solde de l'en-tête, total des Stats et en-tête des trois dépenses retrouvées par leur titre restent ceux d'avant au centime.
+
+Le premier navigateur, relu, n'a plus d'étiquette au détail ni de section Étiquettes à la saisie, avec les mêmes soldes.
