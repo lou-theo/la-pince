@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { balanceOf, centsOf, heading, keeps, reference, stats } from './reference.ts';
+import { balanceOf, centsOf, heading, keeps, reference, stats, tagStats } from './reference.ts';
 
 // Anchors of the reference itself. The balances and the totals of the expenses and of the reimbursements are known outside this code (checked
 // against Tricount, and by the import's test), so that a mistake in the reading of the corpus fails here rather than lining up with the same
@@ -60,6 +60,15 @@ describe('the reference figures of the demo corpus', () => {
       detail: 700_953,
     });
     expect(heading({ deletedShown: true }, 'Agathe')).toMatchObject({ label: 'Total, hors supprimées', count: 250, amount: 1_022_689 });
+  });
+
+  it('counts the operations a scenario adds in the balances and the block « Par étiquette »', () => {
+    const added = [{ title: 'Raclette', day: '2026-12-01', spending: true, total: 3_000, payer: 'Agathe', shares: new Map([['Basile', 3_000]]) }];
+    expect([balanceOf('Agathe', added), balanceOf('Basile', added) - balanceOf('Basile')]).toStrictEqual([-9_910 + 3_000, -3_000]);
+    expect(tagStats({}, 'Agathe', [['raclette', 'Savoie']], 'Sans catégorie', added)).toStrictEqual([
+      ['Savoie', 1, 3_000, 'under1'],
+      ['Sans catégorie', 250, 1_022_689, 100],
+    ]);
   });
 
   it('keeps by the filter: both pills either, the search any case and accents, the days bounds included', () => {
