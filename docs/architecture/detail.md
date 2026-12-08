@@ -24,6 +24,8 @@ Un remboursement garde sa phrase « qui rembourse qui » (`whoReimbursed`, « Ca
 
 La répartition se lit comme à l'étape de la répartition de la saisie (`SplitView`, en lecture seule, prévu pour resservir à la vue d'une version et au détail d'une supprimée) : sous « À part », les montants à part, chacun avec les avatars de ses membres, son nom ou « Sans nom », la part de chacun et son montant ; puis la phrase au-dessus des lignes et « total » au-dessus de leur colonne ; puis une ligne par membre, moi en premier (« Moi ») et les autres dans l'ordre des membres, ma ligne surlignée.
 
+Sous le nom d'un montant à part, ou sous « Sans nom », sa description, en entier, en petit et en gris (`DetailItem.description`), dans le détail comme dans la vue d'une version.
+
 `detailSplit` part du formulaire sous lequel « Modifier » ouvre l'opération (`editForm`) : une dépense importée en montants fixes qui redonnent des parts égales se dit donc « À parts égales », et le détail dit la saisie comme elle se tape.
 
 La phrase : « À parts égales · 15,00 € chacun » (deux montants, « 15,00 € ou 15,01 € », quand le centime restant les sépare) ; « Pour Capucine » ou « Pour moi » quand un seul membre est dans la répartition ; en parts, celle de l'étape de la saisie (« 3,5 parts · 12,86 € la part », « Reste 60,01 € en 3,5 parts · 17,15 € la part » à côté de montants à part).
