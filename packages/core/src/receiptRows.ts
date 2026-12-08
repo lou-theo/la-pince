@@ -13,7 +13,7 @@ const height = (box: OcrBox) => box.y1 - box.y0;
 const middle = (box: OcrBox) => (box.y0 + box.y1) / 2;
 
 /** The median of `values`, 0 when there are none. */
-function median(values: readonly number[]): number {
+export function median(values: readonly number[]): number {
   if (values.length === 0) {
     return 0;
   }

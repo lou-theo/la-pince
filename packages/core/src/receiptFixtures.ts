@@ -1,4 +1,4 @@
-import { type OcrBox, type OcrLine, type OcrWord, PRICE_BAND_START, type ReceiptCaptureOcr } from './receiptOcr.ts';
+import { type OcrBox, type OcrInk, type OcrLine, type OcrWord, PRICE_BAND_START, type ReceiptCaptureOcr } from './receiptOcr.ts';
 
 // Invented captures for the tests of the receipt reader, laid out like the receipts of the delivery apps: one row per line of text, the label at
 // the left, the price aligned at the right, the options smaller and set in. Every content is invented.
@@ -19,7 +19,17 @@ export interface FixtureRow {
   readonly size?: number;
   /** Space above the row, in word heights. */
   readonly space?: number;
+  /** Ink of its words, label and price, as the app measures it; none by default, as when the app could not read the pixels. */
+  readonly ink?: OcrInk;
+  /** Ink of some of its words, by their text, rather than `ink`: an emoji, a quantity in grey. */
+  readonly inks?: Readonly<Record<string, OcrInk>>;
 }
+
+// Inks measured on real receipts: black text, the grey of choices, a coloured emoji, a black one (a heart), which fills its box as no letter does.
+export const BLACK_INK: OcrInk = { contrast: 97, chroma: 1, fill: 26 };
+export const GREY_INK: OcrInk = { contrast: 66, chroma: 2, fill: 27 };
+export const EMOJI_INK: OcrInk = { contrast: 61, chroma: 67, fill: 79 };
+export const BLACK_EMOJI_INK: OcrInk = { contrast: 89, chroma: 0, fill: 62 };
 
 export interface FixtureOptions {
   /** Size of the capture: every pixel multiplied by it. */
@@ -36,7 +46,9 @@ const WORD_HEIGHT = 30;
 const WIDTH = 36;
 const CHARACTER = 0.5;
 
-function laidOut(text: string, start: number, top: number, size: number, scale: number): OcrWord[] {
+type InkOf = (word: string) => OcrInk | undefined;
+
+function laidOut(text: string, start: number, top: number, size: number, scale: number, inkOf: InkOf): OcrWord[] {
   const unit = WORD_HEIGHT * scale;
   let left = start;
   return text
@@ -46,14 +58,15 @@ function laidOut(text: string, start: number, top: number, size: number, scale: 
       const width = word.length * CHARACTER * size * unit;
       const box = { x0: left, y0: top, x1: left + width, y1: top + size * unit };
       left += width + CHARACTER * size * unit;
-      return { text: word, box, confidence: 90 };
+      const ink = inkOf(word);
+      return ink === undefined ? { text: word, box, confidence: 90 } : { text: word, box, confidence: 90, ink };
     });
 }
 
-function rightAligned(text: string, top: number, size: number, scale: number): OcrWord[] {
+function rightAligned(text: string, top: number, size: number, scale: number, inkOf: InkOf): OcrWord[] {
   const unit = WORD_HEIGHT * scale;
   const width = text.length * CHARACTER * size * unit;
-  return laidOut(text, (WIDTH - 1) * unit - width, top, size, scale);
+  return laidOut(text, (WIDTH - 1) * unit - width, top, size, scale, inkOf);
 }
 
 function line(words: readonly OcrWord[]): OcrLine[] {
@@ -80,17 +93,18 @@ export function fixtureCapture(rows: readonly FixtureRow[], options: FixtureOpti
   for (const row of rows) {
     const size = row.size ?? 1;
     top += (row.space ?? 1) * unit;
-    const label = laidOut(row.text, (row.indent ?? 1) * unit, top, size, scale);
+    const inkOf: InkOf = (word) => row.inks?.[word] ?? row.ink;
+    const label = laidOut(row.text, (row.indent ?? 1) * unit, top, size, scale, inkOf);
     const pagePrice = row.pageReads === undefined ? row.price : row.pageReads;
     const bandPrice = row.bandReads === undefined ? row.price : row.bandReads;
-    const pricedPage = pagePrice === undefined || pagePrice === null ? [] : rightAligned(pagePrice, top, size, scale);
+    const pricedPage = pagePrice === undefined || pagePrice === null ? [] : rightAligned(pagePrice, top, size, scale, inkOf);
     if (options.splitPrice === true) {
       page.push(...line(label), ...line(pricedPage));
     } else {
       page.push(...line([...label, ...pricedPage]));
     }
     if (bandPrice !== undefined && bandPrice !== null) {
-      band.push(...line(rightAligned(bandPrice, top, size, scale)));
+      band.push(...line(rightAligned(bandPrice, top, size, scale, () => undefined)));
     }
     top += size * unit;
   }
