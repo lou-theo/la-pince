@@ -353,3 +353,15 @@ Tests : `model/tags.test.ts` (`typedTags`, `tagShifts`), `model/history.test.ts`
 Bout en bout (`tools/e2e/tests/etiquettes-historique.spec.ts`, groupe `tags-history`) : une dépense posée par l'API en deux versions (Resto, puis Resto et Rallye) montre ses deux étiquettes au détail, l'historique dit « Basile · les étiquettes » et « Étiquette ajoutée : Rallye » déplié, la version 1 se restaure (« Étiquette retirée : Rallye ») et le détail ne montre plus que Resto ; « Catégorie » supprimé par l'API, le détail relu n'a plus d'étiquette.
 
 Captures : `depense-etiquettes`, `depense-etiquettes-sombre` (la « Pizzeria » de `withTags`), `historique-etiquettes` (une « Fondue » dont la version 2 ajoute Rallye, dépliée) et `restaurer-etiquettes` (sa feuille de restauration de la version 1).
+
+## Parcours de bout en bout
+
+Repères : `tools/e2e/tests/etiquettes-bout-en-bout.spec.ts`, groupe `tags-end-to-end` (le groupe de démo, sans étiquette, « Catégorie » seul et vide), sur Chromium et WebKit.
+
+Sur le premier navigateur, une dépense enregistrée sans étiquette reçoit à sa modification une étiquette créée depuis la feuille de la saisie ; une deuxième dépense du même titre la montre seulement proposée, choisie d'un toucher ; une troisième, saisie hors ligne, la montre choisie par l'app et s'enregistre sans geste, envoyée au retour du réseau.
+
+Sur le second navigateur, la dépense saisie hors ligne montre l'étiquette au détail, et l'historique de la première dit « les étiquettes », « Étiquette ajoutée » déplié.
+
+Soldes, en-tête de la liste filtrée sur l'étiquette (total, nombre, ma part), chiffres clés des Stats filtrés et sans filtre, et bloc « Par étiquette » (l'étiquette et « Sans catégorie », puis l'étiquette seule sous le filtre) égalent au centime la référence des Stats (`tools/e2e/src/reference.ts`, [statistiques.md](statistiques.md)), à qui le parcours passe ses trois dépenses, de montants qui se partagent au centime près sans reste.
+
+« Catégorie » supprimé depuis ses réglages sur le second navigateur, l'alerte nomme les trois dépenses et la disparition de la section de la saisie ; puis le filtre posé sur l'étiquette est retiré, le bloc « Par étiquette » disparaît, le détail n'a plus d'étiquette, et soldes, solde de l'en-tête et total des Stats restent ceux d'avant au centime ; le premier navigateur, relu, n'a plus d'étiquette au détail ni de section Étiquettes à la saisie, avec les mêmes soldes.
