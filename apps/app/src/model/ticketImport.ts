@@ -56,7 +56,7 @@ const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
 
 /** A dish's choices joined by commas, as many as fit in a description, cut at a comma; none without a choice. */
-function choicesDescription(options: readonly string[]): string | undefined {
+export function choicesDescription(options: readonly string[]): string | undefined {
   const kept: string[] = [];
   for (const option of options) {
     if ([...kept, option].join(', ').length > MAX_ITEM_DESCRIPTION_LENGTH) {

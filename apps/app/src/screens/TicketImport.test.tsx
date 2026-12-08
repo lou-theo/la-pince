@@ -707,12 +707,12 @@ describe('the viewer of the captures of an import', () => {
     expect(document.activeElement).toBe(viewer());
     await user.keyboard('{ArrowLeft}');
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
-    // The head of the receipt first, then a dish ordered twice in one line, its two separate amounts told.
+    // The head of the receipt first, then a dish with its choice under its name, a dish ordered twice in one line, its two separate amounts told.
     expect(lineTexts(1)).toStrictEqual([
       'Chez Paulette Burgers',
       'Commande n° 4821',
       '4 déc.',
-      shown(`Burger classique13,90${nbsp}€`),
+      shown(`Burger classiqueCheddar13,90${nbsp}€`),
       shown(`Gyoza2 × 6,50${nbsp}€13,00${nbsp}€`),
       shown(`Wrap végétarien11,90${nbsp}€`),
     ]);

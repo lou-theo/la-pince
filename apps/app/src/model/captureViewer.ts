@@ -11,6 +11,7 @@ import {
 import { discountsSum, type FormState, type ItemDraft, type ReadMark, typedCents } from './operationForm.ts';
 import { noCaptures, type TicketCapture, type TicketCaptures } from './ticketCaptures.ts';
 import {
+  choicesDescription,
   type KeptNote,
   linesOf,
   type OrderLine,
@@ -43,6 +44,11 @@ export interface ViewerLine {
   readonly role: ReceiptRowRole;
   /** A line of the order: its label in the form, or as read once taken out of the form; anything else, as printed. */
   readonly label: string;
+  /**
+   * A dish: the description of its first separate amount in the form, as its label, or its choices read when none of the form is matched with it
+   * (decision of the import, point 23).
+   */
+  readonly description?: string;
   /** A date: the day read, in ISO. */
   readonly day?: string;
   /** Its line was counted on another capture (« compté une fois »). */
@@ -129,10 +135,19 @@ export function captureView(
     const amount = first === undefined ? (isSum(row.role) ? (sums[row.role] ?? row.amount) : undefined) : sumOf(given);
     const amounts = new Set(given.map(amountOf));
     const each = amounts.size === 1 ? [...amounts][0] : undefined;
+    const description =
+      row.role !== 'dish'
+        ? undefined
+        : first === undefined
+          ? line !== undefined && 'quantity' in line
+            ? choicesDescription(line.options ?? [])
+            : undefined
+          : first.description?.trim();
     lines.push({
       row: index,
       role: row.role,
       label: first?.label ?? line?.label ?? row.text,
+      ...(description === undefined || description === '' ? {} : { description }),
       ...(row.day === undefined ? {} : { day: row.day }),
       alreadyRead: row.alreadyRead,
       ...(amount === undefined ? {} : { amount }),

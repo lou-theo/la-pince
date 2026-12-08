@@ -499,10 +499,13 @@ function Line({
   const content = (
     <>
       <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
-      <span className={styles.lineText}>
-        <span className={styles.lineLabel}>{lineLabel(line, today)}</span>
-        {hint === undefined ? null : <span className={styles.lineHint}>{hint}</span>}
-        {line.role === 'discount' ? <span className={styles.discountTag}>{m.operation_discount()}</span> : null}
+      <span className={styles.lineBody}>
+        <span className={styles.lineText}>
+          <span className={styles.lineLabel}>{lineLabel(line, today)}</span>
+          {hint === undefined ? null : <span className={styles.lineHint}>{hint}</span>}
+          {line.role === 'discount' ? <span className={styles.discountTag}>{m.operation_discount()}</span> : null}
+        </span>
+        {line.description === undefined ? null : <span className={styles.lineDescription}>{line.description}</span>}
       </span>
       {line.amount === undefined ? null : (
         <span className={styles.lineAmount} data-kind={kind}>

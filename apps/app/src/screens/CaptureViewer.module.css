@@ -359,6 +359,25 @@ button.line {
   cursor: pointer;
 }
 
+.lineBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A dish's choices, as under its label in the split: two dishes of the same name told apart. */
+.lineDescription {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .lineText {
   display: flex;
   flex: 1;

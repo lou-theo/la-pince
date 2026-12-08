@@ -142,6 +142,22 @@ describe('captureView', () => {
     expect(view.check).toStrictEqual({ state: 'checked' });
   });
 
+  it('gives a dish its description under its label: the one of the form, retyped or cleared, or its choices read once taken out', () => {
+    const descriptions = (state: FormState, rank = 0) =>
+      captureView(state, AB, { captures: ['a', 'b'], capture: rank })
+        .lines.filter((line) => line.role === 'dish' || line.role === 'fee')
+        .map((line) => line.description);
+    expect(descriptions(imported())).toStrictEqual(['Cheddar', 'Bacon', undefined, undefined]);
+    const retouched = retype(retype(imported(), 0, { description: ' Sans oignons ' }), 1, { description: ' ' });
+    expect(descriptions(retouched)).toStrictEqual(['Sans oignons', undefined, undefined, undefined]);
+    // Taken out by hand: the burger with cheddar, the chicken without choices and a fee.
+    const removed = apply(imported(), { type: 'removeItem', index: 5 }, { type: 'removeItem', index: 2 }, { type: 'removeItem', index: 0 });
+    expect(descriptions(removed)).toStrictEqual(['Cheddar', 'Bacon', undefined, undefined]);
+    expect(descriptions(removed, 1)).toStrictEqual([undefined, undefined, undefined, undefined]);
+    // A fee's description, typed in its sheet, stays out of the viewer.
+    expect(descriptions(retype(imported(), 6, { description: 'Pourboire compris' }), 1)).toStrictEqual([undefined, undefined, undefined, undefined]);
+  });
+
   it('frames « Déjà lu » the line counted on the capture before, and neither frames nor lists the header it repeats', () => {
     const view = captureView(imported(), AB, { captures: ['a', 'b'], capture: 1 });
     expect(view.frames.map((frame) => [frame.row, frame.kind])).toStrictEqual([
