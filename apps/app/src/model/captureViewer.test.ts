@@ -341,6 +341,17 @@ describe('reopened', () => {
     // The one with bacon left at another price: its description still finds its line, before any of the same label.
     const repriced = reopened(reopen(retype(apply(imported(), { type: 'removeItem', index: 0 }), 0, { amount: '14,00' })), AB, ['a', 'b']);
     expect(repriced.items[0]?.read?.sources).toStrictEqual([{ capture: 'a', row: 4 }]);
+    // A dish without choices taken out, the other of the same name its description cleared: no description is no match without the amount.
+    const P = capture({ role: 'title', text: 'Pizzeria Inventée' }, dish('Pizza', 1200), dish('Pizza', 1500, { options: ['Grande'] }), {
+      role: 'total',
+      text: 'Total',
+      amount: 2700,
+    });
+    const pizzas = readReceiptOrder([P]);
+    const cleared = retype(apply(imported(pizzas, ['p']), { type: 'removeItem', index: 0 }), 0, { description: '' });
+    const left = reopened(reopen(cleared), pizzas, ['p']);
+    expect(left.items[0]?.read?.sources).toStrictEqual([{ capture: 'p', row: 2 }]);
+    expect(left.receipt?.dismissed.map((mark) => mark.sources)).toStrictEqual([[{ capture: 'p', row: 1 }]]);
   });
 
   it('matches a discount with a discount only, and reads nothing outside an order', () => {

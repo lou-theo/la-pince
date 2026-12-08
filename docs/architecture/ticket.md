@@ -570,6 +570,8 @@ Une somme donne le montant que la commande a retenu, l'autre lecture du total qu
 
 La description puis le montant départagent deux montants à part de même libellé, en quatre passes sur tous les articles : même description et même montant, même description, même montant, puis tout montant à part de même libellé ; deux plats de même nom et même prix ne se croisent pas, et une description retouchée garde le rapprochement par le libellé.
 
+Une ligne lue sans description ne départage rien par elle sans le montant : un plat sans choix ne prend pas, à un autre prix, le plat de même nom dont la description a été effacée.
+
 Un libellé retouché ne se rapproche pas, sa ligne reste tapée.
 
 Une ligne tapée au libellé d'une ligne lue retirée à la main est rapprochée de cette ligne, et part avec sa capture si on la retire.

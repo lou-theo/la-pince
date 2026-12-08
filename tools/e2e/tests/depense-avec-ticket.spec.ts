@@ -171,6 +171,7 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await page.getByRole('button', { name: 'Voir la capture 1' }).click();
   await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Capture 1 sur 2');
   await expect(first.getByRole('img', { name: 'Capture 1' })).toBeVisible();
+  // The viewer lists a line by its label alone, the two burgers alike: their choices show on the capture above.
   await expect(first.getByRole('button', { name: /^Burger classique/ }).first()).toBeVisible();
 
   // Slid by the wheel of a trackpad, as a finger would: the browser's own scrolling, which stops on the next capture.

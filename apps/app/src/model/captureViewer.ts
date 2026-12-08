@@ -195,7 +195,10 @@ const markOf = ({ line, unit, amount }: Unit, touched: boolean): ReadMark => ({ 
 /** Whether a separate amount typed can be a line of this list: a discount for a discount, an amount to pay for a dish or a fee. */
 const fitsList = (item: ItemDraft, list: ReadMark['list']) => (item.discount === true) === (list === 'discounts');
 
-/** What tells apart, over all the articles, separate amounts of the same list and label: description and amount, then either, then neither. */
+/**
+ * What tells apart, over all the articles, separate amounts of the same list and label: description and amount, then either, then neither. A line
+ * read without a description tells nothing apart by it without the amount: two dishes of the same name, one with choices, would cross.
+ */
 const PASSES = [
   { byDescription: true, byAmount: true },
   { byDescription: true, byAmount: false },
@@ -219,7 +222,8 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
         !taken.has(index) &&
         fitsList(item, unit.line.list) &&
         item.label.trim() === unit.line.label.trim() &&
-        (!byDescription || (item.description ?? '').trim() === (unit.line.description ?? '').trim()) &&
+        (!byDescription ||
+          ((byAmount || unit.line.description !== undefined) && (item.description ?? '').trim() === (unit.line.description ?? '').trim())) &&
         (!byAmount || typedCents(item.amount) === unit.amount),
     );
     if (place >= 0) {

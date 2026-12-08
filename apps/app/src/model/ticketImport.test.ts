@@ -139,6 +139,10 @@ describe('withReading', () => {
       undefined,
     ]);
     expect(`${long('Oignons')}, ${long('Cornichons')}, ${long('Tomates')}`.length).toBeGreaterThan(200);
+    // 200 characters exactly are kept, one more cuts the last choice.
+    const fitting = (first: number) => reading({ dishes: [{ ...dish('Tacos', [990], [at(0, 0)]), options: ['a'.repeat(first), 'b'.repeat(99)] }] });
+    const described = (first: number) => imported(expense(), fitting(first), ['a']).state.items[0]?.description;
+    expect([described(99)?.length, described(100)]).toStrictEqual([200, 'a'.repeat(100)]);
   });
 
   it('gives a dish never retouched the description of a later reading, a dish retouched keeping its own', () => {
