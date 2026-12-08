@@ -364,7 +364,7 @@ Le second navigateur, ouvert avant la saisie hors ligne, reçoit la troisième d
 
 Les soldes et le bloc « Par étiquette » sans filtre (l'étiquette et « Sans catégorie ») égalent au centime la référence des Stats (`balanceOf` et `tagStats` de `tools/e2e/src/reference.ts`), à qui le parcours passe ses trois dépenses, de montants qui se partagent sans reste.
 
-Le total des Stats sans filtre, l'en-tête de la liste filtrée sur l'étiquette (total, nombre, ma part), les chiffres clés des Stats sous ce filtre (total, nombre, ma part, payé) et son bloc « Par étiquette », l'étiquette seule, égalent des sommes des trois dépenses faites dans le spec.
+L'en-tête de la liste filtrée sur l'étiquette (total, nombre, ma part), les chiffres clés des Stats sous ce filtre (total, nombre, ma part, payé) et son bloc « Par étiquette », l'étiquette seule, égalent des sommes des trois dépenses faites dans le spec ; le total des Stats sans filtre, celui des dépenses de la référence et des trois dépenses.
 
 « Catégorie » supprimé depuis ses réglages sur le second navigateur, l'alerte dit que l'étiquette sera retirée des 3 dépenses et que la section disparaît de la saisie.
 
