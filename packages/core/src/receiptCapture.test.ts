@@ -3,8 +3,18 @@ import { describe, expect, it } from 'vitest';
 
 import type { Cents } from './amount.ts';
 import { readReceiptCapture, type ReceiptCaptureRead, receiptCaptureReadSchema, type ReceiptRow, splitLinePrice } from './receiptCapture.ts';
-import { deliverooDish, fixtureCapture, type FixtureOptions, type FixtureRow, uberEatsDish } from './receiptFixtures.ts';
-import { receiptCaptureOcrSchema } from './receiptOcr.ts';
+import {
+  BLACK_EMOJI_INK,
+  BLACK_INK,
+  deliverooDish,
+  EMOJI_INK,
+  fixtureCapture,
+  type FixtureOptions,
+  type FixtureRow,
+  GREY_INK,
+  uberEatsDish,
+} from './receiptFixtures.ts';
+import { type OcrInk, type OcrWord, type ReceiptCaptureOcr, receiptCaptureOcrSchema } from './receiptOcr.ts';
 
 const today = { today: '2026-12-06' };
 const read = (rows: readonly FixtureRow[], options?: FixtureOptions) => readReceiptCapture(fixtureCapture(rows, options), today);
@@ -413,14 +423,161 @@ describe('readReceiptCapture with two readings', () => {
       ...deliverooHeader,
       ...deliverooDish(2, 'Menu poulet', '27,80 €', ['Frites']),
       { text: '1 x Burger', price: '13,90 €', pageReads: '390€' },
+      // Read by the ink: a choice as large as the name, a black emoji.
+      { text: '1 x Wrap Æ#', price: '8,50 €', ink: BLACK_INK, inks: { x: GREY_INK, 'Æ#': BLACK_EMOJI_INK } },
+      { text: 'Sauce barbecue', indent: 3, size: 0.9, space: 0.3, ink: GREY_INK },
       { text: 'Frais de service', price: '2,49 €' },
-      { text: 'Total', price: '44,19 €' },
+      { text: 'Total', price: '52,69 €' },
     ];
     const expected = withoutBoxes(read(rows));
+    expect(expected).toContainEqual({ role: 'dish', text: 'Wrap', quantity: 1, options: ['Sauce barbecue'], amount: cents(850) });
     fc.assert(
       fc.property(fc.double({ min: 0.3, max: 5, noNaN: true }), fc.boolean(), (scale, splitPrice) => {
         expect(withoutBoxes(read(rows, { scale, splitPrice }))).toStrictEqual(expected);
       }),
+    );
+  });
+});
+
+describe('readReceiptCapture with the ink of the words', () => {
+  /** The capture as read where the app could not read the pixels. */
+  const withoutInk = (capture: ReceiptCaptureOcr): ReceiptCaptureOcr => ({
+    ...capture,
+    page: {
+      ...capture.page,
+      lines: capture.page.lines.map((line) => ({ ...line, words: line.words.map(({ text, box, confidence }) => ({ text, box, confidence })) })),
+    },
+  });
+  const named = (text: string, price: string, quantityInk = GREY_INK): FixtureRow => ({
+    text: `1 x ${text}`,
+    price,
+    ink: BLACK_INK,
+    inks: { x: quantityInk, 'Æ#': EMOJI_INK },
+  });
+  // As large as the name and right under it: only the ink tells the rest of a name from a choice.
+  const under = (text: string, ink: OcrInk, inks: Readonly<Record<string, OcrInk>> = {}): FixtureRow => ({
+    text,
+    indent: 3,
+    size: 0.9,
+    space: 0.3,
+    ink,
+    inks,
+  });
+
+  it('continues a dish’s name with a row of its ink only, a paler row being a choice', () => {
+    const rows = [
+      named('Burger maison', '13,90 €'),
+      under('(et ses frites)', BLACK_INK),
+      under('SAUCE BARBECUE', GREY_INK),
+      under('FRITES MAISON', GREY_INK),
+      { text: 'Total', price: '13,90 €', ink: BLACK_INK },
+    ];
+    expect(withoutBoxes(read(rows))).toStrictEqual([
+      { role: 'dish', text: 'Burger maison (et ses frites)', quantity: 1, options: ['SAUCE BARBECUE', 'FRITES MAISON'], amount: cents(1390) },
+      { role: 'total', text: 'Total', amount: cents(1390) },
+    ]);
+    // Without ink, the rules of the text alone.
+    expect(withoutBoxes(readReceiptCapture(withoutInk(fixtureCapture(rows)), today))[0]).toStrictEqual({
+      role: 'dish',
+      text: 'Burger maison (et ses frites) SAUCE BARBECUE FRITES MAISON',
+      quantity: 1,
+      amount: cents(1390),
+    });
+  });
+
+  it('measures the name without its quantity, grey on Android and black on an iPhone, and against the capture’s own ink', () => {
+    const choice = { ...GREY_INK, contrast: 72 };
+    for (const quantityInk of [GREY_INK, BLACK_INK]) {
+      expect(read([named('Burger', '9,00 €', quantityInk), under('Cheddar', choice)]).rows[0]).toMatchObject({
+        text: 'Burger',
+        options: ['Cheddar'],
+      });
+    }
+    // A dim capture: what is near the name's ink goes on with it, what is paler is a choice, whatever grey either is.
+    const dim = (contrast: number): OcrInk => ({ ...BLACK_INK, contrast });
+    const reading = read([{ text: '1 x Burger', price: '9,00 €', ink: dim(60) }, under('maison', dim(57)), under('Cheddar', dim(45))]);
+    expect(reading.rows[0]).toMatchObject({ text: 'Burger maison', options: ['Cheddar'] });
+  });
+
+  it('takes the emoji read as text out of a dish’s name, wherever they are, and out of its choices, each ending a choice', () => {
+    const reading = read([
+      named('Menu Æ# burger Æ#', '15,90 €'),
+      under('Jack Ÿÿ', BLACK_INK, { Ÿÿ: BLACK_EMOJI_INK }),
+      under('Frites Æ# Sauce', GREY_INK, { 'Æ#': EMOJI_INK }),
+      under('Ÿÿ', BLACK_INK, { Ÿÿ: BLACK_EMOJI_INK }),
+      under('Æ# Cheddar Æ# (1,00 €)', GREY_INK, { 'Æ#': EMOJI_INK }),
+    ]);
+    expect(withoutBoxes(reading)).toStrictEqual([
+      { role: 'dish', text: 'Menu burger Jack', quantity: 1, options: ['Frites', 'Sauce', 'Cheddar'], amount: cents(1590) },
+    ]);
+  });
+
+  it('keeps what only looks like an emoji: a bar, a narrow or a low sign, a wide word, a word on a coloured background, a word not that full', () => {
+    const capture = fixtureCapture([
+      { ...named('Menu ! burger', '15,90 €'), inks: { x: GREY_INK, '!': { ...BLACK_INK, fill: 74 } } },
+      under('SAUCE | Curry', GREY_INK, { '|': { ...GREY_INK, fill: 100 } }),
+      under('Frites Q8 maison', GREY_INK, { Q8: BLACK_EMOJI_INK }),
+      under('Burger ABCD', GREY_INK, { ABCD: BLACK_EMOJI_INK }),
+      under('Nouveau OK', GREY_INK, { Nouveau: { ...EMOJI_INK, fill: 95 }, OK: { ...BLACK_EMOJI_INK, fill: 50 } }),
+    ]);
+    const low = (word: OcrWord): OcrWord => (word.text === 'Q8' ? { ...word, box: { ...word.box, y1: word.box.y0 + 5 } } : word);
+    const lowered = { ...capture, page: { ...capture.page, lines: capture.page.lines.map((line) => ({ ...line, words: line.words.map(low) })) } };
+    expect(readReceiptCapture(lowered, today).rows[0]).toMatchObject({
+      text: 'Menu ! burger',
+      options: ['Curry', 'Frites Q8 maison', 'Burger ABCD', 'Nouveau OK'],
+    });
+  });
+
+  it('takes as Uber Eats’s question a row set right of the answers only when it is darker than them', () => {
+    const question = (text: string, ink: OcrInk): FixtureRow => ({ text, indent: 3.5, size: 0.75, space: 1, ink });
+    const answer = (text: string, ink?: OcrInk): FixtureRow => ({
+      text: `${text} 0,00 €`,
+      indent: 2,
+      size: 0.75,
+      space: 1,
+      ...(ink === undefined ? {} : { ink }),
+    });
+    const rows = (answerInk?: OcrInk) => [
+      { text: '€ Reçu', ink: BLACK_INK },
+      { text: '1 Tacos à composer', price: '9,70 €', ink: BLACK_INK },
+      question('Sauces au choix', BLACK_INK),
+      answer('Curry', answerInk),
+      question('Supplément fromage', GREY_INK),
+    ];
+    expect(read(rows(GREY_INK)).rows[0]?.options).toStrictEqual(['Curry', 'Supplément fromage']);
+    // Answers without ink: set right of them is enough, as without any ink.
+    expect(read(rows()).rows[0]?.options).toStrictEqual(['Curry']);
+    expect(readReceiptCapture(withoutInk(fixtureCapture(rows(GREY_INK))), today).rows[0]?.options).toStrictEqual(['Curry']);
+  });
+
+  it('changes nothing of the roles, amounts and quantities, nor of the rows other than the dishes', () => {
+    const rows: FixtureRow[] = [
+      ...deliverooHeader.map((row) => ({ ...row, ink: BLACK_INK })),
+      { text: '2 x Burger Æ#', price: '27,80 €', ink: BLACK_INK, inks: { x: GREY_INK, 'Æ#': EMOJI_INK } },
+      under('Frites', GREY_INK),
+      { text: '1 x Smoky 8h,', price: '12,90 €', pageReads: null, ink: BLACK_INK, inks: { x: GREY_INK, '8h,': EMOJI_INK } },
+      // An emoji read as the quantity: the quantity stays as read.
+      { text: '2 Wrap', price: '17,00 €', ink: BLACK_INK, inks: { '2': EMOJI_INK } },
+      { text: 'Frais de service Æ#', price: '2,49 €', ink: BLACK_INK, inks: { 'Æ#': EMOJI_INK } },
+      { text: 'Total', price: '60,19 €', ink: BLACK_INK },
+    ];
+    const capture = fixtureCapture(rows);
+    const notDishes = (reading: ReceiptCaptureRead) =>
+      withoutBoxes(reading).map((row) => (row.role === 'dish' ? { ...row, text: undefined, options: undefined } : row));
+    const withInk = readReceiptCapture(capture, today);
+    expect(notDishes(withInk)).toStrictEqual(notDishes(readReceiptCapture(withoutInk(capture), today)));
+    expect(withInk.rows.filter((row) => row.role === 'dish').map((row) => [row.text, row.quantity, row.options])).toStrictEqual([
+      ['Burger', 2, ['Frites']],
+      ['Smoky', 1, undefined],
+      ['Wrap', 2, undefined],
+    ]);
+  });
+
+  it('reads an order the same whatever the ink of its capture, so that two captures of it merge', () => {
+    const order = (name: OcrInk, choice: OcrInk) =>
+      read([{ ...named('Burger', '9,00 €'), ink: name }, under('maison', name), under('Cheddar', choice)]);
+    expect(withoutBoxes(order(BLACK_INK, GREY_INK))).toStrictEqual(
+      withoutBoxes(order({ ...BLACK_INK, contrast: 92 }, { ...GREY_INK, contrast: 70 })),
     );
   });
 });
