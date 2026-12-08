@@ -143,6 +143,41 @@ describe('a separate amount', () => {
     }
   });
 
+  it('saves the description trimmed, keeps an empty or blank one out, and counts a description touched as a change', () => {
+    const described = (description: string): FormAction => ({
+      type: 'item',
+      index: undefined,
+      item: { label: 'Burger', description, amount: '10', members: [alice] },
+    });
+    const entry = entryOf(apply(forFour('40'), described(' Cheddar, Frites ×2 ')));
+    expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([
+      { label: 'Burger', description: 'Cheddar, Frites ×2', amount: 1_000, members: [alice] },
+    ]);
+    for (const description of ['', '   ']) {
+      const blank = entryOf(apply(forFour('40'), described(description)));
+      expect(blank.version === 2 ? blank.items : undefined).toStrictEqual([{ label: 'Burger', amount: 1_000, members: [alice] }]);
+    }
+    const initial = apply(forFour('40'), described('Cheddar'));
+    expect(
+      hasChanged(
+        initial,
+        apply(initial, { type: 'item', index: 0, item: { label: 'Burger', description: ' Cheddar ', amount: '10', members: [alice] } }),
+      ),
+    ).toBe(false);
+    expect(
+      hasChanged(
+        initial,
+        apply(initial, { type: 'item', index: 0, item: { label: 'Burger', description: 'Bacon', amount: '10', members: [alice] } }),
+      ),
+    ).toBe(true);
+    // A description left blank says the same as none.
+    expect(hasChanged(initial, apply(initial, { type: 'item', index: 0, item: { label: 'Burger', amount: '10', members: [alice] } }))).toBe(true);
+    const none = apply(forFour('40'), item('10', [alice], 'Burger'));
+    expect(
+      hasChanged(none, apply(none, { type: 'item', index: 0, item: { label: 'Burger', description: ' ', amount: '10', members: [alice] } })),
+    ).toBe(false);
+  });
+
   it('keeps its rank when opened again, goes to the end when added, and the others move up when one is taken away', () => {
     const three = apply(forFour('100'), item('10', [alice], 'A'), item('20', [bob], 'B'), item('30', [carol], 'C'));
     const edited = apply(three, { type: 'item', index: 1, item: { label: 'B2', amount: '25', members: [bob, dave] } });
@@ -455,6 +490,27 @@ describe('editForm on a version 2', () => {
     });
     expect(editForm(operation)).toMatchObject({ mode: 'weights', weights: { alice: '1', bob: '2', carol: '1,5' }, items: [{ label: 'Vin' }] });
     keepsShares(operation);
+  });
+
+  it('opens the description of a separate amount and saves it back, none when it had none', () => {
+    const operation = v2({
+      total: 3_000,
+      lines: [],
+      items: [
+        { label: 'Burger', description: 'Cheddar, Frites ×2', amount: 2_000, members: ['alice'] },
+        { amount: 1_000, members: ['bob'] },
+      ],
+    });
+    const form = editForm(operation);
+    expect(form.items).toStrictEqual([
+      { label: 'Burger', description: 'Cheddar, Frites ×2', amount: '20,00', members: [alice] },
+      { label: '', amount: '10,00', members: [bob] },
+    ]);
+    const entry = entryOf(form);
+    expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([
+      { label: 'Burger', description: 'Cheddar, Frites ×2', amount: 2_000, members: [alice] },
+      { amount: 1_000, members: [bob] },
+    ]);
   });
 
   it('opens fixed amounts with separate amounts typed, a member of a separate amount alone left free', () => {

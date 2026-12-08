@@ -216,9 +216,17 @@
   --stack-avatar-size: 1.375rem;
 }
 
-/* On two lines at most, a long label beside its amount. */
+/* Its label, and its description below in small grey, beside its amount. */
+.itemLabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* On two lines at most, a long label or description beside its amount. */
 .itemName,
-.itemUnnamed {
+.itemUnnamed,
+.itemDescription {
   display: -webkit-box;
   overflow: hidden;
   font-size: 1rem;
@@ -230,6 +238,11 @@
 
 .itemUnnamed {
   color: var(--color-muted);
+}
+
+.itemDescription {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
 }
 
 .itemEach {

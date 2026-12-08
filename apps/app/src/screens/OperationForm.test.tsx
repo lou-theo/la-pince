@@ -602,12 +602,16 @@ describe('separate amounts and shares with decimals', () => {
     await user.click(screen.getByRole('button', { name: 'Montant à part ou remise' }));
     let sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
     await user.type(sheet.getByLabelText('Montant'), '12');
+    await user.type(sheet.getByLabelText('Description (facultatif)'), 'Pression');
     await user.click(sheet.getByRole('button', { name: 'Alice' }));
     await user.click(sheet.getByRole('button', { name: 'OK' }));
     const line = screen.getByRole('button', { name: /^Sans nom/ });
+    // Without a label, « Sans nom » stays, the description under it.
+    expect(line.textContent).toMatch(/^Sans nomPression/);
     await user.click(line);
     sheet = within(screen.getByRole('dialog', { name: 'Montant à part' }));
     expect(sheet.getByLabelText<HTMLInputElement>('Montant').value).toBe('12');
+    expect(sheet.getByLabelText<HTMLInputElement>('Description (facultatif)').value).toBe('Pression');
     expect(sheet.getByRole('button', { name: 'Alice' }).getAttribute('aria-pressed')).toBe('true');
     await user.clear(sheet.getByLabelText('Montant'));
     await user.type(sheet.getByLabelText('Montant'), '50');
@@ -757,6 +761,7 @@ describe('separate amounts and shares with decimals', () => {
     expect(sheet.getByText('Pour qui · 3')).toBeDefined();
     expect(sheet.getByText(/le reste se partage comme si elle n'existait pas/)).toBeDefined();
     await user.type(sheet.getByLabelText('Quoi (facultatif)'), 'Code promo');
+    await user.type(sheet.getByLabelText('Description (facultatif)'), 'Bienvenue');
     // A cent for three rounds each part to 0: nothing said rather than « 0,00 € de moins chacun ».
     await user.type(sheet.getByLabelText('Montant'), '0,01');
     expect(sheet.queryByText(/de moins/)).toBeNull();
@@ -778,10 +783,12 @@ describe('separate amounts and shares with decimals', () => {
     await user.click(sheet.getByRole('button', { name: 'À payer' }));
     expect(sheet.getByText('Pour qui · 1')).toBeDefined();
     await user.click(sheet.getByRole('button', { name: 'Remise' }));
+    // The switch keeps what was typed, the description too.
+    expect(sheet.getByLabelText<HTMLInputElement>('Description (facultatif)').value).toBe('Bienvenue');
     await user.click(sheet.getByRole('button', { name: 'OK' }));
 
     const line = screen.getByRole('button', { name: /^Code promo/ });
-    expect(shown(line.textContent)).toMatch(new RegExp(`^Code promo[A-Z]+${shown(euros('9,00'))} de moins pour moi remise9,00$`));
+    expect(shown(line.textContent)).toMatch(new RegExp(`^Code promoBienvenue[A-Z]+${shown(euros('9,00'))} de moins pour moi remise9,00$`));
     expect(line.querySelector('[data-discount="true"]')?.textContent).toBe('9,00');
     // What was paid, under the title of the reminder.
     expect(screen.getByText(shown(`${euros('21,00')} payés par moi · aujourd’hui`))).toBeDefined();
@@ -793,7 +800,9 @@ describe('separate amounts and shares with decimals', () => {
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
-    expect(posted).toMatchObject([{ entry: { version: 2, total: 3_000, items: [{ label: 'Code promo', amount: -900, members: ['m2'] }] } }]);
+    expect(posted).toMatchObject([
+      { entry: { version: 2, total: 3_000, items: [{ label: 'Code promo', description: 'Bienvenue', amount: -900, members: ['m2'] }] } },
+    ]);
   });
 
   it('keeps a discount opened again for its own members, even none, whatever the switch', async () => {

@@ -1,4 +1,4 @@
-import type { Member, MemberId } from '@la-pince/core';
+import { MAX_ITEM_DESCRIPTION_LENGTH, type Member, type MemberId } from '@la-pince/core';
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -37,13 +37,13 @@ interface ItemSheetProps {
 
 /**
  * A separate amount, in a sheet from the bottom, a native modal dialog opened as it mounts: an amount to pay or a discount, what it is (optional),
- * its amount and who shares it, among the members checked. « OK » keeps it, greyed until an amount above 0 reads, someone is chosen and the
+ * its amount, what it holds beyond its label (optional) and who shares it, among the members checked. « OK » keeps it, greyed until an amount above 0 reads, someone is chosen and the
  * discounts stay under the amount entered; Escape or the backdrop leave it as it was. Rendered outside the form of the expense, so that Enter in its
  * fields validates the sheet, not the expense.
  */
 export function ItemSheet({ view, members, shortName, initial, isNew, reached, read, check, onDone, onClosed }: ItemSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
-  const ids = { title: useId(), label: useId(), amount: useId() };
+  const ids = { title: useId(), label: useId(), description: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
   const [draft, setDraft] = useState(initial);
   // Until a member is chosen by hand, a new discount is for every member checked and a new amount to pay for nobody (decision Import de ticket).
@@ -99,6 +99,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, r
               onClick={() => {
                 setDraft({
                   label: draft.label,
+                  ...(draft.description === undefined ? {} : { description: draft.description }),
                   amount: draft.amount,
                   members: chosen ? draft.members : value ? members.map((member) => member.id) : [],
                   ...(value ? { discount: true } : {}),
@@ -143,6 +144,20 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, r
           </Box>
         </div>
         <FieldError id={ids.amount} error={reachError} />
+        <Box id={ids.description} label={m.form_item_description()} error={undefined}>
+          <input
+            id={ids.description}
+            className={formStyles.input}
+            type="text"
+            autoComplete="off"
+            maxLength={MAX_ITEM_DESCRIPTION_LENGTH}
+            value={draft.description ?? ''}
+            aria-labelledby={`${ids.description}-label`}
+            onChange={(event) => {
+              setDraft({ ...draft, description: event.target.value });
+            }}
+          />
+        </Box>
         {read}
         {read !== undefined && draft.label.trim() !== initial.label.trim() ? (
           <p className={styles.discountHint}>{m.ticket_label_retouched()}</p>

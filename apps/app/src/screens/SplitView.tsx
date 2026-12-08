@@ -49,6 +49,7 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
                         <span className={styles.discountTag}>{m.operation_discount()}</span>
                       </>
                     ) : null}
+                    {item.description === undefined ? null : <span className={styles.description}>{item.description}</span>}
                     <span className={styles.sub}>
                       {members.length === 1 && alone !== undefined ? (
                         m.operation_item_for({ name: shortName(view, alone, 'object') })

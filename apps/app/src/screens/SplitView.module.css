@@ -18,6 +18,15 @@
   color: var(--color-muted);
 }
 
+/* Under the label of a separate amount, in full: what it holds (the choices of a dish). */
+.description {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 /* What the split says above the lines, and « total » over their column. */
 .headingRow {
   display: flex;
