@@ -568,13 +568,13 @@ Une somme donne le montant que la commande a retenu, l'autre lecture du total qu
 
 `reopened` rapproche une dépense enregistrée avec ses captures, rouverte par `editForm`, de la lecture de ses captures gardées : chaque montant à part est rapproché d'un article d'une ligne lue de même rubrique (une remise d'une remise, un montant à payer d'un plat ou d'un frais) et de même libellé, espaces de bord ignorés.
 
-La description compte comme le libellé : un montant à part n'est rapproché que d'une ligne de même description (aucune des deux, ou la même), pour que deux plats de même nom et même prix ne se croisent pas, même quand la capture de l'un n'est pas encore chargée (hors ligne).
+La description compte comme le libellé : un montant à part n'est rapproché que d'une ligne de même description (aucune des deux, ou la même), pour que deux plats de même nom et même prix aux choix différents ne se croisent pas, même quand la capture de l'un n'est pas encore chargée (hors ligne).
 
 Le montant départage deux montants à part de même libellé et même description : une première passe rapproche les articles des montants à part de même montant, une seconde les articles restants de tout montant à part de même libellé et même description.
 
 Un libellé ou une description retouchés ne se rapprochent pas, leur ligne reste tapée.
 
-Une ligne tapée au libellé d'une ligne lue retirée à la main est rapprochée de cette ligne, et part avec sa capture si on la retire.
+Une ligne tapée au libellé et à la description d'une ligne lue retirée à la main est rapprochée de cette ligne, et part avec sa capture si on la retire.
 
 Un montant à part rapproché est lu et retouché : une lecture suivante le garde tel quel, et un frais ou une remise ne suit plus les cochés.
 
