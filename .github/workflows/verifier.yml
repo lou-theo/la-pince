@@ -43,6 +43,7 @@ jobs:
           echo "E2E_BASE_DIST=$RUNNER_TEMP/base/apps/app/dist" >> "$GITHUB_ENV"
       # End to end: the app built with its service worker, in Chromium and WebKit, against the Worker on a local D1.
       - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps chromium webkit
+      - run: nproc && free -g
       - run: pnpm e2e
 
   deployer:
