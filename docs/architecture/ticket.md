@@ -206,11 +206,11 @@ Une capture de plus de 3 000 px de haut se lit en tranches de 3 000 px qui se ch
 
 Les boîtes reviennent aux pixels de la capture d'origine (décalage de la zone, division par son agrandissement), bornées à la zone ; textes coupés à 500 caractères sans couper un caractère en deux, confiance ramenée entre 0 et 100, 100 mots par ligne et 500 lignes par lecture : les bornes de `receiptCaptureOcrSchema`.
 
-Chaque mot de la page porte son encre (`ink`), mesurée par `measureLine` sur le canvas de la page déjà dessiné, une fois la zone lue et avant de le vider : la bande des prix, agrandie et lue en chiffres seuls, n'en porte pas.
+Chaque mot de la page dont la boîte tient sur le dessin porte son encre (`ink`), mesurée par `measureLine` sur le canvas de la page déjà dessiné, une fois la zone lue et avant de le vider : la bande des prix, agrandie et lue en chiffres seuls, n'en porte pas.
 
 L'encre donne trois nombres de 0 à 100 : `contrast`, l'écart entre le texte et son fond (100 noir sur blanc comme blanc sur noir, 50 environ pour un gris moyen, quel que soit le thème) ; `chroma`, la couleur du texte (0 pour un gris, du noir ou du blanc) ; `fill`, la part de sa boîte que le texte couvre, une lettre en laissant la plus grande part vide et un emoji la remplissant.
 
-Le fond d'un mot est la couleur médiane du bord de sa boîte élargie d'un quart de sa hauteur : la boîte du moteur longe les barres des capitales, voire en coupe le haut, et son propre bord prendrait le texte pour le fond.
+Le fond d'un mot est la médiane, canal par canal, des couleurs du bord de sa boîte élargie d'un quart de sa hauteur : la boîte du moteur longe les barres des capitales, voire en coupe le haut, et son propre bord prendrait le texte pour le fond.
 
 Un pixel de la boîte est du texte à 24 niveaux du fond ou plus (le bruit d'un JPEG sur un aplat reste en dessous) ; `contrast` est l'écart du cœur du texte, les 10 % de ses pixels les plus éloignés du fond, ses bords étant lissés dans le fond ; `fill` compte les pixels à la moitié de cet écart ou plus, jamais à moins de 24 niveaux, et `chroma` est l'écart médian entre leur canal le plus haut et le plus bas.
 
