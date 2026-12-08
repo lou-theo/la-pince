@@ -438,6 +438,20 @@ describe('receiptCaptureOcrSchema', () => {
     expect(page([{ ...line, confidence: 101 }])).toBe(false);
     expect(page([{ ...line, box: { x0: -1, y0: 0, x1: 1, y1: 1 } }])).toBe(false);
   });
+
+  it('takes the ink of a word when the app measured it, whole and within 0 to 100, and reads a word without it', () => {
+    const capture = fixtureCapture([{ text: '1 x Burger', price: '9,00 €' }]);
+    const [line] = capture.page.lines;
+    const [word] = line?.words ?? [];
+    const page = (ink: unknown) =>
+      receiptCaptureOcrSchema.safeParse({ ...capture, page: { ...capture.page, lines: [{ ...line, words: [{ ...word, ink }] }] } }).success;
+    expect(page({ contrast: 92, chroma: 0, fill: 21 })).toBe(true);
+    expect(page({ contrast: 101, chroma: 0, fill: 21 })).toBe(false);
+    expect(page({ contrast: 92, fill: 21 })).toBe(false);
+    expect(page({ contrast: 92, chroma: 0, fill: 21, colour: 'grey' })).toBe(false);
+    expect(page(undefined)).toBe(false);
+    expect(receiptCaptureOcrSchema.safeParse(capture).success).toBe(true);
+  });
 });
 
 describe('splitLinePrice', () => {
