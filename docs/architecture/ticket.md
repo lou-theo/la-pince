@@ -568,11 +568,13 @@ Une somme donne le montant que la commande a retenu, l'autre lecture du total qu
 
 `reopened` rapproche une dépense enregistrée avec ses captures, rouverte par `editForm`, de la lecture de ses captures gardées : chaque montant à part est rapproché d'un article d'une ligne lue de même rubrique (une remise d'une remise, un montant à payer d'un plat ou d'un frais) et de même libellé, espaces de bord ignorés.
 
-La description puis le montant départagent deux montants à part de même libellé, en quatre passes sur tous les articles : même description et même montant, même description, même montant, puis tout montant à part de même libellé ; deux plats de même nom et même prix ne se croisent pas, et une description retouchée garde le rapprochement par le libellé.
+La description puis le montant départagent deux montants à part de même libellé, en quatre passes sur tous les articles : même description et même montant, même description, même montant, puis même libellé seul ; deux plats de même nom et même prix ne se croisent pas.
+
+Sans la description, seul un montant à part sans description est rapproché : un plat dont l'autre de même nom et même prix a été retiré à la main ne prend pas sa ligne, même quand sa propre capture n'est pas encore chargée (hors ligne).
 
 Une ligne lue sans description ne départage rien par elle sans le montant : un plat sans choix ne prend pas, à un autre prix, le plat de même nom dont la description a été effacée.
 
-Un libellé retouché ne se rapproche pas, sa ligne reste tapée.
+Un libellé ou une description retouchés ne se rapprochent pas, leur ligne reste tapée.
 
 Une ligne tapée au libellé d'une ligne lue retirée à la main est rapprochée de cette ligne, et part avec sa capture si on la retire.
 

@@ -327,17 +327,20 @@ describe('reopened', () => {
     expect(reopened(typed, reading, ['g']).items.map((item) => item.read?.unit)).toStrictEqual([1, 0]);
   });
 
-  it('tells two dishes of the same name and amount apart by their description, then matches a description retyped by its label', () => {
+  it('tells two dishes of the same name and amount apart by their description, one retyped matching no other line', () => {
     // The burger with cheddar taken out by hand: the one with bacon left keeps its own line, not the first of the same name and amount.
     const state = reopened(reopen(apply(imported(), { type: 'removeItem', index: 0 })), AB, ['a', 'b']);
     expect(state.items[0]?.read?.sources).toStrictEqual([{ capture: 'a', row: 4 }]);
     expect(state.receipt?.dismissed.map((mark) => mark.sources)).toStrictEqual([[{ capture: 'a', row: 3 }]]);
-    const retyped = reopened(reopen(retype(imported(), 1, { description: 'Bacon, sans oignons' })), AB, ['a', 'b']);
-    expect(retyped.items.slice(0, 2).map((item) => [item.description, item.read?.sources])).toStrictEqual([
-      ['Cheddar', [{ capture: 'a', row: 3 }]],
-      ['Bacon, sans oignons', [{ capture: 'a', row: 4 }]],
+    // The one with bacon left, the capture of the other alone read (the second one not loaded yet): it does not take its line.
+    const cheddarAlone = readReceiptOrder([
+      capture({ role: 'title', text: 'Le Comptoir Inventé' }, dish('Burger maison', 1390, { options: ['Cheddar'] })),
     ]);
-    expect(retyped.receipt?.dismissed).toStrictEqual([]);
+    expect(reopened(reopen(apply(imported(), { type: 'removeItem', index: 0 })), cheddarAlone, ['c']).items[0]?.read).toBeUndefined();
+    // A description retyped, as a label retyped: the separate amount stays typed, its line taken out by hand, the other keeping its own.
+    const retyped = reopened(reopen(retype(imported(), 1, { description: 'Bacon, sans oignons' })), AB, ['a', 'b']);
+    expect(retyped.items.map((item) => item.read?.sources[0]).slice(0, 2)).toStrictEqual([{ capture: 'a', row: 3 }, undefined]);
+    expect(retyped.receipt?.dismissed.map((mark) => mark.sources)).toStrictEqual([[{ capture: 'a', row: 4 }]]);
     // The one with bacon left at another price: its description still finds its line, before any of the same label.
     const repriced = reopened(reopen(retype(apply(imported(), { type: 'removeItem', index: 0 }), 0, { amount: '14,00' })), AB, ['a', 'b']);
     expect(repriced.items[0]?.read?.sources).toStrictEqual([{ capture: 'a', row: 4 }]);
