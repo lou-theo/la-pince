@@ -1,4 +1,4 @@
-# Safety net: replays the check lefthook runs before every push, then the end to end. The `verifier` job is required by the branch rule on main.
+# Safety net: replays the check lefthook runs before every push, beside the end to end. The `verifier` job is required by the branch rule on main.
 # The `deployer` job then publishes, on main only, the instance whose secrets are set (docs/auto-hebergement.md, docs/decisions/deploiement-continu.md).
 name: Vérifier
 
@@ -22,34 +22,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.p.outputs.code }}
-      tout: ${{ steps.p.outputs.tout }}
-      e2e: ${{ steps.p.outputs.e2e }}
+      code: ${{ steps.perimetre.outputs.code }}
+      tout: ${{ steps.perimetre.outputs.tout }}
+      e2e: ${{ steps.perimetre.outputs.e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # A PR is checked out as its merge commit: its first parent is the base branch, the diff with it is the PR.
           fetch-depth: 2
-      - id: p
+      - id: perimetre
         env:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" != pull_request ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"; echo "tout=true" >> "$GITHUB_OUTPUT"; echo "e2e=true" >> "$GITHUB_OUTPUT"
+            printf 'code=true\ntout=true\ne2e=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(git diff --name-only HEAD^1 HEAD)
-          printf '%s\n' "$files"
-          # Text only: Markdown anywhere and the docs folder, which Prettier and the line test of tools/docs check.
-          code=$(printf '%s\n' "$files" | grep -Ev '\.md$|^docs/' || true)
-          # Outside the packages (workspace, lockfile, lint and format configs, this workflow): every package may be affected.
-          racine=$(printf '%s\n' "$code" | grep -Ev '^(apps|packages|tools)/' || true)
-          # What the end to end runs: the app, the server, the core, the import that fills its groups, and the end to end itself.
-          e2e=$(printf '%s\n' "$code" | grep -E '^(apps|packages|tools/e2e|tools/import-tricount)/' || true)
-          echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "tout=$([ -n "$racine" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "e2e=$([ -n "$e2e$racine" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          .github/scripts/perimetre.test.sh
+          # Without renames, a file moved out of a package counts under its old path too.
+          git diff --no-renames --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/perimetre.sh | tee -a "$GITHUB_OUTPUT"
 
   # The checks of `pnpm verifier`, typecheck and tests limited on a PR to the packages it changes and those that depend on them.
   controles:
@@ -70,14 +62,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - if: needs.perimetre.outputs.tout == 'true'
         run: pnpm verifier
-      # The root package is left out: a doc changed beside the code would select it, and its scripts run every package.
+      # The root package is left out: a doc changed beside the code would select it, and its scripts run every package. Two tests always run, as
+      # they read by path what no dependency declares: the lines of docs/ (tools/docs) and the Worker the import is checked against.
       - if: needs.perimetre.outputs.tout != 'true' && needs.perimetre.outputs.code == 'true'
         run: |
           pnpm generate
           pnpm format:check
           pnpm lint
           pnpm --filter "...[HEAD^1]" --filter '!la-pince' typecheck
-          pnpm --filter "...[HEAD^1]" --filter '!la-pince' test
+          pnpm --filter "...[HEAD^1]" --filter '!la-pince' --filter @la-pince/docs --filter @la-pince/import-tricount test
       # Text only: format, and the length of the lines of the architecture docs.
       - if: needs.perimetre.outputs.code != 'true'
         run: |
@@ -139,7 +132,7 @@ jobs:
     needs: verifier
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # A build and a deployment, without the tests of `verifier`; generous, so as never to cut migrations short.
+    # A build and a deployment, without the checks; generous, so as never to cut migrations short.
     timeout-minutes: 20
     # Holds the secrets; the guide restricts it to main (docs/auto-hebergement.md). Without them every step is skipped, so a fork is not affected.
     environment: production

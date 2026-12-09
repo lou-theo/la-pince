@@ -1,4 +1,4 @@
-# Local net before push: CI only replays this check.
+# Local net before push: CI replays this check, on a PR limited to what it touches.
 pre-push:
   commands:
     verifier:
