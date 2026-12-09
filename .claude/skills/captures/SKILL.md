@@ -9,7 +9,7 @@ description: "Captures des écrans de La Pince pour une PR, sur le groupe de dé
 
 ## Quand
 
-- Toute PR qui change ce qu'un écran montre (composant, style, texte, nouvel écran) porte dans sa section Vérification la planche avant/après des seuls écrans qu'elle change, nommés par `--ecrans` : une planche de tous les écrans noie le changement et ne se relit pas.
+- Toute PR qui change ce qu'un écran montre (composant, style, texte, nouvel écran) porte, juste avant sa section repliée « Vérification » et hors d'elle, la planche avant/après des seuls écrans qu'elle change, nommés par `--ecrans` : une planche de tous les écrans noie le changement et ne se relit pas.
 - Six écrans au plus, choisis parmi ce que l'utilisateur voit changer ; les autres états (erreurs, variantes d'un même écran) sont nommés en une ligne dans « Vérification », sans image. Un changement qui touche beaucoup d'écrans (thème, composant partagé) se montre sur quelques écrans qui le représentent, cités comme tels.
 - Téléphone seul par défaut : la planche ordinateur (`--ordinateur`) seulement quand la PR change ce que l'ordinateur montre autrement que le téléphone (mise en page large, élément propre à l'ordinateur) : sinon l'ordinateur montre la colonne du téléphone, centrée.
 - Aucun GIF sur une PR, même quand elle change un parcours : l'outil ne filme qu'au cours de la passe complète, sans `--ecrans`, qui photographie tous les écrans et qu'aucune PR ne lance.
