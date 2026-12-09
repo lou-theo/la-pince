@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 
 import preset from '@la-pince/config/vitest';
-import { configDefaults, defineConfig, mergeConfig } from 'vitest/config';
+import { configDefaults, defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 
 import viteConfig from './vite.config.ts';
 
@@ -16,7 +16,7 @@ const isolated = globSync(include, { exclude: (path) => path.includes('node_modu
 );
 
 // The app's Vite plugins too: once Vite has run, Paraglide's output on disk points at modules that only its plugin serves.
-const config = mergeConfig(
+const config: ViteUserConfig = mergeConfig(
   mergeConfig(viteConfig, preset),
   defineConfig({
     test: {
