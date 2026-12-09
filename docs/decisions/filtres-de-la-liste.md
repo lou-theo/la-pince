@@ -1,6 +1,6 @@
 # Filtres de la liste des dépenses
 
-25/11/2026, sur maquettes non publiées validées par le mainteneur le 25/11 ; points dits par le mainteneur ou recos de l'assistant qu'il a acceptées ou n'a pas contestées, chacun le dit ; mise en œuvre : étape 16.
+25/11/2026, sur maquettes non publiées validées par le mainteneur le 25/11 ; points dits par le mainteneur ou recos de l'assistant qu'il a acceptées ou n'a pas contestées, chacun le dit ; mise en œuvre : fonction Filtres de la liste des dépenses.
 
 - (a) **besoin** dit par le mainteneur : retrouver une dépense ou un ensemble de dépenses dans la liste d'un groupe, par qui a payé, qui est concerné (plusieurs personnes pour l'un comme l'autre), montant, dates, type et titre, en deux niveaux, simple et avancé ; la cible avant le lot 2 portait déjà « filtre « me concerne », recherche par texte, payeur, participant, montant et date » (`docs/cadrage/README.md`, Périmètre) ; un an d'historique (250 opérations du 25/11/2025 au 16/11/2026) rend la liste longue à parcourir ; calcul des parts et des soldes inchangé
 - (b) **filtres simples en pastilles sous le titre du groupe** : « Me concerne » (j'ai une part, choix de l'assistant non contesté), « Payé par moi », « Filtres » ; aucun coché par défaut, « Me concerne » compris (dit par le mainteneur)

@@ -2,11 +2,17 @@
 
 ## Pourquoi
 
-<!-- Le besoin ou le problème, pour qui ; lien vers l'issue, l'étape du plan du cadrage ou la décision de `docs/decisions/`. -->
+<!-- Le besoin ou le problème, pour qui ; en première ligne, le lien de l'issue de la fonction puis `Closes #<sous-issue>` si la PR finit le morceau, `Refs #<sous-issue>` sinon ; pour un correctif ou de l'outillage hors découpage d'une fonction, `Closes #<son issue>` ; sans issue seulement pour une modification mineure (coquille, petite retouche de doc sans changement de règle). -->
 
 ## Ce que ça change
 
-<!-- Ce que l'utilisateur voit ou ce que le code fait de différent, en quelques lignes. -->
+<!-- Ce que l'utilisateur voit ou ce que le code fait de différent : une ou deux phrases qui résument, puis, si la PR touche plusieurs aspects, une sous-section `###` par aspect, en courts paragraphes, sans tableau ni liste à puces (la planche d'écrans a sa place plus bas). -->
+
+<details><summary>Choix assumés</summary>
+
+<!-- Chaque choix d'implémentation qu'un relecteur pourrait prendre pour un oubli ou un bug, avec sa raison ; « aucun » sinon. -->
+
+</details>
 
 ## Impact
 
@@ -17,6 +23,10 @@
 - Contrat de synchronisation (API, format des opérations) :
 - Données gardées sur le téléphone (IndexedDB, file d'envoi) :
 
-## Vérification
+<!-- Planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible : ici, hors du bloc replié. -->
 
-<!-- Tests ajoutés, parcours rejoué à la main ; planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible. -->
+<details><summary>Vérification</summary>
+
+<!-- Tests ajoutés, commandes jouées et leur résultat, parcours rejoué à la main, bilan de la revue. -->
+
+</details>

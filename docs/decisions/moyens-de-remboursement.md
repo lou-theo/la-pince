@@ -1,6 +1,6 @@
 # Moyens de remboursement et invités
 
-05/12/2026, demande du mainteneur : « renseigner dans les profils de chacun les préférences de remboursement : comment possible de rembourser (wero, paypal, rib, autre), permettre d'indiquer les infos nécessaires. Aussi permettre de renseigner si le profil ne peux rembourser qu'auprès de certaines personnes. » Cadrée le même jour avec lui sur maquettes, faites avant tout code à sa demande (« on devrait faire les maquettes plus tôt, avant de toucher aux données etc. ») et validées le 05/12 (« ça me parait bien, on peut engager la suite ») ; points dits par le mainteneur, sauf mention. Mise en œuvre : étape 22 du plan (`docs/cadrage/README.md`).
+05/12/2026, demande du mainteneur : « renseigner dans les profils de chacun les préférences de remboursement : comment possible de rembourser (wero, paypal, rib, autre), permettre d'indiquer les infos nécessaires. Aussi permettre de renseigner si le profil ne peux rembourser qu'auprès de certaines personnes. » Cadrée le même jour avec lui sur maquettes, faites avant tout code à sa demande (« on devrait faire les maquettes plus tôt, avant de toucher aux données etc. ») et validées le 05/12 (« ça me parait bien, on peut engager la suite ») ; points dits par le mainteneur, sauf mention. Mise en œuvre : fonction Moyens de remboursement et invités.
 
 Besoin sous la demande : quand un membre doit de l'argent, il trouve dans l'app comment payer son créancier (moyen, coordonnées, lien PayPal avec le montant) sans le lui demander ailleurs ; un invité occasionnel, qui n'a pas l'app, ne règle qu'avec le membre qui l'a amené, et les remboursements suggérés en tiennent compte.
 
@@ -60,4 +60,4 @@ Hors du périmètre : payer dans l'app (La Pince ouvre l'app du moyen ou copie s
 - Pastilles et feuille de paiement, textes de la fiche : un écran à retoucher, sans effet sur les données.
 - Format de montant refusé un jour par PayPal.Me : le lien part sans montant, le payeur le tape.
 - Un seul membre avec qui régler : un invité qui connaît deux membres en choisit un ; plusieurs demanderaient une règle de choix stable, que les options examinées n'offrent pas.
-- Calcul avec invités : une erreur fausse des virements suggérés, jamais les soldes ; d'où des tests au centime et de stabilité (étape 22, point 3).
+- Calcul avec invités : une erreur fausse des virements suggérés, jamais les soldes ; d'où des tests au centime et de stabilité (morceau du cœur de la fonction).
