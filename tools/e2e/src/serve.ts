@@ -72,7 +72,8 @@ export async function serveApp(dist: string, apiUrl: string): Promise<{ readonly
       }
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve));
+  // `localhost` resolves to ::1 first in some containers, where Node's fetch still dials 127.0.0.1: the address the tests' own requests reach.
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (address === null || typeof address === 'string') {
     throw new Error('The app server did not say where it listens');
