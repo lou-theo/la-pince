@@ -32,6 +32,8 @@ jobs:
           # A PR is checked out as its merge commit: its first parent is the base branch, the diff with it is the PR.
           fetch-depth: 2
       - id: perimetre
+        # Explicit bash adds pipefail: a failed diff or script must fail the step, not leave the outputs empty, which would skip every check.
+        shell: bash
         env:
           EVENT: ${{ github.event_name }}
         run: |

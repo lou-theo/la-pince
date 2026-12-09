@@ -16,7 +16,7 @@ Sur une PR, le job `perimetre` (`.github/scripts/perimetre.sh`, testé par `peri
 
 Une PR de Markdown ou de `docs/` seuls ne passe que le format et la longueur des lignes du doc d'architecture.
 
-Une PR qui ne touche que des paquets garde le format et le lint entiers, et limite typecheck et tests aux paquets qu'elle change et à ceux qui en dépendent (`pnpm --filter "...[HEAD^1]"`), plus deux qui lisent par chemin ce qu'aucune dépendance ne déclare : `tools/docs` (lignes de `docs/`) et `tools/import-tricount` (le Worker du serveur) ; le bout en bout ne tourne que si l'app, le serveur, le cœur, l'import ou `tools/e2e` changent.
+Une PR qui ne touche que des paquets garde le format et le lint entiers, et limite typecheck et tests aux paquets qu'elle change et à ceux qui en dépendent (`pnpm --filter "...[HEAD^1]"`), plus deux qui lisent par chemin ce qu'aucune dépendance ne déclare : `tools/docs` (lignes de `docs/`) et `tools/import-tricount` (le Worker du serveur) ; le bout en bout ne tourne que si `apps/`, `packages/`, l'import ou `tools/e2e` changent.
 
 Un fichier hors des paquets (lockfile, configs, workflows) relance tout.
 
