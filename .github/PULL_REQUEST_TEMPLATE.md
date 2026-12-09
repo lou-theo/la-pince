@@ -2,7 +2,7 @@
 
 ## Pourquoi
 
-<!-- Le besoin ou le problème, pour qui ; lien vers l'issue de la fonction ou la décision de `docs/decisions/`. -->
+<!-- Le besoin ou le problème, pour qui ; lien de l'issue de la fonction en première ligne, puis `Closes #<sous-issue>` si la PR finit le morceau, `Refs #<sous-issue>` sinon ; ou la décision de `docs/decisions/`. -->
 
 ## Ce que ça change
 

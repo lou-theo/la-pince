@@ -1,6 +1,6 @@
 # Alternative à Tricount : La Pince
 
-**Conclusion** : aucune app existante ne convenait ; le groupe développe la sienne, **La Pince**, une PWA open source sans compte, que chaque groupe héberge gratuitement sur son compte Cloudflare (Workers et D1). Avancement dans le kanban [La Pince](https://github.com/users/lou-theo/projects/2), une issue par fonction ; ce fichier ne change qu'avec le besoin, le périmètre ou ce qu'on sait.
+**Conclusion** : aucune app existante ne convenait ; le groupe développe la sienne, **La Pince**, une PWA open source sans compte, que chaque groupe héberge gratuitement sur son compte Cloudflare (Workers et D1). Avancement dans le kanban [La Pince](https://github.com/users/lou-theo/projects/2) (décision [Suivi dans les issues](../decisions/suivi-dans-les-issues.md)) ; ce fichier ne change qu'avec le besoin, le périmètre ou ce qu'on sait.
 
 Contexte : le mainteneur utilise Tricount depuis longtemps avec un groupe d'amis, frustré par « des fonctionnalités basiques que nous trouvons manquantes, des lenteurs, une app qui ne fonctionne pas super bien » (dit par le mainteneur). Déclencheur : un bug Tricount, en cours le 16/11 (date de début non précisée), empêche les apps du groupe de se synchroniser (dit par le mainteneur).
 
@@ -52,10 +52,6 @@ Les 52 décisions numérotées d'avant cette organisation, citées par les PR #1
 1. **Manques de Sesterce** (16/11) : ce qui manque à Sesterce pour le groupe, demandé au mainteneur, sans réponse ; non bloquant.
 2. **Découpage au-delà de la version 1** (16/11) : « on sera à beaucoup plus que 3 ou 4 versions » (dit par le mainteneur) ; suite indicative dans la décision [Version 1](../decisions/version-1.md) ; les retours du groupe (`retours-du-groupe.md`) restent à y répartir.
 3. **Sélections rapides des membres** (17/11) : « ordre alpha ne me semble pas judicieux, à voir plus tard », « l'idée des sélection rapide me semble bien, surement à combiner à termes avec la catégorie de dépense » (dit par le mainteneur) ; ordre de la liste tranché (décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)), restent le mécanisme et la version des sélections rapides. Frais de commande à répartir : « on verra plus tard » (17/11).
-
-## Avancement
-
-Une issue GitHub par fonction à venir ou en cours, ses morceaux en sous-issues, rangée par statut (À cadrer, À faire, En cours, Fait) dans le kanban [La Pince](https://github.com/users/lou-theo/projects/2) ; une PR ferme la sous-issue de son morceau en fusionnant. Les fonctions livrées se retrouvent par leur décision dans [`docs/decisions/`](../decisions/) et par le titre de leurs PR.
 
 ## Carte du dossier
 
