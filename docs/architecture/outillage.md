@@ -12,7 +12,13 @@ ESLint avec les règles strictes et typées de typescript-eslint, plus des règl
 
 `pnpm verifier` (textes compilés, format, lint, typecheck, tests) tourne avant chaque push par lefthook ; GitHub Actions le rejoue sur chaque PR (job `controles`) et lance en même temps `pnpm e2e` (navigateurs installés par la CI, d'où son absence du hook), un job par moteur sur sa propre machine (`e2e (chromium)`, `e2e (webkit)`, choisi par `E2E_BROWSER`). Le job `verifier`, requis pour fusionner dans `main`, n'est vert que si chacun des autres l'est ou a été écarté.
 
-Sur une PR, le job `perimetre` écarte ce que le changement ne peut pas casser (demande du mainteneur, 09/12 : « avoir ci qui tourne seulement pour ce qui est pertinent ») : une PR de Markdown ou de `docs/` seuls ne passe que le format et la longueur des lignes du doc d'architecture ; une PR qui ne touche que des paquets limite typecheck et tests à ceux qu'elle change et à ceux qui en dépendent (`pnpm --filter "...[HEAD^1]"`), le format et le lint restant entiers ; le bout en bout ne tourne que si l'app, le serveur, le cœur, l'import ou `tools/e2e` changent. Un fichier hors des paquets (lockfile, configs, workflow) relance tout, comme chaque push sur `main`, qui précède le déploiement.
+Sur une PR, le job `perimetre` (`.github/scripts/perimetre.sh`, testé par `perimetre.test.sh` au début du job) écarte ce que le changement ne peut pas casser ; chaque push sur `main`, qui précède le déploiement, lance tout.
+
+Une PR de Markdown ou de `docs/` seuls ne passe que le format et la longueur des lignes du doc d'architecture.
+
+Une PR qui ne touche que des paquets garde le format et le lint entiers, et limite typecheck et tests aux paquets qu'elle change et à ceux qui en dépendent (`pnpm --filter "...[HEAD^1]"`), plus deux qui lisent par chemin ce qu'aucune dépendance ne déclare : `tools/docs` (lignes de `docs/`) et `tools/import-tricount` (le Worker du serveur) ; le bout en bout ne tourne que si l'app, le serveur, le cœur, l'import ou `tools/e2e` changent.
+
+Un fichier hors des paquets (lockfile, configs, workflows) relance tout.
 
 Sur `main`, le job `deployer` publie ensuite l'instance dont les secrets sont posés (décision [Déploiement à chaque fusion](../decisions/deploiement-continu.md)).
 
