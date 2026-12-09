@@ -19,6 +19,12 @@ Repères : `tools/e2e`, Playwright, Chromium et WebKit.
 
 L'app construite comme à la livraison, service worker compris, servie depuis le disque à chaque requête avec `/api` passé au Worker dans workerd sur une D1 locale ; un groupe de démo par scénario et par navigateur, tiré du corpus sous d'autres identifiants et importé par l'outil d'import.
 
+Trois tests à la fois, un runner de repo public ayant 4 cœurs : les groupes par scénario et par navigateur les isolent.
+
+Trois fichiers passent seuls, une fois tous les autres finis (projets `chromium-alone` puis `webkit-alone`) : les budgets, qui mesurent une machine calme ; la restauration de la base, qui remet toutes les tables ; la nouvelle version, qui réécrit le service worker servi à toutes les pages. Un échec d'un autre test les fait sauter.
+
+Un de ces trois fichiers lancé à part prend `--no-deps`, sans quoi Playwright rejoue d'abord tous les autres tests.
+
 ## Performance
 
 Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.

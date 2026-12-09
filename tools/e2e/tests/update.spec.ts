@@ -30,8 +30,8 @@ async function comeBack(page: Page): Promise<void> {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
-test('a new version waits for the expense being entered, then reloads the page once it is given up', async ({ page }, info) => {
-  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+test('a new version waits for the expense being entered, then reloads the page once it is given up', async ({ page, browserName }, info) => {
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Saisie en cours');
   await watch(page);
@@ -65,7 +65,7 @@ test('a new version found while the reader of tickets preloads reloads the page 
     await new Promise((resolve) => setTimeout(resolve, 100));
     await route.fallback();
   });
-  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
   await expect.poll(() => asked).toBe(true);
   await watch(page);
 
@@ -79,7 +79,7 @@ test('a new version found while the reader of tickets preloads reloads the page 
 
 test('a new version found while the page sends requests reloads the page within seconds, each time', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'chromium', "Chromium's activation of a new service worker");
-  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
   for (const round of [1, 2, 3]) {
     // Requests sent as the new service worker is installed, when the old one is let go, as the reads of a return to the foreground may be.
     await page.evaluate(async () => {
@@ -105,8 +105,11 @@ test('a new version found while the page sends requests reloads the page within 
   }
 });
 
-test('a new version found when the app comes back to the foreground reloads the page at once, without a blank wait', async ({ page }, info) => {
-  await openAs(page, tokenFor(info.project.name, 'update'), 'Agathe');
+test('a new version found when the app comes back to the foreground reloads the page at once, without a blank wait', async ({
+  page,
+  browserName,
+}, info) => {
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
   await watch(page);
 
   const reloaded = page.waitForEvent('load');
