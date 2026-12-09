@@ -2,7 +2,7 @@
 
 ## Pourquoi
 
-<!-- Le besoin ou le problème, pour qui ; lien vers l'issue, l'étape du plan du cadrage ou la décision de `docs/decisions/`. -->
+<!-- Le besoin ou le problème, pour qui ; lien vers l'issue de la fonction ou la décision de `docs/decisions/`. -->
 
 ## Ce que ça change
 
