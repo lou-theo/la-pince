@@ -8,7 +8,7 @@
     "generate": "pnpm --recursive --if-present generate",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint --max-warnings 0 --concurrency 4 .",
+    "lint": "eslint --max-warnings 0 --concurrency 2 .",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "test": "pnpm --recursive --if-present test",
     "verifier": "pnpm generate && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
