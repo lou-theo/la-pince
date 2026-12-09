@@ -49,3 +49,4 @@ export async function readCapture(
   // A value is only written once checked: one that does not split comes from outside the server, and is served as missing.
   return value === null ? null : (splitStoredCapture(new Uint8Array(value)) ?? null);
 }
+// essai
