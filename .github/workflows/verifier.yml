@@ -100,8 +100,9 @@ jobs:
     # Playwright's image holds the browsers and their system libraries: installed from Ubuntu's mirror, WebKit's took 1.5 min, 7 once.
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.perimetre.outputs.playwright }}-noble
-      # Chromium shares memory between its processes through /dev/shm, which Docker caps at 64 MB.
-      options: --ipc=host
+      # Chromium shares memory between its processes through /dev/shm, which Docker caps at 64 MB. The runner's user, who owns the checkout: as
+      # root, git refuses a repository another user owns, and the hook install of `pnpm install` fails.
+      options: --ipc=host --user 1001
     timeout-minutes: 20
     env:
       E2E_BROWSER: ${{ matrix.navigateur }}
