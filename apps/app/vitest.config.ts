@@ -11,8 +11,8 @@ const exclude = [...configDefaults.exclude, 'src/**/*.browser.test.ts'];
 // Most files share their worker's modules, which spares loading React, Testing Library and happy-dom again for each; a file that replaces a
 // module or a global of the browser keeps its own, so that what it replaces never reaches another file.
 const replacesShared = /vi\.(mock|doMock|stubGlobal|stubEnv)\(|Object\.defineProperty\(|vi\.spyOn\((navigator|window|document|globalThis)\b/;
-const isolated = globSync(include, { exclude: (path) => path.includes('node_modules') }).filter(
-  (path) => !path.endsWith('.browser.test.ts') && replacesShared.test(readFileSync(path, 'utf8')),
+const isolated = globSync(include, { cwd: import.meta.dirname, exclude: (path) => path.includes('node_modules') }).filter(
+  (path) => !path.endsWith('.browser.test.ts') && replacesShared.test(readFileSync(new URL(path, import.meta.url), 'utf8')),
 );
 
 // The app's Vite plugins too: once Vite has run, Paraglide's output on disk points at modules that only its plugin serves.
@@ -21,6 +21,9 @@ const config: ViteUserConfig = mergeConfig(
   defineConfig({
     test: {
       environment: 'happy-dom',
+      // A global stubbed by a helper of src/testing, which the detection above does not read, is put back after each test all the same.
+      unstubGlobals: true,
+      unstubEnvs: true,
       setupFiles: ['src/test-setup.ts'],
       coverage: {
         include: ['src/**/*.{ts,tsx}'],
