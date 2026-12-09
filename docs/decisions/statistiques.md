@@ -1,6 +1,6 @@
 # Statistiques
 
-29/11/2026, demande du mainteneur : « un nouvel onglet statistique accessible depuis le menu en bas qui affiche différentes infos : les montants total du tricount, ma part à moi et d'autres infos et graphiques » ; maquettes de l'en-tête de la liste et de l'onglet validées par lui le même jour ; points dits par le mainteneur, sauf mention. Besoin sous la demande : savoir « où j'en suis » et « où part l'argent du groupe » sans quitter l'app, pour moi et pour un autre membre, sur tout l'historique ou sur une recherche. Mise en œuvre : étape 18 du plan (`docs/cadrage/README.md`).
+29/11/2026, demande du mainteneur : « un nouvel onglet statistique accessible depuis le menu en bas qui affiche différentes infos : les montants total du tricount, ma part à moi et d'autres infos et graphiques » ; maquettes de l'en-tête de la liste et de l'onglet validées par lui le même jour ; points dits par le mainteneur, sauf mention. Besoin sous la demande : savoir « où j'en suis » et « où part l'argent du groupe » sans quitter l'app, pour moi et pour un autre membre, sur tout l'historique ou sur une recherche. Mise en œuvre : fonction Statistiques.
 
 Toutes les statistiques ne comptent que les opérations dont l'effet porte `countsAsSpending` (décision [Nature et statistiques](nature-et-statistiques.md)), en centimes entiers ; le calcul des parts et des soldes de `packages/core` n'en est pas changé.
 
