@@ -6,7 +6,7 @@
 
 ## Ce que ça change
 
-<!-- Ce que l'utilisateur voit ou ce que le code fait de différent, en quelques lignes. -->
+<!-- Ce que l'utilisateur voit ou ce que le code fait de différent : une ou deux phrases qui résument, puis, si la PR touche plusieurs aspects, une sous-section `###` par aspect, en courts paragraphes, sans tableau avant/après ni longue liste à puces. -->
 
 <details><summary>Choix assumés</summary>
 
