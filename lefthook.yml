@@ -1,5 +1,5 @@
-# Local net before push: CI replays this check, on a PR limited to what it touches.
+# Local net before push, limited like the CI to what the branch changes since it left main; everything when that point is unknown.
 pre-push:
   commands:
     verifier:
-      run: pnpm verifier
+      run: if base=$(git merge-base origin/main HEAD 2>/dev/null); then .github/scripts/controles.sh "$base"; else pnpm verifier; fi

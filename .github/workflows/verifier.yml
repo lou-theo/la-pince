@@ -64,20 +64,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - if: needs.perimetre.outputs.tout == 'true'
         run: pnpm verifier
-      # The root package is left out: a doc changed beside the code would select it, and its scripts run every package. Two tests always run, as
-      # they read by path what no dependency declares: the lines of docs/ (tools/docs) and the Worker the import is checked against.
-      - if: needs.perimetre.outputs.tout != 'true' && needs.perimetre.outputs.code == 'true'
-        run: |
-          pnpm generate
-          pnpm format:check
-          pnpm lint
-          pnpm --filter "...[HEAD^1]" --filter '!la-pince' typecheck
-          pnpm --filter "...[HEAD^1]" --filter '!la-pince' --filter @la-pince/docs --filter @la-pince/import-tricount test
-      # Text only: format, and the length of the lines of the architecture docs.
-      - if: needs.perimetre.outputs.code != 'true'
-        run: |
-          pnpm format:check
-          pnpm --filter @la-pince/docs test
+      # The same selection as the hook before push, on the diff with the base branch.
+      - if: needs.perimetre.outputs.tout != 'true'
+        run: .github/scripts/controles.sh HEAD^1
 
   # End to end, one engine per machine: the app built with its service worker, against the Worker on a local D1.
   e2e:
