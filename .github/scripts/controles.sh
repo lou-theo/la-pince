@@ -10,7 +10,9 @@ scope=$(printf '%s\n' "$files" | "$here/perimetre.sh")
 code=$(printf '%s\n' "$scope" | sed -n 's/^code=//p')
 tout=$(printf '%s\n' "$scope" | sed -n 's/^tout=//p')
 # pnpm finds the packages changed since <base> by a git diff of its own: without renames too, a file moved out of a package selects it.
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false
+# Added to the pairs the environment may already hold.
+n=${GIT_CONFIG_COUNT:-0}
+export "GIT_CONFIG_KEY_$n=diff.renames" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_COUNT=$((n + 1))
 run() {
   if [ "${CONTROLES_DRY-}" = 1 ]; then echo "$*"; else "$@"; fi
 }

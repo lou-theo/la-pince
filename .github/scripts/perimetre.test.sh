@@ -34,11 +34,14 @@ commit() { git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
 git -C "$repo" init -q
 mkdir -p "$repo/packages/core" "$repo/docs"
 echo a > "$repo/packages/core/a.ts"
+echo a > "$repo/pnpm-lock.yaml"
 git -C "$repo" add -A
 commit a
 git -C "$repo" mv packages/core/a.ts docs/a.ts
 commit b
 script=$(cd "$here" && pwd)/controles.sh
+# A file outside the packages changed but not committed: the scope is that of the commits, which are what is pushed.
+echo x > "$repo/pnpm-lock.yaml"
 got=$(cd "$repo" && CONTROLES_DRY=1 "$script" HEAD^1 | head -1)
 [ "$got" = 'pnpm generate' ] || { echo "controles: a file moved out of a package gives '$got'"; exit 1; }
 if (cd "$repo" && CONTROLES_DRY=1 "$script" nope >/dev/null 2>&1); then echo 'controles: an unknown base does not stop it'; exit 1; fi
