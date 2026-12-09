@@ -1,4 +1,4 @@
-# Safety net: replays the check lefthook runs before every push. The `verifier` job is required by the branch rule on main.
+# Safety net: replays the check lefthook runs before every push, beside the end to end. The `verifier` job is required by the branch rule on main.
 # The `deployer` job then publishes, on main only, the instance whose secrets are set (docs/auto-hebergement.md, docs/decisions/deploiement-continu.md).
 name: Vérifier
 
@@ -16,11 +16,83 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verifier:
-    name: verifier
+  # What the change touches, so a PR runs only the checks that can fail because of it; main always runs them all, before deploying.
+  perimetre:
+    name: perimetre
     runs-on: ubuntu-latest
-    # Usually under 3 min; the system libraries of the browsers come from Ubuntu's mirror, which took 8 min once.
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.perimetre.outputs.code }}
+      tout: ${{ steps.perimetre.outputs.tout }}
+      e2e: ${{ steps.perimetre.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A PR is checked out as its merge commit: its first parent is the base branch, the diff with it is the PR.
+          fetch-depth: 2
+      - id: perimetre
+        # Explicit bash adds pipefail: a failed diff or script must fail the step, not leave the outputs empty, which would skip every check.
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            printf 'code=true\ntout=true\ne2e=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          .github/scripts/perimetre.test.sh
+          # Without renames, a file moved out of a package counts under its old path too.
+          git diff --no-renames --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/perimetre.sh | tee -a "$GITHUB_OUTPUT"
+
+  # The checks of `pnpm verifier`, typecheck and tests limited on a PR to the packages it changes and those that depend on them.
+  controles:
+    name: controles
+    needs: perimetre
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: needs.perimetre.outputs.tout == 'true'
+        run: pnpm verifier
+      # The root package is left out: a doc changed beside the code would select it, and its scripts run every package. Two tests always run, as
+      # they read by path what no dependency declares: the lines of docs/ (tools/docs) and the Worker the import is checked against.
+      - if: needs.perimetre.outputs.tout != 'true' && needs.perimetre.outputs.code == 'true'
+        run: |
+          pnpm generate
+          pnpm format:check
+          pnpm lint
+          pnpm --filter "...[HEAD^1]" --filter '!la-pince' typecheck
+          pnpm --filter "...[HEAD^1]" --filter '!la-pince' --filter @la-pince/docs --filter @la-pince/import-tricount test
+      # Text only: format, and the length of the lines of the architecture docs.
+      - if: needs.perimetre.outputs.code != 'true'
+        run: |
+          pnpm format:check
+          pnpm --filter @la-pince/docs test
+
+  # End to end, one engine per machine: the app built with its service worker, against the Worker on a local D1.
+  e2e:
+    name: e2e (${{ matrix.navigateur }})
+    needs: perimetre
+    if: needs.perimetre.outputs.e2e == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        navigateur: [chromium, webkit]
+    runs-on: ubuntu-latest
+    # The system libraries of the browsers come from Ubuntu's mirror, which took 8 min once.
+    timeout-minutes: 20
+    env:
+      E2E_BROWSER: ${{ matrix.navigateur }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,7 +105,6 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verifier
       # Base of the guard on the JS of the shell (tools/e2e/tests/budgets.spec.ts): the app of the first parent of the commit checked out, the base
       # branch for a PR (checked out as its merge commit), the previous main for a push; built apart with its own dependencies.
       - run: |
@@ -41,16 +112,29 @@ jobs:
           pnpm --dir "$RUNNER_TEMP/base" install --frozen-lockfile
           pnpm --dir "$RUNNER_TEMP/base" --filter @la-pince/app build
           echo "E2E_BASE_DIST=$RUNNER_TEMP/base/apps/app/dist" >> "$GITHUB_ENV"
-      # End to end: the app built with its service worker, in Chromium and WebKit, against the Worker on a local D1.
-      - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps "$E2E_BROWSER"
       - run: pnpm e2e
+
+  # The check the branch rule on main requires: green when every job that ran is, a job left out by the scope counting as passed.
+  verifier:
+    name: verifier
+    needs: [perimetre, controles, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTATS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTATS"
+          for r in $RESULTATS; do [ "$r" = success ] || [ "$r" = skipped ] || exit 1; done
 
   deployer:
     name: deployer
     needs: verifier
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # A build and a deployment, without the tests of `verifier`; generous, so as never to cut migrations short.
+    # A build and a deployment, without the checks; generous, so as never to cut migrations short.
     timeout-minutes: 20
     # Holds the secrets; the guide restricts it to main (docs/auto-hebergement.md). Without them every step is skipped, so a fork is not affected.
     environment: production

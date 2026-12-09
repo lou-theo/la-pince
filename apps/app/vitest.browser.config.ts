@@ -5,6 +5,12 @@ import viteConfig from './vite.config.ts';
 
 // The tests that need a real browser (`*.browser.test.ts`): the reader of tickets, its library served from `public/lecteur/` as on an instance,
 // in Chromium and WebKit, the engines of Android and iPhone. Run by `pnpm e2e`, which installs the browsers, rather than by `pnpm verifier`.
+const engines = ['chromium', 'webkit'] as const;
+const only = process.env.E2E_BROWSER;
+if (only !== undefined && !engines.some((engine) => engine === only)) {
+  throw new Error(`E2E_BROWSER: chromium or webkit, not ${only}`);
+}
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -15,7 +21,8 @@ export default mergeConfig(
         enabled: true,
         headless: true,
         provider: playwright(),
-        instances: [{ browser: 'chromium' }, { browser: 'webkit' }],
+        // E2E_BROWSER keeps one engine, as for the end to end (tools/e2e/playwright.config.ts).
+        instances: engines.filter((engine) => only === undefined || engine === only).map((engine) => ({ browser: engine })),
       },
     },
   }),
