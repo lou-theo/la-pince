@@ -55,3 +55,5 @@ Chaque code d'erreur passe par une table exhaustive (`src/i18n/errors.ts`).
 Vitest, happy-dom, Testing Library.
 
 Écrans rendus par leurs routes avec un faux transport dont les réponses passent par les schémas du cœur, fonctions pures de `src/model/` couvertes à 100 %.
+
+Deux projets Vitest (`apps/app/vitest.config.ts`) : la plupart des fichiers partagent les modules de leur worker (`isolate: false`), ce qui évite de recharger React, Testing Library et happy-dom pour chacun ; un fichier qui remplace un module ou un global du navigateur (`vi.mock`, `vi.stubGlobal`, `Object.defineProperty`, `vi.spyOn` sur `navigator`, `window`, `document`) est reconnu à la lecture de sa source et garde les siens ; un global remplacé par une aide de `src/testing/` est remis après chaque test (`unstubGlobals`). Un test ne dépend pas de l'ordre des autres : un module qui garde un état pour la vie de la page est remis entre deux tests, rechargé (`vi.resetModules`) ou ramené à son état de départ.

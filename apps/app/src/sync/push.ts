@@ -43,12 +43,14 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 
 /** The browser's own APIs; the service worker is registered by the app at start, in the built app only. */
 export function browserPushPlatform(): PushPlatform {
-  const support = supportOf();
   // `getRegistration` rather than `ready`, which never settles where no service worker is registered (dev server).
   const registration = async () => (await navigator.serviceWorker.getRegistration()) ?? undefined;
   return {
-    support,
-    permission: () => (support === 'ready' ? Notification.permission : 'denied'),
+    // Read at each use rather than at the first call: true to the browser as it is now, for nothing more than three checks.
+    get support() {
+      return supportOf();
+    },
+    permission: () => (supportOf() === 'ready' ? Notification.permission : 'denied'),
     requestPermission: () => Notification.requestPermission(),
     async getSubscription() {
       return (await registration())?.pushManager.getSubscription() ?? null;
