@@ -35,3 +35,5 @@ Le Worker sert aussi l'app construite (assets de Workers) : `/api/*` va au Worke
 Chaque instance est hébergée par son groupe, avec sa propre config ignorée par git ; config et commandes : `docs/auto-hebergement.md`.
 
 Workers Logs, activé par la config (`observability`), garde les lignes par requête à l'API et par message de la file, la console et les erreurs non gérées (Hono les écrit par `console.error` avant de répondre 500), lisibles dans le tableau de bord Cloudflare, sans code de journalisation en plus, ni outil externe (Sentry, Axiom), qui demanderait un compte de plus à chaque instance ; durée et quota : `docs/auto-hebergement.md`, Logs du serveur.
+
+Essai.
