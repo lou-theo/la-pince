@@ -8,6 +8,12 @@
 
 <!-- Ce que l'utilisateur voit ou ce que le code fait de différent, en quelques lignes. -->
 
+<details><summary>Choix assumés</summary>
+
+<!-- Chaque choix d'implémentation qu'un relecteur pourrait prendre pour un oubli ou un bug, avec sa raison ; « aucun » sinon. -->
+
+</details>
+
 ## Impact
 
 <!-- Pour chaque ligne, « aucun » ou ce qui change et comment c'est couvert. -->
@@ -17,6 +23,10 @@
 - Contrat de synchronisation (API, format des opérations) :
 - Données gardées sur le téléphone (IndexedDB, file d'envoi) :
 
-## Vérification
+<!-- Planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible : ici, hors du bloc replié. -->
 
-<!-- Tests ajoutés, parcours rejoué à la main ; planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible. -->
+<details><summary>Vérification</summary>
+
+<!-- Tests ajoutés, commandes jouées et leur résultat, parcours rejoué à la main, bilan de la revue. -->
+
+</details>
