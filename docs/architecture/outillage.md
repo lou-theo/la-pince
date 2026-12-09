@@ -12,7 +12,7 @@ ESLint avec les règles strictes et typées de typescript-eslint, plus des règl
 
 `pnpm verifier` (textes compilés, format, lint, typecheck, tests) tourne avant chaque push par lefthook ; GitHub Actions le rejoue sur chaque PR (job `controles`) et lance en même temps `pnpm e2e` (navigateurs installés par la CI, d'où son absence du hook), un job par moteur sur sa propre machine (`e2e (chromium)`, `e2e (webkit)`, choisi par `E2E_BROWSER`). Le job `verifier`, requis pour fusionner dans `main`, n'est vert que si chacun des autres l'est ou a été écarté.
 
-Le lint tourne sur deux fils (`--concurrency 2`) : ses règles lisent les types, et chaque fil monte son propre programme TypeScript, environ 1,5 Go de mémoire de plus par fil ; deux fils divisent sa durée par 1,6 sans charger la machine que d'autres vérifications partagent.
+Le lint tourne sur deux fils (`--concurrency 2`), pour le hook avant push : ses règles lisent les types, chaque fil monte ses propres programmes TypeScript (environ 1,5 Go de mémoire de plus), et sur un poste de 14 cœurs sa durée passe d'environ 30 s à 18 s ; sur le runner de la CI, elle reste d'environ 70 s, à deux fils comme à quatre.
 
 Sur une PR, le job `perimetre` (`.github/scripts/perimetre.sh`, testé par `perimetre.test.sh` au début du job) écarte ce que le changement ne peut pas casser ; chaque push sur `main`, qui précède le déploiement, lance tout.
 
