@@ -6,6 +6,8 @@ L'avancement vit dans des issues GitHub, jamais dans un fichier du repo : une is
 
 Une PR qui avance une fonction porte dans son titre la place de son morceau, « <fonction> (x/n) : … », et ferme la sous-issue du morceau qu'elle finit ; l'application (création des issues, mouvements des cartes, calcul de x/n, `Closes` ou `Refs`) est la règle « Où écrire » d'`AGENTS.md`.
 
+Forme d'une issue, demandée par le mainteneur le 09/12 (« la maniere dont sont ecrit les issues ne me va pas », « avec notamment parties contexte et objectif. ne pas parler de ce qui a déjà été fait, pas de sens, c'est les sous issues qui font ça », « avoir type "feature" et "run" ») : l'issue d'une fonction porte le type `Feature` ou `Run` et son corps tient en Contexte, Objectif et au plus une Approche (macro) ; ce qui est fait se lit dans les sous-issues fermées.
+
 Raisons : aucune PR ne touche plus un fichier commun pour dire son statut, donc deux PR menées en parallèle n'entrent plus en conflit pour cela ; l'issue d'une fonction montre son avancement en direct (sous-issues fermées sur le total), à jour à chaque fusion.
 
 Écartés : garder le plan dans `docs/cadrage/README.md` avec une ligne par morceau séparée par une ligne vide (moins de conflits entre fonctions, mais toujours un fichier commun que chaque PR modifie, et un statut figé dans le titre) ; un fichier par fonction (plus de conflit entre fonctions, mais pas d'avancement visible depuis une PR ni de vue d'ensemble).
