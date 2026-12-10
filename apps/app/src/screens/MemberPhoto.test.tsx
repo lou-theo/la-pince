@@ -258,11 +258,12 @@ describe('the sheet to add a member', () => {
     await user.type(within(sheet).getByRole('textbox', { name: 'Prénom' }), 'Zoé');
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter au groupe' }));
 
+    // The photo is sent once the member is added, a request after the one that adds them.
+    const photo = await photoVersionOf(syntheticJpeg(1));
     await waitFor(() => {
-      expect(server.group().members.at(-1)?.name).toBe('Zoé');
+      expect(server.group().members.at(-1)).toMatchObject({ name: 'Zoé', photo });
     });
     const zoe = server.group().members.at(-1);
-    expect(zoe?.photo).toBe(await photoVersionOf(syntheticJpeg(1)));
     expect(asked).toStrictEqual([`PUT /members/${zoe?.id ?? ''}/photo`]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
