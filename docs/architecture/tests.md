@@ -29,6 +29,12 @@ Aucune relance automatique : un test qui passe à la seconde tentative cacherait
 
 Chaque test en échec garde sa trace (`retain-on-failure`), que la CI publie en artefact `e2e-<navigateur>` pendant 14 jours, à ouvrir par `npx playwright show-trace` ou sur trace.playwright.dev ; les budgets n'en enregistrent pas, une trace pouvant ralentir la page que l'un d'eux chronomètre et leurs limites ayant été fixées sans elle.
 
+Un test instable a son issue, ouverte par la CI (job `instables`, `.github/scripts/instables.sh`) avec l'étiquette `instable` : quand un test échoue sur `main`, où sa PR passait, ou quand le job des tests de bout en bout d'une PR passe à la relance après un échec.
+
+Une issue par test, les deux moteurs ensemble ; chaque nouvel échec du même test la commente, avec le lien du run et de sa trace.
+
+L'issue d'un test instable n'entre pas seule au kanban : l'agent qui la trouve lui donne le type `Run` et sa carte.
+
 ## Performance
 
 Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.
