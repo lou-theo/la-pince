@@ -54,7 +54,7 @@ export function RenameField<E extends string>({
   useEffect(() => {
     if (draft === undefined && closed.current) {
       closed.current = false;
-      // The focus the closed form took with it only: a field reached while the name was being sent keeps it.
+      // Only the focus the removed form took with it: an element the person focused while the name was being sent keeps it.
       if (document.activeElement === null || document.activeElement === document.body) {
         pencil.current?.focus();
       }
