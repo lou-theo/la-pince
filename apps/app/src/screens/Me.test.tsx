@@ -190,6 +190,24 @@ describe('renaming in place', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Renommer Alicia' }));
   });
 
+  it('leaves the focus where the person moved it while the name was being sent, rather than taking it back to the pencil', async () => {
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user } = await open('/membres/m1?retour=%2Fsoldes', { hold });
+    await user.click(screen.getByRole('button', { name: 'Renommer Alice' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Prénom' }));
+    await user.type(screen.getByRole('textbox', { name: 'Prénom' }), 'Alicia{Enter}');
+    const back = screen.getByRole('link', { name: 'Retour aux soldes' });
+    act(() => {
+      back.focus();
+    });
+    release(undefined);
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: 'Prénom' })).toBeNull();
+    });
+    expect(screen.getByRole('heading', { level: 2, name: 'Alicia' })).toBeDefined();
+    expect(document.activeElement).toBe(back);
+  });
+
   it('renames by the buttons, the check greyed for a name another member has, which the server refuses too', async () => {
     const { user, edits } = await open('/membres/m1?retour=%2Fsoldes', {
       // Taken on the server meanwhile, which this phone does not know yet.

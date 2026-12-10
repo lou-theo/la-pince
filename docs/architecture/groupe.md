@@ -86,6 +86,8 @@ Tant que le navigateur se dit hors ligne, `useOnline` redemande au serveur toute
 
 Un nom déjà pris est grisé avant l'envoi par `memberNameKey`, et refusé par le serveur sinon. Une édition refusée ou restée sans réponse relance une lecture du groupe.
 
+Le renommage en place (`RenameField`, aussi sur les étiquettes, les types et les emoji) rend le focus au crayon une fois fermé, sauf si la personne l'a posé ailleurs pendant l'envoi : sa frappe dans un autre champ n'est pas détournée vers le crayon.
+
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
 ### Moyens de remboursement
