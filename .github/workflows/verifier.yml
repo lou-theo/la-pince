@@ -43,6 +43,7 @@ jobs:
             exit 0
           fi
           .github/scripts/perimetre.test.sh
+          .github/scripts/instables.test.sh
           # Without renames, a file moved out of a package counts under its old path too.
           git diff --no-renames --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/perimetre.sh | tee -a "$GITHUB_OUTPUT"
       # The version of Playwright in the catalog names the image of the end to end, so that its browsers are those the tests expect.
@@ -123,6 +124,39 @@ jobs:
           path: tools/e2e/test-results/
           retention-days: 14
           if-no-files-found: ignore
+          # A job re-run that fails again replaces the trace of the attempt before it; one that passes uploads nothing and leaves it.
+          overwrite: true
+
+  # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is taken as unstable: it gets its issue, labelled `instable`.
+  instables:
+    name: instables
+    needs: e2e
+    if: >-
+      always() && ((github.event_name == 'push' && contains(fromJSON('["failure", "cancelled"]'), needs.e2e.result)) || (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt > 1 && needs.e2e.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            .github/scripts/instables.sh "$ATTEMPT" 'Échec sur main, instabilité supposée tant qu'\''une relance ne le reproduit pas'
+          else
+            .github/scripts/instables.sh "$((ATTEMPT - 1))" 'Échec sur une PR, réussi à la relance'
+          fi
 
   # The check the branch rule on main requires: green when every job that ran is, a job left out by the scope counting as passed.
   verifier:
