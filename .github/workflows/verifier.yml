@@ -127,12 +127,12 @@ jobs:
           # A job re-run that fails again replaces the trace of the attempt before it; one that passes uploads nothing and leaves it.
           overwrite: true
 
-  # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is unstable: it gets its issue, labelled `instable`.
+  # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is taken as unstable: it gets its issue, labelled `instable`.
   instables:
     name: instables
     needs: e2e
     if: >-
-      always() && ((github.event_name == 'push' && needs.e2e.result == 'failure') || (github.event_name == 'pull_request' &&
+      always() && ((github.event_name == 'push' && contains(fromJSON('["failure", "cancelled"]'), needs.e2e.result)) || (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt > 1 && needs.e2e.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -153,7 +153,7 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [ "$EVENT" = push ]; then
-            .github/scripts/instables.sh "$ATTEMPT" 'Échec sur main'
+            .github/scripts/instables.sh "$ATTEMPT" 'Échec sur main, instabilité supposée tant qu'\''une relance ne le reproduit pas'
           else
             .github/scripts/instables.sh "$((ATTEMPT - 1))" 'Échec sur une PR, réussi à la relance'
           fi

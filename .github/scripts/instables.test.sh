@@ -17,7 +17,11 @@ case "$*" in
   *check-runs/1/annotations*)
     answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":""},{"annotation_level":"notice","title":"🎭 Playwright Run Summary"},{"annotation_level":"failure","title":"[webkit] › tests/a.spec.ts:18:1 › a tag renamed"},{"annotation_level":"failure","title":"[webkit] › tests/b.spec.ts:7:3 › an expense deleted"}]' ;;
   *check-runs/2/annotations*)
-    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"[chromium] › tests/a.spec.ts:20:1 › a tag renamed"}]' ;;
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"[chromium-alone] › tests/a.spec.ts:20:1 › a tag renamed"}]' ;;
+  *attempts/3/jobs*)
+    answer "$(jq_of "$@")" '{"jobs":[{"id":5,"name":"e2e (webkit)","conclusion":"cancelled"}]}' ;;
+  *check-runs/5/annotations*)
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"The job has exceeded the maximum execution time"}]' ;;
   "label create"*) ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
@@ -38,13 +42,18 @@ fail() {
   exit 1
 }
 
-# A test failed on both engines gets one issue, created once then commented; a test with an open issue gets a comment; other jobs are ignored.
+# A test failed on both engines, in any of their projects, gets one issue, created once then commented; a test with an open issue gets a comment;
+# other jobs are ignored.
 run 1 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 3 ] || fail 'three writes expected'
 grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --label instable --body Contexte : Échec sur main, sur webkit : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
-grep -q '^comment issue comment 9 --body Échec sur main, sur chromium' "$dir/log" || fail 'second engine not commented on the issue just created'
+grep -q '^comment issue comment 9 --body Échec sur main, sur chromium : .* `e2e-chromium`' "$dir/log" || fail 'second engine not commented on the issue just created'
 grep -q '^comment issue comment 7 --body Échec sur main, sur webkit' "$dir/log" || fail 'open issue of b.spec.ts not commented'
 # An attempt without a failed end-to-end job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
+# A job cut by its time limit, no test named, gets an issue of its own.
+run 3 'Échec sur main'
+[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 1 ] || fail 'one write expected'
+grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --label instable' "$dir/log" || fail 'issue of the job not created'
 echo "instables: ok"
