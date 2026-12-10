@@ -9,7 +9,7 @@ run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
 # A job cut by its time limit ends cancelled, not failed.
 jobs=$($gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs" \
-  --jq '.jobs[] | select((.name | startswith("e2e (")) and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name)"')
+  --jq '.jobs[] | select((.name | startswith("e2e (")) and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.conclusion) \(.name)"')
 if [ -z "$jobs" ]; then
   echo "No failed end-to-end job in attempt $attempt."
   exit 0
@@ -34,7 +34,7 @@ file() {
   fi
 }
 
-while read -r id job; do
+while read -r id conclusion job; do
   # "e2e (webkit)": the engine names the artifact of the trace.
   engine=${job#e2e (}
   engine=${engine%)}
@@ -43,6 +43,11 @@ while read -r id job; do
   tests=$($gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" \
     --jq '.[] | select(.annotation_level == "failure" and (.title | test("^\\[[a-z-]+\\] › "))) | .title')
   if [ -z "$tests" ]; then
+    # A job cancelled by hand or by a newer push says nothing of its tests; one cut by its time limit does.
+    messages=$($gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message')
+    if [ "$conclusion" = cancelled ] && [[ $messages != *'maximum execution time'* ]]; then
+      continue
+    fi
     # No test named: the job ran past its time limit, or the app's tests in a browser, run first, failed.
     file "Test instable : job $job, sans test nommé" "$note"
     continue

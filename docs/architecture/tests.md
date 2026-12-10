@@ -33,9 +33,9 @@ Un test instable a son issue, ouverte par la CI (job `instables`, `.github/scrip
 
 Une issue par test, les deux moteurs ensemble ; chaque nouvel échec du même test la commente, avec le lien du run et de sa trace.
 
-Un job en échec sans test nommé (délai dépassé, ou tests de l'app dans un navigateur, lancés avant) a son issue à lui.
+Un job en échec sans test nommé (délai dépassé, ou tests de l'app dans un navigateur, lancés avant) a son issue à lui ; un job annulé à la main ou par un push plus récent n'en a pas.
 
-La CI n'ajoute pas l'issue d'un test instable au kanban et ne lui donne pas de type : son jeton n'a pas accès au projet.
+La CI n'ajoute pas l'issue d'un test instable au kanban : son jeton n'a pas accès aux projets GitHub.
 
 ## Performance
 

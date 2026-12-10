@@ -19,9 +19,11 @@ case "$*" in
   *check-runs/2/annotations*)
     answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"[chromium-alone] › tests/a.spec.ts:20:1 › a tag renamed"}]' ;;
   *attempts/3/jobs*)
-    answer "$(jq_of "$@")" '{"jobs":[{"id":5,"name":"e2e (webkit)","conclusion":"cancelled"}]}' ;;
+    answer "$(jq_of "$@")" '{"jobs":[{"id":5,"name":"e2e (webkit)","conclusion":"cancelled"},{"id":7,"name":"e2e (chromium)","conclusion":"cancelled"}]}' ;;
   *check-runs/5/annotations*)
-    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"The job has exceeded the maximum execution time"}]' ;;
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"","message":"The job has exceeded the maximum execution time of 20m0s"}]' ;;
+  *check-runs/7/annotations*)
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"","message":"Canceling since a higher priority waiting request exists"}]' ;;
   *attempts/4/jobs*)
     answer "$(jq_of "$@")" '{"jobs":[{"id":6,"name":"e2e (webkit)","conclusion":"failure"}]}' ;;
   *check-runs/6/annotations*)
@@ -57,7 +59,7 @@ grep -q '^comment issue comment 7 --body Échec sur main, sur webkit' "$dir/log"
 # An attempt without a failed end-to-end job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
-# A job cut by its time limit, no test named, gets an issue of its own.
+# A job cut by its time limit, no test named, gets an issue of its own; one cancelled by a newer push gets none.
 run 3 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 1 ] || fail 'one write expected'
 grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --label instable' "$dir/log" || fail 'issue of the job not created'
