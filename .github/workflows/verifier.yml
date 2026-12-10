@@ -115,6 +115,14 @@ jobs:
           pnpm --dir "$RUNNER_TEMP/base" --filter @la-pince/app build
           echo "E2E_BASE_DIST=$RUNNER_TEMP/base/apps/app/dist" >> "$GITHUB_ENV"
       - run: pnpm e2e
+      # The trace of each test that failed, read by `npx playwright show-trace` or trace.playwright.dev.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.navigateur }}
+          path: tools/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   # The check the branch rule on main requires: green when every job that ran is, a job left out by the scope counting as passed.
   verifier:

@@ -25,6 +25,8 @@ Trois fichiers passent seuls, une fois tous les autres finis (projets `chromium-
 
 Un de ces trois fichiers lancé à part prend `--no-deps`, sans quoi Playwright rejoue d'abord tous les autres tests.
 
+Aucune relance automatique : un test qui passe à la seconde tentative cacherait un défaut de l'app ou du test. Chaque test en échec garde sa trace (`retain-on-failure`), que la CI publie en artefact `e2e-<navigateur>` pendant 14 jours, à ouvrir par `npx playwright show-trace` ou sur trace.playwright.dev.
+
 ## Performance
 
 Repères : `tools/e2e/tests/budgets.spec.ts`, Chromium seul.

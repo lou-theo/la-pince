@@ -54,6 +54,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: ci ? [['list'], ['github']] : 'list',
-  use: { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'allow', trace: ci ? 'off' : 'retain-on-failure' },
+  // A failure seen in CI only is read in its trace, which the workflow keeps (`test-results`).
+  use: { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'allow', trace: 'retain-on-failure' },
   projects,
 });
