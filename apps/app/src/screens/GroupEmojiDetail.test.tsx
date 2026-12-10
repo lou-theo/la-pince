@@ -334,7 +334,7 @@ describe('the deletion of an emoji of the group', () => {
     await waitFor(() => {
       expect(sheet.querySelector('[aria-busy="true"]')).toBeNull();
     });
-    // By its label rather than its role: a role query weighs each of the sheet's two thousand buttons, half of this test's time.
+    // By its label rather than its role: a role query computes the accessible name of each of the sheet's buttons, every emoji there is.
     expect(within(sheet).queryByLabelText('Bières')).toBeNull();
     // Pasted rather than typed: each letter would draw the sheet again.
     await user.click(within(sheet).getByLabelText('Rechercher un emoji'));
