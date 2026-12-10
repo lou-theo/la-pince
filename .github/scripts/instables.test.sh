@@ -46,6 +46,16 @@ case "$*" in
   *attempts/6/jobs*)
     answer "$(jq_of "$@")" '{"jobs":[{"id":11,"name":"e2e (webkit)","conclusion":"success"},{"id":13,"name":"controles","conclusion":"failure"}]}' ;;
   "label create"*) ;;
+  "issue edit"*) echo "edit $*" >> "$GH_LOG" ;;
+  "project view"*)
+    [ "${GH_TOKEN-}" = kanban-token ] || { echo 'HTTP 401: Bad credentials' >&2; exit 1; }
+    answer "$(jq_of "$@")" '{"id":"project-1"}' ;;
+  "project field-list"*)
+    answer "$(jq_of "$@")" '{"fields":[{"id":"f-title","name":"Title"},{"id":"f-status","name":"Status","options":[{"id":"o-cadrer","name":"À cadrer"},{"id":"o-faire","name":"À faire"}]}]}' ;;
+  "project item-add"*)
+    echo "add $* with $GH_TOKEN" >> "$GH_LOG"
+    answer "$(jq_of "$@")" '{"id":"item-1"}' ;;
+  "project item-edit"*) echo "move $* with $GH_TOKEN" >> "$GH_LOG" ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
     echo "create $*" >> "$GH_LOG"
@@ -75,6 +85,15 @@ grep -q '^comment issue comment 7 --body Échec sur main, job `e2e (webkit)`' "$
 grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --label instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
 grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits 100% to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
 grep -q '^create issue create --title Test instable : apps/app/src/a.browser.test.ts › reads a capture ' "$dir/log" || fail 'issue of a test of the app in a browser not created'
+# With the kanban's token, each issue opened has the type Run and goes to « À cadrer »; without it, or with one refused, the type only.
+[ "$(grep -c '^edit issue edit https://github.com/o/r/issues/9 --type Run' "$dir/log")" -eq 4 ] || fail 'type Run expected on each issue opened'
+grep -q '^add ' "$dir/log" && fail 'kanban written without its token'
+KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^add project item-add 2 --owner o --url https://github.com/o/r/issues/9 .* with kanban-token$' "$dir/log")" -eq 4 ] || fail 'each issue opened added to the kanban'
+[ "$(grep -c '^move project item-edit --id item-1 --project-id project-1 --field-id f-status --single-select-option-id o-cadrer with kanban-token$' "$dir/log")" -eq 4 ] ||
+  fail 'each issue added put in « À cadrer »'
+KANBAN_TOKEN=expired KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" || fail 'issues expected without the kanban when its token is refused'
 # An attempt without a failed test job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'

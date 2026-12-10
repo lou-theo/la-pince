@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Files each test that failed in an attempt of this run, end to end or unit, as an issue labelled `instable`, one per test, or comments on its open issue.
 # Usage: instables.sh <attempt> <reason> [<later attempt>]: with a later attempt, only the jobs that passed in it, the others failing still.
-# INSTABLES_GH replaces gh, for instables.test.sh.
+# KANBAN_TOKEN, a token with the `project` scope, puts each issue opened in the column « À cadrer » of project KANBAN_PROJECT of KANBAN_OWNER: the
+# workflow's own token cannot reach a project. INSTABLES_GH replaces gh, for instables.test.sh.
 set -euo pipefail
 attempt=$1
 reason=$2
@@ -26,6 +27,29 @@ fi
 
 $gh label create instable --color D93F0B --description "Test instable" --force > /dev/null
 open=$($gh issue list --label instable --state open --limit 500 --json number,title)
+if [ -n "${KANBAN_TOKEN-}" ]; then
+  # A token refused or expired leaves the issues filed, out of the kanban.
+  if ! { project=$(GH_TOKEN=$KANBAN_TOKEN $gh project view "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --format json --jq .id) &&
+    status=$(GH_TOKEN=$KANBAN_TOKEN $gh project field-list "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --format json \
+      --jq '.fields[] | select(.name == "Status") | "\(.id) \(.options[] | select(.name == "À cadrer") | .id)"') &&
+    [ -n "$status" ]; }; then
+    echo "::warning::Project $KANBAN_PROJECT of $KANBAN_OWNER not read with KANBAN_TOKEN: the issues opened are left out of the kanban."
+    KANBAN_TOKEN=''
+  fi
+else
+  echo "No KANBAN_TOKEN: the issues opened are left out of the kanban." >&2
+fi
+# The kanban's rule for an issue of this kind: type Run, column « À cadrer ». A failure leaves the issue filed, told as a warning.
+kanban() {
+  local url=$1 item
+  $gh issue edit "$url" --type Run > /dev/null || echo "::warning::$url: type Run not set."
+  if [ -n "${KANBAN_TOKEN-}" ]; then
+    item=$(GH_TOKEN=$KANBAN_TOKEN $gh project item-add "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --url "$url" --format json --jq .id) &&
+      GH_TOKEN=$KANBAN_TOKEN $gh project item-edit --id "$item" --project-id "$project" --field-id "${status% *}" \
+        --single-select-option-id "${status#* }" > /dev/null ||
+      echo "::warning::$url: not put in the kanban."
+  fi
+}
 file() {
   local title=$1 note=$2 number url
   # GitHub caps a title at 256 characters; a checksum of the whole name keeps two long titles alike at their start apart.
@@ -40,6 +64,7 @@ file() {
       "Contexte : $note" \
       "Objectif : trouver la cause et rendre le test stable, sans relance automatique (docs/architecture/tests.md). Chaque nouvel échec de ce test s'ajoute ici en commentaire.")")
     open=$(jq --arg title "$title" --argjson number "${url##*/}" '. + [{number: $number, title: $title}]' <<< "$open")
+    kanban "$url"
   fi
 }
 
