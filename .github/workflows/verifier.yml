@@ -25,6 +25,7 @@ jobs:
       code: ${{ steps.perimetre.outputs.code }}
       tout: ${{ steps.perimetre.outputs.tout }}
       e2e: ${{ steps.perimetre.outputs.e2e }}
+      playwright: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +45,13 @@ jobs:
           .github/scripts/perimetre.test.sh
           # Without renames, a file moved out of a package counts under its old path too.
           git diff --no-renames --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/perimetre.sh | tee -a "$GITHUB_OUTPUT"
+      # The version of Playwright in the catalog names the image of the end to end, so that its browsers are those the tests expect.
+      - id: playwright
+        shell: bash
+        run: |
+          version=$(sed -n 's/^  playwright: //p' pnpm-workspace.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::No exact version of playwright in the catalog of pnpm-workspace.yaml"; exit 1; }
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
 
   # The checks of `pnpm verifier`, typecheck and tests limited on a PR to the packages it changes and those that depend on them.
   controles:
@@ -78,7 +86,12 @@ jobs:
       matrix:
         navigateur: [chromium, webkit]
     runs-on: ubuntu-latest
-    # The system libraries of the browsers come from Ubuntu's mirror, which took 8 min once.
+    # Playwright's image holds the browsers and their system libraries: installed from Ubuntu's mirror, WebKit's took 1.5 min, 7 once.
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.perimetre.outputs.playwright }}-noble
+      # Chromium shares memory between its processes through /dev/shm, which Docker caps at 64 MB. The runner's user, who owns the checkout: as
+      # root, git refuses a repository another user owns, and the hook install of `pnpm install` fails.
+      options: --ipc=host --user 1001
     timeout-minutes: 20
     env:
       E2E_BROWSER: ${{ matrix.navigateur }}
@@ -101,7 +114,6 @@ jobs:
           pnpm --dir "$RUNNER_TEMP/base" install --frozen-lockfile
           pnpm --dir "$RUNNER_TEMP/base" --filter @la-pince/app build
           echo "E2E_BASE_DIST=$RUNNER_TEMP/base/apps/app/dist" >> "$GITHUB_ENV"
-      - run: pnpm --filter @la-pince/e2e exec playwright install --with-deps "$E2E_BROWSER"
       - run: pnpm e2e
 
   # The check the branch rule on main requires: green when every job that ran is, a job left out by the scope counting as passed.

@@ -10,7 +10,9 @@ TypeScript strict, en 6.0 tant que typescript-eslint ne prend pas en charge la 7
 
 ESLint avec les règles strictes et typées de typescript-eslint, plus des règles choisies pour le projet, et pour l'app les règles strictes et typées d'eslint-plugin-react-x et celles d'eslint-plugin-react-hooks ; pas de lint d'accessibilité, eslint-plugin-jsx-a11y ne prenant pas en charge ESLint 10 (lu le 19/11) ; Prettier en largeur 150.
 
-`pnpm verifier` (textes compilés, format, lint, typecheck, tests) tourne avant chaque push par lefthook, limité à ce que la branche change (ci-dessous) ; GitHub Actions le rejoue sur chaque PR (job `controles`) et lance en même temps `pnpm e2e` (navigateurs installés par la CI, d'où son absence du hook), un job par moteur sur sa propre machine (`e2e (chromium)`, `e2e (webkit)`, choisi par `E2E_BROWSER`). Le job `verifier`, requis pour fusionner dans `main`, n'est vert que si chacun des autres l'est ou a été écarté.
+`pnpm verifier` (textes compilés, format, lint, typecheck, tests) tourne avant chaque push par lefthook, limité à ce que la branche change (ci-dessous) ; GitHub Actions le rejoue sur chaque PR (job `controles`) et lance en même temps `pnpm e2e` (navigateurs de l'image Docker de Playwright à la version du catalogue, d'où son absence du hook), un job par moteur sur sa propre machine (`e2e (chromium)`, `e2e (webkit)`, choisi par `E2E_BROWSER`). Le job `verifier`, requis pour fusionner dans `main`, n'est vert que si chacun des autres l'est ou a été écarté.
+
+Le lint tourne sur deux fils (`--concurrency 2`), pour le hook avant push : ses règles lisent les types, chaque fil monte ses propres programmes TypeScript (environ 1,5 Go de mémoire de plus), et sur un poste de 14 cœurs sa durée passe d'environ 30 s à 18 s ; sur le runner de la CI, elle reste d'environ 70 s, à deux fils comme à quatre.
 
 Sur une PR, le job `perimetre` (`.github/scripts/perimetre.sh`, testé par `perimetre.test.sh` au début du job) écarte ce que le changement ne peut pas casser ; chaque push sur `main`, qui précède le déploiement, lance tout.
 

@@ -11,7 +11,7 @@ Tests par l'interface publique ; simulations seulement hors de notre code. Cinq 
 
 Repères : `apps/app/vitest.browser.config.ts`, Vitest en mode navigateur, Chromium et WebKit par Playwright.
 
-Les tests de l'app qui demandent un vrai navigateur (`*.browser.test.ts`) : décoder, dessiner ou lire une image, ce que happy-dom ne fait pas ; écartés de `pnpm verifier`, ils passent au début de `pnpm e2e`, après l'installation des navigateurs par la CI, sur le serveur de développement de Vite, qui sert `public/` comme l'instance.
+Les tests de l'app qui demandent un vrai navigateur (`*.browser.test.ts`) : décoder, dessiner ou lire une image, ce que happy-dom ne fait pas ; écartés de `pnpm verifier`, ils passent au début de `pnpm e2e`, dans l'image Docker de Playwright en CI, sur le serveur de développement de Vite, qui sert `public/` comme l'instance.
 
 ## Bout en bout
 
