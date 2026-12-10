@@ -37,17 +37,19 @@ if [ -n "${KANBAN_TOKEN-}" ]; then
     KANBAN_TOKEN=''
   fi
 else
-  echo "No KANBAN_TOKEN: the issues opened are left out of the kanban." >&2
+  echo "::warning::No KANBAN_TOKEN: the issues opened are left out of the kanban."
 fi
 # The kanban's rule for an issue of this kind: type Run, column « À cadrer ». A failure leaves the issue filed, told as a warning.
 kanban() {
   local url=$1 item
   $gh issue edit "$url" --type Run > /dev/null || echo "::warning::$url: type Run not set."
   if [ -n "${KANBAN_TOKEN-}" ]; then
-    item=$(GH_TOKEN=$KANBAN_TOKEN $gh project item-add "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --url "$url" --format json --jq .id) &&
-      GH_TOKEN=$KANBAN_TOKEN $gh project item-edit --id "$item" --project-id "$project" --field-id "${status% *}" \
-        --single-select-option-id "${status#* }" > /dev/null ||
-      echo "::warning::$url: not put in the kanban."
+    if ! item=$(GH_TOKEN=$KANBAN_TOKEN $gh project item-add "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --url "$url" --format json --jq .id); then
+      echo "::warning::$url: not added to the kanban."
+    elif ! GH_TOKEN=$KANBAN_TOKEN $gh project item-edit --id "$item" --project-id "$project" --field-id "${status% *}" \
+      --single-select-option-id "${status#* }" > /dev/null; then
+      echo "::warning::$url: added to the kanban, not put in « À cadrer »."
+    fi
   fi
 }
 file() {
