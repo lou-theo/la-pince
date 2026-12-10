@@ -29,6 +29,15 @@ case "$*" in
   *check-runs/6/annotations*)
     long=$(printf 'a%.0s' $(seq 300))
     answer "$(jq_of "$@")" "[{\"annotation_level\":\"failure\",\"title\":\"[webkit] › tests/c.spec.ts:1:1 › ${long} one\"},{\"annotation_level\":\"failure\",\"title\":\"[webkit] › tests/c.spec.ts:9:1 › ${long} two\"}]" ;;
+  *check-runs/3/annotations*)
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"","message":"Process completed with exit code 1."}]' ;;
+  *actions/jobs/3/logs*)
+    # As GitHub serves the log of a job: a time before each line, the prefix of pnpm before the line of a package.
+    printf '%s\n' \
+      '2026-12-10T02:55:27.1Z apps/app test:  FAIL   isolated  src/screens/E.test.tsx > the deletion > deletes it' \
+      '2026-12-10T02:55:27.2Z apps/app test: ::error file=/home/runner/work/r/r/apps/app/src/screens/E.test.tsx,title=[isolated] src/screens/E.test.tsx > the deletion > deletes it%2C found in the picker,line=329,column=3::Error: Test timed out in 5000ms.%0A ❯ src/screens/E.test.tsx:329:3%0A' \
+      '2026-12-10T02:55:27.3Z packages/core test: ::error file=/__w/r/r/packages/core/src/a.test.ts,title=src/a.test.ts > splits to the cent,line=4,column=1::AssertionError' ;;
+  *actions/jobs/*/logs*) ;;
   "label create"*) ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
@@ -50,13 +59,15 @@ fail() {
 }
 
 # A test failed on both engines, in any of their projects, gets one issue, created once then commented; a test with an open issue gets a comment;
-# other jobs are ignored.
+# a unit test failed is read in the log of its job; other jobs are ignored.
 run 1 'Échec sur main'
-[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 3 ] || fail 'three writes expected'
-grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --label instable --body Contexte : Échec sur main, sur webkit : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
-grep -q '^comment issue comment 9 --body Échec sur main, sur chromium : .* `e2e-chromium`' "$dir/log" || fail 'second engine not commented on the issue just created'
-grep -q '^comment issue comment 7 --body Échec sur main, sur webkit' "$dir/log" || fail 'open issue of b.spec.ts not commented'
-# An attempt without a failed end-to-end job writes nothing.
+[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 5 ] || fail 'five writes expected'
+grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --label instable --body Contexte : Échec sur main, job `e2e (webkit)` : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
+grep -q '^comment issue comment 9 --body Échec sur main, job `e2e (chromium)` : .* `e2e-chromium`' "$dir/log" || fail 'second engine not commented on the issue just created'
+grep -q '^comment issue comment 7 --body Échec sur main, job `e2e (webkit)`' "$dir/log" || fail 'open issue of b.spec.ts not commented'
+grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --label instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
+grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
+# An attempt without a failed test job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
 # A job cut by its time limit, no test named, gets an issue of its own; one cancelled by a newer push gets none.

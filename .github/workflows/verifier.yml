@@ -130,10 +130,11 @@ jobs:
   # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is taken as unstable: it gets its issue, labelled `instable`.
   instables:
     name: instables
-    needs: e2e
+    needs: [controles, e2e]
     if: >-
-      always() && ((github.event_name == 'push' && contains(fromJSON('["failure", "cancelled"]'), needs.e2e.result)) || (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt > 1 && needs.e2e.result == 'success'))
+      always() && ((github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt > 1 &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
