@@ -57,7 +57,7 @@ EOF
 chmod +x "$dir/gh"
 run() {
   : > "$dir/log"
-  GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$@" > /dev/null
+  GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$@" > /dev/null 2> "$dir/stderr"
 }
 fail() {
   echo "instables: $1"
