@@ -103,7 +103,7 @@ KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main
 grep ' with kanban-token$' "$dir/log" | grep -qvE '^(add|move) ' && fail 'kanban token used outside the project calls'
 KANBAN_TOKEN=expired KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
 [ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" || fail 'issues expected without the kanban when its token is refused'
-grep -q '^::warning::Project 2 of o not read' "$dir/out" || fail 'warning expected for a refused token'
+grep -q '^::warning::Project 2 of o, or its column « À cadrer », not read' "$dir/out" || fail 'warning expected for a refused token'
 # A column it no longer has, a card or a type refused: the issues are still filed, each failure told.
 FAKE_FAIL=status KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
 [ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" && grep -q '^::warning::Project 2' "$dir/out" ||

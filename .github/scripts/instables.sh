@@ -33,7 +33,7 @@ if [ -n "${KANBAN_TOKEN-}" ]; then
     status=$(GH_TOKEN=$KANBAN_TOKEN $gh project field-list "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --format json \
       --jq '.fields[] | select(.name == "Status") | "\(.id) \(.options[] | select(.name == "À cadrer") | .id)"') &&
     [ -n "$status" ]; }; then
-    echo "::warning::Project $KANBAN_PROJECT of $KANBAN_OWNER not read with KANBAN_TOKEN: the issues opened are left out of the kanban."
+    echo "::warning::Project $KANBAN_PROJECT of $KANBAN_OWNER, or its column « À cadrer », not read with KANBAN_TOKEN: the issues opened are left out of the kanban."
     KANBAN_TOKEN=''
   fi
 else
