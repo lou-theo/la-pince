@@ -27,7 +27,7 @@ Un de ces trois fichiers lancé à part prend `--no-deps`, sans quoi Playwright 
 
 Aucune relance automatique : un test qui passe à la seconde tentative cacherait un défaut de l'app ou du test.
 
-Chaque test en échec garde sa trace (`retain-on-failure`), que la CI publie en artefact `e2e-<navigateur>` pendant 14 jours, à ouvrir par `npx playwright show-trace` ou sur trace.playwright.dev ; les budgets n'en enregistrent pas, la trace ralentissant la page qu'ils chronomètrent.
+Chaque test en échec garde sa trace (`retain-on-failure`), que la CI publie en artefact `e2e-<navigateur>` pendant 14 jours, à ouvrir par `npx playwright show-trace` ou sur trace.playwright.dev ; les budgets n'en enregistrent pas, une trace pouvant ralentir la page que l'un d'eux chronomètre et leurs limites ayant été fixées sans elle.
 
 ## Performance
 
