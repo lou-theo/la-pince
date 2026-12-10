@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run by the `perimetre` job before it trusts instables.sh: a fake gh answers as GitHub does and records the writes.
 set -euo pipefail
+unset KANBAN_TOKEN FAKE_FAIL
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
@@ -46,18 +47,34 @@ case "$*" in
   *attempts/6/jobs*)
     answer "$(jq_of "$@")" '{"jobs":[{"id":11,"name":"e2e (webkit)","conclusion":"success"},{"id":13,"name":"controles","conclusion":"failure"}]}' ;;
   "label create"*) ;;
+  "issue edit"*)
+    [ "${FAKE_FAIL-}" != issue-edit ] || exit 1
+    echo "edit $* with $GH_TOKEN" >> "$GH_LOG" ;;
+  "project view"*)
+    [ "${GH_TOKEN-}" = kanban-token ] || { echo 'HTTP 401: Bad credentials' >&2; exit 1; }
+    answer "$(jq_of "$@")" '{"id":"project-1"}' ;;
+  "project field-list"*)
+    [ "${FAKE_FAIL-}" != status ] || { answer "$(jq_of "$@")" '{"fields":[{"id":"f-status","name":"Status","options":[{"id":"o-todo","name":"Todo"}]}]}'; exit; }
+    answer "$(jq_of "$@")" '{"fields":[{"id":"f-title","name":"Title"},{"id":"f-status","name":"Status","options":[{"id":"o-cadrer","name":"À cadrer"},{"id":"o-faire","name":"À faire"}]}]}' ;;
+  "project item-add"*)
+    [ "${FAKE_FAIL-}" != item-add ] || exit 1
+    echo "add $* with $GH_TOKEN" >> "$GH_LOG"
+    answer "$(jq_of "$@")" '{"id":"item-1"}' ;;
+  "project item-edit"*)
+    [ "${FAKE_FAIL-}" != item-edit ] || exit 1
+    echo "move $* with $GH_TOKEN" >> "$GH_LOG" ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
-    echo "create $*" >> "$GH_LOG"
+    echo "create $* with $GH_TOKEN" >> "$GH_LOG"
     echo "https://github.com/o/r/issues/9" ;;
-  "issue comment"*) echo "comment $*" >> "$GH_LOG" ;;
+  "issue comment"*) echo "comment $* with $GH_TOKEN" >> "$GH_LOG" ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 EOF
 chmod +x "$dir/gh"
 run() {
   : > "$dir/log"
-  GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$@" > /dev/null 2> "$dir/stderr"
+  GH_TOKEN=ci-token GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$@" > "$dir/out" 2> "$dir/stderr"
 }
 fail() {
   echo "instables: $1"
@@ -75,6 +92,28 @@ grep -q '^comment issue comment 7 --body Échec sur main, job `e2e (webkit)`' "$
 grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --label instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
 grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits 100% to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
 grep -q '^create issue create --title Test instable : apps/app/src/a.browser.test.ts › reads a capture ' "$dir/log" || fail 'issue of a test of the app in a browser not created'
+# With the kanban's token, each issue opened has the type Run and goes to « À cadrer »; without it, or with one refused, the type only.
+[ "$(grep -c '^edit issue edit https://github.com/o/r/issues/9 --type Run' "$dir/log")" -eq 4 ] || fail 'type Run expected on each issue opened'
+grep -q '^add ' "$dir/log" && fail 'kanban written without its token'
+grep -q '^::warning::No KANBAN_TOKEN' "$dir/out" || fail 'warning expected without the kanban token'
+KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^add project item-add 2 --owner o --url https://github.com/o/r/issues/9 .* with kanban-token$' "$dir/log")" -eq 4 ] || fail 'each issue opened added to the kanban'
+[ "$(grep -c '^move project item-edit --id item-1 --project-id project-1 --field-id f-status --single-select-option-id o-cadrer with kanban-token$' "$dir/log")" -eq 4 ] ||
+  fail 'each issue added put in « À cadrer »'
+grep ' with kanban-token$' "$dir/log" | grep -qvE '^(add|move) ' && fail 'kanban token used outside the project calls'
+KANBAN_TOKEN=expired KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" || fail 'issues expected without the kanban when its token is refused'
+grep -q '^::warning::Project 2 of o, or its column « À cadrer », not read' "$dir/out" || fail 'warning expected for a refused token'
+# A column it no longer has, a card or a type refused: the issues are still filed, each failure told.
+FAKE_FAIL=status KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" && grep -q '^::warning::Project 2' "$dir/out" ||
+  fail 'issues expected out of the kanban without « À cadrer »'
+FAKE_FAIL=item-add KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'not added to the kanban' "$dir/out")" -eq 4 ] || fail 'a card refused told for each issue'
+FAKE_FAIL=item-edit KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
+[ "$(grep -c '^add ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'not put in « À cadrer »' "$dir/out")" -eq 4 ] || fail 'a column refused told for each card'
+FAKE_FAIL=issue-edit run 1 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'type Run not set' "$dir/out")" -eq 4 ] || fail 'a type refused told for each issue'
 # An attempt without a failed test job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
