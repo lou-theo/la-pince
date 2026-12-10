@@ -15,7 +15,7 @@ case "$*" in
   *attempts/2/jobs*)
     answer "$(jq_of "$@")" '{"jobs":[{"id":4,"name":"e2e (webkit)","conclusion":"success"}]}' ;;
   *check-runs/1/annotations*)
-    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":""},{"annotation_level":"notice","title":"🎭 Playwright Run Summary"},{"annotation_level":"failure","title":"[webkit] › tests/a.spec.ts:18:1 › a tag renamed"},{"annotation_level":"failure","title":"[webkit] › tests/b.spec.ts:7:3 › an expense deleted"}]' ;;
+    answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":""},{"annotation_level":"notice","title":"🎭 Playwright Run Summary"},{"annotation_level":"failure","title":"[webkit] › tests/a.spec.ts:18:1 › a tag renamed"},{"annotation_level":"failure","title":"[webkit] › tests/b.spec.ts:7:3 › an expense deleted"},{"annotation_level":"failure","path":"apps/app/src/a.browser.test.ts","title":"[chromium] src/a.browser.test.ts > reads a capture"}]' ;;
   *check-runs/2/annotations*)
     answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"[chromium-alone] › tests/a.spec.ts:20:1 › a tag renamed"}]' ;;
   *attempts/3/jobs*)
@@ -36,8 +36,15 @@ case "$*" in
     printf '%s\n' \
       '2026-12-10T02:55:27.1Z apps/app test:  FAIL   isolated  src/screens/E.test.tsx > the deletion > deletes it' \
       '2026-12-10T02:55:27.2Z apps/app test: ::error file=/home/runner/work/r/r/apps/app/src/screens/E.test.tsx,title=[isolated] src/screens/E.test.tsx > the deletion > deletes it%2C found in the picker,line=329,column=3::Error: Test timed out in 5000ms.%0A ❯ src/screens/E.test.tsx:329:3%0A' \
-      '2026-12-10T02:55:27.3Z packages/core test: ::error file=/__w/r/r/packages/core/src/a.test.ts,title=src/a.test.ts > splits to the cent,line=4,column=1::AssertionError' ;;
+      '2026-12-10T02:55:27.3Z packages/core test: ::error file=/__w/r/r/packages/core/src/a.test.ts,title=src/a.test.ts > splits 100%25 to the cent,line=4,column=1::AssertionError' ;;
+  *actions/jobs/6/logs*)
+    echo 'HTTP 410: the log of this job has expired' >&2
+    exit 1 ;;
   *actions/jobs/*/logs*) ;;
+  *attempts/5/jobs*)
+    answer "$(jq_of "$@")" '{"jobs":[{"id":1,"name":"e2e (webkit)","conclusion":"failure"},{"id":3,"name":"controles","conclusion":"failure"}]}' ;;
+  *attempts/6/jobs*)
+    answer "$(jq_of "$@")" '{"jobs":[{"id":11,"name":"e2e (webkit)","conclusion":"success"},{"id":13,"name":"controles","conclusion":"failure"}]}' ;;
   "label create"*) ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
@@ -50,7 +57,7 @@ EOF
 chmod +x "$dir/gh"
 run() {
   : > "$dir/log"
-  GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$1" "$2" > /dev/null
+  GH_LOG="$dir/log" INSTABLES_GH="$dir/gh" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 "$here/instables.sh" "$@" > /dev/null
 }
 fail() {
   echo "instables: $1"
@@ -61,12 +68,13 @@ fail() {
 # A test failed on both engines, in any of their projects, gets one issue, created once then commented; a test with an open issue gets a comment;
 # a unit test failed is read in the log of its job; other jobs are ignored.
 run 1 'Échec sur main'
-[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 5 ] || fail 'five writes expected'
+[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 6 ] || fail 'six writes expected'
 grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --label instable --body Contexte : Échec sur main, job `e2e (webkit)` : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
 grep -q '^comment issue comment 9 --body Échec sur main, job `e2e (chromium)` : .* `e2e-chromium`' "$dir/log" || fail 'second engine not commented on the issue just created'
 grep -q '^comment issue comment 7 --body Échec sur main, job `e2e (webkit)`' "$dir/log" || fail 'open issue of b.spec.ts not commented'
 grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --label instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
-grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
+grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits 100% to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
+grep -q '^create issue create --title Test instable : apps/app/src/a.browser.test.ts › reads a capture ' "$dir/log" || fail 'issue of a test of the app in a browser not created'
 # An attempt without a failed test job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
@@ -74,7 +82,11 @@ run 2 'Réussi à la relance'
 run 3 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 1 ] || fail 'one write expected'
 grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --label instable' "$dir/log" || fail 'issue of the job not created'
-# Two long titles alike over GitHub's limit stay two issues.
+# On a PR, a job failing again at the re-run says nothing of its tests: only the one that passed is read.
+run 5 'Échec sur une PR, réussi à la relance' 6
+[ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 3 ] || fail 'three writes expected, the end-to-end job only'
+grep -q 'E.test.tsx' "$dir/log" && fail 'a test of the job failing again filed'
+# Two long titles alike over GitHub's limit stay two issues, the log of their job expired.
 run 4 'Échec sur main'
 [ "$(grep -c '^create ' "$dir/log")" -eq 2 ] || fail 'two issues expected'
 echo "instables: ok"

@@ -134,7 +134,7 @@ jobs:
     if: >-
       always() && ((github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt > 1 &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')))
+      (needs.controles.result == 'success' || needs.e2e.result == 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -156,7 +156,7 @@ jobs:
           if [ "$EVENT" = push ]; then
             .github/scripts/instables.sh "$ATTEMPT" 'Échec sur main, instabilité supposée tant qu'\''une relance ne le reproduit pas'
           else
-            .github/scripts/instables.sh "$((ATTEMPT - 1))" 'Échec sur une PR, réussi à la relance'
+            .github/scripts/instables.sh "$((ATTEMPT - 1))" 'Échec sur une PR, réussi à la relance' "$ATTEMPT"
           fi
 
   # The check the branch rule on main requires: green when every job that ran is, a job left out by the scope counting as passed.

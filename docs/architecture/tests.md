@@ -33,11 +33,11 @@ Repères : `.github/scripts/instables.sh`, job `instables` de `.github/workflows
 
 Aucune relance automatique : un test qui passe à la seconde tentative cacherait un défaut de l'app ou du test.
 
-Un test instable, de bout en bout ou unitaire, a son issue, ouverte par la CI avec l'étiquette `instable` : quand un test échoue sur `main`, où sa PR passait (instabilité supposée, une régression échouant aussi à la relance), ou quand les jobs de tests d'une PR (`controles`, `e2e`) passent à la relance après un échec ou un dépassement de délai.
+Un test instable, de bout en bout ou unitaire, a son issue, ouverte par la CI avec l'étiquette `instable` : quand un test échoue sur `main`, où sa PR passait (instabilité supposée, une régression échouant aussi à la relance), ou quand un job de tests d'une PR (`controles`, `e2e`) passe à la relance après un échec ou un dépassement de délai, l'autre pouvant échouer encore.
 
 Une issue par test, les deux moteurs ensemble ; chaque nouvel échec du même test la commente, avec le lien du run et, pour un test de bout en bout, de sa trace.
 
-Les tests de bout en bout en échec se lisent dans les annotations du reporter de Playwright ; ceux de Vitest, dans le journal du job, le préfixe que pnpm met devant chaque ligne d'un paquet empêchant leurs annotations.
+Les tests en échec se lisent dans les annotations du job : celles du reporter de Playwright, et celles de Vitest pour les tests de l'app dans un navigateur, lancés seuls avant ; les autres tests de Vitest, dans le journal du job, le préfixe que pnpm met devant chaque ligne d'un paquet lancé avec d'autres empêchant leurs annotations.
 
 Un job en échec sans test nommé (délai dépassé, ou échec hors d'un test : format, lint, types, couverture) a son issue à lui ; un job annulé à la main ou par un push plus récent n'en a pas.
 

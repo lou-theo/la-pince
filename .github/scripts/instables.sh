@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Files each test that failed in an attempt of this run, end to end or unit, as an issue labelled `instable`, one per test, or comments on its open issue.
-# Usage: instables.sh <attempt> <reason>. INSTABLES_GH replaces gh, for instables.test.sh.
+# Usage: instables.sh <attempt> <reason> [<later attempt>]: with a later attempt, only the jobs that passed in it, the others failing still.
+# INSTABLES_GH replaces gh, for instables.test.sh.
 set -euo pipefail
 attempt=$1
 reason=$2
+later=${3-}
 gh=${INSTABLES_GH:-gh}
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
 # A job cut by its time limit ends cancelled, not failed.
 jobs=$($gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs" \
   --jq '.jobs[] | select((.name | startswith("e2e (") or . == "controles") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.conclusion) \(.name)"')
+if [ -n "$later" ]; then
+  passed=$($gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$later/jobs" \
+    --jq '.jobs[] | select(.conclusion == "success") | .name')
+  jobs=$(while read -r id conclusion job; do
+    if grep -qxF "$job" <<< "$passed"; then echo "$id $conclusion $job"; fi
+  done <<< "$jobs")
+fi
 if [ -z "$jobs" ]; then
   echo "No failed test job in attempt $attempt."
   exit 0
@@ -45,13 +54,20 @@ while read -r id conclusion job; do
   playwright=$($gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" \
     --jq '.[] | select(.annotation_level == "failure" and (.title | test("^\\[[a-z-]+\\] › "))) | .title' \
     | sed -E 's/^\[[a-z-]+\] › ([^:]+):[0-9]+:[0-9]+ › /\1 › /')
-  # Vitest's reporter writes one error command per test, "::error file=<absolute path>,title=[project] <path in the package> > <names>,line=…", which
-  # the prefix pnpm puts before each line of a package keeps from becoming an annotation: read in the log, its file made relative to the repository.
-  vitest=$($gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" \
-    | { grep -oE '::error file=[^,]+,title=.*,line=[0-9]+,column=[0-9]+::' || true; } \
-    | sed -nE 's#^::error file=/(home/runner/work|__w)/[^/]+/[^/]+/([^,]+),title=(\[[a-z-]+\] )?[^ ]+ > (.*),line=[0-9]+,column=[0-9]+::$#\2 › \4#p' \
+  # Vitest's reporter writes one error command per test, "::error file=<absolute path>,title=[project] <path in the package> > <names>,line=…". Run
+  # alone (the app's tests in a browser, before Playwright's), it becomes an annotation; the prefix pnpm puts before each line of a package run
+  # with others keeps it from becoming one, read in the log then. Either way, its file is made relative to the repository.
+  annotated=$($gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" \
+    --jq '.[] | select(.annotation_level == "failure" and (.title | test("^(\\[[a-z-]+\\] )?[^ ›]+ > "))) |
+      "\(.path // "" | sub("^/(home/runner/work|__w)/[^/]+/[^/]+/"; "")) › \(.title | sub("^(\\[[a-z-]+\\] )?[^ ]+ > "; ""))"')
+  # A log GitHub no longer serves leaves the annotations, and the jobs after this one, to be read all the same.
+  log=$($gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs") || {
+    echo "No log for job $job ($id): its unit tests are not read." >&2
+    log=''
+  }
+  logged=$(sed -nE 's#^.*::error file=/(home/runner/work|__w)/[^/]+/[^/]+/([^,]+),title=(\[[a-z-]+\] )?[^ ]+ > (.*),line=[0-9]+,column=[0-9]+::.*$#\2 › \4#p' <<< "$log" \
     | sed 's/%2C/,/g; s/%3A/:/g; s/%0A/ /g; s/%0D//g; s/%25/%/g')
-  tests=$(printf '%s\n%s' "$playwright" "$vitest" | sed '/^$/d' | sort -u)
+  tests=$(printf '%s\n%s\n%s' "$playwright" "$annotated" "$logged" | sed '/^$/d' | sort -u)
   if [ -z "$tests" ]; then
     # A job cancelled by hand or by a newer push says nothing of its tests; one cut by its time limit does.
     messages=$($gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message')
