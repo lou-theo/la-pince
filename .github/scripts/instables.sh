@@ -18,7 +18,11 @@ fi
 $gh label create instable --color D93F0B --description "Test de bout en bout instable" --force > /dev/null
 open=$($gh issue list --label instable --state open --limit 500 --json number,title)
 file() {
-  local title=${1:0:250} note=$2 number url
+  local title=$1 note=$2 number url
+  # GitHub caps a title at 256 characters; a checksum of the whole name keeps two long titles alike at their start apart.
+  if [ ${#title} -gt 250 ]; then
+    title="${title:0:238}… $(cksum <<< "$1" | cut -d' ' -f1)"
+  fi
   number=$(jq -r --arg title "$title" 'map(select(.title == $title)) | first | .number // empty' <<< "$open")
   if [ -n "$number" ]; then
     $gh issue comment "$number" --body "$note"

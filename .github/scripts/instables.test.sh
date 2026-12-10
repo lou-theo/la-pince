@@ -22,6 +22,11 @@ case "$*" in
     answer "$(jq_of "$@")" '{"jobs":[{"id":5,"name":"e2e (webkit)","conclusion":"cancelled"}]}' ;;
   *check-runs/5/annotations*)
     answer "$(jq_of "$@")" '[{"annotation_level":"failure","title":"The job has exceeded the maximum execution time"}]' ;;
+  *attempts/4/jobs*)
+    answer "$(jq_of "$@")" '{"jobs":[{"id":6,"name":"e2e (webkit)","conclusion":"failure"}]}' ;;
+  *check-runs/6/annotations*)
+    long=$(printf 'a%.0s' $(seq 300))
+    answer "$(jq_of "$@")" "[{\"annotation_level\":\"failure\",\"title\":\"[webkit] › tests/c.spec.ts:1:1 › ${long} one\"},{\"annotation_level\":\"failure\",\"title\":\"[webkit] › tests/c.spec.ts:9:1 › ${long} two\"}]" ;;
   "label create"*) ;;
   "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
@@ -56,4 +61,7 @@ run 2 'Réussi à la relance'
 run 3 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 1 ] || fail 'one write expected'
 grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --label instable' "$dir/log" || fail 'issue of the job not created'
+# Two long titles alike over GitHub's limit stay two issues.
+run 4 'Échec sur main'
+[ "$(grep -c '^create ' "$dir/log")" -eq 2 ] || fail 'two issues expected'
 echo "instables: ok"
