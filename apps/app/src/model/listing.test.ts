@@ -95,6 +95,39 @@ describe('myPart', () => {
     expect(myPart(reimbursement('m2', [['m1', 500]]), me)).toStrictEqual({ kind: 'sent', amount: 500 });
     expect(myPart(reimbursement('m1', [['m3', 500]]), me)).toStrictEqual({ kind: 'not_involved' });
   });
+
+  it('says what an income does for me: my share due, what I received beyond my share, or nothing', () => {
+    const income = (payer: string, lines: readonly (readonly [string, number])[]) =>
+      operation({ id: 'i', date: '2026-11-01', kind: 'income', payer, lines });
+    const shared = [
+      ['m1', 1_000],
+      ['m2', 1_000],
+      ['m3', 2_000],
+    ] as const;
+    expect(myPart(income('m1', shared), me)).toStrictEqual({ kind: 'owed', amount: 1_000 });
+    expect(myPart(income('m2', shared), me)).toStrictEqual({ kind: 'owe', amount: 3_000 });
+    expect(myPart(income('m2', [['m1', 700]]), me)).toStrictEqual({ kind: 'owe', amount: 700 });
+    expect(myPart(income('m2', [['m2', 700]]), me)).toStrictEqual({ kind: 'own', amount: 700 });
+    expect(myPart(income('m1', [['m3', 700]]), me)).toStrictEqual({ kind: 'not_involved' });
+  });
+
+  it('says what I owe on the income of an expense whose discount outweighed my share, and what is due to me when I received less than my share', () => {
+    const entry = {
+      version: 2,
+      kind: 'income',
+      payer: 'm1',
+      total: 1_333,
+      lines: [
+        { member: 'm1', amount: 667 },
+        { member: 'm3', amount: 666 },
+      ],
+      items: [{ amount: -833, members: ['m2'] }],
+    };
+    expect(myPart(operation({ id: 'i', date: '2026-11-01', entry }), me)).toStrictEqual({ kind: 'owe', amount: 833 });
+    const together = { version: 2, kind: 'income', payer: 'm1', coPayers: [{ member: 'm2', amount: 100 }], total: 900 };
+    const lines = ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 }));
+    expect(myPart(operation({ id: 'i', date: '2026-11-01', entry: { ...together, lines } }), me)).toStrictEqual({ kind: 'owed', amount: 200 });
+  });
 });
 
 describe('byDay', () => {

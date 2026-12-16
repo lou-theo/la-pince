@@ -6,7 +6,8 @@ import { isPayer, myPayment, myShare, type OperationView } from './group.ts';
  * What an operation means for “who I am”, as its line in the list says it in words: an expense someone else paid puts my share on me (`owe`), or
  * when a discount brings my share below zero, the expense owes me the difference (`owed`); one I paid, alone or with others, says what I paid minus
  * my share: what I advanced (`advanced`), what I still owe (`owe`), or my own share when the two are equal (`own`); a reimbursement is `received`
- * or `sent`; anything else does not involve me.
+ * or `sent`; an income owes me my share (`owed`), or when I received it, puts on me what goes beyond my share (`owe`); anything else does not
+ * involve me.
  */
 export type MyPart =
   { readonly kind: 'owe' | 'owed' | 'advanced' | 'own' | 'received' | 'sent'; readonly amount: number } | { readonly kind: 'not_involved' };
@@ -19,6 +20,13 @@ export function myPart(operation: Pick<OperationView, 'kind' | 'effect'>, me: Me
       return { kind: 'sent', amount: effect.total };
     }
     return share > 0 ? { kind: 'received', amount: share } : { kind: 'not_involved' };
+  }
+  if (operation.kind === 'income') {
+    const due = share - myPayment(effect, me);
+    if (due === 0) {
+      return share === 0 ? { kind: 'not_involved' } : { kind: 'own', amount: share };
+    }
+    return due > 0 ? { kind: 'owed', amount: due } : { kind: 'owe', amount: -due };
   }
   if (isPayer(effect, me)) {
     const net = myPayment(effect, me) - share;

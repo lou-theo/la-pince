@@ -18,6 +18,11 @@ describe('the emoji an operation shows', () => {
     expect(shownEmoji({ kind: 'reimbursement', emoji: emoji('🍕') }, groupEmoji)).toBe('🤝');
   });
 
+  it('shows 💰 for an income, whatever it holds', () => {
+    expect(shownEmoji({ kind: 'income', emoji: undefined }, groupEmoji)).toBe('💰');
+    expect(shownEmoji({ kind: 'income', emoji: emoji('🍕') }, groupEmoji)).toBe('💰');
+  });
+
   it('shows the emoji of an expense, a deleted emoji of the group by its replacement, nothing for none or one unknown', () => {
     expect(shownEmoji({ kind: 'expense', emoji: emoji('🍕') }, groupEmoji)).toBe('🍕');
     expect(shownEmoji({ kind: 'expense', emoji: emoji({ group: 'e1' }) }, groupEmoji)).toStrictEqual({ group: 'e1' });

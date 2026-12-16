@@ -46,6 +46,26 @@ export interface HistoryEntry {
   readonly restoredFrom: number | undefined;
 }
 
+/** The deletion of an operation, its current version, or `undefined` for one alive or unknown to the phone. */
+export type DeletionOf = (id: OperationId) => Operation | undefined;
+
+/**
+ * Reads the deletions of a group as its list does, the versions of the outbox after the server's: what the history of an income needs to follow
+ * the expense it gives money back on (docs/decisions/revenus.md).
+ */
+export function deletionsIn(history: ReadonlyMap<OperationId, readonly Change[]>, outbox: readonly Operation[]): DeletionOf {
+  return (id) => {
+    const current = versionsOf(id, history.get(id), outbox).versions.at(-1);
+    return current === undefined || isLive(current) ? undefined : current;
+  };
+}
+
+const NO_DELETION: DeletionOf = () => undefined;
+
+/** The deletion of the expense a version of an income gives money back on, which keeps that version out of the accounts. */
+const expenseDeletion = (revision: LiveRevision, deletionOf: DeletionOf): Operation | undefined =>
+  revision.refundOf === undefined ? undefined : deletionOf(revision.refundOf);
+
 /** The history of one operation: what its header says, and its versions, the latest first. */
 export interface OperationHistory {
   /** The title of its last version, a deletion keeping the one it deleted. */
@@ -84,15 +104,23 @@ function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[], groupTa
 /**
  * Whether the version at `index` can be restored: it has an entry and differs, as shown, from the current version, restoring an equal one changing
  * nothing (decision `docs/decisions/detail-et-historique.md`, points 7 and 11). The current version is never restorable, nor a deletion; every
- * version with an entry of a deleted operation is, restoring it bringing the operation back.
+ * version with an entry of a deleted operation is, restoring it bringing the operation back, except one of an income whose expense is deleted
+ * (`deletionOf`): restored, it would still count for nothing.
  */
-function restorable(versions: readonly Operation[], index: number, groupEmoji: readonly GroupEmoji[], groupTags: GroupTags): boolean {
+function restorable(
+  versions: readonly Operation[],
+  index: number,
+  groupEmoji: readonly GroupEmoji[],
+  groupTags: GroupTags,
+  deletionOf: DeletionOf,
+): boolean {
   const revision = versions[index];
   const current = versions.at(-1);
   return (
     revision !== undefined &&
     current !== undefined &&
     isLive(revision) &&
+    expenseDeletion(revision, deletionOf) === undefined &&
     (!isLive(current) || !sameContent(asShown(revision, groupEmoji, groupTags), asShown(current, groupEmoji, groupTags)))
   );
 }
@@ -100,7 +128,7 @@ function restorable(versions: readonly Operation[], index: number, groupEmoji: r
 /**
  * The history of an operation seen by `member`: the versions the server sent (`revisions`, by increasing seq), then those of the outbox not on the
  * server yet, as the screens show them over the server's copy; `undefined` for an operation the phone does not know. The tags are compared as the
- * group still has them, none without them.
+ * group still has them, none without them; `deletionOf` tells the versions of an income whose expense is deleted, which cannot be restored.
  */
 export function operationHistory(
   id: OperationId,
@@ -109,6 +137,7 @@ export function operationHistory(
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
   groupTags: GroupTags = NO_GROUP_TAGS,
+  deletionOf: DeletionOf = NO_DELETION,
 ): OperationHistory | undefined {
   const { versions, sent } = versionsOf(id, revisions, outbox);
   const last = versions.at(-1);
@@ -135,7 +164,7 @@ export function operationHistory(
       total: isLive(revision) ? amountOf(revision) : undefined,
       pending: index >= sent.length,
       viewable: content !== undefined,
-      restorable: restorable(versions, index, groupEmoji, groupTags),
+      restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
       restoredFrom: isLive(revision) && revision.restoredFrom !== undefined ? numberOf.get(revision.restoredFrom) : undefined,
     };
   });
@@ -188,7 +217,7 @@ export interface OperationVersion {
 /**
  * The version `revisionId` of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know or a version
  * it does not have. Named by its id and not its number: a version of another phone arriving before one of the outbox is sent takes its number. Its
- * tags are read against those of the group (`knownTags`), none without them.
+ * tags are read against those of the group (`knownTags`), none without them; `deletionOf` as for the history.
  */
 export function operationVersion(
   id: OperationId,
@@ -197,6 +226,7 @@ export function operationVersion(
   revisionId: string,
   groupEmoji: readonly GroupEmoji[],
   groupTags: GroupTags = NO_GROUP_TAGS,
+  deletionOf: DeletionOf = NO_DELETION,
 ): OperationVersion | undefined {
   const { versions, sent } = versionsOf(id, revisions, outbox);
   const index = versions.findIndex((candidate) => candidate.revisionId === revisionId);
@@ -207,7 +237,7 @@ export function operationVersion(
     return undefined;
   }
   const { author, recordedAt } = revision;
-  const { title, date, emoji, captures, entry } = content;
+  const { title, date, emoji, captures, refundOf, entry } = content;
   const number = index + 1;
   return {
     revisionId: revision.revisionId,
@@ -219,7 +249,7 @@ export function operationVersion(
     recordedAt,
     deleted: !isLive(revision),
     content: content.revisionId,
-    restorable: restorable(versions, index, groupEmoji, groupTags),
+    restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
     operation: {
       id,
       title,
@@ -231,6 +261,7 @@ export function operationVersion(
       emoji,
       captures,
       tags: knownTags(content.tags, groupTags),
+      refundOf,
       // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
       // `recordedAt`.
       createdSeq:
@@ -246,9 +277,21 @@ export function operationVersion(
   };
 }
 
+/** The expense an income was deleted with: its id, and its title as its deletion keeps it. */
+export type DeletedExpense = Pick<Operation, 'id' | 'title'>;
+
+/** A deleted operation as its detail shows it: its deletion, or for an income deleted with its expense, the version that comes back with it. */
+export interface DeletedDetail extends OperationVersion {
+  /** The expense it was deleted with, for an income nobody deleted itself. */
+  readonly with: DeletedExpense | undefined;
+  /** Whether restoring its content brings it back: not while the expense an income gives money back on is deleted. */
+  readonly revivable: boolean;
+}
+
 /**
  * A deleted operation as its detail shows it (decision `docs/decisions/detail-et-historique.md`, point 11): its deletion, the current version, shown
- * as the version before left it; `undefined` for an operation not deleted, unknown, or whose versions the phone has not read yet.
+ * as the version before left it; or an income whose expense is deleted (`deletionOf`), as it is; `undefined` for an operation not deleted, unknown,
+ * or whose versions the phone has not read yet.
  */
 export function deletedOperation(
   id: OperationId,
@@ -256,17 +299,28 @@ export function deletedOperation(
   outbox: readonly Operation[],
   groupEmoji: readonly GroupEmoji[],
   groupTags: GroupTags = NO_GROUP_TAGS,
-): OperationVersion | undefined {
-  const current = versionsOf(id, revisions, outbox).versions.at(-1);
-  return current === undefined || isLive(current) ? undefined : operationVersion(id, revisions, outbox, current.revisionId, groupEmoji, groupTags);
+  deletionOf: DeletionOf = NO_DELETION,
+): DeletedDetail | undefined {
+  const { versions } = versionsOf(id, revisions, outbox);
+  const current = versions.at(-1);
+  const content = versions.findLast(isLive);
+  if (current === undefined || content === undefined) {
+    return undefined;
+  }
+  const expense = expenseDeletion(content, deletionOf);
+  const alive = isLive(current);
+  if (alive && expense === undefined) {
+    return undefined;
+  }
+  const version = operationVersion(id, revisions, outbox, current.revisionId, groupEmoji, groupTags, deletionOf);
+  return version && { ...version, with: alive ? expense : undefined, revivable: expense === undefined };
 }
 
-/** Who deleted an operation, and when. */
-export interface Deletion {
-  readonly author: MemberId;
+/** Who deleted an operation, and when: of an income deleted with its expense (`with`), the deletion of the expense, by an import without author. */
+export type Deletion = {
   /** When the phone that deleted it recorded it (ISO, UTC), if known. */
   readonly recordedAt: string | undefined;
-}
+} & ({ readonly author: MemberId; readonly with?: undefined } | { readonly author: MemberId | undefined; readonly with: DeletedExpense });
 
 /** A line of the list: an operation, live or, with who deleted it, as its last version before the deletion left it. */
 export interface ListLine {
@@ -279,7 +333,7 @@ export type DeletedOperation = ListLine & { readonly deletion: Deletion };
 /**
  * The operations a member deleted, as the list shows them among the others (decision `docs/decisions/detail-et-historique.md`, point 10), in the
  * order of the list: those the import deleted, without author, never show, and neither does one whose versions before its deletion the phone has not
- * read yet.
+ * read yet. The incomes deleted with their expense are among them, whoever deleted it: a member noted them, and nobody deleted them.
  */
 export function deletedOperations(
   history: ReadonlyMap<OperationId, readonly Change[]>,
@@ -289,17 +343,28 @@ export function deletedOperations(
 ): DeletedOperation[] {
   const ids = new Set([...history.keys(), ...outbox.map((revision) => revision.id)]);
   const deleted: DeletedOperation[] = [];
+  const deletionOf = deletionsIn(history, outbox);
   for (const id of ids) {
     const revisions = history.get(id);
     const current = versionsOf(id, revisions, outbox).versions.at(-1);
-    if (current !== undefined && !isLive(current) && current.author !== undefined) {
+    const deletion = current === undefined ? undefined : deletionAs(current, deletionOf);
+    if (current !== undefined && deletion !== undefined) {
       const version = operationVersion(id, revisions, outbox, current.revisionId, groupEmoji, groupTags);
       if (version !== undefined) {
-        deleted.push({ operation: version.operation, deletion: { author: current.author, recordedAt: current.recordedAt } });
+        deleted.push({ operation: version.operation, deletion });
       }
     }
   }
   return deleted.sort((a, b) => listOrder(a.operation, b.operation));
+}
+
+/** The deletion the list says of an operation, from its current version; none for one alive, or deleted by the import. */
+function deletionAs(current: Operation, deletionOf: DeletionOf): Deletion | undefined {
+  if (!isLive(current)) {
+    return current.author === undefined ? undefined : { author: current.author, recordedAt: current.recordedAt };
+  }
+  const expense = expenseDeletion(current, deletionOf);
+  return expense && { author: expense.author, recordedAt: expense.recordedAt, with: expense };
 }
 
 /** What restoring a version would do, as the sheet that asks for it says (decision `docs/decisions/detail-et-historique.md`, point 7). */
@@ -329,7 +394,7 @@ export interface Restoration {
 
 /**
  * Restoring the version `revisionId` of an operation, seen by `member`, against its current version; `undefined` when that version cannot be
- * restored (unknown, current, a deletion, or equal to the current one). The tags are compared as the group still has them, none without them; the
+ * restored (unknown, current, a deletion, equal to the current one, or of an income whose expense is deleted, by `deletionOf`). The tags are compared as the group still has them, none without them; the
  * version written copies them as they are (`restorationOf`).
  */
 export function restoration(
@@ -340,12 +405,13 @@ export function restoration(
   member: MemberId,
   groupEmoji: readonly GroupEmoji[],
   groupTags: GroupTags = NO_GROUP_TAGS,
+  deletionOf: DeletionOf = NO_DELETION,
 ): Restoration | undefined {
   const { versions } = versionsOf(id, revisions, outbox);
   const index = versions.findIndex((candidate) => candidate.revisionId === revisionId);
   const source = versions[index];
   const current = versions.at(-1);
-  if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji, groupTags)) {
+  if (source === undefined || current === undefined || !isLive(source) || !restorable(versions, index, groupEmoji, groupTags, deletionOf)) {
     return undefined;
   }
   const lastLive = versions.slice(index + 1).findLast(isLive) ?? source;
@@ -392,16 +458,17 @@ export function undoOf(
   if (!isLive(before)) {
     return { kind: 'delete', operation: current };
   }
+  // Whatever became of the expense of an income meanwhile: undoing gives back the version it followed, which follows its expense again.
   const target = restoration(id, revisions, outbox, previous, member, groupEmoji, groupTags);
   return target === undefined ? undefined : { kind: 'restore', target };
 }
 
 /**
- * The version that restores `source`: a copy of its title, day, emoji and tags (as written), captures and entry, by `author`, naming the version it
+ * The version that restores `source`: a copy of its title, day, emoji and tags (as written), captures, expense given back and entry, by `author`, naming the version it
  * restores; the phone sets its time as it queues it. A change like any other for the balances and the notifications.
  */
 export function restorationOf(source: LiveRevision, { revisionId, author }: { revisionId: RevisionId; author: MemberId }): Operation {
-  const { id, title, date, emoji, captures, tags, entry } = source;
+  const { id, title, date, emoji, captures, tags, refundOf, entry } = source;
   return operationSchema.parse({
     id,
     revisionId,
@@ -411,6 +478,7 @@ export function restorationOf(source: LiveRevision, { revisionId, author }: { re
     ...(emoji === undefined ? {} : { emoji }),
     ...(captures === undefined ? {} : { captures }),
     ...(tags === undefined ? {} : { tags }),
+    ...(refundOf === undefined ? {} : { refundOf }),
     restoredFrom: source.revisionId,
     entry,
   });
@@ -426,7 +494,7 @@ export function zip<A, B>(first: readonly A[], second: readonly B[]): [A, B][] {
 
 /**
  * What a version did to who I am, said on its card: on an expense, my share; on a reimbursement, what I sent and what I received, a payment and a
- * share telling them apart. Each only when it moved, never 0 → 0; the first version has no before.
+ * share telling them apart; on an income, what I received of it and my share. Each only when it moved, never 0 → 0; the first version has no before.
  */
 export interface ShareBadge {
   readonly kind: 'share' | 'received' | 'sent';
@@ -437,5 +505,12 @@ export interface ShareBadge {
 export function shareBadges(diff: RevisionDiff, kind: Kind): ShareBadge[] {
   const badge = (badgeKind: ShareBadge['kind'], shift: Shift): ShareBadge[] =>
     shift.before === shift.after ? [] : [{ kind: badgeKind, before: diff.kind === 'added' ? undefined : shift.before, after: shift.after }];
-  return kind === 'expense' ? badge('share', diff.myShare) : [...badge('sent', diff.myPayment), ...badge('received', diff.myShare)];
+  switch (kind) {
+    case 'expense':
+      return badge('share', diff.myShare);
+    case 'reimbursement':
+      return [...badge('sent', diff.myPayment), ...badge('received', diff.myShare)];
+    case 'income':
+      return [...badge('received', diff.myPayment), ...badge('share', diff.myShare)];
+  }
 }

@@ -44,6 +44,7 @@ describe('settlementOf', () => {
     });
     for (const amount of [1, 99, 100, 123_456_789]) {
       expect(operationEffect(settle(transfer('m2', 'm3', amount)))).toStrictEqual({
+        direction: 'paid',
         countsAsSpending: false,
         payments: [{ member: 'm2', amount }],
         total: amount,

@@ -55,6 +55,7 @@ describe('liveOperations', () => {
     ]);
     expect(reimbursement).toMatchObject({ id: 'r', title: 'Opération r', date: '2026-11-04', kind: 'reimbursement', author: 'm2' });
     expect(reimbursement?.effect).toStrictEqual({
+      direction: 'paid',
       payments: [{ member: 'm2', amount: 2_500 }],
       countsAsSpending: false,
       total: 2_500,
@@ -136,6 +137,55 @@ describe('overlay', () => {
     expect(totals.balances).toStrictEqual(balances);
     expect(totals.transfers).toStrictEqual(transfers(balances, members));
     expect(totals.pendingCount).toBe(2);
+  });
+
+  describe('an income and the expense it gives money back on', () => {
+    // A chalet of 120,00 € paid by Alice for the four, 40,00 € given back to her.
+    const four = ['m1', 'm2', 'm3', 'm4'].map((member) => ({ member, weight: 1 }));
+    const chaletEntry = { version: 1, kind: 'expense', payer: 'm1', total: 12_000, lines: four };
+    const refundEntry = { version: 1, kind: 'income', payer: 'm1', total: 4_000, lines: four };
+    const day = { date: '2026-12-08' };
+    const chalet = () => change({ id: 'chalet', ...day, entry: chaletEntry });
+    const refund = () => change({ id: 'refund', ...day, refundOf: 'chalet', entry: refundEntry });
+    const chaletGone = () => change({ id: 'chalet', ...day, author: 'm2', deleted: true });
+    /** The balances of Alice, then of Bruno, Chloé and Denis, who are alike. */
+    const balancesOf = (changes: Change[], outbox: Operation[] = []) => {
+      const { balances, operations } = groupTotals(members, copy(changes), outbox);
+      return { ids: operations.map(({ id }) => id), balances: Object.fromEntries(balances.map((line) => [line.member.id, line.balance])) };
+    };
+    const everyone = (alice: number, others: number) => ({ m1: alice, m2: others, m3: others, m4: others });
+
+    it('lightens the balances while the expense lives', () => {
+      expect(balancesOf([chalet()]).balances).toStrictEqual(everyone(9_000, -3_000));
+      expect(balancesOf([chalet(), refund()])).toStrictEqual({ ids: ['refund', 'chalet'], balances: everyone(6_000, -2_000) });
+    });
+
+    it('is deleted with the expense, whichever of the deletion and the income arrives first', () => {
+      const none = { ids: [], balances: everyone(0, 0) };
+      const added = refund();
+      expect(balancesOf([chaletGone(), added])).toStrictEqual(none);
+      expect(balancesOf([added, chaletGone()])).toStrictEqual(none);
+    });
+
+    it('is deleted with the expense while the deletion, or the income itself, waits in the outbox', () => {
+      const deletion = revision('chalet', 'gone', { deleted: true });
+      expect(balancesOf([chalet(), refund()], [deletion])).toStrictEqual({ ids: [], balances: everyone(0, 0) });
+      const waiting = revision('refund', 'mine', { refundOf: 'chalet', entry: refundEntry });
+      expect(balancesOf([chaletGone()], [waiting])).toStrictEqual({ ids: [], balances: everyone(0, 0) });
+    });
+
+    it('comes back with the expense restored, unless it was deleted itself', () => {
+      const restored = revision('chalet', 'back', { entry: chaletEntry });
+      expect(balancesOf([chaletGone(), refund()], [restored])).toStrictEqual({ ids: ['refund', 'chalet'], balances: everyone(6_000, -2_000) });
+      const refundGone = change({ id: 'refund', ...day, author: 'm1', deleted: true });
+      expect(balancesOf([chaletGone(), refundGone], [restored])).toStrictEqual({ ids: ['chalet'], balances: everyone(9_000, -3_000) });
+    });
+
+    it('counts when the phone knows nothing of the expense, and without one', () => {
+      expect(balancesOf([refund()])).toStrictEqual({ ids: ['refund'], balances: everyone(-3_000, 1_000) });
+      const alone = change({ id: 'refund', ...day, entry: refundEntry });
+      expect(balancesOf([alone, chaletGone()])).toStrictEqual({ ids: ['refund'], balances: everyone(-3_000, 1_000) });
+    });
   });
 
   it("reads the tags of each operation against those of the group, the server's and the outbox's alike, none without them", () => {

@@ -22,6 +22,7 @@ import {
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
+  type Kind,
   MAX_GROUP_EMOJI,
   MAX_GROUP_MEMBERS,
   MAX_TAG_TYPES,
@@ -680,9 +681,8 @@ export function fakeInstance({
 let seq = 0;
 
 /**
- * A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, a deletion, or the `entry` given as it is (a version 2),
- * `emoji` and `tags` read as the app reads them;
- * seqs grow with each call.
+ * A change of the fake server: an expense paid by `payer` with fixed amounts, a reimbursement, an income `payer` received, of the expense `refundOf`
+ * or not, a deletion, or the `entry` given as it is (a version 2), `emoji` and `tags` read as the app reads them; seqs grow with each call.
  */
 export function change(fields: {
   id: string;
@@ -691,7 +691,8 @@ export function change(fields: {
   createdSeq?: number;
   payer?: string;
   lines?: readonly (readonly [string, number])[];
-  kind?: 'expense' | 'reimbursement';
+  kind?: Kind;
+  refundOf?: string;
   author?: string;
   recordedAt?: string;
   deleted?: boolean;
@@ -713,6 +714,7 @@ export function change(fields: {
     ...(fields.emoji === undefined ? {} : { emoji: fields.emoji }),
     ...(fields.tags === undefined ? {} : { tags: fields.tags }),
     ...(fields.captures === undefined ? {} : { captures: fields.captures }),
+    ...(fields.refundOf === undefined ? {} : { refundOf: fields.refundOf }),
   };
   if (fields.deleted === true) {
     return changeSchema.parse({ ...base, deleted: true });

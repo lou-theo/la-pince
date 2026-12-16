@@ -341,7 +341,7 @@ export interface TagSpending extends Spent {
   readonly without: Spent;
 }
 
-/** The expenses of `operations` by their tag of `type` among `tags`, archived ones included; reimbursements left out, as everywhere in the tab. */
+/** The expenses of `operations` by their tag of `type` among `tags`, archived ones included; reimbursements and incomes left out, as everywhere in the tab. */
 export function tagSpending(
   operations: readonly { readonly effect: Effect; readonly tags: RevisionTags }[],
   type: TagTypeId,

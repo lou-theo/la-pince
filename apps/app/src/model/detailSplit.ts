@@ -32,7 +32,8 @@ export type DetailHeading =
 /**
  * The line of a member: their number of shares (hundredths) on a split by shares, or the amount typed for them when it says more than their total;
  * their total, the share the core computed, exact to the cent, below zero when their discounts outweigh it (the expense owes them); and their part
- * of the separate amounts to pay and of the discounts, hints rounded as each separate amount's; what the expense owes them, their share below zero.
+ * of the separate amounts to pay and of the discounts, hints rounded as each separate amount's; what the expense owes them, their share below zero (`owedTo`), or on an
+ * income what they owe.
  */
 export interface DetailLine {
   readonly member: MemberId;

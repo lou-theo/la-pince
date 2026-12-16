@@ -485,4 +485,31 @@ describe('the totals of the detail', () => {
       { numRuns: 2_000 },
     );
   });
+
+  it('says the split of an income as that of an expense, and what a member owes whose share is below zero', () => {
+    const members = ['agathe', 'basile', 'capucine'].map((member) => ({ member, weight: 1 }));
+    const equal = detailSplit(operationOf({ version: 1, kind: 'income', payer: 'basile', total: 4_500, lines: members }));
+    expect(equal.heading).toStrictEqual({ kind: 'equal', low: 1_500, high: 1_500 });
+    expect(equal.lines.map(({ total, owed }) => [total, owed])).toStrictEqual([
+      [1_500, 0],
+      [1_500, 0],
+      [1_500, 0],
+    ]);
+    // All given back of pizzas of 20,00 with a code of 15,00 for Agathe alone: she owes the 8,33 it had given her.
+    const operation = operationOf({
+      version: 2,
+      kind: 'income',
+      payer: 'basile',
+      total: 1_333,
+      lines: [
+        { member: 'basile', amount: 667 },
+        { member: 'capucine', amount: 666 },
+      ],
+      items: [{ amount: -833, members: ['agathe'] }],
+    });
+    const split = detailSplit(operation);
+    expect(totalsOf(split)).toStrictEqual({ agathe: -833, basile: 667, capucine: 666 });
+    expect(split.lines.find((line) => line.member === 'agathe')?.owed).toBe(833);
+    expect(split.items).toMatchObject([{ amount: 833, members: ['agathe'], discount: true }]);
+  });
 });

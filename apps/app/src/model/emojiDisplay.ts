@@ -1,4 +1,4 @@
-import { type Emoji, emojiKey, type GroupEmoji, REIMBURSEMENT_EMOJI, resolveEmoji } from '@la-pince/core';
+import { type Emoji, emojiKey, type GroupEmoji, INCOME_EMOJI, type Kind, REIMBURSEMENT_EMOJI, resolveEmoji } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
 
@@ -39,13 +39,17 @@ export function iconOf(icon: Emoji | undefined, groupEmoji: readonly GroupEmoji[
   return icon === undefined ? undefined : resolvedEmoji(icon, groupEmoji);
 }
 
+/** The emoji of every operation of a kind, whatever the operation holds; none for an expense, which shows its own. */
+const KIND_EMOJI: Readonly<Record<Kind, Emoji | undefined>> = { expense: undefined, reimbursement: REIMBURSEMENT_EMOJI, income: INCOME_EMOJI };
+
 /**
- * The emoji an operation shows (decision `docs/decisions/emoji.md`, points 7, 9 and 15): 🤝 for a reimbursement, whatever it holds; else its own,
- * resolved; `undefined` without one, or for one deleted for none or unknown to the group, the default emoji showing in its place.
+ * The emoji an operation shows (decision `docs/decisions/emoji.md`, points 7, 9 and 15): 🤝 for a reimbursement and 💰 for an income, whatever it
+ * holds; else its own, resolved; `undefined` without one, or for one deleted for none or unknown to the group, the default emoji showing in its place.
  */
 export function shownEmoji(operation: Pick<OperationView, 'kind' | 'emoji'>, groupEmoji: readonly GroupEmoji[]): Emoji | undefined {
-  if (operation.kind === 'reimbursement') {
-    return REIMBURSEMENT_EMOJI;
+  const ofKind = KIND_EMOJI[operation.kind];
+  if (ofKind !== undefined) {
+    return ofKind;
   }
   return operation.emoji === undefined ? undefined : resolvedEmoji(operation.emoji, groupEmoji);
 }

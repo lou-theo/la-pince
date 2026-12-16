@@ -948,7 +948,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     author,
     ...(state.emoji === undefined ? {} : { emoji: state.emoji }),
     ...(state.captures === undefined ? {} : { captures: state.captures }),
-    ...(tags === undefined || state.kind === 'reimbursement' ? {} : { tags }),
+    ...(tags === undefined || state.kind !== 'expense' ? {} : { tags }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {
