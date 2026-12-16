@@ -24,7 +24,7 @@ Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du t
 
 « Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
 
-Dès qu'autre chose que le montant a changé, ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ReimbursementSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
+Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ReimbursementSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
 
 La page de remboursement remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
 
