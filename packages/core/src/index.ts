@@ -5,6 +5,7 @@ export { type Emoji, emojiKey, emojiSchema, readEmojiSchema, type StandardEmoji,
 export {
   type EmojiCatalog,
   emojiCatalogSchema,
+  INCOME_EMOJI,
   type PastOperation,
   REIMBURSEMENT_EMOJI,
   suggestEmoji,

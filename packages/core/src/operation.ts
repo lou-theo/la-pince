@@ -48,15 +48,26 @@ const entryRevisionSchema = z
      * sent before the revision, and a missing one changes no amount.
      */
     captures: capturesSchema.optional(),
-    /** Tags of the expense, one per type (`revisionTagsSchema`); never on a reimbursement, nor on a deletion. */
+    /** Tags of the expense, one per type (`revisionTagsSchema`); on an expense only, never on a deletion. */
     tags: revisionTagsSchema.optional(),
+    /**
+     * The expense an income gives money back on, absent for an income of its own; on an income only, never itself. It never changes an amount, but
+     * the app counts the income as deleted while that expense is (docs/decisions/revenus.md). The server does not check that it names an expense:
+     * the expense may still wait in the outbox of another phone, and one the phone does not know leaves the income counted.
+     */
+    refundOf: operationIdSchema.optional(),
     entry: entrySchema,
   })
   .refine((revision) => revision.captures === undefined || revision.entry.kind === 'expense', {
     message: 'captures_not_on_expense',
     path: ['captures'],
   })
-  .refine((revision) => revision.tags === undefined || revision.entry.kind === 'expense', { message: 'tags_not_on_expense', path: ['tags'] });
+  .refine((revision) => revision.tags === undefined || revision.entry.kind === 'expense', { message: 'tags_not_on_expense', path: ['tags'] })
+  .refine((revision) => revision.refundOf === undefined || revision.entry.kind === 'income', {
+    message: 'refund_not_on_income',
+    path: ['refundOf'],
+  })
+  .refine((revision) => revision.refundOf !== revision.id, { message: 'refund_of_itself', path: ['refundOf'] });
 const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(true) });
 
 /**
@@ -77,14 +88,15 @@ const readRecordedAtSchema = revisionFields.recordedAt.catch(undefined);
 const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(undefined);
 const readCapturesSchema = entryRevisionSchema.shape.captures.catch(undefined);
 const readRevisionTagsSchema = entryRevisionSchema.shape.tags.catch(undefined);
+const readRefundOfSchema = entryRevisionSchema.shape.refundOf.catch(undefined);
 
 /**
  * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
  * the changes sends every revision, an operation's last one being its current revision.
  * Tolerant of unknown fields, which it leaves out, unlike `operationSchema`: a field added later to a revision does not make a phone still on an
  * older app refuse the whole page of changes, nor wipe its local copy, read back through this schema.
- * So are the emoji (`readEmojiSchema`), the time it was recorded, the revision it restores, the captures and the tags: a malformed one is left out,
- * as are captures and tags on a reimbursement.
+ * So are the emoji (`readEmojiSchema`), the time it was recorded, the revision it restores, the captures, the tags and the expense an income gives
+ * money back on: a malformed one is left out, as are captures and tags outside an expense and the expense named outside an income.
  * A revision with both an entry and the deletion mark is checked on the raw value, before the union drops one of the two as unknown.
  */
 export const changeSchema = z
@@ -100,12 +112,18 @@ export const changeSchema = z
           restoredFrom: readRestoredFromSchema,
           captures: readCapturesSchema,
           tags: readRevisionTagsSchema,
+          refundOf: readRefundOfSchema,
           ...changeFields,
         })
-        // The copy of the shape leaves out the refinements: captures and tags on a reimbursement are dropped here, so that a change or a
-        // restoration of it never copies them into a revision `operationSchema` refuses.
+        // The copy of the shape leaves out the refinements: what its kind does not carry is dropped here, so that a change or a
+        // restoration of it never copies it into a revision `operationSchema` refuses.
         .transform((change) => (change.captures === undefined || change.entry.kind === 'expense' ? change : { ...change, captures: undefined }))
-        .transform((change) => (change.tags === undefined || change.entry.kind === 'expense' ? change : { ...change, tags: undefined })),
+        .transform((change) => (change.tags === undefined || change.entry.kind === 'expense' ? change : { ...change, tags: undefined }))
+        .transform((change) =>
+          change.refundOf === undefined || (change.entry.kind === 'income' && change.refundOf !== change.id)
+            ? change
+            : { ...change, refundOf: undefined },
+        ),
       z.object({ ...deletionSchema.shape, recordedAt: readRecordedAtSchema, ...changeFields }),
     ]),
   )

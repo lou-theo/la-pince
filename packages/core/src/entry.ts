@@ -66,7 +66,8 @@ export type CoPayer = z.infer<typeof coPayerSchema>;
 export const paidOf = (entry: { readonly total: number; readonly items?: readonly { readonly amount: number }[] | undefined }): number =>
   entry.total + (entry.items ?? []).reduce((sum, item) => sum + Math.min(item.amount, 0), 0);
 
-export const kindSchema = z.enum(['expense', 'reimbursement']);
+/** `income`: money a member received for others (a refund, a deposit given back), `payer` naming who received it and each share what is due to its member. */
+export const kindSchema = z.enum(['expense', 'reimbursement', 'income']);
 export type Kind = z.infer<typeof kindSchema>;
 
 /**
@@ -103,15 +104,15 @@ export const entryV1Schema = z
 export type EntryV1 = z.infer<typeof entryV1Schema>;
 
 /**
- * What a person entered for an expense, version 2 (docs/decisions/saisie-version-2.md): who paid, `payer` paying what the co-payers leave of what
+ * What a person entered for an expense or an income, version 2 (docs/decisions/saisie-version-2.md): who paid, `payer` paying what the co-payers leave of what
  * was paid (`paidOf`); the total, always given, the amount before discounts; separate amounts and discounts, each shared equally between its
- * members; then one line per member, a fixed amount or a weight in hundredths in the sharing of what the separate amounts leave. An expense only: a
- * reimbursement stays in version 1.
+ * members; then one line per member, a fixed amount or a weight in hundredths in the sharing of what the separate amounts leave. A reimbursement
+ * stays in version 1.
  */
 export const entryV2Schema = z
   .strictObject({
     version: z.literal(2),
-    kind: z.literal('expense'),
+    kind: kindSchema.exclude(['reimbursement']),
     payer: memberIdSchema,
     // Absent with a single payer, so that such an expense keeps the shape of the version 1; at least one when present.
     coPayers: z.array(coPayerSchema).min(1).max(MAX_LINES).optional(),

@@ -119,6 +119,9 @@ const houseWords = HOUSE_WORDS.map(([emoji, words]) => ({ emoji: standardEmojiSc
 /** The emoji of a reimbursement, written by the import. */
 export const REIMBURSEMENT_EMOJI: StandardEmoji = standardEmojiSchema.parse('🤝');
 
+/** The emoji of an income. */
+export const INCOME_EMOJI: StandardEmoji = standardEmojiSchema.parse('💰');
+
 /** An earlier operation of the group: its title, and its emoji when it has one. Given from the oldest to the newest. */
 export interface PastOperation {
   readonly title: string;

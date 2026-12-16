@@ -2,7 +2,7 @@ import type { Cents, SignedCents } from './amount.ts';
 import { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
 import type { Emoji } from './emoji.ts';
 import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.ts';
-import { compareIds, type MemberId } from './ids.ts';
+import { compareIds, type MemberId, type OperationId } from './ids.ts';
 import { canonicalJson } from './json.ts';
 import { type Operation, operationEffect } from './operation.ts';
 import type { CaptureReference } from './storedCapture.ts';
@@ -20,6 +20,8 @@ export type FieldChange =
   | { readonly field: 'title'; readonly before: string; readonly after: string }
   | { readonly field: 'emoji'; readonly before: Emoji | undefined; readonly after: Emoji | undefined }
   | { readonly field: 'date'; readonly before: string; readonly after: string }
+  /** The expense an income gives money back on, none for an income of its own. */
+  | { readonly field: 'refundOf'; readonly before: OperationId | undefined; readonly after: OperationId | undefined }
   /** The tags of each version, `{}` for none; the app leaves out beforehand those the group no longer has, the core knowing no group. */
   | { readonly field: 'tags'; readonly before: RevisionTags; readonly after: RevisionTags }
   /** The amount entered, before the discounts. */
@@ -41,7 +43,7 @@ export type FieldChange =
 export type ChangedField = FieldChange['field'];
 
 /** Order of the fields in the summary of a version (docs/decisions/detail-et-historique.md, point 2); the labels go here once they exist. */
-export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'tags', 'amount', 'payers', 'split', 'captures'];
+export const SUMMARY_ORDER: readonly ChangedField[] = ['title', 'emoji', 'date', 'refundOf', 'tags', 'amount', 'payers', 'split', 'captures'];
 
 /** An amount of the member in two versions, 0 where they have none. */
 export interface Shift {
@@ -57,7 +59,7 @@ export interface RevisionDiff {
   readonly changes: readonly FieldChange[];
   /** The member's share, 0 where none (not involved, no version, a deletion). */
   readonly myShare: Shift;
-  /** What the member paid, 0 where none; the share alone says nothing of a reimbursement to the one who sends it. */
+  /** What the member paid, 0 where none; or received of an income; the share alone says nothing of a reimbursement to the one who sends it. */
   readonly myPayment: Shift;
 }
 
@@ -165,6 +167,9 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   if (before.date !== after.date) {
     changes.push({ field: 'date', before: before.date, after: after.date });
   }
+  if (before.refundOf !== after.refundOf) {
+    changes.push({ field: 'refundOf', before: before.refundOf, after: after.refundOf });
+  }
   if (canonicalJson(tagsOf(before)) !== canonicalJson(tagsOf(after))) {
     changes.push({ field: 'tags', before: tagsOf(before), after: tagsOf(after) });
   }
@@ -237,6 +242,7 @@ const contentOf = (revision: Operation): string =>
       ? {
           emoji: revision.emoji,
           entry: revision.entry,
+          refundOf: revision.refundOf,
           tags: tagsOf(revision),
           captures: capturesOf(revision)
             .map((capture) => capture.version)
@@ -246,7 +252,7 @@ const contentOf = (revision: Operation): string =>
   });
 
 /**
- * Whether two versions hold the same content (title, day, emoji, entry, tags and captures, or two deletions of the same title and day), whoever
+ * Whether two versions hold the same content (title, day, emoji, entry, expense given back, tags and captures, or two deletions of the same title and day), whoever
  * entered them and whenever; restoring a version with the same content as the current one would change nothing.
  */
 export function sameContent(a: Operation, b: Operation): boolean {
