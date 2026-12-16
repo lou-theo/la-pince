@@ -186,7 +186,7 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
           <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
         </div>
         <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
-        {linked === undefined || follows ? null : (
+        {linked === undefined || follows || state.income?.expense === undefined ? null : (
           <button
             className={`${layout.link ?? ''} ${styles.follow ?? ''}`}
             type="button"

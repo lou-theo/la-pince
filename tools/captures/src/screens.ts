@@ -1199,10 +1199,13 @@ const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> =>
 
 /**
  * A chalet of 120,00 € for the first three members paid by the second, and 40,00 € of it given back to him, sent through the API under new ids at
- * each shot and deleted after it: the detail of the income, the list, the list narrowed to the incomes, or the detail of the income once the chalet
- * is deleted. The server of `--avant` from before the incomes refuses it: the shot is then absent.
+ * each shot and deleted after it: the detail of the income, the list, the list narrowed to the incomes, the detail of the income once the chalet is
+ * deleted, or what asks to delete the chalet; its form (`modify`), or that of another one, titled like the chalet, before (`offers`) and after it is
+ * chosen (`chosen`), or while another expense is looked for (`search`). The server of `--avant` from before the incomes refuses it: the shot is then absent.
  */
-const refundedExpense = (target: 'detail' | 'list' | 'filter' | 'deleted'): Pick<Screen, 'reach' | 'leave'> => {
+const refundedExpense = (
+  target: 'detail' | 'list' | 'filter' | 'deleted' | 'delete' | 'modify' | 'offers' | 'chosen' | 'search',
+): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string }[] = [];
   return {
     reach: async (page, demo) => {
@@ -1230,8 +1233,32 @@ const refundedExpense = (target: 'detail' | 'list' | 'filter' | 'deleted'): Pick
         await page.locator(`main a[href$="/operations/${refund.id}"]`).waitFor();
         return;
       }
-      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${refund.id}`);
+      const groupUrl = `${demo.appUrl}/g/${demo.token}`;
+      if (target === 'offers' || target === 'chosen' || target === 'search') {
+        await page.goto(`${groupUrl}/nouveau-revenu`);
+        await page.locator('form input[type="text"]').first().fill('Chalet', { timeout: 3000 });
+        await page.locator('form input[inputmode="decimal"]').first().fill('40,00');
+        const choices = page.locator('form section[aria-labelledby] h2 + div > button');
+        if (target !== 'offers') {
+          await choices[target === 'chosen' ? 'first' : 'last']().click();
+        }
+        await page
+          .locator(target === 'search' ? 'dialog[open] li' : 'form section')
+          .first()
+          .waitFor();
+        return;
+      }
+      if (target === 'modify') {
+        await page.goto(`${groupUrl}/operations/${refund.id}/modifier`);
+        await page.locator('form').waitFor({ timeout: 3000 });
+        return;
+      }
+      await page.goto(`${groupUrl}/operations/${target === 'delete' ? chalet.id : refund.id}`);
       await page.locator('article').waitFor();
+      if (target === 'delete') {
+        await page.locator('article > div > button').click();
+        await page.locator('dialog[open]').waitFor();
+      }
     },
     leave: async (demo) => {
       for (const operation of written) {
@@ -3619,6 +3646,11 @@ export const screens: readonly Screen[] = [
   { name: 'supprimee-restauree', label: 'Détail après la restauration de la supprimée, bandeau « Annuler »', ...deletedPizzas({ restore: 'done' }) },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
   { name: 'revenu-detail', label: "Un revenu : détail, avec sa dépense d'origine", ...refundedExpense('detail') },
+  { name: 'nouveau-revenu', label: 'Nouveau revenu : la dépense que son titre rappelle', ...refundedExpense('offers') },
+  { name: 'nouveau-revenu-depense', label: "Nouveau revenu : dépense d'origine choisie", ...refundedExpense('chosen') },
+  { name: 'nouveau-revenu-recherche', label: "Nouveau revenu : chercher la dépense d'origine", ...refundedExpense('search') },
+  { name: 'revenu-modifier', label: 'Modifier un revenu', ...refundedExpense('modify') },
+  { name: 'depense-rendue-suppression', label: 'Supprimer une dépense dont une partie a été rendue', ...refundedExpense('delete') },
   { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
   { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
   { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
