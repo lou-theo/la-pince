@@ -15,7 +15,18 @@ import { z } from 'zod';
 import { type SavedReceiptAction, savedReceiptReducer } from './captureViewer.ts';
 import type { OperationView } from './group.ts';
 import { centsToInput } from './money.ts';
-import { editForm, type FormState, hasChanged, isCustomized, newExpense, payersOf, typedSum, typedTotal } from './operationForm.ts';
+import {
+  amountEntered,
+  discountsSum,
+  editForm,
+  type FormState,
+  hasChanged,
+  isCustomized,
+  newExpense,
+  payersOf,
+  payersTotal,
+  typedTotal,
+} from './operationForm.ts';
 import { proposedReceiver, refundedExpense } from './refund.ts';
 
 /** What the form of an income knows beyond what it saves: what choosing an expense may fill, and whether the split is that of the expense. */
@@ -31,6 +42,8 @@ export interface IncomeDraft {
   readonly filledTitle?: string | undefined;
   /** The split is that of the expense, worked out again at each amount (`resolveIncome`), until it is touched. */
   readonly follows: boolean;
+  /** Whether the shares saved, kept as they are, are no longer those of the expense, changed on another phone while the form is open. */
+  readonly apart?: boolean;
   /** The expense as it was when chosen, which stands for it if it leaves the group while the form is open. */
   readonly expense?: ChosenExpense | undefined;
   /** The amount and the shares saved, which stand as they are until the amount changes. */
@@ -77,14 +90,28 @@ const carriedSchema = z.object({
 });
 export type CarriedFields = z.infer<typeof carriedSchema>;
 
+/** The amount as typed, or the sum of those typed for each when it is left empty. */
+function typedAmount(state: FormState): string {
+  const entered = state.amount.trim() === '' ? amountEntered(state) : undefined;
+  return entered === undefined ? state.amount : centsToInput(entered);
+}
+
+/**
+ * The amount received, for a split without its discounts: a share below zero is typed as one, off an amount entered above what was received, which
+ * stays the same once the discount goes.
+ */
+export function receivedAmount(state: FormState): string {
+  const received = discountsSum(state) > 0 ? payersTotal(state) : undefined;
+  return received === undefined || received <= 0 ? typedAmount(state) : centsToInput(received);
+}
+
 /** The fields to pass, the amount left empty being the sum of those typed. */
 export function carriedFields(state: FormState): CarriedFields {
   const { title, date, payer, coPayers, checked } = state;
-  const sum = typedSum(state);
   return {
     title,
     date,
-    amount: state.amount.trim() === '' && sum > 0 ? centsToInput(sum) : state.amount,
+    amount: state.kind === 'income' ? receivedAmount(state) : typedAmount(state),
     ...(payer === undefined ? {} : { payer }),
     coPayers: [...coPayers],
     checked: [...checked],
@@ -143,7 +170,7 @@ export function editIncome(operation: OperationView, operations: readonly Operat
   const follows = expense !== undefined && followsRefund(effect.shares, id, effect.total, expense.refunded);
   return {
     ...form,
-    // What was received, when the shares below zero say themselves what a discount took back.
+    // The amount received, not the one entered: with a share below zero, the entry holds the sum of the others, a discount taking the rest off.
     amount: follows ? centsToInput(effect.total) : form.amount,
     income: {
       me,
@@ -192,7 +219,7 @@ export function operationFormReducer(state: FormState, action: OperationFormActi
   if (isIncomeAction(action)) {
     return income === undefined ? state : incomeReducer(state, income, action);
   }
-  const next = savedReceiptReducer(state, action);
+  const next = savedReceiptReducer(income !== undefined && action.type === 'equalize' ? { ...state, amount: receivedAmount(state) } : state, action);
   return income === undefined
     ? next
     : {
@@ -212,7 +239,12 @@ function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeActi
     case 'unlink':
       return withoutExpense(state, income);
     case 'follow':
-      return { ...state, income: { ...income, follows: true, splitTouched: false, kept: undefined } };
+      // The split left is forgotten, not only hidden: it would come back once the expense is taken off.
+      return {
+        ...state,
+        ...equalSplit({ ...state, amount: receivedAmount(state) }),
+        income: { ...income, follows: true, splitTouched: false, kept: undefined },
+      };
     case 'ownSplit':
       return { ...state, ...action.split, income: { ...income, follows: false, splitTouched: true } };
   }
@@ -265,21 +297,21 @@ export function resolveIncome(state: FormState, operations: readonly OperationVi
   const live = operations.find((operation) => operation.id === income.expense?.id);
   const refunded = live === undefined ? income.expense.refunded : refundedExpense(operations, live, state.id);
   const amount = typedTotal(state);
-  const { kept } = income;
-  const shares =
-    amount === undefined
-      ? undefined
-      : kept?.amount === amount && followsRefund(kept.shares, state.id, amount, refunded)
-        ? kept.shares
-        : refundShares(state.id, amount, refunded);
+  // A change of the expense read meanwhile moves no income already saved: only a new amount, or the person, does.
+  const kept = income.kept?.amount === amount ? income.kept?.shares : undefined;
+  const shares = kept ?? (amount === undefined ? undefined : refundShares(state.id, amount, refunded));
+  const apart = kept !== undefined && amount !== undefined && !followsRefund(kept, state.id, amount, refunded);
+  // Beyond what is left, every member of the expense gets a share again, one wholly given back included.
+  const concerned = new Set([...(apart ? [] : refundMembers(refunded)), ...(shares ?? []).map((share) => share.member)]);
   return {
     ...state,
     mode: 'equal',
-    checked: refundMembers(refunded),
+    checked: [...concerned],
     amounts: {},
     weights: {},
     items: [],
     ...(shares === undefined ? {} : { shares }),
+    income: { ...income, apart },
   };
 }
 

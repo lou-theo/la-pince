@@ -82,8 +82,7 @@ test('an income is entered offline on its expense, modified, and another without
   await fillField(title(page), 'Chalet');
   await fillField(amount(page), '40,01');
   await page.getByRole('button', { name: /^Chalet · 120,00\s€$/ }).click();
-  await expect(page.getByText(/^Pour « Chalet », reste 120,00\s€$/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retirer la dépense' })).toBeFocused();
+  await expect(page.getByText(/^Pour « Chalet », reste 120,00\s€$/)).toBeFocused();
   await expect(page.getByRole('button', { name: 'Reçu par Basile', exact: true })).toBeVisible();
   // Its split opened and left as it was is still that of the expense.
   await page.getByRole('button', { name: /^(Préciser|Modifier) la répartition$/ }).click();

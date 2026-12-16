@@ -1,6 +1,6 @@
 # Revenus
 
-16/12/2026, demandé par le mainteneur : de l'argent reçu pour le groupe (une location annulée et rendue, un geste commercial) ne s'enregistrait que comme une dépense corrigée ou un remboursement détourné. Points 1 à 4 dits par lui, point 4 sur proposition de l'assistant ; points 5 à 9 et 11 choisis par l'assistant et révisables ; points 10, 12, 13 et 14 tranchés par lui.
+16/12/2026, demandé par le mainteneur : de l'argent reçu pour le groupe (une location annulée et rendue, un geste commercial) ne s'enregistrait que comme une dépense corrigée ou un remboursement détourné. Points 1 à 3, 10 et 14 dits par lui ; points 4, 12 et 13 proposés par l'assistant et acceptés par lui ; points 5 à 9 et 11 choisis par l'assistant et révisables.
 
 1. **Un revenu ne compte pas dans les statistiques** (« plus simple si on ne retranche pas les revenus des dépenses dans les stats comme ça pas de pb et pas d'étiquette sur les revenus ») : il ne change que les soldes ; total dépensé, part de chacun, mois et étiquettes l'ignorent, comme un remboursement. Écarté : le retrancher, ce qui demandait des étiquettes sur le revenu et pouvait donner des mois négatifs.
 2. **Aucune étiquette sur un revenu** (même phrase), lié à une dépense ou non.
@@ -13,8 +13,8 @@
 9. **Emoji fixe 💰**, comme 🤝 pour un remboursement.
 10. **Reçu, d'abord, par la personne qui a payé le plus** (« par une seule personne par défaut, celle qui a payé le plus »), pour tout ou partie de la somme ; à égalité, moi si j'en suis, sinon le premier payeur (choix de l'assistant). On rend l'argent sur un seul moyen de paiement. Écarté : partager entre les payeurs comme ils ont payé.
 11. **Réparti comme ce qui reste à rendre à chacun** de la dépense, au-delà comme la dépense elle-même : une dépense entièrement rendue, même en plusieurs fois, ne laisse aucun centime dans les soldes. Une répartition ou un receveur déjà touchés ne sont jamais réécrits. Écarté : recopier la forme de la dépense, qui ne rend pas le même centime aux mêmes membres.
-12. **Le lien se propose sous le titre** : au plus deux dépenses qui lui ressemblent, à un geste, et « Une autre » pour chercher dans toutes. Écarté : une liste à ouvrir dans tous les cas, qui n'incite pas.
-13. **Modifier une dépense ne change pas les revenus déjà notés** : son formulaire le dit, et « Répartir comme « Chalet » » se touche sur le revenu. Écarté : les recalculer, ce qui réécrirait sans le montrer ce que quelqu'un a saisi.
+12. **Le lien se propose sous le titre** (« go reco ») : au plus deux dépenses qui lui ressemblent, à un geste, et « Une autre » pour chercher dans toutes. Écarté : une liste à ouvrir dans tous les cas, qui n'incite pas.
+13. **Modifier une dépense ne change pas les revenus déjà notés** (« oui go a ») : son formulaire le dit, et « Répartir comme « Chalet » » se touche sur le revenu. Écarté : les recalculer, ce qui réécrirait sans le montrer ce que quelqu'un a saisi.
 14. **La suppression d'une dépense annonce la somme rendue qui part avec elle** (« on supprime mais en avertissant »), et sa restauration celle qui revient.
 
 Raison du lien hors de la saisie, à la racine de la version : il décide si le revenu compte, jamais de son montant.

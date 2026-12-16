@@ -90,6 +90,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Focused once the expense is chosen, so that a screen reader says it; nothing to touch there. */
+.chosenText:focus {
+  outline: none;
+}
+
 .chosenText strong {
   font-weight: 600;
 }

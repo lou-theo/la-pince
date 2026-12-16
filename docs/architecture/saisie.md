@@ -26,7 +26,7 @@ Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du t
 
 Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ChangeTypeSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
 
-D'une dépense à un revenu, ou l'inverse, le titre, le montant, le jour, les payeurs et les membres cochés passent à l'autre formulaire (`carriedFields`), par l'état de l'entrée de l'historique, qu'un rechargement garde ; une question n'est posée que si autre chose se perdrait (`losesByCarrying`) : emoji, étiquettes, captures, répartition précisée, dépense d'origine.
+D'une dépense à un revenu, ou l'inverse, le titre, le montant, le jour, les payeurs et les membres cochés passent à l'autre formulaire (`carriedFields`), par l'état de l'entrée de l'historique, qu'un rechargement garde, sauf à l'étape de la répartition ; une question n'est posée que si autre chose se perdrait (`losesByCarrying`) : emoji, étiquettes, captures, répartition précisée, dépense d'origine.
 
 La feuille ouverte depuis un nouveau revenu ne propose pas « Dépense avec ticket » : la galerie ne s'ouvre que dans le geste qui la demande, que le changement de page interrompt.
 
@@ -96,13 +96,15 @@ Dans cette feuille, une dépense entièrement remboursée est grisée et le dit,
 
 Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide, qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ.
 
+Le montant d'un revenu est le montant saisi, avant remise, comme celui d'une dépense. Quand une part négative tapée disparaît (« Répartir comme », « Remettre à parts égales », changement de type), il redevient ce qui a été reçu (`receivedAmount`).
+
 Tant que la répartition n'est pas touchée, elle suit la dépense (`follows`) : `resolveIncome` recalcule les parts à chaque rendu depuis les opérations du groupe ([calcul.md](calcul.md), Argent rendu sur une dépense), et la carte « Comme « Chalet » » les montre quand elles ne sont pas égales.
 
 L'étape de la répartition montre ces parts comme des montants tapés (`splitStepState`) : l'ouvrir ne change rien, y changer un montant, ou toucher un avatar de « Pour qui », en fait la répartition de la personne (`incomeActions`). « Répartir comme « Chalet » » la fait suivre de nouveau.
 
 Un revenu qui suit sa dépense s'enregistre en montants fixés, une part négative en remise de son seul membre (`incomeEntry`) : des parts égales recalculées sous l'identifiant du revenu ne donneraient pas le centime restant aux mêmes membres.
 
-À la modification, un revenu suit encore sa dépense si ses parts sont celles de la règle, à un centime près par membre (`followsRefund`) ; tant que son montant ne change pas, ses parts enregistrées restent telles quelles.
+À la modification, un revenu suit encore sa dépense si ses parts sont celles de la règle, à un centime près par membre (`followsRefund`) ; tant que son montant ne change pas, ses parts enregistrées restent telles quelles, même si la dépense change sur un autre téléphone pendant que le formulaire est ouvert (`apart`, « Répartir comme » se proposant alors).
 
 Une dépense supprimée pendant que le formulaire est ouvert se dit « dépense supprimée », celle que le téléphone ne connaît pas « dépense introuvable » ; l'une et l'autre gardent le lien enregistré.
 

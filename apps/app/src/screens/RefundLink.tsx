@@ -45,7 +45,7 @@ export function RefundLink({ view, state, expenses, offers, today, onLink, onUnl
   useEffect(() => {
     if (moved.current) {
       moved.current = false;
-      section.current?.querySelector('button')?.focus();
+      section.current?.querySelector<HTMLElement>('[tabindex], button')?.focus();
     }
   }, [state.refundOf]);
   const link = (expense: OperationView) => {
@@ -132,7 +132,11 @@ export function RefundLink({ view, state, expenses, offers, today, onLink, onUnl
 function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly state: FormState; readonly chosen: RefundableExpense | undefined }) {
   const title = chosen?.title ?? state.income?.expense?.title;
   if (title === undefined) {
-    return <p className={styles.chosenText}>{m.operation_refund_of_unknown()}</p>;
+    return (
+      <p className={styles.chosenText} tabIndex={-1}>
+        {m.operation_refund_of_unknown()}
+      </p>
+    );
   }
   return (
     <>
@@ -141,12 +145,12 @@ function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly st
           <OperationEmoji operation={chosen.expense} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
         </span>
       )}
-      <p className={styles.chosenText}>
+      <p className={styles.chosenText} tabIndex={-1}>
         <strong>{m.form_refund_chosen({ title })}</strong>
         {chosen === undefined
           ? m.form_refund_gone()
           : chosen.left === 0
-            ? `, ${m.form_refund_wholly()}`
+            ? m.form_refund_chosen_wholly()
             : m.form_refund_left({ amount: formatCents(chosen.left) })}
       </p>
     </>

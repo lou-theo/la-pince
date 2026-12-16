@@ -380,7 +380,8 @@ export function editForm(operation: OperationView): FormState {
     payer: entry.payer,
     coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
     // The amount entered, before the discounts: the effect's total is what was paid.
-    amount: centsToInput(enteredAmount(operation)),
+    // An income says what was received, its form the amount entered as any other.
+    amount: centsToInput(entry.kind === 'income' && entry.version === 2 ? entry.total : enteredAmount(operation)),
     amounts: {},
     weights: {},
     items: [],
@@ -569,7 +570,7 @@ export function payersTotal(state: FormState): number | undefined {
 }
 
 /** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
-function amountEntered(state: FormState): number | undefined {
+export function amountEntered(state: FormState): number | undefined {
   return state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
 }
 

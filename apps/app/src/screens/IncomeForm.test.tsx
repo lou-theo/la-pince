@@ -74,7 +74,7 @@ describe('a new income', () => {
     await user.type(field('Montant'), '50,01');
     await user.click(button(/^Hôtel · 100,00/));
     expect(chosen()).toBe('Pour « Hôtel », reste 100,00 €');
-    expect(document.activeElement).toBe(button('Retirer la dépense'));
+    expect(plain(document.activeElement ?? document.body)).toBe('Pour « Hôtel », reste 100,00 €');
     expect(button('Reçu par Alice')).toBeDefined();
     expect(checked()).toStrictEqual(['Bruno (moi)', 'Alice', 'Chloé']);
     const card = screen.getByRole('region', { name: 'Comme « Hôtel »' });

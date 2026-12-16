@@ -337,6 +337,7 @@
   "form_refund_chosen": "Pour « {title} »",
   "form_refund_left": ", reste {amount}",
   "form_refund_wholly": "entièrement remboursée",
+  "form_refund_chosen_wholly": ", entièrement remboursée",
   "form_refund_gone": ", dépense supprimée",
   "form_refund_remove": "Retirer la dépense",
   "form_refund_search": "Chercher un titre",

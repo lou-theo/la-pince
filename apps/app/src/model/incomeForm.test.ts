@@ -123,7 +123,10 @@ describe('a new income', () => {
     expect(blank()).toMatchObject({ kind: 'income', title: '', payer: bruno, checked: [bruno], mode: 'equal' });
     const { act, saved, balances } = form([]);
     act(title('Vide-grenier'), amount('12'));
-    expect(saved()).toMatchObject({ title: 'Vide-grenier', entry: { version: 1, kind: 'income', payer: bruno, total: 1200 } });
+    expect(saved()).toMatchObject({
+      title: 'Vide-grenier',
+      entry: { version: 1, kind: 'income', payer: bruno, total: 1200, lines: [{ member: bruno }] },
+    });
     expect(saved()).not.toHaveProperty('refundOf');
     expect(balances()).toStrictEqual({});
   });
@@ -251,6 +254,48 @@ describe('choosing the expense', () => {
     expect(sharesOf(shown())).toStrictEqual({ m1: 3000, m2: 3000, m3: 3000 });
   });
 
+  it('forgets the split typed before the expense was followed, its sum kept as the amount, once the expense is taken off', () => {
+    const { act, link, saved } = form([chalet]);
+    act(title('Geste'), { type: 'checkAll', members: [bruno, chloe] }, { type: 'tab', mode: 'amounts' });
+    act({ type: 'memberAmount', member: bruno, value: '60' }, { type: 'memberAmount', member: chloe, value: '40' });
+    link('Chalet');
+    expect(sharesOf(act({ type: 'follow' }))).toMatchObject({ m1: expect.any(Number) as number });
+    expect(act({ type: 'unlink' })).toMatchObject({ amount: '100,00', mode: 'equal', checked: [bruno], amounts: {}, items: [] });
+    expect(saved()).toMatchObject({ entry: { total: 10_000, lines: [{ member: bruno }] } });
+  });
+
+  it('keeps what was received when a share below zero goes, following the expense again or sharing equally', () => {
+    for (const action of [{ type: 'follow' }, { type: 'equalize' }] as const) {
+      const { act, link, saved } = form([pizzas]);
+      act(amount('5'));
+      link('Pizzas');
+      const typed = act({ type: 'memberAmount', member: bruno, value: '6,66' }, { type: 'memberAmount', member: bruno, value: '6,67' });
+      expect(typed).toMatchObject({ amount: '13,33', items: [{ amount: '8,33', members: [alice], discount: true }] });
+      expect(carriedFields(typed).amount).toBe('5,00');
+      expect(act(action).amount).toBe('5,00');
+      expect(saved()).toMatchObject({ refundOf: 'op-pizzas' });
+    }
+  });
+
+  it('checks everyone who gets a share beyond what was left, one wholly given back included', () => {
+    const two = change({
+      id: 'op-hotel',
+      title: 'Hôtel',
+      date: '2026-12-01',
+      payer: alice,
+      lines: [
+        [alice, 1000],
+        [bruno, 3000],
+      ],
+    });
+    const back = refund({ id: 'op-other', refundOf: 'op-hotel', lines: [[bruno, 3000]] });
+    const { act, link } = form([two, back]);
+    expect(link('Hôtel').checked).toStrictEqual([alice]);
+    const state = act(amount('30'));
+    expect(sharesOf(state)).toStrictEqual({ m1: 1500, m2: 1500 });
+    expect(state.checked).toStrictEqual([alice, bruno]);
+  });
+
   it('does nothing on the form of an expense', () => {
     const expense = newExpense({ id, me: bruno, today });
     expect(operationFormReducer(expense, { type: 'unlink' })).toBe(expense);
@@ -307,6 +352,32 @@ describe('modifying an income', () => {
     expect(sharesOf(act(amount('90')))).toStrictEqual({ m1: 3000, m2: 3000, m3: 3000 });
     expect(balances()).toStrictEqual({});
     expect(sharesOf(act(amount('30')))).toStrictEqual({ m1: 1001, m2: 1000, m3: 999 });
+  });
+
+  it('keeps the shares saved when the expense changes on another phone while the form is open, until the amount does', () => {
+    const { act, regroup, saved, shown } = edit([chalet, refund({})]);
+    regroup([change({ id: 'op-chalet', title: 'Chalet', date: '2026-12-01', payer: alice, lines: [[alice, 12_000]] }), refund({})]);
+    expect(sharesOf(shown())).toStrictEqual({ m1: 1000, m2: 1000, m3: 1000 });
+    expect(shown()).toMatchObject({ checked: [alice, bruno, chloe], income: { apart: true } });
+    act(title('Geste commercial'));
+    expect(saved()).toMatchObject({ refundOf: 'op-chalet', entry: { lines: thirds(1000).map(([member, cents]) => ({ member, amount: cents })) } });
+    expect(sharesOf(act(amount('40')))).toStrictEqual({ m1: 4000 });
+  });
+
+  it('keeps a discount of its own, its name and the amount entered', () => {
+    const entry = entrySchema.parse({
+      version: 2,
+      kind: 'income',
+      payer: alice,
+      total: 2000,
+      lines: [alice, bruno].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ label: 'Frais', amount: -500, members: [alice] }],
+    });
+    const { act, shown, saved } = edit([chalet, { ...refund({}), entry }]);
+    expect(shown()).toMatchObject({ amount: '20,00', items: [{ label: 'Frais', amount: '5,00', discount: true }] });
+    act(title('Geste commercial'));
+    expect(saved()).toMatchObject({ entry });
+    expect(act({ type: 'follow' }).amount).toBe('15,00');
   });
 
   it('follows the expense again on demand, once it was split anew', () => {

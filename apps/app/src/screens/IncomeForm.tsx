@@ -11,6 +11,7 @@ import {
   incomeActions,
   losesByCarrying,
   type OperationFormAction,
+  receivedAmount,
   resolveIncome,
   splitStepState,
 } from '../model/incomeForm.ts';
@@ -59,6 +60,8 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
     incomeActions(state, action).forEach(frame.dispatch);
   };
   const follows = state.income?.follows === true;
+  // Of the expense still: its shares may have changed while the form is open, those of the income not.
+  const same = follows && state.income.apart !== true;
   // Its step reached again by the browser's forward opens on its first tab, as for an expense; a split that follows its expense shows there as typed.
   if (split.shown && state.mode === 'equal' && !follows) {
     frame.dispatch({ type: 'tab', mode: 'amounts' });
@@ -79,7 +82,7 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
     setAsked(undefined);
   }
 
-  const amount = typedTotal(state);
+  const amount = typedTotal({ ...state, amount: receivedAmount(state) });
   const toReimbursement = () => {
     navigate(reimbursementHref({ ...(amount === undefined ? {} : { amount }), back: '/' }), { replace: true });
   };
@@ -186,7 +189,7 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
           <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
         </div>
         <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
-        {linked === undefined || follows || state.income?.expense === undefined ? null : (
+        {linked === undefined || same || state.income?.expense === undefined ? null : (
           <button
             className={`${layout.link ?? ''} ${styles.follow ?? ''}`}
             type="button"
@@ -199,7 +202,7 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
         )}
         {uneven ? (
           <SharesCard
-            title={m.form_split_follows({ title: linked?.title ?? state.income.expense?.title ?? '' })}
+            title={same ? m.form_split_follows({ title: linked?.title ?? state.income.expense?.title ?? '' }) : m.form_split_precised()}
             members={members}
             state={state}
             dispatch={dispatch}
