@@ -28,7 +28,7 @@ export interface OperationFormFrame {
   readonly errors: FormErrors;
   readonly formId: string;
   readonly save: (event: SubmitEvent<HTMLFormElement>) => void;
-  /** Whether the operation is being saved, as it read when asked: the form goes inert, a change made then would be lost unsaid. */
+  /** Whether the operation is being saved: the form is inert then, a change would miss the version already read. */
   readonly sending: boolean;
   readonly queueError: QueueError | undefined;
   readonly close: () => void;
@@ -211,7 +211,7 @@ export function FormBar({
           </button>
         )}
       </ScreenBar>
-      {frame.closing ? (
+      {frame.closing && !frame.sending ? (
         <Discard question={frame.withCaptures ? m.form_discard_captures() : m.form_discard_confirm()} onDiscard={frame.discard} onKeep={frame.keep} />
       ) : null}
     </>

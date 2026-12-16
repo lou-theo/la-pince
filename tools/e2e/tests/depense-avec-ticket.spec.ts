@@ -228,7 +228,7 @@ test('an expense with a receipt being saved: its lines cannot be touched, so tha
   await page.getByRole('button', { name: /^Partager les 4 à/ }).click();
   await expect(page.getByText('Tout est attribué')).toBeVisible();
 
-  // The capture's reduction, a fraction of a second here, held as several long captures on a slow phone hold it.
+  // The reduction of the capture held, as several long ones hold it on a slow phone.
   await page.evaluate(() => {
     const held = Promise.withResolvers<undefined>();
     const toBlob = Reflect.get<HTMLCanvasElement, 'toBlob'>(HTMLCanvasElement.prototype, 'toBlob');
@@ -242,10 +242,13 @@ test('an expense with a receipt being saved: its lines cannot be touched, so tha
     });
   });
   const wrap = items.getByRole('button', { name: /^Wrap végétarien/ });
-  await wrap.scrollIntoViewIfNeeded();
+  // Touched before the saving, at the same place, the line opens.
+  await wrap.click({ force: true });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Enregistrement…' })).toBeVisible();
-  // As a finger would, wherever the touch lands: the line does not open.
   await wrap.click({ force: true });
   await expect(sheet).toHaveCount(0);
 

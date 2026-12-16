@@ -10,12 +10,13 @@ import {
   type ReceiptReadingRow,
   type ReceiptRowRole,
 } from '@la-pince/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { captureToKeep } from '../testing/capture.ts';
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { refuseOutbox } from '../testing/outbox.ts';
 
 // The reader of the page, replaced: each capture is told by its file name, and the core's reading by the captures it is given. Every
 // restaurant, dish and amount below is invented, those of the mock-ups of the import.
@@ -407,6 +408,26 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '65,18']);
+  });
+
+  it('asks nothing about the read lines while the expense is saved', async () => {
+    const { user } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique Cheddar/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Montant à part' });
+    await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(sheet).getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: /^Partager les 4 à/ }));
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.click(await screen.findByRole('button', { name: 'Dépense avec ticket, changer de type' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Dépense' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    expect(screen.getByText('Retirer la capture et les 7 lignes lues ?')).toBeDefined();
+    // Read in the same turn: the phone has not kept the expense yet.
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(screen.getByRole('button', { name: 'Enregistrement…' })).toBeDefined();
+    expect(screen.queryByText('Retirer la capture et les 7 lignes lues ?')).toBeNull();
   });
 
   it('counts the captures as a change: the cross asks first, and the reader stops with the form', async () => {
@@ -910,15 +931,11 @@ describe('the captures kept with an expense with a receipt', () => {
     reader.held.set('reduce:paulette.png', () => undefined);
     const { user } = await importingIn({ group: withPhotos }, 'paulette.png');
     await screen.findByText('1 capture lue');
-    const store = IDBObjectStore.prototype;
-    const add = Reflect.get<IDBObjectStore, 'add'>(store, 'add');
-    vi.spyOn(store, 'add').mockImplementation(function (this: IDBObjectStore, ...args) {
-      if (this.name === 'outbox') {
-        throw new DOMException('full', 'QuotaExceededError');
-      }
-      return Reflect.apply<IDBObjectStore, typeof args, IDBRequest<IDBValidKey>>(add, this, args);
-    });
+    refuseOutbox();
     const form = () => screen.getByRole('list', { name: 'Montants à part' }).closest('form');
+    const question = () => screen.queryByText('Abandonner ? Les captures lues seront perdues.');
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(question()).not.toBeNull();
     await saved(user);
     await waitFor(() => {
       expect(reader.reduced).toStrictEqual(['paulette.png']);
@@ -926,9 +943,12 @@ describe('the captures kept with an expense with a receipt', () => {
     // Inert: a line touched again now would be missing from the expense being saved. The test environment only carries the attribute, whose
     // effect `depense-avec-ticket.spec.ts` checks in the browsers.
     expect(form()?.hasAttribute('inert')).toBe(true);
+    // Left unanswered, it cannot promise to give up an expense being saved.
+    expect(question()).toBeNull();
     reader.held.get('reduce:paulette.png')?.();
-    expect((await screen.findByRole('alert')).textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
+    expect(await screen.findByText(/^Ce téléphone n'a pas pu garder la saisie/)).toBeDefined();
     expect(form()?.hasAttribute('inert')).toBe(false);
+    expect(question()).not.toBeNull();
   });
 
   it('shows the captures to keep in the viewer, and takes none out by it while they are reduced', async () => {
