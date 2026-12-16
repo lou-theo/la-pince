@@ -150,6 +150,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # A classic token with the `project` scope alone, set by hand (docs/architecture/tests.md).
+          KANBAN_TOKEN: ${{ secrets.KANBAN_TOKEN }}
+          KANBAN_OWNER: ${{ github.repository_owner }}
+          KANBAN_PROJECT: 2
           EVENT: ${{ github.event_name }}
           ATTEMPT: ${{ github.run_attempt }}
         run: |
