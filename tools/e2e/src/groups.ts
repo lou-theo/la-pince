@@ -49,6 +49,7 @@ export const scenarios = [
   'deleted',
   'deleted-list',
   'deletion',
+  'income',
   'sheet',
   'sheet-other',
   'archive',

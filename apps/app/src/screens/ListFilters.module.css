@@ -288,6 +288,18 @@
   align-items: start;
 }
 
+/* The four kinds do not fit beside their title on a phone: under it, across the sheet, what is left shared around their words. */
+.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kinds .segment {
+  flex: auto;
+  padding: 0;
+}
+
 /* « Tous » and « Au moins un » across the narrow column, under its title. */
 .people .segmented {
   align-self: stretch;

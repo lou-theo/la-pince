@@ -88,7 +88,7 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
             }}
           />
         </label>
-        <div className={styles.row}>
+        <div className={styles.kinds}>
           <h3 className={styles.rowTitle}>{m.filters_kind()}</h3>
           <Segmented
             label={m.filters_kind()}
