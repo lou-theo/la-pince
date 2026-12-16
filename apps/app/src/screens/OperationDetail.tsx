@@ -1,21 +1,18 @@
-import { operationIdSchema, type RevisionId, revisionIdSchema } from '@la-pince/core';
+import { operationIdSchema, type RevisionId } from '@la-pince/core';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
-import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { enteredAmount, myPayment, type OperationView } from '../model/group.ts';
 import { deletedOperation, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
-import { deletionOf } from '../model/operationForm.ts';
 import { typedTags } from '../model/tags.ts';
-import type { QueueError } from '../sync/groupStore.ts';
-import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
 import { useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
+import { DeleteSheet } from './DeleteSheet.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
@@ -344,62 +341,31 @@ function ClockIcon() {
   );
 }
 
-/** Deletion asks once more, since it reaches every phone of the group. */
+/** The deletion at the foot, a red link to the sheet that asks for it. */
 function Delete({ view, operation, onDeleted }: { readonly view: GroupView; readonly operation: OperationView; readonly onDeleted: () => void }) {
   const [asking, setAsking] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<QueueError>();
-  if (!asking) {
-    return (
+  return (
+    <>
       <button
         className={`${layout.link ?? ''} ${styles.deleteLink ?? ''}`}
         type="button"
+        aria-haspopup="dialog"
         onClick={() => {
           setAsking(true);
         }}
       >
         {operation.kind === 'expense' ? m.operation_delete_expense() : m.operation_delete_reimbursement()}
       </button>
-    );
-  }
-  const confirm = async () => {
-    setSending(true);
-    setError(undefined);
-    const release = holdUpdate();
-    const result = await view
-      .enqueue(deletionOf(operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me }))
-      .finally(release);
-    setSending(false);
-    if (result.ok) {
-      onDeleted();
-    } else {
-      setError(result.error);
-    }
-  };
-  return (
-    <div className={styles.confirm}>
-      <p>{m.operation_delete_confirm({ title: operation.title })}</p>
-      <div className={layout.actions}>
-        <button className={`${layout.button ?? ''} ${styles.danger ?? ''}`} type="button" disabled={sending} onClick={() => void confirm()}>
-          {sending ? m.operation_deleting() : m.operation_delete_yes()}
-        </button>
-        {sending ? null : (
-          <button
-            className={layout.link}
-            type="button"
-            onClick={() => {
-              setAsking(false);
-            }}
-          >
-            {m.operation_delete_no()}
-          </button>
-        )}
-      </div>
-      {error === undefined ? null : (
-        <p className={layout.error} role="alert">
-          {queueErrorMessage(error)}
-        </p>
-      )}
-    </div>
+      {asking ? (
+        <DeleteSheet
+          view={view}
+          operation={operation}
+          onClosed={() => {
+            setAsking(false);
+          }}
+          onDeleted={onDeleted}
+        />
+      ) : null}
+    </>
   );
 }

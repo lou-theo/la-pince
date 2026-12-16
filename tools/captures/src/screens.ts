@@ -2841,13 +2841,13 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'depense-suppression',
-    label: 'Supprimer une dépense : la confirmation',
+    label: 'Supprimer une dépense : la feuille',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await chooseFirstMember(page, demo);
       await page.locator(operationLink).first().click();
-      // The only button of the detail, next to the link to edit; « Oui, supprimer » is never touched.
+      // The only button of the detail, next to the link to edit; the one of the sheet is never touched.
       await page.locator('article > div > button').click();
-      await page.locator('article > div > div button').first().waitFor();
+      await page.locator('dialog[open], article > div > div button').first().waitFor();
     },
   },
   { name: 'stats', label: 'Statistiques : chiffres clés et mois par mois', reach: openStats },

@@ -1,4 +1,4 @@
-import { type ReactNode, use, useId, useRef, useState } from 'react';
+import { type ReactNode, use, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation } from 'wouter';
 
@@ -7,10 +7,11 @@ import { openNotificationDb } from '../storage/notificationDb.ts';
 import { useApiClient } from '../sync/context.ts';
 import { entryOf } from '../sync/groupNotifications.ts';
 import { checkRemoval, removeGroup, runRemovals } from '../sync/removeGroup.ts';
+import confirm from './ConfirmSheet.module.css';
+import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
 import { ListFilterMemoryContext } from './listFilterMemory.ts';
 import meStyles from './Me.module.css';
 import styles from './RemoveGroup.module.css';
-import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
 
 /**
@@ -37,8 +38,6 @@ export function RemoveGroup({ token, pending, online }: RemoveGroupProps): React
   const filters = use(ListFilterMemoryContext);
   const [, navigate] = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const backdrop = useBackdropClose(dialog);
   const mounted = useMounted();
   const [sheet, setSheet] = useState<Sheet>();
   const [busy, setBusy] = useState(false);
@@ -120,71 +119,48 @@ export function RemoveGroup({ token, pending, online }: RemoveGroupProps): React
       >
         <span className={meStyles.rowText}>{m.remove_group()}</span>
       </button>
-      <dialog
-        ref={dialog}
-        className={meStyles.sheet}
-        aria-labelledby={titleId}
-        onCancel={(event) => {
-          if (busy) {
-            event.preventDefault();
-          }
-        }}
-        onPointerDown={backdrop.onPointerDown}
-        onClick={(event) => {
-          if (!busy) {
-            backdrop.onClick(event);
-          }
-        }}
+      <ConfirmSheet
+        dialog={dialog}
+        title={
+          sheet?.kind !== 'blocked'
+            ? m.remove_title()
+            : sheet.pending === 1
+              ? m.remove_blocked_title_one()
+              : m.remove_blocked_title({ count: String(sheet.pending) })
+        }
+        busy={busy}
       >
-        <div className={meStyles.sheetContent}>
-          <span className={meStyles.handle} aria-hidden="true" />
-          {sheet?.kind === 'blocked' ? (
-            <>
-              <h2 id={titleId} className={meStyles.sheetTitle}>
-                {sheet.pending === 1 ? m.remove_blocked_title_one() : m.remove_blocked_title({ count: String(sheet.pending) })}
-              </h2>
-              <p className={styles.text}>{sheet.pending === 1 ? m.remove_blocked_text_one() : m.remove_blocked_text()}</p>
-              <button className={meStyles.submit} type="button" onClick={close}>
-                {m.remove_blocked_ok()}
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 id={titleId} className={meStyles.sheetTitle}>
-                {m.remove_title()}
-              </h2>
-              {sheet === undefined || sheet.lose === 0 ? (
-                <p className={styles.text}>{m.remove_text()}</p>
-              ) : (
-                <p className={`${styles.text ?? ''} ${styles.lost ?? ''}`}>
-                  {sheet.lose === 1 ? m.remove_lost_one() : m.remove_lost({ count: String(sheet.lose) })}
-                </p>
-              )}
-              {sheet?.stopsLater === true ? <p className={styles.note}>{m.remove_offline()}</p> : null}
-              {failed ? (
-                <p className={meStyles.error} role="alert">
-                  {m.remove_failed()}
-                </p>
-              ) : null}
-              <button
-                className={`${meStyles.submit ?? ''} ${styles.danger ?? ''}`}
-                type="button"
-                aria-disabled={busy}
-                onClick={() => {
-                  if (!busy) {
-                    void remove(sheet?.kind === 'confirm' ? sheet.lose : 0);
-                  }
-                }}
-              >
-                {sheet !== undefined && sheet.lose > 0 ? m.remove_lost_submit() : m.remove_submit()}
-              </button>
-              <button className={styles.cancel} type="button" disabled={busy} onClick={close}>
-                {m.remove_cancel()}
-              </button>
-            </>
-          )}
-        </div>
-      </dialog>
+        {sheet?.kind === 'blocked' ? (
+          <>
+            <p className={confirm.text}>{sheet.pending === 1 ? m.remove_blocked_text_one() : m.remove_blocked_text()}</p>
+            <button className={meStyles.submit} type="button" onClick={close}>
+              {m.remove_blocked_ok()}
+            </button>
+          </>
+        ) : (
+          <>
+            {sheet === undefined || sheet.lose === 0 ? (
+              <p className={confirm.text}>{m.remove_text()}</p>
+            ) : (
+              <p className={`${confirm.text ?? ''} ${styles.lost ?? ''}`}>
+                {sheet.lose === 1 ? m.remove_lost_one() : m.remove_lost({ count: String(sheet.lose) })}
+              </p>
+            )}
+            {sheet?.stopsLater === true ? <p className={styles.note}>{m.remove_offline()}</p> : null}
+            {failed ? (
+              <p className={meStyles.error} role="alert">
+                {m.remove_failed()}
+              </p>
+            ) : null}
+            <ConfirmButtons
+              submit={sheet !== undefined && sheet.lose > 0 ? m.remove_lost_submit() : m.remove_submit()}
+              busy={busy}
+              onSubmit={() => void remove(sheet?.kind === 'confirm' ? sheet.lose : 0)}
+              onCancel={close}
+            />
+          </>
+        )}
+      </ConfirmSheet>
     </>
   );
 }

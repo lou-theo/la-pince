@@ -49,6 +49,7 @@ export const scenarios = [
   'round-trip',
   'deleted',
   'deleted-list',
+  'deletion',
   'sheet',
   'sheet-other',
   'archive',

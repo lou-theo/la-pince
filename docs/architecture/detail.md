@@ -66,7 +66,11 @@ L'heure est celle où le téléphone a enregistré la version (`recordedAt`), su
 
 ## Suppression
 
-« Supprimer la dépense » demande une confirmation en ligne, « Supprimer « titre » pour tout le groupe ? », puis met en file la version de suppression (`deletionOf`) et revient à la liste en remplaçant l'entrée de l'historique du navigateur, sauf si la personne a déjà quitté l'écran ; une erreur de mise en file s'affiche sous la confirmation.
+« Supprimer la dépense » ouvre la feuille « Supprimer « titre » ? » (`DeleteSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), qui dit que la dépense (ou le remboursement) disparaît de la liste et des soldes de tous.
+
+Son bouton « Supprimer » met en file la version de suppression (`deletionOf`) et revient à la liste en remplaçant l'entrée de l'historique du navigateur, sauf si la personne a déjà quitté l'écran ; une erreur de mise en file s'affiche dans la feuille, qui reste ouverte.
+
+La feuille suit l'opération : modifiée par un autre téléphone, c'est sa dernière version qui est supprimée ; supprimée par un autre, la feuille disparaît et l'écran devient celui d'une supprimée.
 
 Une opération inconnue affiche « Cette dépense n'existe pas. » sous la même barre, sans « Modifier » ; tant que le téléphone n'a pas lu les versions (`historyComplete` faux), il ne connaît d'une supprimée que sa suppression et dit « Cette dépense n'existe pas, ou elle a été supprimée. », comme le formulaire de modification d'une supprimée.
 
@@ -89,5 +93,7 @@ La feuille et le bandeau tiennent leur place dans l'écran quel que soit l'état
 - Bout en bout (`detail.spec.ts`) : une dépense ajoutée dans un navigateur, modifiée dans un second, dit « Modifiée par Basile » et l'heure dans le premier. `version2.spec.ts` et `montant-a-part.spec.ts` : les totaux de la répartition sont les parts que le cœur calcule hors de l'app, au centime.
 - Écran, supprimée (`OperationDetail.test.tsx`, `RestoreSheet.test.tsx`) : sa barre, son haut barré, sa ligne de suppression et le lien vers l'historique, un remboursement supprimé dans Tricount ; la feuille sur les chiffres de la maquette, la version envoyée égale à la dernière version vivante, le bandeau et la suppression envoyée par « Annuler », la restauration hors ligne, les phrases de la feuille (élision, autre auteur que celui de la suppression, moi, Tricount).
 - Bout en bout (`supprimees.spec.ts`) : Agathe supprime une dépense ; Basile, hors ligne, l'ouvre par son adresse, la restaure, puis le réseau revient ; le serveur a la copie de la version supprimée, et Agathe revoit la dépense, ses soldes égaux au centime à ceux que le cœur calcule hors de l'app.
+- Écran, suppression (`DeleteSheet.test.tsx`) : la feuille d'une dépense et d'un remboursement, quittée sans rien changer, un double appui qui ne supprime qu'une fois, le refus de la file.
+- Bout en bout (`suppression.spec.ts`, taille d'un téléphone) : la feuille quittée par « Annuler », Échap, l'arrière-plan et le retour du navigateur, le focus rendu au lien, un double appui sur le lien, puis la dépense renommée et supprimée par un autre navigateur pendant que la feuille est ouverte.
 - Captures : `supprimee-ouverte`, `supprimee-ouverte-sombre`, `restaurer-supprimee` (la feuille), `supprimee-restauree` (le détail après, avec son bandeau).
 - Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.

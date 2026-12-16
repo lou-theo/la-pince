@@ -420,7 +420,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     await user.click(screen.getByRole('link', { name: /Courses/ }));
     await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
     expect(screen.getByText(/^Ces soldes comptent 2 saisies non envoyées\. Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
     // A wake that cannot reach the server says so, with the promise about what waits.
@@ -513,20 +513,6 @@ describe('modifying and deleting', () => {
       expect(document.activeElement?.tagName).toBe('FIELDSET');
     });
     expect(posted).toStrictEqual([]);
-  });
-
-  it('deletes an operation after asking once more', async () => {
-    const { user, location, posted } = await openAsBruno('/operations/op-shopping');
-    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    expect(screen.getByText('Supprimer « Courses » pour tout le groupe ?')).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Annuler' }));
-    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
-    expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
-    expect(at(location)).toBe('/');
-    await waitFor(() => {
-      expect(posted).toMatchObject([{ id: 'op-shopping', title: 'Courses', deleted: true, author: 'm2' }]);
-    });
   });
 });
 
@@ -1094,18 +1080,6 @@ describe('several payers', () => {
 });
 
 describe('a send under way', () => {
-  /** Holds every POST until `release` is called. */
-  const held = () => {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    return {
-      gate,
-      release: () => {
-        release();
-      },
-    };
-  };
-
   it('queues once on a double click', async () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
     await user.type(field('Quoi'), 'Péage');
@@ -1131,21 +1105,6 @@ describe('a send under way', () => {
     await waitFor(() => {
       expect(document.activeElement?.tagName).toBe('FIELDSET');
     });
-  });
-
-  it('deletes once on a double click', async () => {
-    const { gate, release } = held();
-    const { user, posted } = await openAsBruno('/operations/op-shopping', { hold: gate });
-    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    await user.dblClick(screen.getByRole('button', { name: 'Oui, supprimer' }));
-    expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull();
-    release();
-    expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
-    // A second deletion would be queued with the first, and sent in the same batch.
-    await waitFor(() => {
-      expect(posted.length).toBeGreaterThan(0);
-    });
-    expect(posted).toHaveLength(1);
   });
 });
 
@@ -1191,7 +1150,7 @@ describe('modifying or deleting what is gone', () => {
     const { user, posted } = await openAsBruno('/operations/op-shopping', { down: () => offline });
     offline = true;
     await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
     offline = false;
     window.dispatchEvent(new Event('online'));

@@ -251,7 +251,7 @@
   height: 1.25rem;
 }
 
-/* The deletion at the foot, a red link, its confirmation in its place. */
+/* The deletion at the foot, a red link. */
 .foot {
   display: flex;
   flex-direction: column;
@@ -262,15 +262,4 @@
 .foot .deleteLink {
   align-self: center;
   color: var(--color-danger);
-}
-
-.confirm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  flex-basis: 100%;
-}
-
-.danger {
-  background: var(--color-danger);
 }

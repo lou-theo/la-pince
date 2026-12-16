@@ -26,7 +26,7 @@ test('an expense deleted in one browser, opened and restored offline in another,
   await enterExpense(page, { title: 'Raclette du jeudi', amount: '30,00', between: ['Agathe', 'Basile', 'Capucine'] });
   const id = operationIdSchema.parse(new URL(page.url()).pathname.split('/').at(-1));
   await page.getByRole('button', { name: 'Supprimer la dépense' }).click();
-  await page.getByRole('button', { name: 'Oui, supprimer' }).click();
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
   // Back to the list, in place of the detail.
   await expect(page).toHaveURL(`${appUrl()}/g/${token}/`);
   await synced(page);

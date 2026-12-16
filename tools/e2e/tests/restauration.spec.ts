@@ -318,7 +318,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
 
   // 4. Phone B deletes it: out of every figure, shown struck in the list.
   await second.getByRole('button', { name: 'Supprimer la dépense' }).click();
-  await second.getByRole('button', { name: 'Oui, supprimer' }).click();
+  await second.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await expect(second).toHaveURL(`${appUrl()}/g/${token}/`);
   await synced(second);
   await check(second, 'Basile', undefined);

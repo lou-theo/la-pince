@@ -1,0 +1,34 @@
+.text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
+button.danger {
+  background: var(--color-danger);
+  animation: untouchable 0.4s;
+}
+
+/* The sheet may open under the finger: the second touch of a double touch on the button that opens it lands on the red one, and must not answer.
+   An iPhone counts it as a first touch (`detail` 1), so only the time tells it apart. */
+@keyframes untouchable {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+
+.cancel {
+  min-height: 3.125rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
