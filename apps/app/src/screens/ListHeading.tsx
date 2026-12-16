@@ -39,16 +39,31 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
           details={[expenses(heading.count), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
         />
       );
-    case 'reimbursements':
+    case 'apart': {
+      const { reimbursements, incomes, deletedAside } = heading;
       return (
-        <Figures
-          label={aside(m.list_figure_reimbursements(), heading.deletedAside)}
-          amount={heading.total}
-          details={[
-            heading.count === 1 ? m.list_figure_reimbursements_count_one() : m.list_figure_reimbursements_count({ count: String(heading.count) }),
-          ]}
-        />
+        <>
+          {reimbursements.count === 0 ? null : (
+            <Figures
+              label={aside(m.list_figure_reimbursements(), deletedAside)}
+              amount={reimbursements.total}
+              details={[
+                reimbursements.count === 1
+                  ? m.list_figure_reimbursements_count_one()
+                  : m.list_figure_reimbursements_count({ count: String(reimbursements.count) }),
+              ]}
+            />
+          )}
+          {incomes.count === 0 ? null : (
+            <Figures
+              label={aside(m.list_figure_incomes(), deletedAside)}
+              amount={incomes.total}
+              details={[incomes.count === 1 ? m.list_figure_incomes_count_one() : m.list_figure_incomes_count({ count: String(incomes.count) })]}
+            />
+          )}
+        </>
       );
+    }
   }
 }
 

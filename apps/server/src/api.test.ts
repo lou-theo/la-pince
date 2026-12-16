@@ -344,6 +344,40 @@ describe('POST /api/groups/:token/operations', () => {
     ]);
   });
 
+  it('writes an income of either version and serves it back with the expense it gives money back on, even one the group does not have', async () => {
+    const { token } = await newGroup();
+    const { items, ...shared } = expenseV2('income2', 'income2-r1').entry;
+    const sent = [
+      {
+        ...expense('income1', 'income1-r1'),
+        entry: { version: 1, kind: 'income', payer: 'alice', lines: [{ member: 'bob', amount: 500 }] },
+        refundOf: 'unknown',
+      },
+      { ...expense('income2', 'income2-r1'), entry: { ...shared, items, kind: 'income', coPayers: [{ member: 'bob', amount: 400 }] } },
+    ];
+    expect(await send(token, sent)).toMatchObject([{ status: 'written' }, { status: 'written' }]);
+    const { changes } = await read(token);
+    expect(changes).toMatchObject(sent);
+    expect(changes[1]).not.toHaveProperty('refundOf');
+  });
+
+  it('rejects as invalid_operation the link on an expense or a reimbursement, to the income itself, and tags on an income', async () => {
+    const { token } = await newGroup();
+    const of = (revisionId: string, kind: string) => ({
+      ...expense('income3', revisionId),
+      entry: { version: 1, kind, payer: 'alice', lines: [{ member: 'bob', amount: 500 }] },
+    });
+    const results = await send(token, [
+      { ...of('income3-r1', 'expense'), refundOf: 'chalet' },
+      { ...of('income3-r2', 'reimbursement'), refundOf: 'chalet' },
+      { ...of('income3-r3', 'income'), refundOf: 'income3' },
+      { ...of('income3-r4', 'income'), tags: { category: 'groceries' } },
+    ]);
+    expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual(
+      Array.from({ length: 4 }, () => 'invalid_operation'),
+    );
+  });
+
   it('writes a version 2 and serves it back as sent', async () => {
     const { token } = await newGroup();
     expect(await send(token, [expenseV2('v1', 'v1-r1')])).toMatchObject([{ status: 'written' }]);

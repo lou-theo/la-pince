@@ -97,6 +97,7 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
               ['all', m.filters_kind_all()],
               ['expense', m.filters_kind_expense()],
               ['reimbursement', m.filters_kind_reimbursement()],
+              ['income', m.filters_kind_income()],
             ]}
             onChange={(kind) => {
               set({ kind });
@@ -190,19 +191,22 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
   );
 }
 
-/** The lines kept, named « dépenses » or « remboursements » when they are all of one kind, « résultats » when mixed. */
+/** The lines kept, named « dépenses », « remboursements » or « revenus » when they are all of one kind, « résultats » when mixed. */
 function showLabel(kept: readonly OperationView[]): string {
   const count = kept.length;
-  if (count === 0) {
+  const [first] = kept;
+  if (first === undefined) {
     return m.filters_show_none();
   }
-  if (kept.every((operation) => operation.kind === 'reimbursement')) {
-    return count === 1 ? m.filters_show_reimbursements_one() : m.filters_show_reimbursements({ count: String(count) });
+  if (kept.some((operation) => operation.kind !== first.kind)) {
+    return m.filters_show_mixed({ count: String(count) });
   }
-  if (kept.every((operation) => operation.kind === 'expense')) {
-    return count === 1 ? m.filters_show_one() : m.filters_show({ count: String(count) });
-  }
-  return m.filters_show_mixed({ count: String(count) });
+  const words = {
+    expense: { one: m.filters_show_one, many: m.filters_show },
+    reimbursement: { one: m.filters_show_reimbursements_one, many: m.filters_show_reimbursements },
+    income: { one: m.filters_show_incomes_one, many: m.filters_show_incomes },
+  }[first.kind];
+  return count === 1 ? words.one() : words.many({ count: String(count) });
 }
 
 interface SegmentedProps<T extends string> {
