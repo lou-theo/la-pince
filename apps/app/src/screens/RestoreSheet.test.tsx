@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { refuseOutbox } from '../testing/outbox.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
 import { OperationHistory } from './OperationHistory.tsx';
@@ -68,18 +69,6 @@ const thread = () =>
 const band = () => screen.getByRole('status');
 /** What the band says, without its button. */
 const bandTitle = () => band().querySelector('strong')?.textContent;
-
-/** Makes the outbox of this phone refuse what it is handed, as a storage full or refused does. */
-const refuseStorage = () => {
-  const store = IDBObjectStore.prototype;
-  const add = Reflect.get<IDBObjectStore, 'add'>(store, 'add');
-  vi.spyOn(store, 'add').mockImplementation(function (this: IDBObjectStore, ...args) {
-    if (this.name === 'outbox') {
-      throw new DOMException('full', 'QuotaExceededError');
-    }
-    return Reflect.apply<IDBObjectStore, typeof args, IDBRequest<IDBValidKey>>(add, this, args);
-  });
-};
 
 /** What a restoration of `source` sends: a copy of its title, day, emoji and entry, by who I am, at the time of the phone, naming it. */
 const restorationSent = (source: Change) => {
@@ -183,7 +172,7 @@ describe('restoring a version', () => {
     const { user, posted } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
     await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
-    refuseStorage();
+    refuseOutbox();
     const sheet = screen.getByRole('dialog');
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     expect((await within(sheet).findByRole('alert')).textContent).toBe(
@@ -200,7 +189,7 @@ describe('restoring a version', () => {
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restaurer' }));
     await screen.findByRole('status');
-    refuseStorage();
+    refuseOutbox();
     await user.click(screen.getByRole('button', { name: 'Annuler cette restauration' }));
     expect((await within(band()).findByRole('alert')).textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
     expect(within(band()).getByRole('button', { name: 'Annuler cette restauration' }).hasAttribute('disabled')).toBe(false);

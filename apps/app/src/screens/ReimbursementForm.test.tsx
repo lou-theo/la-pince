@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -35,7 +35,10 @@ describe('the reimbursement page', () => {
     expect(screen.queryByRole('region')).toBeNull();
     expect(side(/^À :/).textContent).toBe('ÀAAlicechanger');
     await user.type(screen.getByLabelText('Montant'), '12,5');
-    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    const form = screen.getByLabelText('Montant').closest('form');
+    // Read in the same turn: nothing changes while the phone keeps it, a change made then would be lost.
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(form?.hasAttribute('inert')).toBe(true);
     expect(await screen.findByText("J'ai remboursé Alice")).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\//);
     await waitFor(() => {
