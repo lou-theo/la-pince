@@ -102,17 +102,6 @@ describe('deleting an operation', () => {
     expect(queued).toHaveBeenCalledTimes(1);
   });
 
-  it('does not take for an answer the second touch of a double touch on the link, which lands on its button', async () => {
-    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-shopping');
-    await user.click(opener());
-    const queued = vi.fn();
-    beforeQueued(queued);
-    fireEvent.click(submit(), { detail: 2 });
-    expect(submit().getAttribute('aria-disabled')).toBe('false');
-    expect(queued).not.toHaveBeenCalled();
-    expect(posted).toStrictEqual([]);
-  });
-
   it('says in the sheet that the phone could not keep the deletion, « Supprimer » offered again', async () => {
     const { user, posted } = await openAsBruno(nextToken(), '/operations/op-shopping');
     await user.click(opener());

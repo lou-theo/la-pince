@@ -54,6 +54,12 @@ export function ConfirmSheet({
   );
 }
 
+/** The focus `showModal` gives on opening: to « Annuler », so that Enter held on the button that opens the sheet does not answer it. */
+const focusedOnOpening = (button: HTMLButtonElement | null) => {
+  // React turns `autoFocus` into a call to `focus()` as the button mounts, which `showModal` then ignores.
+  button?.setAttribute('autofocus', '');
+};
+
 /** The red button that does what the sheet asks, then « Annuler ». */
 export function ConfirmButtons({
   submit,
@@ -72,16 +78,15 @@ export function ConfirmButtons({
         className={`${sheet.submit ?? ''} ${styles.danger ?? ''}`}
         type="button"
         aria-disabled={busy}
-        onClick={(event) => {
-          // The sheet opens over the button that asks for it: the second touch of a double touch there lands here, and must not answer.
-          if (!busy && event.detail < 2) {
+        onClick={() => {
+          if (!busy) {
             onSubmit();
           }
         }}
       >
         {submit}
       </button>
-      <button className={styles.cancel} type="button" disabled={busy} onClick={onCancel}>
+      <button ref={focusedOnOpening} className={styles.cancel} type="button" disabled={busy} onClick={onCancel}>
         {m.remove_cancel()}
       </button>
     </>
