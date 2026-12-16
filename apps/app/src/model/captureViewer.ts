@@ -15,6 +15,7 @@ import {
   type KeptNote,
   linesOf,
   type OrderLine,
+  paidFor,
   type Reading,
   sharesSource,
   type TicketAction,
@@ -268,11 +269,11 @@ function adopt(items: readonly ItemDraft[], lines: readonly OrderLine[], sameAmo
 }
 
 /**
- * The total printed, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
+ * What was paid for the order, discounts in the form taking something off it: not a total paid typed but the import's own amount, kept once a discount
  * changed by hand left, which no reading replaces.
  */
-function isTotalWithDiscounts(state: FormState, total: number | undefined): boolean {
-  return total !== undefined && typedCents(state.amount) === total && discountsSum(state) > 0;
+function isPaidWithDiscounts(state: FormState, paid: number | undefined): boolean {
+  return paid !== undefined && typedCents(state.amount) === paid && discountsSum(state) > 0;
 }
 
 /**
@@ -295,7 +296,7 @@ export function reopened(state: FormState, reading: ReceiptReading, captures: re
   const orderAmount = reading.order.amount === undefined ? undefined : reading.order.amount - off;
   // The amount saved is the one read: a read discount that leaves later comes off it, so that what was paid stays, as during an import.
   const read = orderAmount !== undefined && typedCents(state.amount) === orderAmount;
-  const own = !read && isTotalWithDiscounts(state, reading.order.total);
+  const own = !read && isPaidWithDiscounts(state, paidFor(reading.order));
   return {
     ...state,
     items,
@@ -537,7 +538,7 @@ function rematched(
   // The import's own amount, once known, is never the amount read again: a reading of fewer captures can bring the same amount.
   const stillRead =
     own === undefined ? (kept ?? (orderAmount !== undefined && typedCents(state.amount) === orderAmount ? state.amount : undefined)) : undefined;
-  const ownAmount = own ?? (stillRead === undefined && isTotalWithDiscounts(state, reading.order.total) ? state.amount : undefined);
+  const ownAmount = own ?? (stillRead === undefined && isPaidWithDiscounts(state, paidFor(reading.order)) ? state.amount : undefined);
   return {
     ...state,
     items,

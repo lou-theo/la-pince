@@ -378,6 +378,48 @@ describe('readReceipt settling against the total', () => {
     expect(charges(order.discounts)).toStrictEqual([{ label: 'Code promo', amount: cents(500) }]);
   });
 
+  const voucherOrder = (voucher: string, ...before: FixtureRow[]) => [
+    ...header,
+    ...deliverooDish(1, 'Pizza reine', '13,90 €'),
+    { text: 'Frais de service', price: '2,49 €' },
+    ...before,
+    { text: 'Total', price: before.length === 0 ? '16,39 €' : '11,39 €' },
+    { text: 'Payé avec crédit ou bon', price: voucher },
+    { text: 'Payé avec carte', price: '5,39 €' },
+  ];
+
+  it('takes a voucher as a discount the total is before, beside one it is after', () => {
+    const order = orderOf(read(capture(voucherOrder('6,00 €'))));
+    expect(order).toMatchObject({ total: cents(1639), amount: cents(1639), check: { state: 'checked' } });
+    expect(charges(order.discounts)).toStrictEqual([{ label: 'Payé avec crédit ou bon', amount: cents(600) }]);
+    const both = orderOf(read(capture(voucherOrder('6,00 €', { text: 'Code promo', price: '-5,00 €' }))));
+    expect(both).toMatchObject({ total: cents(1139), amount: cents(1639), check: { state: 'checked' } });
+    expect(both.discounts.map(({ amount }) => amount)).toStrictEqual([cents(500), cents(600)]);
+  });
+
+  it('leaves a voucher that pays the whole order a payment', () => {
+    const order = orderOf(read(capture(voucherOrder('16,39 €'))));
+    expect(order).toMatchObject({ amount: cents(1639), discounts: [], check: { state: 'checked' } });
+  });
+
+  it('counts once a voucher read on two captures that share no run of lines', () => {
+    const voucher = { text: 'Payé avec bon', price: '6,00 €' };
+    const order = orderOf(
+      read(
+        capture([...header, ...deliverooDish(1, 'Pizza reine', '13,90 €'), { text: 'Total', price: '13,90 €' }, voucher]),
+        capture([...deliverooDish(1, 'Pizza relue', '13,90 €'), { text: 'Total', price: '13,90 €' }, voucher]),
+      ),
+    );
+    expect(charges(order.discounts)).toStrictEqual([{ label: 'Payé avec bon', amount: cents(600) }]);
+  });
+
+  it('corrects a price misread by the total, whatever the voucher', () => {
+    const rows = voucherOrder('6,00 €').map((row): FixtureRow => (row.text.includes('Pizza') ? { ...row, bandReads: '18,90 €' } : row));
+    const order = orderOf(read(capture(rows)));
+    expect(order.dishes[0]?.amounts).toStrictEqual([cents(1390)]);
+    expect(order.check).toStrictEqual({ state: 'checked' });
+  });
+
   it('counts once a total read on two captures that share no line', () => {
     const reading = read(
       capture([{ text: 'Reçu' }, { text: 'Total', price: '24,90 €' }, ...uberEatsDish(1, 'Gyoza', '13,00 €')]),
