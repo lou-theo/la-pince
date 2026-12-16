@@ -1,0 +1,79 @@
+import { revisionIdSchema } from '@la-pince/core';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+
+import { queueErrorMessage } from '../i18n/errors.ts';
+import { m } from '../i18n/paraglide/messages.js';
+import type { OperationView } from '../model/group.ts';
+import { deletionOf } from '../model/operationForm.ts';
+import type { QueueError } from '../sync/groupStore.ts';
+import { holdUpdate } from '../update/appUpdate.ts';
+import confirm from './ConfirmSheet.module.css';
+import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
+import sheet from './Me.module.css';
+import type { GroupView } from './view.ts';
+
+/**
+ * « Supprimer « titre » ? », opened as it mounts: the deletion asks once more, since it reaches every phone of the group; the queue's refusal said
+ * in it. It deletes the operation as it stands when confirmed, a change from another phone included.
+ */
+export function DeleteSheet({
+  view,
+  operation,
+  onClosed,
+  onDeleted,
+}: {
+  readonly view: GroupView;
+  readonly operation: OperationView;
+  readonly onClosed: () => void;
+  readonly onDeleted: () => void;
+}): ReactNode {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<QueueError>();
+  // A state is read at the next render: a second touch in the same frame would get through it.
+  const working = useRef(false);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const remove = async () => {
+    if (working.current) {
+      return;
+    }
+    working.current = true;
+    setSending(true);
+    setError(undefined);
+    const release = holdUpdate();
+    const result = await view
+      .enqueue(deletionOf(operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me }))
+      .finally(release);
+    working.current = false;
+    setSending(false);
+    if (result.ok) {
+      onDeleted();
+    } else {
+      setError(result.error);
+    }
+  };
+  return (
+    <ConfirmSheet dialog={dialog} title={m.operation_delete_title({ title: operation.title })} busy={sending} onClosed={onClosed}>
+      <p className={confirm.text}>
+        {{ expense: m.operation_delete_text_expense, reimbursement: m.operation_delete_text_reimbursement, income: m.operation_delete_text_income }[
+          operation.kind
+        ]()}
+      </p>
+      {error === undefined ? null : (
+        <p className={sheet.error} role="alert">
+          {queueErrorMessage(error)}
+        </p>
+      )}
+      <ConfirmButtons
+        submit={sending ? m.operation_deleting() : m.operation_delete_submit()}
+        busy={sending}
+        onSubmit={() => void remove()}
+        onCancel={() => {
+          dialog.current?.close();
+        }}
+      />
+    </ConfirmSheet>
+  );
+}

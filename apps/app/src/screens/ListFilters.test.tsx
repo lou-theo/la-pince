@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change, fakeServer } from '../testing/fake-server.ts';
-import { openAsBruno, testTaggedGroup } from '../testing/group.ts';
+import { openAsBruno, refundedChalet, testTaggedGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { renderApp } from '../testing/render.tsx';
 
@@ -128,6 +128,33 @@ describe('sheet of the filters', () => {
     await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
     expect(titles()).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'Filtres' })).toBeDefined();
+  });
+
+  it('keeps the incomes alone by their type, counted apart from the reimbursements, and never under « Payé par moi »', async () => {
+    const { chalet, refund } = refundedChalet({ payer: 'm2' });
+    const { user } = await openAsBruno(token, '/', { more: [...more, chalet, refund] });
+    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    expect(titles()).toStrictEqual(['Cinéma']);
+    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const types = within(sheet).getByRole('group', { name: 'Type' });
+    expect(
+      within(types)
+        .getAllByRole('button')
+        .map((choice) => choice.textContent),
+    ).toStrictEqual(['Tout', 'Dépenses', 'Remboursements', 'Revenus']);
+    await user.click(within(types).getByRole('button', { name: 'Revenus' }));
+    expect(titles()).toStrictEqual(['Geste commercial']);
+    expect(heading()).toStrictEqual(['Revenus', '30,00 €', '1 revenu']);
+    await user.click(within(sheet).getByRole('button', { name: 'Voir 1 revenu' }));
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Revenus' })).toBeDefined();
+    // Reimbursements and incomes side by side, never added together.
+    await user.click(screen.getByRole('button', { name: 'Modifier les filtres : Revenus' }));
+    await user.click(within(types).getByRole('button', { name: 'Tout' }));
+    await user.type(within(sheet).getByRole('searchbox', { name: 'Chercher un titre' }), 'me');
+    expect(titles()).toStrictEqual(['Geste commercial', 'Remboursement cinéma']);
+    expect(heading()).toStrictEqual(['Remboursements', '12,00 €', '1 remboursement', 'Revenus', '30,00 €', '1 revenu']);
   });
 
   it('closes the grid, then the sheet, by a touch on their backdrop, the filters staying', async () => {
@@ -432,6 +459,27 @@ describe('deleted operations', () => {
     await user.click(line);
     expect(location.history.at(-1)).toBe(`/g/${token}/operations/op-concert`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+  });
+
+  it('shows an income deleted with its expense by that expense, with the face of who deleted it, none when the import did', async () => {
+    const { chalet, chaletDeleted, refund } = refundedChalet();
+    const { user } = await openAsBruno(token, '/', { more: [chalet, refund, chaletDeleted] });
+    expect(titles()).toStrictEqual(['Courses']);
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Seules');
+    expect(titles()).toStrictEqual(['Geste commercial', 'Chalet']);
+    const line = () => screen.getByRole('link', { name: /^Geste commercial/ }).textContent.replace(/\s/g, ' ');
+    expect(line()).toMatch(/^💰Geste commercialCSupprimé avec « Chalet »(, .+)?Supprimé$/);
+  });
+
+  it('shows an income whose expense the import deleted, which the list leaves out, without a face', async () => {
+    const { chalet, refund } = refundedChalet();
+    const byImport = change({ id: 'op-chalet', date: '2026-12-01', title: 'Chalet', deleted: true, createdSeq: chalet.createdSeq });
+    const { user } = await openAsBruno('demo-token-of-the-list-filter-import-01', '/', { more: [chalet, refund, byImport] });
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Seules');
+    expect(titles()).toStrictEqual(['Geste commercial']);
+    expect(screen.getByRole('link', { name: /^Geste commercial/ }).textContent).toMatch(/^💰Geste commercialSupprimé avec « Chalet »/);
   });
 
   it('applies the other filters to the last version of a deleted one, and « Tout effacer » hides them again', async () => {

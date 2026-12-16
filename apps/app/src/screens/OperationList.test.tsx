@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup } from '../testing/group.ts';
+import { openAsBruno, refundedChalet, testGroup } from '../testing/group.ts';
 import glyph from './EmojiGlyph.module.css';
 
 const token = 'demo-token-of-the-operation-list-tests-01';
@@ -54,6 +54,48 @@ describe('my part on a line', () => {
     await openAsBruno(token, '/', { more: [change({ id: 'op-promo', date: '2026-11-07', title: 'Pizzas', entry })] });
     const line = screen.getByRole('link', { name: /^Pizzas / });
     expect(line.textContent.replace(/\s/g, ' ')).toBe('PizzasAAlice a payé 15,00 €On me doit5,00 €');
+  });
+});
+
+describe('an income on a line', () => {
+  it('says who received it and my share due, or beyond my share what I owe when I received it, alone or with others', async () => {
+    const { chalet, refund } = refundedChalet();
+    const thirds = ['m1', 'm2', 'm3'].map((member) => ({ member, weightHundredths: 100 }));
+    const shared = (coPayers: readonly string[], payer: string) => ({
+      version: 2,
+      kind: 'income',
+      payer,
+      coPayers: coPayers.map((member) => ({ member, amount: 1_000 })),
+      total: 3_000,
+      lines: thirds,
+    });
+    const more = [
+      chalet,
+      refund,
+      change({
+        id: 'op-mine',
+        date: '2026-12-02',
+        title: 'Caution',
+        kind: 'income',
+        payer: 'm2',
+        lines: [
+          ['m1', 1_000],
+          ['m2', 500],
+        ],
+      }),
+      change({ id: 'op-others', date: '2026-12-02', title: 'Consigne', kind: 'income', payer: 'm1', lines: [['m3', 200]] }),
+      change({ id: 'op-two', date: '2026-12-02', title: 'Vente', entry: shared(['m3'], 'm1') }),
+      change({ id: 'op-us', date: '2026-12-02', title: 'Loto', entry: shared(['m2'], 'm1') }),
+    ];
+    await openAsBruno(token, '/', { more, withoutShopping: true });
+    const line = (title: string) => screen.getByRole('link', { name: new RegExp(`^${title} `) }).textContent.replace(/\s/g, ' ');
+    expect(line('Geste commercial')).toBe('💰Geste commercialAAlice a reçu 30,00 €On me doit10,00 €');
+    expect(line('Caution')).toBe("💰CautionBJ'ai reçu 15,00 €Je dois10,00 €");
+    expect(line('Consigne')).toBe('💰ConsigneAAlice a reçu 2,00 €Pas concerné');
+    expect(line('Vente')).toMatch(/Alice et Chloé ont reçu 30,00 €On me doit10,00 €$/);
+    expect(line('Loto')).toMatch(/Alice et moi avons reçu 30,00 €/);
+    // -30,00 of the chalet, +10,00 and -10,00, +10,00, then 10,00 received for a share of 10,00.
+    expect(balanceLine().name).toBe('Je dois 20,00 € au groupe, voir les soldes');
   });
 });
 

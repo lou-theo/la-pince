@@ -753,5 +753,6 @@ describe('an income and the expense it gives money back on', () => {
       ['refund', agathe, undefined],
     ]);
     expect(linesOf([chaletAdded()], [refunded(4_000)])).toStrictEqual([]);
+    expect(linesOf([chaletAdded()], [])).toStrictEqual([]);
   });
 });

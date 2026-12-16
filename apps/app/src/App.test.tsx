@@ -735,7 +735,7 @@ describe('an expense entered in version 2', () => {
 
     user = await openAsBruno('/operations/op-dinner', record);
     await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, supprimer' }));
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     await waitFor(() => {
       expect(posted).toStrictEqual([expect.objectContaining({ id: 'op-dinner', deleted: true })]);
     });

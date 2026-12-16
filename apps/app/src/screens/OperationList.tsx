@@ -126,15 +126,10 @@ interface DeletedLineProps {
  * deleted with, leading to its detail.
  */
 function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProps) {
-  const deletedBy = {
-    expense: m.operation_deleted_by,
-    reimbursement: m.operation_deleted_by_reimbursement,
-    income: m.operation_deleted_by_reimbursement,
-  };
-  const state = { expense: m.list_deleted, reimbursement: m.list_deleted_reimbursement, income: m.list_deleted_reimbursement };
+  const expense = operation.kind === 'expense';
   const deleted =
     deletion.with === undefined
-      ? `${deletedBy[operation.kind]()} ${shortName(view, deletion.author, 'object')}`
+      ? `${(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} ${shortName(view, deletion.author, 'object')}`
       : m.operation_deleted_with({ title: deletion.with.title });
   return (
     <Link className={`${styles.row ?? ''} ${styles.deleted ?? ''}`} href={`/operations/${operation.id}`}>
@@ -157,7 +152,7 @@ function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProp
         </span>
       </span>
       <span className={styles.part}>
-        <span className={styles.partLabel}>{state[operation.kind]()}</span>
+        <span className={styles.partLabel}>{(expense ? m.list_deleted : m.list_deleted_reimbursement)()}</span>
       </span>
     </Link>
   );

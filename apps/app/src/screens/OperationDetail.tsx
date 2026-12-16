@@ -1,21 +1,18 @@
-import { operationIdSchema, type RevisionId, revisionIdSchema } from '@la-pince/core';
+import { type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
-import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { enteredAmount, myPayment, type OperationView } from '../model/group.ts';
-import { deletedOperation, type OperationVersion } from '../model/history.ts';
+import { type DeletedExpense, deletedOperation, deletionsIn, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
-import { deletionOf } from '../model/operationForm.ts';
 import { typedTags } from '../model/tags.ts';
-import type { QueueError } from '../sync/groupStore.ts';
-import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
 import { useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
+import { DeleteSheet } from './DeleteSheet.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
@@ -34,7 +31,8 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
  * who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion. A deleted operation shows the same, struck,
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
- * on the screen, back alive, with a band to undo it.
+ * on the screen, back alive, with a band to undo it. An income has no « Modifier »; deleted with the expense it gives money back on, it leads to that
+ * expense, and comes back with it (decision `docs/decisions/revenus.md`).
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const [, navigate] = useLocation();
@@ -51,19 +49,28 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     () =>
       operation !== undefined || !parsed.success
         ? undefined
-        : deletedOperation(parsed.data, view.history.get(parsed.data), view.outbox, view.groupEmoji, { tagTypes: view.tagTypes, tags: view.tags }),
+        : deletedOperation(
+            parsed.data,
+            view.history.get(parsed.data),
+            view.outbox,
+            view.groupEmoji,
+            { tagTypes: view.tagTypes, tags: view.tags },
+            deletionsIn(view.history, view.outbox),
+          ),
     [operation, parsed, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
-  const expense = (operation?.kind ?? deleted?.operation.kind) !== 'reimbursement';
+  const words = WORDS[operation?.kind ?? deleted?.operation.kind ?? 'expense'];
   let bar: ReactNode;
   let body: ReactNode;
   if (operation !== undefined) {
     bar = (
-      <BackBar href="/" label={m.operation_back()} title={expense ? m.operation_expense() : m.operation_reimbursement()}>
-        <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
-          <PencilIcon />
-          {m.operation_edit()}
-        </Link>
+      <BackBar href="/" label={m.operation_back()} title={words.title()}>
+        {operation.kind === 'income' ? null : (
+          <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
+            <PencilIcon />
+            {m.operation_edit()}
+          </Link>
+        )}
       </BackBar>
     );
     body = (
@@ -85,18 +92,20 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     );
   } else if (deleted !== undefined) {
     bar = (
-      <BackBar href="/" label={m.operation_back()} title={expense ? m.operation_deleted_expense() : m.operation_deleted_reimbursement()}>
-        <button
-          className={`${styles.edit ?? ''} ${styles.restore ?? ''}`}
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => {
-            setRestoring(deleted.content);
-          }}
-        >
-          <RestoreIcon />
-          {m.history_restore()}
-        </button>
+      <BackBar href="/" label={m.operation_back()} title={words.deleted()}>
+        {deleted.revivable ? (
+          <button
+            className={`${styles.edit ?? ''} ${styles.restore ?? ''}`}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setRestoring(deleted.content);
+            }}
+          >
+            <RestoreIcon />
+            {m.history_restore()}
+          </button>
+        ) : null}
       </BackBar>
     );
     body = (
@@ -104,8 +113,16 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={deleted.operation}
-          deletion={<DeletionLine view={view} version={deleted} today={today} history={`/operations/${id}/historique`} />}
+          deletion={
+            deleted.with === undefined ? (
+              <DeletionLine view={view} version={deleted} today={today} history={`/operations/${id}/historique`} />
+            ) : (
+              <DeletedWithLine expense={deleted.with} />
+            )
+          }
+          followed={deleted.with !== undefined}
         />
+        {deleted.with === undefined ? null : <RevisionLine view={view} operation={deleted.operation} />}
       </article>
     );
   } else {
@@ -134,11 +151,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           view={view}
           band={band}
           // The sheet opened on a deleted operation restores a version once another phone brought it back meanwhile with other content.
-          title={
-            band.undeleted
-              ? (expense ? m.undeleted_band_expense : m.undeleted_band_reimbursement)()
-              : m.restored_band({ number: String(band.number) })
-          }
+          title={band.undeleted ? words.undeleted() : m.restored_band({ number: String(band.number) })}
           onChange={setBand}
         />
       ) : null}
@@ -146,21 +159,48 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
   );
 }
 
+const WORDS: Record<
+  Kind,
+  { readonly title: () => string; readonly deleted: () => string; readonly undeleted: () => string; readonly remove: () => string }
+> = {
+  expense: {
+    title: m.operation_expense,
+    deleted: m.operation_deleted_expense,
+    undeleted: m.undeleted_band_expense,
+    remove: m.operation_delete_expense,
+  },
+  reimbursement: {
+    title: m.operation_reimbursement,
+    deleted: m.operation_deleted_reimbursement,
+    undeleted: m.undeleted_band_reimbursement,
+    remove: m.operation_delete_reimbursement,
+  },
+  income: {
+    title: m.operation_income,
+    deleted: m.operation_deleted_income,
+    undeleted: m.undeleted_band_income,
+    remove: m.operation_delete_income,
+  },
+};
+
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
- * (`deletion`, a line that says who deleted it under them); whether it waits in the outbox; who paid it; how it is split.
+ * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
+ * whether it waits in the outbox; who paid or received it; how it is split.
  */
 export function OperationBody({
   view,
   operation,
   deletion,
+  followed = false,
 }: {
   readonly view: GroupView;
   readonly operation: OperationView;
   readonly deletion?: ReactNode;
+  readonly followed?: boolean;
 }): ReactNode {
   const paymentsTitle = useId();
-  const expense = operation.kind === 'expense';
+  const received = operation.effect.direction === 'received';
   const payers = payersInOrder(view, operation);
   const struck = (text: ReactNode) => (deletion === undefined ? text : <s>{text}</s>);
   const entered = enteredAmount(operation);
@@ -183,21 +223,24 @@ export function OperationBody({
             <p className={styles.day}>{formatDayShort(operation.date)}</p>
             {/* An expense with discounts: the amount entered above, what was paid under it (« 20,00 €, 5,00 € payés »). */}
             {entered === operation.effect.total ? null : (
-              <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(operation.effect.total) }))}</p>
+              <p className={styles.day}>
+                {struck((received ? m.operation_received_amount : m.operation_paid_amount)({ amount: formatCents(operation.effect.total) }))}
+              </p>
             )}
           </div>
+          {operation.refundOf === undefined || followed ? null : <RefundLine view={view} expense={operation.refundOf} />}
           <OperationTags view={view} operation={operation} />
         </div>
       </header>
       {deletion}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
       {/* A reimbursement keeps its own sentence, who gave to whom. */}
-      {!expense ? (
+      {operation.kind === 'reimbursement' ? (
         <p>{whoReimbursed(view, operation)}</p>
       ) : payers.length > 1 ? (
         <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
           <h3 id={paymentsTitle} className={styles.sectionTitle}>
-            {m.operation_payments()}
+            {(received ? m.operation_receipts : m.operation_payments)()}
           </h3>
           <ul className={styles.card}>
             {payers.map((member) => (
@@ -213,13 +256,30 @@ export function OperationBody({
         <p className={`${styles.card ?? ''} ${styles.row ?? ''}`}>
           <Avatar member={memberOf(view, operation.entry.payer)} view={view} />
           <span className={styles.rowName}>
-            {m.operation_paid_by_prefix()} <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
+            {(received ? m.operation_received_by_prefix : m.operation_paid_by_prefix)()}{' '}
+            <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
           </span>
           <span className={styles.rowAmount}>{formatCents(operation.effect.total)}</span>
         </p>
       )}
       <SplitView view={view} operation={operation} />
     </>
+  );
+}
+
+/** The expense an income gives money back on, as it is now: its title and what was paid, or that it is deleted, leading to it; unknown, words alone. */
+function RefundLine({ view, expense }: { readonly view: GroupView; readonly expense: OperationId }) {
+  const alive = view.operations.find((operation) => operation.id === expense);
+  const deletion = alive === undefined ? deletionsIn(view.history, view.outbox)(expense) : undefined;
+  const title = (alive ?? deletion)?.title;
+  if (title === undefined) {
+    return <p className={styles.day}>{m.operation_refund_of_unknown()}</p>;
+  }
+  return (
+    <Link className={styles.refund} href={`/operations/${expense}`}>
+      {alive === undefined ? m.operation_refund_of_deleted({ title }) : m.operation_refund_of({ title, amount: formatCents(alive.effect.total) })}
+      <Chevron />
+    </Link>
   );
 }
 
@@ -326,6 +386,17 @@ export function DeletionLine({
   );
 }
 
+/** Under the struck top of an income deleted with the expense it gives money back on: « Supprimé avec « Chalet » », leading to that expense. */
+function DeletedWithLine({ expense }: { readonly expense: DeletedExpense }) {
+  return (
+    <Link className={styles.deletion} href={`/operations/${expense.id}`}>
+      <TrashIcon />
+      <span className={styles.revisionText}>{m.operation_deleted_with({ title: expense.title })}</span>
+      <Chevron />
+    </Link>
+  );
+}
+
 function ClockIcon() {
   return (
     <svg
@@ -344,62 +415,31 @@ function ClockIcon() {
   );
 }
 
-/** Deletion asks once more, since it reaches every phone of the group. */
+/** The deletion at the foot, a red link to the sheet that asks for it. */
 function Delete({ view, operation, onDeleted }: { readonly view: GroupView; readonly operation: OperationView; readonly onDeleted: () => void }) {
   const [asking, setAsking] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<QueueError>();
-  if (!asking) {
-    return (
+  return (
+    <>
       <button
         className={`${layout.link ?? ''} ${styles.deleteLink ?? ''}`}
         type="button"
+        aria-haspopup="dialog"
         onClick={() => {
           setAsking(true);
         }}
       >
-        {operation.kind === 'expense' ? m.operation_delete_expense() : m.operation_delete_reimbursement()}
+        {WORDS[operation.kind].remove()}
       </button>
-    );
-  }
-  const confirm = async () => {
-    setSending(true);
-    setError(undefined);
-    const release = holdUpdate();
-    const result = await view
-      .enqueue(deletionOf(operation, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me }))
-      .finally(release);
-    setSending(false);
-    if (result.ok) {
-      onDeleted();
-    } else {
-      setError(result.error);
-    }
-  };
-  return (
-    <div className={styles.confirm}>
-      <p>{m.operation_delete_confirm({ title: operation.title })}</p>
-      <div className={layout.actions}>
-        <button className={`${layout.button ?? ''} ${styles.danger ?? ''}`} type="button" disabled={sending} onClick={() => void confirm()}>
-          {sending ? m.operation_deleting() : m.operation_delete_yes()}
-        </button>
-        {sending ? null : (
-          <button
-            className={layout.link}
-            type="button"
-            onClick={() => {
-              setAsking(false);
-            }}
-          >
-            {m.operation_delete_no()}
-          </button>
-        )}
-      </div>
-      {error === undefined ? null : (
-        <p className={layout.error} role="alert">
-          {queueErrorMessage(error)}
-        </p>
-      )}
-    </div>
+      {asking ? (
+        <DeleteSheet
+          view={view}
+          operation={operation}
+          onClosed={() => {
+            setAsking(false);
+          }}
+          onDeleted={onDeleted}
+        />
+      ) : null}
+    </>
   );
 }

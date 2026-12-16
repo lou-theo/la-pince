@@ -52,6 +52,23 @@ export const testTaggedGroup = groupResponseSchema.parse({
   ],
 });
 
+/** A chalet of 90,00 € paid by Alice for the three, and `fields` of the 30,00 € given back on it, received by her for the three, added by Chloé. */
+export function refundedChalet(
+  fields: Partial<Parameters<typeof change>[0]> = {},
+): Record<'chalet' | 'chaletDeleted' | 'refund' | 'refundDeleted', Change> {
+  const thirds = (amount: number) => ['m1', 'm2', 'm3'].map((member) => [member, amount] as const);
+  const chalet = { id: 'op-chalet', date: '2026-12-01', title: 'Chalet' };
+  const refund = { id: 'op-refund', date: '2026-12-02', title: 'Geste commercial' };
+  const added = change({ ...chalet, author: 'm1', payer: 'm1', lines: thirds(3_000) });
+  const refunded = change({ ...refund, author: 'm3', kind: 'income', payer: 'm1', refundOf: 'op-chalet', lines: thirds(1_000), ...fields });
+  return {
+    chalet: added,
+    chaletDeleted: change({ ...chalet, author: 'm3', deleted: true, createdSeq: added.createdSeq }),
+    refund: refunded,
+    refundDeleted: change({ ...refund, author: 'm3', deleted: true, createdSeq: refunded.createdSeq }),
+  };
+}
+
 /**
  * Opens the group as Bruno on a fake server holding one expense of Alice (45,00 €: 10,00 on her, 20,00 on Bruno, 15,00 on Chloé), and records what
  * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post until
@@ -108,7 +125,7 @@ export async function openAsBruno(
   // The band says who I am, or the title of the screen below a tab, of an operation opened, of its history, of one of its versions or of a form, or
   // the group's on a sheet.
   await screen.findAllByText(
-    /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Dépense|Remboursement|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
+    /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Dépense|Remboursement|Revenu|Dépense supprimée|Revenu supprimé|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
   );
   return { user: userEvent.setup(), location, batches, posted };
 }

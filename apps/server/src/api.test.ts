@@ -71,6 +71,7 @@ const CHANGE_FIELDS = new Set([
   'recordedAt',
   'emoji',
   'restoredFrom',
+  'refundOf',
   'tags',
   'entry',
   'deleted',
