@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { backOf } from '../model/back.ts';
+import { backOf, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
 import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { CloseIcon } from './FormFrame.tsx';
@@ -23,8 +23,8 @@ export function NewExpense({ view }: { readonly view: GroupView }): ReactNode {
 }
 
 /**
- * A new reimbursement, given by who I am unless `?de=` or `?a=` names a member of the group: `?a=` alone leaves who gives it to choose. `?retour=` is
- * where closing it leads (`backOf`).
+ * A new reimbursement, given by who I am unless `?de=` or `?a=` names a member of the group: `?a=` alone leaves who gives it to choose. `?montant=` is
+ * the amount typed in the expense it was first entered as (`linkedAmount`), `?retour=` where closing it leads (`backOf`).
  */
 export function NewReimbursement({ view }: { readonly view: GroupView }): ReactNode {
   const search = new URLSearchParams(useSearch());
@@ -37,10 +37,10 @@ export function NewReimbursement({ view }: { readonly view: GroupView }): ReactN
       today: localDay(new Date()),
       from: member('de') ?? (to === undefined ? view.me : undefined),
       to,
-      amount: undefined,
+      amount: linkedAmount(search.get('montant')),
     });
   });
-  return <ReimbursementForm view={view} initial={initial} back={backOf('reimbursement', search.get('retour'))} />;
+  return <ReimbursementForm view={view} initial={initial} opened={{ ...initial, amount: '' }} back={backOf('reimbursement', search.get('retour'))} />;
 }
 
 export function EditOperation({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {

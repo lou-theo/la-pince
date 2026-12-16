@@ -3,6 +3,7 @@ import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, use
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { reimbursementHref } from '../model/back.ts';
 import {
   captureAdding,
   captureRemovable,
@@ -23,12 +24,14 @@ import {
   type FormAction,
   type FormErrors,
   type FormState,
+  hasChanged,
   isCustomized,
   onlySplitErrors,
   payerRest,
   payersOf,
   payersTotal,
   reachedByDiscounts,
+  typedCents,
   typedSum,
 } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
@@ -59,7 +62,7 @@ import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand } from './TicketBand.tsx';
-import { type ExpenseType, TypeSheet } from './TypeSheet.tsx';
+import { type ChosenType, TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
@@ -218,10 +221,27 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     }
   };
   // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<'plain' | 'reimbursement'>();
   const plain = () => {
     ticket.clear();
     dispatch({ type: 'plain' });
+  };
+  // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
+  // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
+  const typedAmount = typedCents(state.amount);
+  const carried = typedAmount === 0 ? undefined : typedAmount;
+  const toReimbursement = () => {
+    navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
+  };
+  const askReimbursement = () => {
+    if (frame.sending) {
+      return;
+    }
+    if (ticket.state.captures.length > 0 || hasChanged(initial, carried === undefined ? state : { ...state, amount: initial.amount })) {
+      setLeaving('reimbursement');
+    } else {
+      toReimbursement();
+    }
   };
   // The captures added to a saved expense, after those it keeps, as the bands and the viewer show them.
   const shown = adding && kept !== undefined ? withAdded(kept.captures, ticket.state) : ticket.state;
@@ -264,7 +284,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         return;
       }
       if (readLines(state) > 0) {
-        setLeaving(true);
+        setLeaving('plain');
       } else {
         plain();
       }
@@ -342,45 +362,58 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const action = editing ? m.form_save() : m.form_add();
   const captures = ticket.state.captures.length;
   const lines = readLines(state);
-  const leavingQuestion = leaving ? (
-    <Discard
-      question={m.ticket_back_confirm({
-        captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
-        lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
-      })}
-      confirm={m.ticket_back_yes()}
-      keepLabel={m.ticket_back_no()}
-      onDiscard={() => {
-        setLeaving(false);
-        plain();
-      }}
-      onKeep={() => {
-        setLeaving(false);
-      }}
-    />
-  ) : lostQuestion === undefined ? null : (
-    // In the touch that answers: a browser opens the gallery only then.
-    <Discard
-      question={
-        lostQuestion.length === 1
-          ? m.saved_add_lost_one({ rank: String(stored.indexOf(lostQuestion[0] ?? '') + 1) })
-          : m.saved_add_lost({ ranks: joinNames(lostQuestion.map((key) => String(stored.indexOf(key) + 1))) })
-      }
-      confirm={m.saved_add_lost_remove()}
-      keepLabel={lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep()}
-      onDiscard={() => {
-        setLostQuestion(undefined);
-        for (const key of lostQuestion) {
-          kept?.onRemove?.(key, lostQuestion);
+  const reimbursementQuestion =
+    leaving === 'reimbursement' ? (
+      <Discard
+        question={carried === undefined ? m.form_to_reimbursement_nothing_kept() : m.form_to_reimbursement_amount_kept()}
+        confirm={m.form_to_reimbursement_yes()}
+        keepLabel={m.form_to_reimbursement_no()}
+        onDiscard={toReimbursement}
+        onKeep={() => {
+          setLeaving(undefined);
+        }}
+      />
+    ) : null;
+  const leavingQuestion =
+    leaving === 'plain' ? (
+      <Discard
+        question={m.ticket_back_confirm({
+          captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
+          lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
+        })}
+        confirm={m.ticket_back_yes()}
+        keepLabel={m.ticket_back_no()}
+        onDiscard={() => {
+          setLeaving(undefined);
+          plain();
+        }}
+        onKeep={() => {
+          setLeaving(undefined);
+        }}
+      />
+    ) : lostQuestion === undefined ? null : (
+      // In the touch that answers: a browser opens the gallery only then.
+      <Discard
+        question={
+          lostQuestion.length === 1
+            ? m.saved_add_lost_one({ rank: String(stored.indexOf(lostQuestion[0] ?? '') + 1) })
+            : m.saved_add_lost({ ranks: joinNames(lostQuestion.map((key) => String(stored.indexOf(key) + 1))) })
         }
-        openAdded();
-      }}
-      onKeep={() => {
-        setLostQuestion(undefined);
-        openAdded();
-      }}
-    />
-  );
+        confirm={m.saved_add_lost_remove()}
+        keepLabel={lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep()}
+        onDiscard={() => {
+          setLostQuestion(undefined);
+          for (const key of lostQuestion) {
+            kept?.onRemove?.(key, lostQuestion);
+          }
+          openAdded();
+        }}
+        onKeep={() => {
+          setLostQuestion(undefined);
+          openAdded();
+        }}
+      />
+    );
 
   if (splitStep && !reloaded) {
     return (
@@ -454,11 +487,12 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         chooseType={!editing}
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={openSplitStep}
+        onReimbursement={askReimbursement}
         receipt={receipt}
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
-        question={leavingQuestion}
+        question={reimbursementQuestion ?? leavingQuestion}
       />
       {galleryInput}
     </>
@@ -602,6 +636,8 @@ interface ExpenseStepProps {
   readonly submit: string;
   /** Opens the split's step. */
   readonly onSplit: () => void;
+  /** Leaves for the page of a reimbursement. */
+  readonly onReimbursement: () => void;
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
@@ -628,6 +664,7 @@ function ExpenseStep({
   chooseType,
   submit,
   onSplit,
+  onReimbursement,
   receipt,
   kept,
   question,
@@ -794,10 +831,12 @@ function ExpenseStep({
       {types ? (
         <TypeSheet
           type={importing ? 'receipt' : 'expense'}
-          onChoose={(type: ExpenseType) => {
+          onChoose={(type: ChosenType) => {
             if (type === 'receipt') {
               // In the gesture that touched the type: a browser opens the gallery only then.
               receipt.openGallery();
+            } else if (type === 'reimbursement') {
+              onReimbursement();
             } else {
               receipt.leave();
             }

@@ -1,16 +1,17 @@
-import { type MemberId, memberIdSchema } from '@la-pince/core';
+import { type Cents, centsSchema, type MemberId, memberIdSchema } from '@la-pince/core';
 
 // The screens a member's sheet opens from: the balances, the transfers, and the two tabs of my page.
 const SHEET_BACKS: readonly string[] = ['/soldes', '/soldes/virements', '/moi', '/moi/groupe'];
 const DEFAULT_BACK = '/soldes';
+const EXPENSES = '/';
 
 /** Link to a member's sheet, whose arrow leads back to `back`; an identifier needs no escaping (`memberIdSchema`). */
 export function sheetHref(id: MemberId, back: string): string {
   return `/membres/${id}?${new URLSearchParams({ retour: back }).toString()}`;
 }
 
-/** Link to the page of a new reimbursement, given by `from` or received by `to`, closing back to `back`. */
-export function reimbursementHref({ from, to, back }: { from?: MemberId; to?: MemberId; back: string }): string {
+/** Link to the page of a new reimbursement, given by `from` or received by `to`, of `amount` when it is known, closing back to `back`. */
+export function reimbursementHref({ from, to, amount, back }: { from?: MemberId; to?: MemberId; amount?: Cents; back: string }): string {
   const search = new URLSearchParams();
   if (from !== undefined) {
     search.set('de', from);
@@ -18,13 +19,23 @@ export function reimbursementHref({ from, to, back }: { from?: MemberId; to?: Me
   if (to !== undefined) {
     search.set('a', to);
   }
+  if (amount !== undefined) {
+    search.set('montant', String(amount));
+  }
   search.set('retour', back);
   return `/nouveau-remboursement?${search.toString()}`;
 }
 
+/** The amount of a reimbursement's link, in whole cents, read from its `?montant=`: none for anything else than an amount above zero. */
+export function linkedAmount(montant: string | null): Cents | undefined {
+  // Digits only: `Number` would also read « 1e3 », « 0x10 » or an empty text.
+  const cents = centsSchema.safeParse(montant !== null && /^\d+$/.test(montant) ? Number(montant) : undefined);
+  return cents.success && cents.data > 0 ? cents.data : undefined;
+}
+
 /**
  * Where the way back of a screen leads, read from its `?retour=`: for a member's sheet, one of the screens it opens from; for the reimbursement page,
- * also a sheet, itself with its way back. Anything else (another site, a path outside the group's screens) leads to the balances, and a sheet's link
+ * also a sheet, itself with its way back, or the expenses, where a new one opens from. Anything else (another site, a path outside the group's screens) leads to the balances, and a sheet's link
  * is rebuilt rather than taken as given.
  */
 export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null): string {
@@ -33,6 +44,9 @@ export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null)
   }
   if (SHEET_BACKS.includes(retour)) {
     return retour;
+  }
+  if (screen === 'reimbursement' && retour === EXPENSES) {
+    return EXPENSES;
   }
   const sheet = screen === 'reimbursement' ? /^\/membres\/([^/?#]+)(?:\?([^#]*))?$/.exec(retour) : null;
   const id = memberIdSchema.safeParse(sheet?.[1]);

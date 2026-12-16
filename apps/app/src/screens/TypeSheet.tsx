@@ -10,18 +10,21 @@ import { useBackdropClose } from './useBackdropClose.ts';
 /** The type of a new expense: a plain one, or one whose details are read on the captures of its receipt. */
 export type ExpenseType = 'expense' | 'receipt';
 
+/** What the sheet offers: a type of expense, or a reimbursement, entered on its own page. */
+export type ChosenType = ExpenseType | 'reimbursement';
+
 interface TypeSheetProps {
   readonly type: ExpenseType;
   /** A type touched, other than the one of the form: « Dépense avec ticket » opens the gallery, in the gesture that touched it. */
-  readonly onChoose: (type: ExpenseType) => void;
+  readonly onChoose: (type: ChosenType) => void;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed: () => void;
 }
 
 /**
  * The types of a new expense, from the title of its form (decision `docs/decisions/import-de-ticket.md`): « Dépense » and « Dépense avec ticket »,
- * the type of the form checked; « Remboursement » and « Revenu » greyed « bientôt » until their screens exist. A native modal dialog opened as it
- * mounts, outside the form, which keeps what was typed.
+ * the type of the form checked; « Remboursement », which leaves for its page; « Revenu » greyed « bientôt » until its screen exists. A native modal
+ * dialog opened as it mounts, outside the form, which keeps what was typed.
  */
 export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -33,7 +36,7 @@ export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNo
   const close = () => {
     dialog.current?.close();
   };
-  const choose = (chosen: ExpenseType) => {
+  const choose = (chosen: ChosenType) => {
     if (chosen !== type) {
       onChoose(chosen);
     }
@@ -69,9 +72,15 @@ export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNo
             <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
             <path d="M9 8h6M9 12h6" />
           </Type>
-          <Soon name={m.form_type_reimbursement()}>
+          <Type
+            name={m.form_type_reimbursement()}
+            current={false}
+            onClick={() => {
+              choose('reimbursement');
+            }}
+          >
             <path d="M4 9h13l-3-3M20 15H7l3 3" />
-          </Soon>
+          </Type>
           <Soon name={m.form_type_income()}>
             <path d="M12 4v12M7 11l5 5 5-5" />
             <path d="M5 20h14" />

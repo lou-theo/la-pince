@@ -19,6 +19,8 @@ type Side = 'from' | 'to';
 interface ReimbursementFormProps {
   readonly view: GroupView;
   readonly initial: FormState;
+  /** The form before anything was typed, when `initial` holds an amount typed before the page opened. */
+  readonly opened?: FormState;
   /** Where closing the page leads: the screen it opened from. */
   readonly back: string;
 }
@@ -27,9 +29,9 @@ interface ReimbursementFormProps {
  * The page of a reimbursement, new or to modify: who gives it and who receives it, each changed by touching its box, which opens the grid of the
  * members below; the amount and the day. Its title is not shown: “Remboursement” for a new one, kept as it was for one modified.
  */
-export function ReimbursementForm({ view, initial, back }: ReimbursementFormProps): ReactNode {
+export function ReimbursementForm({ view, initial, opened, back }: ReimbursementFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
-  const frame = useOperationForm(view, initial, back, formRef);
+  const frame = useOperationForm(view, initial, back, formRef, opened === undefined ? {} : { opened });
   const { state, dispatch, errors } = frame;
   const receiver = state.checked[0];
   // The empty side first; none once both are filled, the grid then hidden until a box is touched.
