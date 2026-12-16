@@ -121,10 +121,16 @@ interface DeletedLineProps {
   readonly today: string;
 }
 
-/** A deleted operation, faded and struck, as its last version before the deletion left it: who deleted it and on which day, leading to its detail. */
+/**
+ * A deleted operation, faded and struck, as its last version before the deletion left it: who deleted it and on which day, or the expense an income was
+ * deleted with, leading to its detail.
+ */
 function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProps) {
   const expense = operation.kind === 'expense';
-  const deleted = `${(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} ${shortName(view, deletion.author, 'object')}`;
+  const deleted =
+    deletion.with === undefined
+      ? `${(expense ? m.operation_deleted_by : m.operation_deleted_by_reimbursement)()} ${shortName(view, deletion.author, 'object')}`
+      : m.operation_deleted_with({ title: deletion.with.title });
   return (
     <Link className={`${styles.row ?? ''} ${styles.deleted ?? ''}`} href={`/operations/${operation.id}`}>
       <span className={styles.emoji}>
@@ -133,11 +139,13 @@ function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProp
       <span className={styles.main}>
         <span className={styles.title}>{operation.title}</span>
         <span className={styles.sub}>
-          <span className={styles.payer}>
-            <span className={styles.face}>
-              <Avatar member={memberOf(view, deletion.author)} view={view} />
+          {deletion.author === undefined ? null : (
+            <span className={styles.payer}>
+              <span className={styles.face}>
+                <Avatar member={memberOf(view, deletion.author)} view={view} />
+              </span>
             </span>
-          </span>
+          )}
           <span>
             {deletion.recordedAt === undefined ? deleted : m.list_deleted_on({ deleted, day: formatRecordedDay(deletion.recordedAt, today) })}
           </span>
@@ -151,21 +159,30 @@ function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProp
 }
 
 /**
- * Who paid and how much, or who reimbursed whom, in the first person for who I am, « moi » last among several payers; the amount of an operation
+ * Who paid or received how much, or who reimbursed whom, in the first person for who I am, « moi » last among several payers; the amount of an operation
  * that leaves me out comes here.
  */
 function subLine(view: GroupView, operation: OperationView, part: MyPart): string {
   const payers = payersInOrder(view, operation);
   const [payer = view.me] = payers;
   const amount = formatCents(operation.effect.total);
-  if (operation.kind === 'expense') {
+  if (operation.kind !== 'reimbursement') {
+    const words = {
+      expense: { withMe: m.operation_paid_with_me, several: m.operation_paid_several, me: m.operation_you_paid, one: m.operation_paid },
+      income: {
+        withMe: m.operation_received_with_me,
+        several: m.operation_received_several,
+        me: m.operation_you_received,
+        one: m.operation_received,
+      },
+    }[operation.kind];
     if (payers.length > 1) {
       const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
       return isPayer(operation.effect, view.me)
-        ? m.operation_paid_with_me({ names: others.join(', '), amount })
-        : m.operation_paid_several({ names: joinNames(others), amount });
+        ? words.withMe({ names: others.join(', '), amount })
+        : words.several({ names: joinNames(others), amount });
     }
-    return payer === view.me ? m.operation_you_paid({ amount }) : m.operation_paid({ name: view.nameOf(payer), amount });
+    return payer === view.me ? words.me({ amount }) : words.one({ name: view.nameOf(payer), amount });
   }
   const to = sharesInOrder(view, operation).map((share) => view.nameOf(share.member));
   if (part.kind === 'sent') {

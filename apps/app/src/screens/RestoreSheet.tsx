@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
+import { deletionsIn, type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
@@ -154,7 +154,17 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
   const today = useToday();
   const mounted = useMounted();
   const live = useMemo(
-    () => restoration(id, view.history.get(id), view.outbox, revisionId, view.me, view.groupEmoji, { tagTypes: view.tagTypes, tags: view.tags }),
+    () =>
+      restoration(
+        id,
+        view.history.get(id),
+        view.outbox,
+        revisionId,
+        view.me,
+        view.groupEmoji,
+        { tagTypes: view.tagTypes, tags: view.tags },
+        deletionsIn(view.history, view.outbox),
+      ),
     [id, view.history, view.outbox, revisionId, view.me, view.groupEmoji, view.tagTypes, view.tags],
   );
   // Kept while the restoration is queued: once in the outbox, the version restored is the current one, and restores nothing more.
@@ -246,7 +256,6 @@ function Content({
   readonly onCancel: () => void;
 }) {
   const { kind, diff, deletion } = target;
-  const expense = kind === 'expense';
   // The deleted operation brought back as it was: no field changes, what it was and who left it so said instead.
   const back = deletion !== undefined && target.latest;
   let text: string;
@@ -275,7 +284,9 @@ function Content({
         <ShareBadges diff={diff} kind={kind} />
       </div>
       <p className={styles.notice}>
-        {deletion === undefined ? m.restore_notice() : (expense ? m.undelete_notice_expense : m.undelete_notice_reimbursement)()}
+        {deletion === undefined
+          ? m.restore_notice()
+          : { expense: m.undelete_notice_expense, reimbursement: m.undelete_notice_reimbursement, income: m.undelete_notice_income }[kind]()}
       </p>
       {error === undefined ? null : (
         <p className={layout.error} role="alert">
@@ -297,14 +308,15 @@ function Content({
 /** « La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. »: who wrote the version restored, and when. */
 function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration, today: string): string {
   const when = recordedAt === undefined ? '' : m.restore_when({ moment: formatRecorded(recordedAt, today) });
-  const expense = kind === 'expense';
+  const words = {
+    expense: { tricount: m.restore_text_expense_tricount, mine: m.restore_text_expense_mine, by: m.restore_text_expense_by },
+    reimbursement: { tricount: m.restore_text_reimbursement_tricount, mine: m.restore_text_reimbursement_mine, by: m.restore_text_reimbursement_by },
+    income: { tricount: m.restore_text_income_tricount, mine: m.restore_text_income_mine, by: m.restore_text_income_by },
+  }[kind];
   if (author === undefined) {
-    return (expense ? m.restore_text_expense_tricount : m.restore_text_reimbursement_tricount)({ when });
+    return words.tricount({ when });
   }
-  if (author === view.me) {
-    return (expense ? m.restore_text_expense_mine : m.restore_text_reimbursement_mine)({ when });
-  }
-  return (expense ? m.restore_text_expense_by : m.restore_text_reimbursement_by)({ name: shortName(view, author), when });
+  return author === view.me ? words.mine({ when }) : words.by({ name: shortName(view, author), when });
 }
 
 /**
@@ -312,17 +324,36 @@ function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration,
  * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too.
  */
 function undeleteText(view: GroupView, { author, kind, number, total, deletion }: Restoration): string {
-  const expense = kind === 'expense';
+  const words = {
+    expense: {
+      tricount: m.undelete_text_expense_tricount,
+      mine: m.undelete_text_expense_mine,
+      by: m.undelete_text_expense_by,
+      before: m.undelete_before_expense,
+    },
+    reimbursement: {
+      tricount: m.undelete_text_reimbursement_tricount,
+      mine: m.undelete_text_reimbursement_mine,
+      by: m.undelete_text_reimbursement_by,
+      before: m.undelete_before_reimbursement,
+    },
+    income: {
+      tricount: m.undelete_text_income_tricount,
+      mine: m.undelete_text_income_mine,
+      by: m.undelete_text_income_by,
+      before: m.undelete_before_reimbursement,
+    },
+  }[kind];
   const version = m.undelete_version({ number: String(number), amount: formatCents(total) });
   if (author === undefined) {
-    return (expense ? m.undelete_text_expense_tricount : m.undelete_text_reimbursement_tricount)({ version });
+    return words.tricount({ version });
   }
-  const before = deletion?.author === author ? (expense ? m.undelete_before_expense : m.undelete_before_reimbursement)() : '';
+  const before = deletion?.author === author ? words.before() : '';
   if (author === view.me) {
-    return (expense ? m.undelete_text_expense_mine : m.undelete_text_reimbursement_mine)({ before, version });
+    return words.mine({ before, version });
   }
   const name = shortName(view, author);
-  return (expense ? m.undelete_text_expense_by : m.undelete_text_reimbursement_by)({ that: that(name), name, before, version });
+  return words.by({ that: that(name), name, before, version });
 }
 
 /** « que », elided before a vowel: « qu'Agathe », « que Basile »; not before an « h », mute in « Hélène » but aspirated in « Hugues ». */

@@ -46,8 +46,17 @@ export function spendingFigures(operations: readonly { readonly effect: Effect }
   return { count, total, share, paidCount, paid, paidForOthers };
 }
 
-/** The operations that do not count as spending (reimbursements) and their total, in whole cents. */
-export function reimbursementFigures(operations: readonly { readonly effect: Effect }[]): { readonly count: number; readonly total: number } {
-  const kept = operations.filter(({ effect }) => !effect.countsAsSpending);
-  return { count: kept.length, total: kept.reduce((sum, { effect }) => sum + effect.total, 0) };
+/** How many operations, and their total in whole cents. */
+export interface Tally {
+  readonly count: number;
+  readonly total: number;
+}
+
+/** The operations that do not count as spending, never added together: money given back between members (reimbursements), and money received. */
+export function apartFigures(operations: readonly { readonly effect: Effect }[]): { readonly reimbursements: Tally; readonly incomes: Tally } {
+  const tally = (direction: Effect['direction']): Tally => {
+    const kept = operations.filter(({ effect }) => !effect.countsAsSpending && effect.direction === direction);
+    return { count: kept.length, total: kept.reduce((sum, { effect }) => sum + effect.total, 0) };
+  };
+  return { reimbursements: tally('paid'), incomes: tally('received') };
 }

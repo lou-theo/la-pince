@@ -5,6 +5,7 @@ export { type Emoji, emojiKey, emojiSchema, readEmojiSchema, type StandardEmoji,
 export {
   type EmojiCatalog,
   emojiCatalogSchema,
+  INCOME_EMOJI,
   type PastOperation,
   REIMBURSEMENT_EMOJI,
   suggestEmoji,
@@ -214,6 +215,8 @@ export {
   revisionHistory,
   sameContent,
   type Shift,
+  shownAmount,
+  shownItems,
   SUMMARY_ORDER,
 } from './revisionDiff.ts';
 export {

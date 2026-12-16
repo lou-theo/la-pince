@@ -183,8 +183,11 @@ export async function importTricount(options: ImportOptions): Promise<ImportRepo
   if (differences.length > 0) {
     throw new ImportError(`group read back differs from the export:\n${differences.join('\n')}`);
   }
+  // An income, which no export holds yet, is neither spent nor reimbursed.
   const total = (countsAsSpending: boolean) =>
-    effects.filter((effect) => effect.countsAsSpending === countsAsSpending).reduce((sum, effect) => sum + effect.total, 0);
+    effects
+      .filter((effect) => effect.direction === 'paid' && effect.countsAsSpending === countsAsSpending)
+      .reduce((sum, effect) => sum + effect.total, 0);
   return {
     title: group.title,
     written,

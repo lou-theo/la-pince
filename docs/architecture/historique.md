@@ -34,7 +34,9 @@ Une version qui ne change que ses captures ne change ni la part ni le paiement d
 
 Les étiquettes se comparent par leur JSON aux clés triées, un champ absent valant `{}` : le libellé `tags` donne les étiquettes des deux versions entières (`before`, `after`), telles qu'on les lui passe ; le cœur ne connaît pas le groupe, et c'est l'app qui retire avant la comparaison les étiquettes qu'il n'a plus (section Écran).
 
-La nature de l'opération (dépense ou remboursement) ne se compare pas : seul un import peut la changer. Deux versions sans aucune différence rendent une liste vide, ce qu'un enregistrement sans modification produit.
+La nature de l'opération ne se compare pas : seul un import peut la changer. Deux versions sans aucune différence rendent une liste vide, ce qu'un enregistrement sans modification produit.
+
+La dépense d'origine d'un revenu se compare par son identifiant (`refundOf`), « la dépense d'origine » à l'écran ; dépliée, elle se dit par son titre actuel, « aucune » sans lien, « dépense introuvable » pour une dépense que le téléphone ne connaît pas.
 
 `revisionHistory` rend la différence de chaque version d'une opération à la précédente ; une version vivante qui suit une suppression compare ses libellés à la dernière version vivante d'avant la suppression, sa part et son paiement partant de 0. Comparer une version à restaurer à la version courante, supprimée ou non, revient à prendre la dernière différence de l'historique suivi de cette version.
 
@@ -64,9 +66,13 @@ Sous ce texte, « Version N », l'heure d'enregistrement quand la version en a u
 
 Un remboursement dit « qui rembourse » pour qui a payé et « qui reçoit » pour la répartition.
 
+Un revenu dit « qui a reçu » pour les payeurs.
+
 Chaque carte suit la nature de sa version, une suppression celle de la version qu'elle supprime : un ré-import qui change une dépense en remboursement laisse « a ajouté la dépense » et « Ma part » sur les versions d'avant.
 
 La puce sous l'en-tête d'une carte dit ce que la version a changé pour moi (`shareBadges`) : sur une dépense, « Ma part » avant → après, seulement quand elle bouge (jamais 0 → 0), sa seule valeur sur la version qui a ajouté l'opération ; sur un remboursement, « Envoyé » (ce que j'ai payé) et « Reçu » (ma part), chacun quand il bouge.
+
+Sur un revenu, les puces sont « Reçu » (ce que j'ai touché) et « Ma part », chacune quand elle bouge.
 
 Chaque carte se déplie, par un bouton sur son en-tête (`aria-expanded`, chevron vers le bas puis vers le haut) ; plusieurs cartes peuvent être dépliées à la fois, et rien ne reste déplié en quittant l'écran.
 
@@ -125,6 +131,8 @@ La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par �
 Sur une supprimée, la notice dit « Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé. », et pour un remboursement « Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé. ».
 
 La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés : « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. », « avant de la supprimer » seulement quand l'auteur de cette version est aussi celui de la suppression, « telle que je l'avais laissée », « telle que saisie dans Tricount », « qu' » élidé devant un prénom à voyelle, au masculin pour un remboursement ; puis la puce Ma part, 0,00 € → la part.
+
+Aucune version d'un revenu liée à une dépense supprimée ne se restaure, ni de la carte, ni de son écran, ni de la feuille : le revenu resterait supprimé avec elle. Une version sans lien, ou liée à une autre dépense, se restaure. `deletionsIn` donne ces suppressions à `operationHistory`, `operationVersion`, `deletedOperation` et `restoration`.
 
 La feuille suit les versions qui arrivent pendant qu'elle est ouverte, et se ferme quand la version ne se restaure plus ; pendant la mise en file, elle garde ce qu'elle montrait, ses boutons désactivés, Échap et l'arrière-plan sans effet. Une erreur de mise en file (`queueErrorMessage`) s'affiche dans la feuille, qui reste ouverte.
 

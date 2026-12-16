@@ -83,21 +83,21 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
       )}
       <ul className={operations.card} aria-label={m.operation_split_lines()}>
         {meFirst(view, lines, (line) => line.member).map((line) => (
-          <Line key={line.member} view={view} line={line} />
+          <Line key={line.member} view={view} line={line} income={operation.kind === 'income'} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Line({ view, line }: { readonly view: GroupView; readonly line: DetailLine }) {
+function Line({ view, line, income }: { readonly view: GroupView; readonly line: DetailLine; readonly income: boolean }) {
   const qualifier =
     line.hundredths === undefined
       ? line.typed === undefined
         ? undefined
         : formatCents(line.typed)
       : (line.hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(line.hundredths) });
-  const sub = lineSub(view, line);
+  const sub = lineSub(view, line, income);
   return (
     <li className={line.member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
       <Avatar member={memberOf(view, line.member)} view={view} />
@@ -111,10 +111,14 @@ function Line({ view, line }: { readonly view: GroupView; readonly line: DetailL
   );
 }
 
-/** Under a member's name: what the expense owes them, their share being below zero; or their parts of the separate amounts and of the discounts. */
-function lineSub(view: GroupView, line: DetailLine): string {
+/**
+ * Under a member's name: what the expense owes them, or what they owe on an income, their share being below zero; or their parts of the separate
+ * amounts and of the discounts.
+ */
+function lineSub(view: GroupView, line: DetailLine, income: boolean): string {
   if (line.owed > 0) {
-    return (line.member === view.me ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(line.owed) });
+    const [mine, theirs] = income ? [m.operation_owes_me, m.operation_owes] : [m.operation_owed_me, m.operation_owed];
+    return (line.member === view.me ? mine : theirs)({ amount: formatCents(line.owed) });
   }
   return [
     ...(line.separate > 0 ? [m.operation_separate({ amount: formatCents(line.separate) })] : []),

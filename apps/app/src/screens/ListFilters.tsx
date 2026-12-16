@@ -249,7 +249,7 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
     value('search', m.filters_tag_search({ text: search }));
   }
   if (filter.kind !== 'all') {
-    value('kind', filter.kind === 'expense' ? m.filters_kind_expense() : m.filters_kind_reimbursement());
+    value('kind', { expense: m.filters_kind_expense, reimbursement: m.filters_kind_reimbursement, income: m.filters_kind_income }[filter.kind]());
   }
   if (filter.deleted !== 'hidden') {
     const text = filter.deleted === 'with' ? m.filters_tag_deleted_with() : m.filters_tag_deleted_only();

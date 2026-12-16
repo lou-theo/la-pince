@@ -17,6 +17,7 @@ import { testTaggedGroup } from '../testing/group.ts';
 import {
   deletedOperation,
   deletedOperations,
+  deletionsIn,
   operationHistory,
   operationVersion,
   restoration,
@@ -656,5 +657,102 @@ describe('what a version did to who I am', () => {
       { kind: 'sent', before: 1_500, after: 0 },
       { kind: 'received', before: 0, after: 1_500 },
     ]);
+  });
+
+  it('says what I received of an income and my share of it, each when it moved', () => {
+    expect(shareBadges(diff('added', [0, 1_000], [0, 4_000]), 'income')).toStrictEqual([
+      { kind: 'received', before: undefined, after: 4_000 },
+      { kind: 'share', before: undefined, after: 1_000 },
+    ]);
+    expect(shareBadges(diff('changed', [1_000, 1_250]), 'income')).toStrictEqual([{ kind: 'share', before: 1_000, after: 1_250 }]);
+  });
+});
+
+describe('an income and the expense it gives money back on', () => {
+  const chalet = operationIdSchema.parse('chalet');
+  const refund = operationIdSchema.parse('refund');
+  const entryOf = (kind: string, total: number) => ({
+    version: 1,
+    kind,
+    payer: 'basile',
+    total,
+    lines: ['agathe', 'basile', 'capucine'].map((member) => ({ member, weight: 1 })),
+  });
+  const chaletAdded = () => change({ id: 'chalet', title: 'Chalet', author: 'basile', entry: entryOf('expense', 12_000) });
+  const chaletDeleted = () => change({ id: 'chalet', title: 'Chalet', author: 'capucine', recordedAt: '2026-12-08T18:10:00Z', deleted: true });
+  const refunded = (total: number, link: { readonly refundOf?: string } = { refundOf: 'chalet' }) =>
+    change({ id: 'refund', title: 'Geste commercial', author: 'basile', ...link, entry: entryOf('income', total) });
+  const refundDeleted = () => change({ id: 'refund', title: 'Geste commercial', author: 'agathe', deleted: true });
+  const groupOf = (ofChalet: readonly Change[], ofRefund: readonly Change[]) =>
+    new Map([
+      [chalet, ofChalet],
+      [refund, ofRefund],
+    ]);
+
+  it('reads the deletions as the list does, the outbox after the server, none for an operation alive or unknown', () => {
+    const deletion = chaletDeleted();
+    expect(deletionsIn(groupOf([chaletAdded(), deletion], []), [])(chalet)).toBe(deletion);
+    expect(deletionsIn(groupOf([chaletAdded()], []), [])(chalet)).toBeUndefined();
+    expect(deletionsIn(new Map(), [])(chalet)).toBeUndefined();
+    const waiting = queued({ id: 'chalet', title: 'Chalet', author: 'agathe', deleted: true });
+    expect(deletionsIn(groupOf([chaletAdded()], []), [waiting])(chalet)).toBe(waiting);
+  });
+
+  it('shows the income as it is, deleted with its expense, and not to be restored by itself', () => {
+    const versions = [refunded(4_000)];
+    const deletion = chaletDeleted();
+    const deletionOf = deletionsIn(groupOf([chaletAdded(), deletion], versions), []);
+    const shown = deletedOperation(refund, versions, [], [], undefined, deletionOf);
+    expect(shown).toMatchObject({ with: { id: 'chalet', title: 'Chalet' }, revivable: false, deleted: false, number: 1 });
+    expect(shown?.operation).toMatchObject({ title: 'Geste commercial', kind: 'income', refundOf: 'chalet', effect: { total: 4_000 } });
+    // Back with it, and alive too when the phone knows nothing of the expense.
+    expect(deletedOperation(refund, versions, [], [], undefined, deletionsIn(groupOf([chaletAdded()], versions), []))).toBeUndefined();
+    expect(deletedOperation(refund, versions, [], [])).toBeUndefined();
+  });
+
+  it('keeps an income deleted itself under its own deletion, to be restored once its expense is back', () => {
+    const versions = [refunded(4_000), refundDeleted()];
+    const gone = deletionsIn(groupOf([chaletAdded(), chaletDeleted()], versions), []);
+    expect(deletedOperation(refund, versions, [], [], undefined, gone)).toMatchObject({ with: undefined, revivable: false, author: agathe });
+    const back = deletionsIn(groupOf([chaletAdded(), chaletDeleted(), chaletAdded()], versions), []);
+    expect(deletedOperation(refund, versions, [], [], undefined, back)).toMatchObject({ with: undefined, revivable: true, author: agathe });
+  });
+
+  it('restores no version linked to a deleted expense, in the history, on the screen of a version and in the sheet; one linked to none, it does', () => {
+    const versions = [refunded(3_000, {}), refunded(3_500), refunded(4_000)];
+    const [alone, linked] = versions.map(({ revisionId }) => revisionId);
+    const gone = deletionsIn(groupOf([chaletAdded(), chaletDeleted()], versions), []);
+    const restorables = (deletionOf?: typeof gone) =>
+      operationHistory(refund, versions, [], agathe, [], undefined, deletionOf)?.entries.map(({ restorable }) => restorable);
+    expect(restorables(gone)).toStrictEqual([false, false, true]);
+    expect(restorables()).toStrictEqual([false, true, true]);
+    expect(operationVersion(refund, versions, [], linked ?? never(), [], undefined, gone)?.restorable).toBe(false);
+    expect(operationVersion(refund, versions, [], linked ?? never(), [])?.restorable).toBe(true);
+    expect(restoration(refund, versions, [], linked ?? never(), agathe, [], undefined, gone)).toBeUndefined();
+    const target = restoration(refund, versions, [], alone ?? never(), agathe, [], undefined, gone);
+    expect(target?.diff.changes.map(({ field }) => field)).toStrictEqual(['refundOf', 'amount']);
+  });
+
+  it('keeps the expense an income gives money back on once restored', () => {
+    const [source] = [refunded(4_000)];
+    const restored = restorationOf('entry' in source ? source : never(), { revisionId: revisionIdSchema.parse('back'), author: agathe });
+    expect(restored).toMatchObject({ refundOf: 'chalet', restoredFrom: source.revisionId, entry: { kind: 'income' } });
+  });
+
+  it('lists the income deleted with its expense by the deletion of the expense, the import included, and its own deletion first', () => {
+    const linesOf = (ofChalet: readonly Change[], ofRefund: readonly Change[]) =>
+      deletedOperations(groupOf(ofChalet, ofRefund), [], []).map(({ operation, deletion }) => [operation.id, deletion.author, deletion.with?.title]);
+    expect(linesOf([chaletAdded(), chaletDeleted()], [refunded(4_000)])).toStrictEqual([
+      ['chalet', capucine, undefined],
+      ['refund', capucine, 'Chalet'],
+    ]);
+    const byImport = change({ id: 'chalet', title: 'Chalet', deleted: true });
+    expect(linesOf([chaletAdded(), byImport], [refunded(4_000)])).toStrictEqual([['refund', undefined, 'Chalet']]);
+    expect(linesOf([chaletAdded(), chaletDeleted()], [refunded(4_000), refundDeleted()])).toStrictEqual([
+      ['chalet', capucine, undefined],
+      ['refund', agathe, undefined],
+    ]);
+    expect(linesOf([chaletAdded()], [refunded(4_000)])).toStrictEqual([]);
+    expect(linesOf([chaletAdded()], [])).toStrictEqual([]);
   });
 });

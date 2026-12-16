@@ -485,4 +485,67 @@ describe('the totals of the detail', () => {
       { numRuns: 2_000 },
     );
   });
+
+  it('says the split of an income as that of an expense, and what a member owes whose share is below zero', () => {
+    const members = ['agathe', 'basile', 'capucine'].map((member) => ({ member, weight: 1 }));
+    const equal = detailSplit(operationOf({ version: 1, kind: 'income', payer: 'basile', total: 4_500, lines: members }));
+    expect(equal.heading).toStrictEqual({ kind: 'equal', low: 1_500, high: 1_500 });
+    expect(equal.lines.map(({ total, owed }) => [total, owed])).toStrictEqual([
+      [1_500, 0],
+      [1_500, 0],
+      [1_500, 0],
+    ]);
+    // All given back of pizzas of 20,00 with a code of 15,00 for Agathe alone: she owes the 8,33 it had given her.
+    const operation = operationOf({
+      version: 2,
+      kind: 'income',
+      payer: 'basile',
+      total: 1_333,
+      lines: [
+        { member: 'basile', amount: 667 },
+        { member: 'capucine', amount: 666 },
+      ],
+      items: [{ amount: -833, members: ['agathe'] }],
+    });
+    const split = detailSplit(operation);
+    expect(totalsOf(split)).toStrictEqual({ agathe: -833, basile: 667, capucine: 666 });
+    expect(split.lines.find((line) => line.member === 'agathe')?.owed).toBe(833);
+    // The discount that writes her share below zero is not a separate amount of the income, and 5,00 is all it says it is.
+    expect(split.items).toStrictEqual([]);
+    expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 500 });
+    expect(split.lines.map(({ typed, separate, discount }) => [typed, separate, discount])).toStrictEqual([
+      [undefined, 0, 0],
+      [undefined, 0, 0],
+      [undefined, 0, 0],
+    ]);
+  });
+
+  it('says in equal shares an income written in fixed amounts a cent apart at most, whoever has the leftover cents', () => {
+    const headingOf = (kind: 'income' | 'expense', amounts: readonly number[]) =>
+      detailSplit(
+        operationOf({
+          version: 1,
+          kind,
+          payer: 'basile',
+          lines: amounts.map((amount, index) => ({ member: ['agathe', 'basile', 'capucine'][index], amount })),
+        }),
+      ).heading;
+    for (const amounts of [
+      [3_334, 3_333, 3_333],
+      [3_333, 3_334, 3_333],
+      [3_333, 3_333, 3_334],
+    ]) {
+      expect(headingOf('income', amounts)).toStrictEqual({ kind: 'equal', low: 3_333, high: 3_334 });
+    }
+    expect(headingOf('income', [1_000, 1_000, 1_000])).toStrictEqual({ kind: 'equal', low: 1_000, high: 1_000 });
+    expect(headingOf('income', [1_000, 1_000, 1_002])).toStrictEqual({ kind: 'amounts', amount: 3_002 });
+    // Whoever has the leftover cent, an expense keeps the words it was typed in.
+    expect(
+      [
+        [3_334, 3_333, 3_333],
+        [3_333, 3_334, 3_333],
+        [3_333, 3_333, 3_334],
+      ].filter((amounts) => headingOf('expense', amounts)?.kind === 'amounts'),
+    ).toHaveLength(2);
+  });
 });

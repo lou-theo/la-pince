@@ -23,6 +23,7 @@ interface RevisionFields {
   readonly author?: string;
   readonly recordedAt?: string;
   readonly restoredFrom?: string;
+  readonly refundOf?: string;
   readonly captures?: readonly object[];
   readonly tags?: Readonly<Record<string, string>>;
   readonly entry?: unknown;
@@ -528,6 +529,61 @@ describe('compareRevisions', () => {
     });
   });
 
+  describe('an income', () => {
+    const received = (total: number, payer = 'basile') => ({ ...evenly(total, ['agathe', 'basile'], payer), kind: 'income' });
+
+    it('tells the amount, who received it and the split as on an expense', () => {
+      const before = revision({ entry: received(4000) });
+      expect(fields(before, revision({ entry: received(5000) }))).toStrictEqual(['amount']);
+      expect(fields(before, revision({ entry: received(4000, 'agathe') }))).toStrictEqual(['payers']);
+      const diff = compareRevisions(undefined, before, basile);
+      expect([diff.myShare.after, diff.myPayment.after]).toStrictEqual([2000, 4000]);
+    });
+
+    it('tells the expense it gives money back on, named, changed or taken off', () => {
+      const alone = revision({ entry: received(4000) });
+      const ofChalet = revision({ entry: received(4000), refundOf: 'chalet' });
+      const ofTrain = revision({ entry: received(4000), refundOf: 'train' });
+      expect(changeOf(alone, ofChalet, 'refundOf')).toStrictEqual({ field: 'refundOf', before: undefined, after: 'chalet' });
+      expect(changeOf(ofChalet, ofTrain, 'refundOf')).toStrictEqual({ field: 'refundOf', before: 'chalet', after: 'train' });
+      expect(fields(ofChalet, alone)).toStrictEqual(['refundOf']);
+      expect(fields(ofChalet, revision({ entry: received(4000), refundOf: 'chalet' }))).toStrictEqual([]);
+      expect(sameContent(alone, ofChalet)).toBe(false);
+      expect(sameContent(ofChalet, revision({ entry: received(4000), refundOf: 'chalet' }))).toBe(true);
+    });
+
+    it('tells what was received and the shares, never the discount that writes a share below zero', () => {
+      // 5,00 received of 20,00 of pizzas with a code of 15,00 for Agathe, then 4,00, the share of Agathe alone moving.
+      const refunded = (agatheShare: number, total = 1333) => ({
+        version: 2,
+        kind: 'income',
+        payer: 'basile',
+        total,
+        lines: [{ member: 'basile', amount: total }],
+        items: [{ amount: agatheShare, members: ['agathe'] }],
+      });
+      const before = revision({ entry: refunded(-833) });
+      const after = revision({ entry: refunded(-933) });
+      expect(changeOf(before, after, 'amount')).toStrictEqual({ field: 'amount', before: 500, after: 400 });
+      expect(changeOf(before, after, 'split')).toStrictEqual({
+        field: 'split',
+        members: [{ member: 'agathe', before: -833, after: -933 }],
+        addedItems: [],
+        removedItems: [],
+      });
+      // The same 5,00 received, split another way: no change of the amount.
+      const same = revision({ entry: refunded(-733, 1233) });
+      expect(fields(before, same)).toStrictEqual(['split']);
+      expect(fields(before, revision({ entry: refunded(-833) }))).toStrictEqual([]);
+    });
+
+    it('gives the expense after the day, where the summary says it', () => {
+      const before = revision({ entry: received(4000) });
+      const after = revision({ title: 'Remboursé', date: '2026-11-22', entry: received(5000), refundOf: 'chalet' });
+      expect(fields(before, after)).toStrictEqual(SUMMARY_ORDER.filter((field) => ['title', 'date', 'refundOf', 'amount'].includes(field)));
+    });
+  });
+
   describe('the captures', () => {
     it('tells the captures added and removed, each in the order of its version, by their version alone', () => {
       expect(compareRevisions(withCaptures('a'), withCaptures('c', 'a', 'b'), agathe).changes).toStrictEqual([
@@ -594,7 +650,8 @@ describe('compareRevisions', () => {
       captures: [capture('a')],
       entry: evenly(4000, ['agathe', 'capucine'], 'agathe'),
     });
-    expect(fields(before, after)).toStrictEqual(SUMMARY_ORDER);
+    // Only an income names the expense it gives money back on, and it carries neither tags nor captures.
+    expect(fields(before, after)).toStrictEqual(SUMMARY_ORDER.filter((field) => field !== 'refundOf'));
   });
 
   it('gives the share of a member from nothing on the first version, to nothing on a deletion', () => {

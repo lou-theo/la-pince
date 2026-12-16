@@ -16,6 +16,7 @@ import {
   operationEffect,
   type OperationId,
   type RevisionTags,
+  shownAmount,
   type SuggestedTransfer,
   suggestTransfers,
   type Tag,
@@ -56,6 +57,8 @@ export interface OperationView {
    * another phone being unknown until the group is read again. Absent on a version of the history.
    */
   readonly rawTags?: RevisionTags | undefined;
+  /** The expense an income gives money back on; none for an income of its own, nor on any other kind. */
+  readonly refundOf: OperationId | undefined;
   readonly createdSeq: number;
   readonly entry: Entry;
   readonly effect: Effect;
@@ -109,7 +112,8 @@ function isEdited(revision: Revision): boolean {
 
 /**
  * Operations of the group that are not deleted, the latest day first and, within a day, the latest entered first; their tags read against those of
- * the group, none without them.
+ * the group, none without them. An income follows the expense it gives money back on: deleted with it, back with it, nothing being written
+ * (docs/decisions/revenus.md). `revisions` is then every current revision of the group, an expense missing from it leaving its income counted.
  */
 export function liveOperations(
   revisions: Iterable<Revision>,
@@ -117,10 +121,12 @@ export function liveOperations(
   groupTags: GroupTags = NO_GROUP_TAGS,
 ): OperationView[] {
   const operations: OperationView[] = [];
-  for (const revision of revisions) {
+  const current = [...revisions];
+  const deleted = new Set(current.filter((revision) => 'deleted' in revision).map((revision) => revision.id));
+  for (const revision of current) {
     const effect = operationEffect(revision);
-    if ('entry' in revision && effect !== undefined) {
-      const { id, title, date, author, recordedAt, emoji, captures, createdSeq } = revision;
+    if ('entry' in revision && effect !== undefined && !(revision.refundOf !== undefined && deleted.has(revision.refundOf))) {
+      const { id, title, date, author, recordedAt, emoji, captures, refundOf, createdSeq } = revision;
       const tags = knownTags(revision.tags, groupTags);
       operations.push({
         id,
@@ -134,6 +140,7 @@ export function liveOperations(
         captures,
         tags,
         rawTags: revision.tags,
+        refundOf,
         createdSeq,
         entry: revision.entry,
         effect,
@@ -155,15 +162,12 @@ export function myShare(effect: Effect, member: MemberId): number {
   return effect.shares.find((share) => share.member === member)?.amount ?? 0;
 }
 
-/**
- * The amount of an operation as entered, before its discounts (20,00 € of pizzas): its effect's total is what was paid (5,00 € with a code of
- * 15,00 €), which a version 1, without discounts, always says.
- */
+/** The amount the screens say of an operation, before its discounts, or received of an income (`shownAmount`): its effect's total is what was paid. */
 export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
-  return operation.entry.version === 2 ? operation.entry.total : operation.effect.total;
+  return shownAmount(operation.entry, operation.effect);
 }
 
-/** What that member paid of the operation, 0 when they are none of its payers. */
+/** What that member paid of the operation, or received of an income, 0 when they are none of its payers. */
 export function myPayment(effect: Effect, member: MemberId): number {
   return effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
 }
@@ -171,13 +175,14 @@ export function myPayment(effect: Effect, member: MemberId): number {
 /**
  * What the expense owes a member its discounts bring below zero: what they paid less their share (a payer with a code of 15,00 € on 20,00 € of
  * pizzas for three paid 5,00 €, their share is -8,33 €: 13,33 € owed); 0 for a share at or above zero, which the line of the list says otherwise.
+ * On an income, the other way round: what that member owes, what they received and their share below zero together.
  */
 export function owedTo(effect: Effect, member: MemberId): number {
   const share = myShare(effect, member);
   return share < 0 ? myPayment(effect, member) - share : 0;
 }
 
-/** Whether that member is one of the operation's payers, co-payers included. */
+/** Whether that member is one of the operation's payers, co-payers included, or of those who received an income. */
 export function isPayer(effect: Effect, member: MemberId): boolean {
   return effect.payments.some((payment) => payment.member === member);
 }

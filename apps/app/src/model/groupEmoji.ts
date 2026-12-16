@@ -97,7 +97,7 @@ const usesOf = new WeakMap<
 
 /**
  * The uses of each emoji of the group (decision `docs/decisions/emoji.md`, point 20): the expenses that show it, those whose emoji was
- * deleted for it and those waiting to be sent included, reimbursements left out (they show 🤝); and the icon of the group, deleted for it included.
+ * deleted for it and those waiting to be sent included, reimbursements and incomes left out (they show 🤝 and 💰); and the icon of the group, deleted for it included.
  * An emoji absent from the map is not used. Computed once per list of operations, of emoji and icon: some 2,700 expenses go through it.
  */
 export function emojiUses(

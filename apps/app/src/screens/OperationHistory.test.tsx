@@ -1,9 +1,10 @@
 import { type Change, groupResponseSchema } from '@la-pince/core';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { openAsBruno, refundedChalet, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
 import { OperationHistory } from './OperationHistory.tsx';
@@ -345,6 +346,83 @@ describe('history of an operation', () => {
       ['Chloé a ajouté le remboursementVersion 1 · 5,00 €', 'Reçu 5,00 €'],
     ]);
     expect(screen.getByRole('link', { name: 'Retour au remboursement' })).toBeDefined();
+  });
+
+  it('says of an income who received it, what I received and my share, and the expense it gives money back on when it changes', async () => {
+    const { chalet, refund } = refundedChalet({ payer: 'm2' });
+    const { createdSeq } = refund;
+    const version = (fields: object) => ({ ...refundedChalet({ createdSeq, ...fields }).refund });
+    const unlinked = change({
+      ...{ id: 'op-refund', date: '2026-12-02', title: 'Geste commercial', author: 'm3', kind: 'income', payer: 'm1', createdSeq },
+      lines: [
+        ['m1', 1_000],
+        ['m2', 1_000],
+        ['m3', 1_000],
+      ],
+    });
+    const unknown = version({ payer: 'm1', refundOf: 'op-nowhere' });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-refund/historique', { more: [chalet, refund, unlinked, unknown] });
+    expect(await versions()).toStrictEqual([
+      ["Chloé · la dépense d'origineVersion 3"],
+      ["Chloé · la dépense d'origine, qui a reçuVersion 2", 'Reçu 30,00 € devient 0,00 €'],
+      ['Chloé a ajouté le revenuVersion 1 · 30,00 €', 'Reçu 30,00 €', 'Ma part 10,00 €'],
+    ]);
+    const unfolded = async (name: RegExp) => {
+      const card = screen.getByRole('button', { name });
+      await user.click(card);
+      return spokenText(within(card.parentElement ?? document.body).getByText("La dépense d'origine").parentElement ?? document.body);
+    };
+    expect(await unfolded(/Version 3/)).toBe("La dépense d'origineaucune devient dépense introuvable");
+    expect(await unfolded(/Version 2/)).toBe("La dépense d'origine« Chalet » devient aucune");
+    expect(screen.getByRole('link', { name: 'Retour au revenu' })).toBeDefined();
+    await user.click(
+      within(screen.getByRole('button', { name: /Version 2/ }).parentElement ?? document.body).getByRole('button', { name: /^Restaurer/ }),
+    );
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
+    expect(within(sheet).getByText(/^Le revenu redevient celui saisi par Chloé/)).toBeDefined();
+  });
+
+  it('names the expense of an income by its current title, waiting to be sent or deleted included', async () => {
+    const { chalet, refund } = refundedChalet({ refundOf: 'op-nowhere' });
+    const linked = refundedChalet({ createdSeq: refund.createdSeq }).refund;
+    const named = async (expense: { operations?: object[]; outbox?: object[] }) => {
+      const view = {
+        me: 'm2',
+        members: testGroup.members,
+        history: new Map([
+          [refund.id, [refund, linked]],
+          [chalet.id, [chalet]],
+        ]),
+        historyComplete: true,
+        operations: [],
+        outbox: [],
+        groupEmoji: [],
+        photoOf: () => undefined,
+        ...expense,
+      } as unknown as GroupView;
+      render(<OperationHistory view={view} id={refund.id} handoffRef={{ current: undefined }} />);
+      await userEvent.click(screen.getByRole('button', { name: /Version 2/ }));
+      const text = spokenText(screen.getByText("La dépense d'origine").parentElement ?? document.body);
+      cleanup();
+      return text;
+    };
+    const renamed = { ...chalet, title: 'Chalet Alpes', revisionId: 'rev-renamed' };
+    expect(await named({ operations: [renamed], outbox: [renamed] })).toMatch(/« Chalet Alpes »$/);
+    const deleted = { id: chalet.id, revisionId: 'rev-deleted', title: 'Chalet Alpes', date: chalet.date, deleted: true };
+    expect(await named({ outbox: [deleted] })).toMatch(/« Chalet Alpes »$/);
+  });
+
+  it('offers to restore no version of an income deleted with its expense', async () => {
+    const { chalet, chaletDeleted, refund } = refundedChalet();
+    const raised = { ...refundedChalet({ createdSeq: refund.createdSeq, payer: 'm3' }).refund };
+    const { user } = await openAsBruno(nextToken(), '/operations/op-refund/historique', { more: [chalet, refund, raised, chaletDeleted] });
+    expect(await versions()).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /Version 1/ }));
+    expect(screen.queryByRole('button', { name: /^Restaurer/ })).toBeNull();
+    await user.click(screen.getByRole('link', { name: 'Voir la version 1' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Version 1 / 2' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Restaurer cette version' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Pour « Chalet », dépense supprimée' })).toBeDefined();
   });
 
   it('leads from the line of the detail, and back to it', async () => {

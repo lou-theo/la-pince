@@ -264,7 +264,7 @@ describe('statistics tab', () => {
     expect(listRows('Qui a payé, pour quelle part')).toStrictEqual(['AAlice75 €40 €', 'CChloé20 €37 €', 'BMoi12 €30 €']);
     // The shopping and the train with both; the cinema I paid for Chloé, who has no share in mine.
     const partners = screen.getByRole('region', { name: 'Avec qui je partage le plus' });
-    expect(within(partners).getByText('Nombre de dépenses en commun, sur mes 2. Hors remboursements.')).toBeDefined();
+    expect(within(partners).getByText('Nombre de dépenses en commun, sur mes 2. Hors remboursements et revenus.')).toBeDefined();
     expect(tableRows('Avec qui je partage le plus')).toStrictEqual([
       ['Membre', 'Dépenses en commun', "J'ai payé pour lui ou elle", 'A payé pour moi'],
       ['Alice', '2', '0,00 €', '30,00 €'],
@@ -302,7 +302,7 @@ describe('statistics tab', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
     // The cinema I paid for her alone counts among her expenses, not among those in common with me; Alice first, 45,00 € between them.
     const partners = screen.getByRole('region', { name: 'Avec qui Chloé partage le plus' });
-    expect(within(partners).getByText('Nombre de dépenses en commun, sur ses 3. Hors remboursements.')).toBeDefined();
+    expect(within(partners).getByText('Nombre de dépenses en commun, sur ses 3. Hors remboursements et revenus.')).toBeDefined();
     expect(tableRows('Avec qui Chloé partage le plus')).toStrictEqual([
       ['Membre', 'Dépenses en commun', 'Chloé a payé pour lui ou elle', 'A payé pour Chloé'],
       ['Alice', '2', '20,00 €', '25,00 €'],
@@ -412,7 +412,7 @@ describe('the block « Par étiquette »', () => {
     expect(keyFigures().slice(1, 3)).toStrictEqual(['119,00 €', '5 dépenses depuis le 5 novembre 2026']);
     const block = ring();
     expect([...(block?.querySelectorAll('svg text') ?? [])].map((text) => plain(text.textContent))).toStrictEqual(['119,00 €', '5 dépenses']);
-    expect(block?.querySelector('p')?.textContent).toBe('Dépenses du groupe, hors remboursements.');
+    expect(block?.querySelector('p')?.textContent).toBe('Dépenses du groupe, hors remboursements et revenus.');
     expect(tableRows('Par étiquette, Catégorie')).toStrictEqual([
       ['Étiquette', 'Dépenses', 'Montant', 'Part du total'],
       ['Courses', '1', '30,00 €', '25 %'],

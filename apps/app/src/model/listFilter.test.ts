@@ -300,11 +300,67 @@ describe('listHeading', () => {
   });
 
   it('counts the reimbursements when nothing shown is spending', () => {
-    expect(heading({ kind: 'reimbursement' })).toStrictEqual({ kind: 'reimbursements', total: 1_200, count: 1, deletedAside: false });
+    expect(heading({ kind: 'reimbursement' })).toStrictEqual({
+      kind: 'apart',
+      reimbursements: { total: 1_200, count: 1 },
+      incomes: { total: 0, count: 0 },
+      deletedAside: false,
+    });
     expect(heading({ involvesMe: true, kind: 'reimbursement' })).toStrictEqual({
-      kind: 'reimbursements',
-      total: 1_200,
-      count: 1,
+      kind: 'apart',
+      reimbursements: { total: 1_200, count: 1 },
+      incomes: { total: 0, count: 0 },
+      deletedAside: false,
+    });
+  });
+});
+
+describe('incomes in a filtered list', () => {
+  // I received 40,00 € back for the three; Alice received 5,00 € for Chloé alone.
+  const refund = change({
+    id: 'refund',
+    date: '2026-11-06',
+    title: 'Chalet',
+    kind: 'income',
+    payer: 'm2',
+    lines: [
+      ['m1', 1_000],
+      ['m2', 1_000],
+      ['m3', 2_000],
+    ],
+  });
+  const deposit = change({ id: 'deposit', date: '2026-11-06', title: 'Consigne', kind: 'income', payer: 'm1', lines: [['m3', 500]] });
+  const together = [...liveOperations([refund, deposit]), ...operations];
+  const shown = (filter: Partial<ListFilter>) => listing(together, [], { ...NO_FILTER, ...filter }, me, today);
+  const kept = (filter: Partial<ListFilter>) => shown(filter).live.map(({ id }) => id);
+  const heading = (filter: Partial<ListFilter>) => listHeading({ ...NO_FILTER, ...filter }, shown(filter), me, 0);
+
+  it('keeps them alone by their type, and never with the expenses nor the reimbursements', () => {
+    expect(kept({ kind: 'income' })).toStrictEqual(['deposit', 'refund']);
+    expect(kept({ kind: 'expense' })).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza']);
+    expect(kept({ kind: 'reimbursement' })).toStrictEqual(['back']);
+  });
+
+  it('never keeps one by who paid, whoever received it, and keeps it for those who have a share', () => {
+    expect(kept({ payers: [me] })).toStrictEqual(['cinema', 'coffee']);
+    expect(kept({ payers: [m1] })).toStrictEqual(['shopping']);
+    expect(kept({ involvesMe: true })).toStrictEqual(['refund', 'shopping', 'coffee', 'back']);
+    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual(['refund', 'shopping', 'cinema', 'coffee', 'back']);
+    expect(kept({ involved: [m3], kind: 'income' })).toStrictEqual(['deposit', 'refund']);
+  });
+
+  it('counts the expenses alone as soon as one shows, and the incomes apart from the reimbursements otherwise', () => {
+    expect(heading({ search: 'a' })).toMatchObject({ kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4 });
+    expect(heading({ kind: 'income' })).toStrictEqual({
+      kind: 'apart',
+      reimbursements: { count: 0, total: 0 },
+      incomes: { count: 2, total: 4_500 },
+      deletedAside: false,
+    });
+    expect(heading({ search: 'e', involved: [me], minAmount: '12', maxAmount: '40' })).toStrictEqual({
+      kind: 'apart',
+      reimbursements: { count: 1, total: 1_200 },
+      incomes: { count: 1, total: 4_000 },
       deletedAside: false,
     });
   });
@@ -345,7 +401,7 @@ describe('deleted operations in the list', () => {
   );
   const shown = (filter: Partial<ListFilter>) => listing(operations, deleted, { ...NO_FILTER, ...filter }, me, today);
   const lines = (filter: Partial<ListFilter>) =>
-    shown(filter).lines.map(({ operation, deletion }) => (deletion === undefined ? operation.id : `${operation.id} by ${deletion.author}`));
+    shown(filter).lines.map(({ operation, deletion }) => (deletion === undefined ? operation.id : `${operation.id} by ${String(deletion.author)}`));
   const all = { kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 } as const;
 
   it('hides them, shows them among the others by day then order of entry, or alone; never those the import deleted', () => {
@@ -390,9 +446,9 @@ describe('deleted operations in the list', () => {
     expect(heading({ deleted: 'with', involvesMe: true })).toStrictEqual({ kind: 'share', share: 2_250, count: 2, total: 4_750, deletedAside: true });
     expect(heading({ deleted: 'with', payers: [me] })).toStrictEqual({ kind: 'paid', paid: 1_450, count: 2, forOthers: 1_200, deletedAside: true });
     expect(heading({ deleted: 'with', kind: 'reimbursement' })).toStrictEqual({
-      kind: 'reimbursements',
-      total: 1_200,
-      count: 1,
+      kind: 'apart',
+      reimbursements: { total: 1_200, count: 1 },
+      incomes: { total: 0, count: 0 },
       deletedAside: false,
     });
     // No deleted operation kept: the figure says nothing of them.

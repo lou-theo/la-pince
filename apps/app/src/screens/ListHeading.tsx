@@ -39,16 +39,32 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
           details={[expenses(heading.count), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
         />
       );
-    case 'reimbursements':
+    case 'apart': {
+      const { reimbursements, incomes, deletedAside } = heading;
       return (
-        <Figures
-          label={aside(m.list_figure_reimbursements(), heading.deletedAside)}
-          amount={heading.total}
-          details={[
-            heading.count === 1 ? m.list_figure_reimbursements_count_one() : m.list_figure_reimbursements_count({ count: String(heading.count) }),
-          ]}
-        />
+        // One group for both, each with its own amount: they are never added together.
+        <FiguresGroup>
+          {reimbursements.count === 0 ? null : (
+            <Figure
+              label={aside(m.list_figure_reimbursements(), deletedAside)}
+              amount={reimbursements.total}
+              details={[
+                reimbursements.count === 1
+                  ? m.list_figure_reimbursements_count_one()
+                  : m.list_figure_reimbursements_count({ count: String(reimbursements.count) }),
+              ]}
+            />
+          )}
+          {incomes.count === 0 ? null : (
+            <Figure
+              label={aside(m.list_figure_incomes(), deletedAside)}
+              amount={incomes.total}
+              details={[incomes.count === 1 ? m.list_figure_incomes_count_one() : m.list_figure_incomes_count({ count: String(incomes.count) })]}
+            />
+          )}
+        </FiguresGroup>
       );
+    }
   }
 }
 
@@ -81,10 +97,32 @@ function BalanceLine({ balance, standing }: { readonly balance: number; readonly
   );
 }
 
-function Figures({ label, amount, details }: { readonly label: string; readonly amount: number; readonly details: readonly string[] }) {
+interface FigureProps {
+  readonly label: string;
+  readonly amount: number;
+  readonly details: readonly string[];
+}
+
+function Figures(figure: FigureProps) {
+  return (
+    <FiguresGroup>
+      <Figure {...figure} />
+    </FiguresGroup>
+  );
+}
+
+function FiguresGroup({ children }: { readonly children: ReactNode }) {
   return (
     // Not a heading: the days of the list are the headings under the band.
     <div className={styles.figures} role="group" aria-label={m.list_figures()}>
+      {children}
+    </div>
+  );
+}
+
+function Figure({ label, amount, details }: FigureProps) {
+  return (
+    <>
       <p className={styles.headline}>
         <span className={styles.label}>{label}</span>
         <span className={styles.amount}>{formatCents(amount)}</span>
@@ -94,7 +132,7 @@ function Figures({ label, amount, details }: { readonly label: string; readonly 
           <span key={line}>{line}</span>
         ))}
       </p>
-    </div>
+    </>
   );
 }
 

@@ -77,6 +77,7 @@ describe('computeEffect', () => {
     );
     expect(effect).toStrictEqual({
       payments: [{ member: 'alice', amount: 1000 }],
+      direction: 'paid',
       countsAsSpending: true,
       total: 1000,
       shares: [
@@ -158,6 +159,7 @@ describe('computeEffect', () => {
     const reimbursement = entryV1Schema.parse({ version: 1, kind: 'reimbursement', payer: 'bob', lines: [{ member: 'alice', amount: 1500 }] });
     expect(computeEffect(id('r1'), reimbursement)).toStrictEqual({
       payments: [{ member: 'bob', amount: 1500 }],
+      direction: 'paid',
       countsAsSpending: false,
       total: 1500,
       shares: [{ member: 'alice', amount: 1500 }],
@@ -242,6 +244,7 @@ describe('computeEffect of a version 2', () => {
     );
     expect(effect).toStrictEqual({
       payments: [{ member: 'dave', amount: 10000 }],
+      direction: 'paid',
       countsAsSpending: true,
       total: 10000,
       shares: [
@@ -356,6 +359,7 @@ describe('computeEffect of a version 2', () => {
         { member: 'alice', amount: 6000 },
         { member: 'bob', amount: 4000 },
       ],
+      direction: 'paid',
       countsAsSpending: true,
       total: 10000,
       shares: [
@@ -415,6 +419,7 @@ describe('computeEffect of a version 2', () => {
     const effect = computeEffect(id('r8'), pizzas(['moi', 'basile', 'firmin', 'isidore']));
     expect(effect).toStrictEqual({
       payments: [{ member: 'moi', amount: 500 }],
+      direction: 'paid',
       countsAsSpending: true,
       total: 500,
       shares: [
@@ -431,6 +436,7 @@ describe('computeEffect of a version 2', () => {
     const effect = computeEffect(id('r9'), pizzas(['isidore']));
     expect(effect).toStrictEqual({
       payments: [{ member: 'moi', amount: 500 }],
+      direction: 'paid',
       countsAsSpending: true,
       total: 500,
       shares: [
@@ -795,6 +801,90 @@ describe('computeEffect of a version 2', () => {
       { numRuns: 1_000 },
     );
   });
+
+  describe('an income', () => {
+    const income = (fields: object): Entry => entrySchema.parse({ version: 1, kind: 'income', payer: 'basile', ...fields });
+    const four = ['agathe', 'basile', 'gaspard', 'isidore'];
+    /**
+     * The income that gives back all that was paid of an expense: each payer receives what they paid, and each member gets back their own share, in
+     * fixed amounts, a share below zero being a discount of the version 2.
+     */
+    const allGivenBack = (effect: Effect, version: 1 | 2): Entry => {
+      const [payer, ...coPayers] = effect.payments;
+      const lines = effect.shares.filter((share) => share.amount > 0);
+      if (version === 1) {
+        return income({ payer: payer?.member, total: effect.total, lines });
+      }
+      const discounts = effect.shares.filter((share) => share.amount < 0).map(({ member, amount }) => ({ amount, members: [member] }));
+      return income({
+        version: 2,
+        payer: payer?.member,
+        ...(coPayers.length > 0 ? { coPayers } : {}),
+        total: lines.reduce((sum, line) => sum + line.amount, 0),
+        lines,
+        ...(discounts.length > 0 ? { items: discounts } : {}),
+      });
+    };
+    const nonZero = (effects: Effect[]) => [...computeBalances(effects)].filter(([, balance]) => balance !== 0);
+
+    it('puts what was received on who received it and gives each member their share, outside the total spent', () => {
+      const effect = computeEffect(id('i1'), income({ total: 4000, lines: four.map((member) => ({ member, weight: 1 })) }));
+      expect(effect).toStrictEqual({
+        direction: 'received',
+        countsAsSpending: false,
+        payments: [{ member: 'basile', amount: 4000 }],
+        total: 4000,
+        shares: four.map((member) => ({ member, amount: 1000 })),
+      });
+      expect(Object.fromEntries(computeBalances([effect]))).toStrictEqual({ agathe: 1000, basile: -3000, gaspard: 1000, isidore: 1000 });
+    });
+
+    it('lightens an expense of 120,00 paid by basile for four by the 40,00 he got back', () => {
+      const chalet = computeEffect(id('e1'), entryV1Schema.parse({ ...evenly(12000, four), payer: 'basile' }));
+      const refund = computeEffect(id('i1'), income({ total: 4000, lines: four.map((member) => ({ member, weight: 1 })) }));
+      expect(Object.fromEntries(computeBalances([chalet, refund]))).toStrictEqual({ agathe: -2000, basile: 6000, gaspard: -2000, isidore: -2000 });
+    });
+
+    it('gives back a share below zero through a discount of the version 2: 5,00 paid for pizzas of 20,00, the code of 15,00 for agathe alone', () => {
+      const pizzasOfAgathe = computeEffect(
+        id('e1'),
+        entryV2('basile', 2000, everyoneAt(100, ['agathe', 'basile', 'gaspard']), [{ amount: -1500, members: ['agathe'] }]),
+      );
+      const refund = computeEffect(id('i1'), allGivenBack(pizzasOfAgathe, 2));
+      expect(refund.total).toBe(500);
+      expect(refund.shares).toStrictEqual(pizzasOfAgathe.shares);
+      expect(nonZero([pizzasOfAgathe, refund])).toStrictEqual([]);
+    });
+
+    it('brings the balances back to the cent once all that was paid is given back to who paid, in both versions', () => {
+      fc.assert(
+        fc.property(operationIds, operationIds, entries, (operationId, incomeId, generated) => {
+          const effect = computeEffect(operationId, generated.entry);
+          for (const version of [1, 2] as const) {
+            expect(nonZero([effect, computeEffect(incomeId, allGivenBack(effect, version))])).toStrictEqual([]);
+          }
+        }),
+      );
+      fc.assert(
+        fc.property(operationIds, operationIds, entriesV2AndDiscounts, (operationId, incomeId, generated) => {
+          const effect = computeEffect(operationId, generated.entry);
+          expect(nonZero([effect, computeEffect(incomeId, allGivenBack(effect, 2))])).toStrictEqual([]);
+        }),
+        { numRuns: 1_000 },
+      );
+    });
+
+    it('splits like an expense entered alike, every balance being the opposite', () => {
+      fc.assert(
+        fc.property(operationIds, fc.oneof(entries, entriesV2AndDiscounts), (operationId, generated) => {
+          const spent = computeEffect(operationId, generated.entry);
+          const received = computeEffect(operationId, entrySchema.parse({ ...generated.entry, kind: 'income' }));
+          expect(received).toStrictEqual({ ...spent, direction: 'received', countsAsSpending: false });
+          expect(nonZero([spent, received])).toStrictEqual([]);
+        }),
+      );
+    });
+  });
 });
 
 // The version 2 effect as it stood before discounts, copied as is and never to change: an entry without discount keeps this effect to the cent.
@@ -858,6 +948,7 @@ function frozenEffectV2(operationId: OperationId, frozen: EntryV2): Effect {
   }
   return {
     payments: [{ member: frozen.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
+    direction: 'paid',
     countsAsSpending: true,
     total: frozen.total,
     shares: [...sums]

@@ -1,5 +1,5 @@
 import type { Cents, SignedCents } from './amount.ts';
-import { type Entry, type EntryV1, type EntryV2, paidOf } from './entry.ts';
+import { type Entry, type EntryV1, type EntryV2, type Kind, paidOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 
 export interface Share {
@@ -8,7 +8,7 @@ export interface Share {
   readonly amount: SignedCents;
 }
 
-/** What a member paid of an operation's total. */
+/** What a member paid of an operation's total, or received of it (`Effect.direction`). */
 export interface Payment {
   readonly member: MemberId;
   readonly amount: Cents;
@@ -19,6 +19,11 @@ export interface Payment {
  * summing to the total.
  */
 export interface Effect {
+  /**
+   * Which way the money of the payments and the shares goes, both staying positive: `paid` by the members of the payments, each share being charged
+   * to its member; `received` by them, each share being due to its member. Read by the balances, which no reader of the entry then has to sign.
+   */
+  readonly direction: 'paid' | 'received';
   /** One payment at least, each above zero; a single one for a version 1. */
   readonly payments: readonly Payment[];
   /** Whether the operation counts in the total spent; each entry version decides, so that statistics never read the entry. */
@@ -27,6 +32,13 @@ export interface Effect {
   readonly total: Cents;
   readonly shares: readonly Share[];
 }
+
+/** What the kind of an operation makes of it in the accounts, whatever the version of its entry. */
+const ACCOUNTS: Readonly<Record<Kind, Pick<Effect, 'direction' | 'countsAsSpending'>>> = {
+  expense: { direction: 'paid', countsAsSpending: true },
+  reimbursement: { direction: 'paid', countsAsSpending: false },
+  income: { direction: 'received', countsAsSpending: false },
+};
 
 interface Weight {
   readonly member: MemberId;
@@ -99,8 +111,8 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
   const total = entry.total ?? (fixedTotal as Cents);
   const apportioned = weighted.length > 0 ? apportion(operationId, total - fixedTotal, weighted) : [];
   return {
+    ...ACCOUNTS[entry.kind],
     payments: [{ member: entry.payer, amount: total }],
-    countsAsSpending: entry.kind === 'expense',
     total,
     shares: sharesOf([...fixed, ...apportioned]),
   };
@@ -172,8 +184,8 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   // The entry schema keeps what the co-payers leave of what was paid above zero.
   const paidByPayer = (paid - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
   return {
+    ...ACCOUNTS[entry.kind],
     payments: [{ member: entry.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
-    countsAsSpending: true,
     total: paid,
     // Whole and summing to what was paid; below zero only through a discount.
     shares: sharesOf(rounded.map(({ member, floor }) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as SignedCents }))),

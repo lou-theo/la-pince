@@ -29,6 +29,17 @@ describe('computeBalances', () => {
     expect([...balances.values()]).toStrictEqual([0, 0]);
   });
 
+  it('counts an income the other way round: who received it owes the others their share', () => {
+    const balances = computeBalances([evenly('i1', 'alice', 3000, ['alice', 'bob', 'carol'], 'income')]);
+    expect(balances).toStrictEqual(
+      new Map([
+        ['alice', -2000],
+        ['bob', 1000],
+        ['carol', 1000],
+      ]),
+    );
+  });
+
   it('sums to zero for an expense split seven ways (Spliit)', () => {
     const balances = computeBalances([evenly('e1', 'alice', 10000, ['alice', 'bob', 'carol', 'dave', 'eve', 'frank', 'grace'])]);
     expect([...balances.values()].reduce((sum, balance) => sum + balance, 0)).toBe(0);
@@ -45,14 +56,15 @@ describe('computeBalances', () => {
       payer: fc.constantFrom(...members),
       total: fc.integer({ min: 1, max: 10_000_000 }),
       involved: fc.uniqueArray(fc.constantFrom(...members), { minLength: 1 }),
+      kind: fc.constantFrom('expense', 'reimbursement'),
     }),
     { maxLength: 50 },
   );
 
-  it('always sums to zero, each balance being what the member paid minus their shares', () => {
+  it('always sums to zero, each balance of expenses and reimbursements being what the member paid minus their shares', () => {
     fc.assert(
       fc.property(effects, (generated) => {
-        const computed = generated.map(({ operationId, payer, total, involved }) => evenly(operationId, payer, total, involved));
+        const computed = generated.map(({ operationId, payer, total, involved, kind }) => evenly(operationId, payer, total, involved, kind));
         const balances = computeBalances(computed);
         expect([...balances.values()].reduce((sum, balance) => sum + balance, 0)).toBe(0);
         for (const [member, balance] of balances) {

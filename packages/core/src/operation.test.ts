@@ -25,6 +25,7 @@ const entryV2 = {
   items: [{ label: 'Wine', amount: 300, members: ['bob'] }],
 };
 const reimbursement = { version: 1, kind: 'reimbursement', payer: 'alice', lines: [{ member: 'bob', amount: 1500 }] };
+const income = { ...expense, id: 'op2', title: 'Refund', entry: { ...entry, kind: 'income' } };
 const capture = (seed: number) => ({ version: String(seed).padStart(22, 'c') });
 const captures = [capture(1), capture(2)];
 const tags = { category: 'groceries', trip: 'brittany' };
@@ -128,6 +129,24 @@ describe('operationSchema', () => {
     expect(operationSchema.safeParse(operation).success).toBe(false);
   });
 
+  it('accepts an income, with the expense it gives money back on or without', () => {
+    expect(operationSchema.parse(income)).toStrictEqual(income);
+    expect(operationSchema.parse({ ...income, refundOf: 'op1' })).toStrictEqual({ ...income, refundOf: 'op1' });
+  });
+
+  it.each([
+    ['captures on an income', { ...income, captures }],
+    ['tags on an income', { ...income, tags }],
+    ['an expense given back on an expense', { ...expense, refundOf: 'op2' }],
+    ['an expense given back on a reimbursement', { ...expense, entry: reimbursement, refundOf: 'op2' }],
+    ['an expense given back on a deletion', { ...deletion, refundOf: 'op2' }],
+    ['an income that gives itself back', { ...income, refundOf: income.id }],
+    ['an expense given back that is not an id', { ...income, refundOf: 'op 1' }],
+    ['an expense given back in the entry', { ...income, entry: { ...income.entry, refundOf: 'op1' } }],
+  ])('rejects %s', (_, operation) => {
+    expect(operationSchema.safeParse(operation).success).toBe(false);
+  });
+
   it('never keeps a tag filed under `__proto__`, which would become the prototype of the tags', () => {
     expect(operationSchema.safeParse({ ...expense, tags: JSON.parse('{"__proto__":"x"}') as unknown }).success).toBe(false);
     expect(operationSchema.parse({ ...expense, tags: JSON.parse('{"__proto__":"x","category":"groceries"}') as unknown })).toStrictEqual({
@@ -211,6 +230,19 @@ describe('changeSchema', () => {
       tags: undefined,
       ...seqs,
     });
+  });
+
+  it('keeps the expense an income gives money back on', () => {
+    expect(changeSchema.parse({ ...income, refundOf: 'op1', ...seqs })).toStrictEqual({ ...income, refundOf: 'op1', ...seqs });
+  });
+
+  it.each([
+    ['malformed', { ...income, refundOf: 'op 1' }],
+    ['naming the income itself', { ...income, refundOf: income.id }],
+    ['on an expense', { ...expense, refundOf: 'op2' }],
+    ['on a reimbursement', { ...expense, entry: reimbursement, refundOf: 'op2' }],
+  ])('leaves out an expense given back %s, keeping the change', (_, change) => {
+    expect(changeSchema.parse({ ...change, ...seqs })).toStrictEqual({ ...change, refundOf: undefined, ...seqs });
   });
 
   it('leaves out a restored revision on a deletion, keeping the deletion', () => {

@@ -1,11 +1,11 @@
-import type { ChangedField, Emoji, EntryItem, FieldChange, Kind, MemberAmounts, RevisionDiff } from '@la-pince/core';
+import type { ChangedField, Emoji, EntryItem, FieldChange, Kind, MemberAmounts, OperationId, RevisionDiff } from '@la-pince/core';
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { emojiName } from '../model/emojiPicker.ts';
-import { shareBadges } from '../model/history.ts';
+import { deletionsIn, shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { type TagShift, tagShifts } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -16,7 +16,7 @@ import styles from './OperationHistory.module.css';
 import { TagLabel } from './TagChip.tsx';
 import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
-/** The word of each field in the summary of a version; a reimbursement says who reimburses and who receives. */
+/** The word of each field in the summary of a version; a reimbursement says who reimburses and who receives, an income who received it. */
 export function fieldWord(field: ChangedField, kind: Kind): string {
   switch (field) {
     case 'title':
@@ -28,9 +28,15 @@ export function fieldWord(field: ChangedField, kind: Kind): string {
     case 'amount':
       return m.history_field_amount();
     case 'payers':
-      return (kind === 'expense' ? m.history_field_payers : m.history_field_payers_reimbursement)();
+      return {
+        expense: m.history_field_payers,
+        reimbursement: m.history_field_payers_reimbursement,
+        income: m.history_field_payers_income,
+      }[kind]();
     case 'split':
-      return (kind === 'expense' ? m.history_field_split : m.history_field_split_reimbursement)();
+      return { expense: m.history_field_split, reimbursement: m.history_field_split_reimbursement, income: m.history_field_split }[kind]();
+    case 'refundOf':
+      return m.history_field_refund();
     case 'captures':
       return m.history_field_captures();
     case 'tags':
@@ -40,7 +46,7 @@ export function fieldWord(field: ChangedField, kind: Kind): string {
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-/** What a version did to my share, or on a reimbursement to what I sent and received, each on a line where it moved. */
+/** What a version did to my share, on a reimbursement to what I sent and received, on an income to what I received too, each where it moved. */
 export function ShareBadges({ diff, kind }: { readonly diff: RevisionDiff; readonly kind: Kind }): ReactNode {
   return shareBadges(diff, kind).map((badge) => (
     <p key={badge.kind} className={styles.badge}>
@@ -81,6 +87,17 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
       return shift(change.before, change.after);
     case 'date':
       return shift(formatDayShort(change.before), formatDayShort(change.after));
+    case 'refundOf': {
+      const named = (expense: OperationId | undefined) => {
+        if (expense === undefined) {
+          return m.history_refund_none();
+        }
+        // Its current title, one waiting to be sent included, as the detail says it.
+        const title = view.operations.find(({ id }) => id === expense)?.title ?? deletionsIn(view.history, view.outbox)(expense)?.title;
+        return title === undefined ? m.history_refund_unknown() : m.history_refund_title({ title });
+      };
+      return shift(named(change.before), named(change.after));
+    }
     case 'amount':
       return shift(formatCents(change.before), formatCents(change.after));
     case 'emoji': {

@@ -30,7 +30,7 @@ Sous le titre de la saisie, une rangée courte d'emoji (`emojiRows`, `ROW_SIZE`)
 
 Un emoji choisi d'une touche, dans la rangée ou le sélecteur, reste choisi quoi qu'on tape ensuite ; une dépense rouverte s'ouvre sur le sien, gardé de même, faute de savoir s'il avait été choisi ou proposé.
 
-L'historique que lit la suggestion est celui des dépenses du groupe, remboursements exclus (`historyOf`) : leur 🤝 ne remonte ni dans les fréquents ni dans les suggestions.
+L'historique que lit la suggestion est celui des dépenses du groupe, remboursements et revenus exclus (`historyOf`) : leur 🤝 et leur 💰 ne remontent ni dans les fréquents ni dans les suggestions.
 
 Le sélecteur est une feuille (`<dialog>` modal) dont le contenu n'est construit qu'ouverte : recherche en tête, sections l'une après l'autre (« Pour « titre » », « Fréquents », « Emoji du groupe » vivants, puis les sections d'Unicode, dont les hors de vue ne sont mises en page qu'en approchant, `content-visibility`), barre d'une icône par section en bas, les personnes partageant celle des smileys comme sur un clavier de téléphone. Une recherche montre à part les emoji du groupe et ceux d'Unicode qu'elle trouve, par le même moteur que la suggestion, sans l'historique.
 
@@ -38,7 +38,7 @@ Le sélecteur est une feuille (`<dialog>` modal) dont le contenu n'est construit
 
 Repères : `apps/app/src/model/emojiDisplay.ts`, `apps/app/src/screens/EmojiGlyph.tsx`, décision [Emoji des dépenses et du groupe](../decisions/emoji.md), points 7 à 9.
 
-Chaque ligne de la liste des dépenses et le détail d'une opération montrent son emoji devant le titre (`shownEmoji`) : 🤝 pour un remboursement, quoi qu'il porte, sans que l'app l'écrive ; sinon l'emoji enregistré, un emoji du groupe supprimé montrant son remplaçant ; sinon l'emoji par défaut, plus petit, gris et à 35 % d'opacité : l'icône du groupe, ou la mascotte (`public/logo.svg`, sans son carré) pour un groupe sans icône.
+Chaque ligne de la liste des dépenses et le détail d'une opération montrent son emoji devant le titre (`shownEmoji`) : 🤝 pour un remboursement et 💰 pour un revenu, quoi qu'ils portent, sans que l'app l'écrive ; sinon l'emoji enregistré, un emoji du groupe supprimé montrant son remplaçant ; sinon l'emoji par défaut, plus petit, gris et à 35 % d'opacité : l'icône du groupe, ou la mascotte (`public/logo.svg`, sans son carré) pour un groupe sans icône.
 
 La liste ne lit jamais le moteur de suggestion : chaque emoji est résolu une fois par liste des emoji du groupe (`resolvedEmoji`, `resolveEmoji` gardé dans une table par tableau, que le groupe ne remplace qu'à sa relecture), et l'emoji par défaut une fois par rendu de la liste ; l'ouverture hors ligne jusqu'à la liste a sa mesure (`tools/e2e/tests/budgets.spec.ts`).
 
@@ -118,7 +118,7 @@ La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji v
 
 L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun sur une ligne qui ouvre l'emoji, avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
 
-L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi comptent, les remboursements jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
+L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi comptent, les remboursements et les revenus jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
 
 La recherche garde un emoji dont chaque mot cherché commence un mot de son nom ou de ses mots-clés, sans casse ni accents (`searchGroupEmoji`) ; le titre de la liste dit le nombre trouvé.
 

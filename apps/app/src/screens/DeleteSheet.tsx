@@ -56,7 +56,11 @@ export function DeleteSheet({
   };
   return (
     <ConfirmSheet dialog={dialog} title={m.operation_delete_title({ title: operation.title })} busy={sending} onClosed={onClosed}>
-      <p className={confirm.text}>{operation.kind === 'expense' ? m.operation_delete_text_expense() : m.operation_delete_text_reimbursement()}</p>
+      <p className={confirm.text}>
+        {{ expense: m.operation_delete_text_expense, reimbursement: m.operation_delete_text_reimbursement, income: m.operation_delete_text_income }[
+          operation.kind
+        ]()}
+      </p>
       {error === undefined ? null : (
         <p className={sheet.error} role="alert">
           {queueErrorMessage(error)}

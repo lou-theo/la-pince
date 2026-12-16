@@ -71,6 +71,15 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
     }
     return <ReimbursementForm view={view} initial={editForm(operation)} back={`/operations/${operation.id}`} />;
   }
+  if (operation.kind === 'income') {
+    // The form of an expense would save it without the expense it gives money back on.
+    return (
+      <>
+        <CloseBar href={`/operations/${operation.id}`} heading={m.operation_income()} />
+        <p className={layout.muted}>{m.form_income_unavailable()}</p>
+      </>
+    );
+  }
   return <OperationForm view={view} initial={editForm(operation)} editing />;
 }
 

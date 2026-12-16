@@ -2,7 +2,7 @@ import { memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { reimbursementFigures, spendingFigures } from './figures.ts';
+import { apartFigures, spendingFigures } from './figures.ts';
 import { liveOperations } from './group.ts';
 
 const alice = memberIdSchema.parse('m1');
@@ -137,9 +137,33 @@ describe('spendingFigures of an expense with a discount', () => {
   });
 });
 
-describe('reimbursementFigures', () => {
-  it('counts what is not spending and its total', () => {
-    expect(reimbursementFigures(operations)).toStrictEqual({ count: 1, total: 1_199 });
-    expect(reimbursementFigures([])).toStrictEqual({ count: 0, total: 0 });
+describe('an income', () => {
+  const income = liveOperations([
+    change({
+      id: 'deposit',
+      date: '2026-11-06',
+      kind: 'income',
+      payer: 'm2',
+      lines: [
+        ['m1', 1_000],
+        ['m2', 1_001],
+      ],
+    }),
+    change({ id: 'refund', date: '2026-11-07', kind: 'income', payer: 'm1', lines: [['m1', 50]] }),
+  ]);
+
+  it('changes no figure of spending, whoever received it', () => {
+    for (const member of [alice, bruno, chloe]) {
+      expect(spendingFigures([...income, ...operations], member)).toStrictEqual(spendingFigures(operations, member));
+    }
+  });
+
+  it('is counted apart from the reimbursements, never added to them', () => {
+    expect(apartFigures([...income, ...operations])).toStrictEqual({
+      reimbursements: { count: 1, total: 1_199 },
+      incomes: { count: 2, total: 2_001 + 50 },
+    });
+    expect(apartFigures(operations)).toStrictEqual({ reimbursements: { count: 1, total: 1_199 }, incomes: { count: 0, total: 0 } });
+    expect(apartFigures([])).toStrictEqual({ reimbursements: { count: 0, total: 0 }, incomes: { count: 0, total: 0 } });
   });
 });

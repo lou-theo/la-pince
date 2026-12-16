@@ -35,7 +35,7 @@ function expectedStats(filter: ReferenceFilter, me: string, person: string) {
       ? 'Aucune dépense partagée dans ces filtres.'
       : involved === 0
         ? undefined
-        : `Nombre de dépenses en commun, sur ${involved === 1 ? `${isMe ? 'ma' : 'sa'} seule dépense` : `${mine} ${String(involved)}`}. Hors remboursements.`;
+        : `Nombre de dépenses en commun, sur ${involved === 1 ? `${isMe ? 'ma' : 'sa'} seule dépense` : `${mine} ${String(involved)}`}. Hors remboursements et revenus.`;
   return {
     labels: ['Dépensé par le groupe', isMe ? 'Ma part' : 'Sa part', isMe ? "J'ai payé" : `${person} a payé`],
     ...figures,

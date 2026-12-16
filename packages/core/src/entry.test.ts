@@ -52,6 +52,10 @@ describe('entryV1Schema', () => {
     expect(entryV1Schema.safeParse({ ...base, ...fields }).success).toBe(true);
   });
 
+  it('accepts an income', () => {
+    expect(entryV1Schema.safeParse({ ...base, kind: 'income', lines: [{ member: 'bob', amount: 1500 }] }).success).toBe(true);
+  });
+
   it('accepts a reimbursement', () => {
     expect(entryV1Schema.safeParse({ ...base, kind: 'reimbursement', lines: [{ member: 'bob', amount: 1500 }] }).success).toBe(true);
   });
@@ -117,7 +121,7 @@ describe('entryV1Schema', () => {
     ['an unknown field', { lines: [{ member: 'bob', amount: 100 }], title: 'Pizza' }],
     // The Tricount conversion parses this schema: an import never writes a version 2.
     ['a version 2', { version: 2, total: 100, lines: [{ member: 'bob', amount: 100 }] }],
-    ['an unknown kind', { kind: 'income', lines: [{ member: 'bob', amount: 100 }] }],
+    ['an unknown kind', { kind: 'advance', lines: [{ member: 'bob', amount: 100 }] }],
   ])('rejects %s', (_, fields) => {
     expect(entryV1Schema.safeParse({ ...base, ...fields }).success).toBe(false);
   });
@@ -283,6 +287,12 @@ describe('entryV2Schema', () => {
   ])('rejects with %s', (message, fields) => {
     const result = entryV2Schema.safeParse({ ...v2, ...fields });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(message);
+  });
+
+  it('accepts an income, several members having received it and one getting a discount back, and refuses a reimbursement', () => {
+    const fields = { ...v2, total: 2000, coPayers: [{ member: 'bob', amount: 499 }], lines: everyone, items: [discount(1500)] };
+    expect(entryV2Schema.safeParse({ ...fields, kind: 'income' }).success).toBe(true);
+    expect(entryV2Schema.safeParse({ ...fields, kind: 'reimbursement' }).success).toBe(false);
   });
 
   it('reports discounts that reach the amount alone, not as co-payers reaching what was paid', () => {

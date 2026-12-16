@@ -39,12 +39,12 @@
   font-size: 0.8125rem;
 }
 
-/* What a filtered list adds up to: one large figure, the rest small on the right, which wraps on a narrow phone. */
+/* What a filtered list adds up to: a large figure by row, the rest small on its right, which wraps on a narrow phone. */
 .figures {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-1) var(--space-3);
   margin: 0 var(--space-1);
   font-variant-numeric: tabular-nums;
 }
@@ -57,7 +57,6 @@
 }
 
 .headline {
-  flex: none;
   gap: 0.0625rem;
 }
 

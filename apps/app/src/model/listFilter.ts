@@ -2,7 +2,7 @@ import { type Kind, type MemberId, type Tag, type TagId, type TagType, type TagT
 
 import { type Standing, standing } from './balances.ts';
 import { type Period, periodBounds } from './dates.ts';
-import { reimbursementFigures, spendingFigures } from './figures.ts';
+import { apartFigures, spendingFigures, type Tally } from './figures.ts';
 import { isPayer, listOrder, myShare, type OperationView } from './group.ts';
 import type { DeletedOperation, ListLine } from './history.ts';
 import { typedCents } from './operationForm.ts';
@@ -17,7 +17,7 @@ export interface ListFilter {
   /** Part of the title, any case and accents. */
   readonly search: string;
   readonly kind: 'all' | Kind;
-  /** Who paid: an operation is kept when one of them is among its payers, co-payers included. */
+  /** Who paid: an operation is kept when one of them is among its payers, co-payers included; never an income, which nobody paid. */
   readonly payers: readonly MemberId[];
   /** Members who have a share, all of them or at least one according to `involvedMode`. */
   readonly involved: readonly MemberId[];
@@ -160,7 +160,7 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
     );
   return (operation) => {
     const { total } = operation.effect;
-    const paidBy = filter.payers.some((member) => isPayer(operation.effect, member));
+    const paidBy = operation.effect.direction === 'paid' && filter.payers.some((member) => isPayer(operation.effect, member));
     if (either) {
       if (!involves(operation, me) && !paidBy) {
         return false;
@@ -252,8 +252,8 @@ export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
 
 /**
  * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
- * or the reimbursements when nothing shown counts as spending, said « hors supprimées » (`deletedAside`) when deleted operations are shown too,
- * which it never counts; nothing over a list without a live operation.
+ * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none; said « hors
+ * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over a list without a live operation.
  */
 export type ListHeading =
   | { readonly kind: 'none' }
@@ -262,7 +262,7 @@ export type ListHeading =
       | { readonly kind: 'share'; readonly share: number; readonly count: number; readonly total: number }
       | { readonly kind: 'paid'; readonly paid: number; readonly count: number; readonly forOthers: number }
       | { readonly kind: 'total'; readonly total: number; readonly count: number; readonly share: number }
-      | { readonly kind: 'reimbursements'; readonly total: number; readonly count: number }
+      | { readonly kind: 'apart'; readonly reimbursements: Tally; readonly incomes: Tally }
     ));
 
 /** The heading over what the filter keeps (`listing`), counting its live operations alone; `balance` is mine. */
@@ -275,7 +275,7 @@ export function listHeading(filter: ListFilter, { live, withDeleted: deletedAsid
   }
   const figures = spendingFigures(live, me);
   if (figures.count === 0) {
-    return { kind: 'reimbursements', ...reimbursementFigures(live), deletedAside };
+    return { kind: 'apart', ...apartFigures(live), deletedAside };
   }
   switch (headlineFocus(filter, me)) {
     case 'paid':

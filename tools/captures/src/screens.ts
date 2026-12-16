@@ -1197,6 +1197,51 @@ const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> =>
     entry: { version: 1, kind: 'reimbursement', payer: third, lines: [{ member: first, amount: 3_114 }] },
   }));
 
+/**
+ * A chalet of 120,00 € for the first three members paid by the second, and 40,00 € of it given back to him, sent through the API under new ids at
+ * each shot and deleted after it: the detail of the income, the list, the list narrowed to the incomes, or the detail of the income once the chalet
+ * is deleted. The server of `--avant` from before the incomes refuses it: the shot is then absent.
+ */
+const refundedExpense = (target: 'detail' | 'list' | 'filter' | 'deleted'): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string }[] = [];
+  return {
+    reach: async (page, demo) => {
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first, second, third] = group.members.map((member) => member.id);
+      const lines = [first, second, third].map((member) => ({ member, weight: 1 }));
+      const chalet = { id: `captures-chalet-${crypto.randomUUID()}`, title: 'Chalet', date: '2026-12-08' };
+      const refund = { id: `captures-revenu-${crypto.randomUUID()}`, title: 'Geste commercial', date: '2026-12-08' };
+      const by = (recordedAt: string) => ({ revisionId: crypto.randomUUID(), author: second, recordedAt });
+      const entry = (kind: string, total: number) => ({ version: 1, kind, payer: second, total, lines });
+      await sendOperation(demo, { ...chalet, ...by('2026-12-08T09:00:00Z'), entry: entry('expense', 12_000) });
+      written = [chalet];
+      await sendOperation(demo, { ...refund, ...by('2026-12-08T18:10:00Z'), refundOf: chalet.id, entry: entry('income', 4_000) });
+      written = [refund, chalet];
+      if (target === 'deleted') {
+        await sendOperation(demo, { ...chalet, ...by('2026-12-09T07:30:00Z'), deleted: true });
+      }
+      if (target === 'filter') {
+        await openFilterSheet(page, demo);
+        await page.locator(deletedSetting).nth(0).locator('button').nth(3).click({ timeout: 2000 });
+        return;
+      }
+      await chooseFirstMember(page, demo);
+      if (target === 'list') {
+        await page.locator(`main a[href$="/operations/${refund.id}"]`).waitFor();
+        return;
+      }
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${refund.id}`);
+      await page.locator('article').waitFor();
+    },
+    leave: async (demo) => {
+      for (const operation of written) {
+        await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), deleted: true });
+      }
+      written = [];
+    },
+  };
+};
+
 /** Groceries of 45,00 € shared equally by the first three members, paid and added by the third. */
 const equalExpense = (): Pick<Screen, 'reach' | 'leave'> =>
   sentDetail('egale', ([first, second, third]) => ({
@@ -3573,6 +3618,10 @@ export const screens: readonly Screen[] = [
   { name: 'restaurer-supprimee', label: 'Restaurer « Pizzas » ? sur le détail de la supprimée', ...deletedPizzas({ restore: 'ask' }) },
   { name: 'supprimee-restauree', label: 'Détail après la restauration de la supprimée, bandeau « Annuler »', ...deletedPizzas({ restore: 'done' }) },
   { name: 'remboursement-detail', label: 'Un remboursement : détail', ...reimbursementDetail() },
+  { name: 'revenu-detail', label: "Un revenu : détail, avec sa dépense d'origine", ...refundedExpense('detail') },
+  { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
+  { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
+  { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
   { name: 'depense-remise', label: 'Dépense avec une remise pour moi seul : détail', ...discountExpense('detail') },

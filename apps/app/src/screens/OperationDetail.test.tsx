@@ -1,14 +1,17 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { openAsBruno, refundedChalet, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import glyph from './EmojiGlyph.module.css';
 import operations from './Operations.module.css';
 
 const token = 'demo-token-of-the-operation-detail-tests';
+// A link of its own for each income opened: the copy an earlier test kept would show first.
+let tests = 0;
+const nextToken = () => `demo-token-of-the-income-detail-${String((tests += 1))}`.padEnd(40, '0');
 
 /** What stands before the title of the detail: an emoji's characters or an image's address, and whether greyed as the default. */
 const emojiBeforeTitle = (title: string) => {
@@ -332,6 +335,114 @@ describe('a deleted operation opened', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Remboursement supprimé' })).toBeDefined();
     expect(spokenText(screen.getByRole('link', { name: /^Supprimé dans Tricount/ }))).toBe('Supprimé dans TricountHistorique');
     expect(screen.getByText('Chloé a remboursé Alice')).toBeDefined();
+  });
+});
+
+describe('an income opened', () => {
+  const article = () => screen.getByRole('article');
+  const refundLink = () => within(article()).getByRole('link', { name: /^Pour / });
+
+  it('says who received it and leads to its expense, without « Modifier », the address of its form giving no form', async () => {
+    const { chalet, refund } = refundedChalet();
+    const { user, location } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund] });
+    expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+    expect(within(article()).getByText(spoken('Reçu par Alice'))).toBeDefined();
+    expect(within(article()).getByText('Ajouté par', { exact: false })).toBeDefined();
+    expect(within(article()).getByRole('button', { name: 'Supprimer le revenu' })).toBeDefined();
+    expect(spokenText(refundLink()).replace(/\s/g, ' ')).toBe('Pour « Chalet », 90,00 €');
+    await user.click(refundLink());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-chalet$/);
+  });
+
+  it('has no form at the address that modifies it', async () => {
+    const { chalet, refund } = refundedChalet();
+    await openAsBruno(nextToken(), '/operations/op-refund/modifier', { more: [chalet, refund] });
+    expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
+    expect(screen.getByText("Un revenu ne se modifie pas pour l'instant, il peut seulement être supprimé.")).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
+  });
+
+  it('says an expense the phone does not know, without a link, and nothing without one', async () => {
+    await openAsBruno(nextToken(), '/operations/op-refund', { more: [refundedChalet().refund] });
+    expect(within(article()).getByText('Pour une dépense introuvable').closest('a')).toBeNull();
+    cleanup();
+    const alone = change({ id: 'op-sale', date: '2026-12-02', title: 'Vente', kind: 'income', payer: 'm2', lines: [['m1', 1_000]] });
+    await openAsBruno(nextToken(), '/operations/op-sale', { more: [alone] });
+    expect(within(article()).getByText(spoken('Reçu par moi'))).toBeDefined();
+    expect(within(article()).queryByText(/^Pour (une|«)/)).toBeNull();
+  });
+
+  it('says what each received when several did, and what a member owes whose share is below zero', async () => {
+    const entry = {
+      version: 2,
+      kind: 'income',
+      payer: 'm1',
+      coPayers: [{ member: 'm2', amount: 500 }],
+      total: 2_000,
+      lines: ['m1', 'm3'].map((member) => ({ member, weightHundredths: 100 })),
+      items: [{ amount: -600, members: ['m2'] }],
+    };
+    await openAsBruno(nextToken(), '/operations/op-back', { more: [change({ id: 'op-back', date: '2026-12-02', title: 'Rendu', entry })] });
+    expect(screen.getByRole('heading', { level: 2, name: 'Rendu' }).nextElementSibling?.textContent).toMatch(/14,00\s€$/);
+    const received = within(article()).getByRole('region', { name: 'Argent reçu' });
+    expect(within(received).getAllByRole('listitem').map(spokenText)).toStrictEqual(['Alice9,00\u00a0€', 'Moi5,00\u00a0€']);
+    // The 5,00 € I received, and the 6,00 € my share is below zero.
+    expect(within(article()).getByText(/^je dois 11,00\s€$/)).toBeDefined();
+  });
+
+  it('is deleted by its button, as any operation', async () => {
+    const { chalet, refund } = refundedChalet();
+    const { user, posted } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund] });
+    await user.click(screen.getByRole('button', { name: 'Supprimer le revenu' }));
+    const sheet = screen.getByRole('dialog', { name: 'Supprimer « Geste commercial » ?' });
+    expect(within(sheet).getByText('Il disparaît de la liste et des soldes de tous.')).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Supprimer' }));
+    await waitFor(() => {
+      expect(posted).toMatchObject([{ id: 'op-refund', deleted: true, author: 'm2' }]);
+    });
+  });
+
+  it('deleted with its expense, says so and leads to it, with its history and without « Restaurer »', async () => {
+    const { chalet, chaletDeleted, refund } = refundedChalet();
+    const { user, location } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund, chaletDeleted] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Revenu supprimé' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Restaurer' })).toBeNull();
+    expect(within(article()).queryByText(/^Pour (une|«)/)).toBeNull();
+    expect(
+      within(article())
+        .getByRole('link', { name: /Historique$/ })
+        .getAttribute('href'),
+    ).toMatch(/op-refund\/historique$/);
+    await user.click(within(article()).getByRole('link', { name: 'Supprimé avec « Chalet »' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense supprimée' })).toBeDefined();
+    expect(location.history.at(-1)).toMatch(/\/operations\/op-chalet$/);
+    // The expense back brings it back.
+    await user.click(screen.getByRole('button', { name: 'Restaurer' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Restaurer « Chalet » ?' })).getByRole('button', { name: 'Restaurer' }));
+    expect(await screen.findByText('Dépense restaurée')).toBeDefined();
+    await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
+    expect(await screen.findByRole('link', { name: /^Geste commercial/ })).toBeDefined();
+  });
+
+  it('deleted itself, keeps its own deletion and leads to its deleted expense, « Restaurer » only once that expense is back', async () => {
+    const { chalet, chaletDeleted, refund, refundDeleted } = refundedChalet();
+    const gone = [chalet, refund, refundDeleted, chaletDeleted];
+    await openAsBruno(nextToken(), '/operations/op-refund', { more: gone });
+    expect(await screen.findByRole('link', { name: /^Supprimé par Chloé/ })).toBeDefined();
+    expect(spokenText(refundLink())).toBe('Pour « Chalet », dépense supprimée');
+    expect(screen.queryByRole('button', { name: 'Restaurer' })).toBeNull();
+    cleanup();
+    const { user } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund, refundDeleted] });
+    await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer « Geste commercial » ?' });
+    expect(within(sheet).getByText(/^Le revenu revient tel que Chloé l'avait laissé avant de le supprimer/)).toBeDefined();
+    expect(within(sheet).getByText(/^Tout le groupe verra le revenu revenir/)).toBeDefined();
+    await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
+    expect(await screen.findByText('Revenu restauré')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
   });
 });
 

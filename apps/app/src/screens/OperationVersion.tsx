@@ -4,7 +4,7 @@ import { Link, useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecordedShort } from '../model/dates.ts';
-import { type OperationVersion as Version, operationVersion } from '../model/history.ts';
+import { deletionsIn, type OperationVersion as Version, operationVersion } from '../model/history.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
@@ -43,10 +43,18 @@ export function OperationVersion({
   const version = useMemo(
     () =>
       parsed.success
-        ? operationVersion(parsed.data, view.history.get(parsed.data), view.outbox, revision, view.groupEmoji, {
-            tagTypes: view.tagTypes,
-            tags: view.tags,
-          })
+        ? operationVersion(
+            parsed.data,
+            view.history.get(parsed.data),
+            view.outbox,
+            revision,
+            view.groupEmoji,
+            {
+              tagTypes: view.tagTypes,
+              tags: view.tags,
+            },
+            deletionsIn(view.history, view.outbox),
+          )
         : undefined,
     [parsed, revision, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );

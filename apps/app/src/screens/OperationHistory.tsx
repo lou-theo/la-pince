@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { type HistoryEntry, operationHistory } from '../model/history.ts';
+import { deletionsIn, type HistoryEntry, operationHistory } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { useBand } from './Band.tsx';
@@ -45,10 +45,18 @@ export function OperationHistory({
   const history = useMemo(
     () =>
       parsed.success
-        ? operationHistory(parsed.data, view.history.get(parsed.data), view.outbox, view.me, view.groupEmoji, {
-            tagTypes: view.tagTypes,
-            tags: view.tags,
-          })
+        ? operationHistory(
+            parsed.data,
+            view.history.get(parsed.data),
+            view.outbox,
+            view.me,
+            view.groupEmoji,
+            {
+              tagTypes: view.tagTypes,
+              tags: view.tags,
+            },
+            deletionsIn(view.history, view.outbox),
+          )
         : undefined,
     [parsed, view.history, view.outbox, view.me, view.groupEmoji, view.tagTypes, view.tags],
   );
@@ -66,7 +74,7 @@ export function OperationHistory({
   const [latest] = entries;
   return (
     <>
-      {back((kind === 'expense' ? m.history_back_expense : m.history_back_reimbursement)())}
+      {back({ expense: m.history_back_expense, reimbursement: m.history_back_reimbursement, income: m.history_back_income }[kind]())}
       {/* Until the phone has read every version, it knows the current one alone, which numbers would call the first. */}
       {!view.historyComplete || latest === undefined ? (
         <p className={layout.muted}>{m.history_incomplete()}</p>
@@ -119,15 +127,15 @@ export function OperationHistory({
 
 /** A version I added, deleted or restored, said in the first person like the rest of the app (« J'ai remboursé »). */
 function whatIDid(kind: 'added' | 'deleted' | 'undeleted', operationKind: Kind): string {
-  const expense = operationKind === 'expense';
-  switch (kind) {
-    case 'added':
-      return (expense ? m.history_i_added_expense : m.history_i_added_reimbursement)();
-    case 'deleted':
-      return (expense ? m.history_i_deleted_expense : m.history_i_deleted_reimbursement)();
-    case 'undeleted':
-      return (expense ? m.history_i_undeleted_expense : m.history_i_undeleted_reimbursement)();
-  }
+  return {
+    expense: { added: m.history_i_added_expense, deleted: m.history_i_deleted_expense, undeleted: m.history_i_undeleted_expense },
+    reimbursement: {
+      added: m.history_i_added_reimbursement,
+      deleted: m.history_i_deleted_reimbursement,
+      undeleted: m.history_i_undeleted_reimbursement,
+    },
+    income: { added: m.history_i_added_income, deleted: m.history_i_deleted_income, undeleted: m.history_i_undeleted_income },
+  }[operationKind][kind]();
 }
 
 /** The fields a version changed, in the order of the summary, or « aucun changement ». */
@@ -136,17 +144,15 @@ const changedFields = (entry: HistoryEntry, kind: Kind) =>
 
 /** What the version did, after its author: added, deleted or restored the operation, or the fields it changed. */
 function whatItDid(entry: HistoryEntry, kind: Kind): string {
-  const expense = kind === 'expense';
-  switch (entry.diff.kind) {
-    case 'added':
-      return ` ${(expense ? m.history_added_expense : m.history_added_reimbursement)()}`;
-    case 'deleted':
-      return ` ${(expense ? m.history_deleted_expense : m.history_deleted_reimbursement)()}`;
-    case 'undeleted':
-      return ` ${(expense ? m.history_undeleted_expense : m.history_undeleted_reimbursement)()}`;
-    case 'changed':
-      return ` · ${changedFields(entry, kind)}`;
+  if (entry.diff.kind === 'changed') {
+    return ` · ${changedFields(entry, kind)}`;
   }
+  const words = {
+    expense: { added: m.history_added_expense, deleted: m.history_deleted_expense, undeleted: m.history_undeleted_expense },
+    reimbursement: { added: m.history_added_reimbursement, deleted: m.history_deleted_reimbursement, undeleted: m.history_undeleted_reimbursement },
+    income: { added: m.history_added_income, deleted: m.history_deleted_income, undeleted: m.history_undeleted_income },
+  };
+  return ` ${words[kind][entry.diff.kind]()}`;
 }
 
 function Version({

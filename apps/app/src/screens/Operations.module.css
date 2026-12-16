@@ -89,6 +89,18 @@
   font-size: 0.875rem;
 }
 
+/* The expense an income gives money back on, under its day: a link to it, or words alone when the phone does not know it. */
+.refund {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  color: var(--color-accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* The tags of an expense under its day, on as many lines as they need. */
 .tags {
   display: flex;

@@ -4,7 +4,7 @@
 
 **Montants en centimes entiers** : aucun nombre à virgule dans le calcul ; un montant saisi est converti à l'entrée (`enteredAmountSchema`) et refusé s'il est ambigu, jamais arrondi. ESLint interdit `parseFloat` et `toFixed` dans le cœur et dans l'app.
 
-**Un seul type d'opération** : dépense et remboursement ont la même forme ; la nature sert à l'affichage et, par l'effet, à dire si l'opération compte dans le total dépensé ; elle ne se déduit pas de la forme (une avance pour un ami a la forme d'un remboursement).
+**Un seul type d'opération** : dépense, remboursement et revenu ont la même forme ; la nature sert à l'affichage et, par l'effet, à dire le sens de l'argent et si l'opération compte dans le total dépensé ; elle ne se déduit pas de la forme (une avance pour un ami a la forme d'un remboursement).
 
 **Saisie séparée de son effet** : la saisie garde ce que la personne a entré, forme libre et versionnée (version 1 : une ligne par membre de la répartition ; version 2 : montants à part, remises, parts à virgule et co-payeurs en plus) ; l'effet, calculé depuis la saisie, donne le montant payé, ce que chaque payeur a payé, la part de chaque membre en centimes et s'il compte dans le total dépensé. Soldes, filtre « me concerne », notifications et statistiques ne lisent que l'effet : une nouvelle forme de saisie ne les touche pas.
 
@@ -22,7 +22,7 @@ Repères : `entrySchema`, union des versions distinguées par `version`.
 
 Version 1 (`entryV1Schema`), un payeur et une ligne par membre de la répartition, chacune à montant fixe ou à poids entier ; avec des poids, le total est obligatoire et doit laisser quelque chose à répartir ; sans poids, le total est la somme des lignes.
 
-Version 2 (`entryV2Schema`, dépense seulement, décision [Saisie version 2](../decisions/saisie-version-2.md)) : `payer` et des co-payeurs facultatifs (`coPayers`, chacun à montant fixé, leur somme sous le montant payé, le payeur payant le reste), total obligatoire, montants à part (`items`, chacun partagé à parts égales entre ses membres), puis une ligne par membre à montant fixe ou à poids en centièmes (`weightHundredths`) ; montants à part positifs et montants fixés au plus égaux au total, le reste allant aux poids, ou nul sans poids.
+Version 2 (`entryV2Schema`, dépense ou revenu, décision [Saisie version 2](../decisions/saisie-version-2.md)) : `payer` et des co-payeurs facultatifs (`coPayers`, chacun à montant fixé, leur somme sous le montant payé, le payeur payant le reste), total obligatoire, montants à part (`items`, chacun partagé à parts égales entre ses membres), puis une ligne par membre à montant fixe ou à poids en centièmes (`weightHundredths`) ; montants à part positifs et montants fixés au plus égaux au total, le reste allant aux poids, ou nul sans poids.
 
 Une remise est un montant à part négatif : le total de la saisie est le montant de la dépense avant remise, le montant payé (`paidOf`) le total moins les remises, refusé s'il n'est pas au-dessus de zéro (`discounts_reach_total`). Une remise ne compte pas dans ce que les montants à part prennent au total : le reste à répartir se calcule sans elle.
 
@@ -44,7 +44,11 @@ Les parts s'additionnent au montant payé, le total de l'effet : une remise se r
 
 Les paiements (`payments`) donnent, triés par membre, le payeur au total en version 1, et en version 2 chaque co-payeur à son montant et le payeur au reste du montant payé, sans arrondi.
 
-L'effet dit aussi si l'opération compte dans le total dépensé (`countsAsSpending`), décidé par la version de saisie (version 1 : une dépense compte, un remboursement non), pour que les statistiques ne lisent jamais la saisie.
+L'effet dit aussi si l'opération compte dans le total dépensé (`countsAsSpending`), décidé par la nature (une dépense compte, un remboursement et un revenu non), pour que les statistiques ne lisent jamais la saisie.
+
+Il dit enfin le sens de l'argent (`direction`) : `paid`, ou `received` pour un revenu (décision [Revenus](../decisions/revenus.md)), où `payments` est ce que chacun a reçu et `shares` ce qui lui revient. Les deux restent calculés comme ceux d'une dépense, sans signe inversé : tout lecteur de `payments` qui additionne doit lire `direction`.
+
+Une table par nature (`ACCOUNTS`) fixe les deux réponses : une nature ajoutée sans elles ne compile pas.
 
 ### Effet d'une opération du contrat
 
@@ -55,6 +59,8 @@ Repères : `operationEffect`.
 ### Soldes et remboursements suggérés
 
 **Soldes** (`computeBalances`) : paiements moins parts, depuis les seuls effets ; leur somme vaut toujours 0.
+
+Un revenu compte en sens inverse (`computeBalances`) : qui l'a reçu doit aux autres ce qui leur revient. Une dépense suivie d'un revenu de même payeur et de mêmes parts ramène donc les soldes à ceux d'avant, au centime, remises, parts négatives et co-payeurs compris ; la propriété est testée sur les deux versions de saisie.
 
 **Remboursements suggérés** (`suggestTransfers`) : algorithme glouton de Spliit, créanciers puis débiteurs dans un ordre fixe ; un virement suggéré une fois fait laisse les suivants inchangés.
 
