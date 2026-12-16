@@ -66,7 +66,11 @@ L'heure est celle où le téléphone a enregistré la version (`recordedAt`), su
 
 ## Revenu
 
-Décision [Revenus](../decisions/revenus.md). « Reçu par Basile » prend la place de « Payé par », « Argent reçu » celle du titre des paiements à plusieurs, « 14,00 € reçus » celle du montant payé après remises.
+Décision [Revenus](../decisions/revenus.md). « Reçu par Basile » prend la place de « Payé par », « Argent reçu » celle du titre des paiements à plusieurs.
+
+Le montant d'un revenu est celui qui a été reçu (`enteredAmount`), dans le détail comme dans l'historique : la remise qui écrit la part négative d'un membre n'est ni un montant à part montré (`shownItems`, dans core) ni une différence entre deux versions, la part négative du membre la dit déjà.
+
+Un revenu écrit en montants fixés dont les parts diffèrent d'un centime au plus se dit « À parts égales · 33,33 € ou 33,34 € chacun » (`headingOf`).
 
 Un revenu n'a pas de « Modifier » ; à l'adresse `/operations/:id/modifier`, `EditOperation` dit qu'il ne se modifie pas au lieu d'ouvrir le formulaire d'une dépense, qui l'enregistrerait sans sa dépense d'origine.
 
@@ -111,4 +115,5 @@ La feuille et le bandeau tiennent leur place dans l'écran quel que soit l'état
 - Bout en bout (`suppression.spec.ts`, taille d'un téléphone) : la feuille quittée par « Annuler », Échap, l'arrière-plan et le retour du navigateur, le focus rendu au lien, un double appui sur le lien, puis la dépense renommée et supprimée par un autre navigateur pendant que la feuille est ouverte.
 - Captures : `supprimee-ouverte`, `supprimee-ouverte-sombre`, `restaurer-supprimee` (la feuille), `supprimee-restauree` (le détail après, avec son bandeau).
 - Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.
+- Formes d'un revenu (`IncomeForms.test.tsx`) : montants fixés inégaux ou à un centime près, part négative, plusieurs receveurs, les deux ensemble, plus que sa dépense, deux revenus d'une dépense ; mêmes montants dans la liste, le détail, l'historique et après restauration.
 - Revenu (`OperationDetail.test.tsx`) : qui a reçu, seul ou à plusieurs, lien vers la dépense vivante, supprimée ou introuvable, adresse de modification sans formulaire, suppression puis restauration, revenu supprimé avec sa dépense et revenu avec elle ; bout en bout (`revenu.spec.ts`, groupe `income`, revenu écrit par l'API) : soldes de deux navigateurs au centime, dépense supprimée puis restaurée ; captures `revenu-detail`, `revenu-liste`, `revenu-filtre`, `revenu-supprime`.
