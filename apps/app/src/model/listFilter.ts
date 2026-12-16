@@ -144,6 +144,9 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
   const { from, to } = periodBounds(filter.period, today);
   // Concerned: a share other than 0, below zero too when a discount outweighs it.
   const involves = (operation: OperationView, member: MemberId) => myShare(operation.effect, member) !== 0;
+  // Of an income, whoever received it too: they owe the others their shares of it.
+  const concernsMe = (operation: OperationView) =>
+    involves(operation, me) || (operation.effect.direction === 'received' && isPayer(operation.effect, me));
   // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
   // « Me concerne » narrows them like any other criterion.
   const either = filter.involvesMe && paidByMe(filter, me);
@@ -162,10 +165,10 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
     const { total } = operation.effect;
     const paidBy = operation.effect.direction === 'paid' && filter.payers.some((member) => isPayer(operation.effect, member));
     if (either) {
-      if (!involves(operation, me) && !paidBy) {
+      if (!concernsMe(operation) && !paidBy) {
         return false;
       }
-    } else if ((filter.involvesMe && !involves(operation, me)) || (filter.payers.length > 0 && !paidBy)) {
+    } else if ((filter.involvesMe && !concernsMe(operation)) || (filter.payers.length > 0 && !paidBy)) {
       return false;
     }
     if (tagsByType.size > 0 && !tagged(operation)) {
