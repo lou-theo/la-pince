@@ -1,7 +1,7 @@
 import { memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { backOf, sheetHref } from './back.ts';
+import { backOf, reimbursementHref, sheetHref } from './back.ts';
 
 const alice = memberIdSchema.parse('m1');
 
@@ -9,6 +9,14 @@ describe('sheetHref', () => {
   it('links a sheet with the screen its arrow leads back to', () => {
     expect(sheetHref(alice, '/moi/groupe')).toBe('/membres/m1?retour=%2Fmoi%2Fgroupe');
     expect(sheetHref(alice, '/soldes')).toBe('/membres/m1?retour=%2Fsoldes');
+  });
+});
+
+describe('reimbursementHref', () => {
+  it('links the page of a reimbursement with the member it opens from, on their side, and its way back', () => {
+    expect(reimbursementHref({ back: '/soldes/virements' })).toBe('/nouveau-remboursement?retour=%2Fsoldes%2Fvirements');
+    expect(reimbursementHref({ from: alice, back: '/moi' })).toBe('/nouveau-remboursement?de=m1&retour=%2Fmoi');
+    expect(reimbursementHref({ to: alice, back: '/soldes' })).toBe('/nouveau-remboursement?a=m1&retour=%2Fsoldes');
   });
 });
 

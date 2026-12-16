@@ -1,4 +1,4 @@
-import { type MemberId, operationIdSchema } from '@la-pince/core';
+import { operationIdSchema } from '@la-pince/core';
 import { type ReactNode, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 
@@ -41,19 +41,6 @@ export function NewReimbursement({ view }: { readonly view: GroupView }): ReactN
     });
   });
   return <ReimbursementForm view={view} initial={initial} back={backOf('reimbursement', search.get('retour'))} />;
-}
-
-/** Link to the page of a new reimbursement, given by `from` or received by `to`, closing back to `back`. */
-export function reimbursementHref({ from, to, back }: { from?: MemberId; to?: MemberId; back: string }): string {
-  const search = new URLSearchParams();
-  if (from !== undefined) {
-    search.set('de', from);
-  }
-  if (to !== undefined) {
-    search.set('a', to);
-  }
-  search.set('retour', back);
-  return `/nouveau-remboursement?${search.toString()}`;
 }
 
 export function EditOperation({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {

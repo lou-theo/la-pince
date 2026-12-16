@@ -3,13 +3,13 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { reimbursementHref } from '../model/back.ts';
 import { transfersByDebtor } from '../model/balances.ts';
 import { formatCents } from '../model/money.ts';
 import { badgesOf } from '../model/paymentMethods.ts';
 import { debtorCards, type TransferRow } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
-import { reimbursementHref } from './Forms.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import { methodTitle } from './PayerMethods.tsx';

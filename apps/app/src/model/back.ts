@@ -9,6 +9,19 @@ export function sheetHref(id: MemberId, back: string): string {
   return `/membres/${id}?${new URLSearchParams({ retour: back }).toString()}`;
 }
 
+/** Link to the page of a new reimbursement, given by `from` or received by `to`, closing back to `back`. */
+export function reimbursementHref({ from, to, back }: { from?: MemberId; to?: MemberId; back: string }): string {
+  const search = new URLSearchParams();
+  if (from !== undefined) {
+    search.set('de', from);
+  }
+  if (to !== undefined) {
+    search.set('a', to);
+  }
+  search.set('retour', back);
+  return `/nouveau-remboursement?${search.toString()}`;
+}
+
 /**
  * Where the way back of a screen leads, read from its `?retour=`: for a member's sheet, one of the screens it opens from; for the reimbursement page,
  * also a sheet, itself with its way back. Anything else (another site, a path outside the group's screens) leads to the balances, and a sheet's link
