@@ -61,11 +61,14 @@ test('« Remboursement », from the sheet of the types, records offline the amou
   const reimbursement = page.getByRole('heading', { level: 1, name: 'Remboursement' });
   const amount = page.getByLabel('Montant', { exact: true });
 
-  // The browser's back leads to the list, not to an emptied expense.
+  // The browser's back leads to the list, not to an emptied expense. The second touch of a double touch on « Remboursement » lands on the members of
+  // the page, and chooses none.
   await add.click();
   await amount.fill('18,40');
-  await toReimbursement();
+  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  await page.getByRole('dialog', { name: 'Type' }).getByRole('button', { name: 'Remboursement', exact: true }).dblclick();
   await expect(reimbursement).toBeVisible();
+  await expect(page.getByRole('button', { name: 'À : à choisir' })).toBeVisible();
   await page.goBack();
   await expect(add).toBeVisible();
 
@@ -99,6 +102,20 @@ test('« Remboursement », from the sheet of the types, records offline the amou
     await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Crêpes rendues');
     await expect(amount).toHaveValue('18,40');
   }
+
+  // The browser's forward to the split's step, visited before, takes the sheet away: it does not open again on the way back.
+  await page.getByRole('button', { name: 'Basile', exact: true }).click();
+  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  const split = page.getByRole('heading', { level: 1, name: 'Répartition' });
+  await expect(split).toBeVisible();
+  await page.goBack();
+  await toReimbursement();
+  await expect(question).toBeVisible();
+  await page.goForward();
+  await expect(split).toBeVisible();
+  await page.goBack();
+  await expect(opener).toBeVisible();
+  await gone();
 
   // The second touch of a double touch on « Remboursement » lands on the button of the sheet, and does not answer.
   await opener.click();

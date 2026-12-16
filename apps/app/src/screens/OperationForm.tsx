@@ -405,6 +405,11 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     />
   );
 
+  // The browser's forward to the split's step takes the sheet away without closing it: it would open again on the way back.
+  if (splitStep && reimbursing) {
+    setReimbursing(false);
+  }
+
   if (splitStep && !reloaded) {
     return (
       <>
