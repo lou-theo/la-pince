@@ -570,7 +570,7 @@ La poubelle de l'en-tête ouvre la feuille de retrait, à côté de la visionneu
 
 « Retirer la capture » passe par le retrait du bandeau (`readLinesOn`, puis la commande relue sur les captures restantes, ou le retour en dépense ordinaire pour la dernière) ; la visionneuse se place sur la capture d'avant (la nouvelle première quand la première est retirée), et se ferme quand il n'en reste aucune.
 
-Pendant l'enregistrement, « Retirer la capture » ne fait rien, comme la croix du bandeau dont il prend le retrait : les captures à garder sont en cours de réduction.
+Pendant l'enregistrement, la visionneuse ne s'ouvre pas, le formulaire étant inerte ([saisie.md](saisie.md), Deux étapes) ; « Retirer la capture » n'y ferait d'ailleurs rien, comme la croix du bandeau dont il prend le retrait : les captures à garder sont en cours de réduction.
 
 Le dialogue, sa feuille de retrait et la feuille d'une ligne sont rendus côte à côte, chacun ouvert à son montage : le dernier ouvert est au-dessus, et la touche Échap ne ferme que lui.
 
