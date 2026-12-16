@@ -41,7 +41,10 @@ describe('adding an expense', () => {
     expect(screen.getByText(shown(`3,33 ou ${euros('3,34')}`))).toBeDefined();
     await user.click(member('Chloé'));
 
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    const form = field('Montant').closest('form');
+    // Read in the same turn: nothing changes while the phone keeps it, a change made then would be lost.
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    expect(form?.hasAttribute('inert')).toBe(true);
     expect(await screen.findByRole('heading', { name: 'Péage' })).toBeDefined();
     expect(at(location)).toMatch(/^\/operations\/[0-9a-f-]{36}$/);
     expect(screen.getByText('dim. 8 novembre 2026')).toBeDefined();
