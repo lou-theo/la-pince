@@ -5,6 +5,7 @@ import { useLocation } from 'wouter';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { type SavedReceiptAction, savedReceiptReducer } from '../model/captureViewer.ts';
+import { shortDay } from '../model/dates.ts';
 import { withoutCapture } from '../model/keptCaptures.ts';
 import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
 import type { CaptureToKeep } from '../sync/captures.ts';
@@ -323,8 +324,30 @@ export function invalid(id: string, error: string | undefined): { 'aria-invalid'
   return error === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': `${id}-error` };
 }
 
-/** The date of an operation, its native field laid over the box that shows the day. */
-export function DateInput({
+/** The day of an operation in its box, its native field laid over it. */
+export function DayCase({
+  id,
+  state,
+  errors,
+  today,
+  dispatch,
+}: {
+  readonly id: string;
+  readonly state: FormState;
+  readonly errors: FormErrors;
+  /** The day against which the box says « aujourd’hui » or « hier ». */
+  readonly today: string;
+  readonly dispatch: (action: FormAction) => void;
+}): ReactNode {
+  const error = errors.date === undefined ? undefined : m.form_error_date_invalid();
+  return (
+    <Case id={id} label={m.form_date()} value={state.date === '' ? m.form_choose() : shortDay(state.date, today)} error={error}>
+      <DateInput id={id} value={state.date} error={error} dispatch={dispatch} />
+    </Case>
+  );
+}
+
+function DateInput({
   id,
   value,
   error,
