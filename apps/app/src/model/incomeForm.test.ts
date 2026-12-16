@@ -1,0 +1,430 @@
+import {
+  type Cents,
+  type Change,
+  computeBalances,
+  entrySchema,
+  type MemberId,
+  memberIdSchema,
+  operationIdSchema,
+  revisionIdSchema,
+} from '@la-pince/core';
+import { describe, expect, it } from 'vitest';
+
+import { change } from '../testing/fake-server.ts';
+import { liveOperations, type OperationView } from './group.ts';
+import {
+  carriedFields,
+  chosenExpense,
+  editIncome,
+  incomeActions,
+  losesByCarrying,
+  newIncome,
+  type OperationFormAction,
+  operationFormReducer,
+  readCarried,
+  resolveIncome,
+  withCarried,
+} from './incomeForm.ts';
+import { eachShare, type FormState, hasChanged, isCustomized, newExpense, readForm } from './operationForm.ts';
+
+const [alice, bruno, chloe] = ['m1', 'm2', 'm3'].map((member) => memberIdSchema.parse(member)) as [MemberId, MemberId, MemberId];
+const id = operationIdSchema.parse('op-income');
+const today = '2026-12-16';
+const blank = () => newIncome({ id, me: bruno, today });
+
+const thirds = (amount: number) => [alice, bruno, chloe].map((member) => [member, amount] as const);
+const chalet = change({ id: 'op-chalet', title: 'Chalet', date: '2026-12-01', payer: alice, lines: thirds(4000) });
+const train = change({
+  id: 'op-train',
+  title: 'Train',
+  date: '2026-12-02',
+  payer: chloe,
+  lines: [
+    [chloe, 1000],
+    [bruno, 3000],
+  ],
+});
+// 20,00 of pizzas for the three, 5,00 paid with a code of 15,00 for Alice: her share is below zero.
+const pizzas: Change = {
+  ...change({ id: 'op-pizzas', title: 'Pizzas', date: '2026-12-03', payer: bruno, lines: thirds(1) }),
+  entry: entrySchema.parse({
+    version: 2,
+    kind: 'expense',
+    payer: bruno,
+    total: 2000,
+    lines: [alice, bruno, chloe].map((member) => ({ member, weightHundredths: 100 })),
+    items: [{ amount: -1500, members: [alice] }],
+  }),
+};
+type Fields = Parameters<typeof change>[0];
+/** An income of 30,00 given back on the chalet; a field at `undefined` is left out. */
+const refund = (fields: { readonly [Key in keyof Fields]?: Fields[Key] | undefined }) =>
+  change({
+    id,
+    kind: 'income',
+    title: 'Geste',
+    date: '2026-12-04',
+    author: bruno,
+    payer: alice,
+    refundOf: 'op-chalet',
+    lines: thirds(1000),
+    ...fields,
+  } as Fields);
+
+/** A form over a group, its actions dispatched as the screen does, each from what it shows. */
+function form(changes: readonly Change[], initial: (operations: readonly OperationView[]) => FormState = blank) {
+  let operations = liveOperations(changes);
+  const opened = initial(operations);
+  let held = opened;
+  const shown = () => resolveIncome(held, operations);
+  const act = (...actions: OperationFormAction[]) => {
+    for (const action of actions) {
+      held = incomeActions(shown(), action).reduce(operationFormReducer, held);
+    }
+    return shown();
+  };
+  const operation = (title: string) => {
+    const found = operations.find((candidate) => candidate.title === title);
+    if (found === undefined) {
+      throw new Error(`no ${title}`);
+    }
+    return found;
+  };
+  return {
+    act,
+    shown,
+    link: (title: string) => act({ type: 'link', expense: chosenExpense(operations, operation(title), id, bruno) }),
+    regroup: (next: readonly Change[]) => {
+      operations = liveOperations(next);
+    },
+    changed: () => hasChanged(opened, shown()),
+    saved: () => {
+      const read = readForm(shown(), { revisionId: revisionIdSchema.parse('rev'), author: bruno });
+      if (!read.ok) {
+        throw new Error(JSON.stringify(read.errors));
+      }
+      return read.value;
+    },
+    /** The balances once saved, the members at zero left out. */
+    balances: () => {
+      const read = readForm(shown(), { revisionId: revisionIdSchema.parse('rev'), author: bruno });
+      const income = read.ok ? liveOperations([{ ...read.value, seq: 99, createdSeq: 99 }]) : [];
+      const all = [...operations.filter((candidate) => candidate.id !== id), ...income];
+      return Object.fromEntries([...computeBalances(all.map(({ effect }) => effect))].filter(([, balance]) => balance !== 0));
+    },
+  };
+}
+const sharesOf = (state: FormState) => Object.fromEntries((state.shares ?? []).map(({ member, amount }) => [member, amount]));
+const amount = (value: string) => ({ type: 'amount', value }) as const;
+const title = (value: string) => ({ type: 'title', value }) as const;
+
+describe('a new income', () => {
+  it('is received by who I am, for me alone', () => {
+    expect(blank()).toMatchObject({ kind: 'income', title: '', payer: bruno, checked: [bruno], mode: 'equal' });
+    const { act, saved, balances } = form([]);
+    act(title('Vide-grenier'), amount('12'));
+    expect(saved()).toMatchObject({ title: 'Vide-grenier', entry: { version: 1, kind: 'income', payer: bruno, total: 1200 } });
+    expect(saved()).not.toHaveProperty('refundOf');
+    expect(balances()).toStrictEqual({});
+  });
+
+  it('splits as any expense, without an expense to give back', () => {
+    const { act, saved } = form([]);
+    act(title('Vente'), amount('12'), { type: 'checkAll', members: [alice, bruno, chloe] }, { type: 'tab', mode: 'amounts' });
+    act({ type: 'memberAmount', member: alice, value: '10' });
+    expect(saved()).toMatchObject({
+      entry: {
+        version: 1,
+        lines: [
+          { member: alice, amount: 1000 },
+          { member: bruno, weight: 1 },
+          { member: chloe, weight: 1 },
+        ],
+      },
+    });
+  });
+});
+
+describe('choosing the expense', () => {
+  it('fills the title, who received it and the split, never the amount nor the day', () => {
+    const { link, act, saved, balances, changed } = form([chalet]);
+    expect(link('Chalet')).toMatchObject({ title: 'Chalet', payer: alice, amount: '', date: today, checked: [alice, bruno, chloe] });
+    expect(changed()).toBe(true);
+    const state = act(amount('60'));
+    expect(sharesOf(state)).toStrictEqual({ m1: 2000, m2: 2000, m3: 2000 });
+    expect(eachShare(state)).toStrictEqual({ low: 2000, high: 2000 });
+    expect(saved()).toMatchObject({ refundOf: 'op-chalet', entry: { version: 1, payer: alice } });
+    act(amount('120'));
+    expect(balances()).toStrictEqual({});
+  });
+
+  it('waits for an amount that reads, and says so as any form', () => {
+    const { link, act, shown } = form([chalet]);
+    link('Chalet');
+    for (const typed of ['', '12,', '0']) {
+      act(amount(typed));
+      expect(shown()).not.toHaveProperty('shares');
+      expect(readForm(shown(), { revisionId: revisionIdSchema.parse('rev'), author: bruno })).toMatchObject({
+        ok: false,
+        errors: { amount: expect.any(String) as string },
+      });
+    }
+  });
+
+  it('overwrites nothing the person filled', () => {
+    const { link, act } = form([chalet]);
+    act(title('Geste'), { type: 'payer', member: bruno }, { type: 'toggle', member: chloe }, amount('30'));
+    const state = link('Chalet');
+    expect(state).toMatchObject({ title: 'Geste', payer: bruno, checked: [bruno, chloe], amount: '30', income: { follows: false } });
+    expect(sharesOf(act({ type: 'follow' }))).toStrictEqual({ m1: 1000, m2: 1000, m3: 1000 });
+  });
+
+  it('replaces what another expense filled, and empties it once taken off', () => {
+    const { link, act, changed } = form([chalet, train]);
+    link('Chalet');
+    expect(link('Train')).toMatchObject({ title: 'Train', payer: chloe, checked: [bruno, chloe] });
+    act(amount('40'));
+    expect(sharesOf(act(amount('20')))).toStrictEqual({ m2: 1500, m3: 500 });
+    const off = act({ type: 'unlink' });
+    expect(off).toMatchObject({ title: '', payer: bruno, checked: [bruno], amount: '20' });
+    expect(off.refundOf).toBeUndefined();
+    act(amount(''));
+    expect(changed()).toBe(false);
+  });
+
+  it('keeps what the person filled once the expense is taken off', () => {
+    const { link, act } = form([chalet]);
+    link('Chalet');
+    act(title('Caution'), { type: 'togglePayer', member: bruno }, { type: 'toggle', member: alice });
+    expect(act({ type: 'unlink' })).toMatchObject({ title: 'Caution', payer: alice, coPayers: [{ member: bruno }], checked: [bruno, chloe] });
+  });
+
+  it('leaves the split of the expense at a touch on the avatars, equally between those shown', () => {
+    const { link, act } = form([train]);
+    link('Train');
+    act(amount('20'));
+    expect(act({ type: 'toggle', member: alice })).toMatchObject({
+      mode: 'equal',
+      checked: [bruno, chloe, alice],
+      income: { follows: false, splitTouched: true },
+    });
+    act({ type: 'follow' });
+    expect(act({ type: 'equalize' })).toMatchObject({ mode: 'equal', checked: [bruno, chloe], items: [] });
+  });
+
+  it('starts the split in amounts from the shares shown, opening the step changing nothing', () => {
+    const { link, act, balances } = form([pizzas]);
+    link('Pizzas');
+    act(amount('5'));
+    expect(act({ type: 'tab', mode: 'amounts' }).income?.follows).toBe(true);
+    expect(balances()).toStrictEqual({});
+    const typed = act({ type: 'memberAmount', member: chloe, value: '6,67' });
+    // 5,00 received are 13,33 shared out, 8,33 taken back from Alice.
+    expect(typed).toMatchObject({
+      amount: '13,33',
+      mode: 'amounts',
+      amounts: { m2: '6,66', m3: '6,67' },
+      items: [{ amount: '8,33', members: [alice], discount: true }],
+    });
+    expect(balances()).toStrictEqual({});
+    act({ type: 'follow' }, amount(''));
+    expect(act({ type: 'tab', mode: 'weights' })).toMatchObject({ mode: 'weights', checked: [alice, bruno, chloe], amounts: {} });
+  });
+
+  it('says uneven shares out of the equal ones, and writes a share below zero as a discount', () => {
+    const { link, act, saved } = form([pizzas]);
+    link('Pizzas');
+    const state = act(amount('5'));
+    expect(sharesOf(state)).toMatchObject({ m1: -833 });
+    expect(eachShare(state)).toBeUndefined();
+    expect(isCustomized(state)).toBe(false);
+    expect(saved()).toMatchObject({ entry: { version: 2, total: 1333, items: [{ amount: -833, members: [alice] }] } });
+  });
+
+  it('reads the group as it is while the form is open, and the expense as it was once it left', () => {
+    const { link, act, shown, regroup } = form([chalet]);
+    link('Chalet');
+    act(amount('90'));
+    regroup([chalet, refund({ id: 'op-other', lines: [[chloe, 3000]] })]);
+    expect(sharesOf(shown())).toStrictEqual({ m1: 4000, m2: 4000, m3: 1000 });
+    regroup([]);
+    expect(sharesOf(shown())).toStrictEqual({ m1: 3000, m2: 3000, m3: 3000 });
+  });
+
+  it('does nothing on the form of an expense', () => {
+    const expense = newExpense({ id, me: bruno, today });
+    expect(operationFormReducer(expense, { type: 'unlink' })).toBe(expense);
+    expect(incomeActions(expense, { type: 'equalize' })).toStrictEqual([{ type: 'equalize' }]);
+    expect(operationFormReducer(expense, title('Chalet'))).toMatchObject({ title: 'Chalet' });
+  });
+});
+
+describe('modifying an income', () => {
+  const edit = (changes: readonly Change[]) =>
+    form(changes, (operations) => {
+      const income = operations.find((operation) => operation.id === id);
+      if (income === undefined) {
+        throw new Error('no income');
+      }
+      return editIncome(income, operations, bruno);
+    });
+
+  it('saves it unchanged with the same shares and the same expense, known or not', () => {
+    const uneven = refund({
+      lines: [
+        [alice, 1001],
+        [bruno, 1000],
+        [chloe, 999],
+      ],
+    });
+    for (const changes of [
+      [chalet, refund({})],
+      [chalet, uneven],
+      [refund({})],
+      [chalet, refund({ lines: [[chloe, 3000]] })],
+      [refund({ refundOf: undefined })],
+    ]) {
+      const [income] = changes.slice(-1);
+      const { saved, changed } = edit(changes);
+      expect(changed()).toBe(false);
+      const after = saved();
+      expect('refundOf' in after ? after.refundOf : undefined).toBe(income !== undefined && 'refundOf' in income ? income.refundOf : undefined);
+      expect(liveOperations([{ ...after, seq: 1, createdSeq: 1 }])[0]?.effect).toStrictEqual(
+        liveOperations(income === undefined ? [] : [income])[0]?.effect,
+      );
+    }
+  });
+
+  it('shares a new amount out again, itself left out of what was given back, and comes back to the saved shares with the amount', () => {
+    const uneven = refund({
+      lines: [
+        [alice, 1001],
+        [bruno, 1000],
+        [chloe, 999],
+      ],
+    });
+    const { act, balances } = edit([chalet, uneven, refund({ id: 'op-other', lines: thirds(1000) })]);
+    expect(sharesOf(act(amount('90')))).toStrictEqual({ m1: 3000, m2: 3000, m3: 3000 });
+    expect(balances()).toStrictEqual({});
+    expect(sharesOf(act(amount('30')))).toStrictEqual({ m1: 1001, m2: 1000, m3: 999 });
+  });
+
+  it('follows the expense again on demand, once it was split anew', () => {
+    const { shown, act } = edit([
+      change({
+        id: 'op-chalet',
+        title: 'Chalet',
+        date: '2026-12-01',
+        payer: alice,
+        lines: [
+          [alice, 6000],
+          [bruno, 6000],
+        ],
+      }),
+      refund({}),
+    ]);
+    expect(shown().income?.follows).toBe(false);
+    expect(sharesOf(act({ type: 'follow' }))).toStrictEqual({ m1: 1500, m2: 1500 });
+  });
+
+  it('takes the expense off without moving the amount, the split nor who received it', () => {
+    const { act, changed, saved } = edit([chalet, refund({})]);
+    expect(act({ type: 'unlink' })).toMatchObject({ title: 'Geste', amount: '30,00', payer: alice, mode: 'equal', checked: [alice, bruno, chloe] });
+    expect(changed()).toBe(true);
+    expect(saved()).not.toMatchObject({ refundOf: 'op-chalet' });
+    const pizzasBack = edit([pizzas, refund({ refundOf: 'op-pizzas', payer: bruno, lines: thirds(1) })]);
+    pizzasBack.act({ type: 'follow' }, amount('5'));
+    expect(pizzasBack.act({ type: 'unlink' })).toMatchObject({ mode: 'amounts', amount: '13,33', items: [{ amount: '8,33', discount: true }] });
+    const noAmount = edit([chalet, refund({})]);
+    expect(noAmount.act(amount(''), { type: 'unlink' })).toMatchObject({ mode: 'equal', checked: [alice, bruno, chloe] });
+  });
+
+  it('takes who received it and its members for the person’s own, unless they are those the form gives', () => {
+    const touched = (changes: readonly Change[]) => {
+      const { income } = edit(changes).shown();
+      return [income?.payerTouched, income?.splitTouched];
+    };
+    expect(touched([chalet, refund({})])).toStrictEqual([false, false]);
+    expect(touched([chalet, refund({ payer: bruno, lines: [[chloe, 3000]] })])).toStrictEqual([true, true]);
+    expect(touched([refund({ refundOf: undefined, payer: bruno, lines: [[bruno, 3000]] })])).toStrictEqual([false, false]);
+    expect(touched([refund({ refundOf: undefined, author: undefined, payer: bruno, lines: [[alice, 3000]] })])).toStrictEqual([false, true]);
+    const alone = edit([chalet, refund({ refundOf: undefined, payer: bruno, lines: [[bruno, 3000]] })]);
+    expect(alone.link('Chalet')).toMatchObject({ title: 'Geste', payer: alice, income: { follows: true } });
+  });
+
+  it('changes the title with the expense when it was the expense’s', () => {
+    const { link } = edit([chalet, train, refund({ title: 'Chalet' })]);
+    expect(link('Train').title).toBe('Train');
+  });
+});
+
+describe('changing the type', () => {
+  it('passes the fields both types have', () => {
+    const expense = withCarried(newExpense({ id, me: bruno, today }), {
+      title: 'Chalet',
+      date: '2026-12-01',
+      amount: '40',
+      payer: alice,
+      coPayers: [{ member: bruno, amount: '10' }],
+      checked: [alice, chloe],
+    });
+    const carried = readCarried({ carried: carriedFields(expense) });
+    const income = newIncome({ id, me: bruno, today }, carried);
+    expect(income).toMatchObject({
+      kind: 'income',
+      title: 'Chalet',
+      amount: '40',
+      payer: alice,
+      coPayers: [{ member: bruno, amount: '10' }],
+      checked: [alice, chloe],
+    });
+    expect(income.income).toMatchObject({ payerTouched: true, splitTouched: true });
+    expect(newIncome({ id, me: bruno, today }, carriedFields(newExpense({ id, me: bruno, today }))).income).toMatchObject({
+      payerTouched: false,
+      splitTouched: false,
+    });
+  });
+
+  it('passes the sum of the amounts typed for a total left empty, and nobody when nobody paid', () => {
+    const typed: FormState = { ...blank(), mode: 'amounts', payer: undefined, amounts: { [bruno]: '12,50' } };
+    const carried = carriedFields(typed);
+    expect(carried.amount).toBe('12,50');
+    expect(withCarried(blank(), readCarried({ carried })).payer).toBeUndefined();
+  });
+
+  it('reads nothing from an entry of the history that is not its own', () => {
+    for (const value of [null, undefined, { splitFrom: '/nouveau-revenu' }, { carried: { title: 3 } }]) {
+      expect(readCarried(value)).toBeUndefined();
+    }
+    expect(withCarried(blank(), undefined)).toStrictEqual(blank());
+  });
+
+  it('loses a split said in amounts, an emoji or the expense chosen, never the fields passed', () => {
+    const opened = blank();
+    const { act, link } = form([chalet]);
+    expect(losesByCarrying(act(title('Geste'), amount('40'), { type: 'toggle', member: alice }, { type: 'payer', member: alice }), opened)).toBe(
+      false,
+    );
+    expect(losesByCarrying(act({ type: 'tab', mode: 'amounts' }, { type: 'memberAmount', member: alice, value: '30' }), opened)).toBe(true);
+    expect(losesByCarrying(act({ type: 'equalize' }, { type: 'emoji', emoji: { kind: 'standard', value: '🏠' } as never }), opened)).toBe(true);
+    const other = form([chalet]);
+    expect(losesByCarrying(other.link('Chalet'), opened)).toBe(true);
+    expect(link('Chalet').refundOf).toBe('op-chalet');
+  });
+});
+
+const cents = (value: number) => value as Cents;
+it('names the largest payer of an expense paid by several', () => {
+  const several: Change = {
+    ...chalet,
+    entry: entrySchema.parse({
+      version: 2,
+      kind: 'expense',
+      payer: alice,
+      coPayers: [{ member: chloe, amount: cents(7000) }],
+      total: 12_000,
+      lines: [{ member: bruno, weightHundredths: 100 }],
+    }),
+  };
+  expect(form([several]).link('Chalet')).toMatchObject({ payer: chloe, coPayers: [] });
+});

@@ -1,0 +1,334 @@
+import {
+  computeEffect,
+  entryV1Schema,
+  followsRefund,
+  type MemberId,
+  memberIdSchema,
+  type OperationId,
+  type RefundedExpense,
+  refundMembers,
+  refundShares,
+  type Share,
+} from '@la-pince/core';
+import { z } from 'zod';
+
+import { type SavedReceiptAction, savedReceiptReducer } from './captureViewer.ts';
+import type { OperationView } from './group.ts';
+import { centsToInput } from './money.ts';
+import { editForm, type FormState, hasChanged, isCustomized, newExpense, payersOf, typedSum, typedTotal } from './operationForm.ts';
+import { proposedReceiver, refundedExpense } from './refund.ts';
+
+/** What the form of an income knows beyond what it saves: what choosing an expense may fill, and whether the split is that of the expense. */
+export interface IncomeDraft {
+  /** Who I am: whom a new income goes back to once no expense is chosen. */
+  readonly me: MemberId;
+  /** Whether the income is already saved: taking the expense off then leaves every field as it is. */
+  readonly saved: boolean;
+  /** Whether who received it, and who it is for, were filled by the person: an expense chosen then leaves them. */
+  readonly payerTouched: boolean;
+  readonly splitTouched: boolean;
+  /** The title an expense chosen wrote: still there, another expense replaces it. */
+  readonly filledTitle?: string | undefined;
+  /** The split is that of the expense, worked out again at each amount (`resolveIncome`), until it is touched. */
+  readonly follows: boolean;
+  /** The expense as it was when chosen, which stands for it if it leaves the group while the form is open. */
+  readonly expense?: ChosenExpense | undefined;
+  /** The amount and the shares saved, which stand as they are until the amount changes. */
+  readonly kept?: { readonly amount: number; readonly shares: readonly Share[] } | undefined;
+}
+
+/** An expense chosen for an income. */
+export interface ChosenExpense {
+  readonly id: OperationId;
+  readonly title: string;
+  readonly receiver: MemberId;
+  readonly refunded: RefundedExpense;
+}
+
+type OwnSplit = Pick<FormState, 'amount' | 'mode' | 'checked' | 'amounts' | 'weights' | 'items'>;
+
+export type IncomeAction =
+  | { readonly type: 'link'; readonly expense: ChosenExpense }
+  /** `follow`: « Répartir comme « Chalet » ». */
+  | { readonly type: 'unlink' | 'follow' }
+  /** The split leaves that of the expense for these fields, about to be changed. */
+  | { readonly type: 'ownSplit'; readonly split: OwnSplit };
+
+export type OperationFormAction = SavedReceiptAction | IncomeAction;
+
+/** The expense as an income chooses it, `income` being left out of what it already gave back. */
+export function chosenExpense(operations: readonly OperationView[], expense: OperationView, income: OperationId, me: MemberId): ChosenExpense {
+  return {
+    id: expense.id,
+    title: expense.title,
+    receiver: proposedReceiver(expense, me),
+    refunded: refundedExpense(operations, expense, income),
+  };
+}
+
+/** The fields an expense and an income both have, passed from the form of one to that of the other when the type changes. */
+const carriedSchema = z.object({
+  title: z.string(),
+  date: z.string(),
+  amount: z.string(),
+  payer: memberIdSchema.optional(),
+  coPayers: z.array(z.object({ member: memberIdSchema, amount: z.string() })),
+  checked: z.array(memberIdSchema),
+});
+export type CarriedFields = z.infer<typeof carriedSchema>;
+
+/** The fields to pass, the amount left empty being the sum of those typed. */
+export function carriedFields(state: FormState): CarriedFields {
+  const { title, date, payer, coPayers, checked } = state;
+  const sum = typedSum(state);
+  return {
+    title,
+    date,
+    amount: state.amount.trim() === '' && sum > 0 ? centsToInput(sum) : state.amount,
+    ...(payer === undefined ? {} : { payer }),
+    coPayers: [...coPayers],
+    checked: [...checked],
+  };
+}
+
+/** The fields passed by the form left, read from the history of the browser, which any page of the site may have written: none unless they read. */
+export function readCarried(value: unknown): CarriedFields | undefined {
+  const parsed = z.object({ carried: carriedSchema }).safeParse(value);
+  return parsed.success ? parsed.data.carried : undefined;
+}
+
+/** A form just opened with the fields passed in place of its own. */
+export const withCarried = (state: FormState, carried: CarriedFields | undefined): FormState =>
+  carried === undefined ? state : { ...state, ...carried, payer: carried.payer };
+
+/** Whether changing the type loses something typed since `opened`: of the split only its members pass, and neither the emoji, the tags nor the expense chosen. */
+export const losesByCarrying = (state: FormState, opened: FormState): boolean =>
+  isCustomized(state) ||
+  hasChanged(opened, {
+    ...state,
+    title: opened.title,
+    date: opened.date,
+    payer: opened.payer,
+    coPayers: opened.coPayers,
+    ...equalSplit(opened),
+  });
+
+/** A new income: received by who I am, for me alone at first, as an expense. */
+export function newIncome(fields: { id: OperationId; me: MemberId; today: string }, carried?: CarriedFields): FormState {
+  const { me } = fields;
+  const state = withCarried({ ...newExpense(fields), kind: 'income' }, carried);
+  return {
+    ...state,
+    income: {
+      me,
+      saved: false,
+      payerTouched: !onlyOne(payersOf(state), me),
+      splitTouched: !onlyOne(state.checked, me),
+      follows: false,
+    },
+  };
+}
+
+const onlyOne = (members: readonly MemberId[], member: MemberId | undefined) => members.length === 1 && members[0] === member;
+
+/**
+ * The form of an income to modify. Its split follows that of its expense when it is what the rule gives, to the cent; who received it and who it is for
+ * count as filled by the person unless they are what the form would have put there.
+ */
+export function editIncome(operation: OperationView, operations: readonly OperationView[], me: MemberId): FormState {
+  const form = editForm(operation);
+  const { id, effect, author = me } = operation;
+  const linked = operations.find((candidate) => candidate.id === operation.refundOf && candidate.kind === 'expense');
+  const expense = linked === undefined ? undefined : chosenExpense(operations, linked, id, author);
+  const follows = expense !== undefined && followsRefund(effect.shares, id, effect.total, expense.refunded);
+  return {
+    ...form,
+    // What was received, when the shares below zero say themselves what a discount took back.
+    amount: follows ? centsToInput(effect.total) : form.amount,
+    income: {
+      me,
+      saved: true,
+      payerTouched: !onlyOne(payersOf(form), expense?.receiver ?? author),
+      splitTouched:
+        !follows &&
+        !(
+          operation.refundOf === undefined &&
+          onlyOne(
+            effect.shares.map((share) => share.member),
+            author,
+          )
+        ),
+      filledTitle: expense?.title === operation.title ? operation.title : undefined,
+      follows,
+      expense,
+      kept: follows ? { amount: effect.total, shares: effect.shares } : undefined,
+    },
+  };
+}
+
+const PAYER_ACTIONS: ReadonlySet<string> = new Set(['payer', 'togglePayer', 'coPayerAmount']);
+
+/** The actions that change the split, and what each starts from while the split is that of the expense: equal shares, or the amounts shown. */
+const SPLIT_ACTIONS: ReadonlyMap<string, 'equal' | 'typed'> = new Map([
+  ['toggle', 'equal'],
+  ['checkAll', 'equal'],
+  ['uncheckAll', 'equal'],
+  ['equalize', 'equal'],
+  ['release', 'typed'],
+  ['memberAmount', 'typed'],
+  ['memberWeight', 'typed'],
+  ['weight', 'typed'],
+  ['item', 'typed'],
+  ['removeItem', 'typed'],
+  ['shareRest', 'typed'],
+]);
+
+const isIncomeAction = (action: OperationFormAction): action is IncomeAction =>
+  action.type === 'link' || action.type === 'unlink' || action.type === 'follow' || action.type === 'ownSplit';
+
+/** What `savedReceiptReducer` does, and on an income the expense chosen with what it fills: a field the person filled stays as it is. */
+export function operationFormReducer(state: FormState, action: OperationFormAction): FormState {
+  const { income } = state;
+  if (isIncomeAction(action)) {
+    return income === undefined ? state : incomeReducer(state, income, action);
+  }
+  const next = savedReceiptReducer(state, action);
+  return income === undefined
+    ? next
+    : {
+        ...next,
+        income: {
+          ...income,
+          payerTouched: income.payerTouched || PAYER_ACTIONS.has(action.type),
+          splitTouched: income.splitTouched || SPLIT_ACTIONS.has(action.type),
+        },
+      };
+}
+
+function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeAction): FormState {
+  switch (action.type) {
+    case 'link':
+      return withExpense(state, income, action.expense);
+    case 'unlink':
+      return withoutExpense(state, income);
+    case 'follow':
+      return { ...state, income: { ...income, follows: true, splitTouched: false, kept: undefined } };
+    case 'ownSplit':
+      return { ...state, ...action.split, income: { ...income, follows: false, splitTouched: true } };
+  }
+}
+
+/** Whether the title is still empty, or the one an expense chosen wrote. */
+const titleFree = (state: FormState, income: IncomeDraft) => state.title.trim() === '' || state.title === income.filledTitle;
+
+function withExpense(state: FormState, income: IncomeDraft, expense: ChosenExpense): FormState {
+  const titled = titleFree(state, income);
+  return {
+    ...state,
+    refundOf: expense.id,
+    ...(titled ? { title: expense.title } : {}),
+    ...(income.payerTouched ? {} : { payer: expense.receiver, coPayers: [] }),
+    income: {
+      ...income,
+      expense,
+      filledTitle: titled ? expense.title : undefined,
+      follows: !income.splitTouched,
+      kept: undefined,
+    },
+  };
+}
+
+function withoutExpense(state: FormState, income: IncomeDraft): FormState {
+  const alone: IncomeDraft = { ...income, expense: undefined, filledTitle: undefined, follows: false, kept: undefined };
+  if (income.saved) {
+    return { ...state, refundOf: undefined, income: alone };
+  }
+  return {
+    ...state,
+    refundOf: undefined,
+    ...(titleFree(state, income) ? { title: '' } : {}),
+    ...(income.payerTouched ? {} : { payer: income.me, coPayers: [] }),
+    ...(income.splitTouched ? {} : { checked: [income.me] }),
+    income: alone,
+  };
+}
+
+/**
+ * The form as it shows and saves: while the split is that of the expense, its members and, once the amount reads, the share of each, worked out from
+ * what the group counts now. Any other form as it is.
+ */
+export function resolveIncome(state: FormState, operations: readonly OperationView[]): FormState {
+  const { income } = state;
+  if (income?.expense === undefined || !income.follows) {
+    return state;
+  }
+  const live = operations.find((operation) => operation.id === income.expense?.id);
+  const refunded = live === undefined ? income.expense.refunded : refundedExpense(operations, live, state.id);
+  const amount = typedTotal(state);
+  const { kept } = income;
+  const shares =
+    amount === undefined
+      ? undefined
+      : kept?.amount === amount && followsRefund(kept.shares, state.id, amount, refunded)
+        ? kept.shares
+        : refundShares(state.id, amount, refunded);
+  return {
+    ...state,
+    mode: 'equal',
+    checked: refundMembers(refunded),
+    amounts: {},
+    weights: {},
+    items: [],
+    ...(shares === undefined ? {} : { shares }),
+  };
+}
+
+/** The split of the expense typed as the person's own: each share an amount, one below zero a discount of its member, out of the amount received. */
+export function typedShares(state: FormState): OwnSplit {
+  const { shares = [], checked } = state;
+  const positive = shares.filter((share) => share.amount > 0);
+  const owed = shares.filter((share) => share.amount < 0);
+  return {
+    amount: owed.length === 0 ? state.amount : centsToInput(positive.reduce((sum, share) => sum + share.amount, 0)),
+    mode: 'amounts',
+    checked: shares.length === 0 ? checked : shares.map((share) => share.member),
+    amounts: Object.fromEntries(positive.map((share) => [share.member, centsToInput(share.amount)])),
+    weights: {},
+    items: owed.map((share) => ({ label: '', amount: centsToInput(Math.abs(share.amount)), members: [share.member], discount: true })),
+  };
+}
+
+const equalSplit = ({ amount, checked }: FormState): OwnSplit => ({ amount, mode: 'equal', checked, amounts: {}, weights: {}, items: [] });
+
+/** The same shares as the person's own split: equal ones when an equal split gives them to the cent, else typed. */
+function sameShares(state: FormState): OwnSplit {
+  const { shares, payer, checked } = state;
+  const entry = entryV1Schema.safeParse({
+    version: 1,
+    kind: 'income',
+    payer,
+    total: typedTotal(state),
+    lines: checked.map((member) => ({ member, weight: 1 })),
+  });
+  const equal = entry.success && JSON.stringify(computeEffect(state.id, entry.data).shares) === JSON.stringify(shares);
+  return shares === undefined || equal ? equalSplit(state) : typedShares(state);
+}
+
+/**
+ * What to dispatch for an action on a form `state` as shown (`resolveIncome`). While its split is that of the expense, a touch on the avatars shares
+ * equally from the members shown, and a change in the split's step starts from the amounts shown there; opening the step changes nothing. The
+ * expense taken off an income already saved leaves its shares as they are.
+ */
+export function incomeActions(state: FormState, action: OperationFormAction): OperationFormAction[] {
+  if (state.income?.follows !== true) {
+    return [action];
+  }
+  if (action.type === 'unlink') {
+    return state.income.saved ? [{ type: 'ownSplit', split: sameShares(state) }, action] : [action];
+  }
+  if (action.type === 'tab') {
+    return action.mode === 'amounts' ? [] : [{ type: 'ownSplit', split: typedShares(state) }, action];
+  }
+  const start = SPLIT_ACTIONS.get(action.type);
+  return start === undefined ? [action] : [{ type: 'ownSplit', split: start === 'equal' ? equalSplit(state) : typedShares(state) }, action];
+}
