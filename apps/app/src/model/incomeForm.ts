@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 import { type SavedReceiptAction, savedReceiptReducer } from './captureViewer.ts';
 import type { OperationView } from './group.ts';
+import { normalized } from './listFilter.ts';
 import { centsToInput } from './money.ts';
 import {
   amountEntered,
@@ -159,7 +160,8 @@ export function newIncome(fields: { id: OperationId; me: MemberId; today: string
 const onlyOne = (members: readonly MemberId[], member: MemberId | undefined) => members.length === 1 && members[0] === member;
 
 /**
- * The form of an income to modify. Its split follows that of its expense when it is what the rule gives, to the cent; who received it and who it is for
+ * The form of an income to modify. Its split follows that of its expense when it is what the rule gives, to the cent, said as the form writes it: one
+ * typed otherwise (a separate amount, uneven weights) stays the person's own, following the expense forgetting it. Who received it and who it is for
  * count as filled by the person unless they are what the form would have put there.
  */
 export function editIncome(operation: OperationView, operations: readonly OperationView[], me: MemberId): FormState {
@@ -167,25 +169,18 @@ export function editIncome(operation: OperationView, operations: readonly Operat
   const { id, effect, author = me } = operation;
   const linked = operations.find((candidate) => candidate.id === operation.refundOf && candidate.kind === 'expense');
   const expense = linked === undefined ? undefined : chosenExpense(operations, linked, id, author);
-  const follows = expense !== undefined && followsRefund(effect.shares, id, effect.total, expense.refunded);
+  const asWritten = !isCustomized(form) || !hasChanged(form, { ...form, ...typedShares({ ...form, shares: effect.shares }) });
+  const follows = expense !== undefined && asWritten && followsRefund(effect.shares, id, effect.total, expense.refunded);
   return {
     ...form,
     // The amount received, not the one entered: with a share below zero, the entry holds the sum of the others, a discount taking the rest off. That
-    // discount is of the split followed, not of the person.
+    // discount is the one the rule writes, not typed by the person.
     ...(follows ? equalSplit({ ...form, amount: centsToInput(effect.total) }) : {}),
     income: {
       me,
       saved: true,
       payerTouched: !onlyOne(payersOf(form), expense?.receiver ?? author),
-      splitTouched:
-        !follows &&
-        !(
-          operation.refundOf === undefined &&
-          onlyOne(
-            effect.shares.map((share) => share.member),
-            author,
-          )
-        ),
+      splitTouched: !follows && !(operation.refundOf === undefined && onlyOne(form.checked, author) && form.items.length === 0),
       filledTitle: expense?.title === operation.title ? operation.title : undefined,
       follows,
       expense,
@@ -254,8 +249,14 @@ function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeActi
 /** Whether the title is still empty, or the one an expense chosen wrote. */
 const titleFree = (state: FormState, income: IncomeDraft) => state.title.trim() === '' || state.title === income.filledTitle;
 
+/** Whether the title is only the start of `whole`, case and accents aside: typed until the expense showed up. */
+function startsTitle(title: string, whole: string): boolean {
+  const [typed, full] = [normalized(title), normalized(whole)];
+  return typed !== full && full.startsWith(typed);
+}
+
 function withExpense(state: FormState, income: IncomeDraft, expense: ChosenExpense): FormState {
-  const titled = titleFree(state, income);
+  const titled = titleFree(state, income) || startsTitle(state.title, expense.title);
   return {
     ...state,
     refundOf: expense.id,

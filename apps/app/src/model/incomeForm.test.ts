@@ -182,6 +182,18 @@ describe('choosing the expense', () => {
     expect(sharesOf(act({ type: 'follow' }))).toStrictEqual({ m1: 1000, m2: 1000, m3: 1000 });
   });
 
+  it.each([
+    ['cha', 'Chalet'],
+    [' CHÂ ', 'Chalet'],
+    ['halet', 'halet'],
+    ['chalet', 'chalet'],
+    ['Chalet annulé', 'Chalet annulé'],
+  ])('completes a title which is only the start of the expense’s: “%s” gives “%s”', (typed, expected) => {
+    const { link, act } = form([chalet]);
+    act(title(typed));
+    expect(link('Chalet').title).toBe(expected);
+  });
+
   it('replaces what another expense filled, and empties it once taken off', () => {
     const { link, act, changed } = form([chalet, train]);
     link('Chalet');
@@ -401,6 +413,49 @@ describe('modifying an income', () => {
     act(title('Geste commercial'));
     expect(saved()).toMatchObject({ entry });
     expect(act({ type: 'follow' }).amount).toBe('15,00');
+  });
+
+  it('keeps the discount of its author alone, and what was received, when an expense is chosen', () => {
+    const entry = entrySchema.parse({
+      version: 2,
+      kind: 'income',
+      payer: bruno,
+      total: 2000,
+      lines: [{ member: bruno, weightHundredths: 100 }],
+      items: [{ label: 'Frais', amount: -500, members: [bruno] }],
+    });
+    const { link, saved, shown } = edit([chalet, { ...refund({ refundOf: undefined, payer: bruno }), entry }]);
+    link('Chalet');
+    expect(shown()).toMatchObject({ amount: '20,00', items: [{ label: 'Frais', amount: '5,00' }], income: { follows: false } });
+    expect(saved()).toMatchObject({ refundOf: 'op-chalet', entry: { ...entry, payer: alice } });
+  });
+
+  it('keeps a split typed otherwise than the rule writes it, even when it gives the same shares', () => {
+    const lines = [alice, bruno, chloe].map((member) => ({ member, weightHundredths: 100 }));
+    const deposit = { amount: 1500, members: [alice, bruno, chloe] };
+    const weighted = [
+      { member: bruno, weightHundredths: 300 },
+      { member: chloe, weightHundredths: 100 },
+    ];
+    for (const [expense, split] of [
+      [chalet, { lines, items: [{ ...deposit, label: 'Caution', description: 'Rendue en deux fois' }] }],
+      [chalet, { lines, items: [deposit] }],
+      [train, { lines: weighted }],
+    ] as const) {
+      const entry = entrySchema.parse({
+        version: 2,
+        kind: 'income',
+        payer: alice,
+        coPayers: [{ member: bruno, amount: 1000 }],
+        total: 3000,
+        ...split,
+      });
+      const { saved, shown, changed } = edit([expense, { ...refund({ refundOf: expense.id }), entry }]);
+      expect(shown().income).toMatchObject({ follows: false, splitTouched: true });
+      expect(changed()).toBe(false);
+      expect(liveOperations([{ ...saved(), seq: 9, createdSeq: 9 }])[0]?.effect).toStrictEqual(liveOperations([{ ...refund({}), entry }])[0]?.effect);
+      expect(saved()).toMatchObject({ entry: 'items' in split ? { items: split.items } : { lines: weighted } });
+    }
   });
 
   it('follows the expense again on demand, once it was split anew', () => {

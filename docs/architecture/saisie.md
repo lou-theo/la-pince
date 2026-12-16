@@ -94,7 +94,7 @@ Décision [Revenus](../decisions/revenus.md). `IncomeForm.tsx` reprend les champ
 
 Dans cette feuille, une dépense entièrement remboursée est grisée et le dit, mais se choisit encore : il peut revenir plus que son montant.
 
-Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide, qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ.
+Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide ou n'est que le début de celui de la dépense, casse et accents ignorés (« cha » devient « Chalet »), qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ.
 
 Le montant d'un revenu est le montant saisi, avant remise, comme celui d'une dépense. Quand une part négative tapée disparaît (« Répartir comme », « Remettre à parts égales », changement de type), il redevient ce qui a été reçu (`receivedAmount`).
 
@@ -105,6 +105,8 @@ L'étape de la répartition montre ces parts comme des montants tapés (`splitSt
 Un revenu qui suit sa dépense s'enregistre en montants fixés, une part négative en remise de son seul membre (`incomeEntry`) : des parts égales recalculées sous l'identifiant du revenu ne donneraient pas le centime restant aux mêmes membres.
 
 À la modification, un revenu suit encore sa dépense si ses parts sont celles de la règle, à un centime près par membre (`followsRefund`) ; tant que son montant ne change pas, ses parts enregistrées restent telles quelles, même si la dépense change sur un autre téléphone pendant que le formulaire est ouvert (`apart`, « Répartir comme » se proposant alors).
+
+Une répartition tapée autrement que la règle ne l'écrit (montant à part, remise, nombres de parts inégaux) reste celle de la personne à la modification, même quand elle donne les mêmes parts : suivre la dépense l'effacerait.
 
 Une dépense supprimée pendant que le formulaire est ouvert se dit « dépense supprimée », celle que le téléphone ne connaît pas « dépense introuvable » ; l'une et l'autre gardent le lien enregistré.
 
