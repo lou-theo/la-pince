@@ -22,7 +22,7 @@ Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la per
 
 `ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à la suppression d'une opération et au retrait d'un groupe du téléphone : titre, contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
 
-Elle peut s'ouvrir sous le doigt, son bouton rouge à la place du bouton qui l'a ouverte : le second toucher d'un double appui (`detail` du clic à 2) n'y répond pas.
+Elle peut s'ouvrir sous le doigt, son bouton rouge à la place du bouton qui l'a ouverte : il ignore les touchers pendant 0,4 s, le second toucher d'un double appui n'y répondant donc pas (une animation CSS, l'iPhone comptant ce toucher comme un premier) ; le focus va d'abord à « Annuler », pour qu'Entrée maintenue n'y réponde pas non plus.
 
 La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `Me.module.css` ([mes-groupes.md](mes-groupes.md)).
 
