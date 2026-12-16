@@ -47,6 +47,8 @@ test('« Remboursement », from the sheet of the types, records offline the amou
   context,
 }, info) => {
   const token = tokenFor(info.project.name, 'expense-to-reimbursement');
+  // A phone, whose sheet lays its button over the type that opens it.
+  await page.setViewportSize({ width: 390, height: 664 });
   const before = balancesByName(demoGroup(token));
   await openAs(page, token, 'Agathe');
   await context.setOffline(true);
@@ -77,16 +79,40 @@ test('« Remboursement », from the sheet of the types, records offline the amou
   await expect(question.getByText('Seul le montant sera gardé.')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Type', includeHidden: true })).toHaveCount(0);
 
-  // Left by its button, Escape and the backdrop: the expense as it was, the focus back on the title.
+  // Left by its button, Escape and the backdrop: the expense as it was; opened by the keyboard, the focus back on the title (a touch on a button does
+  // not focus it in WebKit).
+  const opener = page.getByRole('button', { name: 'Nouvelle dépense, changer de type' });
+  const type = page.getByRole('dialog', { name: 'Type' }).getByRole('button', { name: 'Remboursement', exact: true });
+  // Gone from the page, not only closed: it opens again only then.
+  const gone = () => expect(page.getByRole('dialog', { name: 'Passer en remboursement ?', includeHidden: true })).toHaveCount(0);
+  await keep.click();
+  await gone();
   for (const leave of [() => keep.click(), () => page.keyboard.press('Escape'), () => page.mouse.click(195, 10)]) {
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await type.focus();
+    await page.keyboard.press('Enter');
     await expect(keep).toBeFocused();
     await leave();
-    await expect(page.getByRole('dialog', { name: 'Passer en remboursement ?', includeHidden: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Nouvelle dépense, changer de type' })).toBeFocused();
+    await gone();
+    await expect(opener).toBeFocused();
     await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Crêpes rendues');
     await expect(amount).toHaveValue('18,40');
-    await toReimbursement();
   }
+
+  // The second touch of a double touch on « Remboursement » lands on the button of the sheet, and does not answer.
+  await opener.click();
+  const row = await type.boundingBox();
+  await type.dblclick();
+  await expect(question).toBeVisible();
+  const submit = question.getByRole('button', { name: 'Passer en remboursement' });
+  const button = await submit.boundingBox();
+  if (row === null || button === null) {
+    throw new Error('the type and the button of the sheet are on screen');
+  }
+  const touched = row.y + row.height / 2;
+  expect(touched).toBeGreaterThan(button.y);
+  expect(touched).toBeLessThan(button.y + button.height);
 
   // The browser's back leaves the sheet with the expense, as it leaves any form.
   await page.goBack();
@@ -96,7 +122,7 @@ test('« Remboursement », from the sheet of the types, records offline the amou
   await fillTitle(page, 'Crêpes rendues');
   await amount.fill('18,40');
   await toReimbursement();
-  await question.getByRole('button', { name: 'Passer en remboursement' }).click();
+  await submit.click();
   await expect(reimbursement).toBeVisible();
   await expect(amount).toHaveValue('18,40');
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
