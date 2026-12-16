@@ -206,6 +206,8 @@ export type {
   ReceiptSource,
   TotalCheck,
 } from './receiptReading.ts';
+export { followsRefund, incomeEntry, type RefundedExpense, refundMembers, refundReceiver, refundShares } from './refund.ts';
+export { MAX_REFUND_SUGGESTIONS, refundSuggester } from './refundSuggestion.ts';
 export {
   type ChangedField,
   compareRevisions,

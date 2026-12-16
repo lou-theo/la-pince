@@ -128,6 +128,20 @@ function sharesAt(revision: LiveRevision, effect: Effect, entered: Cents): reado
   return parsed.success ? computeEffect(revision.id, parsed.data).shares : effect.shares;
 }
 
+/**
+ * Whether the same members keep the same part of the amount, to the rounding of a cent: an income given back on an expense is written in amounts,
+ * which a new amount alone moves all.
+ */
+function inSameParts(was: Effect, is: Effect): boolean {
+  const members = new Set(was.shares.map((share) => share.member));
+  return (
+    was.shares.length === is.shares.length &&
+    is.shares.every(
+      ({ member, amount }) => members.has(member) && Math.abs(amount * was.total - amountOf(was.shares, member) * is.total) < was.total + is.total,
+    )
+  );
+}
+
 const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 2 ? (entry.items ?? []) : []);
 
 /**
@@ -197,7 +211,10 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   const addedItems = unmatched(shownItems(after.entry), shownItems(before.entry));
   const removedItems = unmatched(shownItems(before.entry), shownItems(after.entry));
   const broughtToAmount = amounts.before === amounts.after ? was.shares : sharesAt(before, was, enteredAmount(after.entry, is));
-  if (memberShifts(broughtToAmount, is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
+  const splitMoved =
+    memberShifts(broughtToAmount, is.shares).length > 0 &&
+    !(after.entry.kind === 'income' && amounts.before !== amounts.after && inSameParts(was, is));
+  if (splitMoved || addedItems.length > 0 || removedItems.length > 0) {
     changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
   }
   const addedCaptures = missingFrom(capturesOf(after), capturesOf(before));

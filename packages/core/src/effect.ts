@@ -57,7 +57,7 @@ function hash(value: string): number {
 }
 
 /** The place of each of `count` candidates, ordered by member, in the rotation seeded by `seed` that breaks ties between equal remainders. */
-function rotation(seed: string, count: number): (index: number) => number {
+export function rotation(seed: string, count: number): (index: number) => number {
   const offset = hash(seed) % count;
   return (index) => (index - offset + count) % count;
 }
@@ -85,13 +85,13 @@ function apportion(seed: string, amount: number, lines: readonly Weight[]): Shar
   return parts.map((part) => ({ member: part.member, amount: (part.floor + (extra.has(part.member) ? 1 : 0)) as Cents }));
 }
 
-const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
+export const byMember = (a: { member: MemberId }, b: { member: MemberId }): number => compareIds(a.member, b.member);
 
 /**
  * The non-zero shares, one per member (the sum of its parts), ordered by member: a zero share does not make a member involved, a share below zero
  * does.
  */
-function sharesOf(parts: readonly Share[]): Share[] {
+export function sharesOf(parts: readonly Share[]): Share[] {
   const sums = new Map<MemberId, number>();
   for (const part of parts) {
     sums.set(part.member, (sums.get(part.member) ?? 0) + part.amount);
@@ -121,7 +121,7 @@ function effectV1(operationId: OperationId, entry: EntryV1): Effect {
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
 
 // Rounded down, also below zero, where BigInt division rounds towards zero; the denominator is always above zero.
-const floorDiv = (numerator: bigint, denominator: bigint): bigint => numerator / denominator - (numerator % denominator < 0n ? 1n : 0n);
+export const floorDiv = (numerator: bigint, denominator: bigint): bigint => numerator / denominator - (numerator % denominator < 0n ? 1n : 0n);
 
 /**
  * Version 2, rounded once on each member's exact share (docs/decisions/saisie-version-2.md): their fixed amount, plus each separate amount or
