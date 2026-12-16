@@ -119,7 +119,9 @@ export function captureView(
   const frames: Frame[] = [];
   const lines: ViewerLine[] = [];
   rows.forEach((row, index) => {
-    if (isInfo(row.role) && seenBefore(row)) {
+    // A voucher that pays the whole order is a payment, no line of the order.
+    const payment = row.voucher === true && order !== undefined && row.line === undefined;
+    if (payment || (isInfo(row.role) && seenBefore(row))) {
       return;
     }
     frames.push({ row: index, box: row.box, kind: frameKind(row.role, row.alreadyRead) });

@@ -154,11 +154,11 @@ Une ligne retirée comme doublon garde sa première lecture : son autre lecture 
 
 Sans total ni sous-total, la fusion seule : le nombre de produits que Deliveroo imprime (« Votre commande (5 produits) ») ne retire aucun plat.
 
-Le montant de la commande (`amount`) est le total plus les remises, le ticket imprimant un total déjà après remise : c'est le montant de la dépense, avant remise.
+Le montant de la commande (`amount`) est le total plus les remises, bon excepté, le ticket imprimant un total déjà après remise : c'est le montant de la dépense, avant remise.
 
 Un bon figure parmi les remises sans s'ajouter au total ni entrer dans le contrôle : 28,00 € de total et 8,00 € de bon donnent une dépense de 28,00 €, dont 20,00 € payés.
 
-Un bon qui atteint le total imprimé reste un moyen de paiement, ignoré : une dépense dont les remises ne laissent rien à payer ne s'enregistre pas.
+Un bon, ou plusieurs ensemble, qui atteint le total imprimé reste un moyen de paiement, ni compté ni montré dans la visionneuse : une dépense dont les remises ne laissent rien à payer ne s'enregistre pas.
 
 `check` compare les plats et frais à ce montant (`totalCheck`) : `checked`, `excess` ou `missing` avec l'écart en centimes, `unchecked` sans total ; `totalCheck(sum, amount)` est exporté pour être rappelé après chaque retouche, avec les lignes à payer et le montant tapé.
 
@@ -415,6 +415,8 @@ Le montant se remplit de même avec le montant avant remise de la commande, et r
 Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les remises que le formulaire garde : une remise lue retirée à la main en sort aussitôt, à son montant lu, et reste hors du montant d'une lecture suivante.
 
 Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
+
+Exception : la capture d'un bon retirée seule, le total restant lu sur une autre, laisse la dépense à ce total, que le bon n'avait pas entamé, et le payé remonte d'autant ; les plats retombent toujours dessus.
 
 Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu du marqueur `read`) garde, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant devient celui de l'import (`receipt.ownAmount`, à la place de `receipt.amount`), et le bandeau propose le montant du ticket par « Prendre Y ».
 

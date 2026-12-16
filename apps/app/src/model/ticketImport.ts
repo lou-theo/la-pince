@@ -98,7 +98,7 @@ export function linesOf(order: ReceiptOrder, captures: readonly string[]): Order
   ];
 }
 
-/** What was paid for the order: its amount less every discount read, a voucher the total printed is before included. None without a total read. */
+/** What was paid for the order: its amount less every discount read, a voucher too, which the total printed leaves in. None without a total read. */
 export const paidFor = (order: ReceiptOrder): number | undefined =>
   order.amount === undefined ? undefined : order.discounts.reduce<number>((paid, discount) => paid - discount.amount, order.amount);
 

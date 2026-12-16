@@ -400,6 +400,8 @@ describe('readReceipt settling against the total', () => {
   it('leaves a voucher that pays the whole order a payment', () => {
     const order = orderOf(read(capture(voucherOrder('16,39 €'))));
     expect(order).toMatchObject({ amount: cents(1639), discounts: [], check: { state: 'checked' } });
+    const two = orderOf(read(capture([...voucherOrder('6,00 €'), { text: 'Payé avec bon', price: '10,39 €' }])));
+    expect(two.discounts).toStrictEqual([]);
   });
 
   it('counts once a voucher read on two captures that share no run of lines', () => {

@@ -503,8 +503,9 @@ export function readReceiptOrder(reads: readonly ReceiptCaptureRead[]): ReceiptR
   }
   const settled = settle(joinSums(placeLines(reads)));
   const printed = settled.find((line) => line.role === 'total');
-  // A voucher that pays the whole order stays a payment: an expense whose discounts leave nothing to pay cannot be saved.
-  const placed = settled.filter((line) => !line.voucher || printed === undefined || first(line.amounts) < first(printed.amounts));
+  const vouchers = sum(settled.filter((line) => line.voucher).map((line) => first(line.amounts)));
+  // Vouchers that pay the whole order stay payments: an expense whose discounts leave nothing to pay cannot be saved.
+  const placed = settled.filter((line) => !line.voucher || printed === undefined || vouchers < first(printed.amounts));
   const useless = uselessCaptures(reads, placed);
   // A line counts first where it is kept: a capture placed above but not kept leaves its line « Déjà lu » on no capture kept.
   const lines = placed.map((line) => ({

@@ -303,6 +303,34 @@ describe('reopened', () => {
     expect([withoutB.amount, payersTotal(withoutB)]).toStrictEqual(['60,18', 6018]);
   });
 
+  describe('with a voucher, which the total printed is before', () => {
+    const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2800), { role: 'total', text: 'Total', amount: 2800 });
+    const voucher = (amount: number) => capture({ role: 'discount', text: 'Payé avec bon', amount, voucher: true });
+    const PQ = readReceiptOrder([P, voucher(800)]);
+
+    it('goes back to the total printed once the capture of the voucher leaves, the order read without it', () => {
+      const first = imported(PQ, ['p', 'q']);
+      expect([first.amount, payersTotal(first)]).toStrictEqual(['28,00', 2000]);
+      const state = reopened(reopen(first), PQ, ['p', 'q']);
+      expect([state.amount, payersTotal(state), state.receipt?.amount]).toStrictEqual(['28,00', 2000, '28,00']);
+      const withoutQ = withSavedReading(state, readReceiptOrder([P]), ['p']).state;
+      expect([withoutQ.amount, payersTotal(withoutQ)]).toStrictEqual(['28,00', 2800]);
+    });
+
+    it("takes a saved amount that is what was paid, less a discount, for the import's own", () => {
+      // The dish brought down to the amount, so that the expense saves.
+      const saved = retype(apply(imported(PQ, ['p', 'q']), { type: 'amount', value: '20,00' }), 0, { amount: '20,00' });
+      const state = reopened(reopen(saved), PQ, ['p', 'q']);
+      expect(state.receipt).toStrictEqual({ orderAmount: 2800, ownAmount: '20,00', dismissed: [] });
+    });
+
+    it('shows no discount on the capture when the voucher pays the whole order', () => {
+      const whole = readReceiptOrder([P, voucher(2800)]);
+      const view = captureView(imported(whole, ['p', 'q']), whole, { captures: ['p', 'q'], capture: 1 });
+      expect([view.frames, view.lines]).toStrictEqual([[], []]);
+    });
+  });
+
   it('keeps what was paid when a read discount changed by hand leaves a reopened expense, the total read on another capture', () => {
     const P = capture({ role: 'title', text: 'Cantine Imaginaire' }, dish('Plat du jour', 2500), { role: 'total', text: 'Total', amount: 2000 });
     const Q = capture({ role: 'discount', text: 'Code promo', amount: 500 });
