@@ -364,6 +364,29 @@ describe('modifying an income', () => {
     expect(sharesOf(act(amount('40')))).toStrictEqual({ m1: 4000 });
   });
 
+  it('follows the expense changed meanwhile on demand, what was received kept with a share below zero, and says it changed', () => {
+    const entry = entrySchema.parse({
+      version: 2,
+      kind: 'income',
+      payer: bruno,
+      total: 1333,
+      lines: [
+        { member: bruno, amount: 667 },
+        { member: chloe, amount: 666 },
+      ],
+      items: [{ amount: -833, members: [alice] }],
+    });
+    const back = { ...refund({ refundOf: 'op-pizzas', payer: bruno }), entry } as Change;
+    const { act, changed, regroup, shown } = edit([pizzas, back]);
+    expect(shown()).toMatchObject({ amount: '5,00', income: { follows: true, apart: false } });
+    regroup([change({ id: 'op-pizzas', title: 'Pizzas', date: '2026-12-03', payer: bruno, lines: thirds(100) }), back]);
+    expect(shown()).toMatchObject({ amount: '5,00', income: { apart: true } });
+    expect(changed()).toBe(false);
+    expect(act({ type: 'follow' })).toMatchObject({ amount: '5,00', income: { apart: false } });
+    expect(Object.values(sharesOf(shown())).toSorted((a, b) => a - b)).toStrictEqual([166, 167, 167]);
+    expect(changed()).toBe(true);
+  });
+
   it('keeps a discount of its own, its name and the amount entered', () => {
     const entry = entrySchema.parse({
       version: 2,

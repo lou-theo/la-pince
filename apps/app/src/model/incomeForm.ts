@@ -170,8 +170,9 @@ export function editIncome(operation: OperationView, operations: readonly Operat
   const follows = expense !== undefined && followsRefund(effect.shares, id, effect.total, expense.refunded);
   return {
     ...form,
-    // The amount received, not the one entered: with a share below zero, the entry holds the sum of the others, a discount taking the rest off.
-    amount: follows ? centsToInput(effect.total) : form.amount,
+    // The amount received, not the one entered: with a share below zero, the entry holds the sum of the others, a discount taking the rest off. That
+    // discount is of the split followed, not of the person.
+    ...(follows ? equalSplit({ ...form, amount: centsToInput(effect.total) }) : {}),
     income: {
       me,
       saved: true,

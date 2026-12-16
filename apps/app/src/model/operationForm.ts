@@ -452,7 +452,8 @@ function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>)
 /** Whether the form says something else than when it opened, what a person would lose by leaving it; only the values of the saved mode count. */
 export function hasChanged(initial: FormState, state: FormState): boolean {
   const meaning = (form: FormState) => {
-    // The split of an expense followed is worked out from it, not typed: following it or not is what a person chose.
+    // The split of an expense followed is worked out from it, not typed: following it or not is what a person chose,
+    // and leaving the shares saved for those it gives now.
     const follows = form.income?.follows ?? false;
     const checked = follows ? [] : form.checked.toSorted();
     const mode = follows ? 'equal' : form.kind === 'reimbursement' ? form.mode : savedMode(form);
@@ -488,6 +489,7 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
       captures,
       form.refundOf ?? null,
       follows,
+      follows && form.income?.kept !== undefined,
     ]);
   };
   return meaning(initial) !== meaning(state);
