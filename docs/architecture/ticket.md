@@ -470,7 +470,7 @@ Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 
 
 À l'enregistrement, sur une instance qui garde les images seulement, les captures de `capturesToKeep` sont réduites par `keepCapture`, l'une après l'autre (chacune tient un canvas, que l'iPhone plafonne pour la page), chacune une fois, sa réduction gardée en mémoire pour un nouvel essai d'enregistrement, puis passées à `enqueue` ; les utiles au-delà de 10 et celles que le navigateur n'a pas pu réduire vont dans `unkept`.
 
-Pendant l'enregistrement, les captures restent ce qu'elles sont : la galerie ne s'ouvre pas, ni la croix d'une capture ni le retour en dépense ordinaire ne font rien, une capture ajoutée ou retirée pendant les réductions étant sinon perdue sans le dire.
+Pendant l'enregistrement, les captures restent ce qu'elles sont : le formulaire est inerte ([saisie.md](saisie.md), Deux étapes), et la feuille des types, que la barre laisse ouvrir, n'ouvre pas la galerie et ne revient pas en dépense ordinaire.
 
 Sur une instance sans KV, aucune capture n'est réduite ni envoyée : le serveur refuserait chacune, ce que les bandeaux ont déjà dit.
 
@@ -570,7 +570,7 @@ La poubelle de l'en-tête ouvre la feuille de retrait, à côté de la visionneu
 
 « Retirer la capture » passe par le retrait du bandeau (`readLinesOn`, puis la commande relue sur les captures restantes, ou le retour en dépense ordinaire pour la dernière) ; la visionneuse se place sur la capture d'avant (la nouvelle première quand la première est retirée), et se ferme quand il n'en reste aucune.
 
-Pendant l'enregistrement, la visionneuse ne s'ouvre pas, le formulaire étant inerte ([saisie.md](saisie.md), Deux étapes) ; « Retirer la capture » n'y ferait d'ailleurs rien, comme la croix du bandeau dont il prend le retrait : les captures à garder sont en cours de réduction.
+Pendant l'enregistrement, la visionneuse ne s'ouvre pas, le formulaire étant inerte ([saisie.md](saisie.md), Deux étapes).
 
 Le dialogue, sa feuille de retrait et la feuille d'une ligne sont rendus côte à côte, chacun ouvert à son montage : le dernier ouvert est au-dessus, et la touche Échap ne ferme que lui.
 

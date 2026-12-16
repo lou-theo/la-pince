@@ -10,7 +10,9 @@ L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, mo
 
 Enregistrée depuis la seconde étape, la saisie revient d'une entrée avant que le détail remplace le formulaire, pour que le retour depuis le détail ne rouvre pas un formulaire vide ; une erreur montre l'étape de son champ avant d'y porter le focus.
 
-Pendant l'enregistrement (`sending`), le formulaire d'une dépense comme d'un remboursement est inerte (`inert`) et la question de retrait d'un ticket ou d'une capture se cache : la version est lue au toucher du bouton, une retouche faite ensuite manquerait à la dépense sans le dire. Si le téléphone ne peut pas garder la saisie, tout redevient modifiable, avec l'erreur.
+Pendant l'enregistrement (`sending`), le formulaire d'une dépense comme d'un remboursement est inerte (`inert`) : la version est lue au toucher du bouton, une retouche faite ensuite manquerait à la dépense sans le dire. Si le téléphone ne peut pas garder la saisie, tout redevient modifiable, avec l'erreur.
+
+Une question restée sans réponse (abandon de la saisie, retrait d'un ticket ou d'une capture) se cache pendant l'enregistrement : sa réponse ne changerait rien à ce qui est enregistré.
 
 Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : `src/testing/render.tsx` lui en donne un.
 
