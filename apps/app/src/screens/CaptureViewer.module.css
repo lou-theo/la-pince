@@ -1,13 +1,13 @@
 /* The viewer of the captures of an import, on the whole screen, black around the captures as a gallery of photos. */
 .viewer {
-  /* Rows read, framed by what they were read as (decision of the import, point 23), on a capture white in both themes: fixed colours, a discount in
-     those of the discounts of the form in the light theme. */
+  /* Rows read, framed by what they were read as (decision of the import, point 23), on a capture white in both themes: fixed colours. A
+     discount is not in the green of the discounts of the form, which is that of the dishes here. */
   --frame-dish: #2f6b4f;
   --fill-dish: #d4ecdc;
   --frame-fee: #ca8a04;
   --fill-fee: #fef08a;
-  --frame-discount: #2f6b4f;
-  --fill-discount: #ecf6ef;
+  --frame-discount: #7c3aed;
+  --fill-discount: #ede9fe;
   --frame-sum: #dc2626;
   --fill-sum: #fee2e2;
   --frame-info: #2563eb;
