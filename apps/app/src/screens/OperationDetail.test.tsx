@@ -342,11 +342,11 @@ describe('an income opened', () => {
   const article = () => screen.getByRole('article');
   const refundLink = () => within(article()).getByRole('link', { name: /^Pour / });
 
-  it('says who received it and leads to its expense, without « Modifier », the address of its form giving no form', async () => {
+  it('says who received it and leads to its form and to its expense', async () => {
     const { chalet, refund } = refundedChalet();
     const { user, location } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund] });
     expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Modifier' }).getAttribute('href')).toMatch(/\/operations\/op-refund\/modifier$/);
     expect(within(article()).getByText(spoken('Reçu par Alice'))).toBeDefined();
     expect(within(article()).getByText('Ajouté par', { exact: false })).toBeDefined();
     expect(within(article()).getByRole('button', { name: 'Supprimer le revenu' })).toBeDefined();
@@ -354,15 +354,6 @@ describe('an income opened', () => {
     await user.click(refundLink());
     expect(await screen.findByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
     expect(location.history.at(-1)).toMatch(/\/operations\/op-chalet$/);
-  });
-
-  it('has no form at the address that modifies it', async () => {
-    const { chalet, refund } = refundedChalet();
-    await openAsBruno(nextToken(), '/operations/op-refund/modifier', { more: [chalet, refund] });
-    expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
-    expect(screen.getByText("Un revenu ne se modifie pas pour l'instant, il peut seulement être supprimé.")).toBeDefined();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
   });
 
   it('says an expense the phone does not know, without a link, and nothing without one', async () => {

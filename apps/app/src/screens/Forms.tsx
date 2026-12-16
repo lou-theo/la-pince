@@ -5,8 +5,11 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
+import { editIncome, newIncome, readCarried, withCarried } from '../model/incomeForm.ts';
 import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
+import { refundedTotal, refundsOf } from '../model/refund.ts';
 import { CloseIcon } from './FormFrame.tsx';
+import { IncomeForm } from './IncomeForm.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
 import styles from './OperationForm.module.css';
@@ -18,8 +21,18 @@ import type { GroupView } from './view.ts';
 const newId = () => operationIdSchema.parse(crypto.randomUUID());
 
 export function NewExpense({ view }: { readonly view: GroupView }): ReactNode {
-  const [initial] = useState(() => newExpense({ id: newId(), me: view.me, today: localDay(new Date()) }));
-  return <OperationForm view={view} initial={initial} editing={false} />;
+  const [opened] = useState(() => newExpense({ id: newId(), me: view.me, today: localDay(new Date()) }));
+  const [initial] = useState(() => withCarried(opened, carried()));
+  return <OperationForm view={view} initial={initial} opened={opened} editing={false} />;
+}
+
+/** What the form of another type passed with its place in the history (`carriedFields`), kept by a reload. */
+const carried = () => readCarried(window.history.state);
+
+export function NewIncome({ view }: { readonly view: GroupView }): ReactNode {
+  const [fields] = useState(() => ({ id: newId(), me: view.me, today: localDay(new Date()) }));
+  const [initial] = useState(() => newIncome(fields, carried()));
+  return <IncomeForm view={view} initial={initial} opened={newIncome(fields)} back="/" />;
 }
 
 /**
@@ -72,15 +85,9 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
     return <ReimbursementForm view={view} initial={editForm(operation)} back={`/operations/${operation.id}`} />;
   }
   if (operation.kind === 'income') {
-    // The form of an expense would save it without the expense it gives money back on.
-    return (
-      <>
-        <CloseBar href={`/operations/${operation.id}`} heading={m.operation_income()} />
-        <p className={layout.muted}>{m.form_income_unavailable()}</p>
-      </>
-    );
+    return <IncomeForm view={view} initial={editIncome(operation, view.operations, view.me)} back={`/operations/${operation.id}`} />;
   }
-  return <OperationForm view={view} initial={editForm(operation)} editing />;
+  return <OperationForm view={view} initial={editForm(operation)} refunded={refundedTotal(refundsOf(view.operations, operation.id))} editing />;
 }
 
 /** The band of a form that cannot open: the way back and the title, without a button to save. */

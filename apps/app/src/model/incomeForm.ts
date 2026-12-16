@@ -298,6 +298,10 @@ export function typedShares(state: FormState): OwnSplit {
   };
 }
 
+/** The form as the split's step shows it: the split of the expense as amounts typed, which stays that of the expense until one is changed. */
+export const splitStepState = (state: FormState): FormState =>
+  state.income?.follows === true ? { ...state, ...typedShares(state), shares: undefined } : state;
+
 const equalSplit = ({ amount, checked }: FormState): OwnSplit => ({ amount, mode: 'equal', checked, amounts: {}, weights: {}, items: [] });
 
 /** The same shares as the person's own split: equal ones when an equal split gives them to the cent, else typed. */

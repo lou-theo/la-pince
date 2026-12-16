@@ -31,7 +31,7 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
  * who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion. A deleted operation shows the same, struck,
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
- * on the screen, back alive, with a band to undo it. An income has no « Modifier »; deleted with the expense it gives money back on, it leads to that
+ * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
  * expense, and comes back with it (decision `docs/decisions/revenus.md`).
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
@@ -65,12 +65,10 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
   if (operation !== undefined) {
     bar = (
       <BackBar href="/" label={m.operation_back()} title={words.title()}>
-        {operation.kind === 'income' ? null : (
-          <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
-            <PencilIcon />
-            {m.operation_edit()}
-          </Link>
-        )}
+        <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
+          <PencilIcon />
+          {m.operation_edit()}
+        </Link>
       </BackBar>
     );
     body = (

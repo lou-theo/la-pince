@@ -24,7 +24,37 @@ import split from './SplitStep.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type GroupView, memberOf, payerNames } from './view.ts';
 
-/** « Payé par » in its box, which opens the sheet (`PayerSheet`), with the errors of the payers. */
+/** What the form says of who paid an expense, or of who received an income. */
+const payerWords = ({ kind }: FormState) => (kind === 'income' ? RECEIVER_WORDS : PAYER_WORDS);
+const PAYER_WORDS = {
+  title: m.form_payer,
+  several: m.form_several_payers,
+  whoWhat: m.form_who_paid_what,
+  rest: m.form_payer_rest,
+  remove: m.form_payer_remove,
+  amountOf: m.form_paid_by_amount,
+  required: m.form_error_payer_required,
+  makeTotal: m.form_error_copayers_total,
+  over: m.form_error_copayers_over,
+  makePaid: m.form_error_copayers_paid,
+  overPaid: m.form_error_copayers_over_paid,
+};
+type PayerWords = typeof PAYER_WORDS;
+const RECEIVER_WORDS: PayerWords = {
+  title: m.form_receiver,
+  several: m.form_several_receivers,
+  whoWhat: m.form_who_received_what,
+  rest: m.form_receiver_rest,
+  remove: m.form_receiver_remove,
+  amountOf: m.form_received_by_amount,
+  required: m.form_error_receiver_required,
+  makeTotal: m.form_error_receivers_total,
+  over: m.form_error_receivers_over,
+  makePaid: m.form_error_receivers_paid,
+  overPaid: m.form_error_receivers_over_paid,
+};
+
+/** « Payé par », or « Reçu par » of an income, in its box, which opens the sheet (`PayerSheet`), with the errors of the payers. */
 export function PayerCase({
   id,
   view,
@@ -43,7 +73,7 @@ export function PayerCase({
   const payers = payersOf(state);
   const message = payerError(errors, state, view);
   return (
-    <Case id={id} label={m.form_payer()} value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)} error={message}>
+    <Case id={id} label={payerWords(state).title()} value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)} error={message}>
       <button
         ref={opener}
         className={styles.overlay}
@@ -81,6 +111,7 @@ export function PayerSheet({ dialog, opener, view, members, state, errors, short
   const backdrop = useBackdropClose(dialog);
   const done = useRef<HTMLButtonElement>(null);
   const payers = payersOf(state);
+  const words = payerWords(state);
   const close = () => {
     dialog.current?.close();
   };
@@ -99,7 +130,7 @@ export function PayerSheet({ dialog, opener, view, members, state, errors, short
         <span className={sheet.handle} aria-hidden="true" />
         <div className={sheet.sheetHead}>
           <h2 id={titleId} className={sheet.sheetTitle}>
-            {m.form_payer()}
+            {words.title()}
           </h2>
           <button ref={done} className={styles.sheetDone} type="button" onClick={close}>
             {m.form_payer_done()}
@@ -131,7 +162,7 @@ export function PayerSheet({ dialog, opener, view, members, state, errors, short
               done.current?.focus();
             }}
           >
-            {m.form_several_payers()}
+            {words.several()}
           </button>
         )}
       </div>
@@ -154,6 +185,7 @@ function PayerLines({
   readonly dispatch: (action: FormAction) => void;
 }) {
   const ids = { rest: useId() };
+  const words = payerWords(state);
   const total = payersTotal(state);
   const rest = payerRest(state);
   // The others pay the whole total or more: the first would pay nothing, which an entry refuses; said at once, as an amount above the total is.
@@ -163,7 +195,7 @@ function PayerLines({
   return (
     <>
       <div className={styles.payersHead}>
-        <h3 className={styles.payersTitle}>{m.form_who_paid_what()}</h3>
+        <h3 className={styles.payersTitle}>{words.whoWhat()}</h3>
         {total === undefined ? null : <span>{m.form_payers_total({ amount: formatCents(total) })}</span>}
       </div>
       <ul className={`${split.lines ?? ''} ${styles.payerLines ?? ''}`}>
@@ -173,7 +205,7 @@ function PayerLines({
             <span className={split.name}>{shortName(state.payer)}</span>
             <output
               className={`${split.amount ?? ''} ${styles.rest ?? ''}`}
-              aria-label={m.form_payer_rest({ name: view.nameOf(state.payer) })}
+              aria-label={words.rest({ name: view.nameOf(state.payer) })}
               data-over={over}
               {...(restMessage === undefined ? {} : { 'aria-describedby': `${ids.rest}-error` })}
             >
@@ -192,6 +224,7 @@ function PayerLines({
             view={view}
             member={coPayer.member}
             amount={coPayer.amount}
+            words={words}
             error={errors.coPayers?.[coPayer.member]}
             shortName={shortName}
             dispatch={dispatch}
@@ -206,6 +239,7 @@ function CoPayerLine({
   view,
   member,
   amount,
+  words,
   error,
   shortName,
   dispatch,
@@ -213,6 +247,7 @@ function CoPayerLine({
   readonly view: GroupView;
   readonly member: MemberId;
   readonly amount: string;
+  readonly words: PayerWords;
   readonly error: CoPayerError | undefined;
   readonly shortName: (id: MemberId) => string;
   readonly dispatch: (action: FormAction) => void;
@@ -227,7 +262,7 @@ function CoPayerLine({
       <button
         className={layout.iconButton}
         type="button"
-        aria-label={m.form_payer_remove({ name })}
+        aria-label={words.remove({ name })}
         onClick={() => {
           dispatch({ type: 'togglePayer', member });
         }}
@@ -241,7 +276,7 @@ function CoPayerLine({
         inputMode="decimal"
         autoComplete="off"
         placeholder="0,00"
-        aria-label={m.form_paid_by_amount({ name })}
+        aria-label={words.amountOf({ name })}
         value={amount}
         data-fixed={amount.trim() !== ''}
         {...invalid(inputId, message)}
@@ -263,13 +298,12 @@ function CoPayerLine({
  * typed on the split's step may have brought under the co-payers' amounts.
  */
 function othersMessage(rest: number, state: FormState): string {
+  const words = payerWords(state);
   const paid = discountsSum(state) > 0 ? payersTotal(state) : undefined;
   if (paid !== undefined && paid > 0) {
-    return rest < 0
-      ? m.form_error_copayers_over_paid({ amount: formatCents(-rest), paid: formatCents(paid) })
-      : m.form_error_copayers_paid({ paid: formatCents(paid) });
+    return rest < 0 ? words.overPaid({ amount: formatCents(-rest), paid: formatCents(paid) }) : words.makePaid({ paid: formatCents(paid) });
   }
-  return rest < 0 ? m.form_error_copayers_over({ amount: formatCents(-rest) }) : m.form_error_copayers_total();
+  return rest < 0 ? words.over({ amount: formatCents(-rest) }) : words.makeTotal();
 }
 
 const coPayerCaseMessages: Record<CoPayerError, (inputs: { name: string }) => string> = {
@@ -287,7 +321,7 @@ const coPayerLineMessages: Record<CoPayerError, () => string> = {
 /** What the case « Payé par » says of its errors: nobody chosen, the amount of a co-payer, or co-payers who pay the whole total. */
 function payerError(errors: FormErrors, state: FormState, view: GroupView): string | undefined {
   if (errors.payer === 'required') {
-    return m.form_error_payer_required();
+    return payerWords(state).required();
   }
   for (const { member } of state.coPayers) {
     const code = errors.coPayers?.[member];

@@ -133,7 +133,7 @@ export interface FormState {
   /** On an income, what its form knows beyond what it saves (`incomeForm.ts`). */
   readonly income?: IncomeDraft;
   /** The shares of an income split as its expense, saved as they are in place of an equal split between the members checked (`resolveIncome`). */
-  readonly shares?: readonly Share[];
+  readonly shares?: readonly Share[] | undefined;
 }
 
 export type FormAction =

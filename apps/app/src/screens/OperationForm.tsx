@@ -15,19 +15,20 @@ import {
 } from '../model/captureViewer.ts';
 import { localDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
+import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
 import { selectionOrder } from '../model/members.ts';
 import { formatCents } from '../model/money.ts';
 import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { CaptureViewing } from './CaptureViewer.tsx';
+import { ChangeTypeSheet, reimbursementQuestion, type TypeQuestion } from './ChangeTypeSheet.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
 import { DayCase, Discard, FormBar, QueueErrorLine, useOperationForm } from './FormFrame.tsx';
 import { FormTop } from './FormTop.tsx';
 import layout from './Layout.module.css';
 import styles from './OperationForm.module.css';
 import { PayerCase, PayerSheet } from './PayerSheet.tsx';
-import { ReimbursementSheet } from './ReimbursementSheet.tsx';
 import { SplitField } from './SplitField.tsx';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
@@ -38,11 +39,15 @@ import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKe
 import { useOnline } from './useOnline.ts';
 import { useSplitStep } from './useSplitStep.ts';
 import { useTicketReading } from './useTicketReading.ts';
-import { type GroupView, joinNames } from './view.ts';
+import { type GroupView, joinNames, refundedText } from './view.ts';
 
 interface OperationFormProps {
   readonly view: GroupView;
   readonly initial: FormState;
+  /** The form before anything was typed, when `initial` holds what was typed in the form of an income. */
+  readonly opened?: FormState;
+  /** What was already given back on a saved expense, said as keeping its split. */
+  readonly refunded?: number;
   /** Whether the expense is already saved: the title, the button and the way back change. */
   readonly editing: boolean;
 }
@@ -51,7 +56,7 @@ interface OperationFormProps {
  * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, saved at once in equal shares; then, if
  * asked, the split in amounts or in shares. Saved, it opens the expense's detail.
  */
-export function OperationForm({ view, initial, editing }: OperationFormProps): ReactNode {
+export function OperationForm({ view, initial, opened = initial, refunded = 0, editing }: OperationFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
   const [, navigate] = useLocation();
   const split = useSplitStep();
@@ -109,6 +114,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       : undefined;
   const tags = useTagForm({ view, initial, editing, receipt: importing, emojiOf: (current) => rowOf(current.title, current.emoji).selected });
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
+    opened,
     steps: split.steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     savedTags: tags.saved,
@@ -159,7 +165,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
   // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
   const carried = typedTotal(state);
-  const [reimbursing, setReimbursing] = useState(false);
+  const [asked, setAsked] = useState<'reimbursement' | 'income'>();
+  const captured = ticket.state.captures.length > 0;
   const toReimbursement = () => {
     navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
   };
@@ -167,11 +174,25 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     if (frame.sending) {
       return;
     }
-    const left = carried === undefined ? state : { ...state, amount: initial.amount };
-    if (ticket.state.captures.length > 0 || hasChanged(initial, left)) {
-      setReimbursing(true);
+    const left = carried === undefined ? state : { ...state, amount: opened.amount };
+    if (captured || hasChanged(opened, left)) {
+      setAsked('reimbursement');
     } else {
       toReimbursement();
+    }
+  };
+  // « Revenu »: its form takes every field both have, so that only what it has not is asked first.
+  const toIncome = () => {
+    navigate('/nouveau-revenu', { replace: true, state: { carried: carriedFields(state) } });
+  };
+  const askIncome = () => {
+    if (frame.sending) {
+      return;
+    }
+    if (captured || losesByCarrying(state, opened)) {
+      setAsked('income');
+    } else {
+      toIncome();
     }
   };
   // The captures added to a saved expense, after those it keeps, as the bands and the viewer show them.
@@ -320,8 +341,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   );
 
   // The browser's forward to the split's step takes the sheet away without closing it: it would open again on the way back.
-  if (split.open && reimbursing) {
-    setReimbursing(false);
+  if (split.open && asked !== undefined) {
+    setAsked(undefined);
   }
 
   if (split.shown) {
@@ -392,26 +413,35 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={split.start}
         onReimbursement={askReimbursement}
+        onIncome={askIncome}
+        refunded={refunded}
         receipt={receipt}
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
         question={leavingQuestion}
       />
-      {reimbursing ? (
-        <ReimbursementSheet
-          keepsAmount={carried !== undefined}
+      {asked === undefined ? null : (
+        <ChangeTypeSheet
+          question={asked === 'income' ? incomeQuestion() : reimbursementQuestion('expense', carried !== undefined)}
           sending={frame.sending}
-          onConfirm={toReimbursement}
+          onConfirm={asked === 'income' ? toIncome : toReimbursement}
           onClosed={() => {
-            setReimbursing(false);
+            setAsked(undefined);
           }}
         />
-      ) : null}
+      )}
       {galleryInput}
     </>
   );
 }
+
+const incomeQuestion = (): TypeQuestion => ({
+  title: m.form_to_income_title(),
+  text: m.form_to_income_text(),
+  submit: m.form_to_income_submit(),
+  cancel: m.form_to_reimbursement_cancel(),
+});
 
 /** The captures kept with a saved expense, as « Modifier la dépense » shows, takes out and adds to them. */
 interface Kept {
@@ -552,6 +582,9 @@ interface ExpenseStepProps {
   readonly onSplit: () => void;
   /** Leaves for the page of a reimbursement. */
   readonly onReimbursement: () => void;
+  /** Leaves for the form of an income. */
+  readonly onIncome: () => void;
+  readonly refunded: number;
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
@@ -579,6 +612,8 @@ function ExpenseStep({
   submit,
   onSplit,
   onReimbursement,
+  onIncome,
+  refunded,
   receipt,
   kept,
   question,
@@ -664,6 +699,9 @@ function ExpenseStep({
           />
           <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
         </div>
+        {refunded === 0 ? null : (
+          <p className={styles.note}>{refundedText(refunded, 1, { one: m.form_refunds_kept_one, many: m.form_refunds_kept })}</p>
+        )}
         <ExpenseTags form={tags} state={state} dispatch={dispatch} />
         <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
@@ -717,6 +755,8 @@ function ExpenseStep({
               receipt.openGallery();
             } else if (type === 'reimbursement') {
               onReimbursement();
+            } else if (type === 'income') {
+              onIncome();
             } else {
               receipt.leave();
             }

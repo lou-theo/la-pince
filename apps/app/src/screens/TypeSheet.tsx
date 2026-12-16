@@ -10,11 +10,11 @@ import { useBackdropClose } from './useBackdropClose.ts';
 /** The type of a new expense: a plain one, or one whose details are read on the captures of its receipt. */
 export type ExpenseType = 'expense' | 'receipt';
 
-/** What the sheet offers: a type of expense, or a reimbursement, entered on its own page. */
-export type ChosenType = ExpenseType | 'reimbursement';
+/** What the sheet offers: a type of expense, or a reimbursement or an income, each entered on its own page. */
+export type ChosenType = ExpenseType | 'reimbursement' | 'income';
 
 interface TypeSheetProps {
-  readonly type: ExpenseType;
+  readonly type: ExpenseType | 'income';
   /** A type touched, other than the one of the form: « Dépense avec ticket » opens the gallery, in the gesture that touched it. */
   readonly onChoose: (type: ChosenType) => void;
   /** Called once the sheet has closed, whatever closed it. */
@@ -22,9 +22,9 @@ interface TypeSheetProps {
 }
 
 /**
- * The types of a new expense, from the title of its form (decision `docs/decisions/import-de-ticket.md`): « Dépense » and « Dépense avec ticket »,
- * the type of the form checked; « Remboursement », which leaves for its page; « Revenu » greyed « bientôt » until its screen exists. A native modal
- * dialog opened as it mounts, outside the form, which keeps what was typed.
+ * The types of a new operation, from the title of its form (decision `docs/decisions/import-de-ticket.md`), that of the form checked: « Dépense »,
+ * « Dépense avec ticket », « Remboursement » and « Revenu ». The form of an income leaves out the one with a receipt: the gallery only opens in the
+ * gesture that asks for it, which changing page ends. A native modal dialog opened as it mounts, outside the form, which keeps what was typed.
  */
 export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -61,17 +61,19 @@ export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNo
             <path d="M4 11h16" />
             <path d="M8 15h3" />
           </Type>
-          <Type
-            name={m.form_type_receipt()}
-            hint={m.form_type_receipt_hint()}
-            current={type === 'receipt'}
-            onClick={() => {
-              choose('receipt');
-            }}
-          >
-            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
-            <path d="M9 8h6M9 12h6" />
-          </Type>
+          {type === 'income' ? null : (
+            <Type
+              name={m.form_type_receipt()}
+              hint={m.form_type_receipt_hint()}
+              current={type === 'receipt'}
+              onClick={() => {
+                choose('receipt');
+              }}
+            >
+              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+              <path d="M9 8h6M9 12h6" />
+            </Type>
+          )}
           <Type
             name={m.form_type_reimbursement()}
             current={false}
@@ -81,10 +83,16 @@ export function TypeSheet({ type, onChoose, onClosed }: TypeSheetProps): ReactNo
           >
             <path d="M4 9h13l-3-3M20 15H7l3 3" />
           </Type>
-          <Soon name={m.form_type_income()}>
-            <path d="M12 4v12M7 11l5 5 5-5" />
-            <path d="M5 20h14" />
-          </Soon>
+          <Type
+            name={m.form_type_income()}
+            current={type === 'income'}
+            onClick={() => {
+              choose('income');
+            }}
+          >
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M15 8.9a4 4 0 1 0 0 6.2M7.8 11h4.4M7.8 13.2h4.4" />
+          </Type>
         </ul>
       </div>
     </dialog>,
@@ -128,22 +136,6 @@ function Type({
             <path d="M5 12.5l4.5 4.5L19 7.5" />
           </svg>
         ) : null}
-      </button>
-    </li>
-  );
-}
-
-/** A type whose screen does not exist yet: greyed, « bientôt » after its name, a touch doing nothing. */
-function Soon({ name, children }: { readonly name: string; readonly children: ReactNode }) {
-  return (
-    <li>
-      <button className={styles.row} type="button" disabled>
-        <TypeIcon>{children}</TypeIcon>
-        <span className={styles.text}>
-          <span className={styles.name}>
-            {name} <span className={styles.soon}>{m.form_type_soon()}</span>
-          </span>
-        </span>
       </button>
     </li>
   );
