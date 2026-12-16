@@ -28,6 +28,7 @@ export const scenarios = [
   'expense-to-reimbursement',
   'ticket',
   'ticket-viewer',
+  'ticket-saving',
   'emoji',
   'group-emoji',
   'group-icon',

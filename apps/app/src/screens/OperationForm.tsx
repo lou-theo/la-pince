@@ -364,7 +364,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const action = editing ? m.form_save() : m.form_add();
   const captures = ticket.state.captures.length;
   const lines = readLines(state);
-  const leavingQuestion = leaving ? (
+  // Not answered while saving: what it takes out would stay in the expense being saved.
+  const leavingQuestion = frame.sending ? null : leaving ? (
     <Discard
       question={m.ticket_back_confirm({
         captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
@@ -414,7 +415,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
           back={{ label: m.form_back_to_expense(), onClick: () => void historyBack() }}
         />
         {leavingQuestion}
-        <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate>
+        <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate inert={frame.sending}>
           <SplitStep
             view={view}
             members={members}
@@ -703,7 +704,14 @@ function ExpenseStep({
           : {})}
       />
       {question}
-      <form id={frame.formId} ref={formRef} className={`${styles.form ?? ''} ${styles.withActions ?? ''}`} onSubmit={frame.save} noValidate>
+      <form
+        id={frame.formId}
+        ref={formRef}
+        className={`${styles.form ?? ''} ${styles.withActions ?? ''}`}
+        onSubmit={frame.save}
+        noValidate
+        inert={frame.sending}
+      >
         {shown ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
         {kept === undefined ? null : (
           <KeptBand
