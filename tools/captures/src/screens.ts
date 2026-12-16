@@ -1,7 +1,16 @@
 import { captureVersion, encodeStoredCapture, readReceiptOrder } from '@la-pince/core';
 import type { Page } from 'playwright';
 
-import { keptCapture, nouillesOrder, pauletteBottom, pauletteOrder, pauletteTop, receiptCapture, type ReceiptLine } from './receipt.ts';
+import {
+  keptCapture,
+  nouillesOrder,
+  pauletteBottom,
+  pauletteBottomDiscounted,
+  pauletteOrder,
+  pauletteTop,
+  receiptCapture,
+  type ReceiptLine,
+} from './receipt.ts';
 
 export interface Demo {
   /** Where the app answers, with the API behind its proxy. */
@@ -721,11 +730,11 @@ const savedReceipt = (): Pick<Screen, 'reach' | 'leave'> => {
 };
 
 /**
- * The viewer of the captures of the order read on two captures, opened from the band of its split on capture `rank` (from 1), which the split
- * before did not open: absent there.
+ * The viewer of the captures of the order read on two captures, the second one `bottom`, opened from the band of its split on capture `rank`
+ * (from 1), which the split before did not open: absent there.
  */
-const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => Promise<void>): Promise<void> => {
-  await receiptSplit(page, demo, [pauletteTop, pauletteBottom]);
+const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => Promise<void>, bottom = pauletteBottom): Promise<void> => {
+  await receiptSplit(page, demo, [pauletteTop, bottom]);
   await before?.();
   await page
     .locator('form section[data-gap] ul button')
@@ -3200,6 +3209,11 @@ export const screens: readonly Screen[] = [
     name: 'ticket-visionneuse-capture-2',
     label: 'Dépense avec ticket : la visionneuse, capture 2 et la ligne déjà lue',
     reach: (page, demo) => openViewer(page, demo, 2),
+  },
+  {
+    name: 'ticket-visionneuse-remise',
+    label: 'Dépense avec ticket : la visionneuse, une remise lue',
+    reach: (page, demo) => openViewer(page, demo, 2, undefined, pauletteBottomDiscounted),
   },
   {
     name: 'ticket-visionneuse-ecart',
