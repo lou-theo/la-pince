@@ -1,5 +1,6 @@
 import { type Change, groupResponseSchema } from '@la-pince/core';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -379,6 +380,36 @@ describe('history of an operation', () => {
     );
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
     expect(within(sheet).getByText(/^Le revenu redevient celui saisi par Chloé/)).toBeDefined();
+  });
+
+  it('names the expense of an income by its current title, waiting to be sent or deleted included', async () => {
+    const { chalet, refund } = refundedChalet({ refundOf: 'op-nowhere' });
+    const linked = refundedChalet({ createdSeq: refund.createdSeq }).refund;
+    const named = async (expense: { operations?: object[]; outbox?: object[] }) => {
+      const view = {
+        me: 'm2',
+        members: testGroup.members,
+        history: new Map([
+          [refund.id, [refund, linked]],
+          [chalet.id, [chalet]],
+        ]),
+        historyComplete: true,
+        operations: [],
+        outbox: [],
+        groupEmoji: [],
+        photoOf: () => undefined,
+        ...expense,
+      } as unknown as GroupView;
+      render(<OperationHistory view={view} id={refund.id} handoffRef={{ current: undefined }} />);
+      await userEvent.click(screen.getByRole('button', { name: /Version 2/ }));
+      const text = spokenText(screen.getByText("La dépense d'origine").parentElement ?? document.body);
+      cleanup();
+      return text;
+    };
+    const renamed = { ...chalet, title: 'Chalet Alpes', revisionId: 'rev-renamed' };
+    expect(await named({ operations: [renamed], outbox: [renamed] })).toMatch(/« Chalet Alpes »$/);
+    const deleted = { id: chalet.id, revisionId: 'rev-deleted', title: 'Chalet Alpes', date: chalet.date, deleted: true };
+    expect(await named({ outbox: [deleted] })).toMatch(/« Chalet Alpes »$/);
   });
 
   it('offers to restore no version of an income deleted with its expense', async () => {

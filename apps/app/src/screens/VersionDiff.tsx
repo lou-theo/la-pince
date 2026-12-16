@@ -5,7 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { emojiName } from '../model/emojiPicker.ts';
-import { shareBadges } from '../model/history.ts';
+import { deletionsIn, shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { type TagShift, tagShifts } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -92,8 +92,8 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
         if (expense === undefined) {
           return m.history_refund_none();
         }
-        // Its title as the list shows it, one waiting to be sent included; a deleted expense is no longer there.
-        const title = view.operations.find(({ id }) => id === expense)?.title ?? view.history.get(expense)?.at(-1)?.title;
+        // Its current title, one waiting to be sent included, as the detail says it.
+        const title = view.operations.find(({ id }) => id === expense)?.title ?? deletionsIn(view.history, view.outbox)(expense)?.title;
         return title === undefined ? m.history_refund_unknown() : m.history_refund_title({ title });
       };
       return shift(named(change.before), named(change.after));
