@@ -324,7 +324,9 @@ describe('reopened', () => {
       expect(state.receipt).toStrictEqual({ orderAmount: 2800, ownAmount: '20,00', dismissed: [] });
     });
 
-    it('shows no discount on the capture when the voucher pays the whole order', () => {
+    it('shows the voucher as a discount on its capture, none when it pays the whole order', () => {
+      const partly = captureView(imported(PQ, ['p', 'q']), PQ, { captures: ['p', 'q'], capture: 1 });
+      expect(partly.lines).toMatchObject([{ role: 'discount', label: 'Payé avec bon', amount: 800 }]);
       const whole = readReceiptOrder([P, voucher(2800)]);
       const view = captureView(imported(whole, ['p', 'q']), whole, { captures: ['p', 'q'], capture: 1 });
       expect([view.frames, view.lines]).toStrictEqual([[], []]);

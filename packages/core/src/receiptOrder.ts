@@ -247,6 +247,8 @@ function placeLines(reads: readonly ReceiptCaptureRead[]): Line[] {
   return runs.sort((left, right) => place(left) - place(right)).flatMap((run) => run.lines);
 }
 
+const sharesCapture = (left: Line, right: Line) => left.sources.some((source) => right.sources.some((other) => other.capture === source.capture));
+
 /**
  * Lines of the same sum on captures that share none: the same total read twice, kept once, at the amounts both allow; a voucher too, which the
  * total, printed before it, cannot tell seen twice.
@@ -255,7 +257,11 @@ function joinSums(lines: readonly Line[]): Line[] {
   const joined: Line[] = [];
   for (const line of lines) {
     const same = joined.find(
-      (other) => other.role === line.role && other.voucher === line.voucher && (isSum(line.role) || line.voucher) && sharesAmount(other, line),
+      (other) =>
+        other.role === line.role &&
+        other.voucher === line.voucher &&
+        (isSum(line.role) || (line.voucher && !sharesCapture(other, line))) &&
+        sharesAmount(other, line),
     );
     if (same === undefined) {
       joined.push(line);
@@ -310,11 +316,7 @@ function landsOnTarget(lines: readonly (readonly [Line, number])[], dropped: Lin
 /** Whether two lines may be one seen on two captures that the captures did not join, its label misread on one. */
 function seenTwice(upper: Line, lower: Line): boolean {
   return (
-    upper.role === lower.role &&
-    !isSum(upper.role) &&
-    upper.quantity === lower.quantity &&
-    sharesAmount(upper, lower) &&
-    !upper.sources.some((source) => lower.sources.some((other) => other.capture === source.capture))
+    upper.role === lower.role && !isSum(upper.role) && upper.quantity === lower.quantity && sharesAmount(upper, lower) && !sharesCapture(upper, lower)
   );
 }
 

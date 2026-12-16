@@ -404,6 +404,13 @@ describe('readReceipt settling against the total', () => {
     expect(two.discounts).toStrictEqual([]);
   });
 
+  it('counts each of two vouchers on one capture, of the same amount too', () => {
+    for (const second of ['4,00 €', '6,00 €']) {
+      const order = orderOf(read(capture([...voucherOrder('6,00 €'), { text: 'Payé avec bon', price: second }])));
+      expect(order.discounts.map(({ amount }) => amount)).toStrictEqual([cents(600), cents(second === '4,00 €' ? 400 : 600)]);
+    }
+  });
+
   it('counts once a voucher read on two captures that share no run of lines', () => {
     const voucher = { text: 'Payé avec bon', price: '6,00 €' };
     const order = orderOf(

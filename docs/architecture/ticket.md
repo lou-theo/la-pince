@@ -142,7 +142,7 @@ Une ligne vue sur deux captures garde le libellé et la liste d'options les plus
 
 Des captures qui ne partagent aucune ligne se mettent bout à bout : celle qui porte l'en-tête (restaurant, date, numéro) ou un total au-dessus des plats d'abord, celle qui ne finit pas sur un plat en dernier, les autres entre les deux, dans l'ordre où elles ont été données à rang égal.
 
-Deux totaux, ou deux sous-totaux, lus sur des captures qui ne se recouvrent pas et qui ont un montant en commun parmi leurs lectures sont le même, compté une fois ; deux bons aussi, le total ne pouvant pas dire qu'un bon est compté deux fois.
+Deux totaux, ou deux sous-totaux, lus sur des captures qui ne se recouvrent pas et qui ont un montant en commun parmi leurs lectures sont le même, compté une fois ; deux bons lus sur deux captures aussi, le total ne pouvant pas dire qu'un bon est compté deux fois.
 
 Contrôle : la cible est le total, ou à défaut le sous-total pour les seuls plats ; si les lignes n'y retombent pas, la lecture cherche les combinaisons qui y retombent, parmi l'autre lecture de chaque ligne que la cible somme (la cible comprise ; un sous-total ou un frais lu de deux façons ne varie pas quand il ne compte pas, sans quoi chaque combinaison compterait double), le prix d'un seul article pour un plat commandé plusieurs fois hors Deliveroo (qui donne toujours le prix de la rangée), et le retrait d'une ligne que la cible somme, de même rôle, quantité et montant qu'une ligne d'une autre capture (doublon que la fusion n'a pas joint, son libellé mal lu sur l'une ; une ligne que la cible ne somme pas y retombe pareil, retirée ou non).
 
@@ -416,7 +416,7 @@ Le montant lu (`receipt.orderAmount`, le Y de « Prendre Y ») ne compte que les
 
 Tant que le montant est celui de la lecture, une remise lue qui quitte le formulaire (retirée à la main, avec sa capture, par « Remettre à parts égales » ou par le retour en dépense) s'en retire aussi (`lessDiscounts`), pour que le montant payé reste celui d'avant son départ ; un montant tapé ne bouge pas.
 
-Exception : la capture d'un bon retirée seule, le total restant lu sur une autre, laisse la dépense à ce total, que le bon n'avait pas entamé, et le payé remonte d'autant ; les plats retombent toujours dessus.
+Exception : la capture d'un bon retirée seule, le total restant lu sur une autre, ramène la dépense à ce total, que le bon n'avait pas entamé, et le payé remonte d'autant, sur une dépense rouverte aussi ; un bon corrigé à la main suit la règle suivante.
 
 Une remise lue dont la personne a changé le montant (montant tapé autre que le montant lu du marqueur `read`) garde, en partant, le payé qu'elle donnait (point 13 de la décision) : le montant devient celui de l'import (`receipt.ownAmount`, à la place de `receipt.amount`), et le bandeau propose le montant du ticket par « Prendre Y ».
 
@@ -616,7 +616,7 @@ Les montants à part gardent leur ordre, si bien qu'une dépense rouverte puis e
 
 Un article lu que rien ne rapproche a été retiré à la main : il entre dans `receipt.dismissed` et ne revient pas avec une lecture suivante ; une remise ainsi retirée sort du montant lu (`receipt.orderAmount`).
 
-Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture, s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
+Un montant enregistré égal au montant lu passe pour celui de la lecture (`receipt.amount`) : une remise lue qui quitte ensuite le formulaire, retirée à la main ou avec sa capture (bon excepté si le total reste lu), s'en retire, pour que le montant payé reste celui d'avant son départ, comme pendant l'import, une remise enregistrée à un autre montant que le lu comprise.
 
 Un montant enregistré égal à ce qui a été payé (`paidFor`), que des remises du formulaire entament, est tenu pour le montant de l'import gardé après le départ d'une remise corrigée (`receipt.ownAmount`), qu'aucune lecture ne remplace, même s'il a pu être tapé : la dépense enregistrée ne distingue pas les deux, et une correction voulue l'emporte sur un total payé retapé alors que la remise lue était encore là.
 
