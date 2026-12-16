@@ -76,12 +76,12 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { opened: untouched = initial, steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
+  { opened: openedAs, steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import, and of an expense saved with its captures, does what `formReducer` does on a form without read lines.
   const [state, dispatch] = useReducer(savedReceiptReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
-  const [opened] = useState(untouched);
+  const [opened] = useState(openedAs ?? initial);
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);

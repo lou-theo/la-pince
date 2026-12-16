@@ -60,7 +60,7 @@ const focusedOnOpening = (button: HTMLButtonElement | null) => {
   button?.setAttribute('autofocus', '');
 };
 
-/** The button that does what the sheet asks, red unless nothing saved goes (`accent`), then « Annuler », or `cancel`. */
+/** The button that does what the sheet asks, red, or `accent` when nothing saved is lost; then « Annuler », or `cancel`. */
 export function ConfirmButtons({
   submit,
   tone = 'danger',

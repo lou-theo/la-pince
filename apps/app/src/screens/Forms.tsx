@@ -40,6 +40,7 @@ export function NewReimbursement({ view }: { readonly view: GroupView }): ReactN
       amount: linkedAmount(search.get('montant')),
     });
   });
+  // The amount of the link counts as typed: closing the page asks before it goes.
   return <ReimbursementForm view={view} initial={initial} opened={{ ...initial, amount: '' }} back={backOf('reimbursement', search.get('retour'))} />;
 }
 
