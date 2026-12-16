@@ -76,6 +76,7 @@ describe('sheet of the types of a new expense', () => {
 
 describe('« Remboursement », from the sheet of the types', () => {
   const at = (location: { history: readonly string[] }) => location.history.at(-1)?.replace(`/g/${token}`, '');
+  const question = () => within(screen.getByRole('dialog', { name: 'Passer en remboursement ?' }));
   const chooseReimbursement = async (user: Awaited<ReturnType<typeof openAsBruno>>['user']) => {
     await user.click(titleButton());
     await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
@@ -127,27 +128,26 @@ describe('« Remboursement », from the sheet of the types', () => {
     await user.type(field('Quoi'), 'Pizzas');
     await user.type(field('Montant'), '26');
     await chooseReimbursement(user);
-    expect(screen.getByRole('alert').textContent).toContain('Passer en remboursement ? Seul le montant sera gardé.');
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Garder la dépense' }));
-    });
-    await user.click(screen.getByRole('button', { name: 'Garder la dépense' }));
-    expect(screen.queryByRole('alert')).toBeNull();
+    // In its sheet, the sheet of the types gone.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(question().getByText('Seul le montant sera gardé.')).toBeDefined();
+    await user.click(question().getByRole('button', { name: 'Garder la dépense' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Pizzas', '26']);
 
     await chooseReimbursement(user);
-    await user.click(screen.getByRole('button', { name: 'Oui, passer en remboursement' }));
+    await user.click(question().getByRole('button', { name: 'Passer en remboursement' }));
     expect(at(location)).toBe('/nouveau-remboursement?montant=2600&retour=%2F');
     expect(field('Montant').value).toBe('26,00');
   });
 
-  it('stays with an expense saved under the question, which opens its detail', async () => {
+  it('stays with an expense being saved, which opens its detail', async () => {
     const { user, location, posted } = await openAsBruno('/nouvelle-depense');
     await user.type(field('Quoi'), 'Pizzas');
     await user.type(field('Montant'), '26');
     await chooseReimbursement(user);
-    // Both at once: the answer comes while the expense is being queued.
-    const yes = screen.getByRole('button', { name: 'Oui, passer en remboursement' });
+    // A browser keeps the form under the sheet from being touched; the sheet refuses to answer while it saves all the same.
+    const yes = question().getByRole('button', { name: 'Passer en remboursement' });
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
     fireEvent.click(yes);
     expect(await screen.findByRole('heading', { name: 'Pizzas' })).toBeDefined();
@@ -163,8 +163,8 @@ describe('« Remboursement », from the sheet of the types', () => {
       const { user, location } = await openAsBruno('/nouvelle-depense');
       await user.type(field('Montant'), typed);
       await chooseReimbursement(user);
-      expect(screen.getByRole('alert').textContent).toContain('Passer en remboursement ? Rien de cette dépense ne sera gardé.');
-      await user.click(screen.getByRole('button', { name: 'Oui, passer en remboursement' }));
+      expect(question().getByText('Rien de cette dépense ne sera gardé.')).toBeDefined();
+      await user.click(question().getByRole('button', { name: 'Passer en remboursement' }));
       expect(at(location)).toBe('/nouveau-remboursement?retour=%2F');
       expect(field('Montant').value).toBe('');
     },

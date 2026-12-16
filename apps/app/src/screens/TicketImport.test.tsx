@@ -434,7 +434,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     const { user } = await importing('paulette.png');
     await user.click(screen.getByRole('button', { name: 'Dépense avec ticket, changer de type' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
-    expect(screen.getByRole('alert').textContent).toContain('Passer en remboursement ? Rien de cette dépense ne sera gardé.');
+    expect(within(screen.getByRole('dialog', { name: 'Passer en remboursement ?' })).getByText('Rien de cette dépense ne sera gardé.')).toBeDefined();
   });
 
   it('asks before leaving its captures for a reimbursement, which takes the amount read', async () => {
@@ -445,11 +445,11 @@ describe('an expense with a receipt, on the expense’s step', () => {
       await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
     };
     await choose();
-    expect(screen.getByRole('alert').textContent).toContain('Passer en remboursement ? Seul le montant sera gardé.');
+    expect(within(screen.getByRole('dialog', { name: 'Passer en remboursement ?' })).getByText('Seul le montant sera gardé.')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Garder la dépense' }));
     expect(screen.getByText('1 capture lue')).toBeDefined();
     await choose();
-    await user.click(screen.getByRole('button', { name: 'Oui, passer en remboursement' }));
+    await user.click(screen.getByRole('button', { name: 'Passer en remboursement' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursement' })).toBeDefined();
     expect(field('Montant').value).toBe('65,18');
   });

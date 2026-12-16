@@ -58,6 +58,7 @@ import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
+import { ReimbursementSheet } from './ReimbursementSheet.tsx';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
@@ -221,7 +222,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     }
   };
   // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
-  const [leaving, setLeaving] = useState<'plain' | 'reimbursement'>();
+  const [leaving, setLeaving] = useState(false);
   const plain = () => {
     ticket.clear();
     dispatch({ type: 'plain' });
@@ -229,11 +230,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
   // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
   const carried = typedTotal(state);
+  const [reimbursing, setReimbursing] = useState(false);
   const toReimbursement = () => {
-    // The expense may be saved under the question: it then goes on to its detail.
-    if (frame.sending) {
-      return;
-    }
     navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
   };
   const askReimbursement = () => {
@@ -242,7 +240,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     }
     const left = carried === undefined ? state : { ...state, amount: initial.amount };
     if (ticket.state.captures.length > 0 || hasChanged(initial, left)) {
-      setLeaving('reimbursement');
+      setReimbursing(true);
     } else {
       toReimbursement();
     }
@@ -288,7 +286,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         return;
       }
       if (readLines(state) > 0) {
-        setLeaving('plain');
+        setLeaving(true);
       } else {
         plain();
       }
@@ -366,58 +364,45 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   const action = editing ? m.form_save() : m.form_add();
   const captures = ticket.state.captures.length;
   const lines = readLines(state);
-  const reimbursementQuestion =
-    leaving === 'reimbursement' ? (
-      <Discard
-        question={carried === undefined ? m.form_to_reimbursement_nothing_kept() : m.form_to_reimbursement_amount_kept()}
-        confirm={m.form_to_reimbursement_yes()}
-        keepLabel={m.form_to_reimbursement_no()}
-        onDiscard={toReimbursement}
-        onKeep={() => {
-          setLeaving(undefined);
-        }}
-      />
-    ) : null;
-  const leavingQuestion =
-    leaving === 'plain' ? (
-      <Discard
-        question={m.ticket_back_confirm({
-          captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
-          lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
-        })}
-        confirm={m.ticket_back_yes()}
-        keepLabel={m.ticket_back_no()}
-        onDiscard={() => {
-          setLeaving(undefined);
-          plain();
-        }}
-        onKeep={() => {
-          setLeaving(undefined);
-        }}
-      />
-    ) : lostQuestion === undefined ? null : (
-      // In the touch that answers: a browser opens the gallery only then.
-      <Discard
-        question={
-          lostQuestion.length === 1
-            ? m.saved_add_lost_one({ rank: String(stored.indexOf(lostQuestion[0] ?? '') + 1) })
-            : m.saved_add_lost({ ranks: joinNames(lostQuestion.map((key) => String(stored.indexOf(key) + 1))) })
+  const leavingQuestion = leaving ? (
+    <Discard
+      question={m.ticket_back_confirm({
+        captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
+        lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
+      })}
+      confirm={m.ticket_back_yes()}
+      keepLabel={m.ticket_back_no()}
+      onDiscard={() => {
+        setLeaving(false);
+        plain();
+      }}
+      onKeep={() => {
+        setLeaving(false);
+      }}
+    />
+  ) : lostQuestion === undefined ? null : (
+    // In the touch that answers: a browser opens the gallery only then.
+    <Discard
+      question={
+        lostQuestion.length === 1
+          ? m.saved_add_lost_one({ rank: String(stored.indexOf(lostQuestion[0] ?? '') + 1) })
+          : m.saved_add_lost({ ranks: joinNames(lostQuestion.map((key) => String(stored.indexOf(key) + 1))) })
+      }
+      confirm={m.saved_add_lost_remove()}
+      keepLabel={lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep()}
+      onDiscard={() => {
+        setLostQuestion(undefined);
+        for (const key of lostQuestion) {
+          kept?.onRemove?.(key, lostQuestion);
         }
-        confirm={m.saved_add_lost_remove()}
-        keepLabel={lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep()}
-        onDiscard={() => {
-          setLostQuestion(undefined);
-          for (const key of lostQuestion) {
-            kept?.onRemove?.(key, lostQuestion);
-          }
-          openAdded();
-        }}
-        onKeep={() => {
-          setLostQuestion(undefined);
-          openAdded();
-        }}
-      />
-    );
+        openAdded();
+      }}
+      onKeep={() => {
+        setLostQuestion(undefined);
+        openAdded();
+      }}
+    />
+  );
 
   if (splitStep && !reloaded) {
     return (
@@ -496,8 +481,18 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
-        question={reimbursementQuestion ?? leavingQuestion}
+        question={leavingQuestion}
       />
+      {reimbursing ? (
+        <ReimbursementSheet
+          keepsAmount={carried !== undefined}
+          sending={frame.sending}
+          onConfirm={toReimbursement}
+          onClosed={() => {
+            setReimbursing(false);
+          }}
+        />
+      ) : null}
       {galleryInput}
     </>
   );

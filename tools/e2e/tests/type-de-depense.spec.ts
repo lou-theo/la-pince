@@ -72,8 +72,31 @@ test('« Remboursement », from the sheet of the types, records offline the amou
   await fillTitle(page, 'Crêpes rendues');
   await amount.fill('18,40');
   await toReimbursement();
-  await expect(page.getByText('Passer en remboursement ? Seul le montant sera gardé.')).toBeVisible();
-  await page.getByRole('button', { name: 'Oui, passer en remboursement' }).click();
+  const question = page.getByRole('dialog', { name: 'Passer en remboursement ?' });
+  const keep = question.getByRole('button', { name: 'Garder la dépense' });
+  await expect(question.getByText('Seul le montant sera gardé.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Type', includeHidden: true })).toHaveCount(0);
+
+  // Left by its button, Escape and the backdrop: the expense as it was, the focus back on the title.
+  for (const leave of [() => keep.click(), () => page.keyboard.press('Escape'), () => page.mouse.click(195, 10)]) {
+    await expect(keep).toBeFocused();
+    await leave();
+    await expect(page.getByRole('dialog', { name: 'Passer en remboursement ?', includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Nouvelle dépense, changer de type' })).toBeFocused();
+    await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Crêpes rendues');
+    await expect(amount).toHaveValue('18,40');
+    await toReimbursement();
+  }
+
+  // The browser's back leaves the sheet with the expense, as it leaves any form.
+  await page.goBack();
+  await expect(question).toBeHidden();
+  await expect(add).toBeVisible();
+  await add.click();
+  await fillTitle(page, 'Crêpes rendues');
+  await amount.fill('18,40');
+  await toReimbursement();
+  await question.getByRole('button', { name: 'Passer en remboursement' }).click();
   await expect(reimbursement).toBeVisible();
   await expect(amount).toHaveValue('18,40');
   await page.getByRole('button', { name: 'Basile', exact: true }).click();

@@ -3093,7 +3093,7 @@ export const screens: readonly Screen[] = [
       await page.locator('form input[type="text"]').first().fill('Pizzas');
       await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
       await chooseReimbursementType(page);
-      await page.locator('[role="alert"] button').first().waitFor();
+      await page.locator('dialog[open] > div > button').first().waitFor();
     },
   },
   {
