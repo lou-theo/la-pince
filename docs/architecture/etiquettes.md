@@ -274,7 +274,7 @@ Repères : `apps/app/src/model/tagForm.ts`, `apps/app/src/screens/TagRow.tsx` (`
 
 Le formulaire ne garde que mes gestes (`FormState.tags`, `TagChoices`) : par type, une étiquette choisie, ou `null` pour un type dont j'ai retiré l'étiquette ; un type sans entrée suit le moteur, dont la présélection n'est jamais gardée dans l'état, comme l'emoji suggéré.
 
-Le moteur (`tagSuggestions`) est construit une fois par dépense ouverte et par liste d'opérations, de types, d'étiquettes et d'emoji du groupe, sur les dépenses du groupe sans les remboursements ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
+Le moteur (`tagSuggestions`) est construit une fois par dépense ouverte et par liste d'opérations, de types, d'étiquettes et d'emoji du groupe, sur les dépenses du groupe sans les remboursements, les revenus ni la dépense modifiée, de la plus ancienne à la plus récente, emoji résolu, `fromReceipt` vrai pour une version qui porte des captures. Un groupe sans type ne lit rien.
 
 Il garde son dernier résultat par titre, date, emoji et ticket, la saisie le lisant plusieurs fois par rendu.
 
