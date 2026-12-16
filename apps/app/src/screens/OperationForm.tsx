@@ -31,8 +31,8 @@ import {
   payersOf,
   payersTotal,
   reachedByDiscounts,
-  typedCents,
   typedSum,
+  typedTotal,
 } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
@@ -228,16 +228,20 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   };
   // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
   // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
-  const typedAmount = typedCents(state.amount);
-  const carried = typedAmount === 0 ? undefined : typedAmount;
+  const carried = typedTotal(state);
   const toReimbursement = () => {
+    // The expense may be saved under the question: it then goes on to its detail.
+    if (frame.sending) {
+      return;
+    }
     navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
   };
   const askReimbursement = () => {
     if (frame.sending) {
       return;
     }
-    if (ticket.state.captures.length > 0 || hasChanged(initial, carried === undefined ? state : { ...state, amount: initial.amount })) {
+    const left = carried === undefined ? state : { ...state, amount: initial.amount };
+    if (ticket.state.captures.length > 0 || hasChanged(initial, left)) {
       setLeaving('reimbursement');
     } else {
       toReimbursement();

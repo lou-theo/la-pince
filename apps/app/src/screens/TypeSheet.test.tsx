@@ -141,6 +141,22 @@ describe('« Remboursement », from the sheet of the types', () => {
     expect(field('Montant').value).toBe('26,00');
   });
 
+  it('stays with an expense saved under the question, which opens its detail', async () => {
+    const { user, location, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Pizzas');
+    await user.type(field('Montant'), '26');
+    await chooseReimbursement(user);
+    // Both at once: the answer comes while the expense is being queued.
+    const yes = screen.getByRole('button', { name: 'Oui, passer en remboursement' });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    fireEvent.click(yes);
+    expect(await screen.findByRole('heading', { name: 'Pizzas' })).toBeDefined();
+    expect(location.history.some((entry) => entry.includes('/nouveau-remboursement'))).toBe(false);
+    await waitFor(() => {
+      expect(posted).toMatchObject([{ title: 'Pizzas', entry: { kind: 'expense' } }]);
+    });
+  });
+
   it.each(['12,', 'douze', '0'])(
     'says nothing is kept of an amount that cannot be one (« %s »), and opens the page on an empty one',
     async (typed) => {

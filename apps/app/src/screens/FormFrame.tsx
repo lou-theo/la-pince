@@ -46,7 +46,7 @@ export interface FormSteps {
 }
 
 interface OperationFormOptions {
-  /** The form what was typed is judged against, when `initial` already holds some of it; `initial` otherwise. */
+  /** The form a change is judged against, when `initial` already holds something typed on another screen; `initial` otherwise. */
   readonly opened?: FormState;
   /** The steps of a form in several. */
   readonly steps?: FormSteps;

@@ -35,8 +35,8 @@ export function linkedAmount(montant: string | null): Cents | undefined {
 
 /**
  * Where the way back of a screen leads, read from its `?retour=`: for a member's sheet, one of the screens it opens from; for the reimbursement page,
- * also a sheet, itself with its way back, or the expenses, where a new one opens from. Anything else (another site, a path outside the group's screens) leads to the balances, and a sheet's link
- * is rebuilt rather than taken as given.
+ * also a sheet, itself with its way back, or the expenses, where a new expense opens from. Anything else (another site, a path outside the group's
+ * screens) leads to the balances, and a sheet's link is rebuilt rather than taken as given.
  */
 export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null): string {
   if (retour === null) {
