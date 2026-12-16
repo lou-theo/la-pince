@@ -41,6 +41,8 @@ export interface IncomeDraft {
   readonly splitTouched: boolean;
   /** The title an expense chosen wrote: still there, another expense replaces it. */
   readonly filledTitle?: string | undefined;
+  /** The start of a title that the expense chosen completed, which comes back once the expense is taken off. */
+  readonly startedTitle?: string | undefined;
   /** The split is that of the expense, worked out again at each amount (`resolveIncome`), until it is touched. */
   readonly follows: boolean;
   /** Whether the shares saved, kept as they are, are no longer those of the expense, changed on another phone while the form is open. */
@@ -249,14 +251,15 @@ function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeActi
 /** Whether the title is still empty, or the one an expense chosen wrote. */
 const titleFree = (state: FormState, income: IncomeDraft) => state.title.trim() === '' || state.title === income.filledTitle;
 
-/** Whether the title is only the start of `whole`, case and accents aside: typed until the expense showed up. */
+/** Whether the title is only the start of `whole`, case and accents aside. */
 function startsTitle(title: string, whole: string): boolean {
   const [typed, full] = [normalized(title), normalized(whole)];
   return typed !== full && full.startsWith(typed);
 }
 
 function withExpense(state: FormState, income: IncomeDraft, expense: ChosenExpense): FormState {
-  const titled = titleFree(state, income) || startsTitle(state.title, expense.title);
+  const free = titleFree(state, income);
+  const titled = free || startsTitle(state.title, expense.title);
   return {
     ...state,
     refundOf: expense.id,
@@ -266,6 +269,7 @@ function withExpense(state: FormState, income: IncomeDraft, expense: ChosenExpen
       ...income,
       expense,
       filledTitle: titled ? expense.title : undefined,
+      startedTitle: free ? income.startedTitle : titled ? state.title : undefined,
       follows: !income.splitTouched,
       kept: undefined,
     },
@@ -273,14 +277,15 @@ function withExpense(state: FormState, income: IncomeDraft, expense: ChosenExpen
 }
 
 function withoutExpense(state: FormState, income: IncomeDraft): FormState {
-  const alone: IncomeDraft = { ...income, expense: undefined, filledTitle: undefined, follows: false, kept: undefined };
+  const alone: IncomeDraft = { ...income, expense: undefined, filledTitle: undefined, startedTitle: undefined, follows: false, kept: undefined };
+  const started = state.title === income.filledTitle ? income.startedTitle : undefined;
   if (income.saved) {
-    return { ...state, refundOf: undefined, income: alone };
+    return { ...state, refundOf: undefined, title: started ?? state.title, income: alone };
   }
   return {
     ...state,
     refundOf: undefined,
-    ...(titleFree(state, income) ? { title: '' } : {}),
+    ...(titleFree(state, income) ? { title: started ?? '' } : {}),
     ...(income.payerTouched ? {} : { payer: income.me, coPayers: [] }),
     ...(income.splitTouched ? {} : { checked: [income.me] }),
     income: alone,

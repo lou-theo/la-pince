@@ -194,6 +194,17 @@ describe('choosing the expense', () => {
     expect(link('Chalet').title).toBe(expected);
   });
 
+  it('gives back the start of a title once the expense that completed it is taken off, through another expense too', () => {
+    const { link, act } = form([chalet, train]);
+    act(title('Cha'));
+    link('Chalet');
+    expect(link('Train').title).toBe('Train');
+    expect(act({ type: 'unlink' }).title).toBe('Cha');
+    link('Chalet');
+    act(title('Caution'));
+    expect(act({ type: 'unlink' }).title).toBe('Caution');
+  });
+
   it('replaces what another expense filled, and empties it once taken off', () => {
     const { link, act, changed } = form([chalet, train]);
     link('Chalet');
@@ -504,6 +515,12 @@ describe('modifying an income', () => {
   it('changes the title with the expense when it was the expense’s', () => {
     const { link } = edit([chalet, train, refund({ title: 'Chalet' })]);
     expect(link('Train').title).toBe('Train');
+  });
+
+  it('gives the title saved back once the expense that completed it is taken off', () => {
+    const { link, act } = edit([chalet, refund({ title: 'Cha', refundOf: undefined })]);
+    expect(link('Chalet').title).toBe('Chalet');
+    expect(act({ type: 'unlink' }).title).toBe('Cha');
   });
 });
 

@@ -94,7 +94,7 @@ Décision [Revenus](../decisions/revenus.md). `IncomeForm.tsx` reprend les champ
 
 Dans cette feuille, une dépense entièrement remboursée est grisée et le dit, mais se choisit encore : il peut revenir plus que son montant.
 
-Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide ou n'est que le début de celui de la dépense, casse et accents ignorés (« cha » devient « Chalet »), qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ.
+Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide ou n'est que le début de celui de la dépense, casse et accents ignorés (« cha » devient « Chalet »), qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ. Un début de titre complété revient dans les deux cas.
 
 Le montant d'un revenu est le montant saisi, avant remise, comme celui d'une dépense. Quand une part négative tapée disparaît (« Répartir comme », « Remettre à parts égales », changement de type), il redevient ce qui a été reçu (`receivedAmount`).
 
