@@ -215,6 +215,7 @@ export {
   revisionHistory,
   sameContent,
   type Shift,
+  shownAmount,
   shownItems,
   SUMMARY_ORDER,
 } from './revisionDiff.ts';

@@ -304,6 +304,7 @@ function OperationTags({ view, operation }: { readonly view: GroupView; readonly
  * to the history of the operation.
  */
 function RevisionLine({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+  // An income takes the words of a reimbursement, masculine as it is.
   const expense = operation.kind === 'expense';
   const { author, recordedAt, edited } = operation;
   const today = useToday();

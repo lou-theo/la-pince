@@ -16,6 +16,7 @@ import {
   operationEffect,
   type OperationId,
   type RevisionTags,
+  shownAmount,
   type SuggestedTransfer,
   suggestTransfers,
   type Tag,
@@ -161,14 +162,9 @@ export function myShare(effect: Effect, member: MemberId): number {
   return effect.shares.find((share) => share.member === member)?.amount ?? 0;
 }
 
-/**
- * The amount of an operation as entered, before its discounts (20,00 € of pizzas): its effect's total is what was paid (5,00 € with a code of
- * 15,00 €), which a version 1, without discounts, always says. Of an income, what was received: its discounts only write shares below zero
- * (`shownItems`).
- */
+/** The amount the screens say of an operation, before its discounts, or received of an income (`shownAmount`): its effect's total is what was paid. */
 export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
-  const { entry, effect } = operation;
-  return entry.version === 2 && entry.kind !== 'income' ? entry.total : effect.total;
+  return shownAmount(operation.entry, operation.effect);
 }
 
 /** What that member paid of the operation, or received of an income, 0 when they are none of its payers. */

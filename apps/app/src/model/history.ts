@@ -316,7 +316,7 @@ export function deletedOperation(
   return version && { ...version, with: alive ? expense : undefined, revivable: expense === undefined };
 }
 
-/** Who deleted an operation, and when: of an income deleted with its expense (`with`), the deletion of the expense, by an import without author. */
+/** Who deleted an operation, and when: of an income deleted with its expense (`with`), the deletion of the expense, none by an import. */
 export type Deletion = {
   /** When the phone that deleted it recorded it (ISO, UTC), if known. */
   readonly recordedAt: string | undefined;
@@ -333,7 +333,7 @@ export type DeletedOperation = ListLine & { readonly deletion: Deletion };
 /**
  * The operations a member deleted, as the list shows them among the others (decision `docs/decisions/detail-et-historique.md`, point 10), in the
  * order of the list: those the import deleted, without author, never show, and neither does one whose versions before its deletion the phone has not
- * read yet. The incomes deleted with their expense are among them, whoever deleted it: a member noted them, and nobody deleted them.
+ * read yet. The incomes deleted with their expense are among them, the import included.
  */
 export function deletedOperations(
   history: ReadonlyMap<OperationId, readonly Change[]>,

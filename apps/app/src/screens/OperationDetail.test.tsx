@@ -360,7 +360,7 @@ describe('an income opened', () => {
     const { chalet, refund } = refundedChalet();
     await openAsBruno(nextToken(), '/operations/op-refund/modifier', { more: [chalet, refund] });
     expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
-    expect(screen.getByText('Un revenu ne se modifie pas dans cette version, seulement se supprime.')).toBeDefined();
+    expect(screen.getByText("Un revenu ne se modifie pas pour l'instant, il peut seulement être supprimé.")).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
   });
@@ -393,7 +393,7 @@ describe('an income opened', () => {
     expect(within(article()).getByText(/^je dois 11,00\s€$/)).toBeDefined();
   });
 
-  it('is deleted by its button, then restored, as any operation', async () => {
+  it('is deleted by its button, as any operation', async () => {
     const { chalet, refund } = refundedChalet();
     const { user, posted } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund] });
     await user.click(screen.getByRole('button', { name: 'Supprimer le revenu' }));

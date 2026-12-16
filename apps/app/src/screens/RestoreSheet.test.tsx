@@ -1,9 +1,10 @@
 import { type Change, memberIdSchema, type Operation, operationIdSchema, revisionIdSchema } from '@la-pince/core';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { openAsBruno, refundedChalet, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { refuseOutbox } from '../testing/outbox.ts';
 import { spoken, spokenText } from '../testing/text.ts';
 import styles from './OperationHistory.module.css';
@@ -535,5 +536,35 @@ describe('the band after a restoration', () => {
       undeleted: false,
     });
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('an income to restore, its expense deleted meanwhile by another phone', () => {
+  it('closes the sheet, the version restored leaving the income deleted', async () => {
+    const { chalet, chaletDeleted, refund } = refundedChalet();
+    const raised = refundedChalet({ createdSeq: refund.createdSeq, payer: 'm3' }).refund;
+    const screenOf = (expense: Change[]) => {
+      const view = {
+        me: 'm2',
+        members: testGroup.members,
+        history: new Map([
+          [refund.id, [refund, raised]],
+          [chalet.id, expense],
+        ]),
+        historyComplete: true,
+        operations: [],
+        outbox: [],
+        groupEmoji: [],
+        photoOf: () => undefined,
+      } as unknown as GroupView;
+      return <OperationHistory view={view} id={refund.id} handoffRef={{ current: undefined }} />;
+    };
+    const { rerender } = render(screenOf([chalet]));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Version 1/ }));
+    await user.click(screen.getByRole('button', { name: /^Restaurer/ }));
+    expect(screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' })).toBeDefined();
+    rerender(screenOf([chalet, chaletDeleted]));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

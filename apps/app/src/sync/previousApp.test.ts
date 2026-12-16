@@ -115,10 +115,10 @@ describe('the app before the incomes', () => {
     });
   });
 
-  it('refuses the kind, not the link, a field of the root of a revision it leaves out', () => {
+  it('refuses the kind of an income, and leaves out the link, which it does not know', () => {
     const { entry, ...fields } = { ...change({ id: 'a', date: '2026-12-08' }), refundOf: 'chalet' } as Record<string, unknown>;
     const page = (revision: object) => previousPage.safeParse({ changes: [revision], cursor: fields.seq, hasMore: false });
     expect(page({ ...fields, entry }).data?.changes[0]).not.toHaveProperty('refundOf');
-    expect(page({ ...fields, entry: { ...(entry as object), kind: 'income' } }).error?.issues.length).toBeGreaterThan(0);
+    expect(page({ ...fields, entry: { ...(entry as object), kind: 'income' } }).success).toBe(false);
   });
 });

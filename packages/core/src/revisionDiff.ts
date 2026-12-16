@@ -73,8 +73,11 @@ const amountOf = (list: readonly (Share | Payment)[] | undefined, member: Member
 /** The amount of an expense as entered, before its discounts: what was paid for a version 1, which has none. */
 const enteredAmount = (entry: Entry, effect: Effect): Cents => (entry.version === 2 ? entry.total : effect.total);
 
-/** The amount the screens say: as entered, or of an income what was received (`shownItems`). */
-const shownAmount = (entry: Entry, effect: Effect): Cents => (entry.kind === 'income' ? effect.total : enteredAmount(entry, effect));
+/**
+ * The amount the screens say: as entered, before its discounts (20,00 € of pizzas, 5,00 € paid with a code of 15,00 €), or of an income what was
+ * received, its discounts only writing shares below zero (`shownItems`).
+ */
+export const shownAmount = (entry: Entry, effect: Effect): Cents => (entry.kind === 'income' ? effect.total : enteredAmount(entry, effect));
 
 /** The members whose amount differs between two lists, 0 where absent, ordered by member. */
 function memberShifts(before: readonly (Share | Payment)[], after: readonly (Share | Payment)[]): MemberAmounts[] {

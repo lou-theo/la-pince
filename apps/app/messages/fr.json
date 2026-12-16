@@ -353,7 +353,7 @@
   "error_unknown_member": "Un membre de cette opération n'est plus dans le groupe : recharge la page, puis réessaie.",
   "form_reimbursement_several": "Ce remboursement va à plusieurs membres : il ne se modifie pas dans cette version, seulement se supprime.",
   "form_reimbursement_self": "Ce remboursement va à celui qui le donne : il ne se modifie pas dans cette version, seulement se supprime.",
-  "form_income_unavailable": "Un revenu ne se modifie pas dans cette version, seulement se supprime.",
+  "form_income_unavailable": "Un revenu ne se modifie pas pour l'instant, il peut seulement être supprimé.",
   "group_read_failed": "Le groupe n'a pas pu être relu : ce qui s'affiche date de la dernière lecture.",
   "error_not_stored": "Ce téléphone n'a pas pu garder la saisie (stockage plein ou refusé) : libère de la place, puis réessaie.",
   "operation_pending": "En attente d'envoi",

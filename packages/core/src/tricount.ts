@@ -9,7 +9,7 @@ import { type GroupId, groupIdSchema, type MemberId, memberIdSchema, type Operat
 import { operationTitleSchema } from './operation.ts';
 
 // Tricount writes money spent as a negative amount with two decimals (“-10.20”), and a zero share unsigned or not; a positive amount is an
-// income, which La Pince does not model.
+// income, which the import refuses (docs/decisions/revenus.md).
 const TRICOUNT_AMOUNT = /^(-?)(\d+\.\d{2})$/;
 
 // Strict, unlike the rest of the export: a field added to an amount (a second currency, a rate) could change what it means.

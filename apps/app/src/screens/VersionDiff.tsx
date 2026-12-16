@@ -92,7 +92,8 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
         if (expense === undefined) {
           return m.history_refund_none();
         }
-        const title = view.history.get(expense)?.at(-1)?.title ?? view.operations.find(({ id }) => id === expense)?.title;
+        // Its title as the list shows it, one waiting to be sent included; a deleted expense is no longer there.
+        const title = view.operations.find(({ id }) => id === expense)?.title ?? view.history.get(expense)?.at(-1)?.title;
         return title === undefined ? m.history_refund_unknown() : m.history_refund_title({ title });
       };
       return shift(named(change.before), named(change.after));
