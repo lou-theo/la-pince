@@ -1,6 +1,6 @@
-# Saisie d'une dépense
+# Saisie d'une dépense ou d'un revenu
 
-Routes sous `/g/:token` : `/operations/:id/modifier` et `/nouvelle-depense`.
+Routes sous `/g/:token` : `/operations/:id/modifier`, `/nouvelle-depense` et `/nouveau-revenu`.
 
 L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, montant à part ou part à virgule), et ouvre le formulaire sur toute saisie, remises comprises ; elle lit la version 2 partout (liste, détail avec ses montants à part et le montant de chaque payeur, soldes, filtres).
 
@@ -20,13 +20,17 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
 
-Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) ; « Revenu » est un bouton désactivé marqué « bientôt », sans effet.
+Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) et « Revenu » à son formulaire (section Revenu).
 
 « Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
 
-Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ReimbursementSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
+Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ChangeTypeSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
 
-La page de remboursement remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
+D'une dépense à un revenu, ou l'inverse, le titre, le montant, le jour, les payeurs et les membres cochés passent à l'autre formulaire (`carriedFields`), par l'état de l'entrée de l'historique, qu'un rechargement garde ; une question n'est posée que si autre chose se perdrait (`losesByCarrying`) : emoji, étiquettes, captures, répartition précisée, dépense d'origine.
+
+La feuille ouverte depuis un nouveau revenu ne propose pas « Dépense avec ticket » : la galerie ne s'ouvre que dans le geste qui la demande, que le changement de page interrompt.
+
+La page de remboursement, comme le formulaire de l'autre type, remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
 
 Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la saisie telle quelle.
 
@@ -81,6 +85,32 @@ Le repli en montants fixés garde les parts en dessous de zéro : chacune devien
 Un co-payeur demande la version 2, même à parts égales (poids de 100). La case « Payé par » et le rappel de l'étape de la répartition disent les payeurs, moi en dernier (« Joséphine et moi »), et la case porte leurs erreurs, dites après la première tentative d'enregistrement comme les autres : le montant d'un co-payeur vide, illisible ou à 0, dit aussi sur sa ligne ; des co-payeurs au total ou au-delà, refusés par le cœur (`copayers_reach_total`), dit aussi sur la ligne du premier payeur, qui passe à 0,00 en rouge dès la frappe.
 
 Sans total tapé, le total des payeurs est la somme des montants une fois toutes les lignes et tous les montants à part lisibles, comme à l'enregistrement. Les parts affichées ne dépendent pas des payeurs (`previewShares`). Une dépense à co-payeurs s'ouvre avec ses payeurs tels quels : la propriété d'ouverture vérifie aussi les paiements. Un remboursement vers celui qui le donne ne s'ouvre pas dans le formulaire, où seul un autre bénéficiaire lèverait son erreur, et se supprime seulement.
+
+## Revenu
+
+Décision [Revenus](../decisions/revenus.md). `IncomeForm.tsx` reprend les champs et les deux étapes d'une dépense (`FormTop.tsx`, `PayerSheet.tsx`, `SplitField.tsx`, `SplitStep.tsx`, `useSplitStep.ts`), « Reçu par » à la place de « Payé par », sans emoji, étiquettes ni ticket ; le modèle est dans `src/model/incomeForm.ts`.
+
+« Pour quelle dépense ? » (`RefundLink.tsx`), sous le titre, propose au plus deux dépenses dont le titre ressemble à celui du revenu (`refundSuggester`, dans core), jamais une dépense entièrement remboursée, et « Une autre », qui ouvre la feuille de toutes les dépenses avec une recherche par titre ; la section n'existe pas dans un groupe sans dépense.
+
+Dans cette feuille, une dépense entièrement remboursée est grisée et le dit, mais se choisit encore : il peut revenir plus que son montant.
+
+Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide, qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ.
+
+Tant que la répartition n'est pas touchée, elle suit la dépense (`follows`) : `resolveIncome` recalcule les parts à chaque rendu depuis les opérations du groupe ([calcul.md](calcul.md), Argent rendu sur une dépense), et la carte « Comme « Chalet » » les montre quand elles ne sont pas égales.
+
+L'étape de la répartition montre ces parts comme des montants tapés (`splitStepState`) : l'ouvrir ne change rien, y changer un montant, ou toucher un avatar de « Pour qui », en fait la répartition de la personne (`incomeActions`). « Répartir comme « Chalet » » la fait suivre de nouveau.
+
+Un revenu qui suit sa dépense s'enregistre en montants fixés, une part négative en remise de son seul membre (`incomeEntry`) : des parts égales recalculées sous l'identifiant du revenu ne donneraient pas le centime restant aux mêmes membres.
+
+À la modification, un revenu suit encore sa dépense si ses parts sont celles de la règle, à un centime près par membre (`followsRefund`) ; tant que son montant ne change pas, ses parts enregistrées restent telles quelles.
+
+Une dépense supprimée pendant que le formulaire est ouvert se dit « dépense supprimée », celle que le téléphone ne connaît pas « dépense introuvable » ; l'une et l'autre gardent le lien enregistré.
+
+« Modifier la dépense » dit, quand des revenus lui sont liés, « Les 40,00 € déjà rendus gardent leur répartition. » : la modifier ne réécrit aucun revenu.
+
+Tests : `incomeForm.test.ts` (champs touchés, parts suivies, ouverture et enregistrement au centime), `IncomeForm.test.tsx` (avec et sans dépense, hors ligne, changement de type, modification) ; bout en bout (`revenu-saisie.spec.ts`, groupes `income-form` et `income-form-other`) : saisie hors ligne puis modification sur un second téléphone, soldes comparés au centime à ceux du cœur.
+
+Captures : `nouveau-revenu`, `nouveau-revenu-depense`, `nouveau-revenu-recherche`, `revenu-modifier`, `depense-rendue-suppression`.
 
 ## Modèle
 
