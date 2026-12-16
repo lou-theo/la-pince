@@ -5,12 +5,13 @@ import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { OperationView } from '../model/group.ts';
 import { deletionOf } from '../model/operationForm.ts';
+import { refundedTotal, refundsOf } from '../model/refund.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import confirm from './ConfirmSheet.module.css';
 import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
 import sheet from './Me.module.css';
-import type { GroupView } from './view.ts';
+import { type GroupView, refundedText } from './view.ts';
 
 /**
  * « Supprimer « titre » ? », opened as it mounts: the deletion asks once more, since it reaches every phone of the group; the queue's refusal said
@@ -28,6 +29,8 @@ export function DeleteSheet({
   readonly onDeleted: () => void;
 }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The incomes given back on an expense go with it (decision `docs/decisions/revenus.md`).
+  const refunds = refundsOf(view.operations, operation.id);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<QueueError>();
   // A state is read at the next render: a second touch in the same frame would get through it.
@@ -60,6 +63,14 @@ export function DeleteSheet({
         {{ expense: m.operation_delete_text_expense, reimbursement: m.operation_delete_text_reimbursement, income: m.operation_delete_text_income }[
           operation.kind
         ]()}
+        {refunds.length === 0
+          ? null
+          : ` ${refundedText(refundedTotal(refunds), refunds.length, {
+              one: m.operation_delete_refund_one,
+              many: m.operation_delete_refund,
+              oneTimes: m.operation_delete_refunds_one,
+              manyTimes: m.operation_delete_refunds,
+            })}`}
       </p>
       {error === undefined ? null : (
         <p className={sheet.error} role="alert">

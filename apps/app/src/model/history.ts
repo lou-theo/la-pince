@@ -3,6 +3,7 @@ import {
   type Change,
   compareRevisions,
   computeEffect,
+  type Effect,
   type GroupEmoji,
   type Kind,
   knownTags,
@@ -356,6 +357,22 @@ export function deletedOperations(
     }
   }
   return deleted.sort((a, b) => listOrder(a.operation, b.operation));
+}
+
+/**
+ * The incomes that come back with an expense deleted once it is restored, those deleted on their own staying so; each by what it gave back
+ * (`refundedTotal`).
+ */
+export function refundsOfDeleted(
+  expense: OperationId,
+  history: ReadonlyMap<OperationId, readonly Change[]>,
+  outbox: readonly Operation[],
+): readonly { readonly effect: Effect }[] {
+  const ids = new Set([...history.keys(), ...outbox.map((revision) => revision.id)]);
+  return [...ids].flatMap((id) => {
+    const current = versionsOf(id, history.get(id), outbox).versions.at(-1);
+    return current !== undefined && isLive(current) && current.refundOf === expense ? [{ effect: computeEffect(id, current.entry) }] : [];
+  });
 }
 
 /** The deletion the list says of an operation, from its current version; none for one alive, or deleted by the import. */
