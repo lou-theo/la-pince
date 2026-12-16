@@ -730,8 +730,8 @@ const savedReceipt = (): Pick<Screen, 'reach' | 'leave'> => {
 };
 
 /**
- * The viewer of the captures of the order read on two captures, opened from the band of its split on capture `rank` (from 1), which the split
- * before did not open: absent there.
+ * The viewer of the captures of the order read on two captures, the second one `bottom`, opened from the band of its split on capture `rank`
+ * (from 1), which the split before did not open: absent there.
  */
 const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => Promise<void>, bottom = pauletteBottom): Promise<void> => {
   await receiptSplit(page, demo, [pauletteTop, bottom]);
