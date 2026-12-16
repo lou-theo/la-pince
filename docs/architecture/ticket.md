@@ -554,7 +554,7 @@ Les captures hors de l'écran sont `inert` : ni le focus ni un lecteur d'écran 
 
 Chaque capture est montrée à la largeur de l'écran (la colonne de l'app au plus), dans un SVG dont le `viewBox` est la taille de l'image lue : les boîtes des rangées s'y posent telles quelles, et une capture plus haute que la place défile verticalement, lisible sans zoom.
 
-Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise dans la couleur des remises de la saisie en thème clair, figée comme les autres, la capture restant blanche dans les deux thèmes ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille ; la légende ne nomme la remise que sur une capture qui en a une.
+Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise en violet, pour ne pas se confondre avec un plat ; ces couleurs sont les mêmes dans les deux thèmes, la capture restant blanche ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille ; la légende ne nomme la remise que sur une capture qui en a une.
 
 Sous l'image, la liste de `captureView` : « Lu sur la capture N », « 7 lignes » et l'état du total quand il ne tombe pas juste (« 6,00 € de trop » en rouge, « il manque 4,50 € »), puis chaque ligne avec sa pastille, son libellé (le jour en quelques lettres, le numéro en « Commande n° 4821 »), un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, une remise sans signe avec le mot « remise ».
 
@@ -582,7 +582,7 @@ Repères : `src/model/captureViewer.ts` (`captureView`, `captureRemoval`, `reope
 
 Ce modèle, sans écran, travaille comme celui de l'import sur le `FormState` de la saisie et la lecture du cœur (`ReceiptReading`), chaque capture désignée par une clé (`captures`) : celle que l'import lui donne pendant la saisie, la version de la capture gardée ensuite.
 
-`captureView` donne la visionneuse d'une capture : chaque rangée lue est encadrée selon ce qu'elle a été lue, plat, frais, remise (couleur « Remise » de la saisie), somme (total et sous-total) ou infos (restaurant, numéro, date), et « Déjà lu » quand sa ligne a été comptée sur une autre capture (`alreadyRead` du cœur).
+`captureView` donne la visionneuse d'une capture : chaque rangée lue est encadrée selon ce qu'elle a été lue, plat, frais, remise, somme (total et sous-total) ou infos (restaurant, numéro, date), et « Déjà lu » quand sa ligne a été comptée sur une autre capture (`alreadyRead` du cœur).
 
 Un restaurant, un numéro ou une date qu'une capture utile placée avant dans la lecture montre déjà, au même texte (au même jour pour une date), n'est ni encadré ni listé : c'est l'en-tête fixe qu'une plateforme répète sur chaque capture.
 

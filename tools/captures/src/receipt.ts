@@ -72,6 +72,13 @@ export const pauletteBottom: readonly ReceiptLine[] = [
   ...pauletteOrder.slice(wrapRow),
 ];
 
+// The second capture of the same order with a promotion of 8,00 €.
+export const pauletteBottomDiscounted: readonly ReceiptLine[] = [
+  ...pauletteBottom.slice(0, -1),
+  { text: 'Promotion', price: '-8,00 €' },
+  { text: 'Total', price: '57,18 €' },
+];
+
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
 /** The page of an invented capture, its rows one under the other. */
