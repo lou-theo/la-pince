@@ -18,7 +18,9 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) ; « Revenu » est un bouton désactivé marqué « bientôt », sans effet.
 
-« Remboursement » reprend le montant tapé, lu par le cœur (`typedCents`), et rien d'autre : titre, date, emoji, payeurs, répartition et captures sont perdus. Dès que l'un d'eux a été touché, ou que le montant est illisible ou à 0, le formulaire le demande d'abord (« Passer en remboursement ? Seul le montant sera gardé. », ou « Rien de cette dépense ne sera gardé. »).
+« Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
+
+Dès qu'autre chose que le montant a été touché, ou que le montant tapé est illisible ou à 0, « Remboursement » demande confirmation avant de quitter le formulaire (« Passer en remboursement ? Seul le montant sera gardé. », ou « Rien de cette dépense ne sera gardé. »).
 
 La page de remboursement remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
 
