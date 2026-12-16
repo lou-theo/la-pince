@@ -51,7 +51,7 @@ export function ReimbursementForm({ view, initial, back }: ReimbursementFormProp
   return (
     <>
       <FormBar frame={frame} heading={m.operation_reimbursement()} action={m.form_save()} />
-      <form id={frame.formId} ref={formRef} className={formStyles.form} onSubmit={frame.save} noValidate>
+      <form id={frame.formId} ref={formRef} className={formStyles.form} onSubmit={frame.save} noValidate inert={frame.sending}>
         <div className={styles.sides} data-invalid={sideError !== undefined}>
           <SideBox
             view={view}
