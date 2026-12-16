@@ -203,3 +203,54 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await expect(items.getByRole('button', { name: /^Wrap végétarien/ })).toHaveCount(1);
   await expect(page.getByText(/^1 capture · il manque 9,98\s€$/u)).toBeVisible();
 });
+
+test('an expense with a receipt being saved: its lines cannot be touched, so that no change is left out unsaid', async ({ page, browser }, info) => {
+  test.setTimeout(150_000);
+  const token = tokenFor(info.project.name, 'ticket-saving');
+  const capture = await receiptCapture(browser, pauletteOrder);
+  await openAs(page, token, 'Agathe');
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('dialog', { name: 'Type' })
+    .getByRole('button', { name: /^Dépense avec ticket/ })
+    .click();
+  await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
+  await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
+  await page.getByRole('button', { name: 'Passer à la répartition' }).click();
+  const items = page.getByRole('list', { name: 'Montants à part' });
+  const sheet = page.getByRole('dialog', { name: 'Montant à part' });
+  await items.getByRole('button', { name: /^Menu poulet croustillant/ }).click();
+  await sheet.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
+  await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByRole('button', { name: /^Partager les 4 à/ }).click();
+  await expect(page.getByText('Tout est attribué')).toBeVisible();
+
+  // The capture's reduction, a fraction of a second here, held as several long captures on a slow phone hold it.
+  await page.evaluate(() => {
+    const held = Promise.withResolvers<undefined>();
+    const toBlob = Reflect.get<HTMLCanvasElement, 'toBlob'>(HTMLCanvasElement.prototype, 'toBlob');
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      void held.promise.then(() => {
+        Reflect.apply(toBlob, this, args);
+      });
+    };
+    window.addEventListener('release-reduction', () => {
+      held.resolve(undefined);
+    });
+  });
+  const wrap = items.getByRole('button', { name: /^Wrap végétarien/ });
+  await wrap.scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Enregistrement…' })).toBeVisible();
+  // As a finger would, wherever the touch lands: the line does not open.
+  await wrap.click({ force: true });
+  await expect(sheet).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('release-reduction'));
+  });
+  await expect(page.getByRole('heading', { name: 'Chez Paulette Burgers' })).toBeVisible();
+});

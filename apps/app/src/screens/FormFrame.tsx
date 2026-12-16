@@ -28,6 +28,7 @@ export interface OperationFormFrame {
   readonly errors: FormErrors;
   readonly formId: string;
   readonly save: (event: SubmitEvent<HTMLFormElement>) => void;
+  /** Whether the operation is being saved, as it read when asked: the form goes inert, a change made then would be lost unsaid. */
   readonly sending: boolean;
   readonly queueError: QueueError | undefined;
   readonly close: () => void;

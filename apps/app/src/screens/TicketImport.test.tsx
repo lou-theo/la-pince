@@ -906,6 +906,31 @@ describe('the captures kept with an expense with a receipt', () => {
     expect(reader.reduced).toStrictEqual(['paulette.png']);
   });
 
+  it('leaves nothing to change while the expense is saved, then everything again when the phone could not keep it', async () => {
+    reader.held.set('reduce:paulette.png', () => undefined);
+    const { user } = await importingIn({ group: withPhotos }, 'paulette.png');
+    await screen.findByText('1 capture lue');
+    const store = IDBObjectStore.prototype;
+    const add = Reflect.get<IDBObjectStore, 'add'>(store, 'add');
+    vi.spyOn(store, 'add').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === 'outbox') {
+        throw new DOMException('full', 'QuotaExceededError');
+      }
+      return Reflect.apply<IDBObjectStore, typeof args, IDBRequest<IDBValidKey>>(add, this, args);
+    });
+    const form = () => screen.getByRole('list', { name: 'Montants à part' }).closest('form');
+    await saved(user);
+    await waitFor(() => {
+      expect(reader.reduced).toStrictEqual(['paulette.png']);
+    });
+    // Inert: a line touched again now would be missing from the expense being saved. The test environment only carries the attribute, whose
+    // effect `depense-avec-ticket.spec.ts` checks in the browsers.
+    expect(form()?.hasAttribute('inert')).toBe(true);
+    reader.held.get('reduce:paulette.png')?.();
+    expect((await screen.findByRole('alert')).textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
+    expect(form()?.hasAttribute('inert')).toBe(false);
+  });
+
   it('shows the captures to keep in the viewer, and takes none out by it while they are reduced', async () => {
     reader.held.set('reduce:haut.png', () => undefined);
     const { user, posted } = await importingIn({ group: withPhotos }, 'haut.png', 'bas.png');
