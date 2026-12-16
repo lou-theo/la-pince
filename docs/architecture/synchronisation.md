@@ -44,6 +44,12 @@ Captures facultatives (`captures`), sur une dépense seulement : les référence
 
 Étiquettes facultatives (`tags`), sur une dépense seulement : l'identifiant de chaque type vers celui de son étiquette, une par type, jamais contrôlées contre le groupe ([etiquettes.md](etiquettes.md), section « Étiquettes d'une dépense »).
 
+Dépense d'origine facultative (`refundOf`), sur un revenu seulement et jamais lui-même (`invalid_operation` sinon) : l'identifiant de la dépense dont il rend de l'argent. Le serveur ne vérifie pas qu'elle existe : elle peut attendre dans la file d'un autre téléphone. À la lecture, un lien mal formé est retiré sans refuser la version.
+
+Seul le téléphone lit un revenu comme supprimé avec sa dépense (`liveOperations`, `src/model/group.ts`), sur les versions courantes, file d'envoi comprise : le serveur garde et rend les deux telles quelles. Une dépense absente de la copie laisse compter le revenu.
+
+Une app d'avant les revenus refuse entière la page de changements qui en contient un : elle garde sa copie et sa file, continue d'envoyer, montre l'erreur de lecture et relit tout une fois à jour (`previousApp.test.ts`, son schéma figé dans le test).
+
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
 ### Envoi

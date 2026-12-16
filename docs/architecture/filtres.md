@@ -8,6 +8,8 @@ Une fonction pure garde, dans l'ordre de la liste, les opérations que tous les 
 
 « Payé par moi » n'est que la liste des payeurs réduite à moi, et une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris ; pressé avec « Me concerne », il garde ce qui me concerne ou ce que j'ai payé (une avance sans part comprise), les autres critères se cumulant.
 
+Un revenu n'est jamais gardé par qui a payé, même pour qui l'a reçu (`direction`), et l'est par ses concernés ; le type « Revenus » les garde seuls (décision [Revenus](../decisions/revenus.md), point 7).
+
 Concernés (part non nulle) : tous ou au moins un ; titre comparé sans casse ni accents ; montant sur le montant payé de l'opération (le total de son effet, remises retirées), bornes incluses, lues en centimes par `enteredAmountSchema` comme la saisie, une borne illisible ignorée et signalée.
 
 Période gardée sous la forme choisie (`Period` de `src/model/dates.ts` : tout, « 30 jours », « Cette année », jours du calendrier dont le dernier facultatif), changée en jours par `periodBounds` contre le jour du téléphone (`localDay`, relu à minuit et au retour de l'app au premier plan par `src/screens/useToday.ts`), pour que « 30 jours » reste les 30 derniers jours passé minuit, puis comparée aux jours des opérations (`YYYY-MM-DD`) comme chaînes, bornes incluses.
@@ -20,7 +22,7 @@ Repères : décision [Étiquettes des dépenses](../decisions/etiquettes.md), po
 
 `ListFilter.tags` liste les étiquettes choisies, chacune avec son type, `null` pour « Sans <type> » : le filtre garde le type pour que `keeps` n'ait pas à lire le groupe.
 
-Dès qu'une étiquette est choisie, seules les dépenses restent, jamais un remboursement, même sous le type « Remboursements » (« Aucun résultat ») ; dans un type, une dépense qui a l'une des étiquettes choisies, entre types, une dépense qui satisfait chacun.
+Dès qu'une étiquette est choisie, seules les dépenses restent, jamais un remboursement ni un revenu, même sous le type « Remboursements » (« Aucun résultat ») ; dans un type, une dépense qui a l'une des étiquettes choisies, entre types, une dépense qui satisfait chacun.
 
 « Sans <type> » garde une dépense sans étiquette de ce type que le groupe a encore (`OperationView.tags`, lu par `knownTags`) et compte comme une étiquette du type : avec une étiquette du même type, l'une ou l'autre.
 
@@ -48,11 +50,15 @@ Les autres critères s'appliquent à cette dernière version vivante (titre, mon
 
 Une supprimée est une carte estompée, titre barré, avec l'avatar estompé de qui l'a supprimée et « Supprimée par Basile, dim. 22 nov. » (« par moi », « Supprimé » pour un remboursement, sans jour quand la suppression n'a pas d'heure), et « Supprimée » à droite à la place de ma part ; son toucher ouvre son détail ([detail.md](detail.md)).
 
+Un revenu supprimé avec sa dépense est listé à son propre jour, « Supprimé avec « Chalet » », avec l'avatar de qui a supprimé la dépense ; il l'est aussi, sans avatar, quand l'import l'a supprimée, alors que cette dépense reste absente de la liste.
+
 Le résumé la dit par une étiquette « Avec les supprimées » ou « Seules les supprimées », icône corbeille, en couleur de danger, après celle du type ; le bouton de la feuille compte toutes les lignes affichées, supprimées comprises.
 
 ## Chiffre au-dessus de la liste
 
-Au-dessus de la liste, `listHeading` donne, sans filtre, mon solde sur tout le groupe (file d'envoi comprise, comme l'écran Soldes, vers lequel la ligne mène), masqué sur un groupe sans opération ; filtrée, un gros chiffre que seuls les critères de personnes choisissent (`headlineFocus` : « J'ai payé », « Ma part » ou « Total »), les autres critères ne faisant que réduire l'ensemble compté, ou les remboursements et leur total quand rien d'affiché ne compte comme dépense ; rien sur une liste vide (décision [Statistiques](../decisions/statistiques.md)).
+Au-dessus de la liste, `listHeading` donne, sans filtre, mon solde sur tout le groupe (file d'envoi comprise, comme l'écran Soldes, vers lequel la ligne mène), masqué sur un groupe sans opération ; filtrée, un gros chiffre que seuls les critères de personnes choisissent (`headlineFocus` : « J'ai payé », « Ma part » ou « Total »), les autres critères ne faisant que réduire l'ensemble compté, ou les remboursements et les revenus quand rien d'affiché ne compte comme dépense ; rien sur une liste vide (décision [Statistiques](../decisions/statistiques.md)).
+
+Sans dépense affichée, remboursements et revenus ont chacun leur ligne, leur nombre et leur total (`apartFigures`), jamais additionnés.
 
 L'en-tête ne compte que les opérations vivantes de `listing` (`live`), jamais une supprimée : quand des supprimées sont affichées, son libellé devient « Total, hors supprimées » (« Ma part, hors supprimées », etc.), sa ligne de détails gardée ; avec « Seules », aucune vivante, aucun chiffre.
 

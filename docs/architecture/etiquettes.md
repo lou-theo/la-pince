@@ -49,7 +49,7 @@ Une migration de données a été écartée : elle s'écrirait à la main, contr
 
 Les étiquettes d'une version de dépense (`tags`, `revisionTagsSchema`) sont un objet de l'identifiant du type vers l'identifiant de l'étiquette, à la racine de la version, à côté des captures : un type n'y porte qu'une étiquette par construction.
 
-Au moins une entrée, le champ étant absent sans étiquette, et au plus 50 (`MAX_REVISION_TAGS`), bien au-dessus des 10 types vivants possibles, une version pouvant citer des types supprimés depuis ; refusé sur un remboursement et sur une suppression (`invalid_operation`).
+Au moins une entrée, le champ étant absent sans étiquette, et au plus 50 (`MAX_REVISION_TAGS`), bien au-dessus des 10 types vivants possibles, une version pouvant citer des types supprimés depuis ; refusé sur un remboursement, sur un revenu et sur une suppression (`invalid_operation`).
 
 Le serveur ne vérifie jamais que les étiquettes ou les types existent : une dépense saisie hors ligne avant une suppression ne doit pas être perdue.
 
@@ -57,7 +57,7 @@ La version s'écrit en JSON aux clés triées : les mêmes étiquettes renvoyée
 
 Ni un type ni une étiquette ne s'appellent `__proto__` (`tagTypeIdSchema`, `tagIdSchema`, refusés à leur création) : zod retire cette clé de l'objet des étiquettes d'une version, et un objet compté par étiquette en ferait son prototype.
 
-À la lecture des changements (`changeSchema`), des étiquettes mal formées sont retirées sans refuser la version, comme celles d'un remboursement, comme les captures.
+À la lecture des changements (`changeSchema`), des étiquettes mal formées sont retirées sans refuser la version, comme celles d'un remboursement ou d'un revenu, comme les captures.
 
 `knownTags(tags, group)` donne les étiquettes d'une version que le groupe a encore : une étiquette vivante, archivée ou non, rangée sous son propre type, lui-même vivant ; tout le reste (étiquette ou type inconnu ou supprimé, étiquette rangée sous un autre type) est retiré, l'app ne le montrant nulle part. Elle lit les seuls champs propres de l'objet, quel que soit leur nom.
 
@@ -154,7 +154,7 @@ Il porte `aria-pressed` (vrai pour `preselected` et `chosen`) et un libellé qui
 
 `liveTagsOf` et `archivedTagsOf` donnent les étiquettes d'un type, non archivées ou archivées, dans l'ordre de leurs noms (sans casse ni accents) ; `searchTags` retrouve une étiquette par le début des mots de son nom ou de ses mots-clés, archivées comprises, comme la recherche des emoji du groupe.
 
-`tagUses(view.operations)` compte, pour chaque étiquette, les dépenses qui la portent (`OperationView.tags`, donc sans étiquette ni type inconnus ou supprimés), en attente comprises, remboursements exclus, et la place de sa dernière utilisation ; calculé une fois par tableau d'opérations, comme les usages des emoji du groupe.
+`tagUses(view.operations)` compte, pour chaque étiquette, les dépenses qui la portent (`OperationView.tags`, donc sans étiquette ni type inconnus ou supprimés), en attente comprises, remboursements et revenus exclus, et la place de sa dernière utilisation ; calculé une fois par tableau d'opérations, comme les usages des emoji du groupe.
 
 `byRecentUse` ordonne les dernières utilisées en tête, puis les jamais utilisées par nom.
 
@@ -294,7 +294,7 @@ Une étiquette présélectionnée puis archivée ou supprimée ailleurs dispara�
 
 Ce qui s'enregistre (`savedTags`, passé à `useOperationForm` comme l'emoji) se calcule sur l'état final : les étiquettes choisies que le groupe connaît, puis, sur une nouvelle dépense, les présélections du moteur pour les types sans entrée ; une présélection posée par une première lettre et perdue ensuite ne s'enregistre pas.
 
-`readForm` écrit les entrées non nulles (`revisionTagsOf`) et omet le champ quand il n'en reste aucune ou sur un remboursement, deux cas que le schéma refuse.
+`readForm` écrit les entrées non nulles (`revisionTagsOf`) et omet le champ quand il n'en reste aucune ou sur une autre nature qu'une dépense, deux cas que le schéma refuse.
 
 En modification, le formulaire part des étiquettes de la version courante telles qu'écrites (`OperationView.rawTags`), types et étiquettes inconnus compris, invisibles, et les réenregistre : une étiquette créée par un autre téléphone entre la lecture du groupe et celle des changements serait sinon effacée. Un choix fait dans le formulaire et supprimé depuis, lui, est retiré.
 
