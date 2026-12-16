@@ -47,6 +47,8 @@ export interface FormSteps {
 }
 
 interface OperationFormOptions {
+  /** The form a change is judged against, when `initial` already holds something typed on another screen; `initial` otherwise. */
+  readonly opened?: FormState;
   /** The steps of a form in several. */
   readonly steps?: FormSteps;
   /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
@@ -74,12 +76,12 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
+  { opened: openedAs, steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import, and of an expense saved with its captures, does what `formReducer` does on a form without read lines.
   const [state, dispatch] = useReducer(savedReceiptReducer, initial);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
-  const [opened] = useState(initial);
+  const [opened] = useState(openedAs ?? initial);
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);

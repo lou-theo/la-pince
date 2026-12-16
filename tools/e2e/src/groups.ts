@@ -25,6 +25,7 @@ export const scenarios = [
   'discount-typed',
   'payers',
   'expense-type',
+  'expense-to-reimbursement',
   'ticket',
   'ticket-viewer',
   'ticket-saving',

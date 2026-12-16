@@ -2,6 +2,14 @@
 
 Routes sous `/g/:token` : `/soldes` avec `/soldes/virements`, et `/nouveau-remboursement` (page libre : `?de=` ou `?a=` y mettent un membre d'un côté, `?a=` seul laissant à choisir qui donne, et `?retour=` l'écran des soldes ou la fiche où la croix ramène).
 
+Ouverte depuis la feuille des types d'une nouvelle dépense ([saisie.md](saisie.md)), la page reçoit aussi `?montant=`, le montant déjà tapé, et `?retour=/`, la liste des dépenses.
+
+`?montant=` est en centimes entiers, relu par `linkedAmount` (`back.ts`) : absent, à 0, au-delà du plafond ou mal écrit, le champ s'ouvre vide, sans erreur.
+
+Un montant venu ainsi compte comme une saisie commencée : fermer la page demande « Abandonner cette saisie ? ».
+
+La grille des membres ignore les touchers pendant 0,4 s à son ouverture : sur un petit écran elle s'ouvre sous le doigt, et le second toucher d'un double appui sur « Remboursement » y choisirait quelqu'un.
+
 Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcul.md), le bandeau « Annuler » dans [interface.md](interface.md), les pastilles et la feuille « Rembourser Gaspard » de mes lignes à payer dans [groupe.md](groupe.md), section Moyens de remboursement.
 
 ## Modèle

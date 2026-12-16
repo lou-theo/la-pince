@@ -3,6 +3,7 @@ import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, use
 import { useLocation, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { reimbursementHref } from '../model/back.ts';
 import {
   captureAdding,
   captureRemovable,
@@ -23,6 +24,7 @@ import {
   type FormAction,
   type FormErrors,
   type FormState,
+  hasChanged,
   isCustomized,
   onlySplitErrors,
   payerRest,
@@ -30,6 +32,7 @@ import {
   payersTotal,
   reachedByDiscounts,
   typedSum,
+  typedTotal,
 } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
@@ -55,11 +58,12 @@ import layout from './Layout.module.css';
 import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
+import { ReimbursementSheet } from './ReimbursementSheet.tsx';
 import split from './SplitStep.module.css';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand } from './TicketBand.tsx';
-import { type ExpenseType, TypeSheet } from './TypeSheet.tsx';
+import { type ChosenType, TypeSheet } from './TypeSheet.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
@@ -223,6 +227,24 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     ticket.clear();
     dispatch({ type: 'plain' });
   };
+  // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
+  // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
+  const carried = typedTotal(state);
+  const [reimbursing, setReimbursing] = useState(false);
+  const toReimbursement = () => {
+    navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
+  };
+  const askReimbursement = () => {
+    if (frame.sending) {
+      return;
+    }
+    const left = carried === undefined ? state : { ...state, amount: initial.amount };
+    if (ticket.state.captures.length > 0 || hasChanged(initial, left)) {
+      setReimbursing(true);
+    } else {
+      toReimbursement();
+    }
+  };
   // The captures added to a saved expense, after those it keeps, as the bands and the viewer show them.
   const shown = adding && kept !== undefined ? withAdded(kept.captures, ticket.state) : ticket.state;
   const picture = (key: string) => kept?.picture(key) ?? ticket.picture(key);
@@ -383,6 +405,11 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     />
   );
 
+  // The browser's forward to the split's step takes the sheet away without closing it: it would open again on the way back.
+  if (splitStep && reimbursing) {
+    setReimbursing(false);
+  }
+
   if (splitStep && !reloaded) {
     return (
       <>
@@ -455,12 +482,23 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         chooseType={!editing}
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={openSplitStep}
+        onReimbursement={askReimbursement}
         receipt={receipt}
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
         question={leavingQuestion}
       />
+      {reimbursing ? (
+        <ReimbursementSheet
+          keepsAmount={carried !== undefined}
+          sending={frame.sending}
+          onConfirm={toReimbursement}
+          onClosed={() => {
+            setReimbursing(false);
+          }}
+        />
+      ) : null}
       {galleryInput}
     </>
   );
@@ -603,6 +641,8 @@ interface ExpenseStepProps {
   readonly submit: string;
   /** Opens the split's step. */
   readonly onSplit: () => void;
+  /** Leaves for the page of a reimbursement. */
+  readonly onReimbursement: () => void;
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
@@ -629,6 +669,7 @@ function ExpenseStep({
   chooseType,
   submit,
   onSplit,
+  onReimbursement,
   receipt,
   kept,
   question,
@@ -802,10 +843,12 @@ function ExpenseStep({
       {types ? (
         <TypeSheet
           type={importing ? 'receipt' : 'expense'}
-          onChoose={(type: ExpenseType) => {
+          onChoose={(type: ChosenType) => {
             if (type === 'receipt') {
               // In the gesture that touched the type: a browser opens the gallery only then.
               receipt.openGallery();
+            } else if (type === 'reimbursement') {
+              onReimbursement();
             } else {
               receipt.leave();
             }

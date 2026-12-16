@@ -6,7 +6,7 @@ import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 /**
- * The sheet that asks before something is taken away (decision `docs/decisions/principes-d-interface.md`), a modal dialog at the bottom of the
+ * The sheet that asks before something is taken away or given up (decision `docs/decisions/principes-d-interface.md`), a modal dialog at the bottom of the
  * screen that its caller opens: its title, then what the caller says in it (`children`) and its buttons. It stays open while `busy`.
  */
 export function ConfirmSheet({
@@ -60,14 +60,18 @@ const focusedOnOpening = (button: HTMLButtonElement | null) => {
   button?.setAttribute('autofocus', '');
 };
 
-/** The red button that does what the sheet asks, then « Annuler ». */
+/** The button that does what the sheet asks, red, or `accent` when nothing saved is lost; then « Annuler », or `cancel`. */
 export function ConfirmButtons({
   submit,
+  tone = 'danger',
+  cancel,
   busy,
   onSubmit,
   onCancel,
 }: {
   readonly submit: string;
+  readonly tone?: 'danger' | 'accent';
+  readonly cancel?: string;
   readonly busy: boolean;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
@@ -75,7 +79,7 @@ export function ConfirmButtons({
   return (
     <>
       <button
-        className={`${sheet.submit ?? ''} ${styles.danger ?? ''}`}
+        className={`${sheet.submit ?? ''} ${styles.submit ?? ''} ${tone === 'danger' ? (styles.danger ?? '') : ''}`}
         type="button"
         aria-disabled={busy}
         onClick={() => {
@@ -87,7 +91,7 @@ export function ConfirmButtons({
         {submit}
       </button>
       <button ref={focusedOnOpening} className={styles.cancel} type="button" disabled={busy} onClick={onCancel}>
-        {m.remove_cancel()}
+        {cancel ?? m.remove_cancel()}
       </button>
     </>
   );
