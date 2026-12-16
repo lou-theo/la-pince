@@ -1,4 +1,4 @@
-import type { Effect, MemberId } from '@la-pince/core';
+import { type Effect, type MemberId, shownItems } from '@la-pince/core';
 
 import { enteredAmount, type OperationView, owedTo } from './group.ts';
 import { editForm, weightHundredthsOf } from './operationForm.ts';
@@ -72,7 +72,7 @@ export function detailSplit(operation: OperationView): DetailSplit {
   }
   const form = editForm(operation);
   // The entry's own separate amounts: a form that can only say the entry by typing every share folds them into those shares.
-  const items = (operation.entry.version === 2 ? (operation.entry.items ?? []) : []).map((item): DetailItem => ({
+  const items = shownItems(operation.entry).map((item): DetailItem => ({
     label: item.label,
     description: item.description,
     amount: Math.abs(item.amount),
@@ -85,7 +85,7 @@ export function detailSplit(operation: OperationView): DetailSplit {
   const heading = headingOf(operation, form, items);
   // Amounts typed say something only beside separate amounts or open lines; alone (or folded) they are each member's total again. Read in the entry,
   // never in a form that folds it into typed shares, whose discounts would show those shares as typed.
-  const showTyped = heading?.kind === 'left' || form.items.length > 0;
+  const showTyped = heading?.kind === 'left' || (form.items.length > 0 && items.length > 0);
   const fixed = new Map(operation.entry.lines.flatMap((line) => ('amount' in line ? [[line.member, line.amount] as const] : [])));
   const lines = form.checked.map((member): DetailLine => {
     const discount = partsOf(member, true);
@@ -112,6 +112,14 @@ function headingOf(operation: OperationView, form: ReturnType<typeof editForm>, 
   if (form.mode === 'equal') {
     const amounts = form.checked.map((member) => shareOf(operation.effect, member));
     return { kind: 'equal', low: Math.min(...amounts), high: Math.max(...amounts) };
+  }
+  // An income is written in fixed amounts whatever the split it was given: shares a cent apart at most are an equal split of it.
+  if (operation.kind === 'income' && items.length === 0 && form.mode === 'amounts') {
+    const amounts = form.checked.map((member) => shareOf(operation.effect, member));
+    const [low, high] = [Math.min(...amounts), Math.max(...amounts)];
+    if (high - low <= 1) {
+      return { kind: 'equal', low, high };
+    }
   }
   const heading = splitHeading(form);
   // Separate amounts may take all that typed amounts leave: the open lines then share nothing, which « Reste 0,00 € » would say wrongly.

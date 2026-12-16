@@ -386,7 +386,7 @@ describe('an income opened', () => {
       items: [{ amount: -600, members: ['m2'] }],
     };
     await openAsBruno(nextToken(), '/operations/op-back', { more: [change({ id: 'op-back', date: '2026-12-02', title: 'Rendu', entry })] });
-    expect(within(article()).getByText(/^14,00\s€ reçus$/)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Rendu' }).nextElementSibling?.textContent).toMatch(/14,00\s€$/);
     const received = within(article()).getByRole('region', { name: 'Argent reçu' });
     expect(within(received).getAllByRole('listitem').map(spokenText)).toStrictEqual(['Alice9,00\u00a0€', 'Moi5,00\u00a0€']);
     // The 5,00 € I received, and the 6,00 € my share is below zero.

@@ -163,10 +163,12 @@ export function myShare(effect: Effect, member: MemberId): number {
 
 /**
  * The amount of an operation as entered, before its discounts (20,00 € of pizzas): its effect's total is what was paid (5,00 € with a code of
- * 15,00 €), which a version 1, without discounts, always says.
+ * 15,00 €), which a version 1, without discounts, always says. Of an income, what was received: its discounts only write shares below zero
+ * (`shownItems`).
  */
 export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
-  return operation.entry.version === 2 ? operation.entry.total : operation.effect.total;
+  const { entry, effect } = operation;
+  return entry.version === 2 && entry.kind !== 'income' ? entry.total : effect.total;
 }
 
 /** What that member paid of the operation, or received of an income, 0 when they are none of its payers. */

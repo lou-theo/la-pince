@@ -510,6 +510,42 @@ describe('the totals of the detail', () => {
     const split = detailSplit(operation);
     expect(totalsOf(split)).toStrictEqual({ agathe: -833, basile: 667, capucine: 666 });
     expect(split.lines.find((line) => line.member === 'agathe')?.owed).toBe(833);
-    expect(split.items).toMatchObject([{ amount: 833, members: ['agathe'], discount: true }]);
+    // The discount that writes her share below zero is not a separate amount of the income, and 5,00 is all it says it is.
+    expect(split.items).toStrictEqual([]);
+    expect(split.heading).toStrictEqual({ kind: 'amounts', amount: 500 });
+    expect(split.lines.map(({ typed, separate, discount }) => [typed, separate, discount])).toStrictEqual([
+      [undefined, 0, 0],
+      [undefined, 0, 0],
+      [undefined, 0, 0],
+    ]);
+  });
+
+  it('says in equal shares an income written in fixed amounts a cent apart at most, whoever has the leftover cents', () => {
+    const headingOf = (kind: 'income' | 'expense', amounts: readonly number[]) =>
+      detailSplit(
+        operationOf({
+          version: 1,
+          kind,
+          payer: 'basile',
+          lines: amounts.map((amount, index) => ({ member: ['agathe', 'basile', 'capucine'][index], amount })),
+        }),
+      ).heading;
+    for (const amounts of [
+      [3_334, 3_333, 3_333],
+      [3_333, 3_334, 3_333],
+      [3_333, 3_333, 3_334],
+    ]) {
+      expect(headingOf('income', amounts)).toStrictEqual({ kind: 'equal', low: 3_333, high: 3_334 });
+    }
+    expect(headingOf('income', [1_000, 1_000, 1_000])).toStrictEqual({ kind: 'equal', low: 1_000, high: 1_000 });
+    expect(headingOf('income', [1_000, 1_000, 1_002])).toStrictEqual({ kind: 'amounts', amount: 3_002 });
+    // Whoever has the leftover cent, an expense keeps the words it was typed in.
+    expect(
+      [
+        [3_334, 3_333, 3_333],
+        [3_333, 3_334, 3_333],
+        [3_333, 3_333, 3_334],
+      ].filter((amounts) => headingOf('expense', amounts)?.kind === 'amounts'),
+    ).toHaveLength(2);
   });
 });

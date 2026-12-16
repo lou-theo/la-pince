@@ -250,7 +250,6 @@
   "operation_discount": "remise",
   "operation_discount_each": "{amount} de moins chacun",
   "operation_paid_amount": "{amount} payés",
-  "operation_received_amount": "{amount} reçus",
   "operation_tags": "Étiquettes",
   "balances_title": "Soldes",
   "balances_ahead_banner": "Les rentiers",

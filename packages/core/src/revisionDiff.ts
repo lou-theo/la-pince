@@ -73,6 +73,9 @@ const amountOf = (list: readonly (Share | Payment)[] | undefined, member: Member
 /** The amount of an expense as entered, before its discounts: what was paid for a version 1, which has none. */
 const enteredAmount = (entry: Entry, effect: Effect): Cents => (entry.version === 2 ? entry.total : effect.total);
 
+/** The amount the screens say: as entered, or of an income what was received (`shownItems`). */
+const shownAmount = (entry: Entry, effect: Effect): Cents => (entry.kind === 'income' ? effect.total : enteredAmount(entry, effect));
+
 /** The members whose amount differs between two lists, 0 where absent, ordered by member. */
 function memberShifts(before: readonly (Share | Payment)[], after: readonly (Share | Payment)[]): MemberAmounts[] {
   return [...new Set([...before, ...after].map((amount) => amount.member))]
@@ -123,6 +126,14 @@ function sharesAt(revision: LiveRevision, effect: Effect, entered: Cents): reado
 }
 
 const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 2 ? (entry.items ?? []) : []);
+
+/**
+ * The separate amounts the screens show. An entry has no line below zero: an income writes the share below zero of a member who gives back a discount
+ * as a discount of theirs, which that share already says.
+ */
+export const shownItems = (entry: Entry): readonly EntryItem[] =>
+  entry.kind === 'income' ? itemsOf(entry).filter((item) => item.amount > 0) : itemsOf(entry);
+
 const itemKey = (item: EntryItem): string => canonicalJson({ ...item, members: item.members.toSorted(compareIds) });
 
 /** The items of `items` that `others` does not have, each item of `others` matching one only, in the order of `items`. */
@@ -173,16 +184,17 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   if (canonicalJson(tagsOf(before)) !== canonicalJson(tagsOf(after))) {
     changes.push({ field: 'tags', before: tagsOf(before), after: tagsOf(after) });
   }
-  const amount = enteredAmount(after.entry, is);
-  if (enteredAmount(before.entry, was) !== amount) {
-    changes.push({ field: 'amount', before: enteredAmount(before.entry, was), after: amount });
+  const amounts = { before: shownAmount(before.entry, was), after: shownAmount(after.entry, is) };
+  if (amounts.before !== amounts.after) {
+    changes.push({ field: 'amount', ...amounts });
   }
   if (memberShifts(paymentsAt(before.entry, was, is.total), is.payments).length > 0) {
     changes.push({ field: 'payers', members: memberShifts(was.payments, is.payments) });
   }
-  const addedItems = unmatched(itemsOf(after.entry), itemsOf(before.entry));
-  const removedItems = unmatched(itemsOf(before.entry), itemsOf(after.entry));
-  if (memberShifts(sharesAt(before, was, amount), is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
+  const addedItems = unmatched(shownItems(after.entry), shownItems(before.entry));
+  const removedItems = unmatched(shownItems(before.entry), shownItems(after.entry));
+  const broughtToAmount = amounts.before === amounts.after ? was.shares : sharesAt(before, was, enteredAmount(after.entry, is));
+  if (memberShifts(broughtToAmount, is.shares).length > 0 || addedItems.length > 0 || removedItems.length > 0) {
     changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
   }
   const addedCaptures = missingFrom(capturesOf(after), capturesOf(before));

@@ -552,6 +552,31 @@ describe('compareRevisions', () => {
       expect(sameContent(ofChalet, revision({ entry: received(4000), refundOf: 'chalet' }))).toBe(true);
     });
 
+    it('tells what was received and the shares, never the discount that writes a share below zero', () => {
+      // 5,00 received of 20,00 of pizzas with a code of 15,00 for Agathe, then 4,00, the share of Agathe alone moving.
+      const refunded = (agatheShare: number, total = 1333) => ({
+        version: 2,
+        kind: 'income',
+        payer: 'basile',
+        total,
+        lines: [{ member: 'basile', amount: total }],
+        items: [{ amount: agatheShare, members: ['agathe'] }],
+      });
+      const before = revision({ entry: refunded(-833) });
+      const after = revision({ entry: refunded(-933) });
+      expect(changeOf(before, after, 'amount')).toStrictEqual({ field: 'amount', before: 500, after: 400 });
+      expect(changeOf(before, after, 'split')).toStrictEqual({
+        field: 'split',
+        members: [{ member: 'agathe', before: -833, after: -933 }],
+        addedItems: [],
+        removedItems: [],
+      });
+      // The same 5,00 received, split another way: no change of the amount.
+      const same = revision({ entry: refunded(-733, 1233) });
+      expect(fields(before, same)).toStrictEqual(['split']);
+      expect(fields(before, revision({ entry: refunded(-833) }))).toStrictEqual([]);
+    });
+
     it('gives the expense after the day, where the summary says it', () => {
       const before = revision({ entry: received(4000) });
       const after = revision({ title: 'Remboursé', date: '2026-11-22', entry: received(5000), refundOf: 'chalet' });

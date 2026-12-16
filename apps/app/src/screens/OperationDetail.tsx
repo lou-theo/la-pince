@@ -223,9 +223,7 @@ export function OperationBody({
             <p className={styles.day}>{formatDayShort(operation.date)}</p>
             {/* An expense with discounts: the amount entered above, what was paid under it (« 20,00 €, 5,00 € payés »). */}
             {entered === operation.effect.total ? null : (
-              <p className={styles.day}>
-                {struck((received ? m.operation_received_amount : m.operation_paid_amount)({ amount: formatCents(operation.effect.total) }))}
-              </p>
+              <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(operation.effect.total) }))}</p>
             )}
           </div>
           {operation.refundOf === undefined || followed ? null : <RefundLine view={view} expense={operation.refundOf} />}
