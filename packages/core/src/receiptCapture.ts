@@ -79,11 +79,13 @@ export const receiptRowSchema = z.strictObject({
   text: receiptTextSchema,
   /**
    * The amount retained, always positive: the price of the whole row for a dish ordered several times, the amount taken off for a discount, the
-   * total as printed for a total, which is after the discounts.
+   * total as printed for a total, which is after the discounts but before a voucher.
    */
   amount: positiveCentsSchema.optional(),
   /** The amount the other reading of the capture gave, when the two disagree, for the order's total to settle. */
   otherReading: positiveCentsSchema.optional(),
+  /** A discount the receipt shows as a means of payment (« Payé avec crédit ou bon »): its total is before it, when it is after any other. */
+  voucher: z.literal(true).optional(),
   /** A dish: how many were ordered, 1 when the row shows no number. */
   quantity: z.int().min(1).max(99).optional(),
   /** A dish: the choices shown under it (see `choicesUnder`), without their prices, which are in the dish's. */
@@ -158,6 +160,8 @@ function isPaler(contrast: number | undefined, reference: number | undefined): b
 const TOTAL = /^total\b/u;
 const SUBTOTAL = /^sous[\s-]?total\b/u;
 const PAYMENT = /^(?:paye|paiement|regle)\b/u;
+// Deliveroo's voucher, « Payé avec bon » or « Payé avec crédit ou bon »: nearly always a promotion for the whole order, so a discount.
+const VOUCHER = /^paye avec (?:\S+ ou )?bons?\b/u;
 const DISCOUNT = /^(?:promo|reduction|remise|code|offre|coupon|bon de reduction)/u;
 const SAVINGS = /^economies?\b/u;
 const FEE = /^(?:frais|pourboire|supplement|service|livraison|emballage|taxe|commission|majoration)/u;
@@ -412,17 +416,18 @@ export function readReceiptCapture(capture: ReceiptCaptureOcr, context: { readon
     if (row.price !== undefined) {
       closeDish();
       const key = keywords(row.label);
-      const role = rowRole(key, row.price, footer);
+      const voucher = VOUCHER.test(key);
+      const role = voucher ? 'discount' : rowRole(key, row.price, footer);
       footer ||= role === 'subtotal' || (role === 'fee' && FOOTER.test(readQuantity(key)?.rest ?? key));
       const amount = amountOf(row.price);
-      // A payment is no line of the order; nor is a free dish or fee (“0,00 €”), as a separate amount is never 0.
+      // A payment other than a voucher is no line of the order; nor is a free dish or fee (“0,00 €”), as a separate amount is never 0.
       if (role === undefined || amount === undefined) {
         return;
       }
       const other = amountOf(row.other);
       const amounts = { amount, ...(other === undefined ? {} : { otherReading: other }) };
       if (role !== 'dish') {
-        keep(box, { role, text: cutText(row.label, MAX_RECEIPT_TEXT_LENGTH), ...amounts });
+        keep(box, { role, text: cutText(row.label, MAX_RECEIPT_TEXT_LENGTH), ...amounts, ...(voucher ? { voucher } : {}) });
         return;
       }
       const quantity = readQuantity(row.label);

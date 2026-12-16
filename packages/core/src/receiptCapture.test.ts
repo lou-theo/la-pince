@@ -59,7 +59,21 @@ describe('readReceiptCapture on Deliveroo', () => {
       { role: 'dish', text: 'Limonade', quantity: 1, amount: cents(350) },
       { role: 'fee', text: 'Frais de service', amount: cents(249) },
       { role: 'total', text: 'Total', amount: cents(4769) },
+      { role: 'discount', text: 'Payé avec bon', amount: cents(2000), voucher: true },
     ]);
+  });
+
+  it('reads a voucher as a discount, « crédit ou bon » too, never another means of payment', () => {
+    const paidWith = (text: string) => read([...deliverooDish(1, 'Burger', '9,00 €'), { text: 'Total', price: '9,00 €' }, { text, price: '4,00 €' }]);
+    expect(withoutBoxes(paidWith('Payé avec crédit ou bon')).at(-1)).toStrictEqual({
+      role: 'discount',
+      text: 'Payé avec crédit ou bon',
+      amount: cents(400),
+      voucher: true,
+    });
+    for (const payment of ['Payé avec Cartes Bancaires', 'Payé avec carte de crédit', 'Payé avec Bonifia']) {
+      expect(paidWith(payment).rows.map((row) => row.role)).toStrictEqual(['dish', 'total']);
+    }
   });
 
   it('places each row on the capture, a dish over its name only', () => {

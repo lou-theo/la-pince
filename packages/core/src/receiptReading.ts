@@ -55,9 +55,9 @@ export interface ReceiptOrder {
   readonly fees: readonly ReceiptCharge[];
   readonly discounts: readonly ReceiptCharge[];
   readonly subtotal?: Cents;
-  /** As printed: after the discounts. */
+  /** As printed: after the discounts, but before a voucher (« Payé avec bon »), which is one of `discounts`. */
   readonly total?: Cents;
-  /** The amount of the expense, before the discounts: the total plus the discounts, which the receipt has already taken off. */
+  /** The amount of the expense, before the discounts: the total plus those the receipt has already taken off, a voucher not among them. */
   readonly amount?: Cents;
   /** The dishes and fees against `amount`. */
   readonly check: TotalCheck;

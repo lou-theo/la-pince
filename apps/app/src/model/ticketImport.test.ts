@@ -175,6 +175,25 @@ describe('withReading', () => {
     expect(paidLine(apply(state, { type: 'amount', value: '8,00' }))).toBeUndefined();
   });
 
+  it('gives a voucher to the members checked as a discount, the amount the total printed, which is before it', () => {
+    const voucher = reading({
+      dishes: [dish('Kebab', [1500], [at(0, 0)]), dish('Galette', [1300], [at(0, 1)])],
+      discounts: [charge('Payé avec crédit ou bon', 800, [at(0, 3)])],
+      total: cents(2800),
+      amount: cents(2800),
+    });
+    // Left empty, or typed as a bank account shows it.
+    for (const typed of ['', '20,00']) {
+      const { state } = imported(apply(expense(), { type: 'toggle', member: alice }, { type: 'amount', value: typed }), voucher, ['a']);
+      expect(state.amount).toBe('28,00');
+      expect(state.items.at(-1)).toMatchObject({ label: 'Payé avec crédit ou bon', amount: '8,00', discount: true });
+      expect(state.items.at(-1)?.members).toStrictEqual(state.checked);
+      expect(state.checked).toHaveLength(2);
+      expect(paidLine(state)).toStrictEqual({ paid: 2000, discounts: 800 });
+      expect(totalBanner(state)?.check).toStrictEqual({ state: 'checked' });
+    }
+  });
+
   it('corrects, from a later reading, the fields an earlier one filled, never one typed since', () => {
     const first = imported(expense(), reading({ title: 'Le Comptoir Inventif', date: '2026-12-03', amount: cents(6000) }), ['a']).state;
     const corrected = imported(first).state;

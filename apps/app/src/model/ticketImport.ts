@@ -98,6 +98,10 @@ export function linesOf(order: ReceiptOrder, captures: readonly string[]): Order
   ];
 }
 
+/** What was paid for the order: its amount less every discount read, a voucher too, which the total printed leaves in. None without a total read. */
+export const paidFor = (order: ReceiptOrder): number | undefined =>
+  order.amount === undefined ? undefined : order.discounts.reduce<number>((paid, discount) => paid - discount.amount, order.amount);
+
 /** The fields that have a value: an optional field is absent, never undefined. */
 const withoutUndefined = <T extends object>(record: T) =>
   Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
@@ -254,7 +258,8 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   const amountRead = order?.amount === undefined ? undefined : order.amount - dismissedOff;
   const owner = amountOwner(state);
   // The total paid typed (seen on a bank account) is the same expense: its amount is the one before discounts.
-  const paidTyped = owner === 'typed' && order?.total !== undefined && typedCents(state.amount.trim()) === order.total;
+  const paid = order === undefined ? undefined : paidFor(order);
+  const paidTyped = owner === 'typed' && paid !== undefined && typedCents(state.amount.trim()) === paid;
   const after = { ...state, items: [...items, ...state.items.filter((item) => item.read === undefined)] };
   // The import's own amount, or a discount the person changed leaving with its capture: what was paid stays theirs.
   const ownAmount = owner === 'own' || (owner === 'reading' && removed.some(corrected)) ? (paidKept(state, after) ?? state.amount) : undefined;

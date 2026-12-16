@@ -40,6 +40,8 @@ const UBER_EATS_TITLE = 'Uber Eats';
 /** A line of the order, seen on one capture or more. */
 interface Line {
   readonly role: LineRole;
+  /** A discount the total is before (`ReceiptRow.voucher`). */
+  readonly voucher: boolean;
   readonly text: string;
   readonly quantity: number;
   readonly options: readonly string[];
@@ -165,6 +167,7 @@ function linesOf(read: ReceiptCaptureRead, capture: number): Line[] {
     return [
       {
         role: row.role,
+        voucher: row.voucher === true,
         text: row.text,
         quantity: row.quantity ?? 1,
         options: row.options ?? [],
@@ -244,11 +247,22 @@ function placeLines(reads: readonly ReceiptCaptureRead[]): Line[] {
   return runs.sort((left, right) => place(left) - place(right)).flatMap((run) => run.lines);
 }
 
-/** Lines of the same sum on captures that share none: the same total read twice, kept once, at the amounts both allow. */
+const sharesCapture = (left: Line, right: Line) => left.sources.some((source) => right.sources.some((other) => other.capture === source.capture));
+
+/**
+ * Lines of the same sum on captures that share none: the same total read twice, kept once, at the amounts both allow; a voucher too, which the
+ * total, printed before it, cannot tell seen twice.
+ */
 function joinSums(lines: readonly Line[]): Line[] {
   const joined: Line[] = [];
   for (const line of lines) {
-    const same = joined.find((other) => other.role === line.role && isSum(line.role) && sharesAmount(other, line));
+    const same = joined.find(
+      (other) =>
+        other.role === line.role &&
+        other.voucher === line.voucher &&
+        (isSum(line.role) || (line.voucher && !sharesCapture(other, line))) &&
+        sharesAmount(other, line),
+    );
     if (same === undefined) {
       joined.push(line);
     } else {
@@ -260,7 +274,7 @@ function joinSums(lines: readonly Line[]): Line[] {
 
 /**
  * Compares the sum of the lines to pay with the amount of the expense, before discounts: on reading the captures, the dishes and fees against the
- * total plus the discounts; made to be called again after each edit, with the lines to pay and the amount typed.
+ * total plus the discounts it is after; made to be called again after each edit, with the lines to pay and the amount typed.
  */
 export function totalCheck(sum: number, amount: Cents | undefined): TotalCheck {
   if (amount === undefined) {
@@ -284,7 +298,7 @@ function landsOnTarget(lines: readonly (readonly [Line, number])[], dropped: Lin
   let total: number | undefined;
   let subtotal: number | undefined;
   for (const [line, amount] of lines) {
-    if (line === dropped) {
+    if (line === dropped || line.voucher) {
       continue;
     }
     if (line.role === 'total') {
@@ -302,11 +316,7 @@ function landsOnTarget(lines: readonly (readonly [Line, number])[], dropped: Lin
 /** Whether two lines may be one seen on two captures that the captures did not join, its label misread on one. */
 function seenTwice(upper: Line, lower: Line): boolean {
   return (
-    upper.role === lower.role &&
-    !isSum(upper.role) &&
-    upper.quantity === lower.quantity &&
-    sharesAmount(upper, lower) &&
-    !upper.sources.some((source) => lower.sources.some((other) => other.capture === source.capture))
+    upper.role === lower.role && !isSum(upper.role) && upper.quantity === lower.quantity && sharesAmount(upper, lower) && !sharesCapture(upper, lower)
   );
 }
 
@@ -325,7 +335,7 @@ function settle(lines: readonly Line[]): Line[] {
   }
   // Only the readings of the lines the target sums vary: another line read two ways would make every landing combination twice, which reads as
   // ambiguous and leaves the order uncorrected.
-  const counts = (line: Line) => line === target || (total === undefined ? line.role === 'dish' : !isSum(line.role));
+  const counts = (line: Line) => line === target || (total === undefined ? line.role === 'dish' : !isSum(line.role) && !line.voucher);
   const sizes = lines.map((line) => (counts(line) ? line.amounts.length : 1));
   // A line the target does not sum lands the same whether taken off or not: only those it sums are candidates.
   const twice = lines.flatMap((lower, index) => {
@@ -493,7 +503,11 @@ export function readReceiptOrder(reads: readonly ReceiptCaptureRead[]): ReceiptR
   if (orders.length > 1) {
     return { kind: 'severalOrders', orders: orders.map(orderName), captures: capturesAsRead(reads) };
   }
-  const placed = settle(joinSums(placeLines(reads)));
+  const settled = settle(joinSums(placeLines(reads)));
+  const printed = settled.find((line) => line.role === 'total');
+  const vouchers = sum(settled.filter((line) => line.voucher).map((line) => first(line.amounts)));
+  // Vouchers that pay the whole order stay payments: an expense whose discounts leave nothing to pay cannot be saved.
+  const placed = settled.filter((line) => !line.voucher || printed === undefined || vouchers < first(printed.amounts));
   const useless = uselessCaptures(reads, placed);
   // A line counts first where it is kept: a capture placed above but not kept leaves its line « Déjà lu » on no capture kept.
   const lines = placed.map((line) => ({
@@ -521,7 +535,8 @@ export function readReceiptOrder(reads: readonly ReceiptCaptureRead[]): ReceiptR
   const discounts = charges('discount');
   const [total] = ofRole('total');
   const [subtotal] = ofRole('subtotal');
-  const amount = total === undefined ? undefined : ((retained(total) + sum(discounts.map((discount) => discount.amount))) as Cents);
+  const takenOff = sum(ofRole('discount').map((line) => (line.voucher ? 0 : retained(line))));
+  const amount = total === undefined ? undefined : ((retained(total) + takenOff) as Cents);
   const toPay = sum(dishLines.map(retained)) + sum(fees.map((fee) => fee.amount));
 
   const signs = first(orders);
