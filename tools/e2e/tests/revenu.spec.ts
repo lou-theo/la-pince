@@ -19,6 +19,9 @@ test('an income lightens the balances to the cent in two browsers, goes with its
     }
     return member.id;
   };
+  // An operation belongs to one group of the database, which both browsers share.
+  const chaletId = `e2e-chalet-${info.project.name}`;
+  const refundId = `e2e-refund-${info.project.name}`;
   const three = ['Agathe', 'Basile', 'Capucine'];
   /** The balances of the corpus, with what the test adds to those of the three. */
   const withAdded = (added: Readonly<Record<string, number>>) => new Map([...before].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
@@ -38,13 +41,13 @@ test('an income lightens the balances to the cent in two browsers, goes with its
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       operations: [
-        operation('e2e-chalet', 'Chalet réservé', '2026-12-08', {
+        operation(chaletId, 'Chalet réservé', '2026-12-08', {
           kind: 'expense',
           total: 12_000,
           lines: three.map((name) => ({ member: idOf(name), weight: 1 })),
         }),
         operation(
-          'e2e-refund',
+          refundId,
           'Geste du chalet',
           '2026-12-09',
           {
@@ -55,7 +58,7 @@ test('an income lightens the balances to the cent in two browsers, goes with its
               { member: idOf('Capucine'), amount: 1_333 },
             ],
           },
-          { refundOf: 'e2e-chalet' },
+          { refundOf: chaletId },
         ),
       ],
     }),
@@ -90,7 +93,7 @@ test('an income lightens the balances to the cent in two browsers, goes with its
   expect(await balances(page)).toStrictEqual(before);
 
   // Basile, on the income, sees it gone with the expense, which he restores: both are back, for Agathe too.
-  await second.goto(`${appUrl()}/g/${token}/operations/e2e-refund`);
+  await second.goto(`${appUrl()}/g/${token}/operations/${refundId}`);
   await wake(second);
   await expect(second.getByRole('heading', { level: 1, name: 'Revenu supprimé' })).toBeVisible();
   await expect(second.getByRole('button', { name: 'Restaurer' })).toHaveCount(0);
