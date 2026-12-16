@@ -661,6 +661,12 @@ const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readon
   await (await chooser).setFiles(files);
 };
 
+/** Touches « Remboursement » in the sheet of the types of a new expense; the version before has it disabled, the screen then absent there. */
+const chooseReimbursementType = async (page: Page): Promise<void> => {
+  await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+  await page.locator('dialog[open] ul button').nth(2).click({ timeout: 2000 });
+};
+
 // The band of the captures once their reading is over: no bar left.
 const readBand = 'form section[aria-live="polite"]:not(:has(progress))';
 
@@ -3077,6 +3083,27 @@ export const screens: readonly Screen[] = [
       await openNewExpense(page, demo);
       await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
       await page.locator('dialog[open] ul button').first().waitFor();
+    },
+  },
+  {
+    name: 'type-remboursement-question',
+    label: 'Nouvelle dépense : « Remboursement » touché, un titre et un montant déjà tapés',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openNewExpense(page, demo);
+      await page.locator('form input[type="text"]').first().fill('Pizzas');
+      await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
+      await chooseReimbursementType(page);
+      await page.locator('dialog[open] > div > button').first().waitFor();
+    },
+  },
+  {
+    name: 'type-remboursement',
+    label: 'Remboursement depuis la feuille des types, le montant repris',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openNewExpense(page, demo);
+      await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
+      await chooseReimbursementType(page);
+      await page.locator('form section button').first().waitFor();
     },
   },
   {

@@ -20,7 +20,13 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
 
-Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » et « Revenu » sont des boutons désactivés marqués « bientôt », sans effet.
+Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) ; « Revenu » est un bouton désactivé marqué « bientôt », sans effet.
+
+« Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
+
+Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ReimbursementSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
+
+La page de remboursement remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
 
 Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la saisie telle quelle.
 
