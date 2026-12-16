@@ -26,7 +26,7 @@ test('an income lightens the balances to the cent in two browsers, goes with its
   /** The balances of the corpus, with what the test adds to those of the three. */
   const withAdded = (added: Readonly<Record<string, number>>) => new Map([...before].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
 
-  // A chalet of 120,00 € Basile paid for the three, of which he is given 40,01 € back: no screen records an income, the API does.
+  // A chalet of 120,00 € Basile paid for the three, of which he is given 40,01 € back, in fixed amounts written through the API.
   const operation = (id: string, title: string, date: string, entry: object, fields: object = {}) => ({
     id,
     revisionId: `${id}-1`,
@@ -83,9 +83,9 @@ test('an income lightens the balances to the cent in two browsers, goes with its
   await expect(line).toContainText(/On me doit\s*13,34\s€/);
   await line.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Revenu', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0);
   await page.getByRole('link', { name: /^Pour « Chalet réservé », 120,00\s€$/ }).click();
   await page.getByRole('button', { name: 'Supprimer la dépense' }).click();
+  await expect(page.getByRole('dialog').getByText(/Les 40,01\s€ rendus seront supprimés aussi\./)).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Supprimer', exact: true }).click();
   await expect(page).toHaveURL(`${appUrl()}/g/${token}/`);
   await expect(page.getByRole('link', { name: /^Geste du chalet/ })).toHaveCount(0);
@@ -99,6 +99,7 @@ test('an income lightens the balances to the cent in two browsers, goes with its
   await expect(second.getByRole('button', { name: 'Restaurer' })).toHaveCount(0);
   await second.getByRole('link', { name: 'Supprimé avec « Chalet réservé »' }).click();
   await second.getByRole('button', { name: 'Restaurer', exact: true }).click();
+  await expect(second.getByRole('dialog').getByText(/Les 40,01\s€ rendus reviennent aussi\./)).toBeVisible();
   await second.getByRole('dialog').getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(second.getByRole('status').getByText('Dépense restaurée')).toBeVisible();
   await synced(second);
