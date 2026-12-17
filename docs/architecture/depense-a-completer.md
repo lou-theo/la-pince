@@ -226,7 +226,9 @@ Repères : `RemindBox` (`WaitingLine.tsx`), `useReminder.ts`, `remindedText` (`s
 
 L'état se lit à l'ouverture du détail, quand ceux à qui il manque quelque chose changent, au retour du réseau et au retour au premier plan. Tant qu'il n'est pas connu, ou si sa lecture échoue, le bouton s'offre sans rien dire de plus.
 
-La réponse à un appui l'emporte sur une lecture partie avant lui, et un double appui n'envoie qu'une demande.
+La réponse à un appui l'emporte sur une lecture partie avant lui, et un double appui n'envoie qu'une demande. Ce qui est connu ne vaut que pour les personnes pour qui il a été demandé, et ce qu'un appui a fait, que pour le jour.
+
+Un appui réussi relit le groupe : le serveur relance ceux que sa version attend, que le téléphone ne montre peut-être pas encore. Entre une lecture de l'état et la synchronisation, une phrase peut ainsi nommer la mauvaise personne pendant quelques secondes ; la réponse ne dit pas de quelle version elle parle.
 
 Tous déjà relancés aujourd'hui, fût-ce pour une autre dépense : l'encadré le dit dès l'ouverture (« 4 déjà relancées aujourd'hui ») et le bouton reste actif. Il devient « Relancé », grisé, après un appui qui ne laisse personne à relancer, et redevient actif dès qu'il y a de nouveau quelqu'un.
 
@@ -234,13 +236,13 @@ Personne de joignable : pas de bouton, l'encadré dit qui prévenir autrement. P
 
 Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous ceux qu'il nomme sont dans le même cas. Nommés, ils se disent sans accord (« Rappel envoyé aujourd'hui »), l'app ne connaissant pas leur genre.
 
-Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit et laisse le bouton actif.
+Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec, ou l'absence de réponse, se dit et laisse le bouton actif, jusqu'à la lecture suivante.
 
 Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
 
 ### Automatique
 
-`remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare l'appelle chaque jour à 17:00 UTC, soit 18 h à Paris en hiver et 19 h en été, par `triggers` dans la config de l'instance ; sans cette ligne, aucun rappel ne part seul et le bouton marche.
+`remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare l'appelle chaque jour à 17:00 UTC, soit 18 h à Paris en hiver et 19 h en été, par `triggers` dans la config de l'instance ; une instance qui ne l'a jamais déployée n'envoie aucun rappel seul, et le bouton y marche.
 
 Ni `wrangler dev` ni les tests ne déclenchent la tâche d'eux-mêmes (vérifié avec une planification à chaque minute) : en local, elle se lance par `curl "http://localhost:8787/cdn-cgi/local/scheduled"`.
 
@@ -292,7 +294,7 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `reminders.test.ts` (cœur) : qui est rappelé chaque jour sur vingt jours, pour chaque remise à zéro. Celui du serveur, sur la base locale et une file simulée : un seul message pour trois demandes, deux demandes ou deux passages simultanés, demande le matin puis passage le soir, passage manqué, file en échec, changement d'heure. `api-notifications.test.ts` : les routes, et la tâche planifiée dans workerd avec la planification de `wrangler.jsonc`, la même que celle du modèle de production.
 
-`RemindMissing.test.tsx` : chaque état du bouton, double appui, échec, hors ligne, dépense complétée entre-temps, lecture arrivée après un appui. `reminders.test.ts` (app) : ses textes.
+`RemindMissing.test.tsx` : chaque état du bouton, double appui, échec, hors ligne, dépense complétée entre-temps, lecture arrivée après un appui, personnes changées pendant l'envoi, lendemain. `reminders.test.ts` (app) : ses textes.
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
 

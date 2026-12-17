@@ -38,7 +38,9 @@ Un rappel compte toutes les dépenses qui attendent la personne : le suivant du 
 
 En attente chez le service de notifications, par l'en-tête `Topic` (RFC 8030, section 5.4 ; `topicOf`, `apps/server/src/notifications.ts`) : 32 caractères au plus, de l'alphabet base64 pour URL. C'est une empreinte du groupe et d'un secret du téléphone (`auth`), que le service de notifications n'a pas : il ne peut en tirer ni le groupe, ni que deux téléphones en partagent un.
 
-La doc d'Apple décrit cet en-tête avec les mêmes limites ; celle de Google (FCM) garde au plus quatre sujets par téléphone et n'assure pas lesquels au-delà, donc un téléphone éteint abonné à plus de quatre groupes peut en perdre (lues le 17/12/2026, sans essai sur un téléphone).
+Sa présence dit tout de même au service de notifications qu'il s'agit d'un rappel.
+
+La doc d'Apple décrit cet en-tête avec les mêmes limites ; celle de Google (FCM) garde au plus quatre sujets par téléphone et n'assure pas lesquels au-delà, donc un téléphone éteint abonné à plus de quatre groupes peut en perdre ; le code de Mozilla applique les limites de la norme (lus le 17/12/2026, sans essai sur un téléphone). Rien trouvé chez Microsoft : un refus se lirait `refused` dans le journal.
 
 Déjà affiché, par une étiquette propre au groupe (`tag`, `notificationOf`). Le service worker ferme d'abord le précédent : Safari sur iPhone ne remplace pas une notification de même étiquette (bug WebKit 258922), et une notification remplacée sur place n'émet aucun son. La fermeture n'est pas vérifiée sur un iPhone ; sans effet, les deux rappels resteraient affichés.
 

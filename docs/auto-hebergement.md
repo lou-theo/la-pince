@@ -52,7 +52,7 @@ pnpm --filter @la-pince/server run deploy
 
 `run` est nécessaire : `pnpm deploy` est une autre commande, propre à pnpm. Le script construit l'app, applique à la base les migrations qu'elle n'a pas encore, puis publie le Worker, et affiche l'adresse de l'instance. Au tout premier déploiement, l'adresse peut répondre « 404 Not Found » pendant une minute ou deux, le temps que Cloudflare la propage.
 
-Pour mettre à jour l'instance : `git pull`, `pnpm install`, puis comparer sa config au modèle, qui a pu changer (`diff apps/server/wrangler.production.example.jsonc apps/server/wrangler.production.jsonc` ne doit montrer que l'identifiant de la base, et celui de l'espace des photos s'il est posé), reporter les changements, et relancer le déploiement. Une instance installée avant les notifications voit apparaître le bloc `queues` : avant de le reporter, ajouter « Queues: Edit » au jeton du déploiement (section 2, celui de la CI compris), créer la file (section 3), puis poser les clés (section 5, « Clés des notifications ») ; sans le bloc, l'instance continue de tourner, sans notifications. Une instance installée avant les rappels automatiques voit apparaître la ligne `triggers` : la reporter suffit (section 5, « Rappels des dépenses à compléter »).
+Pour mettre à jour l'instance : `git pull`, `pnpm install`, puis comparer sa config au modèle, qui a pu changer (`diff apps/server/wrangler.production.example.jsonc apps/server/wrangler.production.jsonc` ne doit montrer que l'identifiant de la base, celui de l'espace des photos s'il est posé, et l'heure des rappels si elle a été changée), reporter les changements, et relancer le déploiement. Une instance installée avant les notifications voit apparaître le bloc `queues` : avant de le reporter, ajouter « Queues: Edit » au jeton du déploiement (section 2, celui de la CI compris), créer la file (section 3), puis poser les clés (section 5, « Clés des notifications ») ; sans le bloc, l'instance continue de tourner, sans notifications. Une instance installée avant les rappels automatiques voit apparaître la ligne `triggers` : la reporter, dans le secret de la CI aussi si elle déploie, met les rappels en route (section 5, « Rappels des dépenses à compléter »).
 
 ### Déployer à chaque fusion sur `main` (facultatif)
 
@@ -101,7 +101,7 @@ Une seule fois par instance : changer de clés désabonne tous les téléphones,
 
 ### Rappels des dépenses à compléter
 
-Une dépense à compléter peut être rappelée à ceux qu'elle attend, une fois par jour au plus : par le bouton « Relancer » de son détail, et automatiquement, deux fois en tout par personne, par une tâche planifiée que cette ligne de la config déclare :
+Une dépense à compléter peut être rappelée à ceux qu'elle attend, par le bouton « Relancer » de son détail, et automatiquement, deux fois par personne tant qu'elle l'attend sans interruption, par une tâche planifiée que cette ligne de la config déclare. Une personne reçoit au plus un rappel par jour et par groupe, toutes dépenses comprises.
 
 ```jsonc
 "triggers": { "crons": ["0 17 * * *"] },
@@ -109,7 +109,9 @@ Une dépense à compléter peut être rappelée à ceux qu'elle attend, une fois
 
 L'heure est en UTC et ne suit pas l'heure d'été : 17:00 UTC font 18 h à Paris en hiver et 19 h en été. Pour une autre heure, changer les deux premiers nombres (minute, puis heure : `30 8 * * *` pour 8 h 30 UTC) et redéployer. Garder un seul passage par jour : un second ne rappellerait personne deux fois, mais relirait la base pour rien.
 
-Pour arrêter les rappels automatiques, écrire `"crons": []` et redéployer. Retirer la ligne ne suffit pas : un déploiement sans elle laisse en place la planification que Cloudflare a déjà.
+Pour arrêter les rappels automatiques, écrire `"crons": []` et redéployer. Retirer la ligne ne suffit pas : un déploiement sans elle laisse en place la planification que Cloudflare a déjà. Un changement met jusqu'à 15 minutes à prendre effet (https://developers.cloudflare.com/workers/configuration/cron-triggers/, lu le 17/12/2026).
+
+Si la CI déploie, elle publie la config du secret `WRANGLER_PRODUCTION_JSONC_BASE64`, pas celle du disque : activer, changer l'heure ou arrêter demande de reposer ce secret (section 4), sans quoi l'arrivée suivante sur `main` remet l'ancienne planification.
 
 Sur une instance qui n'a jamais eu cette ligne, le bouton « Relancer » marche et aucun rappel ne part seul, sans erreur. Le jeton du déploiement n'a besoin d'aucun droit de plus que « Workers Scripts: Edit ». Les rappels suivent les notifications : sans la file ou les clés, il n'y a ni bouton ni rappel.
 
