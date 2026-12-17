@@ -574,9 +574,9 @@ describe('the split of an expense to complete', () => {
     });
     expect(split).toStrictEqual({
       items: [
-        { label: 'Calzone', description: 'Sans olives', amount: 1_250, members: ['firmin'], each: 1_250, discount: false },
-        { label: 'Margherita', description: undefined, amount: 1_100, members: [], each: undefined, discount: false },
-        { label: undefined, description: undefined, amount: 500, members: [], each: undefined, discount: true },
+        { id: 'i1', label: 'Calzone', description: 'Sans olives', amount: 1_250, members: ['firmin'], each: 1_250, discount: false },
+        { id: 'i2', label: 'Margherita', description: undefined, amount: 1_100, members: [], each: undefined, discount: false },
+        { id: 'i3', label: undefined, description: undefined, amount: 500, members: [], each: undefined, discount: true },
       ],
       lines: [
         { member: 'agathe', amount: undefined },
