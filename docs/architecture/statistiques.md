@@ -4,7 +4,9 @@ Repères : onglet Stats, `/statistiques`, `src/screens/Statistics.tsx`, `src/mod
 
 ## Filtre et personne regardée
 
-Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés sur les opérations que garde le filtre de la liste, le même objet tenu par `GroupHome` et passé en prop, file d'envoi comprise ; le filtre reste le mien (« Me concerne », « Payé par moi ») quelle que soit la personne regardée, qui ne change que la part et le payé affichés.
+Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés sur les opérations que garde le filtre de la liste, le même objet tenu par `GroupHome` et passé en prop, file d'envoi comprise ; le filtre reste le mien (« Me concerne », moi comme payeur) quelle que soit la personne regardée, qui ne change que la part et le payé affichés.
+
+Sous « À compléter », rien de ce que garde le filtre ne compte : l'onglet le dit à la place de ses blocs, avec un bouton qui retire ce filtre seul.
 
 Sans pastilles, tout filtre posé s'y montre en étiquettes (`isActive`).
 
@@ -82,7 +84,7 @@ Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`, `tools
 
 En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
 
-Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », « Payé par moi », les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
+Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », moi comme payeur, les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
 
 Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 

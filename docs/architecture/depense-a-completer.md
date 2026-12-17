@@ -62,6 +62,10 @@ Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépens
 
 Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
 
+Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant. Il n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
+
+Sous « À compléter », `byRole` (`src/model/listing.ts`) range la liste en deux groupes à la place des jours, et chaque ligne dit sa date. « En attente des autres » y réunit aussi celles qui ne me concernent pas, leur mention les distinguant.
+
 Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
 Détail (`WaitingLine.tsx`) : sous le haut, ce qui reste à attribuer, ou qui n'a rien pris, ou la remise sans preneur, puis « Pas encore dans les soldes. ». Pas de « Modifier » ni de « Annulée ou remboursée ? » ; « Supprimer » reste.
@@ -168,10 +172,10 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
 
-`ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
+`ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, le bandeau et le filtre « À compléter » jusque dans les statistiques, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
 `operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, rendus sans route puisque aucune n'y mène.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
-Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
+Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, sort des statistiques avec son filtre, puis compte au centime une fois complète.
