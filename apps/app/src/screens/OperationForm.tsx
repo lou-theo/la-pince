@@ -66,7 +66,14 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
     (): SuggestionSources => ({ history: historyOf(view.operations), groupEmoji: view.groupEmoji, catalog }),
     [view.operations, view.groupEmoji, catalog],
   );
-  const rowOf = useMemo(() => emojiRows(sources), [sources]);
+  const suggestedRow = useMemo(() => emojiRows(sources), [sources]);
+  // As opened: the group read again meanwhile may say the expense otherwise.
+  const [first] = useState(initial);
+  const rowOf = (title: string, emoji: FormState['emoji']): EmojiRow => {
+    const row = suggestedRow(title, emoji);
+    // Completing an expense gives it no emoji it did not have: the one suggested is for a title being typed.
+    return first.toComplete === true && emoji === undefined && title.trim() === first.title.trim() ? { ...row, selected: undefined } : row;
+  };
   // The day against which the date box says “aujourd’hui” or “hier”, and a capture without a year is read.
   const [today] = useState(() => localDay(new Date()));
   const online = useOnline();
@@ -348,7 +355,12 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   if (split.shown) {
     return (
       <>
-        <FormBar frame={frame} heading={m.form_split_title()} action={action} back={{ label: m.form_back_to_expense(), onClick: split.back }} />
+        <FormBar
+          frame={frame}
+          heading={m.form_split_title()}
+          action={action}
+          back={{ label: m.form_back_to_expense(), onClick: split.direct ? frame.close : split.back }}
+        />
         {leavingQuestion}
         <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate inert={frame.sending}>
           <SplitStep
@@ -360,6 +372,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
             shortName={shortName}
             today={today}
             onBack={split.back}
+            {...(first.toComplete === true ? { opened: first } : {})}
             {...(importing || adding
               ? {
                   receipt: {
@@ -705,7 +718,7 @@ function ExpenseStep({
         <ExpenseTags form={tags} state={state} dispatch={dispatch} />
         <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
-        {importing ? null : <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />}
+        {importing ? null : <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />}
         <QueueErrorLine error={frame.queueError} />
         {importing ? (
           <div className={styles.actions}>

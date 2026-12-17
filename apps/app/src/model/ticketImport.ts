@@ -10,6 +10,8 @@ import {
 
 import { centsToInput } from './money.ts';
 import {
+  completionIn,
+  countsIn,
   discountsSum,
   type FormAction,
   formReducer,
@@ -51,6 +53,9 @@ export const sharesSource = (left: readonly ReadSource[], right: readonly ReadSo
   left.some((source) => right.some((other) => source.capture === other.capture && source.row === other.row));
 
 const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
+
+/** What « Partager les N à M » gives: the dishes read, or on an expense to complete every separate amount to pay. */
+const isToAssign = (state: FormState, item: ItemDraft) => (state.toComplete === true ? item.discount !== true : isDish(item));
 
 /** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 17). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
@@ -113,7 +118,8 @@ const fromReading = (value: string, filled: string | undefined) => value.trim() 
  * A read discount for someone whose amount the person changed: what was paid is then theirs, not the receipt's, and stays when it leaves the form
  * (decision of the import, point 13).
  */
-const corrected = (item: ItemDraft) => item.read?.list === 'discounts' && item.members.length > 0 && typedCents(item.amount) !== item.read.amount;
+const corrected = (state: FormState) => (item: ItemDraft) =>
+  item.read?.list === 'discounts' && countsIn(state, item) && typedCents(item.amount) !== item.read.amount;
 
 /**
  * Who the amount is: the one a reading wrote (`receipt.amount`), which a later reading may correct; the import's own (`receipt.ownAmount`), set to
@@ -131,7 +137,7 @@ const amountOwner = (state: FormState): 'reading' | 'own' | 'typed' =>
 /** What the read discounts for someone take off what was paid; one typed by hand moves only what was paid, as on any amount typed. */
 const readDiscountsSum = (state: FormState) =>
   state.items.reduce(
-    (sum, item) => sum + (item.discount === true && item.read !== undefined && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0),
+    (sum, item) => sum + (item.discount === true && item.read !== undefined && countsIn(state, item) ? (typedCents(item.amount) ?? 0) : 0),
     0,
   );
 
@@ -153,7 +159,7 @@ function receiptAt(receipt: ReceiptFill, amount: { readonly amount: string } | {
  * was paid stays the same (the amount read is the one before them). None when nothing changes.
  */
 function lessDiscounts(state: FormState, leaving: readonly ItemDraft[]): string | undefined {
-  const off = leaving.reduce((sum, item) => sum + (item.read?.list === 'discounts' && item.members.length > 0 ? item.read.amount : 0), 0);
+  const off = leaving.reduce((sum, item) => sum + (item.read?.list === 'discounts' && countsIn(state, item) ? item.read.amount : 0), 0);
   const total = typedTotal(state);
   return off === 0 || total === undefined || off >= total || state.amount !== state.receipt?.amount ? undefined : centsToInput(total - off);
 }
@@ -238,6 +244,7 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
       } else {
         addedDishes += kept === undefined && line.list === 'dishes' ? 1 : 0;
         items.push({
+          ...(line.list === 'fees' ? { common: true } : {}),
           label: line.label,
           ...(line.description === undefined ? {} : { description: line.description }),
           amount: centsToInput(amount),
@@ -262,7 +269,7 @@ export function withReading(state: FormState, reading: ReceiptReading, { capture
   const paidTyped = owner === 'typed' && paid !== undefined && typedCents(state.amount.trim()) === paid;
   const after = { ...state, items: [...items, ...state.items.filter((item) => item.read === undefined)] };
   // The import's own amount, or a discount the person changed leaving with its capture: what was paid stays theirs.
-  const ownAmount = owner === 'own' || (owner === 'reading' && removed.some(corrected)) ? (paidKept(state, after) ?? state.amount) : undefined;
+  const ownAmount = owner === 'own' || (owner === 'reading' && removed.some(corrected(state))) ? (paidKept(state, after) ?? state.amount) : undefined;
   const amount =
     ownAmount ??
     (amountRead === undefined
@@ -327,7 +334,7 @@ function withAmount(state: FormState, after: FormState, leaving: readonly ItemDr
   if (after.receipt === undefined || owner === 'typed') {
     return after;
   }
-  if (owner === 'own' || leaving.some(corrected)) {
+  if (owner === 'own' || leaving.some(corrected(state))) {
     const amount = paidKept(state, after) ?? after.amount;
     return { ...after, amount, receipt: receiptAt(after.receipt, { ownAmount: amount }) };
   }
@@ -357,7 +364,7 @@ function ticketStep(state: FormState, action: TicketAction): FormState {
   if (action.type === 'assignAll') {
     return {
       ...state,
-      items: state.items.map((item) => (isDish(item) && item.members.length === 0 ? { ...item, members: [...state.checked] } : item)),
+      items: state.items.map((item) => (isToAssign(state, item) && item.members.length === 0 ? { ...item, members: [...state.checked] } : item)),
     };
   }
   if (action.type === 'openItem') {
@@ -389,17 +396,26 @@ function ticketStep(state: FormState, action: TicketAction): FormState {
 /**
  * The heading of the list of an import (decision of the import, point 16): the dishes read without anyone (« N plats à attribuer »), with the
  * members checked that « Partager les N à M » would give them to once some dish has someone; or `allAssigned` (« Tout est attribué »). None
- * without a dish read.
+ * without a dish read. On an expense to complete, the same of every separate amount to pay, read or typed: someone having something of their own offers
+ * to share the others, and nothing is `allAssigned` while a member has nothing or something is left.
  */
 export type DishesHeading =
   { readonly kind: 'toAssign'; readonly count: number; readonly shareWith: number | undefined } | { readonly kind: 'allAssigned' };
 
 export function dishesHeading(state: FormState): DishesHeading | undefined {
-  const dishes = state.items.filter(isDish);
+  const dishes = state.items.filter((item) => isToAssign(state, item));
   if (dishes.length === 0) {
     return undefined;
   }
   const count = dishes.filter((item) => item.members.length === 0).length;
+  if (state.toComplete === true) {
+    const left = completionIn(state);
+    return count > 0
+      ? { kind: 'toAssign', count, shareWith: left !== undefined && left.missing.length < state.checked.length ? state.checked.length : undefined }
+      : left?.complete === true
+        ? { kind: 'allAssigned' }
+        : undefined;
+  }
   if (count === 0) {
     return { kind: 'allAssigned' };
   }

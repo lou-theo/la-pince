@@ -24,6 +24,8 @@ interface ItemSheetProps {
   readonly initial: ItemDraft;
   /** A new separate amount, whose members follow the switch until one is chosen; one touched again keeps its own, even none. */
   readonly isNew: boolean;
+  /** On an expense to complete: it may be for nobody, left for someone to take. */
+  readonly forNobody?: boolean;
   /** The amount entered when the discounts, this one as the sheet holds it included, reach it (`reachedByDiscounts`); none otherwise. */
   readonly reached: (item: ItemDraft) => number | undefined;
   /** A read line: where it was read (« Lu sur la capture 2 »); its label retouched, the sheet says the capture keeps the name read. */
@@ -37,11 +39,23 @@ interface ItemSheetProps {
 
 /**
  * A separate amount, in a sheet from the bottom, a native modal dialog opened as it mounts: an amount to pay or a discount, what it is (optional),
- * its amount, what it holds beyond its label (optional) and who shares it, among the members checked. « OK » keeps it, greyed until an amount above 0 reads, someone is chosen and the
+ * its amount, what it holds beyond its label (optional) and who shares it, among the members checked. « OK » keeps it, greyed until an amount above 0 reads, someone is chosen (unless it may be `forNobody`) and the
  * discounts stay under the amount entered; Escape or the backdrop leave it as it was. Rendered outside the form of the expense, so that Enter in its
  * fields validates the sheet, not the expense.
  */
-export function ItemSheet({ view, members, shortName, initial, isNew, reached, read, check, onDone, onClosed }: ItemSheetProps): ReactNode {
+export function ItemSheet({
+  view,
+  members,
+  shortName,
+  initial,
+  isNew,
+  forNobody = false,
+  reached,
+  read,
+  check,
+  onDone,
+  onClosed,
+}: ItemSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), label: useId(), description: useId(), amount: useId() };
   const backdrop = useBackdropClose(dialog);
@@ -57,7 +71,7 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, r
   const cents = typedCents(draft.amount);
   // Only a discount is told here: an amount to pay changes the amount entered only when it is left empty, and the split's step tells it then.
   const total = discount ? reached(draft) : undefined;
-  const ready = cents !== undefined && cents > 0 && draft.members.length > 0 && total === undefined;
+  const ready = cents !== undefined && cents > 0 && (forNobody || draft.members.length > 0) && total === undefined;
   const unreadable = draft.amount.trim() !== '' && cents === undefined ? m.form_error_amount_invalid() : undefined;
   // Told under both fields, wider than the amount's own box.
   const reachError = unreadable !== undefined || total === undefined ? undefined : m.form_error_discounts({ amount: formatCents(total) });
