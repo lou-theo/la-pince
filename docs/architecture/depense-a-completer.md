@@ -68,7 +68,7 @@ Sinon les trois saisies se lisent en version 3 (`asV3`). Une saisie à poids, un
 
 Les montants à part se comparent par identifiant, leurs membres et les participants comme des ensembles. Un plat déjà pris par un autre est remplacé par un plat identique resté libre, cherché une fois tous les autres placés, pour que l'ordre des réponses n'y change rien.
 
-Des frais communs partagés entre tous les participants de leur version le restent entre tous ceux du résultat ; donnés à quelques-uns sur l'une des trois, leurs ajouts et leurs retraits s'additionnent, sans jamais y mettre quelqu'un qu'aucun côté n'y a mis.
+Des frais communs partagés entre tous les participants de leur version le restent entre tous ceux du résultat ; donnés à quelques-uns sur l'une des trois, leurs ajouts et leurs retraits s'additionnent, ou donnent `item_taken` si la part de quelqu'un dépasse ce que chaque côté lui donnait. Ajoutés depuis le départ par un seul côté pour tous ses participants, ils s'étendent à tous ceux du résultat. Marqués d'un côté seulement, ils suivent la règle d'un plat.
 
 Plusieurs conflits : `RANK` dit lequel est rendu. `unknown_base` ne vient jamais de la comparaison, mais de qui cherche la version de départ ; `item_taken` a une liste `members` vide quand le plat a été laissé par ceux qui l'avaient.
 
