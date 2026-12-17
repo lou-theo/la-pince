@@ -93,6 +93,16 @@ describe('money given back from the detail of an expense', () => {
     ).toStrictEqual(['1333', '1333', '1334']);
   });
 
+  it('accepts more than the expense, shared as it was', async () => {
+    const { user, posted } = await openChalet();
+    await user.click(opener());
+    await user.click(inSheet('Une partie'));
+    await user.type(sheet().getByLabelText('Montant rendu'), '120');
+    await user.click(submit());
+    expect(plain((await screen.findByRole('link', { name: /^120,00\s€ rendus$/ })).parentElement)).toBe('120,00 € rendus 30,00 € de plus');
+    expect(await sent(posted)).toMatchObject({ entry: { lines: lines(4_000, 4_000, 4_000) } });
+  });
+
   it('is received by several, starting from the receiver the sheet shows', async () => {
     const { user, posted } = await openChalet();
     await user.click(opener());
@@ -208,6 +218,19 @@ describe('money given back from the detail of an expense', () => {
     await user.click(screen.getByRole('button', { name: "Indiquer l'argent rendu" }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(tabs()[0]).toBe('Tout · 90,00 €');
+  });
+
+  it('is offered by the deletion while something is left to give back, and no more after', async () => {
+    const offered = () => screen.queryByRole('button', { name: "Indiquer l'argent rendu" });
+    const { user, changes } = await openChalet([refund]);
+    await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
+    expect(offered()).not.toBeNull();
+    changes.push(income('op-rest', 6_000));
+    online();
+    await waitFor(() => {
+      expect(offered()).toBeNull();
+    });
+    expect(screen.getByRole('dialog', { name: 'Supprimer « Chalet » ?' })).toBeDefined();
   });
 });
 
