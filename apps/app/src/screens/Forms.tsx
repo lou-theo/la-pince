@@ -5,9 +5,9 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
-import { isToComplete } from '../model/group.ts';
+import { isToComplete, type ShownOperation } from '../model/group.ts';
 import { editIncome, newIncome, readCarried, withCarried } from '../model/incomeForm.ts';
-import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
+import { editForm, editWaiting, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { refundedTotal, refundsOf } from '../model/refund.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import { IncomeForm } from './IncomeForm.tsx';
@@ -99,7 +99,23 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
   if (operation.kind === 'income') {
     return <IncomeForm view={view} initial={editIncome(operation, view.operations, view.me)} back={`/operations/${operation.id}`} />;
   }
-  return <OperationForm view={view} initial={editForm(operation)} refunded={refundedTotal(refundsOf(view.operations, operation.id))} editing />;
+  return <EditExpense view={view} expense={operation} />;
+}
+
+/**
+ * The form of an expense, to complete or not: one component for both, so that what was typed stays when another phone completes the expense
+ * meanwhile. No screen opens one to complete yet.
+ */
+export function EditExpense({ view, expense }: { readonly view: GroupView; readonly expense: ShownOperation }): ReactNode {
+  return (
+    <OperationForm
+      view={view}
+      initial={isToComplete(expense) ? editWaiting(expense) : editForm(expense)}
+      // An income given back on an expense to complete waits with it.
+      refunded={refundedTotal(refundsOf(view.alive, expense.id))}
+      editing
+    />
+  );
 }
 
 /** The band of a form that cannot open: the way back and the title, without a button to save. */

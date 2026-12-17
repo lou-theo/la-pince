@@ -337,9 +337,14 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
     sum: formatCents(toPay),
     amount: formatCents(typed ?? 0),
   });
-  // The rest is shared by the members without an amount typed; with none, it goes to no one, which the heading says, and the band compares the sums.
+  // The rest is shared by the members without an amount typed; with none, or on an expense to complete, it goes to no one, which the heading says, and the band compares the sums.
   const sharing = state.mode === 'amounts' ? state.checked.filter((member) => typedOf(state, member) === '').length : state.checked.length;
-  const rest = sharing === 0 ? gap : sharing > 1 ? m.ticket_split_missing_hint({ count: String(sharing) }) : m.ticket_split_missing_hint_one();
+  const rest =
+    sharing === 0 || state.toComplete === true
+      ? gap
+      : sharing > 1
+        ? m.ticket_split_missing_hint({ count: String(sharing) })
+        : m.ticket_split_missing_hint_one();
   const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
   // « Montant tapé 55,20 €, le ticket dit 65,18 € » with « Prendre » says the gap already: its sums are not said twice.
   const differs = onTakeAmount !== undefined && banner.amount.kind === 'differs';
