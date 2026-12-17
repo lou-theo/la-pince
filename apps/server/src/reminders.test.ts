@@ -255,6 +255,23 @@ describe('remindMissing', () => {
     expect(told(up.sent)).toStrictEqual(['g firmin 1 Title pizzas']);
   });
 
+  it('tells the logs the queue failed even when what it wrote cannot be taken back, the reminder then lost', async () => {
+    const groupId = await newGroup('g');
+    await write(groupId, 'pizzas', ['firmin']);
+    const { notifier } = fakeQueue(() => true, {
+      prepare: (query: string) => {
+        if (query.startsWith('DELETE')) {
+          throw new Error('database down');
+        }
+        return db.prepare(query);
+      },
+      batch: (statements: D1PreparedStatement[]) => db.batch(statements),
+    } as unknown as D1Database);
+    await expect(remindMissing(notifier, asked(groupId, 'pizzas'))).rejects.toThrow('database down');
+    expect(logged()).toStrictEqual({ reminders: 'not_queued', error: 'Error: queue down' });
+    expect(await remindMissing(fakeQueue().notifier, asked(groupId, 'pizzas'))).toMatchObject({ remindedToday: 1, sent: 0 });
+  });
+
   it('keeps reminded those the queue took before it failed', async () => {
     // Over the 100 messages of a batch: the first one holds every phone of the first member.
     const groupId = await newGroup('g', [...Array.from({ length: 100 }, () => 'firmin'), 'isidore']);

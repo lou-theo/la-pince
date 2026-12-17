@@ -172,7 +172,7 @@ La clé de la table `reminders` fait la limite : groupe, membre, genre (`to_comp
 
 Un Worker arrêté entre l'insertion et l'envoi perd un rappel et n'en double aucun. Si la file refuse, les lignes des membres pour qui aucun message n'est parti sont effacées, et l'essai suivant envoie.
 
-Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, ou en livre un deux fois, comme tout avis. Un téléphone éteint garde aussi le rappel de la veille un jour, et peut en montrer deux à la fois en se rallumant.
+Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, en livre un deux fois, ou le réessaie parce que la réponse du service de notifications s'est perdue, comme pour tout avis. Un téléphone éteint garde aussi le rappel de la veille un jour, et peut en montrer deux à la fois en se rallumant.
 
 Un membre sans téléphone abonné n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne, si l'échéance court encore.
 
@@ -202,7 +202,7 @@ Une version reçue avant que son heure soit gardée (`received_at` vide) compte 
 
 L'adresse de l'instance est celle de l'abonnement, à défaut celle de n'importe quel autre ; sans aucune, rien ne part et le journal le dit (`withoutAddress`).
 
-Chaque passage écrit une ligne de journal, sans titre ni nom : dépenses lues, rappels échus, membres relancés, messages déposés. Il efface les lignes de plus de 30 jours.
+Chaque passage mené au bout écrit une ligne de journal, sans titre ni nom, après celle d'une file en échec (`not_queued`) s'il y en a une : dépenses lues, rappels échus, membres relancés, messages déposés. Il efface les lignes de plus de 30 jours.
 
 ### Coût d'un passage
 
@@ -212,7 +212,7 @@ L'index partiel `operations_waiting` ne contient que les dépenses en version 3,
 
 `operations_waiting` fait refuser par SQLite tout contenu d'opération qui n'est pas du JSON.
 
-Un passage relit l'historique de 50 dépenses au plus (`MAX_PASS_EXPENSES`), tous groupes confondus, parmi celles dont la dernière version a 9 jours au plus. Au-delà, chaque jour lit la tranche suivante et le journal dit leur nombre (`over`) : jusqu'à 150 dépenses, chacune est lue pendant les trois jours du second rappel ; bien au-delà, certaines ne rappelleraient personne.
+Un passage relit l'historique de 50 dépenses au plus (`MAX_PASS_EXPENSES`), tous groupes confondus, parmi celles dont la dernière version a 9 jours au plus. Au-delà, chaque jour lit la tranche suivante et le journal dit leur nombre (`over`). Un passage manqué ne se rattrape alors qu'au retour de la tranche, et une dépense peut perdre un rappel quand la liste change d'un jour à l'autre ; au-delà de 150, certaines n'auraient pas leur second rappel.
 
 Ni le nombre de versions d'une dépense ni celui des dépenses à compléter d'un groupe relancé ne sont bornés : 1 000 dépenses oubliées dans un groupe coûteraient environ 11 ms de plus.
 
