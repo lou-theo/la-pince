@@ -137,6 +137,18 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const headingShown = receipt === undefined || heading?.kind === 'discounts' || heading?.kind === 'unassigned' || (toComplete && !over);
 
   const tabs = receipt === undefined && !toComplete;
+  // On an expense to complete whose members take the separate amounts, above these: under a long list, what is missing would be out of sight.
+  const headingAbove = toComplete && folded;
+  const headingRow = headingShown ? (
+    <div className={styles.headingRow}>
+      <Heading id={ids.heading} view={view} heading={heading} state={state} dispatch={dispatch} />
+      {withItems && !folded && (toComplete ? heading === undefined : heading?.kind !== 'unassigned') ? (
+        <span className={styles.totalColumn} aria-hidden="true">
+          {m.form_total_column()}
+        </span>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <div className={styles.step}>
@@ -221,6 +233,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           </p>
         ) : null}
         <Dishes heading={dishesHeading(state)} dispatch={dispatch} />
+        {headingAbove && heading !== undefined ? headingRow : null}
         {withItems ? (
           <ul className={styles.items} aria-label={m.operation_items()}>
             {state.items.map((item, index) => (
@@ -251,16 +264,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             ))}
           </ul>
         ) : null}
-        {headingShown ? (
-          <div className={styles.headingRow}>
-            <Heading id={ids.heading} view={view} heading={heading} state={state} dispatch={dispatch} />
-            {withItems && !folded && (toComplete ? heading === undefined : heading?.kind !== 'unassigned') ? (
-              <span className={styles.totalColumn} aria-hidden="true">
-                {m.form_total_column()}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+        {headingAbove ? null : headingRow}
         {!folded ? null : (
           <Shares
             view={view}

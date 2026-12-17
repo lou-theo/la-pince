@@ -199,6 +199,8 @@ describe('the dishes of an expense to complete', () => {
     await give(/^Margherita/, 'Bruno');
     expect(page()).toContain("À compléter : Chloé n'a rien pris. Donner un plat ou un montant à chacun, ou décocher qui n'a rien pris.");
     expect(page()).not.toContain('Tout est attribué');
+    // Above the dishes, in the place of « N plats à attribuer ».
+    expect(page().indexOf("Chloé n'a rien pris")).toBeLessThan(page().indexOf('Reine'));
     await give(/^Margherita/, 'Bruno');
     expect(page()).toContain('1 plat à attribuer');
     await give(/^Margherita/, 'Chloé');
