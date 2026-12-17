@@ -141,9 +141,11 @@ Ce qui n'a pas été écrit est jugé de nouveau sur une lecture fraîche, trois
 
 Le serveur ne garde aucune trace d'un refus. Dans un lot renvoyé, une réponse suivie d'une version déjà reçue de la même dépense avait donc été refusée, et le reste (`other` si elle s'additionnerait désormais) : écrite, elle passerait par-dessus cette version.
 
+Chaque passe lit les membres, les versions et les états courants en un seul lot D1, donc au même instant : le même lot renvoyé pendant que sa première requête tourne encore verrait sinon l'état qu'elle laisse sans voir la version qui l'a produit.
+
 Les avis partent une fois par requête, pour toutes les versions écrites par toutes les passes, avant un `busy` aussi : le renvoi ne les réécrit pas et ne les annoncerait donc jamais.
 
-Au pire, une requête fait 17 requêtes à D1 (le groupe, trois passes de trois lectures et une écriture, quatre pour les avis), sur les 50 de l'offre gratuite ; un lot D1 compte pour une, et les identifiants passent par un seul paramètre JSON, D1 en acceptant 100 par requête.
+Au pire, une requête fait 11 requêtes à D1 (le groupe, trois passes d'une lecture et d'une écriture, quatre pour les avis), sur les 50 de l'offre gratuite ; un lot D1 compte pour une, et les identifiants passent par un seul paramètre JSON, D1 en acceptant 100 par requête.
 
 Calcul d'une passe, mesuré le 17/12/2026 sous Node sur un Mac de développement : environ 0,7 ms pour une réponse à une dépense de 100 plats, 3 ms pour 10 réponses de 20 plats, 60 ms pour le lot le plus lourd (50 réponses de 100 plats et 50 participants). Ce dernier dépasse les 10 ms de l'offre gratuite, comme le dépassait déjà le même lot sans départ (12 ms). Ce ne sont que des ordres de grandeur : ni le processeur de Cloudflare, ni workerd, ni la lecture de la base n'y sont.
 
