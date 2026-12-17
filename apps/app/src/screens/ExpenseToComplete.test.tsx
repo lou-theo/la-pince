@@ -234,6 +234,8 @@ describe('the filter « À compléter »', () => {
       ['En attente des autres · 2', 'Burgers', 'Tacos'],
     ]);
     expect(line(/^Bar/)).toContain('60,00 € · 8 déc.');
+    // The dot holds to the amount, so that no line of a narrow screen starts with it.
+    expect(screen.getByRole('link', { name: /^Bar/ }).textContent).toMatch(/€\u00a0· 8\u00a0déc\./);
     expect(line(/^Tacos/)).toContain('46,87 € · 6 déc. 2025');
     expect(pill().textContent).toBe('À compléter4');
     await user.click(pill());
