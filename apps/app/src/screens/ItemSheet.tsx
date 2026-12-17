@@ -98,6 +98,8 @@ export function ItemSheet({ view, members, shortName, initial, isNew, reached, r
               aria-pressed={discount === value}
               onClick={() => {
                 setDraft({
+                  ...(draft.id === undefined ? {} : { id: draft.id }),
+                  ...(draft.common === undefined ? {} : { common: draft.common }),
                   label: draft.label,
                   ...(draft.description === undefined ? {} : { description: draft.description }),
                   amount: draft.amount,

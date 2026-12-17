@@ -276,6 +276,11 @@ describe('operationEffect', () => {
     expect(operationEffect(operationSchema.parse(deletion))).toBeUndefined();
   });
 
+  it('gives an expense to complete no effect', () => {
+    const toComplete = { version: 3, kind: 'expense', payer: 'alice', total: 1000, participants: ['alice', 'bob'], lines: [] };
+    expect(operationEffect(operationSchema.parse({ ...expense, entry: toComplete }))).toBeUndefined();
+  });
+
   const members = ['alice', 'bob', 'carol', 'dave', 'eve'];
   const operations = fc
     .record({
@@ -322,6 +327,15 @@ describe('unknownMembers', () => {
     ['the author of a deletion', { ...deletion, author: 'mallory' }],
   ])('finds %s outside the group', (_, operation) => {
     expect(unknownMembers(parse(operation), group('alice', 'bob'))).toStrictEqual(['mallory']);
+  });
+
+  const entryV3 = { version: 3, kind: 'expense', payer: 'alice', total: 1000, participants: ['alice', 'bob'], lines: [] };
+  it.each([
+    ['a co-payer', { coPayers: [{ member: 'mallory', amount: 100 }] }],
+    ['a participant who has nothing yet', { participants: ['alice', 'mallory'] }],
+    ['a participant in a separate amount', { participants: ['alice', 'mallory'], items: [{ id: 'a', amount: 300, members: ['mallory'] }] }],
+  ])('finds %s of an expense to complete outside the group', (_, fields) => {
+    expect(unknownMembers(parse({ ...expense, entry: { ...entryV3, ...fields } }), group('alice', 'bob'))).toStrictEqual(['mallory']);
   });
 
   it('names each unknown member once, payer first, then the lines, then the author', () => {

@@ -1,7 +1,8 @@
-import { changesResponseSchema, computeEffect, convertTricount, receiptCaptureReadSchema } from '@la-pince/core';
+import { changesResponseSchema, convertTricount, receiptCaptureReadSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, cents, openAs, openTab } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
@@ -104,7 +105,7 @@ test('an expense with a receipt: the order read on an invented capture fills the
       { label: 'Frais de livraison', amount: 299, members: three },
     ],
   });
-  const effect = computeEffect(saved.id, saved.entry);
+  const effect = effectOf(saved.id, saved.entry);
   const split = page.getByRole('region', { name: 'Répartition' });
   const totals = (await split.getByRole('list', { name: 'Part de chacun' }).getByRole('listitem').allTextContents()).map((line) =>
     cents(/(\d[\d\s]*,\d\d)\s€$/u.exec(line)?.[1] ?? ''),

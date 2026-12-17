@@ -1,16 +1,8 @@
-import {
-  centsSchema,
-  computeEffect,
-  convertTricount,
-  type Entry,
-  entrySchema,
-  type OperationId,
-  operationIdSchema,
-  refundShares,
-} from '@la-pince/core';
+import { centsSchema, convertTricount, type Entry, entrySchema, type OperationId, operationIdSchema, refundShares } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, enterExpense, fillField, openAs, openTab, synced, wake } from './app.ts';
 
@@ -54,7 +46,7 @@ test('an income is entered offline on its expense, modified, and another without
   const withEntries = (...added: readonly (readonly [OperationId, Entry])[]) => {
     const sums = new Map(before);
     for (const [id, entry] of added) {
-      const { direction, payments, shares } = computeEffect(id, entry);
+      const { direction, payments, shares } = effectOf(id, entry);
       const sign = direction === 'paid' ? 1 : -1;
       for (const { name, id: member } of members) {
         const of = (lines: readonly { member: string; amount: number }[]) =>
@@ -97,7 +89,7 @@ test('an income is entered offline on its expense, modified, and another without
       version: 1,
       kind: 'income',
       payer: basile,
-      lines: refundShares(refundId, centsSchema.parse(cents), { effect: computeEffect(chaletId, chalet), refunds: [] }),
+      lines: refundShares(refundId, centsSchema.parse(cents), { effect: effectOf(chaletId, chalet), refunds: [] }),
     });
   const first = withEntries([chaletId, chalet], [refundId, givenBack(4_001)]);
   expect(await balances(page)).toStrictEqual(first);

@@ -1,7 +1,8 @@
-import { changesResponseSchema, computeEffect, convertTricount, operationBatchResponseSchema, operationSchema } from '@la-pince/core';
+import { changesResponseSchema, convertTricount, operationBatchResponseSchema, operationSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, cents, fillTitle, openAs, openTab, synced } from './app.ts';
 
@@ -42,7 +43,7 @@ test('an expense in version 2 written through the API shows its separate amounts
 
   // The balances shown match the core's computation outside the app.
   const expected = balancesByName(demoGroup(token));
-  const effect = 'entry' in operation ? computeEffect(operation.id, operation.entry) : undefined;
+  const effect = 'entry' in operation ? effectOf(operation.id, operation.entry) : undefined;
   if (effect === undefined) {
     throw new Error('the operation sent has an entry');
   }
@@ -93,7 +94,7 @@ test('an expense in version 2 written through the API shows its separate amounts
   expect(revisions.map((revision) => revision.revisionId)).toStrictEqual([operation.revisionId, saved.revisionId]);
   expect(revisions[0]?.recordedAt).toBeUndefined();
   expect(saved.recordedAt !== undefined && saved.recordedAt >= before && saved.recordedAt <= after).toBe(true);
-  const again = computeEffect(saved.id, saved.entry);
+  const again = effectOf(saved.id, saved.entry);
   expect(again.shares).toStrictEqual(effect.shares);
   expect(again.payments).toStrictEqual(effect.payments);
 });
@@ -144,7 +145,7 @@ test('an expense in version 2 with a single payer opens in the form, and saved w
     throw new Error('the expense saved again is on the server');
   }
   expect(saved.title).toBe('Courses à virgule du samedi');
-  expect(computeEffect(saved.id, saved.entry).shares).toStrictEqual(computeEffect(operation.id, operation.entry).shares);
+  expect(effectOf(saved.id, saved.entry).shares).toStrictEqual(effectOf(operation.id, operation.entry).shares);
 });
 
 test('an expense with a discount written through the API shows the amount entered and what was paid, a share below zero in the detail and the list to the cent, and opens in the form unchanged', async ({
@@ -174,7 +175,7 @@ test('an expense with a discount written through the API shows the amount entere
   }
   const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
   expect(operationBatchResponseSchema.parse(await response.json()).results).toMatchObject([{ status: 'written' }]);
-  const effect = computeEffect(operation.id, operation.entry);
+  const effect = effectOf(operation.id, operation.entry);
   const shareOf = (name: string) => effect.shares.find((share) => share.member === idOf(name))?.amount;
   expect([effect.total, shareOf('Agathe')]).toStrictEqual([1_500, -500]);
 
@@ -262,7 +263,7 @@ test('a discount typed on the screen for one member is saved below zero, shows w
     throw new Error('the expense reached the server');
   }
   expect(saved.entry).toMatchObject({ version: 2, total: 3_000, items: [{ label: 'Code promo', amount: -1_500, members: [idOf('Capucine')] }] });
-  const effect = computeEffect(saved.id, saved.entry);
+  const effect = effectOf(saved.id, saved.entry);
   expect([effect.total, effect.shares.find((share) => share.member === idOf('Capucine'))?.amount]).toStrictEqual([1_500, -500]);
 
   // Its detail: the amount entered and what was paid, the share below zero.

@@ -1,5 +1,6 @@
 import type { Cents, SignedCents } from './amount.ts';
-import { type Entry, type EntryV1, type EntryV2, type Kind, paidOf } from './entry.ts';
+import { fullEntry } from './completion.ts';
+import { coPayersOf, type Entry, type EntryV1, type EntryV2, type FullEntry, type Kind, paidOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 
 export interface Share {
@@ -102,17 +103,29 @@ export function sharesOf(parts: readonly Share[]): Share[] {
     .toSorted(byMember);
 }
 
+const fixedSum = (entry: Entry): number => entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+
+/** What was paid: the total less the discounts, above zero, or for a version 1 without a total, the sum of its fixed amounts; the entry schema says so. */
+export const amountPaid = (entry: Entry): Cents => (entry.version === 1 ? (entry.total ?? fixedSum(entry)) : paidOf(entry)) as Cents;
+
+/** What each payer paid, ordered by member: known of an expense to complete too, whose shares are not. */
+export function paymentsOf(entry: Entry): Payment[] {
+  const coPayers = coPayersOf(entry);
+  // The entry schema keeps what the co-payers leave of what was paid above zero.
+  const left = (amountPaid(entry) - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
+  return [{ member: entry.payer, amount: left }, ...coPayers].toSorted(byMember);
+}
+
 function effectV1(operationId: OperationId, entry: EntryV1): Effect {
   const lines = entry.lines.toSorted(byMember);
   const fixed = lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
   const weighted = lines.flatMap((line) => ('weight' in line ? [line] : []));
-  const fixedTotal = fixed.reduce((sum, share) => sum + share.amount, 0);
-  // Without weights the total, when absent, is the sum of the fixed amounts, which the entry schema caps.
-  const total = entry.total ?? (fixedTotal as Cents);
+  const fixedTotal = fixedSum(entry);
+  const total = amountPaid(entry);
   const apportioned = weighted.length > 0 ? apportion(operationId, total - fixedTotal, weighted) : [];
   return {
     ...ACCOUNTS[entry.kind],
-    payments: [{ member: entry.payer, amount: total }],
+    payments: paymentsOf(entry),
     total,
     shares: sharesOf([...fixed, ...apportioned]),
   };
@@ -135,7 +148,7 @@ export const floorDiv = (numerator: bigint, denominator: bigint): bigint => nume
 function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   const items = entry.items ?? [];
   const weighted = entry.lines.flatMap((line) => ('weightHundredths' in line ? [line] : []));
-  const fixedTotal = entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+  const fixedTotal = fixedSum(entry);
   // A discount takes nothing out of what the weights share: it is taken off the shares of its members, below.
   const rest = BigInt(entry.total - items.reduce((sum, item) => sum + Math.max(item.amount, 0), 0) - fixedTotal);
   const totalWeight = BigInt(weighted.reduce((sum, line) => sum + line.weightHundredths, 0));
@@ -170,8 +183,7 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
   const candidates = rounded.filter((part) => inRotation.has(part.member)).toSorted(byMember);
   // Fixed amounts alone leave no candidate and no cent to give: any count above zero does.
   const place = rotation(operationId, Math.max(candidates.length, 1));
-  // The entry schema keeps what was paid above zero.
-  const paid = paidOf(entry) as Cents;
+  const paid = amountPaid(entry);
   const left = BigInt(paid) - rounded.reduce((sum, part) => sum + part.floor, 0n);
   const extra = new Set(
     candidates
@@ -180,19 +192,25 @@ function effectV2(operationId: OperationId, entry: EntryV2): Effect {
       .slice(0, Number(left))
       .map((part) => part.member),
   );
-  const coPayers = entry.coPayers ?? [];
-  // The entry schema keeps what the co-payers leave of what was paid above zero.
-  const paidByPayer = (paid - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0)) as Cents;
   return {
     ...ACCOUNTS[entry.kind],
-    payments: [{ member: entry.payer, amount: paidByPayer }, ...coPayers].toSorted(byMember),
+    payments: paymentsOf(entry),
     total: paid,
     // Whole and summing to what was paid; below zero only through a discount.
     shares: sharesOf(rounded.map(({ member, floor }) => ({ member, amount: Number(floor + (extra.has(member) ? 1n : 0n)) as SignedCents }))),
   };
 }
 
-/** Computes the effect of an operation from its entry; the same function runs on the phone and on the server. */
-export function computeEffect(operationId: OperationId, entry: Entry): Effect {
-  return entry.version === 1 ? effectV1(operationId, entry) : effectV2(operationId, entry);
+/**
+ * Computes the effect of an operation from its entry; the same function runs on the phone and on the server. None for an expense to complete, which
+ * changes nothing to the accounts until nothing is missing.
+ */
+export function computeEffect(operationId: OperationId, entry: FullEntry): Effect;
+export function computeEffect(operationId: OperationId, entry: Entry): Effect | undefined;
+export function computeEffect(operationId: OperationId, entry: Entry): Effect | undefined {
+  const full = fullEntry(entry);
+  if (full === undefined) {
+    return undefined;
+  }
+  return full.version === 1 ? effectV1(operationId, full) : effectV2(operationId, full);
 }

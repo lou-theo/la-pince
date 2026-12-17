@@ -1,6 +1,7 @@
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
-export { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
+export { completedEntry, type Completion, completionOf, fullEntry } from './completion.ts';
+export { computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
 export { type Emoji, emojiKey, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 export {
   type EmojiCatalog,
@@ -14,9 +15,12 @@ export {
 export {
   type CoPayer,
   coPayerSchema,
+  coPayersOf,
   type Entry,
   type EntryItem,
   entryItemSchema,
+  type EntryItemV3,
+  entryItemV3Schema,
   type EntryLine,
   entryLineSchema,
   type EntryLineV2,
@@ -26,6 +30,11 @@ export {
   entryV1Schema,
   type EntryV2,
   entryV2Schema,
+  type EntryV3,
+  entryV3Schema,
+  type FullEntry,
+  fullEntrySchema,
+  itemsOf,
   type Kind,
   kindSchema,
   MAX_ENTRY_ITEMS,
@@ -89,6 +98,8 @@ export {
   groupEmojiIdSchema,
   type GroupId,
   groupIdSchema,
+  type ItemId,
+  itemIdSchema,
   type MemberId,
   memberIdSchema,
   type OperationId,

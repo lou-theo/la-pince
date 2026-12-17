@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
-import { entrySchema } from './entry.ts';
+import { fullEntrySchema } from './entry.ts';
 import { operationIdSchema } from './ids.ts';
 
 const evenly = (operationId: string, payer: string, total: number, members: string[], kind = 'expense'): Effect =>
   computeEffect(
     operationIdSchema.parse(operationId),
-    entrySchema.parse({ version: 1, kind, payer, total, lines: members.map((member) => ({ member, weight: 1 })) }),
+    fullEntrySchema.parse({ version: 1, kind, payer, total, lines: members.map((member) => ({ member, weight: 1 })) }),
   );
 
 describe('computeBalances', () => {

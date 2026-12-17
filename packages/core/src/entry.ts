@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { centsSchema, MAX_CENTS } from './amount.ts';
-import { memberIdSchema } from './ids.ts';
+import { itemIdSchema, memberIdSchema } from './ids.ts';
 import { textSchema } from './text.ts';
 
 // Keeps `amount × weight` (at most MAX_CENTS × MAX_WEIGHT, about 1e13) an exact integer while sharing out what the fixed amounts leave.
@@ -49,20 +49,28 @@ const itemAmountSchema = z
  * lines; below zero, a discount (a promo code), taken off the shares of its members and off what was paid, never shared by the lines.
  */
 export const entryItemSchema = z.strictObject({
+  /** Read on an entry that says it; no version 2 is written with one yet (docs/decisions/depense-a-completer.md). */
+  id: itemIdSchema.optional(),
   /** What the amount paid for; absent when none was typed, never an empty text. */
   label: textSchema(MAX_ITEM_LABEL_LENGTH).optional(),
   /** What it holds beyond its label (the choices of a dish), shown under it; absent when none was typed, never an empty text. */
   description: textSchema(MAX_ITEM_DESCRIPTION_LENGTH).optional(),
   amount: itemAmountSchema,
   members: z.array(memberIdSchema).min(1).max(MAX_LINES),
+  /** Common costs (a delivery), which give none of their members something of their own (`completionOf`); absent otherwise, and never read by the shares. */
+  common: z.literal(true).optional(),
 });
 export type EntryItem = z.infer<typeof entryItemSchema>;
 
-/** A payer of a version 2 entry beside `payer`, with the amount they paid; `payer` pays what the co-payers leave of what was paid. */
+/** Separate amount of a version 3 entry: always identified, and without members while nobody took it, a discount included. */
+export const entryItemV3Schema = entryItemSchema.extend({ id: itemIdSchema, members: z.array(memberIdSchema).max(MAX_LINES) });
+export type EntryItemV3 = z.infer<typeof entryItemV3Schema>;
+
+/** A payer of a version 2 or 3 entry beside `payer`, with the amount they paid; `payer` pays what the co-payers leave of what was paid. */
 export const coPayerSchema = z.strictObject({ member: memberIdSchema, amount: positiveCentsSchema });
 export type CoPayer = z.infer<typeof coPayerSchema>;
 
-/** What a version 2 entry says was paid: its total, the amount before discounts, less its discounts; above zero once the entry is valid. */
+/** What a version 2 or 3 entry says was paid: its total, the amount before discounts, less its discounts; above zero once the entry is valid. */
 export const paidOf = (entry: { readonly total: number; readonly items?: readonly { readonly amount: number }[] | undefined }): number =>
   entry.total + (entry.items ?? []).reduce((sum, item) => sum + Math.min(item.amount, 0), 0);
 
@@ -103,6 +111,57 @@ export const entryV1Schema = z
   .brand('EntryV1');
 export type EntryV1 = z.infer<typeof entryV1Schema>;
 
+interface PaidEntry {
+  readonly payer: string;
+  readonly coPayers?: readonly CoPayer[] | undefined;
+  readonly total: number;
+  readonly lines: readonly { readonly member: string; readonly amount?: number }[];
+  readonly items?: readonly EntryItemV3[] | readonly EntryItem[] | undefined;
+}
+
+/**
+ * Reports what the versions 2 and 3 both refuse: a member, payer or separate amount given twice, co-payers or discounts that leave nothing to the
+ * payer, a common discount. Returns what the fixed amounts and the separate amounts above zero take of the total.
+ */
+function checkPaid(entry: PaidEntry, context: z.RefinementCtx): number {
+  const issue = (message: string, ...path: (string | number)[]) => {
+    context.addIssue({ code: 'custom', message, path });
+  };
+  if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
+    issue('duplicate_member', 'lines');
+  }
+  const paid = paidOf(entry);
+  // Discounts that leave nothing paid are an error of their own; a zero total without discounts is the total's.
+  const discountsReachTotal = paid <= 0 && paid !== entry.total;
+  const coPayers = entry.coPayers ?? [];
+  if (new Set([entry.payer, ...coPayers.map((coPayer) => coPayer.member)]).size !== coPayers.length + 1) {
+    issue('duplicate_payer', 'coPayers');
+  }
+  // `payer` pays what the co-payers leave of what was paid, more than nothing.
+  if (!discountsReachTotal && coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= paid) {
+    issue('copayers_reach_total', 'coPayers');
+  }
+  const items = entry.items ?? [];
+  for (const [index, item] of items.entries()) {
+    if (new Set(item.members).size !== item.members.length) {
+      issue('duplicate_item_member', 'items', index, 'members');
+    }
+    if (item.common === true && item.amount < 0) {
+      issue('common_discount', 'items', index, 'common');
+    }
+  }
+  const ids = items.flatMap((item) => (item.id === undefined ? [] : [item.id]));
+  if (new Set(ids).size !== ids.length) {
+    issue('duplicate_item', 'items');
+  }
+  // Something is still paid: a discount comes off what was paid, never more.
+  if (discountsReachTotal) {
+    issue('discounts_reach_total', 'items');
+  }
+  // The discounts take nothing out of the total that the lines share: they are taken off the shares of their members instead.
+  return items.reduce((sum, item) => sum + Math.max(item.amount, 0), 0) + entry.lines.reduce((sum, line) => sum + (line.amount ?? 0), 0);
+}
+
 /**
  * What a person entered for an expense or an income, version 2 (docs/decisions/saisie-version-2.md): who paid, `payer` paying what the co-payers leave of what
  * was paid (`paidOf`); the total, always given, the amount before discounts; separate amounts and discounts, each shared equally between its
@@ -123,34 +182,7 @@ export const entryV2Schema = z
     items: z.array(entryItemSchema).min(1).max(MAX_ENTRY_ITEMS).optional(),
   })
   .superRefine((entry, context) => {
-    if (new Set(entry.lines.map((line) => line.member)).size !== entry.lines.length) {
-      context.addIssue({ code: 'custom', message: 'duplicate_member', path: ['lines'] });
-    }
-    const paid = paidOf(entry);
-    // Discounts that leave nothing paid are an error of their own; a zero total without discounts is the total's.
-    const discountsReachTotal = paid <= 0 && paid !== entry.total;
-    const coPayers = entry.coPayers ?? [];
-    if (new Set([entry.payer, ...coPayers.map((coPayer) => coPayer.member)]).size !== coPayers.length + 1) {
-      context.addIssue({ code: 'custom', message: 'duplicate_payer', path: ['coPayers'] });
-    }
-    // `payer` pays what the co-payers leave of what was paid, more than nothing.
-    if (!discountsReachTotal && coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0) >= paid) {
-      context.addIssue({ code: 'custom', message: 'copayers_reach_total', path: ['coPayers'] });
-    }
-    const items = entry.items ?? [];
-    for (const [index, item] of items.entries()) {
-      if (new Set(item.members).size !== item.members.length) {
-        context.addIssue({ code: 'custom', message: 'duplicate_item_member', path: ['items', index, 'members'] });
-      }
-    }
-    // Something is still paid: a discount comes off what was paid, never more.
-    if (discountsReachTotal) {
-      context.addIssue({ code: 'custom', message: 'discounts_reach_total', path: ['items'] });
-    }
-    // The discounts take nothing out of the total that the lines share: they are taken off the shares of their members instead.
-    const taken =
-      items.reduce((sum, item) => sum + Math.max(item.amount, 0), 0) +
-      entry.lines.reduce((sum, line) => sum + ('amount' in line ? line.amount : 0), 0);
+    const taken = checkPaid(entry, context);
     const weighted = entry.lines.some((line) => 'weightHundredths' in line);
     if (taken > entry.total) {
       context.addIssue({ code: 'custom', message: 'amounts_exceed_total', path: ['total'] });
@@ -164,6 +196,61 @@ export const entryV2Schema = z
   .brand('EntryV2');
 export type EntryV2 = z.infer<typeof entryV2Schema>;
 
+/**
+ * What a person entered for an expense whose split may still miss something, version 3 (docs/decisions/depense-a-completer.md): who paid and the total as
+ * in version 2; the participants, all named so that one who has nothing yet is known; the amounts fixed for some of them; the separate amounts, some
+ * still without members. What is missing is never an error here but told by `completionOf`, which alone says whether the expense counts: an entry of
+ * this version that misses nothing is accepted and counts.
+ */
+export const entryV3Schema = z
+  .strictObject({
+    version: z.literal(3),
+    kind: kindSchema.extract(['expense']),
+    payer: memberIdSchema,
+    // As in version 2: absent with a single payer.
+    coPayers: z.array(coPayerSchema).min(1).max(MAX_LINES).optional(),
+    total: positiveCentsSchema,
+    // Who shares the expense, the payer only when they do.
+    participants: z.array(memberIdSchema).min(1).max(MAX_LINES),
+    // A participant without a line nor a separate amount is still to complete; no weight, which would leave nothing missing.
+    lines: z.array(fixedLineSchema).max(MAX_LINES),
+    items: z.array(entryItemV3Schema).min(1).max(MAX_ENTRY_ITEMS).optional(),
+  })
+  .superRefine((entry, context) => {
+    const taken = checkPaid(entry, context);
+    const participants = new Set(entry.participants);
+    if (participants.size !== entry.participants.length) {
+      context.addIssue({ code: 'custom', message: 'duplicate_participant', path: ['participants'] });
+    }
+    if (entry.lines.some((line) => !participants.has(line.member))) {
+      context.addIssue({ code: 'custom', message: 'unknown_participant', path: ['lines'] });
+    }
+    for (const [index, item] of (entry.items ?? []).entries()) {
+      if (item.members.some((member) => !participants.has(member))) {
+        context.addIssue({ code: 'custom', message: 'unknown_participant', path: ['items', index, 'members'] });
+      }
+      if (item.common === true && item.members.length === 0) {
+        context.addIssue({ code: 'custom', message: 'common_without_members', path: ['items', index, 'members'] });
+      }
+    }
+    // The separate amounts nobody took yet count too: they are part of the total all the same.
+    if (taken > entry.total) {
+      context.addIssue({ code: 'custom', message: 'amounts_exceed_total', path: ['total'] });
+    }
+  })
+  .brand('EntryV3');
+export type EntryV3 = z.infer<typeof entryV3Schema>;
+
+/** An entry of a version that always shares out its whole total, so that its effect can always be computed. */
+export const fullEntrySchema = z.discriminatedUnion('version', [entryV1Schema, entryV2Schema]);
+export type FullEntry = z.infer<typeof fullEntrySchema>;
+
 /** An entry of any version, told apart by `version`; a reader that knows only one version narrows on it before reading the lines. */
-export const entrySchema = z.discriminatedUnion('version', [entryV1Schema, entryV2Schema]);
+export const entrySchema = z.discriminatedUnion('version', [entryV1Schema, entryV2Schema, entryV3Schema]);
 export type Entry = z.infer<typeof entrySchema>;
+
+/** The co-payers of an entry, none for a version 1, which has a single payer. */
+export const coPayersOf = (entry: Entry): readonly CoPayer[] => (entry.version === 1 ? [] : (entry.coPayers ?? []));
+
+/** The separate amounts of an entry, none for a version 1; without members, those of a version 3 nobody took yet. */
+export const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 1 ? [] : (entry.items ?? []));

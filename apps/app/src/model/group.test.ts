@@ -1,9 +1,9 @@
-import { type Change, memberIdSchema, memberSchema, type Operation, type OperationId, operationSchema } from '@la-pince/core';
+import { type Change, memberIdSchema, memberSchema, type Operation, type OperationId, operationIdSchema, operationSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { testTaggedGroup } from '../testing/group.ts';
-import { groupTotals, liveOperations, myShare, overlay, sortedBalances, transfers } from './group.ts';
+import { groupTotals, liveOperations, myShare, overlay, sortedBalances, splitOperations, transfers } from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const [, bruno, chloe] = members.map((member) => member.id);
@@ -185,6 +185,108 @@ describe('overlay', () => {
       expect(balancesOf([refund()])).toStrictEqual({ ids: ['refund'], balances: everyone(-3_000, 1_000) });
       const alone = change({ id: 'refund', ...day, entry: refundEntry });
       expect(balancesOf([alone, chaletGone()])).toStrictEqual({ ids: ['refund'], balances: everyone(-3_000, 1_000) });
+    });
+  });
+
+  describe('an expense to complete', () => {
+    const [alice, basile, firmin, isidore] = ['m1', 'm2', 'm3', 'm4'];
+    const day = { date: '2026-12-08' };
+    // A bar of 60,00 € paid by Bruno for the four; something else before it, so that the balances do not start from nothing.
+    const bar = (lines: Record<string, number>, total = 6_000) => ({
+      version: 3,
+      kind: 'expense',
+      payer: basile,
+      total,
+      participants: [alice, basile, firmin, isidore],
+      lines: Object.entries(lines).map(([member, amount]) => ({ member, amount })),
+    });
+    const opened = bar({ m2: 1_490 });
+    const complete = bar({ m2: 1_490, m3: 1_790, m1: 1_250, m4: 1_470 });
+    const bread = change({ id: 'bread', date: '2026-12-01', payer: 'm1', lines: [['m2', 333]] });
+    const refundOf = (id: string) =>
+      change({
+        id: 'refund',
+        ...day,
+        refundOf: id,
+        kind: 'income',
+        payer: 'm2',
+        lines: [
+          ['m1', 1_000],
+          ['m2', 1_000],
+          ['m3', 1_000],
+          ['m4', 1_000],
+        ],
+      });
+    const read = (changes: Change[], outbox: Operation[] = []) => {
+      const { balances, operations, waiting } = groupTotals(members, copy(changes), outbox);
+      return {
+        ids: operations.map(({ id }) => id),
+        waiting: waiting.map(({ id }) => id),
+        balances: Object.fromEntries(balances.map((line) => [line.member.id, line.balance])),
+      };
+    };
+    const without = { m1: 333, m2: -333, m3: 0, m4: 0 };
+    // Bruno paid 60,00 and owes 14,90 of it: 45,10 more.
+    const counted = { m1: 333 - 1_250, m2: -333 + 4_510, m3: -1_790, m4: -1_470 };
+
+    it('changes no balance until it misses nothing, then counts to the cent', () => {
+      expect(read([bread]).balances).toStrictEqual(without);
+      expect(read([bread, change({ id: 'bar', ...day, entry: opened })])).toStrictEqual({ ids: ['bread'], waiting: ['bar'], balances: without });
+      expect(read([bread, change({ id: 'bar', ...day, entry: complete })])).toStrictEqual({ ids: ['bar', 'bread'], waiting: [], balances: counted });
+    });
+
+    it('leaves the operations the statistics and the filters read as they are without it', () => {
+      const bars = [change({ id: 'bar', ...day, entry: opened }), refundOf('bar')];
+      expect(groupTotals(members, copy([bread, ...bars]), []).operations).toStrictEqual(groupTotals(members, copy([bread]), []).operations);
+    });
+
+    it('counts, completed or opened again in the outbox, as on the server', () => {
+      const completed = revision('bar', 'r-complete', { entry: complete });
+      const reopened = revision('bar', 'r-reopened', { entry: opened });
+      expect(read([bread, change({ id: 'bar', ...day, entry: opened })], [completed])).toMatchObject({ waiting: [], balances: counted });
+      expect(read([bread, change({ id: 'bar', ...day, entry: complete })], [reopened])).toMatchObject({ waiting: ['bar'], balances: without });
+    });
+
+    it('takes the income given back on it with it, in and out of the balances', () => {
+      expect(read([bread, change({ id: 'bar', ...day, entry: opened }), refundOf('bar')])).toStrictEqual({
+        ids: ['bread'],
+        waiting: ['refund', 'bar'],
+        balances: without,
+      });
+      // Bruno received 40,00 and keeps 10,00 of it; each other is owed 10,00.
+      expect(read([bread, change({ id: 'bar', ...day, entry: complete }), refundOf('bar')]).balances).toStrictEqual({
+        m1: counted.m1 + 1_000,
+        m2: counted.m2 - 3_000,
+        m3: counted.m3 + 1_000,
+        m4: counted.m4 + 1_000,
+      });
+    });
+
+    it('is gone once deleted, its income too', () => {
+      const deleted = change({ id: 'bar', ...day, author: 'm1', deleted: true });
+      expect(read([bread, deleted, refundOf('bar')])).toStrictEqual({ ids: ['bread'], waiting: [], balances: without });
+    });
+
+    it('says what is missing and who paid, and what an income waits for', () => {
+      const { waiting } = splitOperations(
+        [change({ id: 'bar', ...day, title: 'Bar', entry: opened }), refundOf('bar')],
+        new Set([operationIdSchema.parse('bar')]),
+      );
+      expect(waiting).toMatchObject([
+        { id: 'refund', kind: 'income', awaiting: { id: 'bar', title: 'Bar' }, effect: { total: 4_000 }, pending: false },
+        {
+          id: 'bar',
+          kind: 'expense',
+          completion: { left: 4_510, missing: ['m1', 'm3', 'm4'] },
+          payments: [{ member: 'm2', amount: 6_000 }],
+          pending: true,
+        },
+      ]);
+      expect(waiting[1]).not.toHaveProperty('effect');
+    });
+
+    it('is read as its version 2 once it misses nothing', () => {
+      expect(liveOperations([change({ id: 'bar', ...day, entry: complete })])[0]?.entry.version).toBe(2);
     });
   });
 

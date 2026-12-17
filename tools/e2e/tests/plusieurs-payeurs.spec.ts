@@ -1,7 +1,8 @@
-import { changesResponseSchema, computeEffect, convertTricount, type Operation } from '@la-pince/core';
+import { changesResponseSchema, convertTricount, type Operation } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, fillTitle, openAs, openTab, synced } from './app.ts';
 
@@ -59,7 +60,7 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
 
   // Computed again by another browser from what the server holds: the core's balances, to the cent.
   const expected = balancesByName(demoGroup(token));
-  const effect = computeEffect(shopping.id, shopping.entry);
+  const effect = effectOf(shopping.id, shopping.entry);
   expect(effect.payments.map((payment) => [nameOf.get(payment.member), payment.amount]).toSorted()).toStrictEqual([
     ['Agathe', 7_001],
     ['Basile', 3_000],

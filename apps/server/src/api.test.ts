@@ -385,6 +385,62 @@ describe('POST /api/groups/:token/operations', () => {
     expect((await read(token)).changes).toMatchObject([expenseV2('v1', 'v1-r1')]);
   });
 
+  const toComplete = (id: string, revisionId: string, fields: object = {}) => ({
+    id,
+    revisionId,
+    title: 'Bar',
+    date: '2026-12-08',
+    entry: {
+      version: 3,
+      kind: 'expense',
+      payer: 'alice',
+      coPayers: [{ member: 'bob', amount: 500 }],
+      total: 3000,
+      participants: ['alice', 'bob'],
+      lines: [{ member: 'alice', amount: 1000 }],
+      items: [{ id: 'calzone', label: 'Calzone', amount: 1250, members: [] }],
+      ...fields,
+    },
+  });
+
+  it('writes an expense to complete and serves it back as sent, knows it sent again, and writes it completed', async () => {
+    const { token } = await newGroup();
+    const opened = toComplete('bar', 'bar-r1');
+    expect(await send(token, [opened])).toMatchObject([{ status: 'written' }]);
+    expect(await send(token, [opened])).toMatchObject([{ status: 'duplicate' }]);
+    const items = [
+      { id: 'calzone', label: 'Calzone', amount: 1250, members: ['bob'] },
+      { id: 'delivery', amount: 750, members: ['alice', 'bob'], common: true },
+    ];
+    const completed = toComplete('bar', 'bar-r2', { items });
+    expect(await send(token, [completed])).toMatchObject([{ status: 'written' }]);
+    expect((await read(token)).changes.map((revision) => ('entry' in revision ? revision.entry : undefined))).toStrictEqual([
+      opened.entry,
+      completed.entry,
+    ]);
+  });
+
+  it('refuses an expense to complete that names a member outside the group, or gives out more than its total', async () => {
+    const { token } = await newGroup();
+    const results = await send(token, [
+      toComplete('bar1', 'bar1-r1', { participants: ['alice', 'bob', 'mallory'] }),
+      toComplete('bar2', 'bar2-r1', { total: 2000 }),
+    ]);
+    expect(results.map((result) => (result.status === 'rejected' ? result.reason : result.status))).toStrictEqual([
+      'unknown_member',
+      'invalid_operation',
+    ]);
+  });
+
+  it('writes the identifier and the mark of common costs of a separate amount of a version 2, and serves them back', async () => {
+    const { token } = await newGroup();
+    const base = expenseV2('marked', 'marked-r1');
+    const items = [{ id: 'delivery', label: 'Livraison', amount: 300, members: ['alice', 'bob'], common: true }];
+    const sent = { ...base, entry: { ...base.entry, items } };
+    expect(await send(token, [sent])).toMatchObject([{ status: 'written' }]);
+    expect((await read(token)).changes).toMatchObject([sent]);
+  });
+
   const withDescription = (id: string, description: string) => {
     const base = expenseV2(id, `${id}-r1`);
     return { ...base, entry: { ...base.entry, items: [{ label: 'Burger', description, amount: 300, members: ['bob'] }] } };

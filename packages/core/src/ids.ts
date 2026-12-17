@@ -12,6 +12,13 @@ export type MemberId = z.infer<typeof memberIdSchema>;
 export const operationIdSchema = idSchema.brand('OperationId');
 export type OperationId = z.infer<typeof operationIdSchema>;
 
+/**
+ * Identifier of a separate amount of an entry, created on the phone that adds it and kept by every change of it, so that a changed price is told from
+ * a dish taken out; unique within its entry only.
+ */
+export const itemIdSchema = idSchema.brand('ItemId');
+export type ItemId = z.infer<typeof itemIdSchema>;
+
 /** Identifier of a revision of an operation, created on the phone with each change, so that a replayed send never writes a revision twice. */
 export const revisionIdSchema = idSchema.brand('RevisionId');
 export type RevisionId = z.infer<typeof revisionIdSchema>;

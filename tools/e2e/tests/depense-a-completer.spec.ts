@@ -1,0 +1,51 @@
+import { convertTricount } from '@la-pince/core';
+import { expect, test } from '@playwright/test';
+
+import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { tokenFor } from '../src/groups.ts';
+import { appUrl, balances, openAs, openTab, synced, wake } from './app.ts';
+
+test('an expense to complete changes no balance, then counts to the cent once nothing is missing', async ({ page }, info) => {
+  const token = tokenFor(info.project.name, 'to-complete');
+  const before = balancesByName(demoGroup(token));
+  const { members } = convertTricount(demoGroup(token));
+  const idOf = (name: string) => {
+    const member = members.find((candidate) => candidate.name === name);
+    if (member === undefined) {
+      throw new Error(`${name} is in the demo group`);
+    }
+    return member.id;
+  };
+  // No screen enters one yet: it is written through the API, a bar of 60,00 € Basile paid for the three.
+  const write = async (revision: number, amounts: Readonly<Record<string, number>>) => {
+    const id = `e2e-bar-${info.project.name}`;
+    const entry = {
+      version: 3,
+      kind: 'expense',
+      payer: idOf('Basile'),
+      total: 6_000,
+      participants: ['Agathe', 'Basile', 'Capucine'].map(idOf),
+      lines: Object.entries(amounts).map(([name, amount]) => ({ member: idOf(name), amount })),
+    };
+    const operation = { id, revisionId: `${id}-${String(revision)}`, title: 'Bar du port', date: '2026-12-08', author: idOf('Basile'), entry };
+    const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operations: [operation] }),
+    });
+    expect(await response.json()).toMatchObject({ results: [{ status: 'written' }] });
+  };
+
+  await write(1, { Basile: 1_490 });
+  await openAs(page, token, 'Agathe');
+  await synced(page);
+  expect(await balances(page)).toStrictEqual(before);
+
+  await write(2, { Basile: 1_490, Agathe: 1_790, Capucine: 2_720 });
+  await wake(page);
+  const added: Readonly<Record<string, number>> = { Agathe: -1_790, Basile: 4_510, Capucine: -2_720 };
+  const counted = new Map([...before].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
+  await expect.poll(() => balances(page)).toStrictEqual(counted);
+  await openTab(page, 'Dépenses');
+  await expect(page.getByRole('link', { name: /^Bar du port/ })).toBeVisible();
+});
