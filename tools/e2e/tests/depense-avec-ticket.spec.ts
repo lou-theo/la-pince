@@ -1,10 +1,10 @@
 import { changesResponseSchema, convertTricount, receiptCaptureReadSchema } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
-import { demoGroup } from '../src/corpus.ts';
+import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, cents, openAs, openTab } from './app.ts';
+import { appUrl, balances, cents, openAs, openTab, synced, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
@@ -259,4 +259,93 @@ test('an expense with a receipt being saved: its lines cannot be touched, so tha
     window.dispatchEvent(new Event('release-reduction'));
   });
   await expect(page.getByRole('heading', { name: 'Chez Paulette Burgers' })).toBeVisible();
+});
+
+test('an expense with a receipt saved with dishes left, completed from another phone: counted once complete, to the cent, its capture and its fees kept', async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const token = tokenFor(info.project.name, 'ticket-to-complete');
+  const before = balancesByName(demoGroup(token));
+  const { members } = convertTricount(demoGroup(token));
+  const three = ['Agathe', 'Basile', 'Capucine'].map((name) => members.find((member) => member.name === name)?.id);
+  const capture = await receiptCapture(browser, pauletteOrder);
+  await openAs(page, token, 'Agathe');
+  await openTab(page, 'Dépenses');
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('dialog', { name: 'Type' })
+    .getByRole('button', { name: /^Dépense avec ticket/ })
+    .click();
+  await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
+  await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
+    await page.getByRole('button', { name: member, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Passer à la répartition' }).click();
+  const give = async (on: Page, dish: RegExp, member: string) => {
+    await on.getByRole('button', { name: dish }).click();
+    const sheet = on.getByRole('dialog', { name: 'Montant à part' });
+    await sheet.getByRole('button', { name: member, exact: true }).click();
+    await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(sheet).toBeHidden();
+  };
+  await give(page, /^Burger classique\s*Cheddar/, 'Agathe (moi)');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  const question = page.getByRole('dialog', { name: 'Il reste 4 plats à attribuer' });
+  await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
+  // Everything but her burger and the fees, which are nothing of their own to the two others.
+  await expect(page.getByText(/^Il reste 45,80\s€ à attribuer\. Il manque Basile et Capucine\.$/)).toBeVisible();
+  await synced(page);
+  expect(await balances(page)).toStrictEqual(before);
+
+  const saved = async () => {
+    const { changes } = changesResponseSchema.parse(await (await fetch(`${appUrl()}/api/groups/${token}/changes`)).json());
+    const change = changes.findLast(({ title }) => title === 'Chez Paulette Burgers');
+    if (change === undefined || !('entry' in change) || change.entry.version === 1) {
+      throw new Error('the expense with a receipt reached the server with its lines');
+    }
+    return { version: change.entry.version, fees: change.entry.items?.filter((item) => item.common === true), captures: change.captures };
+  };
+  const waiting = await saved();
+  expect(waiting).toMatchObject({
+    version: 3,
+    fees: [
+      { label: 'Frais de service', amount: 249, members: three },
+      { label: 'Frais de livraison', amount: 299, members: three },
+    ],
+  });
+  expect(waiting.captures).toHaveLength(1);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await openAs(other, token, 'Basile');
+  await synced(other);
+  expect(await balances(other)).toStrictEqual(before);
+  await openTab(other, 'Dépenses');
+  await other.getByRole('link', { name: /^Chez Paulette Burgers/ }).click();
+  await other.getByRole('link', { name: 'Compléter' }).click();
+  await give(other, /^Burger classique\s*Bacon/, 'Basile (moi)');
+  await other.getByRole('button', { name: 'Partager les 3 à 3' }).click();
+  await other.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
+  await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
+
+  // A burger of 13,90 € for two of them, and for each a third of the 37,38 € shared: 12,46 €.
+  const added: Readonly<Record<string, number>> = { Agathe: 6_518 - 2_636, Basile: -2_636, Capucine: -1_246 };
+  const counted = new Map([...before].map(([name, balance]) => [name, balance + (added[name] ?? 0)]));
+  for (const on of [other, page]) {
+    await expect
+      .poll(async () => {
+        await wake(on);
+        return balances(on);
+      })
+      .toStrictEqual(counted);
+  }
+  expect(await saved()).toStrictEqual({ ...waiting, version: 2 });
+  await context.close();
 });
