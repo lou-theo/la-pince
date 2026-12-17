@@ -522,6 +522,21 @@ describe('modifying and deleting', () => {
     expect(shown(screen.getByText(shown(euros('5,00'))).closest('p')?.textContent ?? '')).toBe(shown(`Il reste ${euros('5,00')} à attribuer`));
     expect(posted).toStrictEqual([]);
   });
+
+  it('takes an error of the split found on the expense’s step to the split’s step, its field focused', async () => {
+    const { user, location, posted } = await openAsBruno('/operations/op-shopping/modifier');
+    // Every amount typed: a lower total is exceeded, which is not asked about.
+    await user.clear(field('Montant'));
+    await user.type(field('Montant'), '40');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(at(location)).toBe('/operations/op-shopping/modifier?etape=repartition');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(shown(`Dépasse le total de ${euros('5,00')}`))).toBeDefined();
+    await waitFor(() => {
+      expect(document.activeElement?.matches('fieldset[aria-describedby], [aria-invalid="true"]')).toBe(true);
+    });
+    expect(posted).toStrictEqual([]);
+  });
 });
 
 describe('separate amounts and shares with decimals', () => {

@@ -12,11 +12,11 @@ import { centsToInput } from './money.ts';
 import {
   completionIn,
   countsIn,
-  discountsSum,
   type FormAction,
   formReducer,
   type FormState,
   type ItemDraft,
+  paidDiscounts,
   type ReadMark,
   type ReadSource,
   type ReceiptFill,
@@ -480,7 +480,7 @@ export function sheetCheck(state: FormState, index: number | undefined, draft: I
 /** The line under the amount when the form holds a discount: « X payés, Y de remise ». None without one. */
 export function paidLine(state: FormState): { readonly paid: number; readonly discounts: number } | undefined {
   const total = typedTotal(state);
-  const discounts = discountsSum(state);
+  const discounts = paidDiscounts(state);
   return total === undefined || discounts === 0 || discounts >= total ? undefined : { paid: total - discounts, discounts };
 }
 

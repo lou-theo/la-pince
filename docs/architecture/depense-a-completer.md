@@ -116,17 +116,23 @@ Chaque réponse porte le formulaire qu'elle enregistre : `shared`, complet, ce q
 
 Les autres erreurs du formulaire passent d'abord (titre, montant, dépassement) : la lecture se juge sur ce que la réponse enregistrerait, et « Ajouter » n'est pas grisé par ce qui se demande.
 
-Échap, un appui à côté ou le retour du navigateur ferment la feuille sans toucher à la saisie ; « Continuer la répartition » et « Corriger les montants » mènent à l'étape de la répartition.
+Échap ou un appui à côté ferment la feuille sans toucher à la saisie ; « Continuer la répartition » et « Corriger les montants » mènent à l'étape de la répartition.
 
-Aucune question à parts égales depuis l'étape de la dépense, en parts quand chaque montant à part est à quelqu'un, ni quand des montants à part laissent un reste à partager et qu'aucun montant n'est tapé pour un membre : le geste dit déjà que le reste est pour tous.
+À l'étape de la répartition, le retour du navigateur ferme aussi la feuille et ramène à l'étape de la dépense ; à celle de la dépense, il quitte le formulaire, comme sans la feuille.
+
+Aucune question à parts égales depuis l'étape de la dépense, ni en parts quand chaque montant à part est à quelqu'un.
+
+Aucune non plus quand des montants à part laissent un reste à partager et qu'aucun montant n'est tapé pour un membre : le reste est pour tous.
 
 Une répartition ouverte puis laissée telle quelle pose la question, son bouton disant « Ajouter » et non « Ajouter à parts égales ».
 
 En parts, un montant à part à personne se partage ou s'attribue, sans pouvoir attendre : une part prend tout ce qui reste, et rien ne manquerait.
 
-« Les laisser compléter » ne se dit que si plusieurs membres sont sans montant, sans moi, et qu'un participant au moins n'aurait rien à lui ; sinon « Enregistrer à compléter ».
+Des plats et une remise à personne s'y partagent ensemble, le bouton disant « Tout partager » et le texte « remise comprise ».
 
-À la modification d'une dépense complète, `people` et `nothing` ne se demandent que si la répartition a changé : corriger un titre n'en pose aucune. Une dépense ouverte à compléter n'en pose pas non plus, sauf si une réponse encore dans la file l'avait complétée.
+« Les laisser compléter » ne se dit que si plusieurs membres sont sans montant, sans moi, et que la dépense attendrait chacun d'eux ; sinon « Enregistrer à compléter ».
+
+À la modification d'une dépense complète, `people` et `nothing` ne se demandent que si la répartition a changé : corriger un titre, ou le nom d'un montant à part, n'en pose aucune. Une dépense ouverte à compléter n'en pose pas non plus, sauf si une réponse encore dans la file l'avait complétée.
 
 `shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété) ; les identifiants des montants à part ne sont tirés que pour `waiting`.
 

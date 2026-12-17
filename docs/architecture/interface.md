@@ -22,7 +22,7 @@ Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la per
 
 `ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait ou un abandon (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à la suppression d'une opération, au retrait d'un groupe du téléphone et au passage d'une dépense en remboursement : titre, contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge, au besoin ce qui peut se faire à la place (`other`), et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
 
-Quand chaque bouton d'une feuille est une réponse, sans « Annuler », `focusTitle` donne le focus au titre à l'ouverture : Entrée gardée enfoncée sur le bouton qui ouvre ne répond pas.
+Quand chaque bouton d'une feuille est une réponse, sans « Annuler », `question` donne le focus au titre à l'ouverture, pour qu'Entrée gardée enfoncée sur le bouton qui ouvre ne réponde pas, et le second appui d'un double appui ne la ferme pas par l'arrière-plan.
 
 La feuille de l'argent rendu et la liste des revenus d'une dépense ([detail.md](detail.md)) prennent le cadre de `ConfirmSheet`, sans `ConfirmButtons`.
 

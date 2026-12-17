@@ -1,9 +1,12 @@
-import { type ReactNode, type RefObject, useId } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import styles from './ConfirmSheet.module.css';
 import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
+
+/** As long as the buttons of the sheet stay untouchable (`ConfirmSheet.module.css`). */
+const DOUBLE_TOUCH_MS = 400;
 
 /**
  * The sheet that asks before something is taken away or given up (decision `docs/decisions/principes-d-interface.md`), a modal dialog at the bottom of the
@@ -13,15 +16,18 @@ import { useBackdropClose } from './useBackdropClose.ts';
 export function ConfirmSheet({
   dialog,
   title,
-  focusTitle = false,
+  question = false,
   busy,
   onClosed,
   children,
 }: {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly title: string;
-  /** Gives the focus to the title on opening, when every button answers: Enter held on what opened the sheet would touch the first. */
-  readonly focusTitle?: boolean;
+  /**
+   * A question opened as the sheet mounts, whose every button answers: the title takes the focus, Enter held on what opened the sheet touching the
+   * first button otherwise, and the second touch of a double touch does not close it by its backdrop.
+   */
+  readonly question?: boolean;
   readonly busy: boolean;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed?: () => void;
@@ -29,6 +35,11 @@ export function ConfirmSheet({
 }): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
+  const mountedAt = useRef(0);
+  useEffect(() => {
+    mountedAt.current = performance.now();
+  }, []);
+  const doubleTouch = () => question && performance.now() - mountedAt.current < DOUBLE_TOUCH_MS;
   return (
     <dialog
       ref={dialog}
@@ -42,18 +53,14 @@ export function ConfirmSheet({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={(event) => {
-        if (!busy) {
+        if (!busy && !doubleTouch()) {
           backdrop.onClick(event);
         }
       }}
     >
       <div className={sheet.sheetContent}>
         <span className={sheet.handle} aria-hidden="true" />
-        <h2
-          id={titleId}
-          className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`}
-          {...(focusTitle ? { ref: focusedOnOpening, tabIndex: -1 } : {})}
-        >
+        <h2 id={titleId} className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`} {...(question ? { ref: focusedOnOpening, tabIndex: -1 } : {})}>
           {title}
         </h2>
         {children}

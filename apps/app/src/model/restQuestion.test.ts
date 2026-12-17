@@ -127,14 +127,15 @@ describe('what is asked before an expense is added', () => {
 
   it('asks of a discount for nobody, after the dishes', () => {
     const promo = apply(expense('60'), item('Promo', '5', [], { discount: true }));
-    expect(adding(promo)).toMatchObject({ kind: 'discounts', count: 1, amount: '5' });
+    expect(adding(promo)).toMatchObject({ kind: 'discounts', count: 1, amount: '5', missing: four });
     expect(adding(apply(promo, item('Reine', '12', [])))).toMatchObject({ kind: 'dishes', count: 1 });
   });
 
   it('only shares them in a split by shares, which cannot wait', () => {
     const shares: FormAction = { type: 'tab', mode: 'weights' };
     const question = adding(apply(expense('60'), item('Vin', '20', []), item('Promo', '5', [], { discount: true }), shares));
-    expect(question).toMatchObject({ kind: 'dishes', count: 1, missing: [] });
+    // The discount is given with the dish, which the question says.
+    expect(question).toMatchObject({ kind: 'dishes', count: 1, missing: [], discounts: true });
     expect(question?.waiting).toBeUndefined();
     expect(sharesOf(question?.shared)).toStrictEqual({ [me]: 1_375, [basile]: 1_375, [firmin]: 1_375, [isidore]: 1_375 });
     expect(adding(apply(expense('60'), shares))).toBeUndefined();
@@ -154,6 +155,13 @@ describe('what is asked before a saved expense is modified', () => {
     expect(changing(apply(opened, { type: 'title', value: 'Pub' }))).toBeUndefined();
     expect(changing(apply(opened, { type: 'amount', value: '62' }))).toBeUndefined();
     expect(changing(apply(opened, ...typed([basile, '10'])))).toMatchObject({ kind: 'people', members: [firmin, isidore], amount: 3_510 });
+  });
+
+  it('never for the name of a separate amount', () => {
+    const wine = apply(expense('60'), item('Vin', '20', [me, basile]), ...typed([me, '10']));
+    const named = { ...wine, items: wine.items.map((one) => ({ ...one, label: 'Vin rouge', description: 'Côtes du Rhône' })) };
+    expect(changing(named, wine)).toBeUndefined();
+    expect(changing({ ...named, items: named.items.map((one) => ({ ...one, amount: '21' })) }, wine)?.kind).toBe('people');
   });
 
   it('always for what could not be saved: a total raised over amounts all typed', () => {

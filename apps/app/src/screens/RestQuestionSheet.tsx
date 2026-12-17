@@ -71,12 +71,11 @@ function titleOf(view: GroupView, question: RestQuestion): string {
 function textOf(view: GroupView, question: RestQuestion): string {
   switch (question.kind) {
     case 'dishes':
+    case 'discounts':
       if (question.waiting === undefined) {
-        return m.rest_in_shares();
+        return question.kind === 'dishes' && question.discounts ? m.rest_in_shares_discounts() : m.rest_in_shares();
       }
       return question.missing.length === 0 ? m.rest_counts_once() : `${nothingYet(view, question.missing)}. ${m.rest_counts_once()}`;
-    case 'discounts':
-      return question.waiting === undefined ? m.rest_in_shares() : m.rest_counts_once();
     case 'people':
       return m.rest_people_text({ amount: formatCents(question.amount), names: namesOf(view, question.members) });
     case 'rest':
@@ -92,6 +91,9 @@ function sharedLabel(view: GroupView, question: RestQuestion, count: number, edi
   const members = String(count);
   switch (question.kind) {
     case 'dishes':
+      if (question.discounts) {
+        return andSave(m.rest_share_all({ members }));
+      }
       return andSave(question.count === 1 ? m.ticket_share_one({ members }) : m.ticket_share({ count: String(question.count), members }));
     case 'discounts':
       return andSave((question.count === 1 ? m.rest_share_discount : m.rest_share_discounts)({ members }));
@@ -135,15 +137,19 @@ export function RestQuestionSheet({ view, question, editing, count, onAnswer, on
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  // « Les laisser compléter » only of those the expense would then wait for: with me among them, or everyone when nobody has nothing, it would be false.
-  const leavesThem = question.kind === 'people' && question.members.length > 1 && question.missing.length > 0 && !question.members.includes(view.me);
+  // « Les laisser compléter » only when the expense would then wait for each of them, and not for me.
+  const leavesThem =
+    question.kind === 'people' &&
+    question.members.length > 1 &&
+    !question.members.includes(view.me) &&
+    question.members.every((member) => question.missing.includes(member));
   const labels = {
     shared: () => sharedLabel(view, question, count, editing),
     waiting: () => (leavesThem ? m.rest_leave_them() : m.rest_save_to_complete()),
     continue: () => (question.kind === 'rest' ? m.rest_correct() : m.rest_continue()),
   };
   return (
-    <ConfirmSheet dialog={dialog} title={titleOf(view, question)} focusTitle busy={false} onClosed={onClosed}>
+    <ConfirmSheet dialog={dialog} title={titleOf(view, question)} question busy={false} onClosed={onClosed}>
       <p className={confirm.text}>{textOf(view, question)}</p>
       {answersOf(question).map((answer, rank) => (
         <button

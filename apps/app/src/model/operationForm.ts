@@ -679,7 +679,7 @@ export function payersOf(state: FormState): MemberId[] {
  */
 export function payersTotal(state: FormState): number | undefined {
   const total = amountEntered(state);
-  return total === undefined ? undefined : total - discountsSum(state);
+  return total === undefined ? undefined : total - paidDiscounts(state);
 }
 
 /** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
@@ -694,8 +694,7 @@ export function amountEntered(state: FormState): number | undefined {
  */
 export function reachedByDiscounts(state: FormState): number | undefined {
   const total = amountEntered(state);
-  // Those nobody took included: an expense saved to complete counts them.
-  const discounts = discountsSum(state.kind === 'expense' ? { ...state, toComplete: true } : state);
+  const discounts = paidDiscounts(state);
   return total !== undefined && discounts > 0 && discounts >= total ? total : undefined;
 }
 
@@ -732,6 +731,9 @@ export function itemsSum(state: FormState): number {
 export function discountsSum(state: FormState): number {
   return state.items.reduce((sum, item) => sum + (item.discount === true && countsIn(state, item) ? (typedCents(item.amount) ?? 0) : 0), 0);
 }
+
+/** What the discounts take off what the payers paid: on an expense those for nobody too, which count once it is saved to complete. */
+export const paidDiscounts = (state: FormState): number => discountsSum(state.kind === 'expense' ? { ...state, toComplete: true } : state);
 
 /** Sum of the amounts typed for the members checked and of the separate amounts, those that can be read: the total when it is left empty. */
 export function typedSum(state: FormState): number {

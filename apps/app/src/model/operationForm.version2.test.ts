@@ -802,6 +802,8 @@ describe('a discount', () => {
     expect(readEntry(withCoPayer)).toStrictEqual({ ok: false, errors: { split: 'discounts_reach_total' } });
     // One for nobody too, which an expense saved to complete counts; nothing reaches a total not typed.
     expect(reachedByDiscounts(apply(forFour('20'), discount('20', [])))).toBe(2_000);
+    // What was paid counts it as well, so that the payers are judged as the expense is saved to complete.
+    expect(payersTotal(apply(forFour('60'), discount('5', [])))).toBe(5_500);
     expect(reachedByDiscounts(apply(forFour(''), discount('20', four)))).toBeUndefined();
   });
 

@@ -42,6 +42,14 @@ async function addItem(user: User, amount: string, ...members: string[]) {
   }
   await user.click(sheet.getByRole('button', { name: 'OK' }));
 }
+async function addDiscount(user: User, amount: string) {
+  await user.click(button('Montant à part ou remise'));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remise' }));
+  const sheet = within(screen.getByRole('dialog', { name: 'Remise' }));
+  await user.type(sheet.getByLabelText('Montant'), amount);
+  await user.click(sheet.getByRole('button', { name: 'Personne' }));
+  await user.click(sheet.getByRole('button', { name: 'OK' }));
+}
 const posting = (posted: readonly Operation[], count = 1) =>
   waitFor(() => {
     expect(posted).toHaveLength(count);
@@ -170,6 +178,43 @@ describe('adding an expense that leaves something to nobody', () => {
       version: 2,
       items: [{ amount: 1_200, members: expect.arrayContaining(['m1', 'm2', 'm3']) as string[] }],
     });
+  });
+
+  it('says in shares that a discount is given with the dish, and the card that it has nobody', async () => {
+    const { user, posted } = await splitOfSixty();
+    await addDiscount(user, '5');
+    await user.click(button('Revenir à la dépense'));
+    const card = () => screen.getByRole('region', { name: 'Répartition précisée' });
+    expect(spokenText(card()).replace(/\s+/g, ' ')).toContain("Une remise de 5,00 € n'est pour personne");
+    await user.click(button('Modifier la répartition'));
+    await user.click(button('Ajouter'));
+    expect(asked()).toStrictEqual({
+      title: "Une remise de 5,00 € n'est pour personne",
+      text: "Alice, Chloé et moi n'avons encore rien. La dépense comptera dans les soldes une fois complète.",
+      buttons: ['Enregistrer à compléter', 'Continuer la répartition'],
+    });
+    await user.click(button('Continuer la répartition'));
+    await addItem(user, '12');
+    await user.click(screen.getByRole('tab', { name: 'En parts' }));
+    await user.click(button('Ajouter'));
+    expect(asked()).toStrictEqual({
+      title: 'Il reste 1 plat à attribuer',
+      text: "En parts, tout doit être pour quelqu'un, remise comprise.",
+      buttons: ['Tout partager à 3 et ajouter', 'Continuer la répartition'],
+    });
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('stays open under the second touch of a double touch, then closes by its backdrop', async () => {
+    const { user, posted } = await splitOfSixty();
+    await user.type(field('Montant de Bruno (moi)'), '14,90');
+    await user.click(button('Ajouter'));
+    await user.click(screen.getByRole('dialog'));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await user.click(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posted).toStrictEqual([]);
   });
 
   it('tells the other errors first: without a title, its field and no question', async () => {

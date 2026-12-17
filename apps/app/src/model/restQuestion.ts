@@ -4,15 +4,15 @@ import { completionIn, formReducer, type FormState, hasChanged, readEntry, restT
 
 /**
  * What an expense about to be saved leaves to nobody, asked before it is (docs/decisions/depense-a-completer.md), one thing at a time in this order:
- * - `dishes`, separate amounts to pay without anyone, `missing` being who has nothing yet;
+ * - `dishes`, separate amounts to pay without anyone, `missing` being who has nothing yet, `discounts` whether some have nobody either;
  * - `discounts` without anyone;
  * - `people`, members without an amount while something is left: `amount`;
  * - `rest`, what is left once everyone has something, `typed` when it is an amount for each;
  * - `nothing`, members with nothing of their own though nothing is left, `fees` when they share common costs alone.
  */
 type Asked =
-  | { readonly kind: 'dishes'; readonly count: number; readonly missing: readonly MemberId[] }
-  | { readonly kind: 'discounts'; readonly count: number; readonly amount: string }
+  | { readonly kind: 'dishes'; readonly count: number; readonly missing: readonly MemberId[]; readonly discounts: boolean }
+  | { readonly kind: 'discounts'; readonly count: number; readonly amount: string; readonly missing: readonly MemberId[] }
   | { readonly kind: 'people'; readonly members: readonly MemberId[]; readonly amount: number; readonly missing: readonly MemberId[] }
   | { readonly kind: 'rest'; readonly amount: number; readonly typed: boolean }
   | { readonly kind: 'nothing'; readonly members: readonly MemberId[]; readonly fees: boolean };
@@ -29,8 +29,12 @@ interface AskedOn {
   readonly onSplit: boolean;
 }
 
-const splitChanged = (opened: FormState, state: FormState): boolean =>
-  hasChanged({ ...state, mode: opened.mode, checked: opened.checked, amounts: opened.amounts, weights: opened.weights, items: opened.items }, state);
+/** Whether the split says something else than when the form opened, the names of its separate amounts aside: as a title, they give nothing to anyone. */
+const splitChanged = (opened: FormState, state: FormState): boolean => {
+  const unnamed = (form: FormState) => form.items.map((item) => ({ ...item, label: '', description: '' }));
+  const { mode, checked, amounts, weights } = opened;
+  return hasChanged({ ...state, mode, checked, amounts, weights, items: unnamed(opened) }, { ...state, items: unnamed(state) });
+};
 
 /**
  * What to ask before saving the form, none when it says who pays everything. Never on an expense that opened to complete, unless an answer still
@@ -60,9 +64,10 @@ export function restQuestion(state: FormState, { opened, saved, onSplit }: Asked
     const given = { ...state, items: state.items.map((item) => (item.members.length === 0 ? { ...item, members: [...state.checked] } : item)) };
     const offered = answers(weights ? given : undefined);
     const dishes = unassigned.filter((item) => item.discount !== true).length;
+    const missing = left?.missing ?? [];
     return dishes > 0
-      ? { kind: 'dishes', count: dishes, missing: left?.missing ?? [], ...offered }
-      : { kind: 'discounts', count: unassigned.length, amount: first.amount, ...offered };
+      ? { kind: 'dishes', count: dishes, missing, discounts: dishes < unassigned.length, ...offered }
+      : { kind: 'discounts', count: unassigned.length, amount: first.amount, missing, ...offered };
   }
   if (waiting === undefined || left === undefined) {
     return undefined;

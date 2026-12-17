@@ -34,18 +34,49 @@ const manifest = JSON.stringify({ name: 'Push démo', short_name: 'Push', start_
 const sw = `self.addEventListener('push', e => { const d = e.data ? e.data.text() : 'vide';
   e.waitUntil(self.registration.showNotification('Nouvelle dépense', { body: d })); });`;
 
-http.createServer(async (req, res) => {
-  const body = await new Promise(r => { let b = ''; req.on('data', c => b += c); req.on('end', () => r(b)); });
-  if (req.url === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(page); }
-  if (req.url === '/manifest.json') { res.writeHead(200, { 'Content-Type': 'application/manifest+json' }); return res.end(manifest); }
-  if (req.url === '/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(sw); }
-  if (req.url === '/log') { console.log('[page]', body); res.writeHead(204); return res.end(); }
-  if (req.url === '/subscribe') { fs.writeFileSync(subFile, body); console.log('[abonnement]', JSON.parse(body).endpoint); res.writeHead(201); return res.end(); }
-  if (req.url === '/send') {
-    try {
-      const r = await webpush.sendNotification(JSON.parse(fs.readFileSync(subFile, 'utf8')), 'Max a ajouté « Pizza » : ta part 12,50 €');
-      console.log('[envoi]', r.statusCode); res.writeHead(200); return res.end('envoyé ' + r.statusCode);
-    } catch (e) { console.log('[envoi erreur]', e.statusCode, e.body); res.writeHead(500); return res.end(String(e.body || e)); }
-  }
-  res.writeHead(404); res.end();
-}).listen(8787, '127.0.0.1', () => console.log('prêt sur http://localhost:8787'));
+http
+  .createServer(async (req, res) => {
+    const body = await new Promise((r) => {
+      let b = '';
+      req.on('data', (c) => (b += c));
+      req.on('end', () => r(b));
+    });
+    if (req.url === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(page);
+    }
+    if (req.url === '/manifest.json') {
+      res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+      return res.end(manifest);
+    }
+    if (req.url === '/sw.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      return res.end(sw);
+    }
+    if (req.url === '/log') {
+      console.log('[page]', body);
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.url === '/subscribe') {
+      fs.writeFileSync(subFile, body);
+      console.log('[abonnement]', JSON.parse(body).endpoint);
+      res.writeHead(201);
+      return res.end();
+    }
+    if (req.url === '/send') {
+      try {
+        const r = await webpush.sendNotification(JSON.parse(fs.readFileSync(subFile, 'utf8')), 'Max a ajouté « Pizza » : ta part 12,50 €');
+        console.log('[envoi]', r.statusCode);
+        res.writeHead(200);
+        return res.end('envoyé ' + r.statusCode);
+      } catch (e) {
+        console.log('[envoi erreur]', e.statusCode, e.body);
+        res.writeHead(500);
+        return res.end(String(e.body || e));
+      }
+    }
+    res.writeHead(404);
+    res.end();
+  })
+  .listen(8787, '127.0.0.1', () => console.log('prêt sur http://localhost:8787'));
