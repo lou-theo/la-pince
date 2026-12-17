@@ -116,7 +116,7 @@ interface PaidEntry {
   readonly coPayers?: readonly CoPayer[] | undefined;
   readonly total: number;
   readonly lines: readonly { readonly member: string; readonly amount?: number }[];
-  readonly items?: readonly EntryItemV3[] | readonly EntryItem[] | undefined;
+  readonly items?: readonly EntryItem[] | undefined;
 }
 
 /**

@@ -28,7 +28,7 @@ const open = (path: string, lines: Record<string, number> = {}) =>
   });
 
 describe('an expense to complete written by a later version of the app', () => {
-  it('leaves the list and the balances as they are without it', async () => {
+  it('leaves the list as it is without it', async () => {
     await open('/');
     expect(screen.getByRole('link', { name: /^Courses/ })).toBeDefined();
     expect(screen.queryByRole('link', { name: /^Bar/ })).toBeNull();

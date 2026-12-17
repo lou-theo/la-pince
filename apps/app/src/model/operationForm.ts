@@ -3,6 +3,7 @@ import {
   type Cents,
   computeEffect,
   type CoPayer,
+  coPayersOf,
   type Effect,
   type Emoji,
   enteredAmountSchema,
@@ -11,6 +12,7 @@ import {
   type FullEntry,
   incomeEntry,
   type ItemId,
+  itemsOf,
   type Kind,
   MAX_ENTRY_ITEMS,
   MAX_WEIGHT_HUNDREDTHS,
@@ -385,7 +387,7 @@ export function editForm(operation: OperationView): FormState {
     ...(operation.rawTags === undefined ? {} : { tags: operation.rawTags }),
     ...(operation.refundOf === undefined ? {} : { refundOf: operation.refundOf }),
     payer: entry.payer,
-    coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
+    coPayers: coPayersOf(entry).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })),
     // The amount entered, before the discounts: the effect's total is what was paid.
     // An income says what was received, its form the amount entered as any other.
     amount: centsToInput(entry.kind === 'income' && entry.version === 2 ? entry.total : enteredAmount(operation)),
@@ -419,7 +421,7 @@ function candidateForms(entry: FullEntry, base: Omit<FormState, 'mode' | 'checke
       ? { member: line.member, amount: line.amount }
       : { member: line.member, hundredths: 'weight' in line ? line.weight * ONE_SHARE : line.weightHundredths },
   );
-  const items = entry.version === 2 ? (entry.items ?? []) : [];
+  const items = itemsOf(entry);
   const fixed = lines.flatMap((line) => ('amount' in line ? [line] : []));
   const weighted = lines.flatMap((line) => ('hundredths' in line ? [line] : []));
   const lineMembers = lines.map((line) => line.member);

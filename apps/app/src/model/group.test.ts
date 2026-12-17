@@ -189,15 +189,15 @@ describe('overlay', () => {
   });
 
   describe('an expense to complete', () => {
-    const [alice, basile, firmin, isidore] = ['m1', 'm2', 'm3', 'm4'];
+    const everyone = ['m1', 'm2', 'm3', 'm4'];
     const day = { date: '2026-12-08' };
     // A bar of 60,00 € paid by Bruno for the four; something else before it, so that the balances do not start from nothing.
     const bar = (lines: Record<string, number>, total = 6_000) => ({
       version: 3,
       kind: 'expense',
-      payer: basile,
+      payer: 'm2',
       total,
-      participants: [alice, basile, firmin, isidore],
+      participants: everyone,
       lines: Object.entries(lines).map(([member, amount]) => ({ member, amount })),
     });
     const opened = bar({ m2: 1_490 });
