@@ -648,6 +648,13 @@ describe('an expense to complete in the list', () => {
     expect(over({ kind: 'income' })).toStrictEqual({ kind: 'none' });
   });
 
+  it('adds up what was paid, the discounts taken off', () => {
+    const items = [{ id: 'i1', label: 'Code', amount: -1_500, members: ['m1'] }];
+    const coded = splitOperations([change({ id: 'coded', date: '2026-11-05', title: 'Code', entry: entry({ payer: 'm1', items }) })]);
+    const filter: ListFilter = { ...NO_FILTER, search: 'code' };
+    expect(listHeading(filter, listing(coded.alive, [], filter, me, today), me, 0)).toMatchObject({ kind: 'waiting', total: 4_500, count: 1 });
+  });
+
   it('never counts one deleted, its heading then said « hors supprimées »', () => {
     const history = new Map([
       [

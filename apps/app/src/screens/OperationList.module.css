@@ -155,7 +155,7 @@
 }
 
 /* Two short lines, cut where the text says. */
-.others {
+.twoLines {
   white-space: pre;
 }
 

@@ -31,8 +31,8 @@ interface OperationListProps {
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
- * does not count, deleted ones struck among them
- * when the filter shows them, and the button to add an expense; above it, my balance, or what the operations that count of a filtered list add up to.
+ * does not count, deleted ones struck among them when the filter shows them, and the button to add an expense; above it, my balance, or what a
+ * filtered list adds up to.
  */
 export function OperationList({ view, filter, deleted }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
@@ -126,7 +126,7 @@ function Part({ operation, me }: { readonly operation: ShownOperation; readonly 
         <span className={styles.amount}>{m.operation_to_complete_mine()}</span>
       </span>
     ) : (
-      <span className={`${styles.part ?? ''} ${styles.others ?? ''}`}>
+      <span className={`${styles.part ?? ''} ${styles.twoLines ?? ''}`}>
         <span className={styles.partLabel}>{role === 'others' ? m.operation_to_complete_others() : m.operation_to_complete_not_involved()}</span>
       </span>
     );

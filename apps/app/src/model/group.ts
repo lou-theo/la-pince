@@ -109,8 +109,8 @@ export const isWaiting = (operation: ShownOperation): operation is WaitingView =
 export const paidSide = (operation: ShownOperation): PaidSide => (isToComplete(operation) ? operation.paid : operation.effect);
 
 /**
- * What an expense to complete expects of that member: to complete it (`mine`), to wait for the others when they take part in it or paid it (`others`), or
- * nothing (`none`).
+ * What an expense to complete expects of that member: to complete it (`mine`, everyone when something is left though nobody is missing), to wait for the
+ * others when they take part in it or paid it (`others`), or nothing (`none`).
  */
 export function waitingRole({ completion, entry, paid }: WaitingExpense, me: MemberId): 'mine' | 'others' | 'none' {
   if (completion.waitingFor.includes(me)) {

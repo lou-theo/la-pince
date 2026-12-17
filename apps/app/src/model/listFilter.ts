@@ -291,7 +291,7 @@ export type ListHeading =
       | { readonly kind: 'apart'; readonly reimbursements: Tally; readonly incomes: Tally }
     ));
 
-/** The heading over what the filter keeps (`listing`), counting its live operations alone; `balance` is mine. */
+/** The heading over what the filter keeps (`listing`), never counting a deleted operation; `balance` is mine. */
 export function listHeading(filter: ListFilter, shown: Listing, me: MemberId, balance: number): ListHeading {
   const { lines, live, withDeleted: deletedAside } = shown;
   if (lines.length === 0) {
