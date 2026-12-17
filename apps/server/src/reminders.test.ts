@@ -56,11 +56,10 @@ const passOn = (days: number) => Date.UTC(2026, 11, 14 + days, 17);
 
 // An expense shared by everyone where each of `missing` has nothing, each dish at 10.00 €, with 4.70 € to nobody when `rest` says so.
 let revisions = 0;
-const write = async (
-  groupId: GroupId,
+const revisionOf = (
   id: string,
   missing: readonly string[],
-  { at = MONDAY, author = 'basile', rest = false, deleted = false }: { at?: number; author?: string; rest?: boolean; deleted?: boolean } = {},
+  { author = 'basile', rest = false, deleted = false }: { author?: string; rest?: boolean; deleted?: boolean } = {},
 ) => {
   revisions += 1;
   const revisionId = revisionIdSchema.parse(`rem${String(revisions)}`);
@@ -89,12 +88,24 @@ const write = async (
           },
         }),
   };
-  expect((await applyBatch(db, groupId, [{ revisionId, raw }])).written).toHaveLength(1);
+  return { revisionId, raw };
+};
+
+// Writes revisions received at the same time in one batch.
+const writeAll = async (groupId: GroupId, batch: readonly ReturnType<typeof revisionOf>[], at = MONDAY) => {
+  expect((await applyBatch(db, groupId, batch)).written).toHaveLength(batch.length);
   await db
-    .prepare('UPDATE revisions SET received_at = ? WHERE revision_id = ?')
-    .bind(Math.floor(at / 1000), revisionId)
+    .prepare('UPDATE revisions SET received_at = ? WHERE revision_id IN (SELECT value FROM json_each(?))')
+    .bind(Math.floor(at / 1000), JSON.stringify(batch.map(({ revisionId }) => revisionId)))
     .run();
 };
+
+const write = (
+  groupId: GroupId,
+  id: string,
+  missing: readonly string[],
+  { at, ...options }: { at?: number; author?: string; rest?: boolean; deleted?: boolean } = {},
+) => writeAll(groupId, [revisionOf(id, missing, options)], at);
 
 // The queue, played by the test: `fails` says which of its batches it refuses.
 const fakeQueue = (fails: (batch: number) => boolean = () => false, base = db) => {
@@ -495,9 +506,12 @@ describe('remindAutomatically', () => {
 
   it(`reads ${String(MAX_PASS_EXPENSES)} expenses at most a day, says when there are more, and reaches them all in turn`, async () => {
     const groupId = await newGroup('g');
-    for (let index = 0; index <= MAX_PASS_EXPENSES; index += 1) {
-      await write(groupId, `e${String(index)}`, [index === MAX_PASS_EXPENSES ? 'agathe' : 'isidore']);
-    }
+    await writeAll(
+      groupId,
+      Array.from({ length: MAX_PASS_EXPENSES + 1 }, (_, index) =>
+        revisionOf(`e${String(index)}`, [index === MAX_PASS_EXPENSES ? 'agathe' : 'isidore']),
+      ),
+    );
     const { sent, notifier } = fakeQueue();
     const read: unknown[] = [];
     for (const day of [2, 3]) {
