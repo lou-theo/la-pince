@@ -132,7 +132,7 @@ Le bandeau nomme qui et quoi d'après le conflit, et la ligne concernée est sur
 
 Une réponse dont le formulaire était ouvert sur une version refusée depuis repart du départ de celle-ci (`refusedStarts`, en mémoire) : le serveur n'en a rien gardé et refuserait tout ce qui part d'elle (`unknown_base`). Enregistrée pendant que la première est encore en vol, ou quand une autre fenêtre du groupe a reçu le refus, elle est refusée ainsi.
 
-Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unseen`), une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
+Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unseen`, en mémoire : une autre fenêtre ne le sait pas), une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
 
 ## Historique et restauration
 
