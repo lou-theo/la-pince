@@ -60,7 +60,7 @@ Au-dessus de la liste, `listHeading` donne, sans filtre, mon solde sur tout le g
 
 Sans dépense affichée, remboursements et revenus ont chacun leur ligne, leur nombre et leur total (`apartFigures`), jamais additionnés.
 
-L'en-tête ne compte que les opérations vivantes de `listing` (`live`), jamais une supprimée : quand des supprimées sont affichées, son libellé devient « Total, hors supprimées » (« Ma part, hors supprimées », etc.), sa ligne de détails gardée ; avec « Seules », aucune vivante, aucun chiffre.
+L'en-tête ne compte jamais une supprimée : quand des supprimées sont affichées, son libellé devient « Total, hors supprimées » (« Ma part, hors supprimées », etc.), sa ligne de détails gardée ; avec « Seules », aucune vivante, aucun chiffre.
 
 Les dépenses à compléter affichées (`toComplete` de `listing`) n'entrent dans aucun de ces chiffres : à côté de dépenses comptées, leur nombre s'ajoute (« 3 dépenses, et 1 à compléter ») ; sous des remboursements ou des revenus seuls, il a sa ligne (« et 1 dépense à compléter »).
 
