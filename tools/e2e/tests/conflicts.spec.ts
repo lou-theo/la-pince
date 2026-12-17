@@ -134,7 +134,7 @@ test('two answers to an expense to complete, given from the same version, add up
     }
     return member.id;
   };
-  // No screen answers yet: a bar of 45,00 € Basile paid for the three, each answer sent through the API as a phone will.
+  // Each phone's answer as the app sends it, the screens aside (`completer.spec.ts`): a bar of 45,00 € Basile paid for the three, each answer sent through the API.
   const bar = `e2e-answers-${info.project.name}`;
   const prices = { margherita: 1_490, calzone: 1_250, reine: 1_760 };
   const send = async (revision: string, has: Readonly<Partial<Record<keyof typeof prices, string>>>, start?: string) => {

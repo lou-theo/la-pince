@@ -49,7 +49,7 @@ const dishes = () =>
     ],
   });
 
-/** The form of the last version of the expense, as no screen opens it yet; `receive` gives it the version another phone sent. */
+/** The form of the last version of the expense; `receive` gives it the version another phone sent. */
 function openForm(current: Change, path = FORM) {
   const queued: Operation[] = [];
   const client = createApiClient(fakeServer({ token: 'demo', group: testGroup, changes: [] }).fetch);
@@ -267,8 +267,9 @@ describe('the form opened straight on the split', () => {
 });
 
 describe('an expense completed by another phone while its form is open', () => {
-  it('keeps what was typed, the form staying the same', async () => {
-    const { user, receive, queued } = await openSplit(bar({ lines: lines({ m1: 1_000 }) }));
+  it('keeps what was typed, the form staying the same, and the version it opened as its start', async () => {
+    const opened = bar({ lines: lines({ m1: 1_000 }) });
+    const { user, receive, queued } = await openSplit(opened);
     await user.type(amountOf('Bruno'), '20');
     act(() => {
       receive(bar({ lines: lines({ m1: 1_000, m2: 2_500, m3: 2_500 }) }));
@@ -279,6 +280,7 @@ describe('an expense completed by another phone while its form is open', () => {
     await waitFor(() => {
       expect(queued).toHaveLength(1);
     });
+    expect(queued[0]).toMatchObject({ basedOn: { revision: opened.revisionId, as: 'written' } });
     expect(entryOf(queued[0])).toMatchObject({ version: 3, lines: lines({ m1: 1_000, m2: 2_000 }) });
   });
 });

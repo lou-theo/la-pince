@@ -1,4 +1,4 @@
-import { type Effect, type EntryItem, type MemberId, shownItems } from '@la-pince/core';
+import { type Effect, type EntryItem, type ItemId, type MemberId, shownItems } from '@la-pince/core';
 
 import { enteredAmount, type OperationView, owedTo, type WaitingExpense } from './group.ts';
 import { editForm, weightHundredthsOf } from './operationForm.ts';
@@ -9,6 +9,8 @@ import { perShare, splitHeading } from './split.ts';
  * discount says so, its amount and parts above zero: the word « remise » tells it apart, never a minus.
  */
 export interface DetailItem {
+  /** Absent on an expense that never was to complete. */
+  readonly id?: ItemId;
   readonly label: string | undefined;
   readonly description: string | undefined;
   readonly amount: number;
@@ -100,7 +102,8 @@ export function detailSplit(operation: OperationView): DetailSplit {
   return { items, heading, lines };
 }
 
-const itemOf = ({ label, description, amount, members }: EntryItem): Omit<DetailItem, 'each'> => ({
+const itemOf = ({ id, label, description, amount, members }: EntryItem): Omit<DetailItem, 'each'> => ({
+  ...(id === undefined ? {} : { id }),
   label,
   description,
   amount: Math.abs(amount),

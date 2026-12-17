@@ -1,4 +1,4 @@
-import { type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
+import { type Conflict, type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
 import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
@@ -8,6 +8,7 @@ import { iconOf } from '../model/emojiDisplay.ts';
 import { enteredAmount, isToComplete, isWaiting, myPayment, paidSide, type ShownOperation } from '../model/group.ts';
 import { type DeletedExpense, deletedOperation, deletionsIn, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
+import { sharedRest } from '../model/operationForm.ts';
 import { leftToRefund, refundedTotal, refundsOf } from '../model/refund.ts';
 import { typedTags } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -22,14 +23,17 @@ import { BackBar } from './Layout.tsx';
 import { RestoreIcon } from './OperationHistory.tsx';
 import styles from './Operations.module.css';
 import { RefundSheet } from './RefundSheet.tsx';
+import { type Concerned, concernedBy, RefusedBanner } from './RefusedAnswer.tsx';
 import { PencilIcon } from './RenameField.tsx';
 import { type Restored, RestoredBand, RestoreSheet } from './RestoreSheet.tsx';
+import { ShareRestSheet } from './ShareRestSheet.tsx';
 import { SplitView } from './SplitView.tsx';
 import { TagLabel } from './TagChip.tsx';
 import { useMounted } from './useMounted.ts';
+import { directSplit } from './useSplitStep.ts';
 import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
-import { AwaitingLine, WaitingLine } from './WaitingLine.tsx';
+import { AwaitingLine, WaitingBox, WaitingLine } from './WaitingLine.tsx';
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
@@ -37,10 +41,21 @@ import { AwaitingLine, WaitingLine } from './WaitingLine.tsx';
  * was given back, and its deletion. A deleted operation shows the same, struck,
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
  * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
- * expense, and comes back with it (decision `docs/decisions/revenus.md`). An expense to complete says what it misses (`WaitingLine`), without
- * « Modifier » nor a way to say it was given back; an income given back on it says that it waits for it.
+ * expense, and comes back with it (decision `docs/decisions/revenus.md`). An expense to complete says what it misses (`WaitingBox`), with
+ * « Compléter » at the bottom, which opens its form on the split, and no way to say it was given back; an income given back on it says that it waits
+ * for it. `refused` says why my answer to it was not added, the operation shown as it is since (decision `docs/decisions/depense-a-completer.md`).
  */
-export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
+export function OperationDetail({
+  view,
+  id,
+  refused,
+  onRefusedClosed,
+}: {
+  readonly view: GroupView;
+  readonly id: string;
+  readonly refused: Conflict | undefined;
+  readonly onRefusedClosed: () => void;
+}): ReactNode {
   const [, navigate] = useLocation();
   // The detail outlives its deletion button, which goes as soon as the deletion is queued: it leads back to the list, unless the person left.
   const mounted = useMounted();
@@ -66,6 +81,27 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     [operation, parsed, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
   const refundedLine = useRef<HTMLDivElement>(null);
+  const edit = useRef<HTMLAnchorElement>(null);
+  const restore = useRef<HTMLButtonElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const shared = operation !== undefined && isToComplete(operation) ? sharedRest(operation) : undefined;
+  // Someone answered while the sheet was open: there is nothing left to share, or not only that.
+  if (sharing && shared === undefined) {
+    setSharing(false);
+  }
+  const banner =
+    refused === undefined ? null : (
+      <RefusedBanner
+        view={view}
+        conflict={refused}
+        dishesLeft={operation !== undefined && isToComplete(operation) && operation.completion.toAssign.length > 0}
+        onClose={() => {
+          onRefusedClosed();
+          // Its close button goes with it.
+          (edit.current ?? restore.current)?.focus();
+        }}
+      />
+    );
   const words = WORDS[operation?.kind ?? deleted?.operation.kind ?? 'expense'];
   let bar: ReactNode;
   let body: ReactNode;
@@ -73,12 +109,14 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     const refunds = refundsOf(view.alive, operation.id);
     bar = (
       <BackBar href="/" label={m.operation_back()} title={words.title()}>
-        {isToComplete(operation) ? null : (
-          <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
-            <PencilIcon />
-            {m.operation_edit()}
-          </Link>
-        )}
+        <Link
+          ref={edit}
+          className={isToComplete(operation) ? `${styles.edit ?? ''} ${styles.second ?? ''}` : styles.edit}
+          href={`/operations/${operation.id}/modifier`}
+        >
+          <PencilIcon />
+          {m.operation_edit()}
+        </Link>
       </BackBar>
     );
     body = (
@@ -86,7 +124,26 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={operation}
-          current
+          notice={
+            <>
+              {banner}
+              {isToComplete(operation) ? (
+                <WaitingBox
+                  view={view}
+                  operation={operation}
+                  action={
+                    shared && {
+                      label: m.form_share_rest({ count: String(shared.checked.length) }),
+                      onClick: () => {
+                        setSharing(true);
+                      },
+                    }
+                  }
+                />
+              ) : null}
+            </>
+          }
+          concerned={refused && concernedBy(refused)}
           refunded={<RefundedLine key={operation.id} view={view} expense={operation} refunds={refunds} line={refundedLine} />}
         />
         <RevisionLine view={view} operation={operation} />
@@ -104,6 +161,26 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
             }
           }}
         />
+        {isToComplete(operation) ? (
+          <div className={styles.completeBar} data-bottom-bar>
+            <Link className={styles.complete} {...directSplit(`/operations/${operation.id}/modifier`)}>
+              {m.operation_complete()}
+            </Link>
+          </div>
+        ) : null}
+        {sharing && shared !== undefined && isToComplete(operation) ? (
+          <ShareRestSheet
+            view={view}
+            shared={shared}
+            rest={operation.completion.looseRest}
+            onClosed={() => {
+              setSharing(false);
+            }}
+            onFocusLost={() => {
+              edit.current?.focus();
+            }}
+          />
+        ) : null}
       </article>
     );
   } else if (deleted !== undefined) {
@@ -111,6 +188,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
       <BackBar href="/" label={m.operation_back()} title={words.deleted()}>
         {deleted.revivable ? (
           <button
+            ref={restore}
             className={`${styles.edit ?? ''} ${styles.restore ?? ''}`}
             type="button"
             aria-haspopup="dialog"
@@ -129,6 +207,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={deleted.operation}
+          notice={banner}
           deletion={
             deleted.with === undefined ? (
               <DeletionLine view={view} version={deleted} today={today} history={`/operations/${id}/historique`} />
@@ -202,7 +281,7 @@ const WORDS: Record<
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
  * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
- * what it waits for while it does not count, as it is now (`current`) or as that version left it;
+ * what it waited for as that version left it, or between who paid and the split, what the detail says of it as it is now (`notice`);
  * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it; how it is split.
  */
 export function OperationBody({
@@ -211,14 +290,16 @@ export function OperationBody({
   deletion,
   refunded,
   followed = false,
-  current = false,
+  notice,
+  concerned,
 }: {
   readonly view: GroupView;
   readonly operation: ShownOperation;
   readonly deletion?: ReactNode;
   readonly refunded?: ReactNode;
   readonly followed?: boolean;
-  readonly current?: boolean;
+  readonly notice?: ReactNode;
+  readonly concerned?: Concerned | undefined;
 }): ReactNode {
   const paymentsTitle = useId();
   const paid = paidSide(operation);
@@ -253,7 +334,8 @@ export function OperationBody({
         </div>
       </header>
       {deletion}
-      {isToComplete(operation) ? <WaitingLine view={view} operation={operation} current={current} /> : null}
+      {/* As it is now, the notice says what it waits for; deleted, the notice holds an answer refused alone. */}
+      {isToComplete(operation) && (notice === undefined || deletion !== undefined) ? <WaitingLine view={view} operation={operation} /> : null}
       {awaiting === undefined ? null : <AwaitingLine expense={awaiting} />}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
       {/* A reimbursement keeps its own sentence, who gave to whom. */}
@@ -284,7 +366,8 @@ export function OperationBody({
           <span className={styles.rowAmount}>{formatCents(paid.total)}</span>
         </p>
       )}
-      <SplitView view={view} operation={operation} />
+      {notice}
+      <SplitView view={view} operation={operation} concerned={concerned} />
     </>
   );
 }
