@@ -234,6 +234,7 @@ describe('an answer whose form opened on one refused since', () => {
     await store.sync();
     await entered;
     await store.sync();
+    expect(store.refusedAnswers()).toStrictEqual([]);
     expect(shown()).toStrictEqual({ calzone: ['firmin'], reine: ['isidore'] });
   });
 
@@ -258,6 +259,23 @@ describe('an answer whose form opened on one refused since', () => {
     setReading(true);
     await store.sync();
     expect(store.refusedAnswers()).toStrictEqual([]);
+  });
+});
+
+describe('an answer refused, then written by its resend', () => {
+  it('is what the next one starts from', async () => {
+    const { token, start, store, ready } = await phone();
+    const db = await openGroupDb(token);
+    const mine = answer('isidore-1', { calzone: ['isidore'] }, start);
+    await store.enqueue(mine);
+    await store.sync();
+    // Left in the outbox as by a storage that failed, Firmin having given the Calzone back.
+    await db.addToOutbox(answer('isidore-0', { calzone: [] }, 'firmin-1'), []);
+    await db.addToOutbox(mine, []);
+    await store.sync();
+    expect(ready().changes.get(mine.id)?.revisionId).toBe('isidore-1');
+    await store.enqueue(answer('isidore-2', { calzone: [], reine: ['isidore'] }, 'isidore-1', 'sent'));
+    expect(ready().outbox.at(-1)).toMatchObject({ basedOn: { revision: 'isidore-1', as: 'sent' } });
   });
 });
 

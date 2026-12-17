@@ -246,8 +246,12 @@ export function createGroupStore(
     const conflict = result?.status === 'rejected' && result.reason === 'not_added' ? result.conflict : undefined;
     if (fromUnseen || conflict !== undefined) {
       unseen.add(operation.revisionId);
+    } else {
+      unseen.delete(operation.revisionId);
     }
     if (conflict === undefined) {
+      // Refused earlier, kept in the outbox by a storage that failed, and written by its resend.
+      refusedStarts.delete(operation.revisionId);
       return undefined;
     }
     refusedStarts.set(operation.revisionId, operation.basedOn);
@@ -710,6 +714,11 @@ export function createGroupStore(
       // A pass may have read the outbox again since the revision was stored.
       if (!outbox.some((entry) => entry.key === key)) {
         outbox = [...outbox, { key, operation }];
+      }
+      for (const [revision, answered] of awaited) {
+        if (answered === operation.id) {
+          awaited.delete(revision);
+        }
       }
       if (isAnswer({ key, operation })) {
         awaited.set(operation.revisionId, operation.id);
