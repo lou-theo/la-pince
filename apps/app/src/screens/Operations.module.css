@@ -31,6 +31,13 @@
   text-decoration: none;
 }
 
+/* “Modifier” beside “Compléter”, the one main gesture of the screen. */
+.edit.second {
+  border: 1px solid currentcolor;
+  background: transparent;
+  color: var(--color-text);
+}
+
 .edit svg {
   width: 1.125rem;
   height: 1.125rem;

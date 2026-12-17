@@ -107,7 +107,11 @@ export function OperationDetail({
     const refunds = refundsOf(view.alive, operation.id);
     bar = (
       <BackBar href="/" label={m.operation_back()} title={words.title()}>
-        <Link ref={edit} className={styles.edit} href={`/operations/${operation.id}/modifier`}>
+        <Link
+          ref={edit}
+          className={isToComplete(operation) ? `${styles.edit ?? ''} ${styles.second ?? ''}` : styles.edit}
+          href={`/operations/${operation.id}/modifier`}
+        >
           <PencilIcon />
           {m.operation_edit()}
         </Link>
