@@ -5,7 +5,7 @@ import type { Emoji } from './emoji.ts';
 import { coPayersOf, type Entry, type EntryItem, entryV1Schema, type FullEntry, fullEntrySchema, itemsOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 import { canonicalJson } from './json.ts';
-import { type Operation, operationEffect } from './operation.ts';
+import { isLive, type LiveRevision, type Operation, operationEffect } from './operation.ts';
 import type { CaptureReference } from './storedCapture.ts';
 import type { RevisionTags } from './tags.ts';
 
@@ -68,10 +68,6 @@ export interface RevisionDiff {
   /** What the member paid, 0 where none; or received of an income; the share alone says nothing of a reimbursement to the one who sends it. */
   readonly myPayment: Shift;
 }
-
-type LiveRevision = Extract<Operation, { entry: Entry }>;
-
-const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
 
 const amountOf = (list: readonly (Share | Payment)[] | undefined, member: MemberId): SignedCents =>
   list?.find((amount) => amount.member === member)?.amount ?? (0 as SignedCents);

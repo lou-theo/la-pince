@@ -1,6 +1,7 @@
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { completedEntry, type Completion, completionOf, fullEntry } from './completion.ts';
+export { type Conflict, conflictSchema } from './conflict.ts';
 export { computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
 export { type Emoji, emojiKey, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 export {
@@ -112,6 +113,7 @@ export {
   tagTypeIdSchema,
 } from './ids.ts';
 export { canonicalJson } from './json.ts';
+export { type Merge, mergeRevision } from './mergeRevision.ts';
 export {
   type AuthoredNotice,
   type EndpointRequest,
@@ -134,6 +136,7 @@ export {
 export {
   type Change,
   changeSchema,
+  type LiveRevision,
   type Operation,
   operationEffect,
   operationSchema,
