@@ -3,7 +3,18 @@ import { type Kind, type MemberId, type Tag, type TagId, type TagType, type TagT
 import { type Standing, standing } from './balances.ts';
 import { type Period, periodBounds } from './dates.ts';
 import { apartFigures, spendingFigures, type Tally } from './figures.ts';
-import { isPayer, isToComplete, isWaiting, listOrder, myShare, type OperationView, paidSide, type ShownOperation } from './group.ts';
+import {
+  isPayer,
+  isToComplete,
+  isWaiting,
+  listOrder,
+  myShare,
+  type OperationView,
+  paidSide,
+  type ShownOperation,
+  type WaitingExpense,
+  waitingRole,
+} from './group.ts';
 import type { DeletedOperation, ListLine } from './history.ts';
 import { typedCents } from './operationForm.ts';
 
@@ -193,11 +204,12 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Sho
   };
 }
 
-/** What the list shows: its lines, and among them the live operations that count, the only ones its heading adds up. */
+/** What the list shows: its lines, and among them the live operations that count, and apart from them the expenses to complete: never added together. */
 export interface Listing {
   /** Live operations, those that do not count yet included, and deleted ones together, in the order of the list. */
   readonly lines: readonly ListLine[];
   readonly live: readonly OperationView[];
+  readonly toComplete: readonly WaitingExpense[];
   /** Whether a deleted operation is among the lines. */
   readonly withDeleted: boolean;
 }
@@ -214,7 +226,12 @@ export function listing(
   today: string,
 ): Listing {
   if (!isActive(filter, me)) {
-    return { lines: alive.map((operation) => ({ operation, deletion: undefined })), live: alive.filter(counts), withDeleted: false };
+    return {
+      lines: alive.map((operation) => ({ operation, deletion: undefined })),
+      live: alive.filter(counts),
+      toComplete: alive.filter(isToComplete),
+      withDeleted: false,
+    };
   }
   const keep = keeps(filter, me, today);
   const kept = filter.deleted === 'only' ? [] : alive.filter(keep);
@@ -233,7 +250,7 @@ export function listing(
     lines.push({ operation, deletion: undefined });
   }
   lines.push(...gone.slice(next));
-  return { lines, live: kept.filter(counts), withDeleted: gone.length > 0 };
+  return { lines, live: kept.filter(counts), toComplete: kept.filter(isToComplete), withDeleted: gone.length > 0 };
 }
 
 const counts = (operation: ShownOperation): operation is OperationView => !isWaiting(operation);
@@ -258,14 +275,16 @@ export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
 
 /**
  * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
- * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none; said « hors
- * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over an empty list, nor over a
- * filtered one without an operation that counts.
+ * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none, or over expenses
+ * to complete alone, what was paid of them (`waiting`), `mine` of them expecting me; said « hors supprimées » (`deletedAside`) when deleted operations
+ * are shown too, which it never counts; nothing over an empty list, nor over a filtered one of deleted operations or waiting incomes alone.
+ * `toComplete` counts the expenses to complete shown among operations that count, which its amounts leave out.
  */
 export type ListHeading =
   | { readonly kind: 'none' }
   | { readonly kind: 'balance'; readonly balance: number; readonly standing: Standing }
-  | ({ readonly deletedAside: boolean } & (
+  | { readonly kind: 'waiting'; readonly total: number; readonly count: number; readonly mine: number; readonly deletedAside: boolean }
+  | ({ readonly deletedAside: boolean; readonly toComplete: number } & (
       | { readonly kind: 'share'; readonly share: number; readonly count: number; readonly total: number }
       | { readonly kind: 'paid'; readonly paid: number; readonly count: number; readonly forOthers: number }
       | { readonly kind: 'total'; readonly total: number; readonly count: number; readonly share: number }
@@ -273,26 +292,36 @@ export type ListHeading =
     ));
 
 /** The heading over what the filter keeps (`listing`), counting its live operations alone; `balance` is mine. */
-export function listHeading(filter: ListFilter, { lines, live, withDeleted: deletedAside }: Listing, me: MemberId, balance: number): ListHeading {
+export function listHeading(filter: ListFilter, shown: Listing, me: MemberId, balance: number): ListHeading {
+  const { lines, live, withDeleted: deletedAside } = shown;
   if (lines.length === 0) {
     return { kind: 'none' };
   }
   if (!isActive(filter, me)) {
     return { kind: 'balance', balance, standing: standing(balance) };
   }
+  const toComplete = shown.toComplete.length;
   if (live.length === 0) {
-    return { kind: 'none' };
+    return toComplete === 0
+      ? { kind: 'none' }
+      : {
+          kind: 'waiting',
+          total: shown.toComplete.reduce((sum, { paid }) => sum + paid.total, 0),
+          count: toComplete,
+          mine: shown.toComplete.filter((operation) => waitingRole(operation, me) === 'mine').length,
+          deletedAside,
+        };
   }
   const figures = spendingFigures(live, me);
   if (figures.count === 0) {
-    return { kind: 'apart', ...apartFigures(live), deletedAside };
+    return { kind: 'apart', ...apartFigures(live), deletedAside, toComplete };
   }
   switch (headlineFocus(filter, me)) {
     case 'paid':
-      return { kind: 'paid', paid: figures.paid, count: figures.paidCount, forOthers: figures.paidForOthers, deletedAside };
+      return { kind: 'paid', paid: figures.paid, count: figures.paidCount, forOthers: figures.paidForOthers, deletedAside, toComplete };
     case 'share':
-      return { kind: 'share', share: figures.share, count: figures.count, total: figures.total, deletedAside };
+      return { kind: 'share', share: figures.share, count: figures.count, total: figures.total, deletedAside, toComplete };
     case 'total':
-      return { kind: 'total', total: figures.total, count: figures.count, share: figures.share, deletedAside };
+      return { kind: 'total', total: figures.total, count: figures.count, share: figures.share, deletedAside, toComplete };
   }
 }

@@ -20,7 +20,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
         <Figures
           label={aside(m.list_figure_share(), heading.deletedAside)}
           amount={heading.share}
-          details={[expenses(heading.count), m.list_figure_total_of({ amount: formatCents(heading.total) })]}
+          details={[counted(heading), m.list_figure_total_of({ amount: formatCents(heading.total) })]}
         />
       );
     case 'paid':
@@ -28,7 +28,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
         <Figures
           label={aside(m.list_figure_paid(), heading.deletedAside)}
           amount={heading.paid}
-          details={[expenses(heading.count), m.list_figure_for_others({ amount: formatCents(heading.forOthers) })]}
+          details={[counted(heading), m.list_figure_for_others({ amount: formatCents(heading.forOthers) })]}
         />
       );
     case 'total':
@@ -36,11 +36,24 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
         <Figures
           label={aside(m.list_figure_total(), heading.deletedAside)}
           amount={heading.total}
-          details={[expenses(heading.count), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
+          details={[counted(heading), m.list_figure_my_share({ amount: formatCents(heading.share) })]}
+        />
+      );
+    case 'waiting':
+      return (
+        <Figures
+          label={aside(m.list_figure_waiting(), heading.deletedAside)}
+          amount={heading.total}
+          details={[expenses(heading.count), ...mineToComplete(heading)]}
         />
       );
     case 'apart': {
-      const { reimbursements, incomes, deletedAside } = heading;
+      const { reimbursements, incomes, deletedAside, toComplete } = heading;
+      // On a line of its own, naming the expenses: after « 2 remboursements » alone, it would be read of them. Once, under the last of the two.
+      const andExpenses =
+        toComplete === 0
+          ? []
+          : [toComplete === 1 ? m.list_figure_and_expenses_to_complete_one() : m.list_figure_and_expenses_to_complete({ count: String(toComplete) })];
       return (
         // One group for both, each with its own amount: they are never added together.
         <FiguresGroup>
@@ -52,6 +65,7 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
                 reimbursements.count === 1
                   ? m.list_figure_reimbursements_count_one()
                   : m.list_figure_reimbursements_count({ count: String(reimbursements.count) }),
+                ...(incomes.count === 0 ? andExpenses : []),
               ]}
             />
           )}
@@ -59,7 +73,10 @@ export function ListHeading({ heading }: { readonly heading: Heading }): ReactNo
             <Figure
               label={aside(m.list_figure_incomes(), deletedAside)}
               amount={incomes.total}
-              details={[incomes.count === 1 ? m.list_figure_incomes_count_one() : m.list_figure_incomes_count({ count: String(incomes.count) })]}
+              details={[
+                incomes.count === 1 ? m.list_figure_incomes_count_one() : m.list_figure_incomes_count({ count: String(incomes.count) }),
+                ...andExpenses,
+              ]}
             />
           )}
         </FiguresGroup>
@@ -140,3 +157,11 @@ function Figure({ label, amount, details }: FigureProps) {
 const aside = (label: string, deletedAside: boolean) => (deletedAside ? m.list_figure_deleted_aside({ label }) : label);
 
 const expenses = (count: number) => (count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) }));
+
+/** « 3 dépenses, et 1 à compléter »: those the figures add up, then those they leave out. */
+const counted = ({ count, toComplete }: { readonly count: number; readonly toComplete: number }) =>
+  toComplete === 0 ? expenses(count) : m.list_figure_and_to_complete({ expenses: expenses(count), count: String(toComplete) });
+
+/** How many of the expenses to complete expect me, no line for none. */
+const mineToComplete = ({ count, mine }: { readonly count: number; readonly mine: number }) =>
+  mine === 0 ? [] : [count === 1 ? m.list_figure_waiting_mine_one() : m.list_figure_waiting_mine({ count: String(mine) })];
