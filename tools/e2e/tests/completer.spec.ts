@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillField, fillTitle, openAs, openTab, startExpense, synced, wake } from './app.ts';
+import { appUrl, balances, expectVersions, fillField, fillTitle, openAs, openTab, shownId, startExpense, synced, wake } from './app.ts';
 import { readStats, type StatsRead } from './figures.ts';
 
 /**
@@ -163,7 +163,8 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await page.getByRole('dialog', { name: 'Il reste 2 plats à attribuer' }).getByRole('button', { name: 'Enregistrer à compléter' }).click();
   await expect(page.getByText(/^Il reste 25,00\s€ à attribuer$/)).toBeVisible();
-  await synced(page);
+  const id = shownId(page);
+  await expectVersions(token, id, 1);
   for (const on of [agathe, capucine]) {
     await wake(on);
     await openDetail(on, 'Pizzas du port');
@@ -185,7 +186,7 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   // Agathe's, entered after, reaches the server first, without what Capucine took.
   await openDetail(agathe, 'Pizzas du port');
   await take(agathe, 'Margherita', 'Agathe');
-  await synced(agathe);
+  await expectVersions(token, id, 2);
   await wake(page);
   for (const on of [agathe, page]) {
     await openDetail(on, 'Pizzas du port');
@@ -291,7 +292,8 @@ test('an expense to complete deleted while an answer waits without network: the 
   browser,
 }, info) => {
   const token = tokenFor(info.project.name, 'deleted-to-complete');
-  await writePizzas(token, `e2e-deleted-${info.project.name}`);
+  const id = `e2e-deleted-${info.project.name}`;
+  await writePizzas(token, id);
   const context = await browser.newContext();
   const other = await context.newPage();
   await openPizzas(page, token, 'Basile');
@@ -303,7 +305,7 @@ test('an expense to complete deleted while an answer waits without network: the 
   await page.getByRole('button', { name: 'Supprimer la dépense' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Supprimer', exact: true }).click();
   await expect(page).toHaveURL(`${appUrl()}/g/${token}/`);
-  await synced(page);
+  await expectVersions(token, id, 2);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
   await context.setOffline(false);
@@ -313,7 +315,7 @@ test('an expense to complete deleted while an answer waits without network: the 
       return other.getByRole('heading', { level: 1, name: 'Dépense supprimée' }).count();
     })
     .toBe(1);
-  await synced(other);
+  await expectVersions(token, id, 2);
   expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
 
   await page.goto(detail);
@@ -321,13 +323,13 @@ test('an expense to complete deleted while an answer waits without network: the 
   const sheet = page.getByRole('dialog', { name: 'Restaurer « Pizzas du port » ?' });
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(page.getByText(/^Il reste 25,00\s€ à attribuer\. Il manque Agathe et Capucine\.$/)).toBeVisible();
-  await synced(page);
+  await expectVersions(token, id, 3);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
   await wake(other);
   await openDetail(other, 'Pizzas du port');
   await take(other, 'Quatre fromages', 'Capucine');
-  await synced(other);
+  await expectVersions(token, id, 4);
   expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
   // Basile answers for Agathe, from the version that holds Capucine's answer.
   await wake(page);
@@ -434,7 +436,8 @@ test('an expense added to complete without network, then found by its banner and
 
 test('the same dish taken on two phones: the second is told, on the expense as it is now, and takes another', async ({ page, browser }, info) => {
   const token = tokenFor(info.project.name, 'refused-answer');
-  await writePizzas(token, `e2e-refused-${info.project.name}`);
+  const id = `e2e-refused-${info.project.name}`;
+  await writePizzas(token, id);
   const context = await browser.newContext();
   const other = await context.newPage();
   await openPizzas(page, token, 'Agathe');
@@ -442,7 +445,7 @@ test('the same dish taken on two phones: the second is told, on the expense as i
 
   await take(page, 'Quatre fromages', 'Agathe');
   await expect(page.getByText(/Il manque Capucine/)).toBeVisible();
-  await synced(page);
+  await expectVersions(token, id, 2);
 
   await take(other, 'Quatre fromages', 'Capucine');
   const refusal = other.getByRole('alert');
