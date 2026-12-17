@@ -525,6 +525,10 @@ describe('mergeRevision, the participants', () => {
     const bags = (id: string) => add(id, { amount: 300, members: ['agathe', 'basile', 'firmin'], common: true });
     expect(outcome([bags('a')], [untick('isidore'), bags('b')])).toStrictEqual(revision([bags('a'), untick('isidore')]));
     expect(outcome([untick('isidore'), bags('a')], [bags('b')])).toStrictEqual(revision([bags('a'), untick('isidore')]));
+    // A newcomer left out of them by the side that added them stays out, in either order.
+    const [left, joined] = [untick('isidore'), join('odilon')];
+    expect(outcome([left, bags('a')], [joined, bags('b')])).toStrictEqual(revision([bags('a'), joined, left]));
+    expect(outcome([joined, bags('a')], [left, bags('b')])).toStrictEqual(revision([bags('a'), joined, left]));
   });
 
   it('takes out someone whose common costs only lost their mark, not who is left with more of them', () => {

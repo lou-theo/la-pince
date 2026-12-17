@@ -120,6 +120,8 @@ interface Sides {
   readonly base: Side;
   readonly current: Side;
   readonly sent: Side;
+  /** The amounts of the current version that the answer gives too, to people it names one by one: they stay theirs alone. */
+  readonly namedTwice: ReadonlySet<ItemId>;
 }
 
 /** What the fixed amounts and the separate amounts, taken or not, take of the total. */
@@ -325,12 +327,13 @@ function mergeItem(
 
 /** A separate amount only one side still has, or that neither the base had: `undefined` once taken out. */
 function mergeAddedOrRemoved(
-  { base, current, sent }: Sides,
+  { base, current, sent, namedTwice }: Sides,
   { before, now, asked }: Readonly<Record<'before' | 'now' | 'asked', EntryItemV3 | undefined>>,
   participants: readonly MemberId[],
   report: Report,
 ): EntryItemV3 | undefined {
-  const added = (side: Side, item: EntryItemV3) => (isForAll(side, item) ? { ...item, members: [...participants] } : item);
+  const added = (side: Side, item: EntryItemV3) =>
+    isForAll(side, item) && !namedTwice.has(item.id) ? { ...item, members: [...participants] } : item;
   if (before === undefined) {
     if (now !== undefined && asked !== undefined && !same([dishOf(now), sorted(now.members)], [dishOf(asked), sorted(asked.members)])) {
       report({ kind: 'item_taken', item: named(asked), members: now.members });
@@ -440,6 +443,7 @@ function mergeSplit(base: Side, current: Side, received: Side, report: Report): 
       received.entry,
       once.filter((item) => item !== undefined),
     ),
+    namedTwice: new Set([...received.items.values()].flatMap((item) => (isForAll(received, item) ? [] : (twice.get(item.id) ?? [])))),
   };
   const participants = mergeParticipants(sides, report);
   const fixed = mergeFixed(sides);
