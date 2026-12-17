@@ -55,6 +55,7 @@ export const scenarios = [
   'to-complete',
   'answers',
   'complete',
+  'left-to-complete',
   'refused-answer',
   'income-form',
   'income-form-other',
