@@ -2,7 +2,7 @@
 
 Une dépense dont il manque encore des parts : elle se voit partout sans compter nulle part, jusqu'à ce que rien ne manque (décision [Dépense à compléter](../decisions/depense-a-completer.md)).
 
-L'app la montre et la complète sans pouvoir la créer : une dépense à compléter n'arrive que par l'API, ou en restaurant une de ses versions.
+Elle naît d'une réponse à la question que pose « Ajouter » ou « Enregistrer » quand la saisie laisse quelque chose à personne, jamais sans ce geste, ou en restaurant une de ses versions.
 
 ## Saisie version 3
 
@@ -100,11 +100,41 @@ L'étape de la répartition montre les champs des membres, ou à leur place « P
 
 Un montant à part ajouté ou changé depuis l'ouverture du formulaire est teinté (`itemChanged`).
 
-La feuille d'un montant à part y accepte « Personne ».
+La feuille d'un montant à part accepte « Personne » sur toute dépense, dès l'ajout ; ce montant sort alors de ce que les autres se partagent à l'écran (`givenOf`).
 
 L'emoji suggéré ne s'enregistre que si le titre a changé depuis l'ouverture : compléter une dépense ne lui en donne pas un qu'elle n'avait pas.
 
 `EditExpense` est le même composant pour une dépense complète ou non : complétée par un autre téléphone pendant la saisie, elle garde le formulaire monté et ce qui y est tapé.
+
+## Question à l'enregistrement
+
+Repères : `restQuestion` (`src/model/restQuestion.ts`), `RestQuestionSheet.tsx`, option `asks` de `useOperationForm` (`FormFrame.tsx`).
+
+Une seule question à la fois, dans cet ordre : des montants à part à personne (`dishes`), des remises à personne (`discounts`), des membres sans montant (`people`), un reste quand chacun a quelque chose (`rest`), des membres sans rien alors que rien ne reste (`nothing`).
+
+Chaque réponse porte le formulaire qu'elle enregistre : `shared`, complet, ce qui reste étant donné ; `waiting`, à compléter. Une réponse dont le formulaire complet ne se lirait pas n'est pas offerte.
+
+Les autres erreurs du formulaire passent d'abord (titre, montant, dépassement) : la lecture se juge sur ce que la réponse enregistrerait, et « Ajouter » n'est pas grisé par ce qui se demande.
+
+Échap ou un appui à côté ferment la feuille sans toucher à la saisie ; « Continuer la répartition » et « Corriger les montants » mènent à l'étape de la répartition.
+
+À l'étape de la répartition, le retour du navigateur ferme aussi la feuille et ramène à l'étape de la dépense ; à celle de la dépense, il quitte le formulaire, comme sans la feuille.
+
+Aucune question à parts égales depuis l'étape de la dépense, ni en parts quand chaque montant à part est à quelqu'un.
+
+Aucune non plus quand des montants à part laissent un reste à partager et qu'aucun montant n'est tapé pour un membre : le reste est pour tous.
+
+Une répartition ouverte puis laissée telle quelle pose la question, son bouton disant « Ajouter » et non « Ajouter à parts égales ».
+
+En parts, un montant à part à personne se partage ou s'attribue, sans pouvoir attendre : une part prend tout ce qui reste, et rien ne manquerait.
+
+Des plats et une remise à personne s'y partagent ensemble, le bouton disant « Tout partager » et le texte « remise comprise ».
+
+« Les laisser compléter » ne se dit que si plusieurs membres sont sans montant, sans moi, et que la dépense attendrait chacun d'eux ; sinon « Enregistrer à compléter ».
+
+À la modification d'une dépense complète, `people` et `nothing` ne se demandent que si la répartition a changé : corriger un titre, ou le nom d'un montant à part, n'en pose aucune. Une dépense ouverte à compléter n'en pose pas non plus, sauf si une réponse encore dans la file l'avait complétée.
+
+`shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété) ; les identifiants des montants à part ne sont tirés que pour `waiting`.
 
 ## Réponse envoyée
 
@@ -262,6 +292,8 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, sans passer par le détail. `CompleteExpense.test.tsx` : le parcours depuis le détail, « Partager à N », le bandeau, et ses silences.
 
+`restQuestion.test.ts` : chaque question, ses réponses au centime, et par propriété que rien ne s'enregistre à compléter sans la réponse qui le dit. `RestQuestion.test.tsx` : ses textes et ses boutons, la saisie intacte une fois fermée, l'ajout puis la modification sans réseau.
+
 `answerStart.test.ts` (modèle) : de quelle version et sous quelle forme part une réponse. `answers.test.ts` (app) : ce qui part avec elle, les lots, et quand un refus est publié. `RefusedAnswer.test.ts` : la phrase de chaque conflit et ce qu'elle surligne.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
@@ -270,4 +302,4 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
 
-Bout en bout (`completer.spec.ts`) : complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
+Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, complétée d'un autre navigateur, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.

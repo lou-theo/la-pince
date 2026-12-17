@@ -800,8 +800,10 @@ describe('a discount', () => {
       { type: 'coPayerAmount', member: bob, value: '5' },
     );
     expect(readEntry(withCoPayer)).toStrictEqual({ ok: false, errors: { split: 'discounts_reach_total' } });
-    // A discount for nobody or that cannot be read reaches nothing.
-    expect(reachedByDiscounts(apply(forFour('20'), discount('20', [])))).toBeUndefined();
+    // One for nobody too, which an expense saved to complete counts; nothing reaches a total not typed.
+    expect(reachedByDiscounts(apply(forFour('20'), discount('20', [])))).toBe(2_000);
+    // What was paid counts it as well, so that the payers are judged as the expense is saved to complete.
+    expect(payersTotal(apply(forFour('60'), discount('5', [])))).toBe(5_500);
     expect(reachedByDiscounts(apply(forFour(''), discount('20', four)))).toBeUndefined();
   });
 

@@ -48,7 +48,7 @@ export function LineSheet({ view, members, shortName, state, dispatch, open, rec
       shortName={shortName}
       initial={open.draft}
       isNew={open.index === undefined}
-      forNobody={state.toComplete === true}
+      forNobody={state.kind === 'expense'}
       reached={(item) => reachedByDiscounts(formReducer(state, { type: 'item', index: open.index, item }))}
       {...(receipt === undefined
         ? {}
