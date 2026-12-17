@@ -137,7 +137,9 @@ Le départ se cherche parmi les versions de la base et celles du lot, refusées 
 
 Une réponse ne s'insère que si l'état courant est toujours la version à laquelle elle a été comparée (`onto`), garde tenue dans l'instruction d'écriture. Les versions du même lot qui suivent une réponse sur la même dépense portent la même garde, une restauration ou une suppression comprise, pour rester après elle ; les autres n'en ont aucune.
 
-Ce qui n'a pas été écrit est jugé de nouveau sur une lecture fraîche, trois passes au plus (`MAX_PASSES`), chacune étant une transaction. Un refus est définitif, sauf s'il venait de la comparaison avec une version du lot qui n'a finalement pas été écrite.
+Ce qui n'a pas été écrit est jugé de nouveau sur une lecture fraîche, trois passes au plus (`MAX_PASSES`), chacune étant une transaction. Dans une même requête, un refus est définitif, sauf s'il venait de la comparaison avec une version du lot qui n'a finalement pas été écrite.
+
+Le serveur ne garde aucune trace d'un refus. Dans un lot renvoyé, une réponse suivie d'une version déjà reçue de la même dépense avait donc été refusée, et le reste (`other` si elle s'additionnerait désormais) : écrite, elle passerait par-dessus cette version.
 
 Les avis partent une fois par requête, pour toutes les versions écrites par toutes les passes, avant un `busy` aussi : le renvoi ne les réécrit pas et ne les annoncerait donc jamais.
 

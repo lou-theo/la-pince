@@ -80,7 +80,7 @@ Quand l'une des deux est à compléter, la répartition se compare telle que sai
 
 ## Réponse ajoutée à la version actuelle
 
-Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts`, appelé par le serveur ([synchronisation.md](synchronisation.md), section « Réponse à une dépense à compléter ») ; l'app n'envoie encore aucune réponse.
+Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts`, appelé par le serveur ([synchronisation.md](synchronisation.md), section « Réponse à une dépense à compléter »).
 
 `mergeRevision` reçoit la version de départ, l'actuelle et la réponse, et rend soit la version à écrire, soit un seul `Conflict` ; fonction pure, qui ne lève aucune exception. Les règles sont aux points 25 à 33 de la décision.
 
