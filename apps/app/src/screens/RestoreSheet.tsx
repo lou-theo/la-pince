@@ -271,7 +271,7 @@ function Content({
   } else {
     const changes = target.waitedFor === true ? [m.restore_waited_for()] : diff.changes.length === 0 ? [] : [m.restore_changes()];
     // Amounts computed alike, entered otherwise, change no field: the sentence then stands alone.
-    text = [restoreText(view, target, today), ...countingText(target, refunds.length > 0), ...changes].join(' ');
+    text = [restoreText(view, target, today), ...countingText(view, target, refunds.length > 0), ...changes].join(' ');
   }
   return (
     <div className={sheet.sheetContent}>
@@ -336,11 +336,23 @@ function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration,
   return author === view.me ? words.mine({ when }) : words.by({ name: shortName(view, author), when });
 }
 
+/** The expense to complete the version restored, of an income, would wait for. */
+const awaitedBy = (view: GroupView, { source }: Restoration) =>
+  view.alive.find((operation) => operation.id === source.refundOf && isToComplete(operation));
+
 /**
  * What restoring a version does to the balances when it makes an expense complete, or to complete again, the incomes given back on it (`refunded`)
  * following it; on a deleted expense, that one to complete still counts for nothing.
  */
-function countingText({ diff, deletion, toComplete }: Restoration, refunded: boolean): string[] {
+function countingText(view: GroupView, target: Restoration, refunded: boolean): string[] {
+  const { kind, diff, deletion, toComplete, source } = target;
+  if (kind === 'income') {
+    const awaited = awaitedBy(view, target);
+    if (awaited !== undefined) {
+      return [m.restore_income_awaiting({ title: awaited.title })];
+    }
+    return view.waiting.some((operation) => operation.id === source.id) ? [m.restore_income_counts()] : [];
+  }
   if (deletion !== undefined && toComplete) {
     return [m.restore_still_to_complete()];
   }
@@ -360,8 +372,9 @@ function countingText({ diff, deletion, toComplete }: Restoration, refunded: boo
  * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too; an expense to complete, or an income given back on
  * one, comes back without counting.
  */
-function undeleteText(view: GroupView, { author, kind, number, total, deletion, toComplete, source }: Restoration): string {
-  const awaited = view.alive.find((operation) => operation.id === source.refundOf && isToComplete(operation));
+function undeleteText(view: GroupView, target: Restoration): string {
+  const { author, kind, number, total, deletion, toComplete } = target;
+  const awaited = awaitedBy(view, target);
   const outcome = toComplete ? m.undelete_to_complete() : awaited === undefined ? m.undelete_counts() : m.undelete_awaiting({ title: awaited.title });
   const words = {
     expense: {

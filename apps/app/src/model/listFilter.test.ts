@@ -589,6 +589,18 @@ describe('an expense to complete in the list', () => {
     expect(listHeading({ ...NO_FILTER, search: 'bar' }, shown({ search: 'bar' }), me, 0)).toStrictEqual({ kind: 'none' });
   });
 
+  it('leaves my balance over a list without filter that only waits', () => {
+    const waiting = listing(
+      alive.filter((operation) => operation.id !== bread.id),
+      [],
+      NO_FILTER,
+      me,
+      today,
+    );
+    expect(waiting.live).toStrictEqual([]);
+    expect(listHeading(NO_FILTER, waiting, me, 1_250)).toMatchObject({ kind: 'balance', balance: 1_250 });
+  });
+
   it('concerns its participants and its payers', () => {
     expect(kept({ involvesMe: true })).toStrictEqual(['pizzas', 'bread']);
     expect(listing(alive, [], { ...NO_FILTER, involvesMe: true }, m3, today).lines.map(({ operation }) => operation.id)).toStrictEqual([

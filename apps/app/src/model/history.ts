@@ -132,7 +132,7 @@ function enteredChange(before: LiveRevision, after: LiveRevision, { changes, com
     changes.length === 0 &&
     completion === undefined &&
     waiting(before.entry) !== waiting(after.entry);
-  return { entered, ...(moved && { waitedFor: true as const }) };
+  return { entered, ...(moved ? { waitedFor: true as const } : {}) };
 }
 
 /**
@@ -201,7 +201,7 @@ export function operationHistory(
       viewable: content !== undefined,
       restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
       restoredFrom: isLive(revision) && revision.restoredFrom !== undefined ? numberOf.get(revision.restoredFrom) : undefined,
-      ...(before !== undefined && isLive(revision) && enteredChange(before, revision, diff)),
+      ...(before !== undefined && isLive(revision) ? enteredChange(before, revision, diff) : {}),
     };
   });
   return {

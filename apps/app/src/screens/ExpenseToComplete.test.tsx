@@ -86,9 +86,23 @@ describe('an expense to complete in the list', () => {
     expect(screen.queryByRole('link', { name: /^Sans moi/ })).toBeNull();
   });
 
-  it.each(['/soldes', '/stats'])('changes nothing of %s, with its income', async (path) => {
+  it('counts among the results of the list, not among those of the statistics', async () => {
+    for (const [path, results] of [
+      ['/', 'Voir 2 dépenses'],
+      ['/statistiques', 'Voir 1 dépense'],
+    ] as const) {
+      const { user } = await open(path, [bar({ m1: 1_000 })]);
+      await user.click(await screen.findByRole('button', { name: /^Filtres/ }));
+      expect(screen.getByRole('button', { name: results })).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it.each(['/soldes', '/statistiques'])('changes nothing of %s, with its income', async (path) => {
     await open(path, []);
     const without = page();
+    // What the group has without it is on the screen: two empty pages would be alike.
+    expect(without).toContain('20,00 €');
     cleanup();
     await open(path, [bar({ m1: 1_000 }), refund()]);
     expect(page()).toBe(without);
@@ -118,6 +132,26 @@ describe('the detail of an expense to complete', () => {
   ])('%s', async (text, entry) => {
     await open('/operations/op-bar', [bar({}, entry)]);
     expect(page()).toContain(`${text} Donner un plat ou un montant à chacun, ou décocher qui n'a rien pris. Pas encore dans les soldes.`);
+  });
+
+  it.each([
+    ['il reste une remise à attribuer', ['r1']],
+    ['il reste 2 remises à attribuer', ['r1', 'r2']],
+  ])('%s', async (text, discounts) => {
+    const items = [dish('a', 6_000 + 100 * discounts.length, ['m1', 'm2']), ...discounts.map((id) => dish(id, -100, []))];
+    await open('/operations/op-bar', [bar({}, { total: 6_000 + 100 * discounts.length, items })]);
+    expect(page()).toContain(`À compléter : ${text}. Pas encore dans les soldes.`);
+  });
+
+  it('closes the sheet to say it was given back when it comes to miss something', async () => {
+    const before = complete();
+    const { user, changes } = await open('/operations/op-bar', [before]);
+    await user.click(screen.getByRole('button', { name: /Annulée ou remboursée/ }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    changes.push({ ...bar({ m1: 1_000 }), createdSeq: before.createdSeq });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByText(/^À compléter : il reste/)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says a dish nobody took « à attribuer », and names who shares one whose parts are not exact', async () => {
@@ -178,6 +212,8 @@ describe('the income given back on an expense to complete', () => {
 });
 
 describe('the history of an expense to complete', () => {
+  const delivery = { id: 'i1', label: 'Livraison', amount: 400, members: ['m1', 'm2'] };
+
   it('says each time it was completed or opened again, what was entered, and opens its versions', async () => {
     const changes = versions(bar({ m1: 1_000 }), complete(), bar({ m1: 1_000 }, { participants: ['m1', 'm2', 'm3'] }));
     const { user } = await open('/operations/op-bar/historique', changes);
@@ -186,7 +222,7 @@ describe('the history of an expense to complete', () => {
     expect(plain(cards[1] ?? document.body)).toMatch(/complète/);
     await user.click(cards[0] ?? document.body);
     expect(page()).toMatch(/Participant ajouté : Chloé/);
-    expect(page()).toMatch(/50,00 € devient aucun/);
+    expect(page()).toMatch(/50,00 € devient non fixé/);
     await user.click(screen.getByRole('link', { name: /^Voir la version 3/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Version 3 / 3' })).toBeDefined();
     expect(page()).toMatch(/À compléter : il reste 50,00 € à attribuer\./);
@@ -200,7 +236,17 @@ describe('the history of an expense to complete', () => {
     [
       'to complete, with money given back',
       () => [bar({ m1: 1_000 }), complete(), refund()],
-      "Elle redevient à compléter et sort des soldes, avec l'argent rendu.",
+      "Elle redevient à compléter et sort des soldes, l'argent rendu avec elle.",
+    ],
+    [
+      'complete, with money given back',
+      () => [complete(), bar({ m1: 1_000 }), refund()],
+      "Elle est de nouveau complète et compte dans les soldes, l'argent rendu avec elle.",
+    ],
+    [
+      'that changes only who may complete it',
+      () => [bar({ m1: 5_000 }, { items: [delivery] }), bar({ m1: 5_000 }, { items: [{ ...delivery, common: true }] })],
+      'Ce qui change : qui doit compléter.',
     ],
     ['to complete, once deleted', () => [bar({ m1: 1_000 }), complete(), gone()], 'Elle revient à compléter, hors des soldes.'],
   ])('asks to restore a version %s, saying what it does to the balances', async (_, changes, sentence) => {
@@ -224,6 +270,26 @@ describe('the history of an expense to complete', () => {
     const { user } = await open('/operations/op-bar', versions(bar(), gone()));
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
     expect(plain(screen.getByRole('dialog'))).toContain('et reste à compléter.');
+  });
+
+  it.each([
+    ['linked to it', 'op-bar', undefined, 'Il attend que « Bar » soit complète pour compter dans les soldes.'],
+    ['on its own', undefined, 'op-bar', 'Il compte alors dans les soldes.'],
+  ])('asks to restore a version of an income %s, saying what it does to the balances', async (_, first, last, sentence) => {
+    const gift = (expense: string | undefined) =>
+      change({
+        id: 'op-gift',
+        date: '2026-12-09',
+        title: 'Geste',
+        kind: 'income',
+        payer: 'm1',
+        lines: [['m2', 1_000]],
+        ...(expense !== undefined && { refundOf: expense }),
+      });
+    const { user } = await open('/operations/op-gift/historique', versions(bar(), gift(first), gift(last)));
+    await user.click(screen.getByRole('button', { name: /Version 1/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    expect(plain(screen.getByRole('dialog'))).toContain(sentence);
   });
 
   it('says of an income restored on it that it waits for it', async () => {

@@ -21,6 +21,8 @@ interface FilterSheetProps {
   readonly filter: ListFilter;
   /** The day of the phone, `YYYY-MM-DD`, which the period counts from. */
   readonly today: string;
+  /** The operations the filters choose among, which give the calendar its months. */
+  readonly shown: readonly ShownOperation[];
   /** Operations the filters keep, deleted ones shown included, counted on the button that closes the sheet. */
   readonly kept: readonly ShownOperation[];
   /** The sheet offers the setting of deletions: the list's does, the statistics' does not. */
@@ -34,7 +36,7 @@ interface FilterSheetProps {
  * side by side, tags, amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters
  * staying.
  */
-export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, onChange, onClose }: FilterSheetProps): ReactNode {
+export function FilterSheet({ dialog, view, filter, today, shown, kept, withDeleted, onChange, onClose }: FilterSheetProps): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
   const set = (changes: Partial<ListFilter>) => {
@@ -176,7 +178,7 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
           />
         </div>
         <PeriodRow
-          view={view}
+          shown={shown}
           period={filter.period}
           today={today}
           onChange={(period) => {
@@ -489,7 +491,7 @@ function AmountBox({
 }
 
 interface PeriodRowProps {
-  readonly view: GroupView;
+  readonly shown: readonly ShownOperation[];
   readonly period: Period;
   readonly today: string;
   readonly onChange: (period: Period) => void;
@@ -499,16 +501,16 @@ interface PeriodRowProps {
  * « 30 jours », « Cette année » and « Dates », which opens the calendar and then shows the days chosen; the choice in force carries a cross that
  * drops it, and a touch on it drops it too, or opens the calendar again for days.
  */
-function PeriodRow({ view, period, today, onChange }: PeriodRowProps) {
+function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
   const calendar = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // The calendar's choice, applied by its button only, and its month, both taken from the period at each opening.
   const [draft, setDraft] = useState<DaysDraft>(() => draftOf(period));
   const [month, setMonth] = useState(() => monthOf(today));
   const months = useMemo(() => {
-    const days = view.alive.map((operation) => operation.date);
+    const days = shown.map((operation) => operation.date);
     return calendarMonths(period.kind === 'days' ? [...days, period.from] : days, today);
-  }, [period, view.alive, today]);
+  }, [period, shown, today]);
   const openCalendar = () => {
     setDraft(draftOf(period));
     setMonth(period.kind === 'days' ? monthOf(period.from) : monthOf(today));

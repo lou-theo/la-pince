@@ -9,27 +9,27 @@ import styles from './Operations.module.css';
 import { type GroupView, joinNames, meLast, shortName } from './view.ts';
 
 /**
- * Under the top of an expense to complete: what it misses, and as it is now (`alive`), how to settle that nobody's turn would, and that it is not in
+ * Under the top of an expense to complete: what it misses, and as it is now (`current`), how to settle that nobody's turn would, and that it is not in
  * the balances yet (decision `docs/decisions/depense-a-completer.md`).
  */
 export function WaitingLine({
   view,
   operation,
-  alive,
+  current,
 }: {
   readonly view: GroupView;
   readonly operation: WaitingExpense;
-  readonly alive: boolean;
+  readonly current: boolean;
 }): ReactNode {
   const { left, missing, toAssign } = operation.completion;
   const words =
     left > 0
       ? [m.operation_to_complete_left({ amount: formatCents(left) })]
       : missing.length > 0
-        ? [missingText(view, missing), ...(alive ? [m.operation_to_complete_uncheck()] : [])]
+        ? [missingText(view, missing), ...(current ? [m.operation_to_complete_uncheck()] : [])]
         : // Nothing to pay is left and nobody misses: only discounts nobody took.
           [toAssign.length === 1 ? m.operation_to_complete_discount() : m.operation_to_complete_discounts({ count: String(toAssign.length) })];
-  return <p className={styles.waiting}>{[...words, ...(alive ? [m.operation_not_counted()] : [])].join(' ')}</p>;
+  return <p className={styles.waiting}>{[...words, ...(current ? [m.operation_not_counted()] : [])].join(' ')}</p>;
 }
 
 /** « À compléter : Isidore n'a rien pris. », « Isidore et moi n'avons rien pris. ». */

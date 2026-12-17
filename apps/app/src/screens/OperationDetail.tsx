@@ -86,7 +86,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={operation}
-          alive
+          current
           refunded={<RefundedLine key={operation.id} view={view} expense={operation} refunds={refunds} line={refundedLine} />}
         />
         <RevisionLine view={view} operation={operation} />
@@ -202,7 +202,7 @@ const WORDS: Record<
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
  * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
- * what it waits for while it does not count, as it is now (`alive`) or as that version left it;
+ * what it waits for while it does not count, as it is now (`current`) or as that version left it;
  * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it; how it is split.
  */
 export function OperationBody({
@@ -211,14 +211,14 @@ export function OperationBody({
   deletion,
   refunded,
   followed = false,
-  alive = false,
+  current = false,
 }: {
   readonly view: GroupView;
   readonly operation: ShownOperation;
   readonly deletion?: ReactNode;
   readonly refunded?: ReactNode;
   readonly followed?: boolean;
-  readonly alive?: boolean;
+  readonly current?: boolean;
 }): ReactNode {
   const paymentsTitle = useId();
   const paid = paidSide(operation);
@@ -253,11 +253,11 @@ export function OperationBody({
         </div>
       </header>
       {deletion}
-      {isToComplete(operation) ? <WaitingLine view={view} operation={operation} alive={alive} /> : null}
+      {isToComplete(operation) ? <WaitingLine view={view} operation={operation} current={current} /> : null}
       {awaiting === undefined ? null : <AwaitingLine expense={awaiting} />}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
       {/* A reimbursement keeps its own sentence, who gave to whom. */}
-      {operation.kind === 'reimbursement' && !isToComplete(operation) ? (
+      {operation.kind === 'reimbursement' ? (
         <p>{whoReimbursed(view, operation)}</p>
       ) : payers.length > 1 ? (
         <section className={styles.detailSection} aria-labelledby={paymentsTitle}>

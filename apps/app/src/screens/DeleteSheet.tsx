@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { isWaiting, type ShownOperation } from '../model/group.ts';
+import { isToComplete, isWaiting, type ShownOperation } from '../model/group.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import { refundedTotal, refundsOf } from '../model/refund.ts';
 import type { QueueError } from '../sync/groupStore.ts';
@@ -63,15 +63,15 @@ export function DeleteSheet({
   return (
     <ConfirmSheet dialog={dialog} title={m.operation_delete_title({ title: operation.title })} busy={sending} onClosed={onClosed}>
       <p className={confirm.text}>
-        {(isWaiting(operation)
-          ? { expense: m.operation_delete_text_waiting_expense, income: m.operation_delete_text_waiting_income }[
-              operation.kind === 'income' ? 'income' : 'expense'
-            ]
-          : {
-              expense: m.operation_delete_text_expense,
-              reimbursement: m.operation_delete_text_reimbursement,
-              income: m.operation_delete_text_income,
-            }[operation.kind])()}
+        {(isToComplete(operation)
+          ? m.operation_delete_text_waiting_expense
+          : isWaiting(operation)
+            ? m.operation_delete_text_waiting_income
+            : {
+                expense: m.operation_delete_text_expense,
+                reimbursement: m.operation_delete_text_reimbursement,
+                income: m.operation_delete_text_income,
+              }[operation.kind])()}
         {refunds.length === 0
           ? onRefund === undefined
             ? null

@@ -59,10 +59,11 @@ export function ListFilterBar({ view, filter: listFilter, onChange: onListChange
   const opener = useRef<HTMLButtonElement>(null);
   // The day the period counts from, shared with the sheet.
   const today = useToday();
+  // The statistics count no operation that waits: their sheet offers the months and says the results they show.
+  const shown = stats ? view.operations : view.alive;
   const kept = useMemo(
-    // The statistics count no operation that waits: their sheet says as many results as they show.
-    () => listing(stats ? view.operations : view.alive, deleted, filter, view.me, today).lines.map((line) => line.operation),
-    [stats, view.operations, view.alive, deleted, filter, view.me, today],
+    () => listing(shown, deleted, filter, view.me, today).lines.map((line) => line.operation),
+    [shown, deleted, filter, view.me, today],
   );
   const open = () => {
     dialog.current?.showModal();
@@ -125,6 +126,7 @@ export function ListFilterBar({ view, filter: listFilter, onChange: onListChange
         view={view}
         filter={filter}
         today={today}
+        shown={shown}
         kept={kept}
         withDeleted={!stats}
         onChange={onChange}

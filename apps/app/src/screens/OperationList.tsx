@@ -184,7 +184,7 @@ function subLine(view: GroupView, operation: ShownOperation): string {
   const [payer = view.me] = payers;
   const paid = paidSide(operation);
   const amount = formatCents(paid.total);
-  if (operation.kind !== 'reimbursement' || isToComplete(operation)) {
+  if (operation.kind !== 'reimbursement') {
     const words = {
       expense: { withMe: m.operation_paid_with_me, several: m.operation_paid_several, me: m.operation_you_paid, one: m.operation_paid },
       income: {
@@ -193,7 +193,7 @@ function subLine(view: GroupView, operation: ShownOperation): string {
         me: m.operation_you_received,
         one: m.operation_received,
       },
-    }[operation.kind === 'income' ? 'income' : 'expense'];
+    }[operation.kind];
     if (payers.length > 1) {
       const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
       return isPayer(paid, view.me) ? words.withMe({ names: others.join(', '), amount }) : words.several({ names: joinNames(others), amount });

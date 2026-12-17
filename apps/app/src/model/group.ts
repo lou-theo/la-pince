@@ -82,6 +82,7 @@ export type PaidSide = Pick<Effect, 'direction' | 'payments' | 'total'>;
 
 /** An expense that still misses something: it counts in no balance nor statistic, and has no shares (docs/decisions/depense-a-completer.md). */
 export interface WaitingExpense extends RevisionView {
+  readonly kind: 'expense';
   readonly entry: EntryV3;
   readonly completion: Completion;
   readonly paid: PaidSide;
@@ -210,7 +211,7 @@ export function splitOperations(
   }
   operations.sort(listOrder);
   waiting.sort(listOrder);
-  // The same array without any, so that what is kept by list is computed once.
+  // Nothing waiting: the same array, so that the uses kept by array (`tagUses`, `emojiUses`) are computed once.
   return { operations, waiting, alive: waiting.length === 0 ? operations : [...operations, ...waiting].sort(listOrder) };
 }
 
@@ -224,7 +225,7 @@ export function withEntry(view: RevisionView, entry: Entry): ShownOperation {
   const missing = entry as EntryV3;
   const payments = paymentsOf(missing);
   const total = payments.reduce((sum, payment) => sum + payment.amount, 0) as Cents;
-  return { ...view, entry: missing, completion: completionOf(missing), paid: { direction: 'paid', payments, total } };
+  return { ...view, kind: 'expense', entry: missing, completion: completionOf(missing), paid: { direction: 'paid', payments, total } };
 }
 
 /** The operations that count among those alive (`splitOperations`). */

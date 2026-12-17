@@ -272,12 +272,15 @@ export type ListHeading =
     ));
 
 /** The heading over what the filter keeps (`listing`), counting its live operations alone; `balance` is mine. */
-export function listHeading(filter: ListFilter, { live, withDeleted: deletedAside }: Listing, me: MemberId, balance: number): ListHeading {
-  if (live.length === 0) {
+export function listHeading(filter: ListFilter, { lines, live, withDeleted: deletedAside }: Listing, me: MemberId, balance: number): ListHeading {
+  if (lines.length === 0) {
     return { kind: 'none' };
   }
   if (!isActive(filter, me)) {
     return { kind: 'balance', balance, standing: standing(balance) };
+  }
+  if (live.length === 0) {
+    return { kind: 'none' };
   }
   const figures = spendingFigures(live, me);
   if (figures.count === 0) {

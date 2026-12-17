@@ -132,14 +132,7 @@ export function FieldDiff({
       return (
         <>
           {change.participants === undefined ? null : <Participants view={view} participants={change.participants} />}
-          <Members
-            view={view}
-            label={label}
-            members={change.members}
-            added={change.addedItems}
-            removed={change.removedItems}
-            {...(entered !== undefined && { entered })}
-          />
+          <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} entered={entered} />
         </>
       );
     case 'captures':
@@ -236,7 +229,7 @@ function Members({
   readonly members: readonly MemberAmounts[];
   readonly added: readonly EntryItem[];
   readonly removed: readonly EntryItem[];
-  readonly entered?: EnteredChange['entered'];
+  readonly entered?: EnteredChange['entered'] | undefined;
 }) {
   if (entered !== undefined && entered.weights === undefined && members.length + added.length + removed.length === 0) {
     return null;
