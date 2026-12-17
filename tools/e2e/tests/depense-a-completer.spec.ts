@@ -5,7 +5,10 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, openAs, openTab, synced, wake } from './app.ts';
 
-test('an expense to complete changes no balance, then counts to the cent once nothing is missing', async ({ page }, info) => {
+test('an expense to complete shows on both phones without changing a balance, then counts to the cent once nothing is missing', async ({
+  page,
+  browser,
+}, info) => {
   const token = tokenFor(info.project.name, 'to-complete');
   const before = balancesByName(demoGroup(token));
   const { members } = convertTricount(demoGroup(token));
@@ -16,7 +19,7 @@ test('an expense to complete changes no balance, then counts to the cent once no
     }
     return member.id;
   };
-  // No screen enters one yet: it is written through the API, a bar of 60,00 € Basile paid for the three.
+  // No screen enters one yet: every revision is written through the API, a bar of 60,00 € Basile paid for the three.
   const write = async (revision: number, amounts: Readonly<Record<string, number>>) => {
     const id = `e2e-bar-${info.project.name}`;
     const entry = {
@@ -40,6 +43,21 @@ test('an expense to complete changes no balance, then counts to the cent once no
   await openAs(page, token, 'Agathe');
   await synced(page);
   expect(await balances(page)).toStrictEqual(before);
+  await openTab(page, 'Stats');
+  await expect(page.getByText('Bar du port')).toHaveCount(0);
+  await openTab(page, 'Dépenses');
+  await expect(page.getByRole('link', { name: /^Bar du port/ })).toContainText('À compléter');
+
+  // Another phone, without network since it read it: its detail opens from its own copy.
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await openAs(other, token, 'Capucine');
+  await synced(other);
+  await context.setOffline(true);
+  await openTab(other, 'Dépenses');
+  await other.getByRole('link', { name: /^Bar du port/ }).click();
+  await expect(other.getByText(/^À compléter : il reste 45,10\s€ à attribuer\. Pas encore dans les soldes\.$/)).toBeVisible();
+  await expect(other.getByRole('link', { name: 'Modifier' })).toHaveCount(0);
 
   await write(2, { Basile: 1_490, Agathe: 1_790, Capucine: 2_720 });
   await wake(page);
@@ -47,5 +65,12 @@ test('an expense to complete changes no balance, then counts to the cent once no
   const counted = new Map([...before].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
   await expect.poll(() => balances(page)).toStrictEqual(counted);
   await openTab(page, 'Dépenses');
-  await expect(page.getByRole('link', { name: /^Bar du port/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Bar du port/ })).not.toContainText('À compléter');
+
+  await context.setOffline(false);
+  await wake(other);
+  await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
+  await expect(other.getByText(/À compléter/)).toHaveCount(0);
+  expect(await balances(other)).toStrictEqual(counted);
+  await context.close();
 });
