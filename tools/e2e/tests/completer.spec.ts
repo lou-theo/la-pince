@@ -181,6 +181,7 @@ test('an expense added to complete without network, then found by its banner and
   await expect(other.getByText('Aucune dépense à compléter.')).toBeVisible();
   await pill(other).click();
   await other.getByRole('button', { name: 'Me concerne' }).click();
+  await expect(other.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
   await openTab(page, 'Dépenses');
   for (const on of [other, page]) {
     await expect(on.getByRole('link', { name: /^Bar du vieux port/ })).toBeVisible();
