@@ -4,7 +4,7 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, enterExpense, fillTitle, openAs, synced, wake } from './app.ts';
 
-// A phone whose sheet lays its red button over the link that opens it.
+// A phone whose sheet lays its buttons over the link that opens it.
 test.use({ viewport: { width: 390, height: 664 } });
 
 test('the sheet that asks for a deletion changes nothing when left, and goes when another phone deletes the expense first', async ({
@@ -38,18 +38,29 @@ test('the sheet that asks for a deletion changes nothing when left, and goes whe
     expect(page.url()).toBe(detail);
   }
 
-  // The second touch of a double touch on the link lands on the red button, and does not answer.
-  const link = await opener.boundingBox();
-  await opener.dblclick();
-  await expect(sheet).toBeVisible();
-  const button = await sheet.getByRole('button', { name: 'Supprimer', exact: true }).boundingBox();
-  if (link === null || button === null) {
-    throw new Error('the link and the button of the sheet are on screen');
+  // The second touch of a double touch on the link lands on a button of the sheet, the one that deletes or the one under it by the height of the phone, and
+  // does not answer.
+  for (const [height, name] of [
+    [664, "Indiquer l'argent rendu"],
+    [724, 'Supprimer'],
+  ] as const) {
+    await page.setViewportSize({ width: 390, height });
+    const link = await opener.boundingBox();
+    await opener.dblclick();
+    await expect(sheet).toBeVisible();
+    const button = await sheet.getByRole('button', { name, exact: true }).boundingBox();
+    if (link === null || button === null) {
+      throw new Error('the link and the button of the sheet are on screen');
+    }
+    const touched = link.y + link.height / 2;
+    expect(touched).toBeGreaterThan(button.y);
+    expect(touched).toBeLessThan(button.y + button.height);
+    expect(page.url()).toBe(detail);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
   }
-  const touched = link.y + link.height / 2;
-  expect(touched).toBeGreaterThan(button.y);
-  expect(touched).toBeLessThan(button.y + button.height);
-  expect(page.url()).toBe(detail);
+  await opener.click();
+  await expect(sheet).toBeVisible();
 
   // The way back of the browser leaves the sheet with the detail.
   await page.goBack();
