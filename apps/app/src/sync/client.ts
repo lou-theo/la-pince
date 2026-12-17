@@ -32,6 +32,10 @@ import {
   type PhotoUndo,
   type PhotoVersion,
   pushKeyResponseSchema,
+  type RemindedResponse,
+  remindedResponseSchema,
+  type RemindersResponse,
+  remindersResponseSchema,
   type RevisionId,
   type RevisionResult,
   type SubscribeRequest,
@@ -61,6 +65,13 @@ export type ChangesError = LoadError | 'unknown_cursor';
  * most; `invalid_request`, the server refused the phone's push service or the member; `subscription_not_found`, the server no longer has this phone.
  */
 export type NotificationError = LoadError | 'notifications_disabled' | 'too_many_subscriptions' | 'invalid_request' | 'subscription_not_found';
+
+/**
+ * Why a reminder of those who miss something in an expense, or the read of where they stand, failed: `operation_not_waiting`, nobody misses in it any
+ * more; `notifications_unavailable`, the instance could not send to everyone, to try again later; `notifications_disabled`, it has not set them up;
+ * `invalid_request`, it does not know who asks.
+ */
+export type ReminderError = LoadError | 'operation_not_waiting' | 'notifications_unavailable' | 'notifications_disabled' | 'invalid_request';
 
 /**
  * Why an edit of the group failed: `invalid_request`, the server refused the text; `member_not_found`, no such member in the group;
@@ -174,6 +185,10 @@ export interface ApiClient {
   readonly unsubscribe: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
   /** Asks the server to send a test notification to this phone. */
   readonly sendTest: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
+  /** Where those who miss something in an expense stand today, `member`, who asks, left out. */
+  readonly fetchReminders: (token: string, operation: OperationId, member: MemberId) => Promise<ApiResult<RemindersResponse, ReminderError>>;
+  /** Reminds those of them who had no reminder today; a second try reminds nobody twice. */
+  readonly remind: (token: string, operation: OperationId, member: MemberId) => Promise<ApiResult<RemindedResponse, ReminderError>>;
   /**
    * Creates a group under the token of its link, both drawn by the phone; gives the whole group. Token and ids are drawn once, when the screen to
    * create opens, and sent again with each try: a request whose answer was lost then finds the group it created instead of making a second one.
@@ -278,6 +293,14 @@ const NOTIFICATION_ERRORS = [
   'subscription_not_found',
 ] as const;
 
+const REMINDER_ERRORS = [
+  'group_not_found',
+  'operation_not_waiting',
+  'notifications_unavailable',
+  'notifications_disabled',
+  'invalid_request',
+] as const;
+
 /** Client of the API of `apps/server`; every answer goes through the schemas of the core before the app reads it. */
 export function createApiClient(fetchFn: Fetch): ApiClient {
   // `known`: the error codes the route may answer; any other is outside the contract. `headers`: those of an answer read.
@@ -335,6 +358,7 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
 
   const groupUrl = (token: string) => `/api/groups/${encodeURIComponent(token)}`;
   const emojiUrl = (token: string, id: GroupEmojiId) => `${groupUrl(token)}/emoji/${encodeURIComponent(id)}`;
+  const remindersUrl = (token: string, operation: OperationId) => `${groupUrl(token)}/operations/${encodeURIComponent(operation)}/reminders`;
   const tagTypeUrl = (token: string, id: TagTypeId) => `${groupUrl(token)}/tag-types/${encodeURIComponent(id)}`;
   const tagUrl = (token: string, id: TagId) => `${groupUrl(token)}/tags/${encodeURIComponent(id)}`;
   const sendJson = (method: string, body: unknown): RequestInit => ({
@@ -393,6 +417,12 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async sendTest(token, endpoint) {
       return read(`${groupUrl(token)}/subscription/test`, noBody, NOTIFICATION_ERRORS, sendJson('POST', { endpoint }));
+    },
+    async fetchReminders(token, operation, member) {
+      return read(`${remindersUrl(token, operation)}?${new URLSearchParams({ member }).toString()}`, remindersResponseSchema, REMINDER_ERRORS);
+    },
+    async remind(token, operation, member) {
+      return read(remindersUrl(token, operation), remindedResponseSchema, REMINDER_ERRORS, sendJson('POST', { member }));
     },
     async createGroup(token, group) {
       const result = await read(groupUrl(token), groupResponseSchema, ['invalid_request', 'token_in_use'], sendJson('PUT', group));

@@ -39,11 +39,15 @@ import {
   type Operation,
   operationBatchResponseSchema,
   operationBatchSchema,
+  pendingOf,
   type PhotoChangeResponse,
   type PhotoUndo,
   photoUndoSchema,
   type PhotoVersion,
   photoVersionSchema,
+  type RemindedResponse,
+  reminderRequestSchema,
+  remindersResponseSchema,
   type RevisionResult,
   settlesWithRefusal,
   splitStoredCapture,
@@ -72,6 +76,8 @@ export interface FakeServer {
   readonly calls: string[];
   /** The group as served now, photos included. */
   readonly group: () => GroupResponse;
+  /** Members who had a reminder today. */
+  readonly reminded: Set<string>;
   /** The values of the captures kept, by `<operation>/<version>`, in the order they were first sent. */
   readonly captures: () => ReadonlyMap<string, Uint8Array>;
 }
@@ -108,19 +114,21 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected, one that names its start is added to the current one or refused with its conflict, as the server does); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; reminds those who miss something in an expense once a day as the server does, `notified` naming the members with notifications (`notifications_disabled` without it); `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
   group,
   changes = [],
   pageSize = 500,
+  notified,
   answer,
 }: {
   token: string;
   group: GroupResponse;
   changes?: Change[];
   pageSize?: number;
+  notified?: readonly string[];
   answer?: (url: string) => Promise<Response> | undefined;
 }): FakeServer {
   const calls: string[] = [];
@@ -503,8 +511,40 @@ export function fakeServer({
       ? mergeRevision(from, current, operation)
       : { ok: false, conflict: { kind: 'unknown_base' } };
   };
+  const remindedToday = new Set<string>();
+  const reminderRoute = (url: string, init: RequestInit | undefined): Promise<Response> => {
+    const [path = '', search] = url.slice(base.length).split('?');
+    const sends = init?.method === 'POST';
+    const asked = reminderRequestSchema.safeParse(sends ? bodyOf(init) : Object.fromEntries(new URLSearchParams(search)));
+    if (notified === undefined) {
+      return error('notifications_disabled', 404);
+    }
+    if (!asked.success || !served.members.some((member) => member.id === asked.data.member)) {
+      return error('invalid_request', 400);
+    }
+    const id = decodeURIComponent(path.split('/')[2] ?? '');
+    const current = changes
+      .filter((candidate) => candidate.id === id)
+      .toSorted((a, b) => a.seq - b.seq)
+      .at(-1);
+    const missing = pendingOf(current)?.missing ?? [];
+    if (missing.length === 0) {
+      return error('operation_not_waiting', 409);
+    }
+    const others = missing.filter((member) => member !== asked.data.member);
+    const reachable = others.filter((member) => notified.includes(member));
+    const toRemind = sends ? reachable.filter((member) => !remindedToday.has(member)) : [];
+    toRemind.forEach((member) => remindedToday.add(member));
+    const state = remindersResponseSchema.parse({
+      reachable: reachable.length,
+      remindedToday: reachable.filter((member) => remindedToday.has(member)).length,
+      withoutNotifications: others.length - reachable.length,
+    });
+    return Promise.resolve(json(sends ? ({ ...state, sent: toRemind.length } satisfies RemindedResponse) : state));
+  };
   return {
     calls,
+    reminded: remindedToday,
     group: () => served,
     captures: () => keptCaptures,
     fetch: (url, init) => {
@@ -528,6 +568,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/operations\/[^/]+\/captures\//.test(url.slice(base.length))) {
         return captureRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/operations\/[^/]+\/reminders(\?|$)/.test(url.slice(base.length))) {
+        return reminderRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
         const update = groupUpdateSchema.safeParse(bodyOf(init));
