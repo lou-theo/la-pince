@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { m } from '../i18n/paraglide/messages.js';
 import { compactDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
-import type { OperationView } from '../model/group.ts';
+import { isToComplete, type OperationView } from '../model/group.ts';
 import { deletionsIn } from '../model/history.ts';
 import { normalized } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
@@ -129,10 +129,12 @@ export function RefundLink({ view, state, expenses, offers, today, onLink, onUnl
   );
 }
 
-/** « Pour « Chalet », reste 120,00 € », or what became of an expense the phone does not know, or that left while the form was open. */
+/** « Pour « Chalet », reste 120,00 € », or what became of an expense the phone does not know, that is to complete, or that left while the form was open. */
 function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly state: FormState; readonly chosen: RefundableExpense | undefined }) {
   const deletion = chosen === undefined && state.refundOf !== undefined ? deletionsIn(view.history, view.outbox)(state.refundOf) : undefined;
-  const title = chosen?.title ?? deletion?.title ?? state.income?.expense?.title;
+  const waiting = view.alive.filter(isToComplete).find((expense) => expense.id === state.refundOf);
+  const title = chosen?.title ?? waiting?.title ?? deletion?.title ?? state.income?.expense?.title;
+  const expense = chosen?.expense ?? waiting;
   if (title === undefined) {
     return (
       <p className={styles.chosenText} tabIndex={-1}>
@@ -142,18 +144,19 @@ function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly st
   }
   return (
     <>
-      {chosen === undefined ? null : (
+      {expense === undefined ? null : (
         <span className={styles.chosenEmoji}>
-          <OperationEmoji operation={chosen.expense} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
+          <OperationEmoji operation={expense} view={view} icon={iconOf(view.icon, view.groupEmoji)} />
         </span>
       )}
       <p className={styles.chosenText} tabIndex={-1}>
         <strong>{m.form_refund_chosen({ title })}</strong>
         {chosen === undefined
-          ? m.form_refund_gone()
+          ? (waiting === undefined ? m.form_refund_gone : m.form_refund_waiting)()
           : chosen.left === 0
             ? m.form_refund_chosen_wholly()
             : m.form_refund_left({ amount: formatCents(chosen.left) })}
+        {waiting === undefined ? null : <span className={styles.gone}>{m.form_refund_waiting_text()}</span>}
         {deletion === undefined ? null : <span className={styles.gone}>{m.form_refund_gone_text()}</span>}
       </p>
     </>

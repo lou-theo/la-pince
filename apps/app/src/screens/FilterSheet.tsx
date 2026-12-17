@@ -4,7 +4,7 @@ import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from
 import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
 import { daysChoice, type Period } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
+import type { ShownOperation } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
 import { choiceOf, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -22,7 +22,7 @@ interface FilterSheetProps {
   /** The day of the phone, `YYYY-MM-DD`, which the period counts from. */
   readonly today: string;
   /** Operations the filters keep, deleted ones shown included, counted on the button that closes the sheet. */
-  readonly kept: readonly OperationView[];
+  readonly kept: readonly ShownOperation[];
   /** The sheet offers the setting of deletions: the list's does, the statistics' does not. */
   readonly withDeleted: boolean;
   readonly onChange: (filter: ListFilter) => void;
@@ -192,7 +192,7 @@ export function FilterSheet({ dialog, view, filter, today, kept, withDeleted, on
 }
 
 /** The lines kept, named « dépenses », « remboursements » or « revenus » when they are all of one kind, « résultats » when mixed. */
-function showLabel(kept: readonly OperationView[]): string {
+function showLabel(kept: readonly ShownOperation[]): string {
   const count = kept.length;
   const [first] = kept;
   if (first === undefined) {
@@ -506,9 +506,9 @@ function PeriodRow({ view, period, today, onChange }: PeriodRowProps) {
   const [draft, setDraft] = useState<DaysDraft>(() => draftOf(period));
   const [month, setMonth] = useState(() => monthOf(today));
   const months = useMemo(() => {
-    const days = view.operations.map((operation) => operation.date);
+    const days = view.alive.map((operation) => operation.date);
     return calendarMonths(period.kind === 'days' ? [...days, period.from] : days, today);
-  }, [period, view.operations, today]);
+  }, [period, view.alive, today]);
   const openCalendar = () => {
     setDraft(draftOf(period));
     setMonth(period.kind === 'days' ? monthOf(period.from) : monthOf(today));

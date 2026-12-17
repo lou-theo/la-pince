@@ -138,9 +138,15 @@ function whatIDid(kind: 'added' | 'deleted' | 'undeleted', operationKind: Kind):
   }[operationKind][kind]();
 }
 
-/** The fields a version changed, in the order of the summary, or « aucun changement ». */
-const changedFields = (entry: HistoryEntry, kind: Kind) =>
-  entry.diff.changes.length === 0 ? m.history_no_change() : entry.diff.changes.map((change) => fieldWord(change.field, kind)).join(', ');
+/** The fields a version changed, in the order of the summary, and whether it made the expense complete or to complete again; or « aucun changement ». */
+function changedFields({ diff, waitedFor }: HistoryEntry, kind: Kind): string {
+  const words = [
+    ...diff.changes.map((change) => fieldWord(change.field, kind)),
+    ...(diff.completion === undefined ? [] : [(diff.completion === 'completed' ? m.history_completed : m.history_reopened)()]),
+    ...(waitedFor === true ? [m.history_waited_for()] : []),
+  ];
+  return words.length === 0 ? m.history_no_change() : words.join(', ');
+}
 
 /** What the version did, after its author: added, deleted or restored the operation, or the fields it changed. */
 function whatItDid(entry: HistoryEntry, kind: Kind): string {
@@ -234,7 +240,7 @@ function Version({
         {unfolded ? (
           <>
             {diff.changes.map((change) => (
-              <FieldDiff key={change.field} view={view} change={change} kind={kind} />
+              <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={entry.entered} />
             ))}
             <div className={styles.actions}>
               <Link className={styles.action} href={href} aria-label={m.history_see_label({ number: String(entry.number) })}>

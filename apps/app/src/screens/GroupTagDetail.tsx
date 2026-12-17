@@ -85,7 +85,7 @@ function OpenTag({
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [deleting, setDeleting] = useState(false);
-  const uses = tagUses(view.operations);
+  const uses = tagUses(view.alive);
   const use = describeUse(uses, tag);
   const online = view.edit.online;
   return (
@@ -246,7 +246,7 @@ function TagDelete({
   readonly onDismissed: () => void;
 }) {
   const today = useToday();
-  const expenses = open ? expensesCarrying(view.operations, tag.id) : [];
+  const expenses = open ? expensesCarrying(view.alive, tag.id) : [];
   return (
     <DeleteQuestion
       dialog={dialog}

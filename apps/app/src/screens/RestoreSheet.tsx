@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
+import { isToComplete } from '../model/group.ts';
 import { deletionsIn, refundsOfDeleted, type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
@@ -268,9 +269,9 @@ function Content({
   if (back) {
     text = undeleteText(view, target);
   } else {
-    const changes = diff.changes.length === 0 ? '' : ` ${m.restore_changes()}`;
+    const changes = target.waitedFor === true ? [m.restore_waited_for()] : diff.changes.length === 0 ? [] : [m.restore_changes()];
     // Amounts computed alike, entered otherwise, change no field: the sentence then stands alone.
-    text = `${restoreText(view, target, today)}${changes}`;
+    text = [restoreText(view, target, today), ...countingText(target, refunds.length > 0), ...changes].join(' ');
   }
   return (
     <div className={sheet.sheetContent}>
@@ -292,7 +293,7 @@ function Content({
       {back || diff.changes.length === 0 ? null : (
         <div className={styles.changes}>
           {diff.changes.map((change) => (
-            <FieldDiff key={change.field} view={view} change={change} kind={kind} />
+            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} />
           ))}
         </div>
       )}
@@ -336,10 +337,32 @@ function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration,
 }
 
 /**
- * « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. »: who
- * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too.
+ * What restoring a version does to the balances when it makes an expense complete, or to complete again, the incomes given back on it (`refunded`)
+ * following it; on a deleted expense, that one to complete still counts for nothing.
  */
-function undeleteText(view: GroupView, { author, kind, number, total, deletion }: Restoration): string {
+function countingText({ diff, deletion, toComplete }: Restoration, refunded: boolean): string[] {
+  if (deletion !== undefined && toComplete) {
+    return [m.restore_still_to_complete()];
+  }
+  if (diff.completion === undefined) {
+    return [];
+  }
+  const words =
+    diff.completion === 'completed'
+      ? { alone: m.restore_completed, refunded: m.restore_completed_refunded }
+      : { alone: m.restore_reopened, refunded: m.restore_reopened_refunded };
+  // The sheet of a deleted expense says on its own that what was given back comes back too.
+  return [(refunded && deletion === undefined ? words.refunded : words.alone)()];
+}
+
+/**
+ * « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. »: who
+ * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too; an expense to complete, or an income given back on
+ * one, comes back without counting.
+ */
+function undeleteText(view: GroupView, { author, kind, number, total, deletion, toComplete, source }: Restoration): string {
+  const awaited = view.alive.find((operation) => operation.id === source.refundOf && isToComplete(operation));
+  const outcome = toComplete ? m.undelete_to_complete() : awaited === undefined ? m.undelete_counts() : m.undelete_awaiting({ title: awaited.title });
   const words = {
     expense: {
       tricount: m.undelete_text_expense_tricount,
@@ -362,14 +385,14 @@ function undeleteText(view: GroupView, { author, kind, number, total, deletion }
   }[kind];
   const version = m.undelete_version({ number: String(number), amount: formatCents(total) });
   if (author === undefined) {
-    return words.tricount({ version });
+    return words.tricount({ version, outcome });
   }
   const before = deletion?.author === author ? words.before() : '';
   if (author === view.me) {
-    return words.mine({ before, version });
+    return words.mine({ before, version, outcome });
   }
   const name = shortName(view, author);
-  return words.by({ that: that(name), name, before, version });
+  return words.by({ that: that(name), name, before, version, outcome });
 }
 
 /** « que », elided before a vowel: « qu'Agathe », « que Basile »; not before an « h », mute in « Hélène » but aspirated in « Hugues ». */

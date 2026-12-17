@@ -17,6 +17,14 @@ const changes = [
   expense('a', '2026-11-05', { category: 't-groceries' }),
   expense('b', '2026-11-07', { category: 't-groceries', place: 't-mountain' }),
   expense('c', '2026-11-05', { category: 't-cinema' }),
+  // To complete, an expense counts as any other.
+  change({
+    id: 'e',
+    date: '2026-11-08',
+    title: 'Bar',
+    tags: { category: 't-cinema' },
+    entry: { version: 3, kind: 'expense', payer: 'm1', total: 6_000, participants: ['m1', 'm2'], lines: [] },
+  }),
   // A reimbursement never counts.
   change({ id: 'd', date: '2026-11-05', kind: 'reimbursement' }),
 ];
@@ -74,7 +82,7 @@ describe('a tag of the group opened', () => {
 
   it('says an archived tag, which it offers to bring back', async () => {
     await open('/moi/groupe/etiquettes/t-cinema');
-    expect(screen.getByText('Catégorie').parentElement?.textContent).toBe('Catégorie · archivée · 1 dépense');
+    expect(screen.getByText('Catégorie').parentElement?.textContent).toBe('Catégorie · archivée · 2 dépenses');
     expect(screen.getByRole('button', { name: /^Désarchiver l'étiquette/ })).toBeDefined();
     expect(screen.getByText('de nouveau proposée à la saisie')).toBeDefined();
   });

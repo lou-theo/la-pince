@@ -5,7 +5,7 @@ import { Link, useLocation } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort, formatRecorded } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { enteredAmount, myPayment, type OperationView } from '../model/group.ts';
+import { enteredAmount, isToComplete, isWaiting, myPayment, paidSide, type ShownOperation } from '../model/group.ts';
 import { type DeletedExpense, deletedOperation, deletionsIn, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { leftToRefund, refundedTotal, refundsOf } from '../model/refund.ts';
@@ -29,6 +29,7 @@ import { TagLabel } from './TagChip.tsx';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
+import { AwaitingLine, WaitingLine } from './WaitingLine.tsx';
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
@@ -36,7 +37,8 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
  * was given back, and its deletion. A deleted operation shows the same, struck,
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
  * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
- * expense, and comes back with it (decision `docs/decisions/revenus.md`).
+ * expense, and comes back with it (decision `docs/decisions/revenus.md`). An expense to complete says what it misses (`WaitingLine`), without
+ * « Modifier » nor a way to say it was given back; an income given back on it says that it waits for it.
  */
 export function OperationDetail({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
   const [, navigate] = useLocation();
@@ -46,7 +48,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
   // The version the sheet restores, kept while the operation comes back alive under it.
   const [restoring, setRestoring] = useState<RevisionId>();
   const [band, setBand] = useBand<Restored>();
-  const operation = view.operations.find((candidate) => candidate.id === id);
+  const operation = view.alive.find((candidate) => candidate.id === id);
   // An address typed by hand may name no operation at all.
   const parsed = useMemo(() => operationIdSchema.safeParse(id), [id]);
   const deleted = useMemo(
@@ -68,13 +70,15 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
   let bar: ReactNode;
   let body: ReactNode;
   if (operation !== undefined) {
-    const refunds = refundsOf(view.operations, operation.id);
+    const refunds = refundsOf(view.alive, operation.id);
     bar = (
       <BackBar href="/" label={m.operation_back()} title={words.title()}>
-        <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
-          <PencilIcon />
-          {m.operation_edit()}
-        </Link>
+        {isToComplete(operation) ? null : (
+          <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
+            <PencilIcon />
+            {m.operation_edit()}
+          </Link>
+        )}
       </BackBar>
     );
     body = (
@@ -82,6 +86,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={operation}
+          alive
           refunded={<RefundedLine key={operation.id} view={view} expense={operation} refunds={refunds} line={refundedLine} />}
         />
         <RevisionLine view={view} operation={operation} />
@@ -89,7 +94,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           key={operation.id}
           view={view}
           operation={operation}
-          refundable={operation.kind === 'expense' && leftToRefund(operation, refundedTotal(refunds)) > 0}
+          refundable={operation.kind === 'expense' && !isToComplete(operation) && leftToRefund(operation, refundedTotal(refunds)) > 0}
           onRefunded={() => {
             refundedLine.current?.focus();
           }}
@@ -197,6 +202,7 @@ const WORDS: Record<
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
  * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
+ * what it waits for while it does not count, as it is now (`alive`) or as that version left it;
  * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it; how it is split.
  */
 export function OperationBody({
@@ -205,15 +211,19 @@ export function OperationBody({
   deletion,
   refunded,
   followed = false,
+  alive = false,
 }: {
   readonly view: GroupView;
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
   readonly deletion?: ReactNode;
   readonly refunded?: ReactNode;
   readonly followed?: boolean;
+  readonly alive?: boolean;
 }): ReactNode {
   const paymentsTitle = useId();
-  const received = operation.effect.direction === 'received';
+  const paid = paidSide(operation);
+  const received = paid.direction === 'received';
+  const awaiting = isWaiting(operation) && !isToComplete(operation) ? operation.awaiting : undefined;
   const payers = payersInOrder(view, operation);
   const struck = (text: ReactNode) => (deletion === undefined ? text : <s>{text}</s>);
   const entered = enteredAmount(operation);
@@ -235,19 +245,19 @@ export function OperationBody({
           <div className={styles.dayRow}>
             <p className={styles.day}>{formatDayShort(operation.date)}</p>
             {/* An expense with discounts: the amount entered above, what was paid under it (« 20,00 €, 5,00 € payés »). */}
-            {entered === operation.effect.total ? null : (
-              <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(operation.effect.total) }))}</p>
-            )}
+            {entered === paid.total ? null : <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(paid.total) }))}</p>}
           </div>
-          {operation.refundOf === undefined || followed ? null : <RefundLine view={view} expense={operation.refundOf} />}
+          {operation.refundOf === undefined || followed || awaiting !== undefined ? null : <RefundLine view={view} expense={operation.refundOf} />}
           {refunded}
           <OperationTags view={view} operation={operation} />
         </div>
       </header>
       {deletion}
+      {isToComplete(operation) ? <WaitingLine view={view} operation={operation} alive={alive} /> : null}
+      {awaiting === undefined ? null : <AwaitingLine expense={awaiting} />}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}
       {/* A reimbursement keeps its own sentence, who gave to whom. */}
-      {operation.kind === 'reimbursement' ? (
+      {operation.kind === 'reimbursement' && !isToComplete(operation) ? (
         <p>{whoReimbursed(view, operation)}</p>
       ) : payers.length > 1 ? (
         <section className={styles.detailSection} aria-labelledby={paymentsTitle}>
@@ -259,7 +269,7 @@ export function OperationBody({
               <li key={member} className={member === view.me ? `${styles.row ?? ''} ${styles.mineRow ?? ''}` : styles.row}>
                 <Avatar member={memberOf(view, member)} view={view} />
                 <span className={styles.rowName}>{shortName(view, member)}</span>
-                <span className={styles.rowAmount}>{formatCents(myPayment(operation.effect, member))}</span>
+                <span className={styles.rowAmount}>{formatCents(myPayment(paid, member))}</span>
               </li>
             ))}
           </ul>
@@ -271,7 +281,7 @@ export function OperationBody({
             {(received ? m.operation_received_by_prefix : m.operation_paid_by_prefix)()}{' '}
             <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
           </span>
-          <span className={styles.rowAmount}>{formatCents(operation.effect.total)}</span>
+          <span className={styles.rowAmount}>{formatCents(paid.total)}</span>
         </p>
       )}
       <SplitView view={view} operation={operation} />
@@ -281,7 +291,7 @@ export function OperationBody({
 
 /** The expense an income gives money back on, as it is now: its title and what was paid, or that it is deleted, leading to it; unknown, words alone. */
 function RefundLine({ view, expense }: { readonly view: GroupView; readonly expense: OperationId }) {
-  const alive = view.operations.find((operation) => operation.id === expense);
+  const alive = view.alive.find((operation) => operation.id === expense);
   const deletion = alive === undefined ? deletionsIn(view.history, view.outbox)(expense) : undefined;
   const title = (alive ?? deletion)?.title;
   if (title === undefined) {
@@ -289,7 +299,7 @@ function RefundLine({ view, expense }: { readonly view: GroupView; readonly expe
   }
   return (
     <Link className={styles.refund} href={`/operations/${expense}`}>
-      {alive === undefined ? m.operation_refund_of_deleted({ title }) : m.operation_refund_of({ title, amount: formatCents(alive.effect.total) })}
+      {alive === undefined ? m.operation_refund_of_deleted({ title }) : m.operation_refund_of({ title, amount: formatCents(paidSide(alive).total) })}
       <Chevron />
     </Link>
   );
@@ -299,7 +309,7 @@ function RefundLine({ view, expense }: { readonly view: GroupView; readonly expe
  * The tags of an expense under its day, in the order of the types, each in the colors of its type and under its current name, only read (decision
  * `docs/decisions/etiquettes.md`, point 14); nothing for an expense without a tag the group has, a reimbursement carrying none.
  */
-function OperationTags({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+function OperationTags({ view, operation }: { readonly view: GroupView; readonly operation: ShownOperation }) {
   const shown = typedTags(operation.tags, view);
   return shown.length === 0 ? null : (
     <ul className={styles.tags} aria-label={m.operation_tags()}>
@@ -317,7 +327,7 @@ function OperationTags({ view, operation }: { readonly view: GroupView; readonly
  * no other. A revision without author comes from the Tricount import, marked by the app's mascot, and one without time says no day. The line leads
  * to the history of the operation.
  */
-function RevisionLine({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+function RevisionLine({ view, operation }: { readonly view: GroupView; readonly operation: ShownOperation }) {
   // An income takes the words of a reimbursement, masculine as it is.
   const expense = operation.kind === 'expense';
   const { author, recordedAt, edited } = operation;
@@ -440,12 +450,16 @@ function Foot({
   onDeleted,
 }: {
   readonly view: GroupView;
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
   readonly refundable: boolean;
   readonly onRefunded: () => void;
   readonly onDeleted: () => void;
 }) {
   const [sheet, setSheet] = useState<'refund' | 'delete'>();
+  // The expense came to miss something while the sheet was open: what is given back on it would wait with it.
+  if (sheet === 'refund' && isToComplete(operation)) {
+    setSheet(undefined);
+  }
   const openRefund = () => {
     setSheet('refund');
   };
@@ -483,7 +497,7 @@ function Foot({
         />
       ) : null}
       {/* It stays open when another phone gives back all that was left. */}
-      {sheet === 'refund' ? (
+      {sheet === 'refund' && !isToComplete(operation) ? (
         <RefundSheet
           view={view}
           expense={operation}

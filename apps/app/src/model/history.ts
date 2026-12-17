@@ -2,6 +2,7 @@ import {
   type Cents,
   type Change,
   compareRevisions,
+  completionOf,
   computeEffect,
   type Effect,
   fullEntry,
@@ -21,10 +22,21 @@ import {
 } from '@la-pince/core';
 
 import { shownEmoji } from './emojiDisplay.ts';
-import { enteredAmount, type GroupTags, listOrder, NO_GROUP_TAGS, type OperationView, queuedCreatedSeq } from './group.ts';
+import { enteredAmount, type GroupTags, listOrder, NO_GROUP_TAGS, queuedCreatedSeq, type ShownOperation, withEntry } from './group.ts';
+
+/** What a change of version says beyond its fields (`RevisionDiff`) when one of the two versions is an expense to complete. */
+export interface EnteredChange {
+  /**
+   * How the amounts of the split read: those fixed for a member, 0 for none, where two versions that count compare shares; and the sharing by weights
+   * of what they leave, which only a version that counts has.
+   */
+  readonly entered?: { readonly weights: 'added' | 'removed' | undefined };
+  /** Nothing else changed but who may complete the expense, an amount being marked as common costs, or no longer. */
+  readonly waitedFor?: true;
+}
 
 /** One version of an operation as its history shows it. */
-export interface HistoryEntry {
+export interface HistoryEntry extends EnteredChange {
   /** Its rank among the versions of the operation, from 1, a deletion counting as one. */
   readonly number: number;
   readonly revisionId: RevisionId;
@@ -40,10 +52,7 @@ export interface HistoryEntry {
   readonly total: Cents | undefined;
   /** It waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
-  /**
-   * It has something to show on its own screen: a version with an entry, or a deletion of one; not a deletion before any entry, nor an expense to
-   * complete, which no screen shows yet.
-   */
+  /** It has something to show on its own screen: a version with an entry, or a deletion of one; not a deletion before any entry. */
   readonly viewable: boolean;
   /** It can be restored (`restoration`). */
   readonly restorable: boolean;
@@ -106,6 +115,22 @@ function asShown(revision: Operation, groupEmoji: readonly GroupEmoji[], groupTa
   return { ...rest, ...(shown === undefined ? {} : { emoji: shown }), ...(Object.keys(known).length === 0 ? {} : { tags: known }) };
 }
 
+const toComplete = (revision: LiveRevision): boolean => fullEntry(revision.entry) === undefined;
+
+/** What the change from `before` to `after` says beyond its fields, given by `diff`; nothing between two versions that count. */
+function enteredChange(before: LiveRevision, after: LiveRevision, { changes, completion }: RevisionDiff): EnteredChange {
+  if (!toComplete(before) && !toComplete(after)) {
+    return {};
+  }
+  const weighted = (revision: LiveRevision) => revision.entry.lines.some((line) => !('amount' in line));
+  const entered = { weights: weighted(before) ? ('removed' as const) : weighted(after) ? ('added' as const) : undefined };
+  const waitedFor = (revision: LiveRevision) => (revision.entry.version === 3 ? completionOf(revision.entry).waitingFor.toSorted().join() : '');
+  return {
+    entered,
+    ...(changes.length === 0 && completion === undefined && waitedFor(before) !== waitedFor(after) && { waitedFor: true as const }),
+  };
+}
+
 /**
  * Whether the version at `index` can be restored: it has an entry and differs, as shown, from the current version, restoring an equal one changing
  * nothing (decision `docs/decisions/detail-et-historique.md`, points 7 and 11). The current version is never restorable, nor a deletion; every
@@ -159,6 +184,7 @@ export function operationHistory(
   const entries = zip(versions, diffs).map(([revision, diff], index): HistoryEntry => {
     // What the version shows: itself, or for a deletion the version it deleted.
     const content = versions.slice(0, index + 1).findLast(isLive);
+    const before = versions.slice(0, index).findLast(isLive);
     return {
       number: index + 1,
       revisionId: revision.revisionId,
@@ -168,9 +194,10 @@ export function operationHistory(
       kind: (content ?? lastLive).entry.kind,
       total: isLive(revision) ? amountOf(revision) : undefined,
       pending: index >= sent.length,
-      viewable: content !== undefined && fullEntry(content.entry) !== undefined,
+      viewable: content !== undefined,
       restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
       restoredFrom: isLive(revision) && revision.restoredFrom !== undefined ? numberOf.get(revision.restoredFrom) : undefined,
+      ...(before !== undefined && isLive(revision) && enteredChange(before, revision, diff)),
     };
   });
   return {
@@ -216,12 +243,12 @@ export interface OperationVersion {
   /** It can be restored (`restoration`). */
   readonly restorable: boolean;
   /** The operation as this version left it, with this version's author, time and wait in the outbox. */
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
 }
 
 /**
  * The version `revisionId` of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know, a version
- * it does not have, or an expense to complete, which no screen shows yet. Named by its id and not its number: a version of another phone arriving
+ * it does not have. Named by its id and not its number: a version of another phone arriving
  * before one of the outbox is sent takes its number. Its tags are read against those of the group (`knownTags`), none without them; `deletionOf` as
  * for the history.
  */
@@ -239,18 +266,15 @@ export function operationVersion(
   const revision = versions[index];
   // A deletion shows what it deleted: the last version with an entry before it.
   const content = versions.slice(0, index + 1).findLast(isLive);
-  const entry = content && fullEntry(content.entry);
-  if (revision === undefined || content === undefined || entry === undefined) {
+  if (revision === undefined || content === undefined) {
     return undefined;
   }
   const { author, recordedAt } = revision;
   const { title, date, emoji, captures, refundOf } = content;
   const number = index + 1;
-  // The version at a place, unless it has nothing to show: a deletion before any entry, or an expense to complete.
-  const shownAt = (place: number): RevisionId | undefined => {
-    const shown = versions.slice(0, Math.max(place + 1, 0)).findLast(isLive);
-    return shown !== undefined && fullEntry(shown.entry) !== undefined ? versions[place]?.revisionId : undefined;
-  };
+  // The version at a place, unless it has nothing to show: a deletion before any entry.
+  const shownAt = (place: number): RevisionId | undefined =>
+    versions.slice(0, Math.max(place + 1, 0)).some(isLive) ? versions[place]?.revisionId : undefined;
   return {
     revisionId: revision.revisionId,
     number,
@@ -262,30 +286,31 @@ export function operationVersion(
     deleted: !isLive(revision),
     content: content.revisionId,
     restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
-    operation: {
-      id,
-      title,
-      date,
-      kind: entry.kind,
-      author,
-      recordedAt,
-      edited: number > 1,
-      emoji,
-      captures,
-      tags: knownTags(content.tags, groupTags),
-      refundOf,
-      // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
-      // `recordedAt`.
-      createdSeq:
-        sent[0]?.createdSeq ??
-        queuedCreatedSeq(
-          outbox,
-          outbox.findIndex((queued) => queued.id === id),
-        ),
-      entry,
-      effect: computeEffect(id, entry),
-      pending: index >= sent.length,
-    },
+    operation: withEntry(
+      {
+        id,
+        title,
+        date,
+        kind: content.entry.kind,
+        author,
+        recordedAt,
+        edited: number > 1,
+        emoji,
+        captures,
+        tags: knownTags(content.tags, groupTags),
+        refundOf,
+        // Orders a deleted operation in the list, as `overlay` orders the live ones; unused by the screen of a version, as are `edited`, `author` and
+        // `recordedAt`.
+        createdSeq:
+          sent[0]?.createdSeq ??
+          queuedCreatedSeq(
+            outbox,
+            outbox.findIndex((queued) => queued.id === id),
+          ),
+        pending: index >= sent.length,
+      },
+      content.entry,
+    ),
   };
 }
 
@@ -336,7 +361,7 @@ export type Deletion = {
 
 /** A line of the list: an operation, live or, with who deleted it, as its last version before the deletion left it. */
 export interface ListLine {
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
   readonly deletion: Deletion | undefined;
 }
 
@@ -397,7 +422,7 @@ function deletionAs(current: Operation, deletionOf: DeletionOf): Deletion | unde
 }
 
 /** What restoring a version would do, as the sheet that asks for it says (decision `docs/decisions/detail-et-historique.md`, point 7). */
-export interface Restoration {
+export interface Restoration extends EnteredChange {
   /** The number of the version restored, as the history gives it. */
   readonly number: number;
   /** Who wrote the version restored, and when. */
@@ -413,6 +438,8 @@ export interface Restoration {
   readonly total: Cents;
   /** The deletion it undoes, when the operation is deleted: who deleted it. */
   readonly deletion: { readonly author: MemberId | undefined } | undefined;
+  /** The version restored is an expense to complete: brought back, it stays out of the accounts. */
+  readonly toComplete: boolean;
   /** It is the last version before the deletion of a deleted operation: restoring it brings the operation back as it was. */
   readonly latest: boolean;
   /** The version restored as it was written, its emoji and tags as written: an emoji of the group deleted since stays itself, and so does a tag. */
@@ -446,14 +473,18 @@ export function restoration(
   const lastLive = versions.slice(index + 1).findLast(isLive) ?? source;
   const deleted = !isLive(current);
   const shown = (revision: Operation) => asShown(revision, groupEmoji, groupTags);
-  const diff = compareRevisions(shown(current), shown(source), member);
+  // As the history says it (`revisionHistory`): the fields against the last version with an entry, the current one unless it is a deletion, from which
+  // my share starts from 0.
+  const { myShare, myPayment, kind } = compareRevisions(shown(current), shown(source), member);
+  const diff: RevisionDiff = { ...compareRevisions(shown(lastLive), shown(source), member), kind, myShare, myPayment };
   return {
     number: index + 1,
     author: source.author,
     recordedAt: source.recordedAt,
     kind: source.entry.kind,
-    // As the history says it (`revisionHistory`): the fields against the last version before the deletion, my share from 0.
-    diff: deleted ? { ...diff, changes: compareRevisions(shown(lastLive), shown(source), member).changes } : diff,
+    diff,
+    ...enteredChange(lastLive, source, diff),
+    toComplete: toComplete(source),
     total: amountOf(source),
     deletion: deleted ? { author: current.author } : undefined,
     latest: deleted && lastLive.revisionId === source.revisionId,

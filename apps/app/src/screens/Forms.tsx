@@ -5,6 +5,7 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
+import { isToComplete } from '../model/group.ts';
 import { editIncome, newIncome, readCarried, withCarried } from '../model/incomeForm.ts';
 import { editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { refundedTotal, refundsOf } from '../model/refund.ts';
@@ -61,7 +62,7 @@ export function NewReimbursement({ view }: { readonly view: GroupView }): ReactN
 }
 
 export function EditOperation({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
-  const operation = view.operations.find((candidate) => candidate.id === id);
+  const operation = view.alive.find((candidate) => candidate.id === id);
   if (operation === undefined) {
     return (
       <>
@@ -70,6 +71,14 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
         <Link className={layout.link} href="/">
           {m.operation_back()}
         </Link>
+      </>
+    );
+  }
+  if (isToComplete(operation)) {
+    return (
+      <>
+        <CloseBar href={`/operations/${operation.id}`} heading={m.form_edit_expense()} />
+        <p className={layout.muted}>{m.form_to_complete()}</p>
       </>
     );
   }

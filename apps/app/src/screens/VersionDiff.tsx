@@ -1,15 +1,15 @@
-import type { ChangedField, Emoji, EntryItem, FieldChange, Kind, MemberAmounts, OperationId, RevisionDiff } from '@la-pince/core';
+import type { ChangedField, Emoji, EntryItem, FieldChange, Kind, MemberAmounts, MemberId, OperationId, RevisionDiff } from '@la-pince/core';
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { emojiName } from '../model/emojiPicker.ts';
-import { deletionsIn, shareBadges } from '../model/history.ts';
+import { deletionsIn, type EnteredChange, shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { type TagShift, tagShifts } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
-import { AvatarStack } from './AvatarStack.tsx';
+import { AvatarStack, UnknownMember } from './AvatarStack.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import styles from './OperationHistory.module.css';
@@ -70,8 +70,21 @@ function Becomes({ before, struck = false }: { readonly before: ReactNode; reado
   );
 }
 
-/** One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts. */
-export function FieldDiff({ view, change, kind }: { readonly view: GroupView; readonly change: FieldChange; readonly kind: Kind }): ReactNode {
+/**
+ * One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts; `entered`, how
+ * the split reads with an expense to complete on either side.
+ */
+export function FieldDiff({
+  view,
+  change,
+  kind,
+  entered,
+}: {
+  readonly view: GroupView;
+  readonly change: FieldChange;
+  readonly kind: Kind;
+  readonly entered: EnteredChange['entered'];
+}): ReactNode {
   const label = capitalized(fieldWord(change.field, kind));
   const shift = (before: ReactNode, after: ReactNode) => (
     <div className={styles.field}>
@@ -93,7 +106,7 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
           return m.history_refund_none();
         }
         // Its current title, one waiting to be sent included, as the detail says it.
-        const title = view.operations.find(({ id }) => id === expense)?.title ?? deletionsIn(view.history, view.outbox)(expense)?.title;
+        const title = view.alive.find(({ id }) => id === expense)?.title ?? deletionsIn(view.history, view.outbox)(expense)?.title;
         return title === undefined ? m.history_refund_unknown() : m.history_refund_title({ title });
       };
       return shift(named(change.before), named(change.after));
@@ -116,7 +129,19 @@ export function FieldDiff({ view, change, kind }: { readonly view: GroupView; re
     case 'payers':
       return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;
     case 'split':
-      return <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} />;
+      return (
+        <>
+          {change.participants === undefined ? null : <Participants view={view} participants={change.participants} />}
+          <Members
+            view={view}
+            label={label}
+            members={change.members}
+            added={change.addedItems}
+            removed={change.removedItems}
+            {...(entered !== undefined && { entered })}
+          />
+        </>
+      );
     case 'captures':
       return (
         <div className={styles.field}>
@@ -168,20 +193,55 @@ function TagShiftLine({ shift }: { readonly shift: TagShift }) {
 const capturesAdded = (count: number) => (count === 1 ? m.history_captures_added_one() : m.history_captures_added({ count: String(count) }));
 const capturesRemoved = (count: number) => (count === 1 ? m.history_captures_removed_one() : m.history_captures_removed({ count: String(count) }));
 
-/** The members whose amount moved, who I am first, then the separate amounts added and removed. */
+/** Who joined the participants of an expense to complete, and who left them, a line each as the separate amounts. */
+function Participants({
+  view,
+  participants,
+}: {
+  readonly view: GroupView;
+  readonly participants: { readonly added: readonly MemberId[]; readonly removed: readonly MemberId[] };
+}) {
+  const line = (member: MemberId, sign: '+' | '−') => (
+    <span key={member} className={styles.tagLine}>
+      <span className={styles.sign} aria-hidden="true">
+        {sign}
+      </span>
+      <span className={layout.visuallyHidden}>{(sign === '+' ? m.history_participant_added : m.history_participant_removed)()} </span>
+      {shortName(view, member)}
+    </span>
+  );
+  return (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel}>{m.history_participants()}</span>
+      {meFirst(view, participants.added, (member) => member).map((member) => line(member, '+'))}
+      {meFirst(view, participants.removed, (member) => member).map((member) => line(member, '−'))}
+    </div>
+  );
+}
+
+/**
+ * The members whose amount moved, who I am first, then the separate amounts added and removed; `entered`, the amounts fixed rather than the shares,
+ * none being said as such, and what becomes of the sharing of the rest. Nothing when only who takes part changed.
+ */
 function Members({
   view,
   label,
   members,
   added,
   removed,
+  entered,
 }: {
   readonly view: GroupView;
   readonly label: string;
   readonly members: readonly MemberAmounts[];
   readonly added: readonly EntryItem[];
   readonly removed: readonly EntryItem[];
+  readonly entered?: EnteredChange['entered'];
 }) {
+  if (entered !== undefined && entered.weights === undefined && members.length + added.length + removed.length === 0) {
+    return null;
+  }
+  const amountText = (amount: number) => (entered !== undefined && amount === 0 ? m.history_no_amount() : formatCents(amount));
   return (
     <div className={styles.members}>
       <span className={`${styles.fieldLabel ?? ''} ${styles.membersLabel ?? ''}`}>{label}</span>
@@ -191,11 +251,14 @@ function Members({
             <li key={amounts.member} className={amounts.member === view.me ? `${styles.member ?? ''} ${styles.mine ?? ''}` : styles.member}>
               <Avatar member={memberOf(view, amounts.member)} view={view} />
               <span className={styles.memberName}>{shortName(view, amounts.member)}</span>
-              <Becomes before={formatCents(amounts.before)} struck />
-              <strong className={styles.after}>{formatCents(amounts.after)}</strong>
+              <Becomes before={amountText(amounts.before)} struck />
+              <strong className={styles.after}>{amountText(amounts.after)}</strong>
             </li>
           ))}
         </ul>
+      )}
+      {entered?.weights === undefined ? null : (
+        <p className={styles.weights}>{(entered.weights === 'added' ? m.history_weights_added : m.history_weights_removed)()}</p>
       )}
       {added.length + removed.length === 0 ? null : (
         <ul className={styles.list}>
@@ -216,12 +279,16 @@ function Members({
                       amount: formatCents(Math.abs(item.amount)),
                     })}
                     {item.description === undefined ? null : <span className={styles.itemDescription}>{item.description}</span>}
-                    <span className={layout.visuallyHidden}>
-                      {' '}
-                      {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}
-                    </span>
+                    {people.length === 0 ? (
+                      <span className={styles.itemDescription}>{m.ticket_to_assign()}</span>
+                    ) : (
+                      <span className={layout.visuallyHidden}>
+                        {' '}
+                        {m.operation_item_for({ name: joinNames(meLast(view, people).map((member) => shortName(view, member, 'object'))) })}
+                      </span>
+                    )}
                   </span>
-                  <AvatarStack members={people.map((member) => memberOf(view, member))} view={view} />
+                  {people.length === 0 ? <UnknownMember /> : <AvatarStack members={people.map((member) => memberOf(view, member))} view={view} />}
                 </li>
               );
             },

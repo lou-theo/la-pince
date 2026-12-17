@@ -1,4 +1,4 @@
-import type { Emoji } from '@la-pince/core';
+import type { Emoji, MemberId } from '@la-pince/core';
 import { type ReactNode, useMemo } from 'react';
 import { Link } from 'wouter';
 
@@ -6,7 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
 import { dayHeading, formatRecordedDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { isPayer, type OperationView } from '../model/group.ts';
+import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
 import { isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
@@ -30,14 +30,15 @@ interface OperationListProps {
 }
 
 /**
- * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, deleted ones struck among them
- * when the filter shows them, and the button to add an expense; above it, my balance, or what the live operations of a filtered list add up to.
+ * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
+ * does not count, deleted ones struck among them
+ * when the filter shows them, and the button to add an expense; above it, my balance, or what the operations that count of a filtered list add up to.
  */
 export function OperationList({ view, filter, deleted }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
   const active = isActive(filter, view.me);
-  const shown = useMemo(() => listing(view.operations, deleted, filter, view.me, today), [view.operations, deleted, filter, view.me, today]);
+  const shown = useMemo(() => listing(view.alive, deleted, filter, view.me, today), [view.alive, deleted, filter, view.me, today]);
   // The default emoji, read once for every line.
   const icon = iconOf(view.icon, view.groupEmoji);
   return (
@@ -81,8 +82,7 @@ export function OperationList({ view, filter, deleted }: OperationListProps): Re
   );
 }
 
-function Line({ view, operation, icon }: { readonly view: GroupView; readonly operation: OperationView; readonly icon: Emoji | undefined }) {
-  const part = myPart(operation, view.me);
+function Line({ view, operation, icon }: { readonly view: GroupView; readonly operation: ShownOperation; readonly icon: Emoji | undefined }) {
   const payers = payersInOrder(view, operation);
   const more = payers.length - MAX_PAYER_FACES;
   return (
@@ -101,21 +101,38 @@ function Line({ view, operation, icon }: { readonly view: GroupView; readonly op
             ))}
             {more > 0 ? <span className={styles.facesMore}>{m.filters_more({ count: String(more) })}</span> : null}
           </span>
-          <span>{subLine(view, operation, part)}</span>
+          <span>{subLine(view, operation)}</span>
         </span>
         {operation.pending ? <span className={styles.pending}>{m.operation_pending()}</span> : null}
       </span>
-      <span className={`${styles.part ?? ''} ${styles[part.kind] ?? ''}`}>
-        <span className={styles.partLabel}>{partLabel(part)}</span>
-        {part.kind === 'not_involved' ? null : <span className={styles.amount}>{formatCents(part.amount)}</span>}
-      </span>
+      <Part operation={operation} me={view.me} />
     </Link>
+  );
+}
+
+/** At the end of a line: what the operation means for me, or that it does not count yet and what it waits for, without an amount. */
+function Part({ operation, me }: { readonly operation: ShownOperation; readonly me: MemberId }) {
+  if (isWaiting(operation)) {
+    return (
+      <span className={`${styles.part ?? ''} ${styles.waiting ?? ''}`}>
+        <span className={styles.partLabel}>
+          {isToComplete(operation) ? m.operation_to_complete() : m.operation_awaiting({ title: operation.awaiting.title })}
+        </span>
+      </span>
+    );
+  }
+  const part = myPart(operation, me);
+  return (
+    <span className={`${styles.part ?? ''} ${styles[part.kind] ?? ''}`}>
+      <span className={styles.partLabel}>{partLabel(part)}</span>
+      {part.kind === 'not_involved' ? null : <span className={styles.amount}>{formatCents(part.amount)}</span>}
+    </span>
   );
 }
 
 interface DeletedLineProps {
   readonly view: GroupView;
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
   readonly deletion: Deletion;
   readonly icon: Emoji | undefined;
   readonly today: string;
@@ -162,11 +179,12 @@ function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProp
  * Who paid or received how much, or who reimbursed whom, in the first person for who I am, « moi » last among several payers; the amount of an operation
  * that leaves me out comes here.
  */
-function subLine(view: GroupView, operation: OperationView, part: MyPart): string {
+function subLine(view: GroupView, operation: ShownOperation): string {
   const payers = payersInOrder(view, operation);
   const [payer = view.me] = payers;
-  const amount = formatCents(operation.effect.total);
-  if (operation.kind !== 'reimbursement') {
+  const paid = paidSide(operation);
+  const amount = formatCents(paid.total);
+  if (operation.kind !== 'reimbursement' || isToComplete(operation)) {
     const words = {
       expense: { withMe: m.operation_paid_with_me, several: m.operation_paid_several, me: m.operation_you_paid, one: m.operation_paid },
       income: {
@@ -175,15 +193,14 @@ function subLine(view: GroupView, operation: OperationView, part: MyPart): strin
         me: m.operation_you_received,
         one: m.operation_received,
       },
-    }[operation.kind];
+    }[operation.kind === 'income' ? 'income' : 'expense'];
     if (payers.length > 1) {
       const others = payers.filter((member) => member !== view.me).map((member) => view.nameOf(member));
-      return isPayer(operation.effect, view.me)
-        ? words.withMe({ names: others.join(', '), amount })
-        : words.several({ names: joinNames(others), amount });
+      return isPayer(paid, view.me) ? words.withMe({ names: others.join(', '), amount }) : words.several({ names: joinNames(others), amount });
     }
     return payer === view.me ? words.me({ amount }) : words.one({ name: view.nameOf(payer), amount });
   }
+  const part = myPart(operation, view.me);
   const to = sharesInOrder(view, operation).map((share) => view.nameOf(share.member));
   if (part.kind === 'sent') {
     return m.operation_you_reimbursed({ to: to.join(', ') });

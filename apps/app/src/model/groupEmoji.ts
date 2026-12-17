@@ -12,7 +12,7 @@ import {
 
 import { shownEmoji } from './emojiDisplay.ts';
 import { unique } from './emojiPicker.ts';
-import type { OperationView } from './group.ts';
+import type { ShownOperation } from './group.ts';
 
 /** Where a picture is drawn in the square image of an emoji of the group: whole, centered, the rest of the square left transparent. */
 export interface Fitted {
@@ -91,17 +91,17 @@ const UNUSED: EmojiUse = { expenses: 0, icon: false };
 
 // The uses of each list of operations, by the group's emoji and icon: the list of the group keeps its arrays until the group changes.
 const usesOf = new WeakMap<
-  readonly OperationView[],
+  readonly ShownOperation[],
   { readonly groupEmoji: readonly GroupEmoji[]; readonly icon: Emoji | undefined; readonly uses: ReadonlyMap<GroupEmojiId, EmojiUse> }
 >();
 
 /**
  * The uses of each emoji of the group (decision `docs/decisions/emoji.md`, point 20): the expenses that show it, those whose emoji was
- * deleted for it and those waiting to be sent included, reimbursements and incomes left out (they show 🤝 and 💰); and the icon of the group, deleted for it included.
+ * deleted for it, those to complete and those waiting to be sent included, reimbursements and incomes left out (they show 🤝 and 💰); and the icon of the group, deleted for it included.
  * An emoji absent from the map is not used. Computed once per list of operations, of emoji and icon: some 2,700 expenses go through it.
  */
 export function emojiUses(
-  operations: readonly OperationView[],
+  operations: readonly ShownOperation[],
   groupEmoji: readonly GroupEmoji[],
   icon: Emoji | undefined,
 ): ReadonlyMap<GroupEmojiId, EmojiUse> {

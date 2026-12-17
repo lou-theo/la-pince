@@ -60,8 +60,9 @@ export function ListFilterBar({ view, filter: listFilter, onChange: onListChange
   // The day the period counts from, shared with the sheet.
   const today = useToday();
   const kept = useMemo(
-    () => listing(view.operations, deleted, filter, view.me, today).lines.map((line) => line.operation),
-    [view.operations, deleted, filter, view.me, today],
+    // The statistics count no operation that waits: their sheet says as many results as they show.
+    () => listing(stats ? view.operations : view.alive, deleted, filter, view.me, today).lines.map((line) => line.operation),
+    [stats, view.operations, view.alive, deleted, filter, view.me, today],
   );
   const open = () => {
     dialog.current?.showModal();

@@ -385,7 +385,7 @@ describe('history of an operation', () => {
   it('names the expense of an income by its current title, waiting to be sent or deleted included', async () => {
     const { chalet, refund } = refundedChalet({ refundOf: 'op-nowhere' });
     const linked = refundedChalet({ createdSeq: refund.createdSeq }).refund;
-    const named = async (expense: { operations?: object[]; outbox?: object[] }) => {
+    const named = async (expense: { alive?: object[]; outbox?: object[] }) => {
       const view = {
         me: 'm2',
         members: testGroup.members,
@@ -394,7 +394,7 @@ describe('history of an operation', () => {
           [chalet.id, [chalet]],
         ]),
         historyComplete: true,
-        operations: [],
+        alive: [],
         outbox: [],
         groupEmoji: [],
         photoOf: () => undefined,
@@ -407,7 +407,7 @@ describe('history of an operation', () => {
       return text;
     };
     const renamed = { ...chalet, title: 'Chalet Alpes', revisionId: 'rev-renamed' };
-    expect(await named({ operations: [renamed], outbox: [renamed] })).toMatch(/« Chalet Alpes »$/);
+    expect(await named({ alive: [renamed], outbox: [renamed] })).toMatch(/« Chalet Alpes »$/);
     const deleted = { id: chalet.id, revisionId: 'rev-deleted', title: 'Chalet Alpes', date: chalet.date, deleted: true };
     expect(await named({ outbox: [deleted] })).toMatch(/« Chalet Alpes »$/);
   });
