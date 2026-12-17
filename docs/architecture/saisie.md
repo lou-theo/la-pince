@@ -48,6 +48,8 @@ La description s'écrit espaces de bord retirés et reste absente si elle est vi
 
 Plus de 100 montants à part (`MAX_ENTRY_ITEMS` du cœur) sont refusés avant l'envoi : erreur `too_many_items` du formulaire, dite sur l'étape de la répartition avec le nombre à retirer.
 
+Ce que la répartition laisse à personne ne bloque pas « Ajouter » : une feuille demande quoi en faire ([depense-a-completer.md](depense-a-completer.md), Question à l'enregistrement).
+
 Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part, et cocher un membre ne l'ajoute à aucun, remises comprises.
 
 La part grisée d'une ligne est toujours le centime enregistré : sans montant à part, le champ d'une ligne libre l'affiche en placeholder ; avec, sa part du reste tombe en fractions de centime et le champ reste vide, une colonne « total » donnant la part enregistrée de chacun et le bandeau le reste et un « chacun » arrondi, simple indice.

@@ -508,7 +508,7 @@ En dépense avec ticket, la répartition n'a pas d'onglets (point 6 de la décis
 
 La liste des montants à part s'ouvre sur l'en-tête des plats (`dishesHeading`) : « N plats à attribuer », « Partager les N à M » dès qu'un plat a quelqu'un, « Tout est attribué ».
 
-Un plat lu sans membre porte un « ? » et « à attribuer » ; enregistrer le dit sous chacun, « À attribuer avant d'ajouter ».
+Un plat sans membre porte un « ? » et « à attribuer » ; « Ajouter » demande alors quoi en faire ([depense-a-completer.md](depense-a-completer.md), Question à l'enregistrement).
 
 Des montants à part au-delà du montant bloquent l'enregistrement, « Corrige l'écart avant d'ajouter » sous le bandeau ; ce qui manque se partage entre les cochés, comme dans toute répartition par montants.
 
