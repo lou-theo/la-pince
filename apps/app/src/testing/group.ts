@@ -72,7 +72,8 @@ export function refundedChalet(
 /**
  * Opens the group as Bruno on a fake server holding one expense of Alice (45,00 €: 10,00 on her, 20,00 on Bruno, 15,00 on Chloé), and records what
  * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post until
- * it settles; `withoutShopping` leaves that expense out; `group` replaces the group served.
+ * it settles; `withoutShopping` leaves that expense out; `group` replaces the group served. A change pushed to `changes` is one of another phone, read
+ * at the next `online`.
  */
 export async function openAsBruno(
   token: string,
@@ -84,7 +85,13 @@ export async function openAsBruno(
     withoutShopping?: boolean;
     group?: GroupResponse;
   } = {},
-): Promise<{ user: ReturnType<typeof userEvent.setup>; location: ReturnType<typeof renderApp>; batches: Operation[][]; posted: Operation[] }> {
+): Promise<{
+  user: ReturnType<typeof userEvent.setup>;
+  location: ReturnType<typeof renderApp>;
+  batches: Operation[][];
+  posted: Operation[];
+  changes: Change[];
+}> {
   const changes: Change[] = [
     ...(options.withoutShopping === true
       ? []
@@ -127,5 +134,5 @@ export async function openAsBruno(
   await screen.findAllByText(
     /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Nouveau revenu|Modifier le revenu|Dépense|Remboursement|Revenu|Dépense supprimée|Revenu supprimé|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
   );
-  return { user: userEvent.setup(), location, batches, posted };
+  return { user: userEvent.setup(), location, batches, posted, changes };
 }

@@ -90,6 +90,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* An income does not count while its expense is deleted. */
+.gone {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
 /* Focused once the expense is chosen, so that a screen reader says it; nothing to touch there. */
 .chosenText:focus {
   outline: none;

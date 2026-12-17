@@ -13,6 +13,9 @@ export function refundsOf(operations: readonly OperationView[], expense: Operati
 export const refundedTotal = (refunds: readonly Pick<OperationView, 'effect'>[]): number =>
   refunds.reduce((sum, refund) => sum + refund.effect.total, 0);
 
+/** What is left to give back of what was paid on an expense, 0 once it all came back, or more. */
+export const leftToRefund = (expense: Pick<OperationView, 'effect'>, refunded: number): number => Math.max(0, expense.effect.total - refunded);
+
 /** What the rule that shares an income out needs of an expense. */
 export function refundedExpense(operations: readonly OperationView[], expense: OperationView, except?: OperationId): RefundedExpense {
   return { effect: expense.effect, refunds: refundsOf(operations, expense.id, except).map((refund) => refund.effect.shares) };
@@ -36,7 +39,7 @@ export function refundableExpenses(operations: readonly OperationView[], except?
   }
   return operations
     .filter((operation) => operation.kind === 'expense')
-    .map((expense) => ({ expense, title: expense.title, left: Math.max(0, expense.effect.total - (refunded.get(expense.id) ?? 0)) }));
+    .map((expense) => ({ expense, title: expense.title, left: leftToRefund(expense, refunded.get(expense.id) ?? 0) }));
 }
 
 /** The expenses offered under the title of an income (`refundSuggester`), those wholly given back never among them. */

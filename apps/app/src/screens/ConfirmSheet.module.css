@@ -8,6 +8,19 @@ button.danger {
   background: var(--color-danger);
 }
 
+/* What may be done instead, in outline under the button that does what the sheet asks. */
+.other {
+  min-height: 3.25rem;
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .submit {
   animation: untouchable 0.4s;
 }
@@ -29,6 +42,11 @@ button.danger {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* A link that leads further, in the place of « Annuler ». */
+button.otherwise {
+  color: var(--color-accent);
 }
 
 .cancel:disabled {

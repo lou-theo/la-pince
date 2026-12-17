@@ -20,11 +20,14 @@ import { type GroupView, refundedText } from './view.ts';
 export function DeleteSheet({
   view,
   operation,
+  onRefund,
   onClosed,
   onDeleted,
 }: {
   readonly view: GroupView;
   readonly operation: OperationView;
+  /** On an expense with something left to give back: opens the sheet that says it was, in place of this one. */
+  readonly onRefund?: () => void;
   readonly onClosed: () => void;
   readonly onDeleted: () => void;
 }): ReactNode {
@@ -64,7 +67,9 @@ export function DeleteSheet({
           operation.kind
         ]()}
         {refunds.length === 0
-          ? null
+          ? onRefund === undefined
+            ? null
+            : ` ${m.operation_delete_if_refunded()}`
           : ` ${refundedText(refundedTotal(refunds), refunds.length, {
               one: m.operation_delete_refund_one,
               many: m.operation_delete_refund,
@@ -81,6 +86,18 @@ export function DeleteSheet({
         submit={sending ? m.operation_deleting() : m.operation_delete_submit()}
         busy={sending}
         onSubmit={() => void remove()}
+        {...(onRefund === undefined
+          ? {}
+          : {
+              other: {
+                label: m.operation_delete_refund_instead(),
+                onClick: () => {
+                  // Closed first, so that the focus is back on the link of the detail, where the next sheet gives it back.
+                  dialog.current?.close();
+                  onRefund();
+                },
+              },
+            })}
         onCancel={() => {
           dialog.current?.close();
         }}

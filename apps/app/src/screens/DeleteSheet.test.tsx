@@ -34,7 +34,7 @@ describe('deleting an operation', () => {
     const steps = location.history.length;
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(opener());
-    expect(within(sheet()).getByText('Elle disparaît de la liste et des soldes de tous.')).toBeDefined();
+    expect(within(sheet()).getByText(/^Elle disparaît de la liste et des soldes de tous\./)).toBeDefined();
     await user.click(submit());
     expect(await screen.findByText("Aucune dépense pour l'instant.")).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -54,6 +54,8 @@ interface OperationFormOptions {
   readonly resolve?: (state: FormState) => FormState;
   /** The steps of a form in several. */
   readonly steps?: FormSteps;
+  /** What follows a save, in place of opening the detail of the operation. */
+  readonly onSaved?: () => void;
   /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
   readonly savedEmoji?: (state: FormState) => Emoji | undefined;
   /** The tags written with the expense, those chosen and those preselected, as the form shows them. */
@@ -79,7 +81,7 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { opened: openedAs, resolve, steps, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
+  { opened: openedAs, resolve, steps, onSaved, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import, of an expense saved with its captures and of an income does what `formReducer` does on any other form.
   const [held, dispatch] = useReducer(operationFormReducer, initial);
@@ -88,6 +90,8 @@ export function useOperationForm(
   const [opened] = useState(openedAs ?? initial);
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
+  // A state is read at the next render: a second save in the same frame would get through it.
+  const working = useRef(false);
   const [closing, setClosing] = useState(false);
   const [queueError, setQueueError] = useState<QueueError>();
   const [, navigate] = useLocation();
@@ -120,9 +124,10 @@ export function useOperationForm(
       });
       return;
     }
-    if (sending) {
+    if (working.current) {
       return;
     }
+    working.current = true;
     setSending(true);
     setQueueError(undefined);
     // Made before the expense is queued, which cites them: a form left meanwhile still saves what it was asked to.
@@ -137,8 +142,13 @@ export function useOperationForm(
       // Still sending while the history goes back from the split's step, so that the button cannot queue the expense twice; the detail then takes
       // the place of the form in the history, so that going back from it does not open the form again.
       await steps?.leave();
-      navigate(`/operations/${state.id}`, { replace: true });
+      if (onSaved === undefined) {
+        navigate(`/operations/${state.id}`, { replace: true });
+      } else {
+        onSaved();
+      }
     } else {
+      working.current = false;
       setSending(false);
       setQueueError(result.error);
     }
