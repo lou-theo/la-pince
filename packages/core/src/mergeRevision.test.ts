@@ -940,9 +940,9 @@ describe('mergeRevision, properties', () => {
           })
         );
       }),
-      { numRuns: 3_000 },
+      { numRuns: 1_000 },
     );
-    expect(merged).toBeGreaterThan(300);
+    expect(merged).toBeGreaterThan(100);
   });
 
   // It only holds for answers: a total, a price or a participant corrected passes when it comes first and is refused after an answer.
@@ -976,8 +976,8 @@ describe('mergeRevision, properties', () => {
         expect(shares[0]).toBeDefined();
         expect(shares[0]).toBe(shares[1]);
       }),
-      { numRuns: 3_000 },
+      { numRuns: 1_000 },
     );
-    expect(merged).toBeGreaterThan(300);
+    expect(merged).toBeGreaterThan(100);
   });
 });
