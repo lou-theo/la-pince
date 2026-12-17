@@ -3,7 +3,18 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { testTaggedGroup } from '../testing/group.ts';
-import { groupTotals, liveOperations, myShare, overlay, pendingInBalances, sortedBalances, splitOperations, transfers } from './group.ts';
+import {
+  groupTotals,
+  isToComplete,
+  liveOperations,
+  myShare,
+  overlay,
+  pendingInBalances,
+  sortedBalances,
+  splitOperations,
+  transfers,
+  waitingRole,
+} from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const [, bruno, chloe] = members.map((member) => member.id);
@@ -283,6 +294,19 @@ describe('overlay', () => {
         },
       ]);
       expect(waiting[1]).not.toHaveProperty('effect');
+    });
+
+    it.each([
+      ['the participant who has nothing', { m2: 1_490 }, 'm1', 'mine'],
+      ['a participant who has something, while another has nothing', { m2: 1_490, m1: 1_000 }, 'm1', 'others'],
+      ['every participant, nobody missing but something left', { m1: 1_000, m2: 1_000, m3: 1_000, m4: 1_000 }, 'm1', 'mine'],
+      ['a payer without a share', { m1: 1_000 }, 'm5', 'others', { payer: 'm5' }],
+      ['a co-payer without a share', { m1: 1_000 }, 'm5', 'others', { coPayers: [{ member: 'm5', amount: 100 }] }],
+      ['a payer without a share, nobody missing but something left', { m1: 1_000 }, 'm5', 'mine', { payer: 'm5', participants: ['m1'] }],
+      ['someone else', { m2: 1_490 }, 'm5', 'none'],
+    ])('tells what it expects of %s', (_, lines, member, role, fields: object = {}) => {
+      const [waiting] = splitOperations([change({ id: 'bar', ...day, entry: { ...bar(lines), ...fields } })]).waiting;
+      expect(waiting !== undefined && isToComplete(waiting) && waitingRole(waiting, memberIdSchema.parse(member))).toBe(role);
     });
 
     it('is among the operations alive, in the order of the list, the same array as those that count without any', () => {

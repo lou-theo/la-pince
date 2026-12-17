@@ -6,7 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
 import { dayHeading, formatRecordedDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
-import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation } from '../model/group.ts';
+import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
 import { isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
 import { byDay, type MyPart, myPart } from '../model/listing.ts';
@@ -89,6 +89,12 @@ function Line({ view, operation, icon }: { readonly view: GroupView; readonly op
     <Link className={styles.row} href={`/operations/${operation.id}`}>
       <span className={styles.emoji}>
         <OperationEmoji operation={operation} view={view} icon={icon} />
+        {/* Hidden from a screen reader, the end of the line saying it in words. */}
+        {isToComplete(operation) ? (
+          <span className={styles.missing} aria-hidden="true">
+            ?
+          </span>
+        ) : null}
       </span>
       <span className={styles.main}>
         <span className={styles.title}>{operation.title}</span>
@@ -112,12 +118,23 @@ function Line({ view, operation, icon }: { readonly view: GroupView; readonly op
 
 /** At the end of a line: what the operation means for me, or that it does not count yet and what it waits for, without an amount. */
 function Part({ operation, me }: { readonly operation: ShownOperation; readonly me: MemberId }) {
+  if (isToComplete(operation)) {
+    const role = waitingRole(operation, me);
+    return role === 'mine' ? (
+      <span className={`${styles.part ?? ''} ${styles.mine ?? ''}`}>
+        <span className={styles.partLabel}>{m.part_owe()}</span>
+        <span className={styles.amount}>{m.operation_to_complete_mine()}</span>
+      </span>
+    ) : (
+      <span className={`${styles.part ?? ''} ${styles.others ?? ''}`}>
+        <span className={styles.partLabel}>{role === 'others' ? m.operation_to_complete_others() : m.operation_to_complete_not_involved()}</span>
+      </span>
+    );
+  }
   if (isWaiting(operation)) {
     return (
-      <span className={`${styles.part ?? ''} ${styles.waiting ?? ''}`}>
-        <span className={styles.partLabel}>
-          {isToComplete(operation) ? m.operation_to_complete() : m.operation_awaiting({ title: operation.awaiting.title })}
-        </span>
+      <span className={`${styles.part ?? ''} ${styles.awaiting ?? ''}`}>
+        <span className={styles.partLabel}>{m.operation_awaiting({ title: operation.awaiting.title })}</span>
       </span>
     );
   }

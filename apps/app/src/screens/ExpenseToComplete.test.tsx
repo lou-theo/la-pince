@@ -72,11 +72,32 @@ const line = (name: RegExp) => plain(screen.getByRole('link', { name }));
 const page = () => plain(document.body);
 
 describe('an expense to complete in the list', () => {
-  it('has its line with what was paid, « À compléter » in place of my part, and the income given back on it what it waits for', async () => {
+  it.each([
+    ['I miss something', { m1: 1_000 }, {}, 'Je doiscompléter'],
+    ['something is left though nobody is missing', { m1: 1_000, m2: 1_000 }, {}, 'Je doiscompléter'],
+    ['the others miss something', { m2: 1_000 }, {}, 'En attente des autres'],
+    ['I paid without taking part in it', { m1: 1_000 }, { payer: 'm2', participants: ['m1', 'm3'] }, 'En attente des autres'],
+    ['it leaves me out', { m1: 1_000 }, { participants: ['m1', 'm3'] }, 'Pas concerné à compléter'],
+  ])('says on its line what it expects when %s, after what was paid', async (_, lines, entry, words) => {
+    await open('/', [bar(lines, entry)]);
+    expect(line(/^Bar/)).toMatch(new RegExp(`60,00 €${words}$`));
+  });
+
+  it('has a « ? » on its emoji, the income given back on it none, saying what it waits for, nor once deleted', async () => {
     await open('/', [bar({ m1: 1_000 }), refund()]);
-    expect(line(/^Bar/)).toMatch(/60,00 €.*À compléter$/);
-    expect(line(/^Bar/)).not.toMatch(/Pas concerné|Ma part/);
-    expect(line(/^Geste/)).toMatch(/20,00 €.*En attente de « Bar »$/);
+    expect(
+      within(screen.getByRole('link', { name: /^Bar/ }))
+        .getByText('?')
+        .getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(within(screen.getByRole('link', { name: /^Geste/ })).queryByText('?')).toBeNull();
+    expect(line(/^Geste/)).toMatch(/20,00 €En attente de « Bar »$/);
+    cleanup();
+    const { user } = await open('/', versions(bar({ m1: 1_000 }), gone()));
+    await user.click(screen.getByRole('button', { name: /^Filtres/ }));
+    await user.click(screen.getByRole('button', { name: 'Seules' }));
+    expect(line(/^Bar/)).toMatch(/Supprimée$/);
+    expect(within(screen.getByRole('link', { name: /^Bar/ })).queryByText('?')).toBeNull();
   });
 
   it('is kept by « Me concerne », its result counted as a line', async () => {
