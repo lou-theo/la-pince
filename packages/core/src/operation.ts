@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { computeEffect, type Effect } from './effect.ts';
 import { emojiSchema, readEmojiSchema } from './emoji.ts';
-import { coPayersOf, entrySchema, itemsOf } from './entry.ts';
+import { coPayersOf, type Entry, entrySchema, itemsOf } from './entry.ts';
 import { type MemberId, memberIdSchema, operationIdSchema, revisionIdSchema } from './ids.ts';
 import { capturesSchema } from './storedCapture.ts';
 import { revisionTagsSchema } from './tags.ts';
@@ -76,6 +76,11 @@ const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(tr
  */
 export const operationSchema = z.union([entryRevisionSchema, deletionSchema]);
 export type Operation = z.infer<typeof operationSchema>;
+
+/** A revision that carries an entry, unlike a deletion. */
+export type LiveRevision = Extract<Operation, { entry: Entry }>;
+
+export const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
 
 /** Given by the server to each revision it writes, from a counter that only grows: a new revision of the operation gets a larger one. */
 export const seqSchema = z.int().positive();
