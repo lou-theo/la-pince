@@ -65,6 +65,7 @@ import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
   deliverBatch,
+  hasMember,
   log,
   type NotificationEnv,
   notifierOf,
@@ -73,7 +74,7 @@ import {
   saveSubscription,
 } from './notifications.ts';
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
-import { hasMember, remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
+import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
 import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag, updateTagType } from './tags.ts';

@@ -42,9 +42,9 @@ export function pathOf(data: unknown): string {
 
 /**
  * The notification of a push message: titled with the group, one line per notice and how many more there were, or how many expenses are to complete for
- * a reminder of several. A touch opens the operation when
- * the message tells about one, deleted or not (its detail offers to restore a deleted one), the group otherwise. A message it cannot read, or from a group this phone no longer knows, still
- * shows a notification, which browsers require of every push, and opens the app.
+ * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
+ * group otherwise. A message it cannot read, or from a group this phone no longer knows, still shows a notification, which browsers require of every
+ * push, and opens the app.
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
   if (message === undefined || group === undefined) {

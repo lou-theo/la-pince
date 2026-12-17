@@ -26,7 +26,7 @@ const reminderSchema = z.strictObject({ kind: z.literal('reminder'), ...noticeFi
 export const noticeSchema = z.discriminatedUnion('kind', [authoredNoticeSchema, reminderSchema]);
 export type Notice = z.infer<typeof noticeSchema>;
 
-export type Pending = Completion & Pick<EntryV3, 'participants'>;
+type Pending = Completion & Pick<EntryV3, 'participants'>;
 
 /** The participants of an expense to complete and what it misses; nothing for any other version, a complete version 3 included. */
 export function pendingOf(version: Operation | undefined): Pending | undefined {

@@ -172,6 +172,8 @@ La clé de la table `reminders` fait la limite : groupe, membre, genre (`to_comp
 
 Un Worker arrêté entre l'insertion et l'envoi perd un rappel et n'en double aucun. Si la file refuse, les lignes des membres pour qui aucun message n'est parti sont effacées, et l'essai suivant envoie.
 
+Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, ou en livre un deux fois, comme tout avis. Un téléphone éteint garde aussi le rappel de la veille un jour, et peut en montrer deux à la fois en se rallumant.
+
 Un membre sans téléphone abonné n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne, si l'échéance court encore.
 
 La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
@@ -180,7 +182,7 @@ La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
 
 `GET` et `POST /api/groups/:token/operations/:id/reminders` (`?member=`, ou `{ member }` en corps : qui demande, jamais relancé lui-même). S'adresse à ceux à qui il manque quelque chose (`missing`), calculés sur la version du serveur. Aucun écran ne l'appelle encore.
 
-Les deux répondent par des nombres, jamais un nom : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
+Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
 
 `operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés.
 
@@ -210,7 +212,9 @@ L'index partiel `operations_waiting` ne contient que les dépenses en version 3,
 
 `operations_waiting` fait refuser par SQLite tout contenu d'opération qui n'est pas du JSON.
 
-Un passage lit au plus 50 dépenses (`MAX_PASS_EXPENSES`), les plus anciennes d'abord, et seulement celles dont la dernière version a 9 jours au plus ; le reste attend le lendemain, dit au journal (`over`).
+Un passage relit l'historique de 50 dépenses au plus (`MAX_PASS_EXPENSES`), tous groupes confondus, parmi celles dont la dernière version a 9 jours au plus. Au-delà, chaque jour lit la tranche suivante et le journal dit leur nombre (`over`) : jusqu'à 150 dépenses, chacune est lue pendant les trois jours du second rappel ; bien au-delà, certaines ne rappelleraient personne.
+
+Ni le nombre de versions d'une dépense ni celui des dépenses à compléter d'un groupe relancé ne sont bornés : 1 000 dépenses oubliées dans un groupe coûteraient environ 11 ms de plus.
 
 Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la lecture des réponses de D1 : 0,15 ms pour 2 dépenses de 5 versions, 5 ms pour 50 dépenses de 15 versions à 20 plats, 17 ms à 100 plats. L'offre gratuite donne 10 ms par passage ; l'usage réel reste à lire dans les journaux de Cloudflare.
 

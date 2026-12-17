@@ -4,7 +4,7 @@ import { createTestHarness } from 'wrangler';
 
 import type { Env } from './index.ts';
 import type { NotificationMessage, Notifier } from './notifications.ts';
-import { hasMember, MAX_PASS_EXPENSES, remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
+import { MAX_PASS_EXPENSES, remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { applyBatch } from './store.ts';
 
 // The statements run against the local D1 of workerd, called from the tests; the queue is played by the tests.
@@ -157,14 +157,6 @@ const counted = () => {
   return { base, calls: () => calls };
 };
 
-describe('hasMember', () => {
-  it('knows the members of the group', async () => {
-    const groupId = await newGroup('g');
-    expect(await hasMember(db, groupId, memberIdSchema.parse('basile'))).toBe(true);
-    expect(await hasMember(db, groupId, memberIdSchema.parse('zoe'))).toBe(false);
-  });
-});
-
 describe('remindersOf', () => {
   it('counts who can be reached, who was reminded today and who has no notifications, never who asks', async () => {
     const groupId = await newGroup('g', ['agathe', 'basile', 'firmin', 'firmin']);
@@ -256,7 +248,7 @@ describe('remindMissing', () => {
     await write(groupId, 'pizzas', ['firmin']);
     const down = fakeQueue(() => true);
     expect(await remindMissing(down.notifier, asked(groupId, 'pizzas'))).toBe('unavailable');
-    expect(logged()).toStrictEqual({ reminders: 'not_queued', group: 'g', error: 'Error: queue down' });
+    expect(logged()).toStrictEqual({ reminders: 'not_queued', error: 'Error: queue down' });
     expect(await countLines()).toBe(0);
     const up = fakeQueue();
     expect(await remindMissing(up.notifier, asked(groupId, 'pizzas'))).toMatchObject({ sent: 1 });
@@ -281,7 +273,7 @@ describe('remindMissing', () => {
     expect(sent[0]?.subject).toBe('https://asked.example');
   });
 
-  it('calls the database three times at most', async () => {
+  it('calls the database three times, taking back included', async () => {
     const groupId = await newGroup('g');
     await write(groupId, 'pizzas', ['firmin', 'isidore']);
     const { base, calls } = counted();
@@ -439,7 +431,8 @@ describe('remindAutomatically', () => {
     const groupId = await newGroup('g');
     await write(groupId, 'pizzas', ['isidore']);
     await remindAutomatically(fakeQueue(() => true).notifier, passOn(2));
-    expect(logged()).toMatchObject({ reminders: 'not_queued', members: 0, messages: 0, error: 'Error: queue down' });
+    expect(logs.mock.calls).toContainEqual([JSON.stringify({ reminders: 'not_queued', error: 'Error: queue down' })]);
+    expect(logged()).toMatchObject({ reminders: 'passed', members: 0, messages: 0 });
     const { sent, notifier } = fakeQueue();
     await remindAutomatically(notifier, passOn(3));
     expect(sent).toHaveLength(1);
@@ -483,15 +476,20 @@ describe('remindAutomatically', () => {
     expect(logged()).toMatchObject({ expenses: 1, due: 0 });
   });
 
-  it(`reads ${String(MAX_PASS_EXPENSES)} expenses at most, the oldest first, and says when some are left`, async () => {
+  it(`reads ${String(MAX_PASS_EXPENSES)} expenses at most a day, says when there are more, and reaches them all in turn`, async () => {
     const groupId = await newGroup('g');
     for (let index = 0; index <= MAX_PASS_EXPENSES; index += 1) {
       await write(groupId, `e${String(index)}`, [index === MAX_PASS_EXPENSES ? 'agathe' : 'isidore']);
     }
     const { sent, notifier } = fakeQueue();
-    await remindAutomatically(notifier, passOn(2));
-    expect(told(sent)).toStrictEqual([`g isidore ${String(MAX_PASS_EXPENSES)} Title e0`]);
-    expect(logged()).toMatchObject({ expenses: MAX_PASS_EXPENSES, over: true });
+    const read: unknown[] = [];
+    for (const day of [2, 3]) {
+      await remindAutomatically(notifier, passOn(day));
+      expect(logged().over).toBe(MAX_PASS_EXPENSES + 1);
+      read.push(logged().expenses);
+    }
+    expect(read.toSorted()).toStrictEqual([1, MAX_PASS_EXPENSES]);
+    expect(told(sent).toSorted()).toStrictEqual(['g agathe 1 Title e50', `g isidore ${String(MAX_PASS_EXPENSES)} Title e0`]);
   });
 
   it('forgets the reminders of more than 30 days', async () => {
@@ -508,7 +506,7 @@ describe('remindAutomatically', () => {
     expect((await db.prepare('SELECT day FROM reminders').all()).results).toStrictEqual([{ day: today - 30 }]);
   });
 
-  it('calls the database five times at most, whatever the number of groups, and names nobody in the logs', async () => {
+  it('calls the database five times, taking back included, whatever the number of groups, and names nobody in the logs', async () => {
     for (const id of ['g', 'h', 'i']) {
       await write(await newGroup(id), `pizzas-${id}`, ['firmin', 'isidore']);
     }

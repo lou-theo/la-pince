@@ -21,7 +21,8 @@ const KIND = 'to_complete';
 const SECONDS_PER_DAY = 86_400;
 const KEPT_DAYS = 30;
 
-// Most expenses one pass reads, so that its computation stays within the CPU time of one invocation.
+// Most expenses whose whole history one pass reads, the heaviest part of its CPU time. The current version of every expense to complete of the groups to remind is
+// read besides, without a limit.
 export const MAX_PASS_EXPENSES = 50;
 
 const dayOf = (milliseconds: number): number => Math.floor(milliseconds / 1000 / SECONDS_PER_DAY);
@@ -124,9 +125,9 @@ async function send(
   { db, queue }: Notifier,
   day: number,
   reminders: readonly Reminder[],
-): Promise<{ sent: Reminder[]; messages: number; error?: string }> {
+): Promise<{ sent: Reminder[]; messages: number; failed: boolean }> {
   if (reminders.length === 0) {
-    return { sent: [], messages: 0 };
+    return { sent: [], messages: 0, failed: false };
   }
   const { results } = await db
     .prepare(
@@ -161,6 +162,8 @@ async function send(
       batch.forEach((message) => left.add(keyOf(message)));
     }
   } catch (error) {
+    // Before the lines are taken back, which may fail too: the reminders are then lost, not silently.
+    log({ reminders: 'not_queued', error: String(error) });
     const unsent = won.filter((reminder) => !left.has(keyOf(reminder)));
     await db
       .prepare(
@@ -169,14 +172,9 @@ async function send(
       )
       .bind(JSON.stringify(unsent.map(({ groupId, member }) => ({ groupId, member }))), KIND, day)
       .run();
-    return { sent: won.filter((reminder) => left.has(keyOf(reminder))), messages: queued, error: String(error) };
+    return { sent: won.filter((reminder) => left.has(keyOf(reminder))), messages: queued, failed: true };
   }
-  return { sent: won, messages: queued };
-}
-
-/** Whether the group has the member. */
-export async function hasMember(db: D1Database, groupId: GroupId, member: MemberId): Promise<boolean> {
-  return (await db.prepare('SELECT 1 FROM members WHERE group_id = ? AND id = ?').bind(groupId, member).first()) !== null;
+  return { sent: won, messages: queued, failed: false };
 }
 
 /** A member who asks, at an instant in milliseconds, to remind those who miss something in an expense of the group. */
@@ -232,12 +230,11 @@ export async function remindMissing(notifier: Notifier, asked: AskedReminder): P
     return undefined;
   }
   const { today, group, state, toRemind } = read;
-  const { sent, error } = await send(notifier, today, remindersTo(new Set(toRemind), asked.groupId, group));
-  if (error !== undefined) {
-    log({ reminders: 'not_queued', group: asked.groupId, error });
+  const { sent, failed } = await send(notifier, today, remindersTo(new Set(toRemind), asked.groupId, group));
+  if (failed) {
     return 'unavailable';
   }
-  // Those another request reminded in between, which left nothing to send them, are reminded too.
+  // Everyone reachable is reminded now, by this request or by another in between.
   return { ...state, remindedToday: state.reachable, sent: sent.length };
 }
 
@@ -252,18 +249,20 @@ export async function remindAutomatically(notifier: Notifier | undefined, now: n
   }
   const { db } = notifier;
   const today = dayOf(now);
-  // An expense changed for the last time before then waits for everyone since longer: the forgotten ones leave the pass by themselves. The oldest first, the
-  // nearest to their last day, when there are too many.
+  // An expense changed for the last time before then waits for everyone since longer: the forgotten ones leave the pass by themselves. When there are
+  // too many, each day reads the next slice: always the same ones would leave the others without a reminder.
   const [{ results: candidates }] = (await db.batch([
     db
       .prepare(
         `SELECT operations.id, operations.group_id AS groupId FROM operations JOIN revisions ON revisions.seq = operations.seq
-         WHERE json_extract(operations.content, '$.entry.version') = 3 AND revisions.received_at >= ? ORDER BY operations.seq LIMIT ?`,
+         WHERE json_extract(operations.content, '$.entry.version') = 3 AND revisions.received_at >= ? ORDER BY operations.seq`,
       )
-      .bind((today - LAST_REMINDER_DAY) * SECONDS_PER_DAY, MAX_PASS_EXPENSES + 1),
+      .bind((today - LAST_REMINDER_DAY) * SECONDS_PER_DAY),
     db.prepare('DELETE FROM reminders WHERE day < ?').bind(today - KEPT_DAYS),
   ])) as unknown as [D1Result<{ id: OperationId; groupId: GroupId }>];
-  const read = candidates.slice(0, MAX_PASS_EXPENSES);
+  const slices = Math.max(1, Math.ceil(candidates.length / MAX_PASS_EXPENSES));
+  const start = (today % slices) * MAX_PASS_EXPENSES;
+  const read = candidates.slice(start, start + MAX_PASS_EXPENSES);
   const { results: versions } = await db
     .prepare(
       `SELECT operation_id AS id, content, received_at AS receivedAt FROM revisions
@@ -294,15 +293,14 @@ export async function remindAutomatically(notifier: Notifier | undefined, now: n
     );
     return remindersTo(members, groupId, group);
   });
-  const { sent, messages, error } = await send(notifier, today, reminders);
+  const { sent, messages } = await send(notifier, today, reminders);
   log({
-    reminders: error === undefined ? 'passed' : 'not_queued',
+    reminders: 'passed',
     expenses: read.length,
     due: due.length,
     members: sent.length,
     messages,
-    ...(candidates.length > MAX_PASS_EXPENSES && { over: true }),
+    ...(candidates.length > MAX_PASS_EXPENSES && { over: candidates.length }),
     ...([...waiting.values()].some((group) => group.withoutAddress) && { withoutAddress: true }),
-    ...(error !== undefined && { error }),
   });
 }

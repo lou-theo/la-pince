@@ -3,6 +3,7 @@ import {
   type GroupId,
   groupIdSchema,
   MAX_PUSH_NOTICES,
+  type MemberId,
   memberIdSchema,
   noticesByMember,
   type Operation,
@@ -53,6 +54,11 @@ export function notifierOf(env: NotificationEnv): Notifier | undefined {
     : { db, queue, publicKey };
 }
 
+/** Whether the group has the member. */
+export async function hasMember(db: D1Database, groupId: GroupId, member: MemberId): Promise<boolean> {
+  return (await db.prepare('SELECT 1 FROM members WHERE group_id = ? AND id = ?').bind(groupId, member).first()) !== null;
+}
+
 /** Most subscriptions a group keeps: far above a group's phones, it bounds what a leaked link can make the server send for each change. */
 export const MAX_GROUP_SUBSCRIPTIONS = 200;
 
@@ -66,8 +72,7 @@ export async function saveSubscription(
   request: SubscribeRequest,
   origin: string,
 ): Promise<'saved' | 'unknown_member' | 'full'> {
-  const member = await db.prepare('SELECT 1 FROM members WHERE group_id = ? AND id = ?').bind(groupId, request.member).first();
-  if (member === null) {
+  if (!(await hasMember(db, groupId, request.member))) {
     return 'unknown_member';
   }
   const { endpoint, keys } = request.subscription;

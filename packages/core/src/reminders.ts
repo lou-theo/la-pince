@@ -5,7 +5,7 @@ import { pendingOf } from './notifications.ts';
 import type { Operation } from './operation.ts';
 
 // An expense reminds whoever it waits for twice, then never again: from its second day, and from its seventh. A range rather than a day, so that a pass that
-// did not run is caught up by the next one, the second reminder never coming right after the first.
+// did not run is caught up by the next one: a first reminder caught up on the sixth day is followed by the second the day after.
 const REMINDER_DAYS = [
   { from: 2, to: 6 },
   { from: 7, to: 9 },
