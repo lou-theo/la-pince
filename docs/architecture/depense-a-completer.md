@@ -80,7 +80,7 @@ Quand l'une des deux est à compléter, la répartition se compare telle que sai
 
 ## Réponse ajoutée à la version actuelle
 
-Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts` ; aucun appelant, ni serveur ni app.
+Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts`, appelé par le serveur ([synchronisation.md](synchronisation.md), section « Réponse à une dépense à compléter ») ; l'app n'envoie encore aucune réponse.
 
 `mergeRevision` reçoit la version de départ, l'actuelle et la réponse, et rend soit la version à écrire, soit un seul `Conflict` ; fonction pure, qui ne lève aucune exception. Les règles sont aux points 25 à 33 de la décision.
 
@@ -98,7 +98,9 @@ Plusieurs conflits : `RANK` dit lequel est rendu. `unknown_base` ne vient jamais
 
 ## Serveur et avis
 
-Le serveur accepte et rend la version 3 par le schéma du cœur, sans migration ; il contrôle aussi ses participants (`unknownMembers`).
+Le serveur accepte et rend la version 3 par le schéma du cœur ; il contrôle aussi ses participants (`unknownMembers`).
+
+Une version 3 qui ne manque de rien est écrite et servie en version 2 (`writtenRevision`, `packages/core/src/operation.ts`).
 
 Repères des avis : `kindOf` et `isAsked`, `packages/core/src/notifications.ts` ; l'auteur d'une version n'en reçoit jamais d'avis.
 
@@ -117,6 +119,8 @@ Créée et complétée par la même personne dans le même envoi, elle n'envoie 
 Si un membre complète, dans le même envoi, ce qu'un autre lui y laissait (deux membres sur un téléphone hors ligne), il ne reçoit pas `to_complete`, sauf si elle l'attend encore.
 
 Un revenu lié à une dépense à compléter prévient comme tout revenu, les avis ne lisant que son propre effet.
+
+Une réponse qui laisse la dépense telle qu'elle était (`sameContent`) ne prévient personne, alors qu'une version sans départ qui redit la même chose prévient toujours (`queueNotifications`, `apps/server/src/notifications.ts`).
 
 Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et jamais envoyé.
 

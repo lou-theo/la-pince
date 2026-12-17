@@ -52,15 +52,21 @@ Une app d'avant les revenus refuse entière la page de changements qui en contie
 
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
+Départ facultatif (`basedOn`), sur une dépense seulement et jamais avec `restoredFrom` (`answer_not_on_expense`) : la version dont part une réponse à une dépense à compléter, et laquelle de ses deux formes le téléphone avait sous les yeux, telle qu'envoyée (`sent`) ou telle que le serveur l'a écrite (`written`). Il n'est jamais écrit dans le contenu ni servi à la lecture ; aucun fichier de l'app ne l'envoie encore (`answers.test.ts` de l'app).
+
 ### Envoi
 
 Repères : `operationBatchSchema`, réponse `operationBatchResponseSchema`.
 
 Versions écrites dans l'ordre reçu, plafonnées par requête (`MAX_BATCH_REVISIONS`), chacune jugée seule et répondue dans le même ordre : écrite avec son `seq`, renvoi (`duplicate`) d'une version déjà reçue avec le même contenu, ou refusée avec son motif (`rejectionReasonSchema` : saisie hors schéma, membre hors du groupe selon `unknownMembers`, opération d'un autre groupe, identifiant de version déjà reçu avec un autre contenu).
 
+Une réponse qui ne s'additionne pas est refusée par `not_added` avec son `conflict` ; seule une version qui porte `basedOn` peut recevoir ce motif, une app qui ne l'envoie pas refusant toute réponse qui en porte un inconnu. Un conflit d'un genre ou d'une forme que l'app ne connaît pas se lit `other`, pour ne pas bloquer sa file.
+
 La file d'envoi retire la version dans les trois cas : aucune ne bloque les suivantes. Seuls un corps illisible ou une version sans identifiant lisible font refuser le lot entier (`invalid_request`).
 
 Une ancienne version qui arrive pour la première fois après une plus récente l'emporte : la file d'envoi l'évite en envoyant ses versions dans l'ordre, une requête à la fois, sans fusionner une version non acquittée.
+
+Une version que le serveur a écrite et que la file n'a pas encore rendue s'affiche telle que le serveur l'a écrite, réponses des autres comprises (`overlay`, `src/model/group.ts`) ; celles que la file porte après elle la recouvrent.
 
 Le téléphone fait le contrôle des membres avant de mettre une opération en file. Il affiche la copie du serveur recouverte des versions encore en file : une version refusée sort de la file et son opération revient à la copie du serveur.
 
@@ -98,6 +104,8 @@ L'outil d'import envoie de même la révision de son curseur en lisant ses pages
 
 ### Erreurs
 
+`busy` (503), à l'envoi seulement : des réponses restent à juger après trois passes, ce qui est écrit l'étant pour de bon. Le téléphone garde tout son lot et le renvoie, comme pour toute panne du serveur.
+
 Erreurs d'une requête entière (`apiErrorSchema`) : `invalid_request`, `group_not_found`, et `unknown_cursor` à la lecture des changements ; chaque fonction décrit les siennes dans son fichier.
 
 ## Serveur
@@ -117,6 +125,26 @@ Deux requêtes qui envoient la même version en même temps n'en écrivent qu'un
 
 Une version qu'une requête concurrente a prise entre la lecture et l'écriture est rejugée sur une lecture fraîche : elle reçoit la réponse qu'elle aurait eue en arrivant après.
 
+### Réponse à une dépense à compléter
+
+Repères : `decideRevisions` (`apps/server/src/revisions.ts`), `settleBatch` (`apps/server/src/store.ts`) ; ce qui s'additionne est dit par `mergeRevision` ([depense-a-completer.md](depense-a-completer.md)).
+
+Une version qui porte `basedOn` est ajoutée à l'état courant de sa dépense, celui que les versions précédentes du même lot lui ont laissé ; toute autre version le remplace.
+
+Le départ se cherche parmi les versions de la base et celles du lot, refusées comprises (forme `sent` seulement) ; introuvable, d'une autre opération ou sans saisie, il donne `unknown_base`.
+
+`revisions.received` garde la version telle que reçue quand elle diffère de celle écrite (`content`), vide sinon ; un renvoi se reconnaît à elle. `revisions.received_at` est l'heure de réception en secondes Unix, vide pour les versions écrites avant la colonne ; aucun code ne la lit.
+
+Une réponse ne s'insère que si l'état courant est toujours la version à laquelle elle a été comparée (`onto`), garde tenue dans l'instruction d'écriture. Les versions du même lot qui suivent une réponse sur la même dépense portent la même garde, une restauration ou une suppression comprise, pour rester après elle ; les autres n'en ont aucune.
+
+Ce qui n'a pas été écrit est jugé de nouveau sur une lecture fraîche, trois passes au plus (`MAX_PASSES`), chacune étant une transaction. Un refus est définitif, sauf s'il venait de la comparaison avec une version du lot qui n'a finalement pas été écrite.
+
+Les avis partent une fois par requête, pour toutes les versions écrites par toutes les passes, avant un `busy` aussi : le renvoi ne les réécrit pas et ne les annoncerait donc jamais.
+
+Au pire, une requête fait 17 requêtes à D1 (le groupe, trois passes de trois lectures et une écriture, quatre pour les avis), sur les 50 de l'offre gratuite ; un lot D1 compte pour une, et les identifiants passent par un seul paramètre JSON, D1 en acceptant 100 par requête.
+
+Calcul d'une passe, mesuré le 17/12/2026 sous Node sur un Mac de développement : environ 0,7 ms pour une réponse à une dépense de 100 plats, 3 ms pour 10 réponses de 20 plats, 60 ms pour le lot le plus lourd (50 réponses de 100 plats et 50 participants). Ce dernier dépasse les 10 ms de l'offre gratuite, comme le dépassait déjà le même lot sans départ (12 ms). Ce ne sont que des ordres de grandeur : ni le processeur de Cloudflare, ni workerd, ni la lecture de la base n'y sont.
+
 ## Tests
 
 ### Serveur et base
@@ -127,6 +155,10 @@ Chaque `pnpm test` du serveur contrôle par `drizzle-kit generate` qu'aucune mig
 
 La couverture mesurée porte sur le code qui tourne sous Node (tri des versions reçues, et écritures en base appelées directement contre la D1 locale, 100 %), les routes étant couvertes par les tests d'API.
 
+`answers.test.ts` (serveur) rejoue les réponses contre la D1 locale, une écriture concurrente étant glissée juste avant l'écriture testée : deux réponses simultanées, deux réponses hors ligne, renvoi, création et réponse dans un même lot, réponse après que la dépense est complète, départ inconnu, restauration ou suppression entre-temps, garde manquée une, deux et trois fois, `busy` et ses avis par la route, requêtes comptées, 100 identifiants dans un lot. Il fige aussi le schéma de réponse de l'app d'avant, qu'un lot sans départ satisfait toujours.
+
 ### Bout en bout
+
+Deux réponses envoyées par l'API depuis la même version, vues additionnées sur deux téléphones et comptées au centime, une troisième sur le même plat étant refusée (`conflicts.spec.ts`).
 
 Base restaurée derrière deux navigateurs (instantané puis remise des tables et du compteur sur la D1 locale, `tools/e2e/src/restore.ts`), puis une nouvelle dépense qui reprend le `seq` de la dépense perdue : chacun perd la dépense et reçoit la nouvelle, ce qui échoue sans la vérification du serveur (la nouvelle dépense n'arrive jamais au premier navigateur).
