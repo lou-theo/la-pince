@@ -247,7 +247,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 over={item.discount === true ? discountsOver && item.members.length > 0 : over && receipt === undefined}
                 errorId={`${ids.panel}-item-${String(index)}-error`}
                 error={itemErrors[index]}
-                toComplete={toComplete}
+                leaves={state.kind === 'expense'}
                 changed={toComplete && itemChanged(opened, item)}
                 onOpen={(opener) => {
                   // A read line opened is retouched: a later reading keeps it as it is.
@@ -370,7 +370,7 @@ function ItemLine({
   over,
   errorId,
   error,
-  toComplete,
+  leaves,
   changed,
   onOpen,
   onRemove,
@@ -381,8 +381,8 @@ function ItemLine({
   readonly over: boolean;
   readonly errorId: string;
   readonly error: ItemError | undefined;
-  /** On an expense to complete, one for nobody is left for someone to take, read or typed, a discount included. */
-  readonly toComplete: boolean;
+  /** On an expense, one for nobody is left for someone to take, read or typed, a discount included. */
+  readonly leaves: boolean;
   readonly changed: boolean;
   readonly onOpen: (opener: HTMLElement) => void;
   readonly onRemove: () => void;
@@ -392,8 +392,7 @@ function ItemLine({
   const cents = typedCents(item.amount);
   const each = eachText(view, item);
   const sharing = members.filter((member) => item.members.includes(member.id));
-  // A dish read on a receipt that nobody shares yet: to assign, rather than a separate amount left without anyone.
-  const toAssign = item.members.length === 0 && (toComplete || item.read?.list === 'dishes');
+  const toAssign = item.members.length === 0 && leaves;
   return (
     <li className={styles.item} data-changed={changed}>
       <button
@@ -719,6 +718,8 @@ function Heading({
   );
 }
 
+const dishesText = (count: number) => (count === 1 ? m.ticket_dishes_one() : m.ticket_dishes({ count: String(count) }));
+
 /**
  * Above the lines of an import: « N plats à attribuer », with « Partager les N à M » once a dish has someone, or « Tout est attribué » (decision of
  * the import, point 16); nothing without a dish read.
@@ -733,7 +734,7 @@ function Dishes({ heading, dispatch }: { readonly heading: DishesHeading | undef
   return (
     <div className={styles.dishesRow}>
       <p className={`${styles.dishes ?? ''} ${styles.toAssign ?? ''}`} aria-live="polite">
-        {heading.count === 1 ? m.ticket_dishes_one() : m.ticket_dishes({ count: String(heading.count) })}
+        {dishesText(heading.count)}
       </p>
       {heading.shareWith === undefined ? null : (
         <button
@@ -940,10 +941,11 @@ export function SplitCard({ view, members, state, dispatch, shortName }: SplitCa
     );
   }
   const summary = splitSummary(state);
+  const dishes = dishesHeading(state);
   return summary === undefined ? null : (
     <SharesCard
       title={m.form_split_precised()}
-      text={summaryText(summary)}
+      text={dishes?.kind === 'toAssign' ? dishesText(dishes.count) : summaryText(summary)}
       members={members}
       state={state}
       dispatch={dispatch}

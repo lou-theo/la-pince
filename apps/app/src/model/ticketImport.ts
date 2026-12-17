@@ -54,8 +54,11 @@ export const sharesSource = (left: readonly ReadSource[], right: readonly ReadSo
 
 const isDish = (item: ItemDraft) => item.read?.list === 'dishes';
 
-/** What « Partager les N à M » gives: the dishes read, or on an expense to complete every separate amount to pay. */
-const isToAssign = (state: FormState, item: ItemDraft) => (state.toComplete === true ? item.discount !== true : isDish(item));
+/** What « Partager les N à M » gives: the dishes read and those typed for nobody, or on an expense to complete every separate amount to pay. */
+const isToAssign = (state: FormState, item: ItemDraft) =>
+  state.toComplete === true
+    ? item.discount !== true
+    : isDish(item) || (state.kind === 'expense' && item.discount !== true && item.members.length === 0);
 
 /** A fee or a discount read and never retouched: its members are the members checked (decision of the import, point 17). */
 const follows = (item: ItemDraft) => item.read !== undefined && item.read.list !== 'dishes' && !item.read.touched;
@@ -394,10 +397,10 @@ function ticketStep(state: FormState, action: TicketAction): FormState {
 }
 
 /**
- * The heading of the list of an import (decision of the import, point 16): the dishes read without anyone (« N plats à attribuer »), with the
+ * The heading of the list of an import (decision of the import, point 16): the dishes without anyone (« N plats à attribuer »), with the
  * members checked that « Partager les N à M » would give them to once some dish has someone; or `allAssigned` (« Tout est attribué »). None
- * without a dish read. On an expense to complete, the same of every separate amount to pay, read or typed: someone having something of their own offers
- * to share the others, and nothing is `allAssigned` while a member has nothing or something is left.
+ * without a dish read nor one for nobody. On an expense to complete, the same of every separate amount to pay, read or typed: someone having
+ * something of their own offers to share the others, and nothing is `allAssigned` while a member has nothing or something is left.
  */
 export type DishesHeading =
   { readonly kind: 'toAssign'; readonly count: number; readonly shareWith: number | undefined } | { readonly kind: 'allAssigned' };
@@ -419,7 +422,8 @@ export function dishesHeading(state: FormState): DishesHeading | undefined {
   if (count === 0) {
     return { kind: 'allAssigned' };
   }
-  return { kind: 'toAssign', count, shareWith: count < dishes.length ? state.checked.length : undefined };
+  const someoneServed = state.items.some((item) => item.discount !== true && item.members.length > 0 && item.read?.list !== 'fees');
+  return { kind: 'toAssign', count, shareWith: someoneServed ? state.checked.length : undefined };
 }
 
 /**

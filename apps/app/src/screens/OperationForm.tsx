@@ -19,6 +19,7 @@ import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
 import { selectionOrder } from '../model/members.ts';
 import { formatCents } from '../model/money.ts';
 import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
+import { restQuestion } from '../model/restQuestion.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { CaptureViewing } from './CaptureViewer.tsx';
@@ -29,6 +30,7 @@ import { FormTop } from './FormTop.tsx';
 import layout from './Layout.module.css';
 import styles from './OperationForm.module.css';
 import { PayerCase, PayerSheet } from './PayerSheet.tsx';
+import { RestQuestionSheet } from './RestQuestionSheet.tsx';
 import { SplitField } from './SplitField.tsx';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
@@ -123,6 +125,10 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
     opened,
     steps: split.steps,
+    asks: {
+      question: (current) => restQuestion(current, { opened: first, saved: editing, onSplit: split.shown }),
+      step: split.shown ? 'split' : 'expense',
+    },
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     savedTags: tags.saved,
     captures: ticket.state.captures.length > 0,
@@ -352,6 +358,23 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
     setAsked(undefined);
   }
 
+  const restAsked =
+    frame.asked === undefined ? null : (
+      <RestQuestionSheet
+        view={view}
+        question={frame.asked}
+        editing={editing}
+        count={state.checked.length}
+        onAnswer={frame.answer}
+        onContinue={() => {
+          if (!split.shown) {
+            split.start();
+          }
+        }}
+        onClosed={frame.unask}
+      />
+    );
+
   if (split.shown) {
     return (
       <>
@@ -402,6 +425,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
           />
           <QueueErrorLine error={frame.queueError} />
         </form>
+        {restAsked}
         {galleryInput}
       </>
     );
@@ -444,6 +468,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
           }}
         />
       )}
+      {restAsked}
       {galleryInput}
     </>
   );
