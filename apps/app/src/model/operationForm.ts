@@ -717,7 +717,7 @@ export function payerRest(state: FormState): number | undefined {
 
 /**
  * Whether a separate amount counts in the sums: one for someone, or on an expense one to pay, part of the total though nobody took it yet. A discount
- * for nobody counts on an expense to complete only, and in what the payers paid (`paidDiscounts`).
+ * for nobody counts on an expense to complete only; what the payers paid counts it always (`paidDiscounts`).
  */
 export const countsIn = (state: FormState, item: ItemDraft): boolean =>
   state.toComplete === true || item.members.length > 0 || (state.kind === 'expense' && item.discount !== true);

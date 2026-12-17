@@ -434,7 +434,7 @@ Sur une dépense à compléter, `assignAll` et `dishesHeading` portent sur tous 
 
 `totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants (`toPay`), contre le montant tapé (`typed`), par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
 
-`paidLine` donne la ligne « X payés, Y de remise » sous le montant dès que le formulaire porte une remise attribuée que le montant dépasse.
+`paidLine` donne la ligne « X payés, Y de remise » sous le montant dès que le formulaire porte une remise, même à personne, que le montant dépasse.
 
 `capturesToKeep` donne les captures à garder, par leur rang dans la lecture : celles qui ne sont pas inutiles, jugées par la dernière lecture sur l'ensemble et jamais retenues d'une lecture à l'autre, les 10 premières au plus (`MAX_RECEIPT_CAPTURES`), avec leur nombre total, pour dire les utiles au-delà de 10 (`keptNote`) et les compter non gardées (`unkept`).
 
