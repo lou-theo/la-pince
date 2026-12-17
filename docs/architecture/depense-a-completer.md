@@ -62,7 +62,7 @@ Repères des avis : `kindOf` et `isAsked`, `packages/core/src/notifications.ts` 
 
 Créée à compléter, ou restaurée ainsi après une suppression, elle envoie `to_complete` à ceux de `waitingFor` : un payeur qui ne partage pas la dépense n'est donc prévenu qu'à la fin, sauf s'il reste quelque chose sans que personne ne manque.
 
-Tant qu'elle reste à compléter, une version ne prévient que dans deux cas, par `to_complete` : le participant ajouté que la dépense attend, lui seul ; tous les participants et payeurs, quand plus personne ne manque et qu'il reste quelque chose. Qui perd ce qu'il avait pris n'est pas prévenu.
+Tant qu'elle reste à compléter, une version ne prévient que dans deux cas, par `to_complete` : le participant ajouté que la dépense attend, lui seul ; tous les participants et payeurs, une fois, quand le dernier qui manquait a quelque chose à lui et qu'il reste pourtant de quoi attribuer. Qui perd ce qu'il avait pris n'est pas prévenu.
 
 Devenue complète, elle envoie `completed` à tous ses participants et payeurs, même à celui dont une remise annule la part ; un participant décoché entre-temps ne reçoit rien.
 
@@ -72,7 +72,7 @@ Complète puis de nouveau à compléter, elle envoie `to_complete` à ceux qu'el
 
 Créée et complétée par la même personne dans le même envoi, elle n'envoie que `added`.
 
-Si un membre complète, dans le même envoi, ce qu'un autre lui y laissait (deux membres sur un téléphone hors ligne), il ne reçoit pas `to_complete`.
+Si un membre complète, dans le même envoi, ce qu'un autre lui y laissait (deux membres sur un téléphone hors ligne), il ne reçoit pas `to_complete`, sauf si elle l'attend encore.
 
 Un revenu lié à une dépense à compléter prévient comme tout revenu, les avis ne lisant que son propre effet.
 
@@ -82,7 +82,7 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 
 `completion.test.ts` : chaque cas de la règle, et par propriété les mêmes parts et paiements que la version 2 équivalente, leur somme égale au montant payé.
 
-`notifications.test.ts` (cœur) : qui reçoit quel avis à chaque passage entre absente, à compléter, complète et supprimée ; celui du serveur le rejoue depuis la base.
+`notifications.test.ts` (cœur) : qui reçoit quel avis à chaque passage entre absente, à compléter, complète et supprimée ; celui du serveur en rejoue les principaux depuis la base, et une version d'une autre requête intercalée.
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris.
 

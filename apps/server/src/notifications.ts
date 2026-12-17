@@ -158,7 +158,7 @@ const parseOperation = (content: string): Operation => operationSchema.parse(JSO
  * Queues one message to each phone of each member the revisions just written concern (`noticesByMember`), and returns how many. Reads the
  * revisions back from the database, with the version of each operation before them, so that the request that wrote them answers first.
  * Called once per request, with every revision it wrote. When another request wrote a revision of an operation in between, what this one wrote before
- * it is left out: the other request already told what it changed from there, and a completion must not be told twice.
+ * it is left out, so that a completion the other request told is not told twice.
  */
 export async function queueNotifications(notifier: Notifier, groupId: GroupId, revisionIds: readonly RevisionId[], subject: string): Promise<number> {
   const { db } = notifier;
