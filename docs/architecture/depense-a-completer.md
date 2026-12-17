@@ -226,9 +226,9 @@ Repères : `RemindBox` (`WaitingLine.tsx`), `useReminder.ts`, `remindedText` (`s
 
 L'état se lit à l'ouverture du détail, quand ceux à qui il manque quelque chose changent, au retour du réseau et au retour au premier plan. Tant qu'il n'est pas connu, ou si sa lecture échoue, le bouton s'offre sans rien dire de plus.
 
-La réponse à un appui l'emporte sur une lecture partie avant lui, et un double appui n'envoie qu'une demande. Ce qui est connu ne vaut que pour les personnes pour qui il a été demandé, et ce qu'un appui a fait, que pour le jour.
+La réponse à un appui l'emporte sur une lecture partie avant lui, et un double appui n'envoie qu'une demande. Ce qui est connu ne vaut que pour les personnes pour qui il a été demandé, et pour le jour où il l'a été.
 
-Un appui réussi relit le groupe : le serveur relance ceux que sa version attend, que le téléphone ne montre peut-être pas encore. Entre une lecture de l'état et la synchronisation, une phrase peut ainsi nommer la mauvaise personne pendant quelques secondes ; la réponse ne dit pas de quelle version elle parle.
+Un appui réussi relit le groupe : le serveur relance ceux que sa version attend, que le téléphone ne montre peut-être pas encore. Entre une lecture de l'état et la synchronisation, une phrase peut ainsi nommer la mauvaise personne, 30 secondes au plus quand le réseau répond ; la réponse ne dit pas de quelle version elle parle.
 
 Tous déjà relancés aujourd'hui, fût-ce pour une autre dépense : l'encadré le dit dès l'ouverture (« 4 déjà relancées aujourd'hui ») et le bouton reste actif. Il devient « Relancé », grisé, après un appui qui ne laisse personne à relancer, et redevient actif dès qu'il y a de nouveau quelqu'un.
 
@@ -236,7 +236,7 @@ Personne de joignable : pas de bouton, l'encadré dit qui prévenir autrement. P
 
 Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous ceux qu'il nomme sont dans le même cas. Nommés, ils se disent sans accord (« Rappel envoyé aujourd'hui »), l'app ne connaissant pas leur genre.
 
-Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec, ou l'absence de réponse, se dit et laisse le bouton actif, jusqu'à la lecture suivante.
+Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; la lecture suivante l'efface, sauf celle qui n'attendait que la fin de l'envoi.
 
 Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
 

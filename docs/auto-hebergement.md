@@ -111,7 +111,7 @@ L'heure est en UTC et ne suit pas l'heure d'été : 17:00 UTC font 18 h à Paris
 
 Pour arrêter les rappels automatiques, écrire `"crons": []` et redéployer. Retirer la ligne ne suffit pas : un déploiement sans elle laisse en place la planification que Cloudflare a déjà. Un changement met jusqu'à 15 minutes à prendre effet (https://developers.cloudflare.com/workers/configuration/cron-triggers/, lu le 17/12/2026).
 
-Si la CI déploie, elle publie la config du secret `WRANGLER_PRODUCTION_JSONC_BASE64`, pas celle du disque : activer, changer l'heure ou arrêter demande de reposer ce secret (section 4), sans quoi l'arrivée suivante sur `main` remet l'ancienne planification.
+Si la CI déploie, elle publie la config du secret `WRANGLER_PRODUCTION_JSONC_BASE64`, pas celle du disque : activer, changer l'heure ou arrêter demande de reposer ce secret (section 4), sans quoi l'arrivée suivante sur `main` remet la planification qu'il porte.
 
 Sur une instance qui n'a jamais eu cette ligne, le bouton « Relancer » marche et aucun rappel ne part seul, sans erreur. Le jeton du déploiement n'a besoin d'aucun droit de plus que « Workers Scripts: Edit ». Les rappels suivent les notifications : sans la file ou les clés, il n'y a ni bouton ni rappel.
 
