@@ -1,3 +1,4 @@
+import type { Completion } from '@la-pince/core';
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 
@@ -21,19 +22,27 @@ export function WaitingLine({
   readonly operation: WaitingExpense;
   readonly current: boolean;
 }): ReactNode {
-  const { left, missing, toAssign } = operation.completion;
-  const words =
-    left > 0
-      ? [m.operation_to_complete_left({ amount: formatCents(left) })]
-      : missing.length > 0
-        ? [missingText(view, missing), ...(current ? [m.operation_to_complete_uncheck()] : [])]
-        : // Nothing to pay is left and nobody misses: only discounts nobody took.
-          [toAssign.length === 1 ? m.operation_to_complete_discount() : m.operation_to_complete_discounts({ count: String(toAssign.length) })];
-  return <p className={styles.waiting}>{[...words, ...(current ? [m.operation_not_counted()] : [])].join(' ')}</p>;
+  return (
+    <p className={styles.waiting}>{[waitingText(view, operation.completion, current), ...(current ? [m.operation_not_counted()] : [])].join(' ')}</p>
+  );
 }
 
+/** What an expense to complete misses, and when asked (`howTo`), how to settle that someone has nothing. */
+export function waitingText(view: GroupView, { left, missing, toAssign }: Omit<Completion, 'waitingFor'>, howTo: boolean): string {
+  if (left > 0) {
+    return m.operation_to_complete_left({ amount: formatCents(left) });
+  }
+  return missing.length > 0
+    ? [missingText(view, missing), ...(howTo ? [m.operation_to_complete_uncheck()] : [])].join(' ')
+    : // Nothing to pay is left and nobody misses: only discounts nobody took.
+      discountsText(toAssign.length);
+}
+
+export const discountsText = (count: number): string =>
+  count === 1 ? m.operation_to_complete_discount() : m.operation_to_complete_discounts({ count: String(count) });
+
 /** « À compléter : Isidore n'a rien pris. », « Isidore et moi n'avons rien pris. ». */
-function missingText(view: GroupView, missing: WaitingExpense['completion']['missing']): string {
+export function missingText(view: GroupView, missing: Completion['missing']): string {
   const names = joinNames(meLast(view, missing).map((member) => shortName(view, member, 'object')));
   if (missing.includes(view.me)) {
     return missing.length === 1 ? m.operation_to_complete_missing_me() : m.operation_to_complete_missing_us({ names });
