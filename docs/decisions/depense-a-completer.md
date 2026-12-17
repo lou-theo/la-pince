@@ -61,6 +61,12 @@ Les points 42 à 46 précisent la relance du point 10.
 45. **L'attente se compte par personne**, en jours de calendrier UTC, et repart de zéro quand la dépense recommence à l'attendre. Un message du jour qui comptait la dépense tient lieu du rappel prévu ce jour-là. Après le second rappel, plus rien d'automatique.
 46. **Un rappel perdu plutôt qu'un rappel en double** : l'envoi est noté avant de partir. Un doublon reste possible, rare, quand la file ou le service de notifications a pris un message sans que sa réponse arrive.
 
+Les points 47 à 49 précisent le bouton et l'affichage des rappels (choix de l'assistant, révisables).
+
+47. **Le bouton reste actif quand tous ont déjà été relancés**, l'encadré le disant dès l'ouverture ; il ne devient « Relancé » qu'après un appui. Écarté : le griser à l'ouverture, un refus fait à quelqu'un qui n'a encore rien demandé.
+48. **Au-delà de deux, les personnes manquantes se comptent au lieu d'être nommées** : la répartition, juste dessous, les nomme déjà, et six prénoms ne laissaient pas de place au bouton.
+49. **Un rappel remplace le précédent du même groupe**, affiché ou en attente : deux nombres différents côte à côte se contrediraient, et seul le dernier est vrai.
+
 Textes des avis (choix de l'assistant) : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète », ou « 3 dépenses à compléter ».
 
 ## Coût si faux

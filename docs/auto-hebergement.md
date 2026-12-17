@@ -52,7 +52,7 @@ pnpm --filter @la-pince/server run deploy
 
 `run` est nécessaire : `pnpm deploy` est une autre commande, propre à pnpm. Le script construit l'app, applique à la base les migrations qu'elle n'a pas encore, puis publie le Worker, et affiche l'adresse de l'instance. Au tout premier déploiement, l'adresse peut répondre « 404 Not Found » pendant une minute ou deux, le temps que Cloudflare la propage.
 
-Pour mettre à jour l'instance : `git pull`, `pnpm install`, puis comparer sa config au modèle, qui a pu changer (`diff apps/server/wrangler.production.example.jsonc apps/server/wrangler.production.jsonc` ne doit montrer que l'identifiant de la base, et celui de l'espace des photos s'il est posé), reporter les changements, et relancer le déploiement. Une instance installée avant les notifications voit apparaître le bloc `queues` : avant de le reporter, ajouter « Queues: Edit » au jeton du déploiement (section 2, celui de la CI compris), créer la file (section 3), puis poser les clés (section 5, « Clés des notifications ») ; sans le bloc, l'instance continue de tourner, sans notifications.
+Pour mettre à jour l'instance : `git pull`, `pnpm install`, puis comparer sa config au modèle, qui a pu changer (`diff apps/server/wrangler.production.example.jsonc apps/server/wrangler.production.jsonc` ne doit montrer que l'identifiant de la base, et celui de l'espace des photos s'il est posé), reporter les changements, et relancer le déploiement. Une instance installée avant les notifications voit apparaître le bloc `queues` : avant de le reporter, ajouter « Queues: Edit » au jeton du déploiement (section 2, celui de la CI compris), créer la file (section 3), puis poser les clés (section 5, « Clés des notifications ») ; sans le bloc, l'instance continue de tourner, sans notifications. Une instance installée avant les rappels automatiques voit apparaître la ligne `triggers` : la reporter suffit (section 5, « Rappels des dépenses à compléter »).
 
 ### Déployer à chaque fusion sur `main` (facultatif)
 
@@ -98,6 +98,20 @@ unset keys
 ```
 
 Une seule fois par instance : changer de clés désabonne tous les téléphones, qui doivent réactiver les notifications. Sans ces deux secrets, ou sans la file, l'instance tourne sans notifications et l'app ne les propose pas. Avec eux, chaque personne active les notifications sur sa page, ouverte par son avatar en haut de l'écran du groupe ; sur iPhone (iOS 16.4 ou plus), l'app doit d'abord être ajoutée à l'écran d'accueil et ouverte depuis là.
+
+### Rappels des dépenses à compléter
+
+Une dépense à compléter peut être rappelée à ceux qu'elle attend, une fois par jour au plus : par le bouton « Relancer » de son détail, et automatiquement, deux fois en tout par personne, par une tâche planifiée que cette ligne de la config déclare :
+
+```jsonc
+"triggers": { "crons": ["0 17 * * *"] },
+```
+
+L'heure est en UTC et ne suit pas l'heure d'été : 17:00 UTC font 18 h à Paris en hiver et 19 h en été. Pour une autre heure, changer les deux premiers nombres (minute, puis heure : `30 8 * * *` pour 8 h 30 UTC) et redéployer. Garder un seul passage par jour : un second ne rappellerait personne deux fois, mais relirait la base pour rien.
+
+Pour arrêter les rappels automatiques, écrire `"crons": []` et redéployer. Retirer la ligne ne suffit pas : un déploiement sans elle laisse en place la planification que Cloudflare a déjà.
+
+Sur une instance qui n'a jamais eu cette ligne, le bouton « Relancer » marche et aucun rappel ne part seul, sans erreur. Le jeton du déploiement n'a besoin d'aucun droit de plus que « Workers Scripts: Edit ». Les rappels suivent les notifications : sans la file ou les clés, il n'y a ni bouton ni rappel.
 
 ### Photos des membres (facultatif)
 
@@ -154,7 +168,7 @@ Chaque création écrit aussi dans les logs du serveur (section Logs du serveur)
 
 ## Logs du serveur
 
-Le bloc `observability` du modèle de config active Workers Logs : Cloudflare garde une ligne par requête à l'API (méthode et adresse ; les pages de l'app, servies sans passer par le Worker, n'en font pas) et par message de la file des notifications, ce que le serveur écrit dans la console (essais d'envoi des notifications) et les erreurs non gérées, sans autre réglage. Ils se lisent dans le tableau de bord Cloudflare : Compute, Workers & Pages, Worker `la-pince`, onglet Observability, chaque champ des lignes pouvant servir de filtre. `pnpm --filter @la-pince/server exec wrangler tail --config wrangler.production.jsonc` les montre aussi en direct, sans les garder.
+Le bloc `observability` du modèle de config active Workers Logs : Cloudflare garde une ligne par requête à l'API (méthode et adresse ; les pages de l'app, servies sans passer par le Worker, n'en font pas) et par message de la file des notifications, ce que le serveur écrit dans la console (essais d'envoi des notifications, une ligne par passage des rappels automatiques, en nombres seulement) et les erreurs non gérées, sans autre réglage. Ils se lisent dans le tableau de bord Cloudflare : Compute, Workers & Pages, Worker `la-pince`, onglet Observability, chaque champ des lignes pouvant servir de filtre. `pnpm --filter @la-pince/server exec wrangler tail --config wrangler.production.jsonc` les montre aussi en direct, sans les garder.
 
 Sur l'offre gratuite, jusqu'au 30 novembre 2026, les logs sont gardés 3 jours, dans la limite de 200 000 lignes par jour ; à partir du 1er décembre 2026, 7 jours, dans la limite de 0,5 Go reçus par jour, partagés entre tous les produits d'observabilité du compte, au-delà de laquelle Cloudflare cesse d'enregistrer jusqu'à 00:00 UTC (01:00 heure de Paris en hiver, 02:00 en été), sans rien facturer ; la doc de Cloudflare ne mentionne aucun effet sur le Worker lui-même. Un groupe d'amis en reste très loin : quelques centaines de requêtes par jour font de l'ordre de 1 % du quota (estimation).
 
