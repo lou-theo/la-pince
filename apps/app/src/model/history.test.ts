@@ -309,6 +309,12 @@ describe('an expense to complete', () => {
       number: 2,
       operation: { entry: { version: 2 } },
     });
+    // Neither arrow leads to a version that has no screen.
+    expect(operationVersion(dinner, [opened, complete, reopened], [], complete.revisionId, [])).toMatchObject({
+      count: 3,
+      previous: undefined,
+      next: undefined,
+    });
   });
 });
 

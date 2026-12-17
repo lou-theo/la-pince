@@ -203,7 +203,7 @@ export interface OperationVersion {
   readonly count: number;
   /** The version before it, if it has something to show: a deletion before any entry, which the server accepts, has nothing. */
   readonly previous: RevisionId | undefined;
-  /** The version after it, if any. */
+  /** The version after it, if it has something to show. */
   readonly next: RevisionId | undefined;
   /** Who wrote it; none for a version of the Tricount import. */
   readonly author: MemberId | undefined;
@@ -246,12 +246,17 @@ export function operationVersion(
   const { author, recordedAt } = revision;
   const { title, date, emoji, captures, refundOf } = content;
   const number = index + 1;
+  // The version at a place, unless it has nothing to show: a deletion before any entry, or an expense to complete.
+  const shownAt = (place: number): RevisionId | undefined => {
+    const shown = versions.slice(0, Math.max(place + 1, 0)).findLast(isLive);
+    return shown !== undefined && fullEntry(shown.entry) !== undefined ? versions[place]?.revisionId : undefined;
+  };
   return {
     revisionId: revision.revisionId,
     number,
     count: versions.length,
-    previous: index > versions.findIndex(isLive) ? versions[index - 1]?.revisionId : undefined,
-    next: versions[index + 1]?.revisionId,
+    previous: shownAt(index - 1),
+    next: shownAt(index + 1),
     author,
     recordedAt,
     deleted: !isLive(revision),
