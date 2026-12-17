@@ -1295,14 +1295,16 @@ const refundedExpense = (
 
 /**
  * A bar of 60,00 € to complete, paid by the second member for the first three, who I am first, and the 20,00 € given back on it, sent through the API
- * under new ids at each shot and deleted after it: the list, the detail of the bar by amounts (`left`), of the same bar read on a receipt (`dishes`), or
+ * under new ids at each shot and deleted after it: the list, with burgers I paid that wait for the others and tacos that leave me out, whole (`list`),
+ * under « Me concerne » (`concerned`) or a search that keeps the expenses to complete alone (`searched`); the detail of the bar by amounts (`left`), of the same bar read on a receipt (`dishes`), or
  * with a participant who took nothing (`missing`), of the income (`income`), the history of the bar once completed then opened again, its last version
  * unfolded (`history`), or the sheet to restore its first version over the complete one (`restore`).
  */
 const expenseToComplete = (
-  target: 'list' | 'left' | 'dishes' | 'missing' | 'income' | 'history' | 'restore',
+  target: 'list' | 'concerned' | 'searched' | 'left' | 'dishes' | 'missing' | 'income' | 'history' | 'restore',
   { dark = false }: { dark?: boolean } = {},
 ): Pick<Screen, 'reach' | 'leave'> => {
+  const listed = target === 'list' || target === 'concerned' || target === 'searched';
   let written: { id: string; title: string; date: string }[] = [];
   return {
     reach: async (page, demo) => {
@@ -1345,7 +1347,25 @@ const expenseToComplete = (
       if (target === 'history') {
         await send('2026-12-09T08:15:00Z', second, { lines: complete.lines.slice(0, 2) });
       }
-      if (target === 'list' || target === 'income') {
+      if (listed) {
+        const others = [
+          { title: 'Burgers du port', emoji: '🍔', payer: first, total: 6_518, participants: [first, second, third], served: first },
+          { title: 'Tacos du port', emoji: '🌮', payer: third, total: 4_687, participants: [second, third], served: third },
+        ];
+        for (const { title, emoji, payer, total, participants, served } of others) {
+          const operation = { id: `captures-a-completer-${crypto.randomUUID()}`, title, date: '2026-12-07' };
+          await sendOperation(demo, {
+            ...operation,
+            emoji,
+            revisionId: crypto.randomUUID(),
+            author: payer,
+            recordedAt: '2026-12-07T21:10:00Z',
+            entry: { version: 3, kind: 'expense', payer, total, participants, lines: [{ member: served, amount: 1_290 }] },
+          });
+          written.push(operation);
+        }
+      }
+      if (listed || target === 'income') {
         await sendOperation(demo, {
           ...refund,
           revisionId: crypto.randomUUID(),
@@ -1354,10 +1374,20 @@ const expenseToComplete = (
           refundOf: bar.id,
           entry: { version: 1, kind: 'income', payer: second, total: 2_000, lines: [first, second, third].map((member) => ({ member, weight: 1 })) },
         });
-        written = [refund, bar];
+        written = [refund, ...written];
       }
       await chooseFirstMember(page, demo);
-      if (target === 'list') {
+      if (target === 'concerned') {
+        await page.locator(filterPills).first().click();
+        await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+      }
+      if (target === 'searched') {
+        await page.locator(filterPills).last().click();
+        await page.locator('dialog[open] input[type="search"]').first().fill('du port');
+        await page.locator('dialog[open] > div > button:last-child').click();
+        await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+      }
+      if (listed) {
         return;
       }
       const shown = `${demo.appUrl}/g/${demo.token}/operations/${target === 'income' ? refund.id : bar.id}`;
@@ -3773,8 +3803,10 @@ export const screens: readonly Screen[] = [
   { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
   { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
   { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
-  { name: 'a-completer-liste', label: 'Liste : une dépense à compléter et son revenu en attente', ...expenseToComplete('list') },
-  { name: 'a-completer-liste-sombre', label: 'Liste : une dépense à compléter, thème sombre', ...expenseToComplete('list', { dark: true }) },
+  { name: 'a-completer-liste', label: 'Liste : trois dépenses à compléter et un revenu en attente', ...expenseToComplete('list') },
+  { name: 'a-completer-liste-sombre', label: 'Liste : trois dépenses à compléter, thème sombre', ...expenseToComplete('list', { dark: true }) },
+  { name: 'a-completer-me-concerne', label: 'Liste mêlée sous « Me concerne » : en-tête', ...expenseToComplete('concerned') },
+  { name: 'a-completer-recherche', label: 'Recherche qui ne garde que des dépenses à compléter : en-tête', ...expenseToComplete('searched') },
   { name: 'a-completer', label: 'Dépense à compléter, par montants : détail', ...expenseToComplete('left') },
   { name: 'a-completer-plats', label: 'Dépense à compléter, par plats : détail', ...expenseToComplete('dishes') },
   { name: 'a-completer-manquant', label: "Dépense à compléter, quelqu'un n'a rien pris : détail", ...expenseToComplete('missing') },
