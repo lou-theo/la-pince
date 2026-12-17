@@ -10,6 +10,7 @@ import {
   type OperationId,
   operationSchema,
   type RevisionId,
+  type RevisionResult,
   unknownMembers,
 } from '@la-pince/core';
 
@@ -182,6 +183,8 @@ export function createGroupStore(
   let refused: readonly RefusedAnswer[] = [];
   // What each answer refused here started from: the server kept nothing of it, and would refuse the next one for starting from it.
   const refusedStarts = new Map<RevisionId, AnswerStart>();
+  // Answers that hold, as sent, something of one refused: compared with them, the next one may be refused over a change the group never saw.
+  const unseen = new Set<RevisionId>();
   let persistenceAsked = false;
   const db = openDb().catch(() => undefined);
   // Opened and read once, before the first read from the server.
@@ -233,6 +236,22 @@ export function createGroupStore(
       basedOn = earlier;
     }
     return { ...operation, basedOn };
+  };
+  /** Why an answer was not added, as the group can tell it; notes what the next ones need to know of it. */
+  const conflictOf = (operation: Operation, result: RevisionResult | undefined): Conflict | undefined => {
+    if (!('entry' in operation) || operation.basedOn === undefined) {
+      return undefined;
+    }
+    const fromUnseen = operation.basedOn.as === 'sent' && unseen.has(operation.basedOn.revision);
+    const conflict = result?.status === 'rejected' && result.reason === 'not_added' ? result.conflict : undefined;
+    if (fromUnseen || conflict !== undefined) {
+      unseen.add(operation.revisionId);
+    }
+    if (conflict === undefined) {
+      return undefined;
+    }
+    refusedStarts.set(operation.revisionId, operation.basedOn);
+    return fromUnseen ? { kind: 'other' } : conflict;
   };
   const queued = () => outbox.map((entry) => entry.operation);
   // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
@@ -502,6 +521,8 @@ export function createGroupStore(
       if (!answer.ok) {
         return 'failed';
       }
+      // Before anything else is waited for: an answer entered meanwhile starts from what is kept.
+      const conflicts = batch.map(({ operation }, index) => conflictOf(operation, answer.value[index]));
       await removeFromOutbox(batch.filter((_, index) => answer.value[index]?.status === 'rejected').map((entry) => entry.key));
       // A read that started before the send may have missed it: wait for it, then read again.
       await reading;
@@ -510,20 +531,8 @@ export function createGroupStore(
         ...answer.value.flatMap((result, index): RefusedAnswer[] => {
           const awaitedOn = awaited.get(result.revisionId);
           awaited.delete(result.revisionId);
-          const reply = batch[index]?.operation;
-          if (
-            result.status !== 'rejected' ||
-            result.reason !== 'not_added' ||
-            reply === undefined ||
-            !('entry' in reply) ||
-            reply.basedOn === undefined
-          ) {
-            return [];
-          }
-          // Compared with an answer refused just before, which nobody else saw: what the conflict names may never have changed for the group.
-          const conflict: Conflict = refusedStarts.has(reply.basedOn.revision) ? { kind: 'other' } : result.conflict;
-          refusedStarts.set(reply.revisionId, reply.basedOn);
-          return awaitedOn === undefined ? [] : [{ operation: awaitedOn, revision: result.revisionId, conflict }];
+          const conflict = conflicts[index];
+          return awaitedOn === undefined || conflict === undefined ? [] : [{ operation: awaitedOn, revision: result.revisionId, conflict }];
         }),
       ];
       await load();

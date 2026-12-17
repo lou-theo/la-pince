@@ -220,6 +220,35 @@ describe('an answer whose form opened on one refused since', () => {
     expect(store.refusedAnswers()).toMatchObject([{ revision: 'isidore-2', conflict: { kind: 'other' } }]);
   });
 
+  it('entered while the read that follows the refusal is waited for, starts from there too', async () => {
+    const { start, store, ready, shown } = await phone();
+    const reading = store.load();
+    await store.enqueue(answer('isidore-1', { calzone: ['isidore'] }, start));
+    let entered: Promise<unknown> | undefined;
+    store.subscribe(() => {
+      if (entered === undefined && ready().outbox.length === 0) {
+        entered = store.enqueue(answer('isidore-2', { reine: ['isidore'] }, 'isidore-1', 'sent'));
+      }
+    });
+    await reading;
+    await store.sync();
+    await entered;
+    await store.sync();
+    expect(shown()).toStrictEqual({ calzone: ['firmin'], reine: ['isidore'] });
+  });
+
+  it('names no change the group never saw, even two answers after the one refused', async () => {
+    const { start, store, setOnline } = await phone();
+    setOnline(false);
+    await store.enqueue(answer('isidore-1', { calzone: ['isidore'], reine: ['isidore'] }, start));
+    await store.enqueue({ ...answer('isidore-2', { calzone: ['isidore'], reine: ['isidore'] }, 'isidore-1', 'sent'), title: 'Bar du port' });
+    await store.sync();
+    await store.enqueue(answer('isidore-3', { calzone: ['isidore'], reine: ['isidore', 'basile'] }, 'isidore-2', 'sent'));
+    setOnline(true);
+    await store.sync();
+    expect(store.refusedAnswers()).toMatchObject([{ revision: 'isidore-3', conflict: { kind: 'other' } }]);
+  });
+
   it('written before the refusal of the first is read, takes it away', async () => {
     const { start, store, setReading } = await phone();
     setReading(false);
