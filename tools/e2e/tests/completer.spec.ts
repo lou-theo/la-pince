@@ -168,7 +168,6 @@ test('« Relancer » reminds who can be, once a day whoever asks, and goes once 
   await expect(other.getByRole('button', { name: 'Relancé' })).toBeVisible();
 
   await take(other, 'Margherita', 'Agathe');
-  await synced(other);
   // Agathe answers for Capucine: nobody is left to remind, on the phone that had not read it either.
   await other.getByRole('link', { name: 'Compléter' }).click();
   await other.getByRole('button', { name: /^Quatre fromages/ }).click();
