@@ -6,6 +6,8 @@
 
 08/12/2026, description d'un montant à part (décision [Import de ticket](import-de-ticket.md), point 37), description voulue par le mainteneur (« ok reco ») ; sa forme est un choix de l'assistant : une clé facultative du montant à part de la version 2, sans version 3 ni lecture livrée avant l'écriture.
 
+17/12/2026, identifiant et marque « frais communs » d'un montant à part (décision [Dépense à compléter](depense-a-completer.md), points 17 à 19), choix de l'assistant : deux clés facultatives de la version 2, sans effet sur aucun calcul, lues avant que rien ne les écrive ; un identifiant en double (`duplicate_item`) et une remise marquée (`common_discount`) sont refusés.
+
 ## Décision
 
 Une saisie version 2 (`entryV2Schema`) se lit à côté de la version 1, gardée telle quelle (`entryV1Schema`) : `entrySchema` est l'union des deux, distinguées par `version`. La version 2 sert aux dépenses que la version 1 ne sait pas ranger : un montant à part (une bouteille, une livraison) partagé à parts égales entre quelques membres, des parts à virgule (1,5 part), plusieurs payeurs. Elle s'écrit seulement quand elle est nécessaire : l'écran garde la version 1 chaque fois qu'elle suffit, et l'import Tricount n'écrit jamais que la version 1.
