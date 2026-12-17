@@ -33,7 +33,7 @@ import { useMounted } from './useMounted.ts';
 import { directSplit } from './useSplitStep.ts';
 import { useToday } from './useToday.ts';
 import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } from './view.ts';
-import { AwaitingLine, WaitingBox, WaitingLine } from './WaitingLine.tsx';
+import { AwaitingLine, RemindBox, WaitingBox, WaitingLine } from './WaitingLine.tsx';
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
@@ -42,8 +42,8 @@ import { AwaitingLine, WaitingBox, WaitingLine } from './WaitingLine.tsx';
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
  * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
  * expense, and comes back with it (decision `docs/decisions/revenus.md`). An expense to complete says what it misses (`WaitingBox`), with
- * « Compléter » at the bottom, which opens its form on the split, and no way to say it was given back; an income given back on it says that it waits
- * for it. `refused` says why my answer to it was not added, the operation shown as it is since (decision `docs/decisions/depense-a-completer.md`).
+ * « Relancer » for those who miss something (`RemindBox`) and « Compléter » at the bottom, which opens its form on the split, and no way to say it was
+ * given back; an income given back on it says that it waits for it. `refused` says why my answer to it was not added, the operation shown as it is since (decision `docs/decisions/depense-a-completer.md`).
  */
 export function OperationDetail({
   view,
@@ -127,20 +127,28 @@ export function OperationDetail({
           notice={
             <>
               {banner}
-              {isToComplete(operation) ? (
+              {!isToComplete(operation) ? null : shared === undefined ? (
+                <RemindBox
+                  key={operation.id}
+                  view={view}
+                  operation={operation}
+                  onFocusLost={() => {
+                    edit.current?.focus();
+                  }}
+                />
+              ) : (
                 <WaitingBox
                   view={view}
                   operation={operation}
-                  action={
-                    shared && {
-                      label: m.form_share_rest({ count: String(shared.checked.length) }),
-                      onClick: () => {
-                        setSharing(true);
-                      },
-                    }
-                  }
+                  action={{
+                    kind: 'share',
+                    label: m.form_share_rest({ count: String(shared.checked.length) }),
+                    onClick: () => {
+                      setSharing(true);
+                    },
+                  }}
                 />
-              ) : null}
+              )}
             </>
           }
           concerned={refused && concernedBy(refused)}

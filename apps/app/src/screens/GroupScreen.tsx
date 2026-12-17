@@ -24,6 +24,7 @@ import {
   groupEmojiImageUrl,
   type PhotoError,
   photoUrl,
+  type ReminderError,
 } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
@@ -39,7 +40,7 @@ import meStyles from './Me.module.css';
 import { RemoveGroup } from './RemoveGroup.tsx';
 import { pushPlatform, useGroupNotifications } from './useGroupNotifications.ts';
 import { useOnline } from './useOnline.ts';
-import type { GroupEdit, PhotoResult } from './view.ts';
+import type { GroupEdit, GroupReminders, PhotoResult } from './view.ts';
 
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
 export function GroupScreen({ token }: { readonly token: string }): ReactNode {
@@ -175,6 +176,26 @@ function GroupLoader({ token }: { readonly token: string }) {
       createTag: (tag) => tagShown(() => client.createTag(token, tag), ['tag_name_taken', 'tag_type_unavailable']),
       updateTag: (id, update) => tagShown(() => client.updateTag(token, id, update)),
       deleteTag: (id) => tagShown(() => client.deleteTag(token, id)),
+    };
+  });
+  const [reminders] = useState((): GroupReminders => {
+    // The expense changed on the server since this phone read it: read again, the screen shows it as it is.
+    const followed = <T,>(result: ApiResult<T, ReminderError>) => {
+      if (!result.ok && (result.error === 'operation_not_waiting' || result.error === 'group_not_found')) {
+        void store.reread();
+      }
+      return result;
+    };
+    return {
+      read: async (operation, me) => followed(await client.fetchReminders(token, operation, me)),
+      send: async (operation, me) => {
+        const result = followed(await client.remind(token, operation, me));
+        if (result.ok) {
+          // The server reminded those its own version waits for, maybe not those this phone shows.
+          void store.reread();
+        }
+        return result;
+      },
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -319,6 +340,7 @@ function GroupLoader({ token }: { readonly token: string }) {
             refusedAnswers={refusedAnswers}
             onKeepAnswersOf={store.keepAnswersOf}
             edits={edits}
+            reminders={reminders}
             notifications={{ asks, notifications }}
             created={creation === 'notifications'}
             onNotificationsDone={() => {

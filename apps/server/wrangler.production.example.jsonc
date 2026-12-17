@@ -6,6 +6,9 @@
   "name": "la-pince",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Reminders of the expenses to complete, once a day, in UTC: 18:00 in Paris in winter, 19:00 in summer. An empty list stops them; without the line,
+  // a deployment leaves the schedule the instance already has.
+  "triggers": { "crons": ["0 17 * * *"] },
   // The same Worker serves the built app: one address, the app calling `/api` on its own origin as with the proxy of Vite in development.
   "assets": {
     "directory": "../app/dist",

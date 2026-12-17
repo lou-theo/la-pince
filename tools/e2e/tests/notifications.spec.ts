@@ -60,7 +60,9 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
     count: 1,
     notices: [{ kind: 'added', operationId: 'e2e-pizza', title: 'Pizza', author: 'someone', authorName: 'Basile' }],
   };
-  await cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId: await registrations, data: JSON.stringify(message) });
+  const registrationId = await registrations;
+  const deliver = (data: object) => cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId, data: JSON.stringify(data) });
+  await deliver(message);
 
   await expect
     .poll(() =>
@@ -78,6 +80,15 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
     .toStrictEqual([
       { title, body: 'Basile a ajouté « Pizza »', badge: `${appUrl()}/badge-96.png`, data: { path: `/g/${token}/operations/e2e-pizza` } },
     ]);
+
+  // A reminder takes the place of the one before it, and of no other notification.
+  const bodies = () =>
+    page.evaluate(async () => (await (await navigator.serviceWorker.getRegistration())?.getNotifications())?.map((shown) => shown.body).sort());
+  const reminder = { kind: 'reminder', operationId: 'e2e-pizza', title: 'Pizza' };
+  await deliver({ ...message, notices: [reminder] });
+  await expect.poll(bodies).toStrictEqual(['Basile a ajouté « Pizza »', '« Pizza » attend que je la complète']);
+  await deliver({ ...message, count: 3, notices: [reminder] });
+  await expect.poll(bodies).toStrictEqual(['3 dépenses à compléter', 'Basile a ajouté « Pizza »']);
   const badge = await page.request.get(`${appUrl()}/badge-96.png`);
   expect(badge.headers()['content-type']).toBe('image/png');
 });

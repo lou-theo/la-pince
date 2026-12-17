@@ -64,9 +64,11 @@ Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la m
 
 Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
-Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition, un encadré dit ce qui reste à attribuer et à qui il manque quelque chose, ou la remise sans preneur. Pas de « Annulée ou remboursée ? » ; « Supprimer » reste.
+Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition, un encadré dit ce qui reste à attribuer et à qui il manque quelque chose, par leur nom jusqu'à deux et par leur nombre au-delà, ou la remise sans preneur. Pas de « Annulée ou remboursée ? » ; « Supprimer » reste.
 
 « Compléter », fixé en bas de l'écran et visible de tous, ouvre `/operations/:id/modifier` droit sur la répartition (`directSplit`) ; « Modifier », en haut, ouvre la première étape du même formulaire.
+
+« Relancer », dans le même encadré quand il manque quelque chose à quelqu'un d'autre que moi : section Rappels, Bouton.
 
 « Partager à N » (`sharedRest`, `ShareRestSheet.tsx`) : offert dans l'encadré quand plus personne ne manque, qu'aucun montant à part n'est à attribuer et qu'il reste de l'argent. Une feuille dit ce que chacun aurait et que la dépense comptera ; confirmer ajoute le reste en frais communs. La feuille se ferme d'elle-même si une synchro fait cesser ce cas.
 
@@ -232,7 +234,9 @@ La clé de la table `reminders` fait la limite : groupe, membre, genre (`to_comp
 
 Un Worker arrêté entre l'insertion et l'envoi perd un rappel et n'en double aucun. Si la file refuse, les lignes des membres pour qui aucun message n'est parti sont effacées, et l'essai suivant envoie.
 
-Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, en livre un deux fois, ou le réessaie parce que la réponse du service de notifications s'est perdue, comme pour tout avis. Un téléphone éteint garde aussi le rappel de la veille un jour, et peut en montrer deux à la fois en se rallumant.
+Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, en livre un deux fois, ou le réessaie parce que la réponse du service de notifications s'est perdue, comme pour tout avis.
+
+Un rappel prend la place du précédent du même groupe, en attente d'envoi comme affiché ([notifications.md](notifications.md), Rappel remplacé par le suivant).
 
 Un membre sans téléphone abonné n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne, si l'échéance court encore.
 
@@ -240,15 +244,37 @@ La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
 
 ### Demandé par un membre
 
-`GET` et `POST /api/groups/:token/operations/:id/reminders` (`?member=`, ou `{ member }` en corps : qui demande, jamais relancé lui-même). S'adresse à ceux à qui il manque quelque chose (`missing`), calculés sur la version du serveur. Aucun écran ne l'appelle encore.
+`GET` et `POST /api/groups/:token/operations/:id/reminders` (`?member=`, ou `{ member }` en corps : qui demande, jamais relancé lui-même). S'adresse à ceux à qui il manque quelque chose (`missing`), calculés sur la version du serveur.
 
 Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
 
 `operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés. Si la base échoue aussi au moment de retirer les autres, la route répond 500 et ils passent pour relancés jusqu'au lendemain.
 
+### Bouton
+
+Repères : `RemindBox` (`WaitingLine.tsx`), `useReminder.ts`, `remindedText` (`src/model/reminders.ts`).
+
+L'état se lit à l'ouverture du détail, quand ceux à qui il manque quelque chose changent, au retour du réseau et au retour au premier plan. Tant qu'il n'est pas connu, ou si sa lecture échoue, le bouton s'offre sans rien dire de plus.
+
+La réponse à un appui l'emporte sur une lecture partie avant lui, et un double appui n'envoie qu'une demande. Ce qui est connu ne vaut que pour les personnes pour qui il a été demandé, et pour le jour où il l'a été.
+
+Un appui réussi relit le groupe : le serveur relance ceux que sa version attend, que le téléphone ne montre peut-être pas encore. Entre une lecture de l'état et la synchronisation, une phrase peut ainsi nommer la mauvaise personne, 30 secondes au plus quand le réseau répond ; la réponse ne dit pas de quelle version elle parle.
+
+Tous déjà relancés aujourd'hui, fût-ce pour une autre dépense : l'encadré le dit dès l'ouverture (« 4 déjà relancées aujourd'hui ») et le bouton reste actif. Il devient « Relancé », grisé, après un appui qui ne laisse personne à relancer, et redevient actif dès qu'il y a de nouveau quelqu'un.
+
+Personne de joignable : pas de bouton, l'encadré dit qui prévenir autrement. Pas de bouton non plus sur une instance sans notifications, ni pour une version encore dans la file d'envoi, que le serveur ne connaît pas.
+
+Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous ceux qu'il nomme sont dans le même cas. Nommés, ils se disent sans accord (« Rappel envoyé aujourd'hui »), l'app ne connaissant pas leur genre.
+
+Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
+
+Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
+
 ### Automatique
 
-`remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare ne l'appelle que si la config de l'instance déclare `triggers`, ce que ni `wrangler.jsonc` ni le modèle de production ne font : aucun rappel ne part seul.
+`remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare l'appelle chaque jour à 17:00 UTC, soit 18 h à Paris en hiver et 19 h en été, par `triggers` dans la config de l'instance ; une instance qui ne l'a jamais déployée n'envoie aucun rappel seul, et le bouton y marche.
+
+Ni `wrangler dev` ni les tests ne déclenchent la tâche d'eux-mêmes (vérifié avec une planification à chaque minute) : en local, elle se lance par `curl "http://localhost:8787/cdn-cgi/local/scheduled"`.
 
 Les jours se comptent par personne, en jours UTC, depuis celui où le serveur a reçu la version depuis laquelle la dépense l'attend sans interruption (`automaticReminders`). Premier rappel du 2e au 6e jour, second du 7e au 9e, puis plus rien : un passage manqué se rattrape le lendemain.
 
@@ -298,8 +324,12 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
-`reminders.test.ts` (cœur) : qui est rappelé chaque jour sur vingt jours, pour chaque remise à zéro. Celui du serveur, sur la base locale et une file simulée : un seul message pour trois demandes, deux demandes ou deux passages simultanés, demande le matin puis passage le soir, passage manqué, file en échec, changement d'heure. `api-notifications.test.ts` : les routes et la tâche planifiée dans workerd.
+`reminders.test.ts` (cœur) : qui est rappelé chaque jour sur vingt jours, pour chaque remise à zéro. Celui du serveur, sur la base locale et une file simulée : un seul message pour trois demandes, deux demandes ou deux passages simultanés, demande le matin puis passage le soir, passage manqué, file en échec, changement d'heure. `api-notifications.test.ts` : les routes, et la tâche planifiée dans workerd avec la planification de `wrangler.jsonc`, la même que celle du modèle de production.
+
+`RemindMissing.test.tsx` : chaque état du bouton, double appui, échec, hors ligne, dépense complétée entre-temps, lecture arrivée après un appui, personnes changées pendant l'envoi, lendemain. `reminders.test.ts` (app) : ses textes.
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
 
 Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, complétée d'un autre navigateur, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
+
+Bout en bout du bouton, dans le même fichier : « Relancer » depuis un téléphone, « déjà envoyé » sur l'autre, puis plus de bouton une fois la dépense complète. Les abonnements y portent une clé invalide, sur laquelle le Worker s'arrête avant tout envoi, comme dans les captures.

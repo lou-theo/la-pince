@@ -608,6 +608,38 @@ describe('deliverBatch', () => {
     expect(logs).toHaveBeenCalledWith(JSON.stringify({ notification: 'sent', status: 201, group: groupId, member: 'lea', attempt: 1 }));
   });
 
+  it('gives a reminder a topic, so that the next one of the group replaces it while it waits, and no other message', async () => {
+    const [groupId, otherGroup] = [await newGroup(), await newGroup()];
+    const [lea, max] = [await messageFor(groupId, 'lea'), await messageFor(groupId, 'max')];
+    const reminder = (count: number) =>
+      pushMessageSchema.parse({
+        type: 'operations',
+        groupId,
+        count,
+        notices: [{ kind: 'reminder', operationId: `op${String(count)}`, title: 'Bar' }],
+      });
+    const added = { kind: 'added', operationId: 'op1', title: 'Bar', author: 'max', authorName: 'Max' };
+    const others = [
+      { type: 'operations', groupId, count: 1, notices: [added] },
+      { type: 'operations', groupId, count: 2, notices: [added, { kind: 'reminder', operationId: 'op2', title: 'Bar' }] },
+    ].map((message) => pushMessageSchema.parse(message));
+    const topicOf = async (message: NotificationMessage) => {
+      const send = vi.fn<Send>(() => Promise.resolve(new Response(null, { status: 201 })));
+      await deliverBatch(batchOf(queued(message)), env(), send);
+      return new Headers(send.mock.calls[0]?.[1].headers).get('topic');
+    };
+    const topic = await topicOf({ ...lea, message: reminder(1) });
+    // RFC 8030, section 5.4: 32 characters at most, of the URL-safe base64 alphabet.
+    expect(topic).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(await topicOf({ ...lea, message: reminder(3) })).toBe(topic);
+    // Neither two groups on a phone nor two phones of a group share one.
+    const apart = [await topicOf({ ...lea, groupId: otherGroup, message: reminder(1) }), await topicOf({ ...max, message: reminder(1) })];
+    expect(new Set([topic, ...apart]).size).toBe(3);
+    for (const message of [lea.message, ...others]) {
+      expect(await topicOf({ ...lea, message })).toBeNull();
+    }
+  });
+
   it('pads every message to the same size, within what the push service of Firefox on Android relays, and the phone reads it', async () => {
     const groupId = await newGroup();
     const body = await messageFor(groupId, 'lea');

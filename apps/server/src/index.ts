@@ -856,7 +856,7 @@ app.put('/api/admin/groups/:id', async (context) => {
 
 export default {
   fetch: app.fetch,
-  // Called only on an instance whose config declares `triggers`. The time planned rather than the clock, so that a local run can play another day.
+  // Called by the `triggers` of the config. The time planned rather than the clock, so that a local run can play another day.
   scheduled: async (controller, env) => {
     await remindAutomatically(notifierOf(env), controller.scheduledTime);
   },

@@ -32,6 +32,18 @@ L'écriture d'une version ne dépend jamais de l'envoi.
 
 Les rappels d'une dépense à compléter passent par la même file, déposés par leur route ou par une tâche planifiée ([depense-a-completer.md](depense-a-completer.md), section Rappels).
 
+### Rappel remplacé par le suivant
+
+Un rappel compte toutes les dépenses qui attendent la personne : le suivant du même groupe rend le précédent périmé. Aucun autre avis n'en remplace un, chacun disant une chose différente.
+
+En attente chez le service de notifications, par l'en-tête `Topic` (RFC 8030, section 5.4 ; `topicOf`, `apps/server/src/notifications.ts`) : 32 caractères au plus, de l'alphabet base64 pour URL. C'est une empreinte du groupe et d'un secret du téléphone (`auth`), que le service de notifications n'a pas : il ne peut en tirer ni le groupe, ni que deux téléphones en partagent un.
+
+Sa présence dit tout de même au service de notifications qu'il s'agit d'un rappel.
+
+La doc d'Apple décrit cet en-tête avec les mêmes limites ; celle de Google (FCM) garde au plus quatre sujets par téléphone et n'assure pas lesquels au-delà, donc un téléphone éteint abonné à plus de quatre groupes peut en perdre ; le code de Mozilla applique les limites de la norme (lus le 17/12/2026, sans essai sur un téléphone). Rien trouvé chez Microsoft : un refus se lirait `refused` dans le journal.
+
+Déjà affiché, par une étiquette propre au groupe (`tag`, `notificationOf`). Le service worker ferme d'abord le précédent : Safari sur iPhone ne remplace pas une notification de même étiquette (bug WebKit 258922), et une notification remplacée sur place n'émet aucun son. La fermeture n'est pas vérifiée sur un iPhone ; sans effet, les deux rappels resteraient affichés.
+
 ### Chiffrement et clés
 
 Par `@block65/webcrypto-web-push` (essayée le 16/11/2026), qui s'appuie sur Web Crypto, une seule dépendance (`web-push` dépend de Node) ; clés VAPID générées par `apps/server/scripts/vapid-keys.ts` (`docs/auto-hebergement.md`, Clés des notifications) ; l'adresse de l'instance sert de contact VAPID, si bien que la config ne demande aucune adresse e-mail.
@@ -150,7 +162,7 @@ Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Fir
 
 ### Bout en bout
 
-Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).
+Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, un rappel y remplace le précédent sans toucher à l'autre notification, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).
 
 Installation annoncée depuis un onglet, puis fenêtre de l'app installée (mode d'affichage simulé) notée par le service worker sous son identifiant de client, un onglet du navigateur non (même projet).
 
