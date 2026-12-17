@@ -57,7 +57,10 @@ export const entryItemSchema = z.strictObject({
   description: textSchema(MAX_ITEM_DESCRIPTION_LENGTH).optional(),
   amount: itemAmountSchema,
   members: z.array(memberIdSchema).min(1).max(MAX_LINES),
-  /** Common costs (a delivery), which give none of their members something of their own (`completionOf`); absent otherwise, and never read by the shares. */
+  /**
+   * Common costs (a delivery), which give none of their members something of their own unless the expense is made of them alone (`completionOf`);
+   * absent otherwise, and never read by the shares.
+   */
   common: z.literal(true).optional(),
 });
 export type EntryItem = z.infer<typeof entryItemSchema>;
