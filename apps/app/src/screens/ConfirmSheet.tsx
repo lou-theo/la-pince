@@ -39,7 +39,8 @@ export function ConfirmSheet({
   useEffect(() => {
     mountedAt.current = performance.now();
   }, []);
-  const doubleTouch = () => question && performance.now() - mountedAt.current < DOUBLE_TOUCH_MS;
+  // Judged as the press begins: released later, it is still the second touch.
+  const doubleTouch = useRef(false);
   return (
     <dialog
       ref={dialog}
@@ -51,9 +52,12 @@ export function ConfirmSheet({
           event.preventDefault();
         }
       }}
-      onPointerDown={backdrop.onPointerDown}
+      onPointerDown={(event) => {
+        doubleTouch.current = question && performance.now() - mountedAt.current < DOUBLE_TOUCH_MS;
+        backdrop.onPointerDown(event);
+      }}
       onClick={(event) => {
-        if (!busy && !doubleTouch()) {
+        if (!busy && !doubleTouch.current) {
           backdrop.onClick(event);
         }
       }}

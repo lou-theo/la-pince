@@ -26,19 +26,11 @@ document.getElementById('b').onclick = async () => {
 
 app.get('/', (c) => c.html(page(c.env.VAPID_PUBLIC)));
 app.get('/manifest.json', (c) => c.json({ name: 'Essai Cloudflare', short_name: 'Essai', start_url: '/', display: 'standalone', icons: [] }));
-app.get('/sw.js', (c) =>
-  c.body(
-    `self.addEventListener('push', e => e.waitUntil(self.registration.showNotification('Nouvelle dépense', { body: e.data ? e.data.text() : '' })));`,
-    200,
-    { 'Content-Type': 'text/javascript' },
-  ),
-);
+app.get('/sw.js', (c) => c.body(`self.addEventListener('push', e => e.waitUntil(self.registration.showNotification('Nouvelle dépense', { body: e.data ? e.data.text() : '' })));`, 200, { 'Content-Type': 'text/javascript' }));
 
 app.post('/subscribe', async (c) => {
   const { member, sub } = await c.req.json<{ member: string; sub: PushSubscription }>();
-  await c.env.DB.prepare('INSERT OR REPLACE INTO sub (member, endpoint, json) VALUES (?, ?, ?)')
-    .bind(member, sub.endpoint, JSON.stringify(sub))
-    .run();
+  await c.env.DB.prepare('INSERT OR REPLACE INTO sub (member, endpoint, json) VALUES (?, ?, ?)').bind(member, sub.endpoint, JSON.stringify(sub)).run();
   return c.body(null, 201);
 });
 
@@ -47,21 +39,15 @@ app.post('/expense', async (c) => {
   const { author, title, concerned } = await c.req.json<{ author: string; title: string; concerned: string[] }>();
   const targets = concerned.filter((m) => m !== author);
   const rows = targets.length
-    ? (
-        await c.env.DB.prepare(`SELECT member, json FROM sub WHERE member IN (${targets.map(() => '?').join(',')})`)
-          .bind(...targets)
-          .all<{ member: string; json: string }>()
-      ).results
+    ? (await c.env.DB.prepare(`SELECT member, json FROM sub WHERE member IN (${targets.map(() => '?').join(',')})`).bind(...targets).all<{ member: string; json: string }>()).results
     : [];
   const vapid = { subject: 'mailto:essai@example.com', publicKey: c.env.VAPID_PUBLIC, privateKey: c.env.VAPID_PRIVATE };
-  const sent = await Promise.all(
-    rows.map(async (r) => {
-      const sub = JSON.parse(r.json) as PushSubscription;
-      const payload = await buildPushPayload({ data: `${author} a ajouté « ${title} »`, options: { ttl: 3600 } }, sub, vapid);
-      const res = await fetch(sub.endpoint, payload);
-      return { member: r.member, status: res.status };
-    }),
-  );
+  const sent = await Promise.all(rows.map(async (r) => {
+    const sub = JSON.parse(r.json) as PushSubscription;
+    const payload = await buildPushPayload({ data: `${author} a ajouté « ${title} »`, options: { ttl: 3600 } }, sub, vapid);
+    const res = await fetch(sub.endpoint, payload);
+    return { member: r.member, status: res.status };
+  }));
   return c.json({ targets, sent });
 });
 
