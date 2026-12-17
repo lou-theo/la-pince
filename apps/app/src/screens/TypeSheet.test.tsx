@@ -14,7 +14,7 @@ const checked = () =>
     .map((button) => button.getAttribute('aria-label'));
 
 describe('sheet of the types of a new expense', () => {
-  it('opens from the title, « Dépense » checked, « Dépense avec ticket » and « Remboursement » to choose, « Revenu » greyed « bientôt », touching nothing of what was typed', async () => {
+  it('opens from the title, « Dépense » checked, « Dépense avec ticket », « Remboursement » and « Revenu » to choose, touching nothing of what was typed', async () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
     // The title holds the button of the sheet, nothing more to touch for an expense. Its name, which browsers give the heading too, is asserted on
     // the button: the testing library leaves a button's label out of the name of what holds it.
@@ -33,11 +33,8 @@ describe('sheet of the types of a new expense', () => {
       ['Dépense', 'true', false],
       ['Dépense avec ticketDétails importés du ticket', null, false],
       ['Remboursement', null, false],
-      ['Revenu bientôt', null, true],
+      ['Revenu', null, false],
     ]);
-    // A type to come does nothing.
-    fireEvent.click(within(sheet).getByRole('button', { name: /^Revenu/ }));
-    expect(screen.getByRole('dialog', { name: 'Type' })).toBeDefined();
 
     // « Dépense » closes the sheet on the form as it was.
     await user.click(within(sheet).getByRole('button', { name: 'Dépense' }));

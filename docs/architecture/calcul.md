@@ -62,6 +62,12 @@ Repères : `operationEffect`.
 
 Un revenu compte en sens inverse (`computeBalances`) : qui l'a reçu doit aux autres ce qui leur revient. Une dépense suivie d'un revenu de même payeur et de mêmes parts ramène donc les soldes à ceux d'avant, au centime, remises, parts négatives et co-payeurs compris ; la propriété est testée sur les deux versions de saisie.
 
+**Argent rendu sur une dépense** (`refundShares`, `src/refund.ts`) : un revenu se partage en proportion de ce qui reste à rendre à chacun, sa part de la dépense moins ce que les autres revenus lui ont rendu ; au-delà du reste, en proportion des parts de la dépense. Les centimes restants vont aux plus grands restes, puis par la rotation de l'identifiant du revenu.
+
+Tout ce qui reste une fois rendu, en une ou plusieurs fois, les soldes reviennent donc à ceux d'avant la dépense, au centime, si chaque revenu est reçu par qui a payé (testé par propriété, remises et parts négatives comprises).
+
+Le receveur proposé (`refundReceiver`) est une seule personne, celle qui a payé le plus ; à égalité, moi si j'en suis, sinon le premier payeur saisi.
+
 **Remboursements suggérés** (`suggestTransfers`) : algorithme glouton de Spliit, créanciers puis débiteurs dans un ordre fixe ; un virement suggéré une fois fait laisse les suivants inchangés.
 
 **Invités** : le second paramètre de `suggestTransfers`, facultatif, dit avec qui chaque invité règle, tel que `honouredReferents` le donne ; chaque invité sort du glouton et son solde s'ajoute à celui de ce membre, un invité ou un membre absent des soldes comptant pour 0 (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md)).

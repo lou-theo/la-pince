@@ -1,6 +1,6 @@
 import type { Member, MemberId, SuggestionSources } from '@la-pince/core';
-import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearch } from 'wouter';
+import { type ChangeEvent, type ReactNode, type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { reimbursementHref } from '../model/back.ts';
@@ -13,119 +13,53 @@ import {
   type SavedReceiptAction,
   withAdded,
 } from '../model/captureViewer.ts';
-import { localDay, shortDay } from '../model/dates.ts';
+import { localDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
+import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
 import { selectionOrder } from '../model/members.ts';
-import { centsToInput, formatCents } from '../model/money.ts';
-import {
-  type CoPayerError,
-  discountsSum,
-  eachShare,
-  type FormAction,
-  type FormErrors,
-  type FormState,
-  hasChanged,
-  isCustomized,
-  onlySplitErrors,
-  payerRest,
-  payersOf,
-  payersTotal,
-  reachedByDiscounts,
-  typedSum,
-  typedTotal,
-} from '../model/operationForm.ts';
+import { formatCents } from '../model/money.ts';
+import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
-import { Avatar } from './Avatar.tsx';
 import { CaptureViewing } from './CaptureViewer.tsx';
+import { ChangeTypeSheet, reimbursementQuestion, type TypeQuestion } from './ChangeTypeSheet.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
-import {
-  amountError,
-  Box,
-  Case,
-  CloseIcon,
-  DateInput,
-  Discard,
-  FormBar,
-  type FormSteps,
-  invalid,
-  labelled,
-  QueueErrorLine,
-  splitError,
-  useOperationForm,
-} from './FormFrame.tsx';
+import { DayCase, Discard, FormBar, QueueErrorLine, useOperationForm } from './FormFrame.tsx';
+import { FormTop } from './FormTop.tsx';
 import layout from './Layout.module.css';
-import sheet from './Me.module.css';
-import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
-import { ReimbursementSheet } from './ReimbursementSheet.tsx';
-import split from './SplitStep.module.css';
+import { PayerCase, PayerSheet } from './PayerSheet.tsx';
+import { SplitField } from './SplitField.tsx';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand } from './TicketBand.tsx';
 import { type ChosenType, TypeSheet } from './TypeSheet.tsx';
-import { useBackdropClose } from './useBackdropClose.ts';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
 import { useOnline } from './useOnline.ts';
+import { useSplitStep } from './useSplitStep.ts';
 import { useTicketReading } from './useTicketReading.ts';
-import { type GroupView, joinNames, memberOf, payerNames } from './view.ts';
+import { type GroupView, joinNames, refundedText } from './view.ts';
 
 interface OperationFormProps {
   readonly view: GroupView;
   readonly initial: FormState;
+  /** The form before anything was typed, when `initial` holds what was typed in the form of an income. */
+  readonly opened?: FormState;
+  /** What was already given back on a saved expense, said as keeping its split. */
+  readonly refunded?: number;
   /** Whether the expense is already saved: the title, the button and the way back change. */
   readonly editing: boolean;
-}
-
-// The split's step is an entry of the history on the form's own address: the browser's back, the gesture of a phone and the arrow lead back to
-// the expense's step with what was typed, the form staying mounted.
-const SPLIT_STEP = 'etape=repartition';
-
-/** What the entry of the split's step keeps in the history: the form's address, which a reload on that step goes back to. */
-interface SplitEntry {
-  readonly splitFrom: string;
-}
-
-function isSplitEntryOf(value: unknown, path: string): boolean {
-  return typeof value === 'object' && value !== null && (value as Partial<SplitEntry>).splitFrom === path;
-}
-
-/** Goes back one entry of the history, once the browser has. */
-function historyBack(): Promise<void> {
-  return new Promise((resolve) => {
-    window.addEventListener(
-      'popstate',
-      () => {
-        resolve();
-      },
-      { once: true },
-    );
-    window.history.back();
-  });
 }
 
 /**
  * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, saved at once in equal shares; then, if
  * asked, the split in amounts or in shares. Saved, it opens the expense's detail.
  */
-export function OperationForm({ view, initial, editing }: OperationFormProps): ReactNode {
+export function OperationForm({ view, initial, opened = initial, refunded = 0, editing }: OperationFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
-  const [path, navigate] = useLocation();
-  const splitStep = new URLSearchParams(useSearch()).get('etape') === 'repartition';
-  const openSplitStep = () => {
-    navigate(`${path}?${SPLIT_STEP}`, { state: { splitFrom: path } satisfies SplitEntry });
-  };
-  const steps: FormSteps = {
-    show: async (errors) => {
-      if (splitStep && !onlySplitErrors(errors)) {
-        await historyBack();
-      } else if (!splitStep && onlySplitErrors(errors)) {
-        openSplitStep();
-      }
-    },
-    leave: () => (splitStep ? historyBack() : Promise.resolve()),
-  };
+  const [, navigate] = useLocation();
+  const split = useSplitStep();
   const catalogLoad = useEmojiCatalog();
   const { catalog } = catalogLoad;
   const sources = useMemo(
@@ -180,7 +114,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
       : undefined;
   const tags = useTagForm({ view, initial, editing, receipt: importing, emojiOf: (current) => rowOf(current.title, current.emoji).selected });
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
-    steps,
+    opened,
+    steps: split.steps,
     savedEmoji: (current) => rowOf(current.title, current.emoji).selected,
     savedTags: tags.saved,
     captures: ticket.state.captures.length > 0,
@@ -230,7 +165,8 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
   // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
   const carried = typedTotal(state);
-  const [reimbursing, setReimbursing] = useState(false);
+  const [asked, setAsked] = useState<'reimbursement' | 'income'>();
+  const captured = ticket.state.captures.length > 0;
   const toReimbursement = () => {
     navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
   };
@@ -238,11 +174,25 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
     if (frame.sending) {
       return;
     }
-    const left = carried === undefined ? state : { ...state, amount: initial.amount };
-    if (ticket.state.captures.length > 0 || hasChanged(initial, left)) {
-      setReimbursing(true);
+    const left = carried === undefined ? state : { ...state, amount: opened.amount };
+    if (captured || hasChanged(opened, left)) {
+      setAsked('reimbursement');
     } else {
       toReimbursement();
+    }
+  };
+  // « Revenu »: its form takes every field both have, so that only what it has not is asked first.
+  const toIncome = () => {
+    navigate('/nouveau-revenu', { replace: true, state: { carried: carriedFields(state) } });
+  };
+  const askIncome = () => {
+    if (frame.sending) {
+      return;
+    }
+    if (captured || losesByCarrying(state, opened)) {
+      setAsked('income');
+    } else {
+      toIncome();
     }
   };
   // The captures added to a saved expense, after those it keeps, as the bands and the viewer show them.
@@ -329,32 +279,17 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         event.target.value = '';
         if (files.length > 0 && !frame.sending) {
           // Added to a saved expense, read on the split's step, where the dishes it brings are given (point 20).
-          if (saved && !splitStep) {
-            openSplitStep();
+          if (saved && !split.open) {
+            split.start();
           }
           ticket.add(files);
         }
       }}
     />
   );
-  // Mounted on the split's step, by a reload or a copied link, the form has lost what was typed: it shows the expense's step, and leaves the split's
-  // address for the form's entry before it when there is one, so that the history holds the form once.
-  const [reloaded, setReloaded] = useState(splitStep);
-  if (reloaded && !splitStep) {
-    setReloaded(false);
-  }
-  useEffect(() => {
-    if (reloaded) {
-      if (isSplitEntryOf(window.history.state, path)) {
-        window.history.back();
-      } else {
-        navigate(path, { replace: true });
-      }
-    }
-  }, [reloaded, navigate, path]);
   // The split's step reached again by the browser's forward, after « Remettre à parts égales » or on a form mounted anew, opens on its first tab:
   // lines shown in amounts must be saved in amounts.
-  if (splitStep && !reloaded && state.mode === 'equal') {
+  if (split.shown && state.mode === 'equal') {
     dispatch({ type: 'tab', mode: 'amounts' });
   }
 
@@ -406,19 +341,14 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
   );
 
   // The browser's forward to the split's step takes the sheet away without closing it: it would open again on the way back.
-  if (splitStep && reimbursing) {
-    setReimbursing(false);
+  if (split.open && asked !== undefined) {
+    setAsked(undefined);
   }
 
-  if (splitStep && !reloaded) {
+  if (split.shown) {
     return (
       <>
-        <FormBar
-          frame={frame}
-          heading={m.form_split_title()}
-          action={action}
-          back={{ label: m.form_back_to_expense(), onClick: () => void historyBack() }}
-        />
+        <FormBar frame={frame} heading={m.form_split_title()} action={action} back={{ label: m.form_back_to_expense(), onClick: split.back }} />
         {leavingQuestion}
         <form id={frame.formId} ref={formRef} className={styles.form} onSubmit={frame.save} noValidate inert={frame.sending}>
           <SplitStep
@@ -429,7 +359,7 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
             dispatch={dispatch}
             shortName={shortName}
             today={today}
-            onBack={() => void historyBack()}
+            onBack={split.back}
             {...(importing || adding
               ? {
                   receipt: {
@@ -481,28 +411,37 @@ export function OperationForm({ view, initial, editing }: OperationFormProps): R
         heading={editing ? m.form_edit_expense() : importing ? m.form_type_receipt() : m.form_new_expense()}
         chooseType={!editing}
         submit={customized || editing ? action : m.form_add_equal()}
-        onSplit={openSplitStep}
+        onSplit={split.start}
         onReimbursement={askReimbursement}
+        onIncome={askIncome}
+        refunded={refunded}
         receipt={receipt}
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
         question={leavingQuestion}
       />
-      {reimbursing ? (
-        <ReimbursementSheet
-          keepsAmount={carried !== undefined}
+      {asked === undefined ? null : (
+        <ChangeTypeSheet
+          question={asked === 'income' ? incomeQuestion() : reimbursementQuestion('expense', carried !== undefined)}
           sending={frame.sending}
-          onConfirm={toReimbursement}
+          onConfirm={asked === 'income' ? toIncome : toReimbursement}
           onClosed={() => {
-            setReimbursing(false);
+            setAsked(undefined);
           }}
         />
-      ) : null}
+      )}
       {galleryInput}
     </>
   );
 }
+
+const incomeQuestion = (): TypeQuestion => ({
+  title: m.form_to_income_title(),
+  text: m.form_to_income_text(),
+  submit: m.form_to_income_submit(),
+  cancel: m.form_to_reimbursement_cancel(),
+});
 
 /** The captures kept with a saved expense, as « Modifier la dépense » shows, takes out and adds to them. */
 interface Kept {
@@ -643,6 +582,9 @@ interface ExpenseStepProps {
   readonly onSplit: () => void;
   /** Leaves for the page of a reimbursement. */
   readonly onReimbursement: () => void;
+  /** Leaves for the form of an income. */
+  readonly onIncome: () => void;
+  readonly refunded: number;
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
@@ -670,20 +612,19 @@ function ExpenseStep({
   submit,
   onSplit,
   onReimbursement,
+  onIncome,
+  refunded,
   receipt,
   kept,
   question,
 }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
-  const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
   const customized = isCustomized(state);
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
   // Several payers are chosen in the sheet's second mode, which it opens on while there are co-payers.
   const [multiple, setMultiple] = useState(false);
-  const payers = payersOf(state);
-  const payerMessage = payerError(errors, state, view);
   const [types, setTypes] = useState(false);
   const { importing, shown } = receipt;
   const [viewing, setViewing] = useState<number>();
@@ -728,44 +669,11 @@ function ExpenseStep({
             {...(kept.onAdd === undefined ? {} : { onAdd: kept.onAdd })}
           />
         )}
-        <div className={styles.top}>
-          <Box id={ids.title} label={m.form_title()} error={titleError(errors)}>
-            <input
-              id={ids.title}
-              className={styles.input}
-              type="text"
-              autoComplete="off"
-              maxLength={100}
-              value={state.title}
-              {...labelled(ids.title, titleError(errors))}
-              onChange={(event) => {
-                dispatch({ type: 'title', value: event.target.value });
-              }}
-            />
-          </Box>
-          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors)} money>
-            <span className={styles.moneyLine}>
-              <input
-                id={ids.amount}
-                className={`${styles.input ?? ''} ${styles.money ?? ''}`}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                // Every amount typed without a total: they make it, shown as it will be saved.
-                placeholder={customized && state.mode === 'amounts' ? centsToInput(typedSum(state)) : '0,00'}
-                value={state.amount}
-                {...labelled(ids.amount, amountError(errors))}
-                onChange={(event) => {
-                  dispatch({ type: 'amount', value: event.target.value });
-                }}
-              />
-              <span aria-hidden="true">€</span>
-            </span>
-          </Box>
+        <FormTop ids={ids} state={state} errors={errors} dispatch={dispatch}>
           {paid === undefined ? null : (
             <p className={styles.paidLine}>{m.form_paid_line({ paid: formatCents(paid.paid), discounts: formatCents(paid.discounts) })}</p>
           )}
-        </div>
+        </FormTop>
         <EmojiChoice
           view={view}
           title={state.title}
@@ -778,26 +686,24 @@ function ExpenseStep({
           }}
         />
         <div className={styles.cases}>
-          <Case id={ids.payer} label={m.form_payer()} value={payers.length === 0 ? m.form_choose() : payerNames(view, payers)} error={payerMessage}>
-            <button
-              ref={payerOpener}
-              className={styles.overlay}
-              type="button"
-              aria-haspopup="dialog"
-              aria-labelledby={`${ids.payer}-label ${ids.payer}-value`}
-              {...invalid(ids.payer, payerMessage)}
-              onClick={() => {
-                setMultiple(state.coPayers.length > 0);
-                payerSheet.current?.showModal();
-              }}
-            />
-          </Case>
-          <Case id={ids.date} label={m.form_date()} value={state.date === '' ? m.form_choose() : shortDay(state.date, today)} error={dateError}>
-            <DateInput id={ids.date} value={state.date} error={dateError} dispatch={dispatch} />
-          </Case>
+          <PayerCase
+            id={ids.payer}
+            view={view}
+            state={state}
+            errors={errors}
+            opener={payerOpener}
+            onOpen={() => {
+              setMultiple(state.coPayers.length > 0);
+              payerSheet.current?.showModal();
+            }}
+          />
+          <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
         </div>
+        {refunded === 0 ? null : (
+          <p className={styles.note}>{refundedText(refunded, 1, { one: m.form_refunds_kept_one, many: m.form_refunds_kept })}</p>
+        )}
         <ExpenseTags form={tags} state={state} dispatch={dispatch} />
-        <Split view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
+        <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
         {importing ? null : <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />}
         <QueueErrorLine error={frame.queueError} />
@@ -849,6 +755,8 @@ function ExpenseStep({
               receipt.openGallery();
             } else if (type === 'reimbursement') {
               onReimbursement();
+            } else if (type === 'income') {
+              onIncome();
             } else {
               receipt.leave();
             }
@@ -884,329 +792,4 @@ function ExpenseStep({
       )}
     </>
   );
-}
-
-interface SplitProps {
-  readonly view: GroupView;
-  readonly members: readonly Member[];
-  readonly state: FormState;
-  readonly errors: FormErrors;
-  readonly shortName: (id: MemberId) => string;
-  readonly dispatch: (action: FormAction) => void;
-  readonly splitId: string;
-}
-
-/** Who shares an expense: a grid of avatars to check, each equal share beside. */
-function Split({ view, members, state, errors, shortName, dispatch, splitId }: SplitProps) {
-  const error = splitError(errors, state);
-  const errorId = `${splitId}-error`;
-  return (
-    <fieldset className={styles.split} {...(error === undefined ? {} : { 'aria-describedby': errorId, tabIndex: -1 })}>
-      <legend className={layout.visuallyHidden}>{m.form_for_whom()}</legend>
-      <div className={styles.splitHead}>
-        <span className={styles.forWhom}>{m.form_for_whom_count({ checked: String(state.checked.length), members: String(members.length) })}</span>
-        <button
-          className={styles.quick}
-          type="button"
-          onClick={() => {
-            dispatch({ type: 'checkAll', members: members.map((member) => member.id) });
-          }}
-        >
-          {m.form_check_all()}
-        </button>
-        <button
-          className={styles.quick}
-          type="button"
-          onClick={() => {
-            dispatch({ type: 'uncheckAll' });
-          }}
-        >
-          {m.form_uncheck_all()}
-        </button>
-        <Status state={state} />
-      </div>
-      <MemberGrid
-        view={view}
-        members={members}
-        checked={state.checked}
-        shortName={shortName}
-        onToggle={(member) => {
-          dispatch({ type: 'toggle', member });
-        }}
-      />
-      {error === undefined ? null : (
-        <p id={errorId} className={layout.error}>
-          {error}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-/** Next to “For whom”: each equal share; a customized split says its shares in its card. */
-function Status({ state }: { readonly state: FormState }) {
-  const each = eachShare(state);
-  const text =
-    each === undefined
-      ? ''
-      : each.low === each.high
-        ? m.form_each({ amount: formatCents(each.low) })
-        : m.form_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });
-  return (
-    <span className={styles.status} aria-live="polite">
-      {text}
-    </span>
-  );
-}
-
-interface PayerSheetProps {
-  readonly dialog: RefObject<HTMLDialogElement | null>;
-  readonly opener: RefObject<HTMLButtonElement | null>;
-  readonly view: GroupView;
-  readonly members: readonly Member[];
-  readonly state: FormState;
-  readonly errors: FormErrors;
-  readonly shortName: (id: MemberId) => string;
-  readonly dispatch: (action: FormAction) => void;
-  /** Whether several payers are chosen: avatars toggle, and each payer has a line of amount. */
-  readonly multiple: boolean;
-  readonly onMultiple: () => void;
-}
-
-/**
- * Who paid, a sheet from the bottom over the form, a native modal dialog: a touch on an avatar picks them and closes it; « OK », Escape or a touch
- * on the backdrop leave the payer as it was. « Plusieurs payeurs » turns it to several: each touch adds or takes away a payer, the first paying what
- * the amounts typed for the others leave of the total.
- */
-function PayerSheet({ dialog, opener, view, members, state, errors, shortName, dispatch, multiple, onMultiple }: PayerSheetProps) {
-  const titleId = useId();
-  const backdrop = useBackdropClose(dialog);
-  const done = useRef<HTMLButtonElement>(null);
-  const payers = payersOf(state);
-  const close = () => {
-    dialog.current?.close();
-  };
-  return (
-    <dialog
-      ref={dialog}
-      className={sheet.sheet}
-      aria-labelledby={titleId}
-      onClose={() => {
-        // Browsers give the focus back to the case by themselves; a test environment may not.
-        opener.current?.focus();
-      }}
-      {...backdrop}
-    >
-      <div className={sheet.sheetContent}>
-        <span className={sheet.handle} aria-hidden="true" />
-        <div className={sheet.sheetHead}>
-          <h2 id={titleId} className={sheet.sheetTitle}>
-            {m.form_payer()}
-          </h2>
-          <button ref={done} className={styles.sheetDone} type="button" onClick={close}>
-            {m.form_payer_done()}
-          </button>
-        </div>
-        <MemberGrid
-          view={view}
-          members={members}
-          checked={payers}
-          shortName={shortName}
-          onToggle={(member) => {
-            if (multiple) {
-              dispatch({ type: 'togglePayer', member });
-            } else {
-              dispatch({ type: 'payer', member });
-              close();
-            }
-          }}
-        />
-        {multiple ? (
-          <PayerLines view={view} state={state} errors={errors} shortName={shortName} dispatch={dispatch} />
-        ) : (
-          <button
-            className={styles.morePayers}
-            type="button"
-            onClick={() => {
-              onMultiple();
-              // The link goes away: the focus stays in the sheet.
-              done.current?.focus();
-            }}
-          >
-            {m.form_several_payers()}
-          </button>
-        )}
-      </div>
-    </dialog>
-  );
-}
-
-/** Who paid what: the first payer pays the rest of the total, shown grey and never typed; each other payer types their amount. */
-function PayerLines({
-  view,
-  state,
-  errors,
-  shortName,
-  dispatch,
-}: {
-  readonly view: GroupView;
-  readonly state: FormState;
-  readonly errors: FormErrors;
-  readonly shortName: (id: MemberId) => string;
-  readonly dispatch: (action: FormAction) => void;
-}) {
-  const ids = { rest: useId() };
-  const total = payersTotal(state);
-  const rest = payerRest(state);
-  // The others pay the whole total or more: the first would pay nothing, which an entry refuses; said at once, as an amount above the total is.
-  // Discounts that take the whole amount are told on the split's step: what the co-payers pay of a paid amount at 0 or below says nothing.
-  const over = state.coPayers.length > 0 && rest !== undefined && rest <= 0 && reachedByDiscounts(state) === undefined;
-  const restMessage = over ? othersMessage(rest, state) : undefined;
-  return (
-    <>
-      <div className={styles.payersHead}>
-        <h3 className={styles.payersTitle}>{m.form_who_paid_what()}</h3>
-        {total === undefined ? null : <span>{m.form_payers_total({ amount: formatCents(total) })}</span>}
-      </div>
-      <ul className={`${split.lines ?? ''} ${styles.payerLines ?? ''}`}>
-        {state.payer === undefined ? null : (
-          <li className={split.line}>
-            <Avatar member={memberOf(view, state.payer)} view={view} />
-            <span className={split.name}>{shortName(state.payer)}</span>
-            <output
-              className={`${split.amount ?? ''} ${styles.rest ?? ''}`}
-              aria-label={m.form_payer_rest({ name: view.nameOf(state.payer) })}
-              data-over={over}
-              {...(restMessage === undefined ? {} : { 'aria-describedby': `${ids.rest}-error` })}
-            >
-              {rest === undefined ? '' : centsToInput(Math.max(0, rest))}
-            </output>
-            {restMessage === undefined ? null : (
-              <p id={`${ids.rest}-error`} className={`${layout.error ?? ''} ${split.lineError ?? ''}`}>
-                {restMessage}
-              </p>
-            )}
-          </li>
-        )}
-        {state.coPayers.map((coPayer) => (
-          <CoPayerLine
-            key={coPayer.member}
-            view={view}
-            member={coPayer.member}
-            amount={coPayer.amount}
-            error={errors.coPayers?.[coPayer.member]}
-            shortName={shortName}
-            dispatch={dispatch}
-          />
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function CoPayerLine({
-  view,
-  member,
-  amount,
-  error,
-  shortName,
-  dispatch,
-}: {
-  readonly view: GroupView;
-  readonly member: MemberId;
-  readonly amount: string;
-  readonly error: CoPayerError | undefined;
-  readonly shortName: (id: MemberId) => string;
-  readonly dispatch: (action: FormAction) => void;
-}) {
-  const inputId = useId();
-  const name = view.nameOf(member);
-  const message = error === undefined ? undefined : coPayerLineMessages[error]();
-  return (
-    <li className={split.line}>
-      <Avatar member={memberOf(view, member)} view={view} />
-      <span className={split.name}>{shortName(member)}</span>
-      <button
-        className={layout.iconButton}
-        type="button"
-        aria-label={m.form_payer_remove({ name })}
-        onClick={() => {
-          dispatch({ type: 'togglePayer', member });
-        }}
-      >
-        <CloseIcon />
-      </button>
-      <input
-        id={inputId}
-        className={split.amount}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder="0,00"
-        aria-label={m.form_paid_by_amount({ name })}
-        value={amount}
-        data-fixed={amount.trim() !== ''}
-        {...invalid(inputId, message)}
-        onChange={(event) => {
-          dispatch({ type: 'coPayerAmount', member, value: event.target.value });
-        }}
-      />
-      {message === undefined ? null : (
-        <p id={`${inputId}-error`} className={`${layout.error ?? ''} ${split.lineError ?? ''}`}>
-          {message}
-        </p>
-      )}
-    </li>
-  );
-}
-
-/**
- * What the others' amounts do to the first payer's: they make the total, or go over it by `-rest`; beside discounts, what was paid, which a discount
- * typed on the split's step may have brought under the co-payers' amounts.
- */
-function othersMessage(rest: number, state: FormState): string {
-  const paid = discountsSum(state) > 0 ? payersTotal(state) : undefined;
-  if (paid !== undefined && paid > 0) {
-    return rest < 0
-      ? m.form_error_copayers_over_paid({ amount: formatCents(-rest), paid: formatCents(paid) })
-      : m.form_error_copayers_paid({ paid: formatCents(paid) });
-  }
-  return rest < 0 ? m.form_error_copayers_over({ amount: formatCents(-rest) }) : m.form_error_copayers_total();
-}
-
-const coPayerCaseMessages: Record<CoPayerError, (inputs: { name: string }) => string> = {
-  missing: m.form_error_copayer_missing,
-  invalid: m.form_error_copayer_invalid,
-  zero: m.form_error_copayer_zero,
-};
-
-const coPayerLineMessages: Record<CoPayerError, () => string> = {
-  missing: m.form_error_member_missing,
-  invalid: m.form_error_member_amount,
-  zero: m.form_error_copayer_line_zero,
-};
-
-/** What the case « Payé par » says of its errors: nobody chosen, the amount of a co-payer, or co-payers who pay the whole total. */
-function payerError(errors: FormErrors, state: FormState, view: GroupView): string | undefined {
-  if (errors.payer === 'required') {
-    return m.form_error_payer_required();
-  }
-  for (const { member } of state.coPayers) {
-    const code = errors.coPayers?.[member];
-    if (code !== undefined) {
-      return coPayerCaseMessages[code]({ name: view.nameOf(member) });
-    }
-  }
-  const rest = payerRest(state);
-  return errors.payer === 'nothing_left' && rest !== undefined ? othersMessage(rest, state) : undefined;
-}
-
-// Records keyed by every error code: a new code cannot go without its message.
-const titleMessages: Record<NonNullable<FormErrors['title']>, () => string> = {
-  required: m.form_error_title_required,
-  too_long: m.form_error_title_too_long,
-};
-
-function titleError(errors: FormErrors): string | undefined {
-  return errors.title === undefined ? undefined : titleMessages[errors.title]();
 }

@@ -72,7 +72,7 @@ Le montant d'un revenu est celui qui a été reçu (`enteredAmount`), dans le d�
 
 Un revenu écrit en montants fixés dont les parts diffèrent d'un centime au plus se dit « À parts égales · 33,33 € ou 33,34 € chacun » (`headingOf`).
 
-Un revenu n'a pas de « Modifier » ; à l'adresse `/operations/:id/modifier`, `EditOperation` dit qu'il ne se modifie pas au lieu d'ouvrir le formulaire d'une dépense, qui l'enregistrerait sans sa dépense d'origine.
+« Modifier » ouvre le formulaire d'un revenu ([saisie.md](saisie.md), Revenu).
 
 Sous le jour, `RefundLine` dit la dépense d'origine telle qu'elle est maintenant et y mène : « Pour « Chalet », 120,00 € » (le montant payé), « Pour « Chalet », dépense supprimée », ou « Pour une dépense introuvable », sans lien, quand le téléphone ne la connaît pas ; l'écran d'une version la montre aussi, celle que désigne cette version.
 
@@ -85,6 +85,8 @@ Supprimé lui-même, il garde sa propre ligne de suppression ; « Restaurer » n
 ## Suppression
 
 « Supprimer la dépense » ouvre la feuille « Supprimer « titre » ? » (`DeleteSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), qui dit que la dépense (ou le remboursement, le revenu) disparaît de la liste et des soldes de tous.
+
+Sur une dépense dont de l'argent a été rendu, elle ajoute « Les 40,00 € rendus seront supprimés aussi. », ou « Les 60,00 € rendus en 2 fois » (`refundedText`), les revenus comptés étant les vivants.
 
 Son bouton « Supprimer » met en file la version de suppression (`deletionOf`) et revient à la liste en remplaçant l'entrée de l'historique du navigateur, sauf si la personne a déjà quitté l'écran ; une erreur de mise en file s'affiche dans la feuille, qui reste ouverte.
 
@@ -116,4 +118,4 @@ La feuille et le bandeau tiennent leur place dans l'écran quel que soit l'état
 - Captures : `supprimee-ouverte`, `supprimee-ouverte-sombre`, `restaurer-supprimee` (la feuille), `supprimee-restauree` (le détail après, avec son bandeau).
 - Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.
 - Formes d'un revenu (`IncomeForms.test.tsx`) : montants fixés inégaux ou à un centime près, part négative, plusieurs receveurs, les deux ensemble, plus que sa dépense, deux revenus d'une dépense ; mêmes montants dans la liste, le détail, l'historique et après restauration.
-- Revenu (`OperationDetail.test.tsx`) : qui a reçu, seul ou à plusieurs, lien vers la dépense vivante, supprimée ou introuvable, adresse de modification sans formulaire, suppression puis restauration, revenu supprimé avec sa dépense et revenu avec elle ; bout en bout (`revenu.spec.ts`, groupe `income`, revenu écrit par l'API) : soldes de deux navigateurs au centime, dépense supprimée puis restaurée ; captures `revenu-detail`, `revenu-liste`, `revenu-filtre`, `revenu-supprime`.
+- Revenu (`OperationDetail.test.tsx`) : qui a reçu, seul ou à plusieurs, lien vers la dépense vivante, supprimée ou introuvable, lien vers son formulaire, suppression puis restauration, revenu supprimé avec sa dépense et revenu avec elle ; bout en bout (`revenu.spec.ts`, groupe `income`, revenu écrit par l'API) : soldes de deux navigateurs au centime, dépense supprimée puis restaurée ; captures `revenu-detail`, `revenu-liste`, `revenu-filtre`, `revenu-supprime`.

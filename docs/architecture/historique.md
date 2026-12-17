@@ -132,6 +132,8 @@ Sur une supprimée, la notice dit « Tout le groupe verra la dépense revenir ; 
 
 La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés : « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. », « avant de la supprimer » seulement quand l'auteur de cette version est aussi celui de la suppression, « telle que je l'avais laissée », « telle que saisie dans Tricount », « qu' » élidé devant un prénom à voyelle, au masculin pour un remboursement ; puis la puce Ma part, 0,00 € → la part.
 
+Sur une dépense dont des revenus ont disparu avec elle, la feuille ajoute « Les 40,00 € rendus reviennent aussi. » (`refundsOfDeleted`) ; un revenu supprimé seul reste supprimé et n'y compte pas.
+
 Aucune version d'un revenu liée à une dépense supprimée ne se restaure, ni de la carte, ni de son écran, ni de la feuille : le revenu resterait supprimé avec elle. Une version sans lien, ou liée à une autre dépense, se restaure. `deletionsIn` donne ces suppressions à `operationHistory`, `operationVersion`, `deletedOperation` et `restoration`.
 
 La feuille suit les versions qui arrivent pendant qu'elle est ouverte, et se ferme quand la version ne se restaure plus ; pendant la mise en file, elle garde ce qu'elle montrait, ses boutons désactivés, Échap et l'arrière-plan sans effet. Une erreur de mise en file (`queueErrorMessage`) s'affiche dans la feuille, qui reste ouverte.

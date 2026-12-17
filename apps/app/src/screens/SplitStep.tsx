@@ -95,6 +95,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   const addButton = useRef<HTMLButtonElement>(null);
   const chosen = members.filter((member) => state.checked.includes(member.id));
   const weights = state.mode === 'weights';
+  const income = state.kind === 'income';
   const withItems = state.items.length > 0;
   const effect = provisionalEffect(state);
   // What a member is owed counts what they paid, which the provisional effect leaves to the payer alone: co-payers count once the form reads.
@@ -139,8 +140,12 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           {payer === undefined ? null : (
             <span className={styles.reminderMeta}>
               {paidAmount === undefined || paidAmount <= 0
-                ? m.form_reminder_paid({ name: payer, day: shortDay(state.date, today) })
-                : m.form_reminder_paid_amount({ amount: formatCents(paidAmount), name: payer, day: shortDay(state.date, today) })}
+                ? (income ? m.form_reminder_received : m.form_reminder_paid)({ name: payer, day: shortDay(state.date, today) })
+                : (income ? m.form_reminder_received_amount : m.form_reminder_paid_amount)({
+                    amount: formatCents(paidAmount),
+                    name: payer,
+                    day: shortDay(state.date, today),
+                  })}
             </span>
           )}
         </span>
@@ -455,7 +460,7 @@ function AmountLine({
   return (
     <li className={styles.line}>
       <Avatar member={member} view={view} />
-      <MemberName id={member.id} shortName={shortName} owed={owed} mine={member.id === view.me} />
+      <MemberName income={state.kind === 'income'} id={member.id} shortName={shortName} owed={owed} mine={member.id === view.me} />
       {typed ? (
         <button
           className={layout.iconButton}
@@ -524,7 +529,7 @@ function WeightLine({
   return (
     <li className={styles.line}>
       <Avatar member={member} view={view} />
-      <MemberName id={member.id} shortName={shortName} owed={owed} mine={member.id === view.me} />
+      <MemberName income={state.kind === 'income'} id={member.id} shortName={shortName} owed={owed} mine={member.id === view.me} />
       <button
         className={styles.stepper}
         type="button"
@@ -605,7 +610,7 @@ function Heading({
       tone = styles.over;
       break;
     case 'discounts':
-      strong = m.form_error_discounts({ amount: formatCents(heading.amount) });
+      strong = (state.kind === 'income' ? m.form_error_discounts_income : m.form_error_discounts)({ amount: formatCents(heading.amount) });
       tone = styles.over;
       break;
     case 'matches':
@@ -760,7 +765,13 @@ function Shares({
           return (
             <li key={member.id} className={styles.sharesLine}>
               <Avatar member={member} view={view} />
-              <MemberName id={member.id} shortName={shortName} owed={paid === undefined ? 0 : owedTo(paid, member.id)} mine={member.id === view.me} />
+              <MemberName
+                income={state.kind === 'income'}
+                id={member.id}
+                shortName={shortName}
+                owed={paid === undefined ? 0 : owedTo(paid, member.id)}
+                mine={member.id === view.me}
+              />
               {typedOf(state, member.id) === '' ? null : (
                 <button
                   className={layout.iconButton}
@@ -852,17 +863,35 @@ function summaryText(summary: SplitSummary): string {
 
 /** On the expense's step, a customized split: what it says and each share, with the way back to equal shares. */
 export function SplitCard({ members, state, dispatch, shortName }: SplitCardProps): ReactNode {
-  const titleId = useId();
   const summary = splitSummary(state);
-  if (summary === undefined) {
-    return null;
-  }
+  return summary === undefined ? null : (
+    <SharesCard
+      title={m.form_split_precised()}
+      text={summaryText(summary)}
+      members={members}
+      state={state}
+      dispatch={dispatch}
+      shortName={shortName}
+    />
+  );
+}
+
+/** A split whose shares are not all the same, in its card: its title, what it says when there is something to say, each share and « Remettre à parts égales ». */
+export function SharesCard({
+  title,
+  text,
+  members,
+  state,
+  dispatch,
+  shortName,
+}: SplitCardProps & { readonly title: string; readonly text?: string }): ReactNode {
+  const titleId = useId();
   const shares = previewShares(state);
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
         <h2 id={titleId} className={styles.cardTitle}>
-          {m.form_split_precised()}
+          {title}
         </h2>
         <button
           className={styles.equalize}
@@ -874,7 +903,7 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
           {m.form_equalize()}
         </button>
       </div>
-      <p className={styles.cardText}>{summaryText(summary)}</p>
+      {text === undefined ? null : <p className={styles.cardText}>{text}</p>}
       {shares === undefined ? null : (
         <ul className={styles.cardShares}>
           {members.flatMap((member) => {
@@ -893,22 +922,25 @@ export function SplitCard({ members, state, dispatch, shortName }: SplitCardProp
   );
 }
 
-/** A member's name on a line, with what the expense owes them when discounts bring their share below zero (`owedTo`). */
+/** A member's name on a line, with what the expense owes them, or what they owe of an income, when discounts bring their share below zero (`owedTo`). */
 function MemberName({
+  income,
   id,
   shortName,
   owed,
   mine,
 }: {
+  readonly income: boolean;
   readonly id: MemberId;
   readonly shortName: (id: MemberId) => string;
   readonly owed: number;
   readonly mine: boolean;
 }) {
+  const words = income ? (mine ? m.operation_owes_me : m.operation_owes) : mine ? m.operation_owed_me : m.operation_owed;
   return (
     <span className={styles.name}>
       {shortName(id)}
-      {owed > 0 ? <span className={styles.owed}>{(mine ? m.operation_owed_me : m.operation_owed)({ amount: formatCents(owed) })}</span> : null}
+      {owed > 0 ? <span className={styles.owed}>{words({ amount: formatCents(owed) })}</span> : null}
     </span>
   );
 }

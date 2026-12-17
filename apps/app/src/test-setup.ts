@@ -23,4 +23,5 @@ afterEach(() => {
   resetNetwork();
   localStorage.clear();
   sessionStorage.clear();
+  window.history.replaceState(null, '');
 });

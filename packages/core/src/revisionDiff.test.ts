@@ -577,6 +577,18 @@ describe('compareRevisions', () => {
       expect(fields(before, revision({ entry: refunded(-833) }))).toStrictEqual([]);
     });
 
+    it('tells the amount alone when fixed amounts keep their proportions, to the rounding of a cent', () => {
+      const thirds = (amounts: Record<string, number>) => revision({ entry: { ...inAmounts(amounts), kind: 'income' }, refundOf: 'chalet' });
+      const before = thirds({ agathe: 3333, basile: 3334, capucine: 3333 });
+      expect(fields(before, thirds({ agathe: 1667, basile: 1666, capucine: 1667 }))).toStrictEqual(['amount']);
+      expect(fields(before, thirds({ agathe: 2000, basile: 1500, capucine: 1500 }))).toStrictEqual(['amount', 'split']);
+      expect(fields(before, thirds({ agathe: 2500, basile: 2500 }))).toStrictEqual(['amount', 'split']);
+      expect(fields(before, thirds({ agathe: 3334, basile: 3333, capucine: 3333 }))).toStrictEqual(['split']);
+      // An expense in fixed amounts says it was split again: its amounts were typed.
+      const typed = revision({ entry: inAmounts({ agathe: 1000, basile: 3000 }) });
+      expect(fields(typed, revision({ entry: inAmounts({ agathe: 2000, basile: 6000 }) }))).toStrictEqual(['amount', 'split']);
+    });
+
     it('gives the expense after the day, where the summary says it', () => {
       const before = revision({ entry: received(4000) });
       const after = revision({ title: 'Remboursé', date: '2026-11-22', entry: received(5000), refundOf: 'chalet' });

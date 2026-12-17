@@ -20,7 +20,7 @@ import { Balances } from './Balances.tsx';
 import { BottomNav, chromeOf } from './BottomNav.tsx';
 import { CapturesNotKeptBand } from './CapturesNotKeptBand.tsx';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
-import { EditOperation, NewExpense, NewReimbursement } from './Forms.tsx';
+import { EditOperation, NewExpense, NewIncome, NewReimbursement } from './Forms.tsx';
 import { GroupEmojiDetail } from './GroupEmojiDetail.tsx';
 import { GroupEmojiImport } from './GroupEmojiImport.tsx';
 import { GroupEmojiList } from './GroupEmojiList.tsx';
@@ -358,6 +358,9 @@ export function GroupHome({
         </Route>
         <Route path="/nouvelle-depense">
           <NewExpense view={view} />
+        </Route>
+        <Route path="/nouveau-revenu">
+          <NewIncome view={view} />
         </Route>
         <Route path="/nouveau-remboursement">
           <NewReimbursement view={view} />

@@ -5,9 +5,10 @@ import { createPortal } from 'react-dom';
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatRecorded } from '../model/dates.ts';
-import { deletionsIn, type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
+import { deletionsIn, refundsOfDeleted, type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
+import { refundedTotal } from '../model/refund.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Band, BandDetail, BandTitle } from './Band.tsx';
@@ -18,7 +19,7 @@ import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import { FieldDiff, ShareBadges } from './VersionDiff.tsx';
-import { type GroupView, shortName } from './view.ts';
+import { type GroupView, refundedText, shortName } from './view.ts';
 
 /** A restoration just queued, which the band of the history says and can undo. */
 export interface Restored {
@@ -173,6 +174,8 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
   // A state is read at the next render: a second touch in the same frame would get through it.
   const working = useRef(false);
   const shown = sending ?? live;
+  // The incomes given back on an expense come back with it (decision `docs/decisions/revenus.md`).
+  const refunds = useMemo(() => refundsOfDeleted(id, view.history, view.outbox), [id, view.history, view.outbox]);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -223,6 +226,7 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
         <Content
           view={view}
           target={shown}
+          refunds={refunds}
           titleId={titleId}
           today={today}
           sending={sending !== undefined}
@@ -239,6 +243,7 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
 function Content({
   view,
   target,
+  refunds,
   titleId,
   today,
   sending,
@@ -248,6 +253,7 @@ function Content({
 }: {
   readonly view: GroupView;
   readonly target: Restoration;
+  readonly refunds: ReturnType<typeof refundsOfDeleted>;
   readonly titleId: string;
   readonly today: string;
   readonly sending: boolean;
@@ -272,7 +278,17 @@ function Content({
       <h2 id={titleId} className={sheet.sheetTitle}>
         {back ? m.undelete_title({ title: target.source.title }) : m.restore_title({ number: String(target.number) })}
       </h2>
-      <p className={styles.text}>{text}</p>
+      <p className={styles.text}>
+        {text}
+        {deletion === undefined || refunds.length === 0
+          ? null
+          : ` ${refundedText(refundedTotal(refunds), refunds.length, {
+              one: m.undelete_refund_one,
+              many: m.undelete_refund,
+              oneTimes: m.undelete_refunds_one,
+              manyTimes: m.undelete_refunds,
+            })}`}
+      </p>
       {back || diff.changes.length === 0 ? null : (
         <div className={styles.changes}>
           {diff.changes.map((change) => (

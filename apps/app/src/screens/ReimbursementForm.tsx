@@ -3,12 +3,12 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { standing } from '../model/balances.ts';
-import { localDay, shortDay } from '../model/dates.ts';
+import { localDay } from '../model/dates.ts';
 import { formatCents } from '../model/money.ts';
 import type { FormErrors, FormState } from '../model/operationForm.ts';
 import { balanceContext, candidates } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
-import { amountError, Box, Case, DateInput, FormBar, invalid, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
+import { amountError, Box, DayCase, FormBar, invalid, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import formStyles from './OperationForm.module.css';
 import styles from './ReimbursementForm.module.css';
@@ -47,7 +47,6 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
     setActive(otherEmpty ? (side === 'from' ? 'to' : 'from') : undefined);
   };
   const sideError = sidesError(errors, state);
-  const dateError = errors.date === undefined ? undefined : m.form_error_date_invalid();
   const context = balanceContext(state.payer, receiver, view.balances);
 
   return (
@@ -113,9 +112,7 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
               <span aria-hidden="true">€</span>
             </span>
           </Box>
-          <Case id={ids.date} label={m.form_date()} value={state.date === '' ? m.form_choose() : shortDay(state.date, today)} error={dateError}>
-            <DateInput id={ids.date} value={state.date} error={dateError} dispatch={dispatch} />
-          </Case>
+          <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
         </div>
         {context === undefined ? null : <p className={styles.context}>{contextText(view, context.member.id, context.balance)}</p>}
         {active === undefined ? null : (

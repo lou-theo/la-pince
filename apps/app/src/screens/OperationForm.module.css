@@ -49,6 +49,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Under the fields, what a change of them leaves as it was. */
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+/* « Répartir comme « Chalet » », under who shares an income split otherwise than its expense. */
+.follow {
+  align-self: flex-start;
+}
+
 /* Two boxes of the same width whatever they show: a long name is cut. */
 .cases {
   display: grid;

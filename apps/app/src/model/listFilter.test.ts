@@ -349,6 +349,15 @@ describe('incomes in a filtered list', () => {
     expect(kept({ involved: [m3], kind: 'income' })).toStrictEqual(['deposit', 'refund']);
   });
 
+  it('keeps as mine one I received without having a share of it, alone or with « Payé par moi », the members of the sheet being those who share', () => {
+    const forOthers = change({ id: 'for-others', date: '2026-11-07', title: 'Avoir', kind: 'income', payer: 'm2', lines: [['m1', 900]] });
+    const mine = (filter: Partial<ListFilter>) =>
+      listing(liveOperations([forOthers, deposit]), [], { ...NO_FILTER, ...filter }, me, today).live.map(({ id }) => id);
+    expect(mine({ involvesMe: true })).toStrictEqual(['for-others']);
+    expect(mine({ involvesMe: true, payers: [me] })).toStrictEqual(['for-others']);
+    expect(mine({ involved: [me] })).toStrictEqual([]);
+  });
+
   it('counts the expenses alone as soon as one shows, and the incomes apart from the reimbursements otherwise', () => {
     expect(heading({ search: 'a' })).toMatchObject({ kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4 });
     expect(heading({ kind: 'income' })).toStrictEqual({

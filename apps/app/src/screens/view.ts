@@ -28,6 +28,7 @@ import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { CaptureAddress } from '../model/capturesOnPhone.ts';
 import type { BalanceLine, OperationView } from '../model/group.ts';
+import { formatCents } from '../model/money.ts';
 import type { CaptureState } from '../sync/captureLoader.ts';
 import type { EmojiError, GroupEditError, PhotoError, TagError } from '../sync/client.ts';
 import type { GroupStore } from '../sync/groupStore.ts';
@@ -206,6 +207,21 @@ export function payerNames(view: GroupView, members: readonly MemberId[], place:
   const ordered = meLast(view, members);
   const [alone] = ordered;
   return ordered.length === 1 && alone !== undefined ? shortName(view, alone, place) : joinNames(ordered.map((id) => shortName(view, id, 'object')));
+}
+
+/**
+ * A sentence about the money given back on an expense, in `count` times: French puts an amount under 2,00 € in the singular, and several times are
+ * said as such when `oneTimes` and `manyTimes` are given.
+ */
+export function refundedText(
+  total: number,
+  count: number,
+  words: Readonly<Record<'one' | 'many', (inputs: { amount: string }) => string>> &
+    Partial<Readonly<Record<'oneTimes' | 'manyTimes', (inputs: { amount: string; count: string }) => string>>>,
+): string {
+  const amount = formatCents(total);
+  const times = total < 200 ? words.oneTimes : words.manyTimes;
+  return count > 1 && times !== undefined ? times({ amount, count: String(count) }) : (total < 200 ? words.one : words.many)({ amount });
 }
 
 /** What the balances count beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */

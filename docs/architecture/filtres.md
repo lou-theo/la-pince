@@ -8,7 +8,7 @@ Une fonction pure garde, dans l'ordre de la liste, les opérations que tous les 
 
 « Payé par moi » n'est que la liste des payeurs réduite à moi, et une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris ; pressé avec « Me concerne », il garde ce qui me concerne ou ce que j'ai payé (une avance sans part comprise), les autres critères se cumulant.
 
-Un revenu n'est jamais gardé par qui a payé, même pour qui l'a reçu (`direction`), et l'est par ses concernés ; le type « Revenus » les garde seuls (décision [Revenus](../decisions/revenus.md), point 7).
+Un revenu n'est jamais gardé par qui a payé, même pour qui l'a reçu (`direction`), et l'est par ses concernés ; « Me concerne » garde aussi celui que j'ai reçu sans y avoir de part, les concernés choisis dans la feuille restant ceux qui ont une part ; le type « Revenus » les garde seuls (décision [Revenus](../decisions/revenus.md), point 7).
 
 Concernés (part non nulle) : tous ou au moins un ; titre comparé sans casse ni accents ; montant sur le montant payé de l'opération (le total de son effet, remises retirées), bornes incluses, lues en centimes par `enteredAmountSchema` comme la saisie, une borne illisible ignorée et signalée.
 

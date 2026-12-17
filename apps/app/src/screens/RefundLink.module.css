@@ -1,0 +1,168 @@
+/* The question under the title, then the expenses that look like it and the way to the others, on as many lines as they need. */
+.link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.question {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Dashed, as a tag suggested: nothing is chosen until it is touched. */
+.offer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px dashed var(--color-accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.offer svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.offerEmoji,
+.chosenEmoji,
+.expenseEmoji {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.offerEmoji {
+  --emoji-size: 1rem;
+  --emoji-default-size: 1rem;
+}
+
+.offerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The expense chosen, in one line as tall as a field. */
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-paid);
+}
+
+.chosenEmoji {
+  --emoji-size: 1.25rem;
+  --emoji-default-size: 1.25rem;
+}
+
+.chosenText {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focused once the expense is chosen, so that a screen reader says it; nothing to touch there. */
+.chosenText:focus {
+  outline: none;
+}
+
+.chosenText strong {
+  font-weight: 600;
+}
+
+/* The sheet to choose another expense. */
+.expenses {
+  list-style: none;
+}
+
+/* Lines out of sight are laid out when they come near: a group may hold hundreds of expenses. */
+.expenses li {
+  border-top: 1px solid var(--color-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.625rem;
+}
+
+.expense {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.625rem;
+  padding: var(--space-2) 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.expenseEmoji {
+  --emoji-size: 1.5rem;
+  --emoji-default-size: 1.5rem;
+
+  width: 2.5rem;
+}
+
+.expenseText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.expenseTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expenseDay {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.expenseAmount {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.expense[data-refunded='true'] .expenseTitle,
+.expense[data-refunded='true'] .expenseAmount {
+  color: var(--color-muted);
+}
+
+.refunded {
+  color: var(--color-accent);
+}

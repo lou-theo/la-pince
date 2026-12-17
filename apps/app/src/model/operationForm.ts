@@ -2,12 +2,14 @@ import {
   type Captures,
   type Cents,
   computeEffect,
+  type CoPayer,
   type Effect,
   type Emoji,
   enteredAmountSchema,
   type Entry,
   entryV1Schema,
   entryV2Schema,
+  incomeEntry,
   type Kind,
   MAX_ENTRY_ITEMS,
   MAX_WEIGHT_HUNDREDTHS,
@@ -17,9 +19,11 @@ import {
   operationSchema,
   operationTitleSchema,
   type RevisionId,
+  type Share,
 } from '@la-pince/core';
 
 import { enteredAmount, type OperationView } from './group.ts';
+import type { IncomeDraft } from './incomeForm.ts';
 import { centsToInput } from './money.ts';
 import { revisionTagsOf, type TagChoices } from './tagForm.ts';
 
@@ -124,6 +128,12 @@ export interface FormState {
   readonly receipt?: ReceiptFill;
   /** The tags touched, by type, or those of the expense opened as written (`tagForm.ts`); absent for none. */
   readonly tags?: TagChoices;
+  /** On an income, the expense it gives money back on. */
+  readonly refundOf?: OperationId | undefined;
+  /** On an income, what its form knows beyond what it saves (`incomeForm.ts`). */
+  readonly income?: IncomeDraft;
+  /** The shares of an income split as its expense, saved as they are in place of an equal split between the members checked (`resolveIncome`). */
+  readonly shares?: readonly Share[] | undefined;
 }
 
 export type FormAction =
@@ -366,10 +376,12 @@ export function editForm(operation: OperationView): FormState {
     ...(operation.captures === undefined ? {} : { captures: operation.captures }),
     // As written, tags the group does not know included: a copy of those it knows would lose one created by another phone since the group was read.
     ...(operation.rawTags === undefined ? {} : { tags: operation.rawTags }),
+    ...(operation.refundOf === undefined ? {} : { refundOf: operation.refundOf }),
     payer: entry.payer,
     coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
     // The amount entered, before the discounts: the effect's total is what was paid.
-    amount: centsToInput(enteredAmount(operation)),
+    // An income says what was received, its form the amount entered as any other.
+    amount: centsToInput(entry.kind === 'income' && entry.version === 2 ? entry.total : enteredAmount(operation)),
     amounts: {},
     weights: {},
     items: [],
@@ -440,15 +452,18 @@ function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>)
 /** Whether the form says something else than when it opened, what a person would lose by leaving it; only the values of the saved mode count. */
 export function hasChanged(initial: FormState, state: FormState): boolean {
   const meaning = (form: FormState) => {
-    const checked = form.checked.toSorted();
-    const mode = form.kind === 'reimbursement' ? form.mode : savedMode(form);
+    // The split of an expense followed is worked out from it, not typed: following it or not is what a person chose,
+    // and leaving the shares saved for those it gives now.
+    const follows = form.income?.follows ?? false;
+    const checked = follows ? [] : form.checked.toSorted();
+    const mode = follows ? 'equal' : form.kind === 'reimbursement' ? form.mode : savedMode(form);
     const lines =
       mode === 'weights'
         ? checked.map((member) => weightHundredthsOf(form, member) ?? weightOf(form, member))
         : mode === 'amounts'
           ? checked.map((member) => typedOf(form, member))
           : [];
-    const items = form.items.map((item) => [
+    const items = (follows ? [] : form.items).map((item) => [
       item.label.trim(),
       (item.description ?? '').trim(),
       item.amount.trim(),
@@ -472,6 +487,9 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
       form.emoji ?? null,
       tags,
       captures,
+      form.refundOf ?? null,
+      follows,
+      follows && form.income?.kept !== undefined,
     ]);
   };
   return meaning(initial) !== meaning(state);
@@ -554,7 +572,7 @@ export function payersTotal(state: FormState): number | undefined {
 }
 
 /** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
-function amountEntered(state: FormState): number | undefined {
+export function amountEntered(state: FormState): number | undefined {
   return state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
 }
 
@@ -847,7 +865,7 @@ export function readEntry(state: FormState): Read<Entry> {
     }
   }
   // The co-payers, each at the amount typed; the first payer pays the rest of the total, the sum of the lines when it is left empty.
-  const coPayers: NeutralCoPayer[] = [];
+  const coPayers: CoPayer[] = [];
   const coPayerErrors: Partial<Record<MemberId, CoPayerError>> = {};
   for (const { member, amount: typed } of state.coPayers) {
     const amount = typedCents(typed.trim());
@@ -894,7 +912,10 @@ export function readEntry(state: FormState): Read<Entry> {
   }
   // Fixed amounts first, as the entries written before separate amounts: the order of the lines changes no share.
   const ordered = [...lines.filter((line) => 'amount' in line), ...lines.filter((line) => 'hundredths' in line)];
-  const entry = writeEntry(state, state.payer, sharedTotal, withoutIdleLines(ordered, items, sharedTotal), items, coPayers);
+  const entry =
+    state.shares !== undefined && state.payer !== undefined
+      ? incomeEntry(state.payer, coPayers, state.shares)
+      : writeEntry(state, state.payer, sharedTotal, withoutIdleLines(ordered, items, sharedTotal), items, coPayers);
   if (entry === undefined) {
     return written(entry);
   }
@@ -910,8 +931,8 @@ export function readEntry(state: FormState): Read<Entry> {
 }
 
 /**
- * What an equal split says next to “For whom”: each share, `low` and `high` differing by the leftover cent. None for a customized split, or while
- * the shares or the total cannot be read.
+ * What an equal split says next to “For whom”: each share, `low` and `high` differing by the leftover cent. None for a customized split, for the
+ * uneven shares of an expense an income follows, or while the shares or the total cannot be read.
  */
 export function eachShare(state: FormState): { readonly low: number; readonly high: number } | undefined {
   const shares = savedMode(state) === 'equal' ? previewShares(state) : undefined;
@@ -921,7 +942,8 @@ export function eachShare(state: FormState): { readonly low: number; readonly hi
   const amounts = shares.map((share) => share.amount);
   // A total under one cent each leaves some members a share of 0, which the effect leaves out.
   const low = shares.length < state.checked.length ? 0 : Math.min(...amounts);
-  return { low, high: Math.max(...amounts) };
+  const high = Math.max(...amounts);
+  return high - low > 1 ? undefined : { low, high };
 }
 
 /** Shares of the form as it stands, whatever its payers: co-payers change who paid and no share, and their amounts in error hide none. */
@@ -949,6 +971,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     ...(state.emoji === undefined ? {} : { emoji: state.emoji }),
     ...(state.captures === undefined ? {} : { captures: state.captures }),
     ...(tags === undefined || state.kind !== 'expense' ? {} : { tags }),
+    ...(state.refundOf === undefined ? {} : { refundOf: state.refundOf }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {

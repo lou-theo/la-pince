@@ -22,7 +22,7 @@ test('the sheet of the types opens from the title of a new expense and closes on
   await expect(sheet.getByRole('button', { name: 'Dépense', exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(sheet.getByRole('button', { name: /^Dépense avec ticket/ })).toBeEnabled();
   await expect(sheet.getByRole('button', { name: 'Remboursement', exact: true })).toBeEnabled();
-  await expect(sheet.getByRole('button', { name: /^Revenu bientôt$/ })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Revenu', exact: true })).toBeEnabled();
   // Escape leaves the form as it was.
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
