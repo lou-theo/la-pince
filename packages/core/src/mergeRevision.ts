@@ -120,7 +120,7 @@ interface Sides {
   readonly base: Side;
   readonly current: Side;
   readonly sent: Side;
-  /** The amounts of the current version that the answer gives too, to people it names one by one: they stay theirs alone. */
+  /** What the answer gives to people it names one by one, under the current version's identifier when both give it: it stays theirs alone. */
   readonly namedTwice: ReadonlySet<ItemId>;
 }
 
@@ -443,7 +443,7 @@ function mergeSplit(base: Side, current: Side, received: Side, report: Report): 
       received.entry,
       once.filter((item) => item !== undefined),
     ),
-    namedTwice: new Set([...received.items.values()].flatMap((item) => (isForAll(received, item) ? [] : (twice.get(item.id) ?? [])))),
+    namedTwice: new Set([...received.items.values()].flatMap((item) => (isForAll(received, item) ? [] : [twice.get(item.id) ?? item.id]))),
   };
   const participants = mergeParticipants(sides, report);
   const fixed = mergeFixed(sides);

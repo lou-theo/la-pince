@@ -529,6 +529,9 @@ describe('mergeRevision, the participants', () => {
     const [left, joined] = [untick('isidore'), join('odilon')];
     expect(outcome([left, bags('a')], [joined, bags('b')])).toStrictEqual(revision([bags('a'), joined, left]));
     expect(outcome([joined, bags('a')], [left, bags('b')])).toStrictEqual(revision([bags('a'), joined, left]));
+    // So it goes when both sides gave them the same identifier.
+    expect(outcome([left, bags('a')], [joined, bags('a')])).toStrictEqual(revision([bags('a'), joined, left]));
+    expect(outcome([joined, bags('a')], [left, bags('a')])).toStrictEqual(revision([bags('a'), joined, left]));
   });
 
   it('takes out someone whose common costs only lost their mark, not who is left with more of them', () => {
