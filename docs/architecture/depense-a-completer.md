@@ -1,8 +1,8 @@
 # Dépense à compléter
 
-Une dépense dont il manque encore des parts : elle se lit partout sans compter nulle part, jusqu'à ce que rien ne manque (décision [Dépense à compléter](../decisions/depense-a-completer.md)).
+Une dépense dont il manque encore des parts : elle se voit partout sans compter nulle part, jusqu'à ce que rien ne manque (décision [Dépense à compléter](../decisions/depense-a-completer.md)).
 
-L'app n'en crée aucune et ne la montre dans aucun écran : une dépense à compléter n'arrive que par l'API.
+L'app la montre sans pouvoir la créer, la compléter ni la modifier : une dépense à compléter n'arrive que par l'API.
 
 ## Saisie version 3
 
@@ -42,13 +42,37 @@ Chaque participant d'une dépense complète se retrouve donc dans la version 2 �
 
 ## Dans l'app
 
-`splitOperations` (`src/model/group.ts`) sépare `operations`, ce qui compte, de `waiting`, les dépenses à compléter et les revenus liés à l'une d'elles ; `groupTotals` et `GroupView` portent les deux. Soldes, statistiques, filtres et remboursements suggérés ne lisent que `operations`, où une version 3 complète est déjà lue comme sa version 2.
+`splitOperations` (`src/model/group.ts`) sépare `operations`, ce qui compte, de `waiting`, les dépenses à compléter et les revenus liés à l'une d'elles ; `alive` réunit les deux dans l'ordre de la liste. `GroupView` porte les trois.
+
+Soldes, statistiques, remboursements suggérés et suggestions de saisie ne lisent que `operations`, où une version 3 complète est déjà lue comme sa version 2. Ce qui montre, nomme ou compte des lignes lit `alive` : liste, détail, filtres, usages des étiquettes et des emoji.
+
+Une dépense à compléter n'a pas d'effet : `paidSide` dit qui a payé et combien, pour toute opération montrée.
 
 La suppression l'emporte : une dépense à compléter supprimée quitte `waiting`, son revenu avec elle.
 
-La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`) ne compte pas les opérations en attente. Elle ne dit donc rien d'une saisie non envoyée qui fait redevenir à compléter une dépense complète sur le serveur, alors que les soldes l'ont déjà retirée.
+La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`, `pendingInBalances`) compte les opérations dont la file d'envoi change les soldes, donc aussi celle qu'elle en sort en la rendant à compléter ; une opération en attente sur le téléphone comme sur le serveur n'en est pas.
 
-Son adresse et celle de sa modification disent qu'elle n'existe pas. Dans l'historique, une version à compléter a sa carte et son montant, sans se déplier (`viewable` faux), donc sans « Voir » ni « Restaurer » ; les flèches d'une version voisine n'y mènent pas.
+## Écrans
+
+Liste : la ligne garde sa date et dit « À compléter » à la place de ma part ; un revenu lié dit « En attente de « Chalet » ».
+
+Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée ne compte que ce qui compte dans les soldes ; la feuille des filtres des statistiques annonce de même ses résultats sans elle.
+
+Détail (`WaitingLine.tsx`) : sous le haut, ce qui reste à attribuer, ou qui n'a rien pris, ou la remise sans preneur, puis « Pas encore dans les soldes. ». Pas de « Modifier » ni de « Annulée ou remboursée ? » ; « Supprimer » reste.
+
+Répartition (`waitingSplit`, `SplitView.tsx`) : les montants à part, « à attribuer » sous un rond « ? » quand personne ne les a pris, puis les participants qui ont un montant fixé ou à qui il manque quelque chose. La part de chacun d'un plat n'est dite que si elle tombe juste, les centimes restants ne se donnant qu'une fois la dépense complète.
+
+L'adresse de sa modification dit qu'elle ne peut pas encore être modifiée.
+
+Revenu lié : il mène à la dépense qu'il attend, reste modifiable et supprimable, et son formulaire nomme la dépense en la disant à compléter.
+
+## Historique et restauration
+
+Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « aucun ».
+
+« Pas encore dans les soldes » ne se dit que du détail vivant, jamais d'une version passée ni d'une dépense supprimée.
+
+La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une dépense supprimée revient à compléter, et un revenu restauré attend sa dépense.
 
 ## Différence entre deux versions
 
@@ -70,8 +94,10 @@ Trois genres d'avis sont lus par le service worker et jamais envoyés : `to_comp
 
 `completion.test.ts` : chaque cas de la règle, et par propriété les mêmes parts et paiements que la version 2 équivalente, leur somme égale au montant payé.
 
-`group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris.
+`group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
+
+`ExpenseToComplete.test.tsx` : les écrans, dont les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
-Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle ne change aucun solde, puis compte au centime une fois complète.
+Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
