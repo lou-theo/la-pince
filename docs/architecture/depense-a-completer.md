@@ -184,7 +184,7 @@ La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
 
 Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
 
-`operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés.
+`operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés. Si la base échoue aussi au moment de retirer les autres, la route répond 500 et ils passent pour relancés jusqu'au lendemain.
 
 ### Automatique
 
@@ -214,7 +214,7 @@ L'index partiel `operations_waiting` ne contient que les dépenses en version 3,
 
 Un passage relit l'historique de 50 dépenses au plus (`MAX_PASS_EXPENSES`), tous groupes confondus, parmi celles dont la dernière version a 9 jours au plus. Au-delà, chaque jour lit la tranche suivante et le journal dit leur nombre (`over`). Un passage manqué ne se rattrape alors qu'au retour de la tranche, et une dépense peut perdre un rappel quand la liste change d'un jour à l'autre ; au-delà de 150, certaines n'auraient pas leur second rappel.
 
-Ni le nombre de versions d'une dépense ni celui des dépenses à compléter d'un groupe relancé ne sont bornés : 1 000 dépenses oubliées dans un groupe coûteraient environ 11 ms de plus.
+Ni le nombre de versions d'une dépense ni celui des dépenses à compléter d'un groupe relancé ne sont bornés : 1 000 dépenses oubliées dans un groupe coûteraient environ 11 ms de plus (mesuré sous Node, dépenses de 20 plats).
 
 Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la lecture des réponses de D1 : 0,15 ms pour 2 dépenses de 5 versions, 5 ms pour 50 dépenses de 15 versions à 20 plats, 17 ms à 100 plats. L'offre gratuite donne 10 ms par passage ; l'usage réel reste à lire dans les journaux de Cloudflare.
 
