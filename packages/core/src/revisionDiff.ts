@@ -305,11 +305,16 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
   });
 }
 
-/** What an entry says, whatever its version: one that misses nothing says what its version 2 says, and a separate amount what `saidBy` keeps. */
+/**
+ * What an entry says, whatever its version: one that misses nothing says what its version 2 says, and a separate amount what `saidBy` keeps. While
+ * something is missing, the mark of common costs says something too: it decides who is waited for.
+ */
 function entryContent(entry: Entry): object {
-  const said = fullEntry(entry) ?? entry;
+  const full = fullEntry(entry);
+  const said = full ?? entry;
   const items = itemsOf(said);
-  return items.length === 0 ? said : { ...said, items: items.map(saidBy) };
+  const saidHere = (item: EntryItem) => (full === undefined && item.common === true ? { ...saidBy(item), common: true } : saidBy(item));
+  return items.length === 0 ? said : { ...said, items: items.map(saidHere) };
 }
 
 // The tags and the captures as `fieldChanges` compares them, the captures as a set: the app never reorders the captures of an expense without

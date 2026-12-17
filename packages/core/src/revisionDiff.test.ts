@@ -814,6 +814,23 @@ describe('the identifier and the mark of common costs of a separate amount', () 
     expect(sameContent(dinnerV1, marked)).toBe(true);
   });
 
+  it('are another content by the mark alone while something is missing, since it decides who is waited for', () => {
+    const waiting = (said: object) =>
+      revision({
+        entry: {
+          version: 3,
+          kind: 'expense',
+          payer: 'basile',
+          total: 1000,
+          participants: ['agathe', 'basile'],
+          lines: [],
+          items: [{ id: 'line-1', amount: 400, members: ['agathe', 'basile'], ...said }],
+        },
+      });
+    expect(sameContent(waiting({}), waiting({ common: true }))).toBe(false);
+    expect(sameContent(waiting({}), waiting({ id: 'line-9' }))).toBe(true);
+  });
+
   it('match two separate amounts alike one to one, whatever their identifiers', () => {
     const twins = revision({
       entry: dinner(8401, [
