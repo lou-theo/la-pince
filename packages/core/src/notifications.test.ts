@@ -212,30 +212,164 @@ describe('noticesByMember', () => {
 const keys = { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) };
 
 describe('noticesByMember about an expense to complete', () => {
-  const bar = (revisionId: string, lines: { member: string; amount: number }[]): Operation =>
-    operationSchema.parse({
-      id: 'bar',
-      revisionId,
-      title: 'Bar',
-      date: '2026-11-19',
-      author: 'max',
-      entry: { version: 3, kind: 'expense', payer: 'max', total: 2500, participants: ['lea', 'tom'], lines },
+  type Amounts = Readonly<Record<string, number>>;
+  const linesOf = (amounts: Amounts) => Object.entries(amounts).map(([member, amount]) => ({ member, amount }));
+  const bar = (fields: object): Operation => {
+    revisions += 1;
+    return operationSchema.parse({ id: 'bar', revisionId: `bar${String(revisions)}`, title: 'Bar', date: '2026-11-19', author: 'max', ...fields });
+  };
+  const everyone = ['lea', 'max', 'tom'];
+  // 25,00 € paid by Zoé, who takes no part in it, for Léa, Max and Tom unless told otherwise.
+  const expense = (
+    amounts: Amounts,
+    { participants = everyone, items, payer = 'zoe', ...fields }: { participants?: string[]; items?: object[]; payer?: string; author?: string } = {},
+  ) =>
+    bar({
+      entry: { version: 3, kind: 'expense', payer, total: 2500, participants, lines: linesOf(amounts), ...(items && { items }) },
+      ...fields,
     });
-  const opened = bar('rev-opened', [{ member: 'lea', amount: 1000 }]);
-  const complete = bar('rev-complete', [
-    { member: 'lea', amount: 1000 },
-    { member: 'tom', amount: 1500 },
-  ]);
+  // The version 2 the same expense becomes once complete.
+  const full = (amounts: Amounts, fields: { author?: string; title?: string } = {}) =>
+    bar({ entry: { version: 2, kind: 'expense', payer: 'zoe', total: 2500, lines: linesOf(amounts) }, ...fields });
+  const deletion = (fields: { author?: string } = {}) => bar({ deleted: true, ...fields });
+  const told = (before: Operation | undefined, ...written: Operation[]) =>
+    Object.fromEntries(
+      [...noticesByMember(before === undefined ? new Map() : previousOf(before), written)].map(([member, list]) => [
+        member,
+        list.map((notice) => notice.kind).join(),
+      ]),
+    );
 
-  it('tells no one while it misses something, deleted included', () => {
-    expect(noticesByMember(new Map(), [opened])).toStrictEqual(new Map());
-    const gone = operationSchema.parse({ id: 'bar', revisionId: 'rev-gone', title: 'Bar', date: '2026-11-19', author: 'max', deleted: true });
-    expect(noticesByMember(previousOf(opened), [gone])).toStrictEqual(new Map());
+  const maxAnswered = expense({ max: 1000 });
+  const complete = full({ lea: 700, max: 1000, tom: 800 });
+
+  it('asks those it waits for when it is created or restored, not its author nor a payer who takes no part in it', () => {
+    expect(told(undefined, maxAnswered)).toStrictEqual({ lea: 'to_complete', tom: 'to_complete' });
+    expect(told(deletion(), maxAnswered)).toStrictEqual({ lea: 'to_complete', tom: 'to_complete' });
+    expect(told(undefined, expense({}))).toStrictEqual({ lea: 'to_complete', tom: 'to_complete' });
+    expect(told(undefined, expense({ lea: 500 }))).toStrictEqual({ tom: 'to_complete' });
+    expect(noticesByMember(new Map(), [maxAnswered]).get('lea' as MemberId)).toStrictEqual([
+      { kind: 'to_complete', operationId: 'bar', title: 'Bar', author: 'max' },
+    ]);
   });
 
-  it('tells a change, no other kind being sent yet, to those it affects once complete and those it affected before', () => {
-    expect(notified(noticesByMember(previousOf(opened), [complete]))).toStrictEqual({ lea: ['changed bar Bar'], tom: ['changed bar Bar'] });
-    expect(notified(noticesByMember(previousOf(complete), [opened]))).toStrictEqual({ lea: ['changed bar Bar'], tom: ['changed bar Bar'] });
+  it('asks every participant and payer when it is created with something left though nobody is missing', () => {
+    expect(told(undefined, expense({ lea: 500, max: 1000, tom: 500 }))).toStrictEqual({ lea: 'to_complete', tom: 'to_complete', zoe: 'to_complete' });
+  });
+
+  it('tells nothing while the others answer, nor when a part is taken back', () => {
+    expect(told(maxAnswered, expense({ max: 1000, lea: 500 }, { author: 'lea' }))).toStrictEqual({});
+    expect(told(expense({ max: 1000, lea: 500 }), expense({ max: 1500 }))).toStrictEqual({});
+    const pizza = (member: string) => expense({ max: 1000 }, { items: [{ id: 'pizza', amount: 900, members: [member] }] });
+    expect(told(pizza('lea'), pizza('tom'))).toStrictEqual({});
+    expect(told(maxAnswered, expense({ max: 1000 }, { participants: ['lea', 'max'] }))).toStrictEqual({});
+  });
+
+  it('asks a participant added since, alone, unless they already have a part', () => {
+    const before = expense({ max: 1000 }, { participants: ['lea', 'max'] });
+    expect(told(before, maxAnswered)).toStrictEqual({ tom: 'to_complete' });
+    expect(told(before, expense({ max: 1000, tom: 500 }))).toStrictEqual({});
+    expect(told(before, expense({ max: 1000 }, { participants: ['lea', 'max', 'zoe'] }))).toStrictEqual({ zoe: 'to_complete' });
+  });
+
+  it('asks everyone, once, when something is left and nobody is missing any more', () => {
+    const before = expense({ max: 1000, lea: 500 });
+    const left = expense({ max: 1000, lea: 500, tom: 500 }, { author: 'tom' });
+    expect(told(before, left)).toStrictEqual({ lea: 'to_complete', max: 'to_complete', zoe: 'to_complete' });
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 600 }, { author: 'tom' }))).toStrictEqual({});
+    // Unticking the last one missing leaves nobody missing either.
+    expect(told(before, expense({ max: 1000, lea: 500 }, { participants: ['lea', 'max'] }))).toStrictEqual({
+      lea: 'to_complete',
+      zoe: 'to_complete',
+    });
+    // A participant added with a part of their own finds the expense waiting for them as for the others.
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 500, ana: 100 }, { participants: [...everyone, 'ana'] }))).toStrictEqual({
+      ana: 'to_complete',
+    });
+    // The payer, asked like everyone, then added as a participant: now the one it waits for. A new payer who takes no part is not asked again.
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 500 }, { participants: [...everyone, 'zoe'] }))).toStrictEqual({ zoe: 'to_complete' });
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 500 }, { payer: 'ana' }))).toStrictEqual({});
+  });
+
+  it('tells every participant and payer that it is complete, but the author', () => {
+    expect(told(expense({ max: 1000, lea: 700 }), full({ lea: 700, max: 1000, tom: 800 }, { author: 'tom' }))).toStrictEqual({
+      lea: 'completed',
+      max: 'completed',
+      zoe: 'completed',
+    });
+    // Written in version 3 too.
+    expect(told(maxAnswered, expense({ lea: 700, max: 1000, tom: 800 }))).toStrictEqual({ lea: 'completed', tom: 'completed', zoe: 'completed' });
+    // Tom, unticked on the way, took nothing.
+    expect(told(maxAnswered, full({ lea: 1500, max: 1000 }))).toStrictEqual({ lea: 'completed', zoe: 'completed' });
+  });
+
+  it('tells that it is complete to a participant whose discount takes their whole share away', () => {
+    const items = [
+      { id: 'pizza', amount: 900, members: ['lea'] },
+      { id: 'promo', amount: -900, members: ['lea'] },
+    ];
+    expect(told(expense({ max: 1000 }, { items }), expense({ max: 1000, tom: 600 }, { items }))).toStrictEqual({
+      lea: 'completed',
+      tom: 'completed',
+      zoe: 'completed',
+    });
+  });
+
+  it('tells its deletion to its participants and payers', () => {
+    expect(told(maxAnswered, deletion())).toStrictEqual({ lea: 'deleted', tom: 'deleted', zoe: 'deleted' });
+  });
+
+  it('asks those a complete expense waits for again, and tells a change to the others it affected', () => {
+    expect(told(complete, expense({ lea: 700, max: 1000 }))).toStrictEqual({ lea: 'changed', tom: 'to_complete', zoe: 'changed' });
+    expect(told(complete, expense({ lea: 700, max: 1000, tom: 500 }))).toStrictEqual({ lea: 'to_complete', tom: 'to_complete', zoe: 'to_complete' });
+    expect(told(complete, expense({ lea: 700, max: 1000 }, { participants: ['lea', 'max'] }))).toStrictEqual({
+      lea: 'to_complete',
+      tom: 'changed',
+      zoe: 'to_complete',
+    });
+  });
+
+  it('tells a complete expense like any other', () => {
+    expect(told(complete, full({ lea: 700, max: 1000, tom: 800 }, { title: 'Bars' }))).toStrictEqual({
+      lea: 'changed',
+      tom: 'changed',
+      zoe: 'changed',
+    });
+  });
+
+  it('makes one notice of what one batch did, from the version before it to the last one', () => {
+    expect(told(undefined, maxAnswered, complete)).toStrictEqual({ lea: 'added', tom: 'added', zoe: 'added' });
+    expect(told(undefined, maxAnswered, deletion())).toStrictEqual({});
+    expect(told(undefined, maxAnswered, expense({ max: 1000, lea: 500 }))).toStrictEqual({ tom: 'to_complete' });
+    expect(told(maxAnswered, expense({ max: 1000, lea: 500 }), complete)).toStrictEqual({ lea: 'completed', tom: 'completed', zoe: 'completed' });
+    expect(told(complete, maxAnswered, complete)).toStrictEqual({ lea: 'changed', tom: 'changed', zoe: 'changed' });
+  });
+
+  it('does not ask a member for what they gave later in the same batch, sent by a phone used by two members', () => {
+    expect(told(undefined, maxAnswered, full({ lea: 700, max: 1000, tom: 800 }, { author: 'tom' }))).toStrictEqual({
+      lea: 'added',
+      max: 'completed',
+      zoe: 'added',
+    });
+    expect(told(undefined, maxAnswered, expense({ max: 1000, lea: 500 }, { author: 'lea' }))).toStrictEqual({ tom: 'to_complete' });
+  });
+
+  it('tells of an income that gives money back on it like of any income, and of nothing about the income when it completes', () => {
+    const refund = operationSchema.parse({
+      id: 'refund',
+      revisionId: 'rev-refund',
+      title: 'Consigne',
+      date: '2026-11-19',
+      author: 'max',
+      refundOf: 'bar',
+      entry: { version: 1, kind: 'income', payer: 'max', total: 200, lines: [{ member: 'lea', weight: 1 }] },
+    });
+    expect(notified(noticesByMember(previousOf(maxAnswered), [refund]))).toStrictEqual({ lea: ['added refund Consigne'] });
+    expect(notified(noticesByMember(previousOf(maxAnswered, refund), [complete]))).toStrictEqual({
+      lea: ['completed bar Bar'],
+      tom: ['completed bar Bar'],
+      zoe: ['completed bar Bar'],
+    });
   });
 });
 

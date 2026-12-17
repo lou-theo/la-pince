@@ -100,19 +100,33 @@ Plusieurs conflits : `RANK` dit lequel est rendu. `unknown_base` ne vient jamais
 
 Le serveur accepte et rend la version 3 par le schéma du cœur, sans migration ; il contrôle aussi ses participants (`unknownMembers`).
 
-Une dépense à compléter ne prévient personne.
+Repères des avis : `kindOf` et `isAsked`, `packages/core/src/notifications.ts` ; l'auteur d'une version n'en reçoit jamais d'avis.
 
-Une dépense qui devient complète, ou qui ne l'est plus, envoie « a modifié » à ceux que touche sa version complète.
+Créée à compléter, ou restaurée ainsi après une suppression, elle envoie `to_complete` à ceux de `waitingFor` : un payeur qui ne partage pas la dépense n'est donc prévenu qu'à la fin, sauf s'il reste quelque chose sans que personne ne manque.
+
+Tant qu'elle reste à compléter, une version ne prévient que dans deux cas, par `to_complete` : le participant ajouté que la dépense attend, lui seul ; tous les participants et payeurs, une fois, quand plus personne ne manque (le dernier a quelque chose à lui, ou a été décoché) et qu'il reste pourtant de quoi attribuer. Qui perd ce qu'il avait pris n'est pas prévenu.
+
+Devenue complète, elle envoie `completed` à tous ses participants et payeurs, même à celui dont une remise annule la part ; un participant décoché entre-temps ne reçoit rien.
+
+Supprimée à compléter, elle envoie `deleted` à ses participants et payeurs.
+
+Complète puis de nouveau à compléter, elle envoie `to_complete` à ceux qu'elle attend et `changed` aux autres que touchait sa version complète.
+
+Créée et complétée par la même personne dans le même envoi, elle n'envoie que `added`.
+
+Si un membre complète, dans le même envoi, ce qu'un autre lui y laissait (deux membres sur un téléphone hors ligne), il ne reçoit pas `to_complete`, sauf si elle l'attend encore.
 
 Un revenu lié à une dépense à compléter prévient comme tout revenu, les avis ne lisant que son propre effet.
 
-Trois genres d'avis sont lus par le service worker et jamais envoyés : `to_complete`, `completed`, et `reminder`, seul sans auteur.
+Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et jamais envoyé.
 
 ## Tests
 
 `completion.test.ts` : chaque cas de la règle, et par propriété les mêmes parts et paiements que la version 2 équivalente, leur somme égale au montant payé.
 
 `mergeRevision.test.ts` : chaque champ changé d'un côté, de l'autre, pareil et différemment, chaque conflit, et par propriété : personne ne reçoit ce qu'aucun des deux côtés n'a dit, ni deux fois ce que chacun a dit une fois, et deux réponses qui prennent des plats ou donnent des montants passent dans les deux ordres ou dans aucun, aux mêmes parts.
+
+`notifications.test.ts` (cœur) : qui reçoit quel avis à chaque passage entre absente, à compléter, complète et supprimée ; celui du serveur en rejoue les principaux depuis la base, et une version d'une autre requête intercalée.
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
 

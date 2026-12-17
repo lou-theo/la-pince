@@ -157,6 +157,8 @@ const parseOperation = (content: string): Operation => operationSchema.parse(JSO
 /**
  * Queues one message to each phone of each member the revisions just written concern (`noticesByMember`), and returns how many. Reads the
  * revisions back from the database, with the version of each operation before them, so that the request that wrote them answers first.
+ * Called once per request, with every revision it wrote. When another request wrote a revision of an operation in between, what this one wrote before
+ * it is left out, so that a completion the other request told is not told twice.
  */
 export async function queueNotifications(notifier: Notifier, groupId: GroupId, revisionIds: readonly RevisionId[], subject: string): Promise<number> {
   const { db } = notifier;
@@ -164,21 +166,29 @@ export async function queueNotifications(notifier: Notifier, groupId: GroupId, r
     .prepare(`SELECT seq, content FROM revisions WHERE group_id = ? AND revision_id IN (SELECT value FROM json_each(?)) ORDER BY seq`)
     .bind(groupId, JSON.stringify(revisionIds))
     .all<{ seq: number; content: string }>();
-  const written = writtenRows.map((row) => parseOperation(row.content));
-  const firstSeq = writtenRows[0]?.seq;
-  if (firstSeq === undefined || written.every((operation) => operation.author === undefined)) {
+  const rows = writtenRows.map(({ seq, content }) => ({ seq, operation: parseOperation(content) }));
+  if (rows.every(({ operation }) => operation.author === undefined)) {
     return 0;
   }
-  // SQLite takes the bare column `content` from the row of `MAX(seq)`: the last revision of each operation before the batch.
+  const lastSeqs = Object.fromEntries(rows.map(({ seq, operation }) => [operation.id, seq]));
+  // SQLite takes the bare column `content` from the row of `MAX(seq)`: the last revision of each operation another request wrote before the last
+  // one of this request.
   const { results: previousRows } = await db
     .prepare(
-      `SELECT content, MAX(seq) FROM revisions WHERE group_id = ? AND operation_id IN (SELECT value FROM json_each(?)) AND seq < ? GROUP BY operation_id`,
+      `SELECT content, MAX(seq) AS seq FROM revisions
+       WHERE group_id = ?1 AND operation_id IN (SELECT key FROM json_each(?2)) AND seq < (SELECT value FROM json_each(?2) WHERE key = operation_id)
+         AND revision_id NOT IN (SELECT value FROM json_each(?3)) GROUP BY operation_id`,
     )
-    .bind(groupId, JSON.stringify([...new Set(written.map((operation) => operation.id))]), firstSeq)
-    .all<{ content: string }>();
-  const previous = new Map<OperationId, Operation>(
-    previousRows.map((row) => parseOperation(row.content)).map((operation) => [operation.id, operation]),
-  );
+    .bind(groupId, JSON.stringify(lastSeqs), JSON.stringify(revisionIds))
+    .all<{ seq: number; content: string }>();
+  const previousSeqs = new Map<OperationId, number>();
+  const previous = new Map<OperationId, Operation>();
+  for (const { seq, content } of previousRows) {
+    const operation = parseOperation(content);
+    previousSeqs.set(operation.id, seq);
+    previous.set(operation.id, operation);
+  }
+  const written = rows.filter(({ seq, operation }) => seq > (previousSeqs.get(operation.id) ?? 0)).map(({ operation }) => operation);
   const notices = noticesByMember(previous, written);
   if (notices.size === 0) {
     return 0;
