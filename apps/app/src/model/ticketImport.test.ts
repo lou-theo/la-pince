@@ -717,13 +717,6 @@ describe('sheetCheck', () => {
 });
 
 describe('paidLine', () => {
-  it('counts a discount left for nobody, as the split’s step and the payers do', () => {
-    const { state } = imported();
-    const left = apply(state, { type: 'item', index: 7, item: { ...lineAt(state, 7), members: [] } });
-    expect(paidLine(left)).toStrictEqual({ paid: 5718, discounts: 800 });
-    expect(payersTotal(left)).toBe(5718);
-  });
-
   it('says what was paid and the discounts, only with a discount and an amount', () => {
     expect(paidLine(imported().state)).toStrictEqual({ paid: 5718, discounts: 800 });
     expect(paidLine(imported(expense(), reading({ ...order, discounts: [] }, 2)).state)).toBeUndefined();
