@@ -2,6 +2,7 @@ import { encryptNotification, vapidHeaders } from '@block65/webcrypto-web-push';
 import {
   type GroupId,
   groupIdSchema,
+  isReminder,
   MAX_PUSH_NOTICES,
   type MemberId,
   memberIdSchema,
@@ -270,7 +271,7 @@ export type Send = (endpoint: string, init: RequestInit) => Promise<Response>;
  * have, drawn by each phone, keeps it from telling the group, or that two phones share one.
  */
 async function topicOf({ groupId, keys, message }: NotificationMessage): Promise<string | undefined> {
-  if (message.type !== 'operations' || !message.notices.every((notice) => notice.kind === 'reminder')) {
+  if (!isReminder(message)) {
     return undefined;
   }
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`reminder ${groupId} ${keys.auth}`));

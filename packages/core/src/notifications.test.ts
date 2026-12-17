@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemberId, OperationId } from './ids.ts';
 import {
   endpointRequestSchema,
+  isReminder,
   MAX_PUSH_NOTICES,
   type Notice,
   noticesByMember,
@@ -419,6 +420,16 @@ describe('request and response schemas', () => {
   it('reads a public key of 65 bytes in base64url', () => {
     expect(pushKeyResponseSchema.parse({ publicKey: keys.p256dh })).toStrictEqual({ publicKey: keys.p256dh });
     expect(pushKeyResponseSchema.safeParse({ publicKey: 'abc' }).success).toBe(false);
+  });
+});
+
+describe('isReminder', () => {
+  it('is a message with reminders alone', () => {
+    const reminder = { kind: 'reminder', operationId: 'op1', title: 'Bar' };
+    const added = { kind: 'added', operationId: 'op2', title: 'Bar', author: 'm1', authorName: 'Alice' };
+    const told = (...notices: object[]) => isReminder(pushMessageSchema.parse({ type: 'operations', groupId: 'g1', count: 2, notices }));
+    expect([told(reminder), told(reminder, reminder), told(reminder, added), told(added)]).toStrictEqual([true, true, false, false]);
+    expect(isReminder(pushMessageSchema.parse({ type: 'test', groupId: 'g1' }))).toBe(false);
   });
 });
 

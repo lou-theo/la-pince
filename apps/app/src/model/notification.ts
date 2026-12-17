@@ -1,4 +1,4 @@
-import type { PushMessage } from '@la-pince/core';
+import { isReminder, type PushMessage } from '@la-pince/core';
 
 import { m } from '../i18n/paraglide/messages.js';
 
@@ -54,7 +54,7 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
   if (message === undefined) {
     return fallback();
   }
-  const reminds = message.type === 'operations' && message.notices.every((notice) => notice.kind === 'reminder');
+  const reminds = isReminder(message);
   const replaces = reminds ? { tag: `reminder-${message.groupId}` } : {};
   if (group === undefined) {
     return { ...fallback(), ...replaces };
