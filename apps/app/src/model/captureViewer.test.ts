@@ -287,7 +287,7 @@ describe('reopened', () => {
   it('takes a line read and not found as taken out by hand, the promo out of the amount read, and leaves a label retyped as typed', () => {
     const removed = apply(imported(), { type: 'removeItem', index: 7 }, { type: 'amount', value: '65,18' });
     const state = reopened(reopen(retype(removed, 2, { label: 'Poulet frit' })), AB, ['a', 'b']);
-    expect(state.items[2]).toStrictEqual({ label: 'Poulet frit', amount: '15,50', members: [...four] });
+    expect(state.items[2]).toStrictEqual({ id: expect.any(String) as unknown, label: 'Poulet frit', amount: '15,50', members: [...four] });
     expect(state.receipt?.dismissed.map((mark) => [mark.list, mark.sources, mark.touched])).toStrictEqual([
       ['dishes', [{ capture: 'a', row: 5 }], false],
       ['discounts', [{ capture: 'b', row: 6 }], false],

@@ -6,7 +6,7 @@
 
 08/12/2026, description d'un montant à part (décision [Import de ticket](import-de-ticket.md), point 37), description voulue par le mainteneur (« ok reco ») ; sa forme est un choix de l'assistant : une clé facultative du montant à part de la version 2, sans version 3 ni lecture livrée avant l'écriture.
 
-17/12/2026, identifiant et marque « frais communs » d'un montant à part (décision [Dépense à compléter](depense-a-completer.md), points 17 à 19), choix de l'assistant : deux clés facultatives de la version 2, sans effet sur aucun calcul, écrites par les seules dépenses à compléter, gardées une fois complètes ; un identifiant en double (`duplicate_item`) et une remise marquée (`common_discount`) sont refusés.
+17/12/2026, identifiant et marque « frais communs » d'un montant à part (décision [Dépense à compléter](depense-a-completer.md), points 17 à 19), choix de l'assistant : deux clés facultatives de la version 2, sans effet sur aucun calcul, écrites par toute dépense, complète d'emblée ou non ; un identifiant en double (`duplicate_item`) et une remise marquée (`common_discount`) sont refusés.
 
 ## Décision
 

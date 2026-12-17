@@ -870,29 +870,11 @@ function waitingEntry(
   }).data;
 }
 
-/**
- * Whether a separate amount added to an ordinary expense is written with an identifier, and a new mark of common costs with it. Off: a phone whose app
- * dates from before both were read refuses the whole page of changes that holds one. On an expense to complete, whose version asks for them, they
- * always are.
- */
-const IDENTIFIES_ORDINARY_ITEMS = false;
-
-/**
- * The separate amounts of an expense as it is written, those added here given an identifier; the only place that draws one. While an ordinary expense
- * has none (`ordinary`), nor is the mark of common costs written without one.
- */
-export function withItemIds(state: FormState, ordinary = IDENTIFIES_ORDINARY_ITEMS): FormState {
-  const identified = state.kind === 'expense' && (ordinary || state.toComplete === true);
-  return {
-    ...state,
-    items: state.items.map((item) => {
-      if (item.id !== undefined) {
-        return item;
-      }
-      const { common, ...unmarked } = item;
-      return identified ? { ...item, id: itemIdSchema.parse(crypto.randomUUID()) } : common === undefined ? item : unmarked;
-    }),
-  };
+/** The separate amounts of an expense as it is written, those added here given an identifier; the only place that draws one. An income has none. */
+export function withItemIds(state: FormState): FormState {
+  return state.kind === 'expense'
+    ? { ...state, items: state.items.map((item) => (item.id === undefined ? { ...item, id: itemIdSchema.parse(crypto.randomUUID()) } : item)) }
+    : state;
 }
 
 /**
@@ -975,10 +957,10 @@ function written(entry: Entry | undefined): Read<Entry> {
 
 /**
  * The entry the form describes, or what keeps it from being one: of an expense to complete, its version 3 while something is missing, which is no error,
- * then the version 2 that says the same. `ordinaryIds` as `withItemIds` has it.
+ * then the version 2 that says the same.
  */
-export function readEntry(form: FormState, ordinaryIds?: boolean): Read<Entry> {
-  const state = withItemIds(form, ordinaryIds);
+export function readEntry(form: FormState): Read<Entry> {
+  const state = withItemIds(form);
   const toComplete = state.toComplete === true;
   const errors: {
     payer?: 'required' | 'nothing_left';
