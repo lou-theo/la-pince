@@ -167,7 +167,7 @@ test('an expense with a discount written through the API shows the amount entere
       payer: idOf('Basile'),
       total: 3_000,
       lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
-      items: [{ label: 'Code promo', amount: -1_500, members: [idOf('Agathe')] }],
+      items: [{ id: 'promo', label: 'Code promo', amount: -1_500, members: [idOf('Agathe')] }],
     },
   });
   if (!('entry' in operation)) {
