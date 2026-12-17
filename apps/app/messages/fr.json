@@ -532,6 +532,7 @@
   "notification_to_complete": "{author} me laisse « {title} » à compléter",
   "notification_completed": "« {title} » est complète et compte dans les soldes",
   "notification_reminder": "« {title} » attend que je la complète",
+  "notification_reminders": "{count} dépenses à compléter",
   "notification_more": "Et {count} de plus",
   "notifications_enable": "Activer les notifications",
   "notifications_explanation": "Une notification quand une dépense qui me concerne change.",

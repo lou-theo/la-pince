@@ -1,4 +1,4 @@
-import { apiErrorSchema, pushKeyResponseSchema } from '@la-pince/core';
+import { apiErrorSchema, pushKeyResponseSchema, remindedResponseSchema, remindersResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -46,6 +46,31 @@ const storedSubscriptions = async (groupId: string) => {
   return (await DB.prepare('SELECT endpoint, member_id AS member FROM subscriptions WHERE group_id = ? ORDER BY endpoint').bind(groupId).all())
     .results;
 };
+
+// An expense of 30.00 € at 10.00 € a dish, where each of `missing` has nothing.
+const toComplete = (id: string, missing: readonly string[], revision = 1) => ({
+  id,
+  revisionId: `${id}-r${String(revision)}`,
+  title: `Secret ${id}`,
+  date: '2026-12-14',
+  author: 'alice',
+  entry: {
+    version: 3,
+    kind: 'expense',
+    payer: 'alice',
+    total: 3000,
+    participants: ['alice', 'bob', 'carol'],
+    lines: [],
+    items: ['alice', 'bob', 'carol'].map((member) => ({
+      id: `dish-${member}`,
+      label: 'Dish',
+      amount: 1000,
+      members: missing.includes(member) ? [] : [member],
+    })),
+  },
+});
+const send = (token: string, operation: object) =>
+  server.fetch(`/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations: [operation] }) });
 
 describe('GET /api/notifications/key', () => {
   it('gives the public key the phones subscribe with', async () => {
@@ -188,5 +213,69 @@ describe('notifications of written revisions', () => {
       ['retry', 'bob', 500],
       ['retry', 'bob', 500],
     ]);
+  });
+});
+
+describe('GET and POST /api/groups/:token/operations/:id/reminders', () => {
+  const read = (token: string, operation: string, query = '?member=alice') =>
+    server.fetch(`/api/groups/${token}/operations/${operation}/reminders${query}`);
+  const ask = (token: string, operation: string, body: unknown = { member: 'alice' }) =>
+    server.fetch(`/api/groups/${token}/operations/${operation}/reminders`, { method: 'POST', body: JSON.stringify(body) });
+
+  it('tells in numbers where those who miss something stand, reminds them once, and names nobody', async () => {
+    const { token } = await newGroup();
+    await send(token, toComplete('ask1', ['alice', 'bob', 'carol']));
+    await call(token, '', 'PUT', { member: 'bob', subscription: subscription('ask1-bob') });
+    const before = await read(token, 'ask1');
+    expect(before.headers.get('Cache-Control')).toBe('no-store');
+    expect(remindersResponseSchema.parse(await before.json())).toStrictEqual({ reachable: 1, remindedToday: 0, withoutNotifications: 1 });
+    const first = await ask(token, 'ask1');
+    expect(first.status).toBe(200);
+    expect(remindedResponseSchema.parse(await first.json())).toStrictEqual({ reachable: 1, remindedToday: 1, withoutNotifications: 1, sent: 1 });
+    const again = await (await ask(token, 'ask1', { member: 'carol' })).text();
+    expect(remindedResponseSchema.parse(JSON.parse(again))).toMatchObject({ remindedToday: 1, sent: 0 });
+    expect(again).not.toMatch(/alice|bob|carol|secret/i);
+    expect(await (await read(token, 'ask1')).json()).toStrictEqual({ reachable: 1, remindedToday: 1, withoutNotifications: 1 });
+  });
+
+  it('answers operation_not_waiting once the expense is complete, and for one the group does not have', async () => {
+    const { token } = await newGroup();
+    await send(token, toComplete('ask2', ['bob']));
+    await send(token, toComplete('ask2', [], 2));
+    for (const operation of ['ask2', 'unknown']) {
+      expect(await errorOf(await read(token, operation))).toStrictEqual([409, 'operation_not_waiting']);
+      expect(await errorOf(await ask(token, operation))).toStrictEqual([409, 'operation_not_waiting']);
+    }
+  });
+
+  it('refuses a request it cannot read, a member the group does not have, and an unknown link', async () => {
+    const { token } = await newGroup();
+    await send(token, toComplete('ask3', ['bob']));
+    for (const refused of [
+      await read(token, 'ask3', ''),
+      await read(token, 'ask3', '?member=zoe'),
+      await read(token, 'not an id'),
+      await ask(token, 'ask3', {}),
+      await ask(token, 'ask3', { member: 'alice', to: 'bob' }),
+      await ask(token, 'ask3', { member: 'zoe' }),
+    ]) {
+      expect(await errorOf(refused)).toStrictEqual([400, 'invalid_request']);
+    }
+    expect(await errorOf(await ask('z'.repeat(32), 'ask3'))).toStrictEqual([404, 'group_not_found']);
+  });
+});
+
+describe('the planned task', () => {
+  it('reminds from the subscription alone, at the instance address the phone subscribed at', async () => {
+    const { id, token } = await newGroup();
+    await send(token, toComplete('task', ['bob']));
+    await call(token, '', 'PUT', { member: 'bob', subscription: subscription('task-bob') });
+    const { DB } = await server.getWorker<Env>().getEnv();
+    const { origin } = (await DB.prepare('SELECT origin FROM subscriptions WHERE group_id = ?').bind(id).first<{ origin: string }>()) ?? {};
+    expect(origin).toMatch(/^https?:\/\/[^/]+$/);
+    const day = Math.floor(Date.now() / 86_400_000) + 2;
+    await server.getWorker().scheduled({ cron: '0 17 * * *', scheduledTime: new Date(day * 86_400_000 + 61_200_000) });
+    const { results } = await DB.prepare('SELECT member_id AS member, day, operations FROM reminders WHERE group_id = ?').bind(id).all();
+    expect(results).toStrictEqual([{ member: 'bob', day, operations: '["task"]' }]);
   });
 });

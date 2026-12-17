@@ -147,6 +147,8 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * the group: `tag_type_not_found` and `tag_not_found`, no type or tag alive with that id; `tag_type_name_taken`, another type alive of the group has
  * the same name, `tag_name_taken`, another tag alive of the same type (`memberNameKey`, an archived tag keeping its name); `tag_type_unavailable`,
  * the type of a new tag is unknown or deleted; `too_many_tag_types` and `too_many_tags`, the group already holds `MAX_TAG_TYPES` or `MAX_TAGS`.
+ * `operation_not_waiting`: the expense to remind about is complete, deleted or unknown, or nobody misses in it any more, so the phone reads the group
+ * again; `notifications_unavailable`: the queue refused the reminder, which did not reach everyone, to ask again later.
  * `busy`: others kept writing the same expense while the server added the answers of the batch, which may be written in part: to send again as it is.
  */
 export const apiErrorSchema = z.strictObject({
@@ -180,6 +182,8 @@ export const apiErrorSchema = z.strictObject({
     'tag_type_unavailable',
     'too_many_tag_types',
     'too_many_tags',
+    'operation_not_waiting',
+    'notifications_unavailable',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

@@ -645,7 +645,7 @@ describe('GET /api/groups/:token/changes', () => {
 describe('notifications on an instance without push keys', () => {
   const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/phone1', keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) } };
 
-  it('answers notifications_disabled to the key, a subscription and a test, and still writes the revisions', async () => {
+  it('answers notifications_disabled to the key, a subscription, a test and a reminder, and still writes the revisions', async () => {
     const { token } = await newGroup();
     expect(await errorOf(await server.fetch('/api/notifications/key'))).toStrictEqual([404, 'notifications_disabled']);
     const subscribe = await server.fetch(`/api/groups/${token}/subscription`, {
@@ -658,6 +658,11 @@ describe('notifications on an instance without push keys', () => {
       body: JSON.stringify({ endpoint: subscription.endpoint }),
     });
     expect(await errorOf(test)).toStrictEqual([404, 'notifications_disabled']);
+    const reminder = await server.fetch(`/api/groups/${token}/operations/op1/reminders`, {
+      method: 'POST',
+      body: JSON.stringify({ member: 'alice' }),
+    });
+    expect(await errorOf(reminder)).toStrictEqual([404, 'notifications_disabled']);
     expect((await send(token, [{ ...expense('nokeys1', 'nokeys1-r1'), author: 'alice' }])).map((result) => result.status)).toStrictEqual(['written']);
   });
 
