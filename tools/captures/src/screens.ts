@@ -834,14 +834,13 @@ const savedToComplete = (): Pick<Screen, 'reach' | 'leave'> => {
   return {
     reach: async (page, demo) => {
       await askedOf(page, demo, ['14,90']);
-      // Sent before the shot, so that the detail never says it waits.
-      const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/operations'));
       await page.locator('dialog[open] button').last().click();
       await page.waitForURL(/\/operations\/[^/]+$/, { timeout: 10_000 });
       const id = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
       written = { id, title: 'Bar du port', date: '2026-12-04' };
       await page.locator('article').waitFor();
-      await sent;
+      // Sent before the shot, so that the detail never says it waits.
+      await page.getByText("En attente d'envoi").waitFor({ state: 'hidden', timeout: 10_000 });
     },
     leave: async (demo) => {
       if (written !== undefined) {
