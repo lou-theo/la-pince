@@ -5,6 +5,7 @@ import {
   type MemberId,
   memberIdSchema,
   type OperationId,
+  operationIdSchema,
   type RefundedExpense,
   refundMembers,
   refundShares,
@@ -28,7 +29,7 @@ import {
   payersTotal,
   typedTotal,
 } from './operationForm.ts';
-import { proposedReceiver, refundedExpense } from './refund.ts';
+import { leftToRefund, proposedReceiver, refundedExpense, refundedTotal, refundsOf } from './refund.ts';
 
 /** What the form of an income knows beyond what it saves: what choosing an expense may fill, and whether the split is that of the expense. */
 export interface IncomeDraft {
@@ -90,6 +91,8 @@ const carriedSchema = z.object({
   payer: memberIdSchema.optional(),
   coPayers: z.array(z.object({ member: memberIdSchema, amount: z.string() })),
   checked: z.array(memberIdSchema),
+  /** From the sheet of an expense: that expense, and whether who received the money was chosen there. */
+  refund: z.object({ expense: operationIdSchema, receiverTouched: z.boolean() }).optional(),
 });
 export type CarriedFields = z.infer<typeof carriedSchema>;
 
@@ -128,8 +131,13 @@ export function readCarried(value: unknown): CarriedFields | undefined {
 }
 
 /** A form just opened with the fields passed in place of its own. */
-export const withCarried = (state: FormState, carried: CarriedFields | undefined): FormState =>
-  carried === undefined ? state : { ...state, ...carried, payer: carried.payer };
+export function withCarried(state: FormState, carried: CarriedFields | undefined): FormState {
+  if (carried === undefined) {
+    return state;
+  }
+  const { title, date, amount, payer, coPayers, checked } = carried;
+  return { ...state, title, date, amount, payer, coPayers, checked };
+}
 
 /** Whether changing the type loses something typed since `opened`: of the split only its members pass, and neither the emoji, the tags nor the expense chosen. */
 export const losesByCarrying = (state: FormState, opened: FormState): boolean =>
@@ -143,21 +151,54 @@ export const losesByCarrying = (state: FormState, opened: FormState): boolean =>
     ...equalSplit(opened),
   });
 
-/** A new income: received by who I am, for me alone at first, as an expense. */
-export function newIncome(fields: { id: OperationId; me: MemberId; today: string }, carried?: CarriedFields): FormState {
+/**
+ * A new income: received by who I am, for me alone at first, as an expense; on the expense whose sheet passed the fields, split as it. Deleted since,
+ * that expense stays the one it gives money back on.
+ */
+export function newIncome(
+  fields: { id: OperationId; me: MemberId; today: string },
+  carried?: CarriedFields,
+  operations: readonly OperationView[] = [],
+): FormState {
   const { me } = fields;
+  const { refund } = carried ?? {};
   const state = withCarried({ ...newExpense(fields), kind: 'income' }, carried);
-  return {
+  const opened: FormState = {
     ...state,
+    ...(refund === undefined ? {} : { refundOf: refund.expense }),
     income: {
       me,
       saved: false,
-      payerTouched: !onlyOne(payersOf(state), me),
+      payerTouched: refund?.receiverTouched ?? !onlyOne(payersOf(state), me),
       splitTouched: !onlyOne(state.checked, me),
       follows: false,
     },
   };
+  const expense = operations.find((operation) => operation.id === refund?.expense && operation.kind === 'expense');
+  return expense === undefined ? opened : operationFormReducer(opened, { type: 'link', expense: chosenExpense(operations, expense, fields.id, me) });
 }
+
+/**
+ * The income the sheet of an expense gives money back with, as it shows and saves: what the sheet holds, on the expense as the group has it now, so
+ * that its title, who paid it and its shares follow a change read meanwhile; `whole`, of all that is left to give back.
+ */
+export function resolveRefund(
+  held: FormState,
+  operations: readonly OperationView[],
+  { expense, me, whole }: { readonly expense: OperationView; readonly me: MemberId; readonly whole: boolean },
+): FormState {
+  const left = leftToRefund(expense, refundedTotal(refundsOf(operations, expense.id, held.id)));
+  const linked = operationFormReducer(held, { type: 'link', expense: chosenExpense(operations, expense, held.id, me) });
+  return resolveIncome(whole ? { ...linked, amount: left === 0 ? '' : centsToInput(left) } : linked, operations);
+}
+
+/** The fields the sheet of an expense passes to the form of an income, « Répartir autrement »: the split is left to that form, which takes the expense's. */
+export const refundFields = (state: FormState, expense: OperationId, me: MemberId): CarriedFields => ({
+  ...carriedFields(state),
+  title: '',
+  checked: [me],
+  refund: { expense, receiverTouched: state.income?.payerTouched === true },
+});
 
 const onlyOne = (members: readonly MemberId[], member: MemberId | undefined) => members.length === 1 && members[0] === member;
 

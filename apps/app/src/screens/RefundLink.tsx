@@ -5,6 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { compactDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { OperationView } from '../model/group.ts';
+import { deletionsIn } from '../model/history.ts';
 import { normalized } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import type { FormState } from '../model/operationForm.ts';
@@ -130,7 +131,8 @@ export function RefundLink({ view, state, expenses, offers, today, onLink, onUnl
 
 /** « Pour « Chalet », reste 120,00 € », or what became of an expense the phone does not know, or that left while the form was open. */
 function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly state: FormState; readonly chosen: RefundableExpense | undefined }) {
-  const title = chosen?.title ?? state.income?.expense?.title;
+  const deletion = chosen === undefined && state.refundOf !== undefined ? deletionsIn(view.history, view.outbox)(state.refundOf) : undefined;
+  const title = chosen?.title ?? deletion?.title ?? state.income?.expense?.title;
   if (title === undefined) {
     return (
       <p className={styles.chosenText} tabIndex={-1}>
@@ -152,6 +154,7 @@ function Chosen({ view, state, chosen }: { readonly view: GroupView; readonly st
           : chosen.left === 0
             ? m.form_refund_chosen_wholly()
             : m.form_refund_left({ amount: formatCents(chosen.left) })}
+        {deletion === undefined ? null : <span className={styles.gone}>{m.form_refund_gone_text()}</span>}
       </p>
     </>
   );

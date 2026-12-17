@@ -22,7 +22,9 @@ import {
   type OperationFormAction,
   operationFormReducer,
   readCarried,
+  refundFields,
   resolveIncome,
+  resolveRefund,
   withCarried,
 } from './incomeForm.ts';
 import { eachShare, type FormState, hasChanged, isCustomized, newExpense, readForm } from './operationForm.ts';
@@ -593,4 +595,124 @@ it('names the largest payer of an expense paid by several', () => {
     }),
   };
   expect(form([several]).link('Chalet')).toMatchObject({ payer: chloe, coPayers: [] });
+});
+
+describe('the sheet of an expense', () => {
+  /** The sheet over a group that may change while it is open, on the expense of this id. */
+  const sheet = (changes: readonly Change[], expenseId = 'op-chalet') => {
+    let operations = liveOperations(changes);
+    let held = blank();
+    let whole = true;
+    const expense = () => {
+      const found = operations.find((operation) => operation.id === expenseId);
+      if (found === undefined) {
+        throw new Error(`no ${expenseId}`);
+      }
+      return found;
+    };
+    const shown = () => resolveRefund(held, operations, { expense: expense(), me: bruno, whole });
+    const read = () => readForm(shown(), { revisionId: revisionIdSchema.parse('rev'), author: bruno });
+    return {
+      shown,
+      read,
+      fields: () => refundFields(shown(), expense().id, bruno),
+      operations: () => operations,
+      part: (value: string) => {
+        whole = false;
+        held = operationFormReducer(held, amount(value));
+      },
+      act: (action: OperationFormAction) => {
+        const link = { type: 'link', expense: chosenExpense(operations, expense(), id, bruno) } as const;
+        held = [link, action].reduce(operationFormReducer, held);
+      },
+      regroup: (next: readonly Change[]) => {
+        operations = liveOperations(next);
+      },
+      /** The balances once saved, the members at zero left out. */
+      balances: () => {
+        const income = read();
+        const added = income.ok ? liveOperations([{ ...income.value, seq: 99, createdSeq: 99 }]) : [];
+        const all = computeBalances([...operations, ...added].map(({ effect }) => effect));
+        return Object.fromEntries([...all].filter(([, balance]) => balance !== 0));
+      },
+    };
+  };
+  const other = (fields: Parameters<typeof refund>[0]) => refund({ id: 'op-other', ...fields });
+  const entryOf = (fields: object) => entrySchema.parse({ kind: 'expense', payer: alice, ...fields });
+
+  it.each([
+    ['nothing given back yet', [chalet], 'op-chalet', '120,00'],
+    ['a part given back', [chalet, other({ lines: thirds(1333) })], 'op-chalet', '80,01'],
+    ['a part given back to one alone', [chalet, other({ lines: [[chloe, 4000]] })], 'op-chalet', '80,00'],
+    ['a share below zero', [pizzas], 'op-pizzas', '5,00'],
+  ])('brings the balances back to before the expense: %s', (_, changes, expense, left) => {
+    const { shown, balances } = sheet(changes, expense);
+    expect(shown().amount).toBe(left);
+    expect(balances()).toStrictEqual({});
+  });
+
+  it('gives an expense paid by several back to who paid the most, who owes the others their part', () => {
+    const lines = [alice, bruno, chloe].map((member) => ({ member, weightHundredths: 100 }));
+    const entry = entryOf({ version: 2, coPayers: [{ member: chloe, amount: 5000 }], total: 12_000, lines });
+    const { shown, balances } = sheet([{ ...chalet, entry }]);
+    expect(shown()).toMatchObject({ payer: alice, coPayers: [] });
+    expect(balances()).toStrictEqual({ [alice]: -5000, [chloe]: 5000 });
+  });
+
+  it('shares a part as what is left, and what goes beyond as the expense', () => {
+    const { part, shown, read } = sheet([chalet]);
+    part('40,01');
+    expect(Object.values(sharesOf(shown())).toSorted()).toStrictEqual([1333, 1334, 1334]);
+    part('150');
+    expect(sharesOf(shown())).toStrictEqual({ [alice]: 5000, [bruno]: 5000, [chloe]: 5000 });
+    expect(read()).toMatchObject({ ok: true, value: { title: 'Chalet', refundOf: 'op-chalet', entry: { kind: 'income', payer: alice } } });
+    part('');
+    expect(read()).toMatchObject({ ok: false, errors: { amount: 'required' } });
+  });
+
+  it('follows the expense and the incomes another phone changes, who received it kept once touched', () => {
+    const { shown, regroup, act, read } = sheet([chalet]);
+    const lines = thirds(4000).map(([member, share]) => ({ member, amount: share }));
+    const renamed = { ...chalet, title: 'Grand chalet', entry: entryOf({ version: 1, payer: chloe, lines }) } as Change;
+    regroup([renamed, other({ payer: chloe })]);
+    expect(shown()).toMatchObject({ title: 'Grand chalet', amount: '90,00', payer: chloe });
+    act({ type: 'payer', member: bruno });
+    regroup([chalet, other({})]);
+    expect(shown()).toMatchObject({ title: 'Chalet', amount: '90,00', payer: bruno });
+    // All of it given back meanwhile: nothing is left to save.
+    regroup([chalet, other({ lines: thirds(4000) })]);
+    expect(shown().amount).toBe('');
+    expect(read().ok).toBe(false);
+  });
+
+  it('does not count the income itself, already in the group while it is being saved', () => {
+    const { shown, regroup, read } = sheet([chalet]);
+    const income = read();
+    if (!income.ok) {
+      throw new Error(JSON.stringify(income.errors));
+    }
+    regroup([chalet, { ...income.value, seq: 99, createdSeq: 99 }]);
+    expect(shown().amount).toBe('120,00');
+  });
+
+  it('passes its expense, amount, day and receiver to the form of an income, split as the expense there', () => {
+    const { part, act, fields, operations } = sheet([chalet]);
+    const opened = () => {
+      const carried = readCarried({ carried: fields() });
+      return resolveIncome(newIncome({ id, me: bruno, today }, carried, operations()), operations());
+    };
+    part('40');
+    act({ type: 'date', value: '2026-12-10' });
+    expect(opened()).toMatchObject({ title: 'Chalet', amount: '40', date: '2026-12-10', payer: alice, refundOf: 'op-chalet' });
+    expect(opened().income).toMatchObject({ follows: true, payerTouched: false });
+    expect(Object.values(sharesOf(opened())).toSorted()).toStrictEqual([1333, 1333, 1334]);
+    // Chosen on purpose, I stay who received it.
+    act({ type: 'payer', member: bruno });
+    expect(opened()).toMatchObject({ payer: bruno, income: { payerTouched: true } });
+  });
+
+  it('keeps the expense of the sheet when it is deleted before the form opens', () => {
+    const opened = newIncome({ id, me: bruno, today }, sheet([chalet]).fields(), []);
+    expect(opened).toMatchObject({ refundOf: 'op-chalet', amount: '120,00', payer: alice, income: { follows: false } });
+  });
 });

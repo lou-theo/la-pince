@@ -108,7 +108,7 @@ Un revenu qui suit sa dépense s'enregistre en montants fixés, une part négati
 
 Une répartition tapée autrement que la règle ne l'écrit (montant à part, remise, nombres de parts inégaux) reste celle de la personne à la modification, même quand elle donne les mêmes parts : suivre la dépense l'effacerait.
 
-Une dépense supprimée pendant que le formulaire est ouvert se dit « dépense supprimée », celle que le téléphone ne connaît pas « dépense introuvable » ; l'une et l'autre gardent le lien enregistré.
+Une dépense supprimée pendant que le formulaire est ouvert se dit « dépense supprimée », celle que le téléphone ne connaît pas « dépense introuvable » ; l'une et l'autre gardent le lien enregistré. Supprimée, le formulaire dit aussi « Ce revenu ne comptera pas tant qu'elle est supprimée. ».
 
 « Modifier la dépense » dit, quand des revenus lui sont liés, « Les 40,00 € déjà rendus gardent leur répartition. » : la modifier ne réécrit aucun revenu.
 

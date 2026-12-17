@@ -31,8 +31,11 @@ const carried = () => readCarried(window.history.state);
 
 export function NewIncome({ view }: { readonly view: GroupView }): ReactNode {
   const [fields] = useState(() => ({ id: newId(), me: view.me, today: localDay(new Date()) }));
-  const [initial] = useState(() => newIncome(fields, carried()));
-  return <IncomeForm view={view} initial={initial} opened={newIncome(fields)} back="/" />;
+  const [from] = useState(carried);
+  const [initial] = useState(() => newIncome(fields, from, view.operations));
+  // Opened from the sheet of an expense, it closes back to it.
+  const back = from?.refund === undefined ? '/' : `/operations/${from.refund.expense}`;
+  return <IncomeForm view={view} initial={initial} opened={newIncome(fields)} back={back} />;
 }
 
 /**
