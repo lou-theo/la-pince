@@ -108,6 +108,17 @@ export const isWaiting = (operation: ShownOperation): operation is WaitingView =
 
 export const paidSide = (operation: ShownOperation): PaidSide => (isToComplete(operation) ? operation.paid : operation.effect);
 
+/**
+ * What an expense to complete expects of that member: to complete it (`mine`, everyone when something is left though nobody is missing), to wait for the
+ * others when they take part in it or paid it (`others`), or nothing (`none`).
+ */
+export function waitingRole({ completion, entry, paid }: WaitingExpense, me: MemberId): 'mine' | 'others' | 'none' {
+  if (completion.waitingFor.includes(me)) {
+    return 'mine';
+  }
+  return entry.participants.includes(me) || isPayer(paid, me) ? 'others' : 'none';
+}
+
 /** The operations of a group that are not deleted, those that count and those that do not yet, each list in the order of the list. */
 export interface LiveOperations {
   readonly operations: readonly OperationView[];

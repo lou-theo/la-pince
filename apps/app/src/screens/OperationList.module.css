@@ -58,6 +58,25 @@
   height: 2.25rem;
 }
 
+/* What an expense to complete misses, over the corner of its emoji, ringed with the color of the card. */
+.missing {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--color-highlight-text);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  color: var(--color-surface);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .main,
 .part {
   display: flex;
@@ -130,8 +149,18 @@
   text-align: right;
 }
 
-/* What an operation that does not count yet waits for, on as many lines as it takes: the title of an expense leaves the line its own. */
-.waiting {
+/* An expense that expects me, in the color of what is missing. */
+.mine {
+  color: var(--color-highlight-text);
+}
+
+/* Two short lines, cut where the text says. */
+.twoLines {
+  white-space: pre;
+}
+
+/* The expense an income waits for, on as many lines as it takes: its title leaves the line its own. */
+.awaiting {
   max-width: 40%;
   overflow-wrap: anywhere;
 }
