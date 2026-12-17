@@ -38,7 +38,7 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
-  const uses = tagUses(view.operations);
+  const uses = tagUses(view.alive);
   const suggestionOf = (type: TagTypeId) => sources.suggestions.find((suggestion) => suggestion.type === type)?.tag;
   const orderOf = (type: TagTypeId) =>
     sheetOrder(

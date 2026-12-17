@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort } from '../model/dates.ts';
-import type { OperationView } from '../model/group.ts';
+import { type OperationView, paidSide, type ShownOperation } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { leftToRefund, refundedTotal } from '../model/refund.ts';
 import { Avatar } from './Avatar.tsx';
@@ -23,7 +23,7 @@ export function RefundedLine({
   line,
 }: {
   readonly view: GroupView;
-  readonly expense: OperationView;
+  readonly expense: ShownOperation;
   readonly refunds: readonly OperationView[];
   /** Takes the focus once an income was saved from the sheet of the expense. */
   readonly line: RefObject<HTMLDivElement | null>;
@@ -34,7 +34,7 @@ export function RefundedLine({
     return null;
   }
   const total = refundedTotal(refunds);
-  const beyond = total - expense.effect.total;
+  const beyond = total - paidSide(expense).total;
   const words =
     beyond === 0
       ? m.operation_refunded_wholly()

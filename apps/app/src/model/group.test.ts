@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { testTaggedGroup } from '../testing/group.ts';
-import { groupTotals, liveOperations, myShare, overlay, sortedBalances, splitOperations, transfers } from './group.ts';
+import { groupTotals, liveOperations, myShare, overlay, pendingInBalances, sortedBalances, splitOperations, transfers } from './group.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const [, bruno, chloe] = members.map((member) => member.id);
@@ -278,11 +278,51 @@ describe('overlay', () => {
           id: 'bar',
           kind: 'expense',
           completion: { left: 4_510, missing: ['m1', 'm3', 'm4'] },
-          payments: [{ member: 'm2', amount: 6_000 }],
+          paid: { direction: 'paid', payments: [{ member: 'm2', amount: 6_000 }], total: 6_000 },
           pending: true,
         },
       ]);
       expect(waiting[1]).not.toHaveProperty('effect');
+    });
+
+    it('is among the operations alive, in the order of the list, the same array as those that count without any', () => {
+      const { alive } = splitOperations([bread, change({ id: 'bar', ...day, entry: opened }), change({ id: 'late', date: '2026-12-31' })]);
+      expect(alive.map(({ id }) => id)).toStrictEqual(['late', 'bar', 'bread']);
+      const counting = splitOperations([bread]);
+      expect(counting.alive).toBe(counting.operations);
+    });
+
+    describe('waiting to be sent', () => {
+      const said = (changes: Change[], outbox: Operation[]) =>
+        pendingInBalances({
+          operations: groupTotals(members, copy(changes), outbox).operations,
+          outbox,
+          history: new Map(changes.map((current) => [current.id, [current]])),
+        });
+      const onServer = (entry: object) => change({ id: 'bar', ...day, entry });
+      const gone = revision('bar', 'r-gone', { author: 'm1', deleted: true });
+
+      it('is said of the balances when it leaves or enters them, not while it counts on neither side', () => {
+        expect(said([onServer(complete)], [revision('bar', 'r1', { entry: opened })])).toBe(1);
+        expect(said([onServer(opened)], [revision('bar', 'r1', { entry: opened }), revision('bar', 'r2', { entry: complete })])).toBe(1);
+        expect(said([onServer(opened)], [revision('bar', 'r1', { entry: opened })])).toBe(0);
+        expect(said([], [revision('bar', 'r1', { entry: opened })])).toBe(0);
+      });
+
+      it('is said deleted only when the server counts it', () => {
+        expect(said([onServer(complete)], [gone])).toBe(1);
+        expect(said([onServer(opened)], [gone])).toBe(0);
+        expect(said([change({ id: 'bar', ...day, author: 'm1', deleted: true })], [gone])).toBe(0);
+      });
+
+      it('is said of its income when the server counts both, or knows no such expense', () => {
+        const refund = refundOf('bar');
+        const refundGone = revision('refund', 'r-refund', { author: 'm1', deleted: true });
+        expect(said([onServer(complete), refund], [refundGone])).toBe(1);
+        expect(said([refund], [refundGone])).toBe(1);
+        expect(said([onServer(opened), refund], [refundGone])).toBe(0);
+        expect(said([onServer(complete), change({ id: 'refund', ...day, entry: complete })], [refundGone])).toBe(1);
+      });
     });
 
     it('is read as its version 2 once it misses nothing', () => {

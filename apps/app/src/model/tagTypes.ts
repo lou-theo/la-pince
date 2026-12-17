@@ -1,6 +1,6 @@
 import { DEFAULT_TAG_TYPE, MAX_TAG_TYPES, memberNameKey, type TagType, type TagTypeId } from '@la-pince/core';
 
-import type { OperationView } from './group.ts';
+import type { ShownOperation } from './group.ts';
 import { tagPalettes, type Theme } from './tagColors.ts';
 
 /** The angle between two hues of new types, in degrees: the hues it gives one after the other stay far apart, however many there are. */
@@ -34,8 +34,8 @@ export function typeNameTakenBy(types: readonly TagType[], name: string, self?: 
   return key === '' ? undefined : types.find((type) => type.id !== self && memberNameKey(type.name) === key);
 }
 
-/** How many expenses carry a tag of `type`, counted as `tagUses` counts them: those waiting to be sent included, a reimbursement never. */
-export const expensesOfType = (operations: readonly OperationView[], type: TagTypeId): number =>
+/** How many expenses carry a tag of `type`, counted as `tagUses` counts them: those to complete and those waiting to be sent included, a reimbursement never. */
+export const expensesOfType = (operations: readonly ShownOperation[], type: TagTypeId): number =>
   operations.filter((operation) => operation.kind === 'expense' && operation.tags[type] !== undefined).length;
 
 /** Step between two colors of the slider's background, in degrees. */

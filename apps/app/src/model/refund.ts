@@ -1,12 +1,15 @@
 import { type MemberId, type OperationId, type RefundedExpense, refundReceiver, refundSuggester } from '@la-pince/core';
 
-import type { OperationView } from './group.ts';
+import { isToComplete, type OperationView, paidSide, type ShownOperation } from './group.ts';
 
-// What was given back on an expense, read from the operations that count: an income deleted, or deleted with its expense, is none of them.
+// What was given back on an expense, read from the operations that count, or from all those alive for an expense to complete, its incomes waiting with
+// it: an income deleted, or deleted with its expense, is none of them.
 
 /** The incomes given back on an expense, in the order of the list; `except`, one being modified, left out. */
-export function refundsOf(operations: readonly OperationView[], expense: OperationId, except?: OperationId): OperationView[] {
-  return operations.filter((operation) => operation.refundOf === expense && operation.id !== except);
+export function refundsOf(operations: readonly ShownOperation[], expense: OperationId, except?: OperationId): OperationView[] {
+  return operations.filter(
+    (operation): operation is OperationView => !isToComplete(operation) && operation.refundOf === expense && operation.id !== except,
+  );
 }
 
 /** What these incomes gave back together. */
@@ -14,7 +17,7 @@ export const refundedTotal = (refunds: readonly Pick<OperationView, 'effect'>[])
   refunds.reduce((sum, refund) => sum + refund.effect.total, 0);
 
 /** What is left to give back of what was paid on an expense, 0 once it all came back, or more. */
-export const leftToRefund = (expense: Pick<OperationView, 'effect'>, refunded: number): number => Math.max(0, expense.effect.total - refunded);
+export const leftToRefund = (expense: ShownOperation, refunded: number): number => Math.max(0, paidSide(expense).total - refunded);
 
 /** What the rule that shares an income out needs of an expense. */
 export function refundedExpense(operations: readonly OperationView[], expense: OperationView, except?: OperationId): RefundedExpense {

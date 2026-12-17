@@ -26,3 +26,18 @@
   font-size: 0.6875rem;
   font-weight: 700;
 }
+
+/* An amount nobody took yet: a question mark in place of the avatars, « à attribuer » being said beside it. */
+.unknown {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--stack-avatar-size, 1.625rem);
+  height: var(--stack-avatar-size, 1.625rem);
+  border: 1.5px dashed var(--color-highlight-text);
+  border-radius: 50%;
+  background: var(--color-highlight);
+  color: var(--color-highlight-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

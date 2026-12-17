@@ -82,7 +82,7 @@ function OpenEmoji({
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [deleting, setDeleting] = useState(false);
-  const use = emojiUseOf(emojiUses(view.operations, view.groupEmoji, view.icon), emoji.id);
+  const use = emojiUseOf(emojiUses(view.alive, view.groupEmoji, view.icon), emoji.id);
   return (
     <>
       <BackBar href={LIST} label={m.emoji_open_back()} title={emoji.name} />

@@ -1293,6 +1293,97 @@ const refundedExpense = (
   };
 };
 
+/**
+ * A bar of 60,00 € to complete, paid by the second member for the first three, who I am first, and the 20,00 € given back on it, sent through the API
+ * under new ids at each shot and deleted after it: the list, the detail of the bar by amounts (`left`), of the same bar read on a receipt (`dishes`), or
+ * with a participant who took nothing (`missing`), of the income (`income`), the history of the bar once completed then opened again, its last version
+ * unfolded (`history`), or the sheet to restore its first version over the complete one (`restore`).
+ */
+const expenseToComplete = (
+  target: 'list' | 'left' | 'dishes' | 'missing' | 'income' | 'history' | 'restore',
+  { dark = false }: { dark?: boolean } = {},
+): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string }[] = [];
+  return {
+    reach: async (page, demo) => {
+      if (dark) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const [first = '', second = '', third = ''] = group.members.map((member) => member.id);
+      const bar = { id: `captures-bar-${crypto.randomUUID()}`, title: 'Bar du port', date: '2026-12-08' };
+      const refund = { id: `captures-geste-${crypto.randomUUID()}`, title: 'Geste commercial', date: '2026-12-08' };
+      const send = async (recordedAt: string, author: string, entry: object) => {
+        await sendOperation(demo, {
+          ...bar,
+          revisionId: crypto.randomUUID(),
+          author,
+          recordedAt,
+          entry: { version: 3, kind: 'expense', payer: second, total: 6_000, participants: [first, second, third], lines: [], ...entry },
+        });
+        written = [bar];
+      };
+      const dishes = [
+        { id: 'i1', label: 'Planche mixte', amount: 1_800, members: [first, second] },
+        { id: 'i2', label: 'Tapas', amount: 1_250, members: [first, third] },
+        { id: 'i3', label: 'Pinte de blonde', amount: 1_450, members: [second] },
+      ];
+      const amounts = { lines: [{ member: second, amount: 1_490 }] };
+      const complete = { lines: [first, second, third].map((member, at) => ({ member, amount: [1_790, 1_490, 2_720][at] })) };
+      await send(
+        '2026-12-08T21:10:00Z',
+        second,
+        target === 'dishes'
+          ? { items: [...dishes, { id: 'i4', label: 'Mojito', amount: 1_500, members: [] }] }
+          : target === 'missing'
+            ? { items: [{ id: 'i1', label: 'Tournée', amount: 6_000, members: [first, second] }] }
+            : amounts,
+      );
+      if (target === 'history' || target === 'restore') {
+        await send('2026-12-08T22:30:00Z', third, complete);
+      }
+      if (target === 'history') {
+        await send('2026-12-09T08:15:00Z', second, { lines: complete.lines.slice(0, 2) });
+      }
+      if (target === 'list' || target === 'income') {
+        await sendOperation(demo, {
+          ...refund,
+          revisionId: crypto.randomUUID(),
+          author: second,
+          recordedAt: '2026-12-08T22:40:00Z',
+          refundOf: bar.id,
+          entry: { version: 1, kind: 'income', payer: second, total: 2_000, lines: [first, second, third].map((member) => ({ member, weight: 1 })) },
+        });
+        written = [refund, bar];
+      }
+      await chooseFirstMember(page, demo);
+      if (target === 'list') {
+        return;
+      }
+      const shown = `${demo.appUrl}/g/${demo.token}/operations/${target === 'income' ? refund.id : bar.id}`;
+      if (target === 'history' || target === 'restore') {
+        await page.goto(`${shown}/historique`);
+        const card = `main ol > li:nth-child(${target === 'history' ? '1' : '2'})`;
+        await page.locator(`${card} button`).first().click({ timeout: 3000 });
+        await page.locator(`${card} button[aria-expanded="true"]`).waitFor();
+        if (target === 'restore') {
+          await page.locator(`${card} button[aria-haspopup="dialog"]`).click({ timeout: 3000 });
+          await page.locator('dialog[open]').waitFor();
+        }
+        return;
+      }
+      await page.goto(shown);
+      await page.locator('article').waitFor({ timeout: 3000 });
+    },
+    leave: async (demo) => {
+      for (const operation of written) {
+        await sendOperation(demo, { ...operation, revisionId: crypto.randomUUID(), deleted: true });
+      }
+      written = [];
+    },
+  };
+};
+
 /** Groceries of 45,00 € shared equally by the first three members, paid and added by the third. */
 const equalExpense = (): Pick<Screen, 'reach' | 'leave'> =>
   sentDetail('egale', ([first, second, third]) => ({
@@ -3682,6 +3773,15 @@ export const screens: readonly Screen[] = [
   { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
   { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
   { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
+  { name: 'a-completer-liste', label: 'Liste : une dépense à compléter et son revenu en attente', ...expenseToComplete('list') },
+  { name: 'a-completer-liste-sombre', label: 'Liste : une dépense à compléter, thème sombre', ...expenseToComplete('list', { dark: true }) },
+  { name: 'a-completer', label: 'Dépense à compléter, par montants : détail', ...expenseToComplete('left') },
+  { name: 'a-completer-plats', label: 'Dépense à compléter, par plats : détail', ...expenseToComplete('dishes') },
+  { name: 'a-completer-manquant', label: "Dépense à compléter, quelqu'un n'a rien pris : détail", ...expenseToComplete('missing') },
+  { name: 'a-completer-sombre', label: 'Dépense à compléter, par plats, thème sombre', ...expenseToComplete('dishes', { dark: true }) },
+  { name: 'a-completer-revenu', label: 'Revenu en attente de sa dépense : détail', ...expenseToComplete('income') },
+  { name: 'a-completer-historique', label: 'Historique : complétée, puis de nouveau à compléter', ...expenseToComplete('history') },
+  { name: 'a-completer-restauration', label: 'Restaurer une version à compléter', ...expenseToComplete('restore') },
   { name: 'depense-egale', label: 'Dépense à parts égales : détail', ...equalExpense() },
   { name: 'depense-montants', label: 'Dépense en montants avec un montant à part : détail', ...amountsExpense() },
   { name: 'depense-remise', label: 'Dépense avec une remise pour moi seul : détail', ...discountExpense('detail') },

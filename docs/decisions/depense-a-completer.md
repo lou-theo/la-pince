@@ -30,7 +30,7 @@
 21. **Il reste de l'argent alors que chacun a quelque chose** (4,70 €) : la dépense attend tous ses participants et payeurs, sinon personne ne serait prévenu.
 22. **Un revenu lié à une dépense à compléter attend avec elle** : hors des soldes, il y entre en même temps qu'elle. Supprimer la dépense le supprime aussi, comme pour toute dépense (décision [Revenus](revenus.md), point 4).
 23. **Personne n'a de montant à 0,00 €** : qui n'a rien pris se décoche, et n'est alors plus prévenu.
-24. **Restaurer une version à compléter par-dessus une complète sera permis**, la feuille disant que la dépense sort des soldes : l'annulation d'une restauration se sert du même geste.
+24. **Restaurer une version à compléter par-dessus une complète est permis**, la feuille disant que la dépense sort des soldes : l'annulation d'une restauration se sert du même geste.
 
 Textes des avis (choix de l'assistant) : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, que rien n'envoie encore, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète ».
 

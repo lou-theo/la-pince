@@ -1,12 +1,12 @@
 import { type ReactNode, useId } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { type DetailHeading, type DetailLine, detailSplit } from '../model/detailSplit.ts';
-import type { OperationView } from '../model/group.ts';
+import { type DetailHeading, type DetailLine, detailSplit, type WaitingItem, waitingSplit } from '../model/detailSplit.ts';
+import { isToComplete, type OperationView, type ShownOperation, type WaitingExpense } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import { weightToInput } from '../model/operationForm.ts';
 import { Avatar } from './Avatar.tsx';
-import { AvatarStack } from './AvatarStack.tsx';
+import { AvatarStack, UnknownMember } from './AvatarStack.tsx';
 import layout from './Layout.module.css';
 import operations from './Operations.module.css';
 import styles from './SplitView.module.css';
@@ -15,9 +15,42 @@ import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from 
 /**
  * The split of an operation, read only, as the split's step of the form shows it (decision `docs/decisions/detail-et-historique.md`, point 4): its
  * separate amounts first, then what is left and how, then each member with their shares or amount typed, their total and their part apart. A
- * reimbursement to a single member has none, its sentence saying it all.
+ * reimbursement to a single member has none, its sentence saying it all. An expense to complete has no total of each yet: what was entered.
  */
-export function SplitView({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }): ReactNode {
+export function SplitView({ view, operation }: { readonly view: GroupView; readonly operation: ShownOperation }): ReactNode {
+  return isToComplete(operation) ? <Entered view={view} operation={operation} /> : <Shared view={view} operation={operation} />;
+}
+
+/** The separate amounts, those nobody took said « à attribuer », then who has an amount of their own and who still has nothing. */
+function Entered({ view, operation }: { readonly view: GroupView; readonly operation: WaitingExpense }) {
+  const titleId = useId();
+  const { items, lines } = waitingSplit(operation);
+  return (
+    <section className={operations.detailSection} aria-labelledby={titleId}>
+      <h3 id={titleId} className={operations.sectionTitle}>
+        {m.operation_split()}
+      </h3>
+      {items.length > 0 ? <Items view={view} items={items} /> : null}
+      {lines.length > 0 ? (
+        <ul className={operations.card} aria-label={m.operation_split_lines()}>
+          {meFirst(view, lines, (line) => line.member).map(({ member, amount }) => (
+            <li key={member} className={member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
+              <Avatar member={memberOf(view, member)} view={view} />
+              <span className={operations.rowName}>{shortName(view, member)}</span>
+              {amount === undefined ? (
+                <span className={styles.toComplete}>{m.operation_line_to_complete()}</span>
+              ) : (
+                <span className={operations.rowAmount}>{formatCents(amount)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function Shared({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
   const titleId = useId();
   const { items, heading, lines } = detailSplit(operation);
   if (operation.kind === 'reimbursement' && lines.length < 2) {
@@ -28,51 +61,7 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
       <h3 id={titleId} className={operations.sectionTitle}>
         {m.operation_split()}
       </h3>
-      {items.length > 0 ? (
-        <>
-          <p className={styles.subtitle} aria-hidden="true">
-            {m.operation_split_apart()}
-          </p>
-          <ul className={operations.card} aria-label={m.operation_items()}>
-            {items.map((item, index) => {
-              const members = meFirst(view, item.members, (member) => member);
-              const [alone] = members;
-              return (
-                // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
-                <li key={index} className={operations.row}>
-                  <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />
-                  <span className={operations.rowName}>
-                    <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
-                    {item.discount ? (
-                      <>
-                        {' '}
-                        <span className={styles.discountTag}>{m.operation_discount()}</span>
-                      </>
-                    ) : null}
-                    {item.description === undefined ? null : <span className={styles.sub}>{item.description}</span>}
-                    <span className={styles.sub}>
-                      {members.length === 1 && alone !== undefined ? (
-                        m.operation_item_for({ name: shortName(view, alone, 'object') })
-                      ) : (
-                        <>
-                          {/* The avatars are not read: their names are, before each one's part. */}
-                          <span className={layout.visuallyHidden}>
-                            {m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })}{' '}
-                          </span>
-                          {(item.discount ? m.operation_discount_each : m.form_each)({ amount: formatCents(item.each) })}
-                        </>
-                      )}
-                    </span>
-                  </span>
-                  <span className={item.discount ? `${operations.rowAmount ?? ''} ${styles.discount ?? ''}` : operations.rowAmount}>
-                    {formatCents(item.amount)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      ) : null}
+      {items.length > 0 ? <Items view={view} items={items} /> : null}
       {heading === undefined ? null : (
         <div className={styles.headingRow}>
           <p className={styles.heading}>{headingText(view, heading)}</p>
@@ -87,6 +76,57 @@ export function SplitView({ view, operation }: { readonly view: GroupView; reado
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The separate amounts of an operation, under « À part ». */
+function Items({ view, items }: { readonly view: GroupView; readonly items: readonly WaitingItem[] }) {
+  return (
+    <>
+      <p className={styles.subtitle} aria-hidden="true">
+        {m.operation_split_apart()}
+      </p>
+      <ul className={operations.card} aria-label={m.operation_items()}>
+        {items.map((item, index) => {
+          const members = meFirst(view, item.members, (member) => member);
+          const [alone] = members;
+          return (
+            // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
+            <li key={index} className={operations.row}>
+              {alone === undefined ? <UnknownMember /> : <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />}
+              <span className={operations.rowName}>
+                <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
+                {item.discount ? (
+                  <>
+                    {' '}
+                    <span className={styles.discountTag}>{m.operation_discount()}</span>
+                  </>
+                ) : null}
+                {item.description === undefined ? null : <span className={styles.sub}>{item.description}</span>}
+                <span className={styles.sub}>
+                  {alone === undefined ? (
+                    <span className={styles.toComplete}>{m.ticket_to_assign()}</span>
+                  ) : members.length === 1 || item.each === undefined ? (
+                    m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })
+                  ) : (
+                    <>
+                      {/* The avatars are not read: their names are, before each one's part. */}
+                      <span className={layout.visuallyHidden}>
+                        {m.operation_item_for({ name: joinNames(meLast(view, members).map((member) => shortName(view, member, 'object'))) })}{' '}
+                      </span>
+                      {(item.discount ? m.operation_discount_each : m.form_each)({ amount: formatCents(item.each) })}
+                    </>
+                  )}
+                </span>
+              </span>
+              <span className={item.discount ? `${operations.rowAmount ?? ''} ${styles.discount ?? ''}` : operations.rowAmount}>
+                {formatCents(item.amount)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 

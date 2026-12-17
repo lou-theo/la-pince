@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { testTaggedGroup } from '../testing/group.ts';
-import { liveOperations } from './group.ts';
+import { liveOperations, splitOperations } from './group.ts';
 import { deletedOperations } from './history.ts';
 import {
   amountBound,
@@ -553,5 +553,73 @@ describe('tags', () => {
     expect(withKnownTags(filter, withoutRestaurant).tags).toStrictEqual([choice(place, null), choice(place, 't-mountain')]);
     // A tag named under another type than its own is unknown too.
     expect(withKnownTags({ ...NO_FILTER, tags: [choice(place, 't-restaurant')] }, group).tags).toStrictEqual([]);
+  });
+});
+
+describe('an expense to complete in the list', () => {
+  // Alice paid a bar for her and Chloé, who has nothing yet; I paid pizzas for the two of them; 10,00 came back on the bar, received by Alice.
+  const entry = (fields: object) => ({
+    version: 3,
+    kind: 'expense',
+    total: 6_000,
+    participants: ['m1', 'm3'],
+    lines: [{ member: 'm1', amount: 1_000 }],
+    ...fields,
+  });
+  const bread = change({ id: 'bread', date: '2026-11-02', title: 'Pain', payer: 'm1', lines: [['m2', 300]] });
+  const { alive } = splitOperations(
+    [
+      bread,
+      change({ id: 'bar', date: '2026-11-05', title: 'Bar', tags: { category: 't-restaurant' }, entry: entry({ payer: 'm1' }) }),
+      change({ id: 'pizzas', date: '2026-11-03', title: 'Pizzas', entry: entry({ payer: 'm2' }) }),
+      change({ id: 'refund', date: '2026-11-04', title: 'Geste', kind: 'income', refundOf: 'bar', payer: 'm1', lines: [['m3', 1_000]] }),
+    ],
+    new Set(),
+    testTaggedGroup,
+  );
+  const shown = (filter: Partial<ListFilter>) => listing(alive, [], { ...NO_FILTER, ...filter }, me, today);
+  const kept = (filter: Partial<ListFilter>) => shown(filter).lines.map(({ operation }) => operation.id);
+
+  it('keeps its place by day, and adds up to nothing in the heading', () => {
+    expect(kept({})).toStrictEqual(['bar', 'refund', 'pizzas', 'bread']);
+    expect(shown({}).live.map(({ id }) => id)).toStrictEqual(['bread']);
+    const dated = shown({ period: { kind: 'thisYear' } });
+    expect(dated.lines).toHaveLength(4);
+    expect(listHeading({ ...NO_FILTER, period: { kind: 'thisYear' } }, dated, me, 0)).toMatchObject({ kind: 'total', total: 300, count: 1 });
+    expect(listHeading({ ...NO_FILTER, search: 'bar' }, shown({ search: 'bar' }), me, 0)).toStrictEqual({ kind: 'none' });
+  });
+
+  it('leaves my balance over a list without filter that only waits', () => {
+    const waiting = listing(
+      alive.filter((operation) => operation.id !== bread.id),
+      [],
+      NO_FILTER,
+      me,
+      today,
+    );
+    expect(waiting.live).toStrictEqual([]);
+    expect(listHeading(NO_FILTER, waiting, me, 1_250)).toMatchObject({ kind: 'balance', balance: 1_250 });
+  });
+
+  it('concerns its participants and its payers', () => {
+    expect(kept({ involvesMe: true })).toStrictEqual(['pizzas', 'bread']);
+    expect(listing(alive, [], { ...NO_FILTER, involvesMe: true }, m3, today).lines.map(({ operation }) => operation.id)).toStrictEqual([
+      'bar',
+      'refund',
+      'pizzas',
+    ]);
+    expect(kept({ involved: [m1] })).toStrictEqual(['bar', 'pizzas']);
+    // Who only paid takes no part in it.
+    expect(kept({ involved: [me] })).toStrictEqual(['bread']);
+  });
+
+  it('follows the payers, the amount, the type, the tags and the title as any expense', () => {
+    expect(kept({ payers: [me] })).toStrictEqual(['pizzas']);
+    expect(kept({ payers: [m1] })).toStrictEqual(['bar', 'bread']);
+    expect(kept({ minAmount: '60', maxAmount: '60' })).toStrictEqual(['bar', 'pizzas']);
+    expect(kept({ kind: 'income' })).toStrictEqual(['refund']);
+    expect(kept({ tags: [{ type: tagTypeIdSchema.parse('category'), tag: tagIdSchema.parse('t-restaurant') }] })).toStrictEqual(['bar']);
+    expect(kept({ search: 'pizz' })).toStrictEqual(['pizzas']);
+    expect(kept({ deleted: 'only' })).toStrictEqual([]);
   });
 });
