@@ -600,14 +600,14 @@ describe('ticketReducer', () => {
     expect(fewer.items[7]?.read?.touched).toBe(true);
   });
 
-  it('marks the fees as common costs, and saves the mark on no ordinary expense', () => {
+  it('marks the fees as common costs, saved with the mark on an expense complete at once', () => {
     const marked = (state: FormState) => state.items.filter((item) => item.common === true).map((item) => item.label);
     const fees = ['Frais de service', 'Frais de livraison'];
     const all = apply(imported().state, { type: 'checkAll', members: four });
     expect(marked(all)).toStrictEqual(fees);
     const read = readEntry(apply(all, { type: 'assignAll' }));
-    expect(read.ok).toBe(true);
-    expect(JSON.stringify(read)).not.toMatch(/common|"id"/);
+    const items = read.ok && read.value.version === 2 ? (read.value.items ?? []) : [];
+    expect(items.filter((item) => item.common === true).map((item) => item.label)).toStrictEqual(fees);
   });
 
   it('leaves the dishes read on an expense to complete to give, its fees common, each with an identifier', () => {

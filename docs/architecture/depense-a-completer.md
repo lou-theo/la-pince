@@ -24,7 +24,7 @@ Le formulaire les garde de la lecture à l'écriture (`ItemDraft`, `operationFor
 
 `withItemIds` (`operationForm.ts`) est le seul endroit qui tire un identifiant, à la lecture du formulaire, pour un montant à part ajouté ; jamais sur un revenu ou un remboursement.
 
-Sur une dépense ordinaire, il n'écrit ni identifiant ni marque pour un montant à part ajouté tant que `IDENTIFIES_ORDINARY_ITEMS` est faux : un téléphone dont l'app date d'avant leur lecture refuserait la page de changements entière. Une dépense à compléter les écrit toujours.
+Sur toute dépense, complète ou à compléter, il écrit un identifiant pour chaque montant à part qui n'en a pas, ajouté ou enregistré sans, et garde la marque « frais communs ». Un téléphone dont l'app date d'avant leur lecture refuse la page de changements entière jusqu'à sa mise à jour.
 
 Une saisie que le formulaire ne sait pas redire (montants fixés et poids inégaux à côté d'un montant à part, qu'aucun écran n'écrit, ou une part nulle) se rouvre en montants par membre : ses montants à part s'y perdent, identifiants compris, sans changer une part.
 
@@ -144,7 +144,7 @@ Des plats et une remise à personne s'y partagent ensemble, le bouton disant « 
 
 À la modification d'une dépense complète, `people` et `nothing` ne se demandent que si la répartition a changé : corriger un titre, ou le nom d'un montant à part, n'en pose aucune. Une dépense ouverte à compléter n'en pose pas non plus, sauf si une réponse encore dans la file l'avait complétée.
 
-`shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété) ; les identifiants des montants à part ne sont tirés que pour `waiting`.
+`shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété).
 
 ## Réponse envoyée
 
@@ -324,7 +324,7 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, le bandeau et le filtre « À compléter » jusque dans les statistiques, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
-`operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, sans passer par le détail. `CompleteExpense.test.tsx` : le parcours depuis le détail, « Partager à N », le bandeau, et ses silences.
+`operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; un plat retiré d'une dépense enregistrée complète n'attend que son membre, ses frais marqués. `EditExpense.test.tsx` : ses écrans, sans passer par le détail. `CompleteExpense.test.tsx` : le parcours depuis le détail, « Partager à N », le bandeau, et ses silences.
 
 `restQuestion.test.ts` : chaque question, ses réponses au centime, et par propriété que rien ne s'enregistre à compléter sans la réponse qui le dit. `RestQuestion.test.tsx` : ses textes et ses boutons, la saisie intacte une fois fermée, l'ajout puis la modification sans réseau.
 

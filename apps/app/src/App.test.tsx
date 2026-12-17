@@ -645,8 +645,8 @@ describe('an expense entered in version 2', () => {
         { member: 'm3', weightHundredths: 100 },
       ],
       items: [
-        { label: 'Vin', amount: 1_000, members: ['m3', 'm2'] },
-        { amount: 500, members: ['m1', 'm2', 'm3'] },
+        { id: 'wine', label: 'Vin', amount: 1_000, members: ['m3', 'm2'] },
+        { id: 'bread', amount: 500, members: ['m1', 'm2', 'm3'] },
       ],
     },
   });

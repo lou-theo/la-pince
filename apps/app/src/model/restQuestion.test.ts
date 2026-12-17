@@ -63,10 +63,11 @@ describe('what is asked before an expense is added', () => {
     expect(new Set(items.map((one) => itemIdSchema.parse(one.id))).size).toBe(7);
   });
 
-  it('gives no identifier nor mark to an ordinary expense, only to one saved to complete', () => {
+  it('gives an identifier to each separate amount of an expense added complete, its fees marked', () => {
     const entry = entryOf(burgers([isidore], [firmin]));
-    expect(entry.version).toBe(2);
-    expect(JSON.stringify(entry)).not.toMatch(/"id"|"common"/);
+    const items = entry.version === 2 ? (entry.items ?? []) : [];
+    expect(new Set(items.map((one) => one.id)).size).toBe(7);
+    expect(items.filter((one) => one.common === true).map((one) => one.label)).toStrictEqual(['Service', 'Livraison']);
     expect(adding(burgers([isidore], [firmin]))).toBeUndefined();
   });
 

@@ -234,7 +234,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     coPayers: [{ member: idOf('Basile'), amount: 3_000 }],
     total: 9_002,
     lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
-    items: [{ label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
+    items: [{ id: expect.any(String) as unknown, label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
   });
   const original = figuresOf(effectOf(added.id, added.entry));
   expect(original.total).toBe(ORIGINAL.total);

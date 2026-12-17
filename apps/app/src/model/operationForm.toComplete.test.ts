@@ -40,6 +40,7 @@ import {
   unassignedRest,
   withItemIds,
 } from './operationForm.ts';
+import { restQuestion } from './restQuestion.ts';
 import { splitHeading, takesItems } from './split.ts';
 import { dishesHeading, ticketReducer } from './ticketImport.ts';
 
@@ -410,29 +411,61 @@ describe('the identifier of a separate amount added', () => {
     expect(form.items[0]).not.toHaveProperty('id');
   });
 
-  it('is left out of an ordinary expense, and the mark with it, as every app out there reads it', () => {
-    expect(entryOf(ordinary())).toMatchObject({ version: 2 });
+  it('is written on an expense complete at once, with the mark', () => {
     const entry = entryOf(ordinary());
     const items = entry.version === 2 ? (entry.items ?? []) : [];
-    expect(items).toStrictEqual([
-      { label: 'Frais', amount: 400, members: [...four] },
-      { label: 'Vin', amount: 1_000, members: [me] },
-    ]);
-  });
-
-  it('would be written on an ordinary expense with the mark, once that is turned on', () => {
-    const read = readEntry(ordinary(), true);
-    const items = read.ok && read.value.version === 2 ? (read.value.items ?? []) : [];
     expect(items.map((item) => itemIdSchema.safeParse(item.id).success)).toStrictEqual([true, true]);
     expect(items[0]).toMatchObject({ common: true });
     expect(items[1]).not.toHaveProperty('common');
     expect(new Set(items.map((item) => item.id)).size).toBe(2);
   });
 
+  it('keeps the fees of an expense complete at once from being a dish: one taken from its member later, only they are waited for', () => {
+    const burgers = apply(
+      newExpense({ id: opId, me, today: '2026-12-08' }),
+      { type: 'title', value: 'Burgers' },
+      { type: 'amount', value: '30,80' },
+      { type: 'checkAll', members: [me, basile] },
+      { type: 'item', index: undefined, item: { label: 'Cheddar', amount: '13,90', members: [me] } },
+      { type: 'item', index: undefined, item: { label: 'Bacon', amount: '13,90', members: [basile] } },
+      { type: 'item', index: undefined, item: { label: 'Livraison', amount: '3', members: [me, basile], common: true } },
+    );
+    const [saved] = splitOperations([changeOf(entryOf(burgers))]).operations;
+    if (saved === undefined) {
+      throw new Error('the expense counts');
+    }
+    const form = editForm(saved);
+    const question = restQuestion(give(form, 0), { opened: form, saved: true, onSplit: true });
+    expect(question).toMatchObject({ kind: 'dishes', count: 1, missing: [me] });
+    // Given to Basile instead, the expense waits for who has the delivery alone.
+    expect(restQuestion(give(form, 0, basile), { opened: form, saved: true, onSplit: true })).toMatchObject({
+      kind: 'nothing',
+      members: [me],
+      fees: true,
+    });
+  });
+
   it('stays what it was on a saved one, and is never drawn for an income', () => {
     const saved = withItemIds(give(opened(pizzas()), 2, me));
     expect(saved.items.map((item) => item.id)).toStrictEqual(['i1', 'i2', 'i3', 'i4', 'i5', 'i6']);
-    expect(withItemIds({ ...ordinary(), kind: 'income' }, true).items.every((item) => item.id === undefined)).toBe(true);
+    expect(withItemIds({ ...ordinary(), kind: 'income' }).items.every((item) => item.id === undefined)).toBe(true);
+  });
+
+  it('is written on no income, nor the mark once « Partager à N » shares what its amounts leave', () => {
+    const income: FormState = {
+      ...apply(
+        newExpense({ id: opId, me, today: '2026-12-08' }),
+        { type: 'amount', value: '30' },
+        { type: 'checkAll', members: [me, basile] },
+        { type: 'tab', mode: 'amounts' },
+        typed(me, '10'),
+        typed(basile, '10'),
+      ),
+      kind: 'income',
+    };
+    const entry = entryOf(apply(income, { type: 'shareRest' }));
+    expect(entry).toMatchObject({ version: 2, kind: 'income' });
+    expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([{ amount: 1_000, members: [me, basile] }]);
   });
 });
 

@@ -49,7 +49,7 @@ const itemAmountSchema = z
  * lines; below zero, a discount (a promo code), taken off the shares of its members and off what was paid, never shared by the lines.
  */
 export const entryItemSchema = z.strictObject({
-  /** Read on an entry that says it; no version 2 is written with one yet (docs/decisions/depense-a-completer.md). */
+  /** Stable from its creation; absent on an income, and on an expense written before it was (docs/decisions/depense-a-completer.md). */
   id: itemIdSchema.optional(),
   /** What the amount paid for; absent when none was typed, never an empty text. */
   label: textSchema(MAX_ITEM_LABEL_LENGTH).optional(),

@@ -136,7 +136,6 @@ describe('adding an expense that leaves something to nobody', () => {
     await user.click(button('Partager à 3 et ajouter'));
     await posting(posted);
     expect(entryOf(posted[0])).toMatchObject({ version: 2, total: 6_000, items: [{ amount: 470 }] });
-    expect(JSON.stringify(entryOf(posted[0]))).not.toContain('"id"');
   });
 
   it('asks of a dish typed for nobody, out of what the others share, and saves it to complete', async () => {

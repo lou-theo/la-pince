@@ -74,6 +74,9 @@ const entryOf = (state: FormState) => {
   return read.value;
 };
 
+/** The identifier drawn for a separate amount that had none. */
+const drawnId: unknown = expect.any(String);
+
 describe('the version an expense is written in', () => {
   it('stays the version 1 for equal shares, amounts and whole shares, which every phone reads', () => {
     expect(entryOf(forFour('40'))).toMatchObject({ version: 1 });
@@ -110,7 +113,7 @@ describe('a separate amount', () => {
         payer: dave,
         total: 12_400,
         lines: four.map((member) => ({ member, weightHundredths: 100 })),
-        items: [{ label: 'Bouteille', amount: 2_800, members: [alice, bob, carol] }],
+        items: [{ id: drawnId, label: 'Bouteille', amount: 2_800, members: [alice, bob, carol] }],
       },
     });
     // Exact shares 33,333 for the three and 24,00 for dave: one of the three pays the cent left, each within a cent of their exact share.
@@ -139,7 +142,7 @@ describe('a separate amount', () => {
   it('keeps an empty or blank label out of the entry', () => {
     for (const label of ['', '   ']) {
       const entry = entryOf(apply(forFour('40'), item('10', [alice, bob], label)));
-      expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([{ amount: 1_000, members: [alice, bob] }]);
+      expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([{ id: drawnId, amount: 1_000, members: [alice, bob] }]);
     }
   });
 
@@ -151,11 +154,11 @@ describe('a separate amount', () => {
     });
     const entry = entryOf(apply(forFour('40'), described(' Cheddar, Frites ×2 ')));
     expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([
-      { label: 'Burger', description: 'Cheddar, Frites ×2', amount: 1_000, members: [alice] },
+      { id: drawnId, label: 'Burger', description: 'Cheddar, Frites ×2', amount: 1_000, members: [alice] },
     ]);
     for (const description of ['', '   ']) {
       const blank = entryOf(apply(forFour('40'), described(description)));
-      expect(blank.version === 2 ? blank.items : undefined).toStrictEqual([{ label: 'Burger', amount: 1_000, members: [alice] }]);
+      expect(blank.version === 2 ? blank.items : undefined).toStrictEqual([{ id: drawnId, label: 'Burger', amount: 1_000, members: [alice] }]);
     }
     const initial = apply(forFour('40'), described('Cheddar'));
     expect(
@@ -227,16 +230,14 @@ describe('a separate amount', () => {
     // 30,00 for alice, bob and carol, all four checked: dave alone pays nothing.
     const state = apply(forFour('30'), item('30', [alice, bob, carol]));
     expect(readEntry(state)).toStrictEqual({ ok: false, errors: { lines: { [dave]: 'zero' } } });
-    expect(entryOf(apply(state, { type: 'toggle', member: dave }))).toStrictEqual(
-      entrySchema.parse({
-        version: 2,
-        kind: 'expense',
-        payer: dave,
-        total: 3_000,
-        lines: [],
-        items: [{ amount: 3_000, members: [alice, bob, carol] }],
-      }),
-    );
+    expect(entryOf(apply(state, { type: 'toggle', member: dave }))).toStrictEqual({
+      version: 2,
+      kind: 'expense',
+      payer: dave,
+      total: 3_000,
+      lines: [],
+      items: [{ id: drawnId, amount: 3_000, members: [alice, bob, carol] }],
+    });
     // The same by shares.
     expect(readEntry(apply(state, { type: 'tab', mode: 'weights' }))).toStrictEqual({ ok: false, errors: { lines: { [dave]: 'zero' } } });
     // A separate amount under a cent each leaves a member checked with nothing at all: a share at 0, never left out silently.
@@ -460,9 +461,13 @@ describe('editForm on a version 2', () => {
       return read.ok && read.value.version === 2 ? read.value.items : undefined;
     };
 
-    it('are saved as they were opened, none given to a separate amount without any nor to one added', () => {
+    it('are saved as they were opened, a separate amount without an identifier and one added given theirs, without the mark', () => {
       const state = apply(opened(), { type: 'amount', value: '12,00' }, item('2,00', [dave]));
-      expect(itemsSaved(state)).toStrictEqual([delivery, { amount: 300, members: ['bob'] }, { amount: 200, members: ['dave'] }]);
+      expect(itemsSaved(state)).toStrictEqual([
+        delivery,
+        { id: drawnId, amount: 300, members: ['bob'] },
+        { id: drawnId, amount: 200, members: ['dave'] },
+      ]);
     });
 
     it('follow a separate amount whose label, price or members change, the mark leaving one that becomes a discount', () => {
@@ -574,8 +579,8 @@ describe('editForm on a version 2', () => {
     ]);
     const entry = entryOf(form);
     expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([
-      { label: 'Burger', description: 'Cheddar, Frites ×2', amount: 2_000, members: [alice] },
-      { amount: 1_000, members: [bob] },
+      { id: drawnId, label: 'Burger', description: 'Cheddar, Frites ×2', amount: 2_000, members: [alice] },
+      { id: drawnId, amount: 1_000, members: [bob] },
     ]);
   });
 
@@ -632,7 +637,7 @@ describe('a discount', () => {
     v2({
       total: 2_000,
       lines: four.map((member) => ({ member, weightHundredths: 100 })),
-      items: [{ label: 'Code promo', amount: -1_500, members }],
+      items: [{ id: 'promo', label: 'Code promo', amount: -1_500, members }],
       ...fields,
     });
   const discount = (amount: string, members: readonly MemberId[], label = ''): FormAction => ({
@@ -649,7 +654,7 @@ describe('a discount', () => {
       mode: 'amounts',
       checked: [...four],
       amounts: {},
-      items: [{ label: 'Code promo', amount: '15,00', members: [...four], discount: true }],
+      items: [{ id: 'promo', label: 'Code promo', amount: '15,00', members: [...four], discount: true }],
     });
     expect(entryOf(editForm(operation))).toStrictEqual(operation.entry);
     expect(saved(editForm(operation))?.payments).toStrictEqual([{ member: dave, amount: 500 }]);
@@ -724,7 +729,7 @@ describe('a discount', () => {
       payer: dave,
       total: 2_000,
       lines: four.map((member) => ({ member, weightHundredths: 100 })),
-      items: [{ label: 'Code promo', amount: -1_500, members: [...four] }],
+      items: [{ id: drawnId, label: 'Code promo', amount: -1_500, members: [...four] }],
     });
     expect(sharesOf(saved(state))).toStrictEqual({ alice: 125, bob: 125, carol: 125, dave: 125 });
     expect(sharesOf(provisionalEffect(state))).toStrictEqual({ alice: 125, bob: 125, carol: 125, dave: 125 });
