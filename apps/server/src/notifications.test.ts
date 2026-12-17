@@ -112,7 +112,7 @@ const decrypt = async (body: Uint8Array, endpoint: string, auth: string): Promis
 const subscribe = async (groupId: GroupId, ...members: string[]): Promise<SubscribeRequest[]> => {
   const requests = await Promise.all(members.map(phone));
   for (const request of requests) {
-    expect(await saveSubscription(db, groupId, request)).toBe('saved');
+    expect(await saveSubscription(db, groupId, request, 'https://pince.example')).toBe('saved');
   }
   return requests;
 };
@@ -199,7 +199,7 @@ describe('saveSubscription and deleteSubscription', () => {
     if (lea === undefined) {
       return;
     }
-    expect(await saveSubscription(db, groupId, { ...lea, member: memberIdSchema.parse('tom') })).toBe('saved');
+    expect(await saveSubscription(db, groupId, { ...lea, member: memberIdSchema.parse('tom') }, 'https://pince.example')).toBe('saved');
     const rows = await db.prepare('SELECT member_id AS member FROM subscriptions WHERE group_id = ?').bind(groupId).all();
     expect(rows.results).toStrictEqual([{ member: 'tom' }]);
     const other = await newGroup();
@@ -211,7 +211,7 @@ describe('saveSubscription and deleteSubscription', () => {
 
   it('refuses a member the group does not have', async () => {
     const groupId = await newGroup();
-    expect(await saveSubscription(db, groupId, await phone('zoe'))).toBe('unknown_member');
+    expect(await saveSubscription(db, groupId, await phone('zoe'), 'https://pince.example')).toBe('unknown_member');
     expect(await countSubscriptions(groupId)).toBe(0);
   });
 
@@ -225,8 +225,10 @@ describe('saveSubscription and deleteSubscription', () => {
           .bind(groupId, subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth),
       ),
     );
-    expect(await saveSubscription(db, groupId, await phone('max'))).toBe('full');
-    expect(await saveSubscription(db, groupId, { ...(requests[0] ?? (await phone('lea'))), member: memberIdSchema.parse('max') })).toBe('saved');
+    expect(await saveSubscription(db, groupId, await phone('max'), 'https://pince.example')).toBe('full');
+    expect(
+      await saveSubscription(db, groupId, { ...(requests[0] ?? (await phone('lea'))), member: memberIdSchema.parse('max') }, 'https://pince.example'),
+    ).toBe('saved');
     expect(await countSubscriptions(groupId)).toBe(MAX_GROUP_SUBSCRIPTIONS);
   });
 });
@@ -642,7 +644,12 @@ describe('deliverBatch', () => {
     const groupId = await newGroup();
     const body = await messageFor(groupId, 'lea');
     const other = await newGroup();
-    await saveSubscription(db, other, { member: memberIdSchema.parse('max'), subscription: { endpoint: body.endpoint, keys: body.keys } });
+    await saveSubscription(
+      db,
+      other,
+      { member: memberIdSchema.parse('max'), subscription: { endpoint: body.endpoint, keys: body.keys } },
+      'https://pince.example',
+    );
     const kept = await subscribe(groupId, 'tom');
     const message = queued(body);
     await deliverBatch(batchOf(message), env(), () => Promise.resolve(new Response(null, { status })));

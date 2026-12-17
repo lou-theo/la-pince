@@ -214,7 +214,63 @@ Un revenu lié à une dépense à compléter prévient comme tout revenu, les av
 
 Une réponse qui laisse la dépense telle qu'elle était (`sameContent`) ne prévient personne, alors qu'une version sans départ qui redit la même chose prévient toujours (`queueNotifications`, `apps/server/src/notifications.ts`).
 
-Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et jamais envoyé.
+## Rappels
+
+Repères : `packages/core/src/reminders.ts` (échéances et contrat), `apps/server/src/reminders.ts`.
+
+Un membre reçoit au plus un rappel par jour, demandé par quelqu'un ou automatique. Il dit combien de dépenses du groupe l'attendent (`waitingFor`) au moment de l'envoi, qu'on l'ait relancé pour elles ou non, ou donne le titre s'il n'y en a qu'une. Deux groupes font deux messages.
+
+### Limite d'un par jour
+
+La clé de la table `reminders` fait la limite : groupe, membre, genre (`to_complete`, le seul), jour UTC compté depuis 1970. La ligne s'insère avant l'envoi : de deux demandes simultanées, une seule l'écrit et envoie.
+
+Un Worker arrêté entre l'insertion et l'envoi perd un rappel et n'en double aucun. Si la file refuse, les lignes des membres pour qui aucun message n'est parti sont effacées, et l'essai suivant envoie.
+
+Un doublon reste possible hors de cette table, rare : la file a pris les messages tout en répondant par une erreur, en livre un deux fois, ou le réessaie parce que la réponse du service de notifications s'est perdue, comme pour tout avis. Un téléphone éteint garde aussi le rappel de la veille un jour, et peut en montrer deux à la fois en se rallumant.
+
+Un membre sans téléphone abonné n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne, si l'échéance court encore.
+
+La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
+
+### Demandé par un membre
+
+`GET` et `POST /api/groups/:token/operations/:id/reminders` (`?member=`, ou `{ member }` en corps : qui demande, jamais relancé lui-même). S'adresse à ceux à qui il manque quelque chose (`missing`), calculés sur la version du serveur. Aucun écran ne l'appelle encore.
+
+Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
+
+`operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés. Si la base échoue aussi au moment de retirer les autres, la route répond 500 et ils passent pour relancés jusqu'au lendemain.
+
+### Automatique
+
+`remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare ne l'appelle que si la config de l'instance déclare `triggers`, ce que ni `wrangler.jsonc` ni le modèle de production ne font : aucun rappel ne part seul.
+
+Les jours se comptent par personne, en jours UTC, depuis celui où le serveur a reçu la version depuis laquelle la dépense l'attend sans interruption (`automaticReminders`). Premier rappel du 2e au 6e jour, second du 7e au 9e, puis plus rien : un passage manqué se rattrape le lendemain.
+
+Ce compte repart quand la dépense redevient à compléter ou est restaurée, quand la personne est ajoutée ou perd ce qu'elle avait pris, et pour tous quand plus personne ne manque alors qu'il reste quelque chose. La réponse d'un autre ou un titre corrigé ne le change pas.
+
+Dans ce dernier cas, tous les participants et payeurs sont relancés, sauf l'auteur de la dernière version.
+
+Une échéance est tenue par tout message parti ce jour-là ou après qui comptait cette dépense, demandé ou automatique : `reminders.operations` garde la liste des dépenses comptées.
+
+Une version reçue avant que son heure soit gardée (`received_at` vide) compte comme très ancienne : elle ne rappelle personne.
+
+L'adresse de l'instance est celle de l'abonnement, à défaut celle de n'importe quel autre ; sans aucune, rien ne part et le journal le dit (`withoutAddress`).
+
+Chaque passage mené au bout écrit une ligne de journal, sans titre ni nom, après celle d'une file en échec (`not_queued`) s'il y en a une : dépenses lues, rappels échus, membres relancés, messages déposés. Il efface les lignes de plus de 30 jours.
+
+### Coût d'un passage
+
+Cinq appels à la base au plus pour un passage, quel que soit le nombre de groupes, comme pour une demande, recherche du groupe et du membre comprises (comptés par des tests, ces deux recherches à part).
+
+L'index partiel `operations_waiting` ne contient que les dépenses en version 3, donc à compléter ; D1 ne l'emploie que pour une requête qui écrit la même condition, son `3` en toutes lettres. `revisions_operations` (opération, `seq`) donne les versions d'une dépense. Un test lit le plan de chaque requête.
+
+`operations_waiting` fait refuser par SQLite tout contenu d'opération qui n'est pas du JSON.
+
+Un passage relit l'historique de 50 dépenses au plus (`MAX_PASS_EXPENSES`), tous groupes confondus, parmi celles dont la dernière version a 9 jours au plus. Au-delà, chaque jour lit la tranche suivante et le journal dit leur nombre (`over`). Un passage manqué ne se rattrape alors qu'au retour de la tranche, et une dépense peut perdre un rappel quand la liste change d'un jour à l'autre ; au-delà de 150, certaines n'auraient pas leur second rappel.
+
+Ni le nombre de versions d'une dépense ni celui des dépenses à compléter d'un groupe relancé ne sont bornés : 1 000 dépenses oubliées dans un groupe coûteraient environ 11 ms de plus (mesuré sous Node, dépenses de 20 plats).
+
+Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la lecture des réponses de D1 : 0,15 ms pour 2 dépenses de 5 versions, 5 ms pour 50 dépenses de 15 versions à 20 plats, 17 ms à 100 plats. L'offre gratuite donne 10 ms par passage ; l'usage réel reste à lire dans les journaux de Cloudflare.
 
 ## Tests
 
@@ -235,6 +291,8 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 `answerStart.test.ts` (modèle) : de quelle version et sous quelle forme part une réponse. `answers.test.ts` (app) : ce qui part avec elle, les lots, et quand un refus est publié. `RefusedAnswer.test.ts` : la phrase de chaque conflit et ce qu'elle surligne.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
+
+`reminders.test.ts` (cœur) : qui est rappelé chaque jour sur vingt jours, pour chaque remise à zéro. Celui du serveur, sur la base locale et une file simulée : un seul message pour trois demandes, deux demandes ou deux passages simultanés, demande le matin puis passage le soir, passage manqué, file en échec, changement d'heure. `api-notifications.test.ts` : les routes et la tâche planifiée dans workerd.
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
 

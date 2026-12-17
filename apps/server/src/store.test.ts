@@ -46,34 +46,34 @@ const storedRevisions = async (operationId: string) =>
 describe('writeRevisions', () => {
   it('creates then updates an operation in one batch, keeping the seq of its creation', async () => {
     const group = await newGroup();
-    const written = await writeRevisions(db, group, [write('s1-r1', 's1', 'first'), write('s1-r2', 's1', 'second')]);
+    const written = await writeRevisions(db, group, [write('s1-r1', 's1', '"first"'), write('s1-r2', 's1', '"second"')]);
     const [created, updated] = [written.get(revisionId('s1-r1')), written.get(revisionId('s1-r2'))];
     expect(created).toBeLessThan(updated ?? 0);
-    expect(await currentState('s1')).toStrictEqual({ groupId: group, seq: updated, createdSeq: created, content: 'second' });
+    expect(await currentState('s1')).toStrictEqual({ groupId: group, seq: updated, createdSeq: created, content: '"second"' });
   });
 
   it('leaves the current state alone when a raced replay of its latest revision comes with another content', async () => {
     const group = await newGroup();
-    await writeRevisions(db, group, [write('s2-r1', 's2', 'first')]);
-    const latest = await writeRevisions(db, group, [write('s2-r2', 's2', 'second')]);
-    expect(await writeRevisions(db, group, [write('s2-r2', 's2', 'other')])).toStrictEqual(new Map());
-    expect(await currentState('s2')).toMatchObject({ seq: latest.get(revisionId('s2-r2')), content: 'second' });
+    await writeRevisions(db, group, [write('s2-r1', 's2', '"first"')]);
+    const latest = await writeRevisions(db, group, [write('s2-r2', 's2', '"second"')]);
+    expect(await writeRevisions(db, group, [write('s2-r2', 's2', '"other"')])).toStrictEqual(new Map());
+    expect(await currentState('s2')).toMatchObject({ seq: latest.get(revisionId('s2-r2')), content: '"second"' });
   });
 
   it('keeps the newer revision when an older one is replayed after it, behind a new operation of the same batch', async () => {
     const group = await newGroup();
-    await writeRevisions(db, group, [write('s3-r1', 's3', 'first'), write('s3-r2', 's3', 'second')]);
-    const latest = await writeRevisions(db, group, [write('s3-r3', 's3', 'third')]);
-    const replay = await writeRevisions(db, group, [write('s4-r1', 's4', 'new'), write('s3-r2', 's3', 'second')]);
+    await writeRevisions(db, group, [write('s3-r1', 's3', '"first"'), write('s3-r2', 's3', '"second"')]);
+    const latest = await writeRevisions(db, group, [write('s3-r3', 's3', '"third"')]);
+    const replay = await writeRevisions(db, group, [write('s4-r1', 's4', '"new"'), write('s3-r2', 's3', '"second"')]);
     expect([...replay.keys()]).toStrictEqual(['s4-r1']);
-    expect(await currentState('s3')).toMatchObject({ seq: latest.get(revisionId('s3-r3')), content: 'third' });
+    expect(await currentState('s3')).toMatchObject({ seq: latest.get(revisionId('s3-r3')), content: '"third"' });
   });
 
   it('writes nothing, not even the revision, for an operation another group took', async () => {
     const [owner, other] = [await newGroup(), await newGroup()];
-    await writeRevisions(db, owner, [write('s5-r1', 's5', 'mine')]);
-    expect(await writeRevisions(db, other, [write('s5-r2', 's5', 'theirs')])).toStrictEqual(new Map());
-    expect(await currentState('s5')).toMatchObject({ groupId: owner, content: 'mine' });
+    await writeRevisions(db, owner, [write('s5-r1', 's5', '"mine"')]);
+    expect(await writeRevisions(db, other, [write('s5-r2', 's5', '"theirs"')])).toStrictEqual(new Map());
+    expect(await currentState('s5')).toMatchObject({ groupId: owner, content: '"mine"' });
     expect(await storedRevisions('s5')).toStrictEqual([{ revisionId: 's5-r1' }]);
   });
 });
@@ -81,8 +81,8 @@ describe('writeRevisions', () => {
 describe('writeRevisions, revision ids', () => {
   it('writes nothing when a revision id already taken comes back for another operation of another group', async () => {
     const [owner, other] = [await newGroup(), await newGroup()];
-    await writeRevisions(db, owner, [write('s11-r1', 's11', 'mine')]);
-    expect(await writeRevisions(db, other, [write('s11-r1', 's12', 'theirs')])).toStrictEqual(new Map());
+    await writeRevisions(db, owner, [write('s11-r1', 's11', '"mine"')]);
+    expect(await writeRevisions(db, other, [write('s11-r1', 's12', '"theirs"')])).toStrictEqual(new Map());
     expect(await currentState('s12')).toBeNull();
   });
 });
