@@ -85,12 +85,14 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   await synced(page);
   await page.goto(detail);
   const sheet = sheetOf(page, 'Luge');
+  // Gone from the page, not only closed: the link opens it again only then.
+  const gone = () => expect(page.getByRole('dialog', { name: 'Luge : combien a été rendu ?', includeHidden: true })).toHaveCount(0);
 
   // The second touch lands in the sheet, and answers nothing.
   await opener(page).dblclick();
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  await gone();
   await expect(page.getByText(/rendus?$/)).toHaveCount(0);
 
   // Left by Escape, the focus back on the link.
@@ -98,7 +100,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   await page.keyboard.press('Enter');
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  await gone();
   await expect(opener(page)).toBeFocused();
 
   // Enter held on the link opens the sheet and goes no further; held on the amount, it notes one income, the sheet not opening again.

@@ -20,6 +20,8 @@ test('the sheet that asks for a deletion changes nothing when left, and goes whe
   await page.goto(detail);
   const opener = page.getByRole('button', { name: 'Supprimer la dépense' });
   const sheet = page.getByRole('dialog', { name: 'Supprimer « Luge » ?' });
+  // Gone from the page, not only closed: the link opens it again only then.
+  const gone = () => expect(page.getByRole('dialog', { name: 'Supprimer « Luge » ?', includeHidden: true })).toHaveCount(0);
 
   // Left by « Annuler », Escape and the backdrop, the focus back on the link.
   for (const leave of [
@@ -32,8 +34,7 @@ test('the sheet that asks for a deletion changes nothing when left, and goes whe
     await page.keyboard.press('Enter');
     await expect(sheet.getByRole('button', { name: 'Annuler' })).toBeFocused();
     await leave();
-    // Gone from the page, not only closed: the link opens it again only then.
-    await expect(page.getByRole('dialog', { name: 'Supprimer « Luge » ?', includeHidden: true })).toHaveCount(0);
+    await gone();
     await expect(opener).toBeFocused();
     expect(page.url()).toBe(detail);
   }
@@ -57,7 +58,7 @@ test('the sheet that asks for a deletion changes nothing when left, and goes whe
     expect(touched).toBeLessThan(button.y + button.height);
     expect(page.url()).toBe(detail);
     await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
+    await gone();
   }
   await opener.click();
   await expect(sheet).toBeVisible();
