@@ -13,12 +13,15 @@ import { useBackdropClose } from './useBackdropClose.ts';
 export function ConfirmSheet({
   dialog,
   title,
+  focusTitle = false,
   busy,
   onClosed,
   children,
 }: {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly title: string;
+  /** Gives the focus to the title on opening, when every button answers: Enter held on what opened the sheet would touch the first. */
+  readonly focusTitle?: boolean;
   readonly busy: boolean;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed?: () => void;
@@ -46,7 +49,11 @@ export function ConfirmSheet({
     >
       <div className={sheet.sheetContent}>
         <span className={sheet.handle} aria-hidden="true" />
-        <h2 id={titleId} className={sheet.sheetTitle}>
+        <h2
+          id={titleId}
+          className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`}
+          {...(focusTitle ? { ref: focusedOnOpening, tabIndex: -1 } : {})}
+        >
           {title}
         </h2>
         {children}
@@ -55,10 +62,10 @@ export function ConfirmSheet({
   );
 }
 
-/** The focus `showModal` gives on opening: to « Annuler », so that Enter held on the button that opens the sheet does not answer it. */
-const focusedOnOpening = (button: HTMLButtonElement | null) => {
-  // React turns `autoFocus` into a call to `focus()` as the button mounts, which `showModal` then ignores.
-  button?.setAttribute('autofocus', '');
+/** The focus `showModal` gives on opening: to « Annuler », or the title, so that Enter held on the button that opens the sheet does not answer it. */
+const focusedOnOpening = (element: HTMLElement | null) => {
+  // React turns `autoFocus` into a call to `focus()` as the element mounts, which `showModal` then ignores.
+  element?.setAttribute('autofocus', '');
 };
 
 /** The button that does what the sheet asks, red, or `accent` when nothing saved is lost; `other`, what may be done instead; then « Annuler », or `cancel`. */
