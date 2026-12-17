@@ -72,11 +72,74 @@ const line = (name: RegExp) => plain(screen.getByRole('link', { name }));
 const page = () => plain(document.body);
 
 describe('an expense to complete in the list', () => {
-  it('has its line with what was paid, « À compléter » in place of my part, and the income given back on it what it waits for', async () => {
+  it.each([
+    ['I miss something', { m1: 1_000 }, {}, 'Je doiscompléter'],
+    ['something is left though nobody is missing', { m1: 1_000, m2: 1_000 }, {}, 'Je doiscompléter'],
+    ['the others miss something', { m2: 1_000 }, {}, 'En attente des autres'],
+    ['I paid without taking part in it', { m1: 1_000 }, { payer: 'm2', participants: ['m1', 'm3'] }, 'En attente des autres'],
+    ['it leaves me out', { m1: 1_000 }, { participants: ['m1', 'm3'] }, 'Pas concerné à compléter'],
+  ])('says on its line what it expects when %s, after what was paid', async (_, lines, entry, words) => {
+    await open('/', [bar(lines, entry)]);
+    expect(line(/^Bar/)).toMatch(new RegExp(`60,00 €${words}$`));
+  });
+
+  it('has a « ? » on its emoji, the income given back on it none, saying what it waits for, nor once deleted', async () => {
     await open('/', [bar({ m1: 1_000 }), refund()]);
-    expect(line(/^Bar/)).toMatch(/60,00 €.*À compléter$/);
-    expect(line(/^Bar/)).not.toMatch(/Pas concerné|Ma part/);
-    expect(line(/^Geste/)).toMatch(/20,00 €.*En attente de « Bar »$/);
+    expect(
+      within(screen.getByRole('link', { name: /^Bar/ }))
+        .getByText('?')
+        .getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(within(screen.getByRole('link', { name: /^Geste/ })).queryByText('?')).toBeNull();
+    expect(line(/^Geste/)).toMatch(/20,00 €En attente de « Bar »$/);
+    cleanup();
+    const { user } = await open('/', versions(bar({ m1: 1_000 }), gone()));
+    await user.click(screen.getByRole('button', { name: /^Filtres/ }));
+    await user.click(screen.getByRole('button', { name: 'Seules' }));
+    expect(line(/^Bar/)).toMatch(/Supprimée$/);
+    expect(within(screen.getByRole('link', { name: /^Bar/ })).queryByText('?')).toBeNull();
+  });
+
+  const figures = () => [...screen.getByRole('group', { name: 'Chiffres de la liste' }).querySelectorAll('span')].map(plain);
+  const search = async (user: Awaited<ReturnType<typeof open>>['user'], title: string) => {
+    await user.click(screen.getByRole('button', { name: /^Filtres/ }));
+    await user.type(screen.getByRole('searchbox'), title);
+  };
+
+  it('is said after the expenses the heading counts, whose figures stay as without it', async () => {
+    const { user } = await open('/', []);
+    await user.click(screen.getByRole('button', { name: /Me concerne/ }));
+    const [label, share, count = '', total] = figures();
+    cleanup();
+    const { user: later } = await open('/', [bar({ m1: 1_000 })]);
+    await later.click(screen.getByRole('button', { name: /Me concerne/ }));
+    expect(figures()).toStrictEqual([label, share, `${count}, et 1 à compléter`, total]);
+  });
+
+  it('has a heading of its own over expenses to complete alone, with how many expect me', async () => {
+    const others = bar({}, { participants: ['m1', 'm3'], total: 1_005 }, { id: 'op-other', title: 'Bar sans moi' });
+    const { user } = await open('/', [bar({ m1: 1_000 }), others, refund()]);
+    await search(user, 'bar');
+    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '70,05 €', '2 dépenses', 'je dois en compléter 1']);
+    await user.type(screen.getByRole('searchbox'), ' sans');
+    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '10,05 €', '1 dépense']);
+    cleanup();
+    const { user: alone } = await open('/', [bar({ m1: 1_000 })]);
+    await search(alone, 'bar');
+    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '60,00 €', '1 dépense', 'je dois la compléter']);
+  });
+
+  it('is said once, on a line of its own, after the reimbursements and the incomes', async () => {
+    const back = change({ id: 'op-back', date: '2026-12-09', title: 'Bar rendu', kind: 'reimbursement', payer: 'm1', lines: [['m2', 500]] });
+    const gift = change({ id: 'op-gift', date: '2026-12-09', title: 'Bar offert', kind: 'income', payer: 'm1', lines: [['m2', 700]] });
+    const { user } = await open('/', [bar({ m1: 1_000 }), back]);
+    await search(user, 'bar');
+    expect(figures()).toStrictEqual(['Remboursements', '5,00 €', '1 remboursement', 'et 1 dépense à compléter']);
+    cleanup();
+    const second = bar({ m1: 1_000 }, {}, { id: 'op-second' });
+    const { user: both } = await open('/', [bar({ m1: 1_000 }), second, back, gift]);
+    await search(both, 'bar');
+    expect(figures()).toStrictEqual(['Remboursements', '5,00 €', '1 remboursement', 'Revenus', '7,00 €', '1 revenu', 'et 2 dépenses à compléter']);
   });
 
   it('is kept by « Me concerne », its result counted as a line', async () => {

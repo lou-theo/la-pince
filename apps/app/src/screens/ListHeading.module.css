@@ -39,10 +39,11 @@
   font-size: 0.8125rem;
 }
 
-/* What a filtered list adds up to: a large figure by row, the rest small on its right, which wraps on a narrow phone. */
+/* What a filtered list adds up to: a large figure by row, the rest small on its right, which wraps on a narrow phone; a long label, « Pas encore dans
+   les soldes, hors supprimées », wraps too rather than leave it no room. */
 .figures {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
   align-items: end;
   gap: var(--space-1) var(--space-3);
   margin: 0 var(--space-1);

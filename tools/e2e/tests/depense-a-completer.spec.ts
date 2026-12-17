@@ -46,7 +46,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await openTab(page, 'Stats');
   await expect(page.getByText('Bar du port')).toHaveCount(0);
   await openTab(page, 'Dépenses');
-  await expect(page.getByRole('link', { name: /^Bar du port/ })).toContainText('À compléter');
+  await expect(page.getByRole('link', { name: /^Bar du port.*Je dois\s*compléter$/ })).toBeVisible();
 
   // Another phone, without network since it read it: its detail opens from its own copy.
   const context = await browser.newContext();
@@ -65,7 +65,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   const counted = new Map([...before].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
   await expect.poll(() => balances(page)).toStrictEqual(counted);
   await openTab(page, 'Dépenses');
-  await expect(page.getByRole('link', { name: /^Bar du port/ })).not.toContainText('À compléter');
+  await expect(page.getByRole('link', { name: /^Bar du port/ })).not.toContainText('compléter');
 
   await context.setOffline(false);
   await wake(other);
