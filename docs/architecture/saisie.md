@@ -96,6 +96,8 @@ Dans cette feuille, une dépense entièrement remboursée est grisée et le dit,
 
 Choisir une dépense remplit ce que la personne n'a pas touché : le titre s'il est vide ou n'est que le début de celui de la dépense, casse et accents ignorés (« cha » devient « Chalet »), qui a reçu, et la répartition ; un champ touché garde sa valeur (`payerTouched`, `splitTouched`). Retirer la dépense d'un nouveau revenu vide ce qu'elle avait rempli ; d'un revenu enregistré, elle ne change aucun champ. Un début de titre complété revient dans les deux cas.
 
+Sur un revenu déjà enregistré, choisir ou changer la dépense ne change jamais qui a reçu.
+
 Le montant d'un revenu est le montant saisi, avant remise, comme celui d'une dépense. Quand une part négative tapée disparaît (« Répartir comme », « Remettre à parts égales », changement de type), il redevient ce qui a été reçu (`receivedAmount`).
 
 Tant que la répartition n'est pas touchée, elle suit la dépense (`follows`) : `resolveIncome` recalcule les parts à chaque rendu depuis les opérations du groupe ([calcul.md](calcul.md), Argent rendu sur une dépense), et la carte « Comme « Chalet » » les montre quand elles ne sont pas égales.
