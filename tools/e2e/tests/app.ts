@@ -1,3 +1,4 @@
+import { changesResponseSchema } from '@la-pince/core';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export const appUrl = (): string => {
@@ -120,11 +121,30 @@ export async function wake(page: Page): Promise<void> {
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
 }
 
-/** Waits until nothing waits to be sent and a sync succeeded, from the line under the balances. */
+/**
+ * Waits until nothing the balances count waits to be sent and a sync succeeded, from the line under the balances: an expense to complete still in the
+ * outbox does not show there (`expectVersions`).
+ */
 export async function synced(page: Page): Promise<void> {
   await openTab(page, 'Soldes');
   await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
 }
+
+/** Waits until the server holds this many versions of an operation, its deletion included. */
+export async function expectVersions(token: string, id: string, count: number): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+        return changesResponseSchema.parse(await response.json()).changes.filter((change) => change.id === id).length;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(count);
+}
+
+/** The identifier of the operation whose detail is shown. */
+export const shownId = (page: Page): string => new URL(page.url()).pathname.split('/').at(-1) ?? '';
 
 /** Opens a new expense from the expenses tab, by the add button, and types its title (`fillTitle`). */
 export async function startExpense(page: Page, title: string): Promise<void> {
