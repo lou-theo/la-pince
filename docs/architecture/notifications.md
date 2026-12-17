@@ -10,6 +10,14 @@ Un envoi de plusieurs versions fait une seule notification par téléphone, qui 
 
 `noticesByMember` (`packages/core`) calcule les avis de chaque membre depuis l'effet de la version d'avant l'envoi et de la dernière, pure et couverte à 100 %.
 
+Une dépense à compléter a ses propres règles : `depense-a-completer.md`, section Serveur et avis.
+
+### Versions d'une autre requête
+
+`queueNotifications` s'appelle une fois par requête, avec toutes les versions qu'elle a écrites, même en plusieurs transactions : une fois par transaction, un téléphone recevrait plusieurs notifications pour un envoi.
+
+Si une autre requête a écrit une version d'une opération entre deux de celles-là, la comparaison part de cette version-là : ce qui la précède est laissé de côté, l'autre requête ayant déjà dit l'état qu'elle a trouvé. Une dépense complétée par l'autre n'est ainsi pas dite complète une seconde fois. En échange, ce qu'un envoi a changé avant cette version, et que l'autre requête n'a pas dit, ne s'annonce pas.
+
 ### Envoi par une file
 
 File : Cloudflare Queues.
