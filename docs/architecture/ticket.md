@@ -428,6 +428,10 @@ Après chaque action, un frais ou une remise lus et jamais retouchés suivent le
 
 `dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
 
+Un frais lu porte la marque de frais communs (`common`) dans le formulaire ; ce qui s'en enregistre dépend de la dépense ([depense-a-completer.md](depense-a-completer.md), Identifiant et frais communs).
+
+Sur une dépense à compléter, `assignAll` et `dishesHeading` portent sur tous les montants à payer, lus ou tapés, et « Tout est attribué » ne se dit que si rien ni personne ne manque.
+
 `totalBanner` dit l'état du total : toutes les lignes à payer du formulaire, lues ou tapées, attribuées ou non, et les montants tapés pour des membres dans une répartition par montants (`toPay`), contre le montant tapé (`typed`), par `totalCheck` du cœur ; et ce montant face au montant lu : celui du ticket, `entered` sans total lu (« le montant saisi »), ou `differs` avec les deux montants (« Montant tapé X, le ticket dit Y »).
 
 `paidLine` donne la ligne « X payés, Y de remise » sous le montant dès que le formulaire porte une remise attribuée que le montant dépasse.

@@ -2,7 +2,7 @@
 
 Une dépense dont il manque encore des parts : elle se voit partout sans compter nulle part, jusqu'à ce que rien ne manque (décision [Dépense à compléter](../decisions/depense-a-completer.md)).
 
-L'app la montre sans pouvoir la créer, la compléter ni la modifier : une dépense à compléter n'arrive que par l'API.
+L'app la montre sans pouvoir la créer, et aucun écran ne mène encore au formulaire qui la complète : une dépense à compléter n'arrive que par l'API.
 
 ## Saisie version 3
 
@@ -20,7 +20,11 @@ Ce qui manque n'est jamais un refus du schéma. Les montants fixés et tous les 
 
 Aucun calcul de part ne les lit, et l'historique ne montre pas leur changement. Deux versions qui ne diffèrent que par eux ont le même contenu (`sameContent`), sauf la marque tant qu'il manque quelque chose : elle décide qui est attendu.
 
-Le formulaire les garde de la lecture à l'écriture (`ItemDraft`, `operationForm.ts`) sans jamais en créer ; un montant à part changé en remise perd la marque à l'enregistrement, pas l'identifiant.
+Le formulaire les garde de la lecture à l'écriture (`ItemDraft`, `operationForm.ts`) ; un montant à part changé en remise perd la marque à l'enregistrement, pas l'identifiant.
+
+`withItemIds` (`operationForm.ts`) est le seul endroit qui tire un identifiant, à la lecture du formulaire, pour un montant à part ajouté ; jamais sur un revenu ou un remboursement.
+
+Sur une dépense ordinaire, il n'écrit ni identifiant ni marque pour un montant à part ajouté tant que `IDENTIFIES_ORDINARY_ITEMS` est faux : un téléphone dont l'app date d'avant leur lecture refuserait la page de changements entière. Une dépense à compléter les écrit toujours.
 
 Une saisie que le formulaire ne sait pas redire (montants fixés et poids inégaux à côté d'un montant à part, qu'aucun écran n'écrit, ou une part nulle) se rouvre en montants par membre : ses montants à part s'y perdent, identifiants compris, sans changer une part.
 
@@ -65,6 +69,34 @@ Répartition (`waitingSplit`, `SplitView.tsx`) : les montants à part, « à att
 L'adresse de sa modification dit qu'elle ne peut pas encore être modifiée.
 
 Revenu lié : il mène à la dépense qu'il attend, reste modifiable et supprimable, et son formulaire nomme la dépense en la disant à compléter.
+
+## Formulaire
+
+Repères : `editWaiting`, `completionIn`, `restTaker`, `readEntry` (`operationForm.ts`), `waitingHeading`, `takesItems` (`split.ts`), `EditExpense` (`Forms.tsx`).
+
+`editWaiting` ouvre une version 3 incomplète avec `toComplete`, gardé jusqu'à l'enregistrement : montants fixés dans leurs champs, montants à part avec leur identifiant et leur marque. Enregistrer sans rien toucher réécrit la même saisie (testé par propriété).
+
+Un participant sans montant y est « manquant » et jamais une part du reste : la répartition reste en montants, sans onglets, sans « Remettre à parts égales » ni « chacun », et corriger le titre ou le montant ne complète rien.
+
+`readEntry` écrit la version 2 équivalente dès que rien ne manque (`completedEntry`), la version 3 sinon ; un manque n'est pas une erreur.
+
+Les montants à part sans personne comptent dans les sommes du formulaire (`countsIn`) : au-delà du total, c'est une erreur du formulaire et non un refus du schéma. Le montant de la dépense reste obligatoire, la somme de ce qui est déjà donné n'étant pas un total.
+
+« Donner à Isidore » (« Prendre le reste » pour moi) écrit tout le reste comme montant de la seule personne à qui il manque quelque chose, quand aucun montant à part n'est à attribuer.
+
+« Partager à N » crée un montant à part en frais communs ; sans la marque quand ce geste termine une dépense où quelqu'un n'avait rien, sa part devenant ce qu'il a à lui.
+
+« Partager les N à M » donne tous les montants à payer sans personne, lus ou tapés, sans les marquer frais communs.
+
+Décocher un membre rend ses plats à attribuer ; des frais communs que plus personne ne partage perdent la marque, que le schéma refuse sans membre. Cocher un membre l'ajoute aux frais communs qui étaient pour tous les cochés.
+
+L'étape de la répartition montre les champs des membres, ou à leur place « Part de chacun » repliée quand la dépense a des plats et qu'aucun montant n'était fixé à l'ouverture (`takesItems`) ; ce qui manque se dit alors au-dessus des plats. Ce que le formulaire a changé depuis son ouverture est teinté (`itemChanged`).
+
+La feuille d'un montant à part y accepte « Personne ».
+
+L'emoji suggéré ne s'enregistre que si le titre a changé depuis l'ouverture : compléter une dépense ne lui en donne pas un qu'elle n'avait pas.
+
+`EditExpense` est le même composant pour une dépense complète ou non : complétée par un autre téléphone pendant la saisie, elle garde le formulaire monté et ce qui y est tapé.
 
 ## Historique et restauration
 
@@ -111,6 +143,8 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
 
 `ExpenseToComplete.test.tsx` : les écrans, dont les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
+
+`operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, rendus sans route puisque aucune n'y mène.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
