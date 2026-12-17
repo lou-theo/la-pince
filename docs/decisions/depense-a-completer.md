@@ -12,7 +12,7 @@
 6. **Liste** : chaque dépense à compléter gardera sa date, et un bandeau replié en haut, « Je dois compléter N dépenses », activera les deux filtres. Écartés : les remonter toutes, un bloc à part, « il va y avoir des listes très longues ».
 7. **Compléter passera par le formulaire de modification**, ouvert sur la répartition (idée du mainteneur). Écartés : un écran par personne, des boutons « Je prends » dans la dépense.
 8. **Enregistrer avec un reste** : « Ajouter » posera la question dès qu'il reste quelque chose, au lieu d'un bouton à part ; corriger un titre ne rendra jamais une dépense incomplète.
-9. **Qui sera prévenu** (« on prévient au début et à la fin ») : à la création, ceux à qui il manque quelque chose ; une fois complète, tous les participants et payeurs sauf l'auteur ; rien entre les deux.
+9. **Qui est prévenu** (« on prévient au début et à la fin ») : à la création, ceux à qui il manque quelque chose ; une fois complète, tous les participants et payeurs sauf l'auteur ; rien entre les deux, sauf au participant ajouté à qui il manque quelque chose et dans le cas du point 21 (choix de l'assistant, révisable).
 10. **Relance** (« je veux les 2 : bouton et relance auto ») : un rappel à 2 jours puis à 7 jours, et un bouton ouvert à n'importe qui, une fois par jour et par personne au plus. Délais au jugé de l'assistant.
 11. **Les réponses s'additionneront** (« ok avec ka reco d'aditionner les réponses ») : une réponse n'enverra que ce qu'elle change et le serveur l'ajoutera aux autres, pour les dépenses à compléter seules ; partout ailleurs, la dernière version arrivée remplace tout (décision [Conflits et refus hors ligne](conflits-hors-ligne.md)). Deux personnes qui prennent le même plat ne s'additionnent pas.
 12. **Une réponse qui ne s'additionne pas sera refusée et dite** (« il faut prévenir l'utilisateur ») : en ligne, retour sur la dépense à jour avec la raison ; hors ligne, rien de plus, la dépense reste à compléter (« ok avec la proposition pour faire simple »).
@@ -32,7 +32,7 @@
 23. **Personne n'a de montant à 0,00 €** : qui n'a rien pris se décoche, et n'est alors plus prévenu.
 24. **Restaurer une version à compléter par-dessus une complète est permis**, la feuille disant que la dépense sort des soldes : l'annulation d'une restauration se sert du même geste.
 
-Textes des avis (choix de l'assistant), lus par l'app et que rien n'envoie encore : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète ».
+Textes des avis (choix de l'assistant) : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, que rien n'envoie encore, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète ».
 
 ## Coût si faux
 

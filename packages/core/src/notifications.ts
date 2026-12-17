@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { type Completion, completionOf } from './completion.ts';
+import { coPayersOf, type Entry, type EntryV3, itemsOf } from './entry.ts';
 import { memberNameSchema } from './group.ts';
 import { groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { type Operation, operationEffect, operationTitleSchema } from './operation.ts';
@@ -7,9 +9,8 @@ import { type Operation, operationEffect, operationTitleSchema } from './operati
 const noticeFields = { operationId: operationIdSchema, title: operationTitleSchema };
 
 /**
- * What a revision did to its operation, from the point of view of a member who sees the operation in the list, with who entered it. `to_complete`
- * (an expense misses something this member may give) and `completed` (it misses nothing any more) are read and not sent yet, a phone on an older app
- * losing the whole message over a kind it does not know (docs/decisions/depense-a-completer.md).
+ * What a revision did to its operation, from the point of view of a member who sees the operation in the list, with who entered it. `to_complete`:
+ * an expense misses something this member may give; `completed`: it misses nothing any more (docs/decisions/depense-a-completer.md).
  */
 const authoredNoticeSchema = z.strictObject({
   kind: z.enum(['added', 'changed', 'deleted', 'to_complete', 'completed']),
@@ -18,44 +19,104 @@ const authoredNoticeSchema = z.strictObject({
 });
 export type AuthoredNotice = z.infer<typeof authoredNoticeSchema>;
 
-/** An expense still waiting for this member to complete it: nobody wrote anything, so no author. Read and not sent yet, like `to_complete`. */
+/** An expense still waiting for this member to complete it: nobody wrote anything, so no author. Read and not sent yet. */
 const reminderSchema = z.strictObject({ kind: z.literal('reminder'), ...noticeFields });
 
 /** One operation a notification tells about: what happened to it, and its title in the revision. */
 export const noticeSchema = z.discriminatedUnion('kind', [authoredNoticeSchema, reminderSchema]);
 export type Notice = z.infer<typeof noticeSchema>;
 
-// Members a version of an operation affects: its payers, co-payers included, and every member with a non-zero share (wider than “involved”); none
-// for a deletion, nor for an expense to complete.
-function affectedMembers(operation: Operation | undefined): MemberId[] {
-  const effect = operation === undefined ? undefined : operationEffect(operation);
-  return effect === undefined ? [] : [...effect.payments.map((payment) => payment.member), ...effect.shares.map((share) => share.member)];
+// Everyone an entry names; in an expense to complete, its participants and payers, whose shares are not known yet.
+function namedMembers(entry: Entry): MemberId[] {
+  return [
+    entry.payer,
+    ...coPayersOf(entry).map((coPayer) => coPayer.member),
+    ...(entry.version === 3 ? entry.participants : []),
+    ...entry.lines.map((line) => line.member),
+    ...itemsOf(entry).flatMap((item) => item.members),
+  ];
+}
+
+type Pending = Completion & Pick<EntryV3, 'participants'>;
+
+// The participants of an expense to complete and what it misses; nothing for any other version, a complete version 3 included.
+function pendingOf(version: Operation | undefined): Pending | undefined {
+  if (version === undefined || 'deleted' in version || version.entry.version !== 3) {
+    return undefined;
+  }
+  const completion = completionOf(version.entry);
+  return completion.complete ? undefined : { ...completion, participants: version.entry.participants };
+}
+
+// Members a version of an operation affects: its payers, co-payers included, and every member with a non-zero share (wider than “involved”), or
+// with a part still to come in an expense to complete; none for a deletion.
+function affectedMembers(version: Operation | undefined): MemberId[] {
+  if (version === undefined || 'deleted' in version) {
+    return [];
+  }
+  const effect = operationEffect(version);
+  return effect === undefined
+    ? namedMembers(version.entry)
+    : [...effect.payments.map((payment) => payment.member), ...effect.shares.map((share) => share.member)];
 }
 
 const lives = (version: Operation | undefined) => version !== undefined && !('deleted' in version);
 
+// Whether a member is asked to complete an expense: when it starts waiting for them, then nothing while the others answer, except to a participant
+// added since, and to everyone once something is left though nobody is missing, which nobody would otherwise know they can settle.
+function isAsked(member: MemberId, before: Pending | undefined, after: Pending): boolean {
+  if (!after.waitingFor.includes(member)) {
+    return false;
+  }
+  if (before === undefined || (before.missing.length > 0 && after.missing.length === 0)) {
+    return true;
+  }
+  return after.participants.includes(member) && !before.participants.includes(member);
+}
+
+// What happened to an operation from one version to another, for one member; nothing when it does not concern them.
+function kindOf(member: MemberId, before: Operation | undefined, after: Operation): AuthoredNotice['kind'] | undefined {
+  const affectedBefore = affectedMembers(before).includes(member);
+  if ('deleted' in after) {
+    return affectedBefore ? 'deleted' : undefined;
+  }
+  const wasPending = pendingOf(before);
+  const pending = pendingOf(after);
+  if (pending !== undefined) {
+    if (isAsked(member, wasPending, pending)) {
+      return 'to_complete';
+    }
+    return wasPending === undefined && affectedBefore ? 'changed' : undefined;
+  }
+  if (wasPending !== undefined) {
+    // Named rather than affected: a participant whose discount takes all their share away was waited for too.
+    return namedMembers(after.entry).includes(member) ? 'completed' : undefined;
+  }
+  if (!affectedBefore && !affectedMembers(after).includes(member)) {
+    return undefined;
+  }
+  return lives(before) ? 'changed' : 'added';
+}
+
 // What one member is told about an operation the batch wrote: the revisions entered by others than them, from the version just before the first of
-// them to the last of them, when one of these two versions affects them.
+// them to the last of them.
 function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]]): AuthoredNotice | undefined {
   const byOthers = (version: Operation | undefined, index: number) => index > 0 && version?.author !== undefined && version.author !== member;
   const first = versions.findIndex(byOthers);
-  const before = versions[first - 1];
   const after = versions[versions.findLastIndex(byOthers)];
   if (first === -1 || after?.author === undefined) {
     return undefined;
   }
-  if (!affectedMembers(before).includes(member) && !affectedMembers(after).includes(member)) {
-    return undefined;
-  }
-  // A deletion affects no one: told about only by a member the version before it affected, who saw it live.
-  const kind = 'deleted' in after ? 'deleted' : lives(before) ? 'changed' : 'added';
-  return { kind, operationId: after.id, title: after.title, author: after.author };
+  const kind = kindOf(member, versions[first - 1], after);
+  // Their own later revision in the batch may have given what the others left them to complete.
+  const settled = kind === 'to_complete' && pendingOf(versions.at(-1))?.waitingFor.includes(member) !== true;
+  return kind === undefined || settled ? undefined : { kind, operationId: after.id, title: after.title, author: after.author };
 }
 
 /**
  * Notices of each member about the revisions written by one batch, one per operation, in the order first written: a member is told about an
- * operation when it affects them (a payer or a non-zero share) before or after the revisions others entered in the batch, which `noticeFor` details.
- * `previous` holds the version of each operation before the batch. A revision without an author, which only an import writes, tells no one, so
+ * operation when it affects them (a payer, a non-zero share, or a part to complete) before or after the revisions others entered in the batch, which
+ * `kindOf` details. `previous` holds the version of each operation just before `written`. A revision without an author, which only an import writes, tells no one, so
  * that importing a group again does not notify every member of its whole history.
  */
 export function noticesByMember(previous: ReadonlyMap<OperationId, Operation>, written: readonly Operation[]): Map<MemberId, AuthoredNotice[]> {
@@ -67,7 +128,7 @@ export function noticesByMember(previous: ReadonlyMap<OperationId, Operation>, w
     if (!lives(versions[0]) && !lives(ofOperation.at(-1))) {
       continue;
     }
-    for (const member of new Set(versions.flatMap(affectedMembers))) {
+    for (const member of new Set(versions.flatMap((version) => (version !== undefined && 'entry' in version ? namedMembers(version.entry) : [])))) {
       const notice = noticeFor(member, versions);
       if (notice !== undefined) {
         byMember.set(member, [...(byMember.get(member) ?? []), notice]);

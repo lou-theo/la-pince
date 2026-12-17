@@ -315,6 +315,108 @@ describe('queueNotifications', () => {
     ]);
   });
 
+  describe('about an expense to complete', () => {
+    const expense = (amounts: Readonly<Record<string, number>>) => ({
+      version: 3,
+      kind: 'expense',
+      payer: 'max',
+      total: 2500,
+      participants: ['lea', 'max', 'tom'],
+      lines: Object.entries(amounts).map(([member, amount]) => ({ member, amount })),
+    });
+    const kinds = (batches: readonly NotificationMessage[][]) =>
+      batches
+        .flat()
+        .map(({ member, message }) => [
+          member,
+          message.type === 'operations' ? message.notices.map((notice) => [notice.kind, notice.operationId]) : [],
+        ]);
+
+    it('asks those it waits for, then tells everyone but the last to answer that it is complete', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea', 'max', 'tom');
+      const { batches, notifier } = fakeQueue();
+      const send = async (author: string, amounts: Readonly<Record<string, number>>) => {
+        batches.length = 0;
+        const written = await write(groupId, [{ id: 'n11-bar', author, entry: expense(amounts) }]);
+        await queueNotifications(notifier, groupId, written, 'https://pince.example');
+        return kinds(batches);
+      };
+      expect(await send('max', { max: 1000 })).toStrictEqual([
+        ['lea', [['to_complete', 'n11-bar']]],
+        ['tom', [['to_complete', 'n11-bar']]],
+      ]);
+      expect(await send('lea', { max: 1000, lea: 700 })).toStrictEqual([]);
+      expect(await send('tom', { max: 1000, lea: 700, tom: 800 })).toStrictEqual([
+        ['max', [['completed', 'n11-bar']]],
+        ['lea', [['completed', 'n11-bar']]],
+      ]);
+    });
+
+    it('sends one message to each phone for a batch of several expenses', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea');
+      await write(groupId, [{ id: 'n12-bar', author: 'max', entry: expense({ max: 1000, lea: 700 }) }]);
+      const { batches, notifier } = fakeQueue();
+      const written = await write(groupId, [
+        { id: 'n12-pizza', author: 'tom', entry: expense({ tom: 1000 }) },
+        { id: 'n12-bar', author: 'tom', entry: expense({ max: 1000, lea: 700, tom: 800 }) },
+      ]);
+      expect(await queueNotifications(notifier, groupId, written, 'https://pince.example')).toBe(1);
+      expect(kinds(batches)).toStrictEqual([
+        [
+          'lea',
+          [
+            ['to_complete', 'n12-pizza'],
+            ['completed', 'n12-bar'],
+          ],
+        ],
+      ]);
+    });
+
+    it('tells once that it is complete when another request completes it between two revisions of this one', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea');
+      const answered = { max: 1000, lea: 700 };
+      const complete = { ...answered, tom: 800 };
+      await write(groupId, [
+        { id: 'n13-bar', author: 'max', entry: expense({ max: 1000 }) },
+        { id: 'n13-taxi', author: 'max', entry: expense({ max: 1000 }) },
+      ]);
+      const { batches, notifier } = fakeQueue();
+      // The bar is written by both passes of the first request, the taxi by its second alone.
+      const firstPass = await write(groupId, [{ id: 'n13-bar', author: 'max', entry: expense(answered) }]);
+      const other = await write(groupId, [
+        { id: 'n13-bar', author: 'tom', entry: expense(complete) },
+        { id: 'n13-taxi', author: 'tom', entry: expense(complete) },
+      ]);
+      const secondPass = await write(groupId, [
+        { id: 'n13-bar', title: 'Bars', author: 'max', entry: expense(complete) },
+        { id: 'n13-taxi', title: 'Taxis', author: 'max', entry: expense(complete) },
+      ]);
+      // A revision after the last of the first request changes nothing to what it tells.
+      await write(groupId, [{ id: 'n13-bar', author: 'tom', deleted: true }]);
+      await queueNotifications(notifier, groupId, other, 'https://pince.example');
+      await queueNotifications(notifier, groupId, [...firstPass, ...secondPass], 'https://pince.example');
+      expect(kinds(batches)).toStrictEqual([
+        [
+          'lea',
+          [
+            ['completed', 'n13-bar'],
+            ['completed', 'n13-taxi'],
+          ],
+        ],
+        [
+          'lea',
+          [
+            ['changed', 'n13-bar'],
+            ['changed', 'n13-taxi'],
+          ],
+        ],
+      ]);
+    });
+  });
+
   it(`carries the first ${String(MAX_PUSH_NOTICES)} notices of a batch and their count`, async () => {
     const groupId = await newGroup();
     await subscribe(groupId, 'lea');
