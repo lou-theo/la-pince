@@ -20,7 +20,6 @@ import {
   type MemberId,
   type Operation,
   type OperationId,
-  type Payment,
   paymentsOf,
   type RevisionTags,
   shownAmount,
@@ -39,7 +38,7 @@ export interface GroupTags {
 export const NO_GROUP_TAGS: GroupTags = {};
 
 /** What the screens show of an operation whether it counts or not: its current revision. */
-interface RevisionView {
+export interface RevisionView {
   readonly id: OperationId;
   readonly title: string;
   readonly date: string;
@@ -78,11 +77,15 @@ export interface OperationView extends RevisionView {
   readonly effect: Effect;
 }
 
+/** What was paid of an operation, or received of an income, and by whom: what an expense to complete says of its effect before it has one. */
+export type PaidSide = Pick<Effect, 'direction' | 'payments' | 'total'>;
+
 /** An expense that still misses something: it counts in no balance nor statistic, and has no shares (docs/decisions/depense-a-completer.md). */
 export interface WaitingExpense extends RevisionView {
+  readonly kind: 'expense';
   readonly entry: EntryV3;
   readonly completion: Completion;
-  readonly payments: readonly Payment[];
+  readonly paid: PaidSide;
 }
 
 /** An income given back on an expense to complete: it counts once that expense does. */
@@ -94,10 +97,23 @@ export interface WaitingIncome extends OperationView {
 /** An operation alive that does not count yet. Apart from those that do, so that a reader that leaves it out hides a line and never a wrong balance. */
 export type WaitingView = WaitingExpense | WaitingIncome;
 
-/** The operations of a group that are not deleted, those that count and those that do not yet. */
+/** An operation as the screens show it, whether it counts or not. */
+export type ShownOperation = OperationView | WaitingExpense;
+
+/** Whether an expense still misses something; on an operation read from the history, whatever it is now. */
+export const isToComplete = (operation: ShownOperation): operation is WaitingExpense => 'completion' in operation;
+
+/** Whether an operation alive does not count yet: an expense to complete, or an income that waits for one. */
+export const isWaiting = (operation: ShownOperation): operation is WaitingView => isToComplete(operation) || 'awaiting' in operation;
+
+export const paidSide = (operation: ShownOperation): PaidSide => (isToComplete(operation) ? operation.paid : operation.effect);
+
+/** The operations of a group that are not deleted, those that count and those that do not yet, each list in the order of the list. */
 export interface LiveOperations {
   readonly operations: readonly OperationView[];
   readonly waiting: readonly WaitingView[];
+  /** Both together, for what shows or names an operation whether it counts or not, never for an amount of the accounts. */
+  readonly alive: readonly ShownOperation[];
 }
 
 /**
@@ -182,23 +198,34 @@ export function splitOperations(
         createdSeq,
         pending: pending.has(id),
       };
-      const full = fullEntry(entry);
+      const operation = withEntry(view, entry);
       const awaiting = refundOf === undefined ? undefined : toComplete.get(refundOf);
-      if (full === undefined) {
-        // Only a version 3 may miss something.
-        const missing = entry as EntryV3;
-        waiting.push({ ...view, entry: missing, completion: completionOf(missing), payments: paymentsOf(missing) });
+      if (isToComplete(operation)) {
+        waiting.push(operation);
+      } else if (awaiting === undefined) {
+        operations.push(operation);
       } else {
-        const operation = { ...view, entry: full, effect: computeEffect(id, full) };
-        if (awaiting === undefined) {
-          operations.push(operation);
-        } else {
-          waiting.push({ ...operation, awaiting });
-        }
+        waiting.push({ ...operation, awaiting });
       }
     }
   }
-  return { operations: operations.sort(listOrder), waiting: waiting.sort(listOrder) };
+  operations.sort(listOrder);
+  waiting.sort(listOrder);
+  // Nothing waiting: the same array, so that the uses kept by array (`tagUses`, `emojiUses`) are computed once.
+  return { operations, waiting, alive: waiting.length === 0 ? operations : [...operations, ...waiting].sort(listOrder) };
+}
+
+/** A revision with what its entry says: its effect, or of an expense to complete what is missing and who paid. */
+export function withEntry(view: RevisionView, entry: Entry): ShownOperation {
+  const full = fullEntry(entry);
+  if (full !== undefined) {
+    return { ...view, entry: full, effect: computeEffect(view.id, full) };
+  }
+  // Only a version 3 may miss something.
+  const missing = entry as EntryV3;
+  const payments = paymentsOf(missing);
+  const total = payments.reduce((sum, payment) => sum + payment.amount, 0) as Cents;
+  return { ...view, kind: 'expense', entry: missing, completion: completionOf(missing), paid: { direction: 'paid', payments, total } };
 }
 
 /** The operations that count among those alive (`splitOperations`). */
@@ -221,7 +248,7 @@ export function enteredAmount(operation: { readonly entry: Entry }): Cents {
 }
 
 /** What that member paid of the operation, or received of an income, 0 when they are none of its payers. */
-export function myPayment(effect: Effect, member: MemberId): number {
+export function myPayment(effect: Pick<Effect, 'payments'>, member: MemberId): number {
   return effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
 }
 
@@ -236,7 +263,7 @@ export function owedTo(effect: Effect, member: MemberId): number {
 }
 
 /** Whether that member is one of the operation's payers, co-payers included, or of those who received an income. */
-export function isPayer(effect: Effect, member: MemberId): boolean {
+export function isPayer(effect: Pick<Effect, 'payments'>, member: MemberId): boolean {
   return effect.payments.some((payment) => payment.member === member);
 }
 
@@ -288,7 +315,36 @@ export function groupTotals(
   groupTags: GroupTags = NO_GROUP_TAGS,
 ): GroupTotals {
   const { revisions, pending } = overlay(changes, outbox);
-  const { operations, waiting } = splitOperations(revisions, pending, groupTags);
+  const { operations, waiting, alive } = splitOperations(revisions, pending, groupTags);
   const balances = sortedBalances(members, operations);
-  return { operations, waiting, balances, transfers: transfers(balances, members), pendingCount: pending.size };
+  return { operations, waiting, alive, balances, transfers: transfers(balances, members), pendingCount: pending.size };
+}
+
+/**
+ * How many operations whose revision waits in the outbox the balances say otherwise than the server's copy: one that counts, or one the server still
+ * counts (deleted, or to complete again). An expense to complete on both sides changes nothing to them.
+ */
+export function pendingInBalances({
+  operations,
+  outbox,
+  history,
+}: {
+  readonly operations: readonly Pick<OperationView, 'id' | 'pending'>[];
+  readonly outbox: readonly Operation[];
+  /** Every version the server sent of each operation, by increasing seq. */
+  readonly history: ReadonlyMap<OperationId, readonly Change[]>;
+}): number {
+  const current = (id: OperationId) => history.get(id)?.at(-1);
+  const misses = (revision: Change) => !('entry' in revision) || fullEntry(revision.entry) === undefined;
+  const counted = (id: OperationId): boolean => {
+    const revision = current(id);
+    if (revision === undefined || !('entry' in revision) || misses(revision)) {
+      return false;
+    }
+    // An expense the phone does not know leaves its income counted, as in `splitOperations`.
+    const expense = revision.refundOf === undefined ? undefined : current(revision.refundOf);
+    return expense === undefined || !misses(expense);
+  };
+  const here = new Set(operations.filter((operation) => operation.pending).map((operation) => operation.id));
+  return [...new Set(outbox.map((revision) => revision.id))].filter((id) => here.has(id) || counted(id)).length;
 }

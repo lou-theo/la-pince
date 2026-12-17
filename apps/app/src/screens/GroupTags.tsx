@@ -51,7 +51,7 @@ export function GroupTags({ view }: { readonly view: GroupView }): ReactNode {
   const requested = new URLSearchParams(useSearch()).get(TYPE_PARAM);
   // A type deleted meanwhile, or unknown, falls back to the first, as no parameter does.
   const unfolded = requested === '' ? undefined : (view.tagTypes.find((type) => type.id === requested)?.id ?? view.tagTypes[0]?.id);
-  const uses = tagUses(view.operations);
+  const uses = tagUses(view.alive);
   const searching = query.trim() !== '';
   const found = searching ? searchTags(view.tags, query) : [];
   return (

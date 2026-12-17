@@ -1,6 +1,6 @@
-import { type Effect, type MemberId, shownItems } from '@la-pince/core';
+import { type Effect, type EntryItem, type MemberId, shownItems } from '@la-pince/core';
 
-import { enteredAmount, type OperationView, owedTo } from './group.ts';
+import { enteredAmount, type OperationView, owedTo, type WaitingExpense } from './group.ts';
 import { editForm, weightHundredthsOf } from './operationForm.ts';
 import { perShare, splitHeading } from './split.ts';
 
@@ -73,12 +73,8 @@ export function detailSplit(operation: OperationView): DetailSplit {
   const form = editForm(operation);
   // The entry's own separate amounts: a form that can only say the entry by typing every share folds them into those shares.
   const items = shownItems(operation.entry).map((item): DetailItem => ({
-    label: item.label,
-    description: item.description,
-    amount: Math.abs(item.amount),
-    members: item.members,
+    ...itemOf(item),
     each: perShare(Math.abs(item.amount), item.members.length),
-    discount: item.amount < 0,
   }));
   const partsOf = (member: MemberId, discount: boolean) =>
     items.reduce((sum, item) => sum + (item.discount === discount && item.members.includes(member) ? item.each : 0), 0);
@@ -102,6 +98,37 @@ export function detailSplit(operation: OperationView): DetailSplit {
     };
   });
   return { items, heading, lines };
+}
+
+const itemOf = ({ label, description, amount, members }: EntryItem): Omit<DetailItem, 'each'> => ({
+  label,
+  description,
+  amount: Math.abs(amount),
+  members,
+  discount: amount < 0,
+});
+
+/** The split of an expense to complete, as entered: no share is worked out yet. */
+export interface WaitingSplit {
+  /** Without members, one nobody took; each one's part only when it is exact, the leftover cents being given once the expense is complete. */
+  readonly items: readonly WaitingItem[];
+  /** The participants with an amount fixed for them, and those who have nothing of their own, without one; the others are named by the items. */
+  readonly lines: readonly { readonly member: MemberId; readonly amount: number | undefined }[];
+}
+
+export type WaitingItem = Omit<DetailItem, 'each'> & { readonly each: number | undefined };
+
+export function waitingSplit({ entry, completion }: WaitingExpense): WaitingSplit {
+  const fixed = new Map(entry.lines.map((line) => [line.member, line.amount]));
+  return {
+    items: (entry.items ?? []).map((item) => {
+      const each = Math.abs(item.amount) / item.members.length;
+      return { ...itemOf(item), each: Number.isInteger(each) ? each : undefined };
+    }),
+    lines: entry.participants
+      .filter((member) => fixed.has(member) || completion.missing.includes(member))
+      .map((member) => ({ member, amount: fixed.get(member) })),
+  };
 }
 
 function headingOf(operation: OperationView, form: ReturnType<typeof editForm>, items: readonly DetailItem[]): DetailHeading | undefined {

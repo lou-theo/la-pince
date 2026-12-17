@@ -118,7 +118,7 @@ La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji v
 
 L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun sur une ligne qui ouvre l'emoji, avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
 
-L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi comptent, les remboursements et les revenus jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
+L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi ou à compléter comptent, les remboursements et les revenus jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
 
 La recherche garde un emoji dont chaque mot cherché commence un mot de son nom ou de ses mots-clés, sans casse ni accents (`searchGroupEmoji`) ; le titre de la liste dit le nombre trouvé.
 

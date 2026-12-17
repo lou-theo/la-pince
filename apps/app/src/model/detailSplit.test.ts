@@ -2,8 +2,8 @@ import { changeSchema, entrySchema } from '@la-pince/core';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { detailSplit } from './detailSplit.ts';
-import { liveOperations } from './group.ts';
+import { detailSplit, waitingSplit } from './detailSplit.ts';
+import { isToComplete, liveOperations, splitOperations } from './group.ts';
 
 const operationOf = (entry: object, id = 'op-1') => {
   const [operation] = liveOperations([changeSchema.parse({ id, revisionId: 'r', title: 'Dîner', date: '2026-11-21', seq: 2, createdSeq: 1, entry })]);
@@ -547,5 +547,49 @@ describe('the totals of the detail', () => {
         [3_333, 3_333, 3_334],
       ].filter((amounts) => headingOf('expense', amounts)?.kind === 'amounts'),
     ).toHaveLength(2);
+  });
+});
+
+describe('the split of an expense to complete', () => {
+  const pizzas = (fields: object) => {
+    const entry = { version: 3, kind: 'expense', payer: 'basile', total: 6_100, participants: ['agathe', 'basile', 'firmin'], lines: [], ...fields };
+    const { alive } = splitOperations([
+      changeSchema.parse({ id: 'p', revisionId: 'r', title: 'Pizzas', date: '2026-11-21', seq: 1, createdSeq: 1, entry }),
+    ]);
+    const [operation] = alive.filter(isToComplete);
+    if (operation === undefined) {
+      throw new Error('an expense to complete');
+    }
+    return waitingSplit(operation);
+  };
+
+  it('lists the dishes, those nobody took included, then the participants no dish names: an amount of their own, or nothing yet', () => {
+    const split = pizzas({
+      lines: [{ member: 'basile', amount: 1_300 }],
+      items: [
+        { id: 'i1', label: 'Calzone', description: 'Sans olives', amount: 1_250, members: ['firmin'] },
+        { id: 'i2', label: 'Margherita', amount: 1_100, members: [] },
+        { id: 'i3', amount: -500, members: [] },
+      ],
+    });
+    expect(split).toStrictEqual({
+      items: [
+        { label: 'Calzone', description: 'Sans olives', amount: 1_250, members: ['firmin'], each: 1_250, discount: false },
+        { label: 'Margherita', description: undefined, amount: 1_100, members: [], each: undefined, discount: false },
+        { label: undefined, description: undefined, amount: 500, members: [], each: undefined, discount: true },
+      ],
+      lines: [
+        { member: 'agathe', amount: undefined },
+        { member: 'basile', amount: 1_300 },
+      ],
+    });
+  });
+
+  it('gives each one’s part only when it is exact, the cents being given once the expense is complete, and names who has only common costs', () => {
+    const delivery = (amount: number) =>
+      pizzas({ items: [{ id: 'i1', label: 'Livraison', amount, members: ['agathe', 'basile', 'firmin'], common: true }] });
+    expect(delivery(300).items).toMatchObject([{ each: 100 }]);
+    expect(delivery(400).items).toMatchObject([{ each: undefined }]);
+    expect(delivery(400).lines.map((line) => line.member)).toStrictEqual(['agathe', 'basile', 'firmin']);
   });
 });

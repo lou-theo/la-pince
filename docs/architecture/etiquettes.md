@@ -154,7 +154,7 @@ Il porte `aria-pressed` (vrai pour `preselected` et `chosen`) et un libellé qui
 
 `liveTagsOf` et `archivedTagsOf` donnent les étiquettes d'un type, non archivées ou archivées, dans l'ordre de leurs noms (sans casse ni accents) ; `searchTags` retrouve une étiquette par le début des mots de son nom ou de ses mots-clés, archivées comprises, comme la recherche des emoji du groupe.
 
-`tagUses(view.operations)` compte, pour chaque étiquette, les dépenses qui la portent (`OperationView.tags`, donc sans étiquette ni type inconnus ou supprimés), en attente comprises, remboursements et revenus exclus, et la place de sa dernière utilisation ; calculé une fois par tableau d'opérations, comme les usages des emoji du groupe.
+`tagUses(view.alive)` compte, pour chaque étiquette, les dépenses, à compléter comprises, qui la portent (`OperationView.tags`, donc sans étiquette ni type inconnus ou supprimés), en attente comprises, remboursements et revenus exclus, et la place de sa dernière utilisation ; calculé une fois par tableau d'opérations, comme les usages des emoji du groupe.
 
 `byRecentUse` ordonne les dernières utilisées en tête, puis les jamais utilisées par nom.
 

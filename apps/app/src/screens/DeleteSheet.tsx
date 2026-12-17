@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import type { OperationView } from '../model/group.ts';
+import { isToComplete, isWaiting, type ShownOperation } from '../model/group.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import { refundedTotal, refundsOf } from '../model/refund.ts';
 import type { QueueError } from '../sync/groupStore.ts';
@@ -25,7 +25,7 @@ export function DeleteSheet({
   onDeleted,
 }: {
   readonly view: GroupView;
-  readonly operation: OperationView;
+  readonly operation: ShownOperation;
   /** On an expense with something left to give back: opens the sheet that says it was, in place of this one. */
   readonly onRefund?: () => void;
   readonly onClosed: () => void;
@@ -33,7 +33,7 @@ export function DeleteSheet({
 }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   // The incomes given back on an expense go with it (decision `docs/decisions/revenus.md`).
-  const refunds = refundsOf(view.operations, operation.id);
+  const refunds = refundsOf(view.alive, operation.id);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<QueueError>();
   // A state is read at the next render: a second touch in the same frame would get through it.
@@ -63,9 +63,15 @@ export function DeleteSheet({
   return (
     <ConfirmSheet dialog={dialog} title={m.operation_delete_title({ title: operation.title })} busy={sending} onClosed={onClosed}>
       <p className={confirm.text}>
-        {{ expense: m.operation_delete_text_expense, reimbursement: m.operation_delete_text_reimbursement, income: m.operation_delete_text_income }[
-          operation.kind
-        ]()}
+        {(isToComplete(operation)
+          ? m.operation_delete_text_waiting_expense
+          : isWaiting(operation)
+            ? m.operation_delete_text_waiting_income
+            : {
+                expense: m.operation_delete_text_expense,
+                reimbursement: m.operation_delete_text_reimbursement,
+                income: m.operation_delete_text_income,
+              }[operation.kind])()}
         {refunds.length === 0
           ? onRefund === undefined
             ? null

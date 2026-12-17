@@ -3,7 +3,7 @@ import { type Kind, type MemberId, type Tag, type TagId, type TagType, type TagT
 import { type Standing, standing } from './balances.ts';
 import { type Period, periodBounds } from './dates.ts';
 import { apartFigures, spendingFigures, type Tally } from './figures.ts';
-import { isPayer, listOrder, myShare, type OperationView } from './group.ts';
+import { isPayer, isToComplete, isWaiting, listOrder, myShare, type OperationView, paidSide, type ShownOperation } from './group.ts';
 import type { DeletedOperation, ListLine } from './history.ts';
 import { typedCents } from './operationForm.ts';
 
@@ -12,14 +12,14 @@ import { typedCents } from './operationForm.ts';
  * me) and the criteria of the sheet, amounts as typed, so that a field half typed keeps what the person wrote.
  */
 export interface ListFilter {
-  /** “Me concerne”: I have a share. */
+  /** “Me concerne”: I have a share; of an expense to complete, I am one of its participants or payers. */
   readonly involvesMe: boolean;
   /** Part of the title, any case and accents. */
   readonly search: string;
   readonly kind: 'all' | Kind;
   /** Who paid: an operation is kept when one of them is among its payers, co-payers included; never an income, which nobody paid. */
   readonly payers: readonly MemberId[];
-  /** Members who have a share, all of them or at least one according to `involvedMode`. */
+  /** Members who have a share, or take part in an expense to complete, all of them or at least one according to `involvedMode`. */
   readonly involved: readonly MemberId[];
   readonly involvedMode: 'all' | 'any';
   /** Bounds on the operation's total, included, as typed in euros. */
@@ -137,16 +137,17 @@ export function filterOperations(operations: readonly OperationView[], filter: L
 }
 
 /** Whether the criteria set keep an operation, a deleted one judged on its last version before the deletion; the setting of deletions aside. */
-function keeps(filter: ListFilter, me: MemberId, today: string): (operation: OperationView) => boolean {
+function keeps(filter: ListFilter, me: MemberId, today: string): (operation: ShownOperation) => boolean {
   const search = normalized(filter.search);
   const min = amountBound(filter.minAmount);
   const max = amountBound(filter.maxAmount);
   const { from, to } = periodBounds(filter.period, today);
-  // Concerned: a share other than 0, below zero too when a discount outweighs it.
-  const involves = (operation: OperationView, member: MemberId) => myShare(operation.effect, member) !== 0;
-  // Of an income, whoever received it too: they owe the others their shares of it.
-  const concernsMe = (operation: OperationView) =>
-    involves(operation, me) || (operation.effect.direction === 'received' && isPayer(operation.effect, me));
+  // Concerned: a share other than 0, below zero too when a discount outweighs it; an expense to complete has no shares yet, only participants.
+  const involves = (operation: ShownOperation, member: MemberId) =>
+    isToComplete(operation) ? operation.entry.participants.includes(member) : myShare(operation.effect, member) !== 0;
+  // Of an income, whoever received it too: they owe the others their shares of it. And whoever paid an expense to complete, who waits for it to count.
+  const concernsMe = (operation: ShownOperation) =>
+    involves(operation, me) || ((isToComplete(operation) || operation.effect.direction === 'received') && isPayer(paidSide(operation), me));
   // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
   // « Me concerne » narrows them like any other criterion.
   const either = filter.involvesMe && paidByMe(filter, me);
@@ -156,14 +157,14 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
   }
   // `operation.tags` holds only the tags the group still has, an unknown one counting as none. « Sans » reads own fields only: a type whose id is
   // `constructor` would find the prototype's.
-  const tagged = (operation: OperationView) =>
+  const tagged = (operation: ShownOperation) =>
     operation.kind === 'expense' &&
     [...tagsByType].every(([type, chosen]) =>
       chosen.some((tag) => (tag === null ? !Object.hasOwn(operation.tags, type) : operation.tags[type] === tag)),
     );
   return (operation) => {
-    const { total } = operation.effect;
-    const paidBy = operation.effect.direction === 'paid' && filter.payers.some((member) => isPayer(operation.effect, member));
+    const paid = paidSide(operation);
+    const paidBy = paid.direction === 'paid' && filter.payers.some((member) => isPayer(paid, member));
     if (either) {
       if (!concernsMe(operation) && !paidBy) {
         return false;
@@ -183,8 +184,8 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
     return (
       (filter.kind === 'all' || operation.kind === filter.kind) &&
       (search === '' || normalized(operation.title).includes(search)) &&
-      (min === undefined || total >= min) &&
-      (max === undefined || total <= max) &&
+      (min === undefined || paid.total >= min) &&
+      (max === undefined || paid.total <= max) &&
       // ISO days compare as strings.
       (from === undefined || operation.date >= from) &&
       (to === undefined || operation.date <= to)
@@ -192,9 +193,9 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Ope
   };
 }
 
-/** What the list shows: its lines, and among them the live operations, the only ones its heading counts. */
+/** What the list shows: its lines, and among them the live operations that count, the only ones its heading adds up. */
 export interface Listing {
-  /** Live and deleted operations together, in the order of the list. */
+  /** Live operations, those that do not count yet included, and deleted ones together, in the order of the list. */
   readonly lines: readonly ListLine[];
   readonly live: readonly OperationView[];
   /** Whether a deleted operation is among the lines. */
@@ -202,27 +203,27 @@ export interface Listing {
 }
 
 /**
- * The lines the filter keeps, `operations` and `deleted` each in the order of the list: the live operations unless the filter shows the deleted ones
+ * The lines the filter keeps, `alive` and `deleted` each in the order of the list: the live operations unless the filter shows the deleted ones
  * alone, and the deleted ones it shows, merged by day and then by order of entry.
  */
 export function listing(
-  operations: readonly OperationView[],
+  alive: readonly ShownOperation[],
   deleted: readonly DeletedOperation[],
   filter: ListFilter,
   me: MemberId,
   today: string,
 ): Listing {
   if (!isActive(filter, me)) {
-    return { lines: operations.map((operation) => ({ operation, deletion: undefined })), live: operations, withDeleted: false };
+    return { lines: alive.map((operation) => ({ operation, deletion: undefined })), live: alive.filter(counts), withDeleted: false };
   }
   const keep = keeps(filter, me, today);
-  const live = filter.deleted === 'only' ? [] : operations.filter(keep);
+  const kept = filter.deleted === 'only' ? [] : alive.filter(keep);
   // A revision of the outbox already on the server keeps an operation alive while the server's history says another phone deleted it since.
-  const alive = new Set(operations.map((operation) => operation.id));
-  const gone = filter.deleted === 'hidden' ? [] : deleted.filter((line) => !alive.has(line.operation.id) && keep(line.operation));
+  const ids = new Set(alive.map((operation) => operation.id));
+  const gone = filter.deleted === 'hidden' ? [] : deleted.filter((line) => !ids.has(line.operation.id) && keep(line.operation));
   const lines: ListLine[] = [];
   let next = 0;
-  for (const operation of live) {
+  for (const operation of kept) {
     let line = gone[next];
     while (line !== undefined && listOrder(line.operation, operation) < 0) {
       lines.push(line);
@@ -232,8 +233,10 @@ export function listing(
     lines.push({ operation, deletion: undefined });
   }
   lines.push(...gone.slice(next));
-  return { lines, live, withDeleted: gone.length > 0 };
+  return { lines, live: kept.filter(counts), withDeleted: gone.length > 0 };
 }
+
+const counts = (operation: ShownOperation): operation is OperationView => !isWaiting(operation);
 
 /** The figure the heading of a filtered list puts first: chosen by the criteria on people alone, the others only narrowing what it counts. */
 export type HeadlineFocus = 'share' | 'paid' | 'total';
@@ -256,7 +259,8 @@ export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
 /**
  * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
  * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none; said « hors
- * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over a list without a live operation.
+ * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over an empty list, nor over a
+ * filtered one without an operation that counts.
  */
 export type ListHeading =
   | { readonly kind: 'none' }
@@ -269,12 +273,15 @@ export type ListHeading =
     ));
 
 /** The heading over what the filter keeps (`listing`), counting its live operations alone; `balance` is mine. */
-export function listHeading(filter: ListFilter, { live, withDeleted: deletedAside }: Listing, me: MemberId, balance: number): ListHeading {
-  if (live.length === 0) {
+export function listHeading(filter: ListFilter, { lines, live, withDeleted: deletedAside }: Listing, me: MemberId, balance: number): ListHeading {
+  if (lines.length === 0) {
     return { kind: 'none' };
   }
   if (!isActive(filter, me)) {
     return { kind: 'balance', balance, standing: standing(balance) };
+  }
+  if (live.length === 0) {
+    return { kind: 'none' };
   }
   const figures = spendingFigures(live, me);
   if (figures.count === 0) {

@@ -130,6 +130,12 @@
   text-align: right;
 }
 
+/* What an operation that does not count yet waits for, on as many lines as it takes: the title of an expense leaves the line its own. */
+.waiting {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+
 .partLabel {
   font-size: 0.75rem;
   font-weight: 500;

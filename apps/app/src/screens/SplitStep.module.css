@@ -494,21 +494,6 @@
   font-size: 0.8125rem;
 }
 
-/* A dish read on a receipt that nobody shares yet: a question mark in place of the avatars, « à attribuer ». */
-.unknown {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--stack-avatar-size);
-  height: var(--stack-avatar-size);
-  border: 1.5px dashed var(--color-highlight-text);
-  border-radius: 50%;
-  background: var(--color-highlight);
-  color: var(--color-highlight-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
 .toAssign {
   color: var(--color-highlight-text);
   font-size: 0.8125rem;

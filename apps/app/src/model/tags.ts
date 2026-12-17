@@ -9,7 +9,7 @@ import {
   type TagTypeId,
 } from '@la-pince/core';
 
-import type { OperationView } from './group.ts';
+import type { ShownOperation } from './group.ts';
 import type { TagChoice } from './listFilter.ts';
 
 const collator = new Intl.Collator('fr-FR', { sensitivity: 'base', numeric: true });
@@ -48,14 +48,14 @@ export interface TagUses {
   readonly lastUsed: ReadonlyMap<TagId, number>;
 }
 
-const usesOf = new WeakMap<readonly OperationView[], TagUses>();
+const usesOf = new WeakMap<readonly ShownOperation[], TagUses>();
 
 /**
- * The uses of each tag over the expenses of the group, newest first as the list holds them, those waiting to be sent included; a reimbursement never
+ * The uses of each tag over the expenses of the group, newest first as the list holds them, those to complete and those waiting to be sent included; a reimbursement never
  * counts. Each expense names its tags as the group still has them (`OperationView.tags`), a tag or type unknown or deleted being left out. Computed
  * once per list of operations: some 2,700 expenses go through it.
  */
-export function tagUses(operations: readonly OperationView[]): TagUses {
+export function tagUses(operations: readonly ShownOperation[]): TagUses {
   const kept = usesOf.get(operations);
   if (kept !== undefined) {
     return kept;
@@ -82,7 +82,7 @@ export function tagUses(operations: readonly OperationView[]): TagUses {
 export const expensesOf = (uses: TagUses, tag: TagId): number => uses.expenses.get(tag) ?? 0;
 
 /** The expenses that carry `tag`, in the order of the list, counted as `tagUses` counts them: a reimbursement never. */
-export const expensesCarrying = (operations: readonly OperationView[], tag: TagId): OperationView[] =>
+export const expensesCarrying = (operations: readonly ShownOperation[], tag: TagId): ShownOperation[] =>
   operations.filter((operation) => operation.kind === 'expense' && Object.values(operation.tags).includes(tag));
 
 /** The tags with the last used first, then those never used in the order of their names (decision `docs/decisions/etiquettes.md`, point 12). */
