@@ -234,6 +234,20 @@
   height: 1.125rem;
 }
 
+/* What an operation that does not count yet waits for, under its top; a link to the expense an income waits for. */
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-highlight);
+  color: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
 .deletionHistory {
   flex: none;
 }

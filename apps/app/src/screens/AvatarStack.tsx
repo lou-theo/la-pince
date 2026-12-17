@@ -8,6 +8,15 @@ import type { GroupView } from './view.ts';
 // Avatars shown before « +n ».
 const SHOWN = 4;
 
+/** In place of the avatars of an amount nobody took yet: a question mark; decorative, « à attribuer » being said next to it. */
+export function UnknownMember(): ReactNode {
+  return (
+    <span className={styles.unknown} aria-hidden="true">
+      ?
+    </span>
+  );
+}
+
 /** The avatars of some members, overlapping, the first four and « +n » for the others; decorative, their names being said next to them. */
 export function AvatarStack({
   members,

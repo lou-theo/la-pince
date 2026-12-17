@@ -14,6 +14,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { testTaggedGroup } from '../testing/group.ts';
+import { isToComplete, type OperationView, type ShownOperation } from './group.ts';
 import {
   deletedOperation,
   deletedOperations,
@@ -32,6 +33,14 @@ const agathe = memberIdSchema.parse('agathe');
 const basile = memberIdSchema.parse('basile');
 const capucine = memberIdSchema.parse('capucine');
 const dinner = operationIdSchema.parse('dinner');
+
+/** An operation read from the history that a test expects to count. */
+const counted = (operation: ShownOperation | undefined): OperationView => {
+  if (operation === undefined || isToComplete(operation)) {
+    throw new Error('an operation that counts');
+  }
+  return operation;
+};
 
 let seq = 0;
 /** A revision of the dinner as the server sends it back, its seq growing with each call. */
@@ -235,13 +244,13 @@ describe('one version of an operation', () => {
     expect(first).toMatchObject({ number: 1, count: 3, previous: undefined, next: v2, author: basile, recordedAt: '2026-11-21T22:12:00Z' });
     expect(first).toMatchObject({ deleted: false, restorable: true });
     expect(first?.operation).toMatchObject({ id: dinner, title: 'Dîner', date: '2026-11-21', kind: 'expense', edited: false, pending: false });
-    expect(first?.operation.effect.total).toBe(8_401);
+    expect(counted(first?.operation).effect.total).toBe(8_401);
     // Its effect is the one the core computes, share by share.
-    expect(first?.operation.effect.shares.find((share) => share.member === agathe)?.amount).toBe(3_772);
+    expect(counted(first?.operation).effect.shares.find((share) => share.member === agathe)?.amount).toBe(3_772);
     const last = operationVersion(dinner, versions, [], v3 ?? '', []);
     expect(last).toMatchObject({ number: 3, count: 3, previous: v2, next: undefined, author: agathe, deleted: false, restorable: false });
     expect(last?.operation).toMatchObject({ title: 'Dîner du samedi', edited: true, createdSeq: 1 });
-    expect(last?.operation.effect.total).toBe(9_001);
+    expect(counted(last?.operation).effect.total).toBe(9_001);
   });
 
   it('shows a deletion as what it deleted, with the author and time of the deletion, never restorable', () => {
@@ -249,7 +258,7 @@ describe('one version of an operation', () => {
     const deletion = operationVersion(dinner, versions, [], versions[1]?.revisionId ?? '', []);
     expect(deletion).toMatchObject({ number: 2, count: 3, author: capucine, recordedAt: '2026-11-29T17:40:00Z', deleted: true, restorable: false });
     expect(deletion?.operation).toMatchObject({ title: 'Dîner', author: capucine, recordedAt: '2026-11-29T17:40:00Z' });
-    expect(deletion?.operation.effect.total).toBe(8_401);
+    expect(counted(deletion?.operation).effect.total).toBe(8_401);
   });
 
   it('numbers the versions of the outbox after the server’s, pending, and an operation of the outbox alone', () => {
@@ -283,37 +292,88 @@ describe('one version of an operation', () => {
 });
 
 describe('an expense to complete', () => {
-  const bar = (lines: Record<string, number>) =>
+  const entered = (fields: object) => ({ version: 3, kind: 'expense', payer: 'basile', total: 6_000, participants: ['agathe', 'basile'], ...fields });
+  const bar = (lines: Record<string, number>, fields: object = {}) =>
+    change({
+      author: 'basile',
+      title: 'Bar',
+      entry: entered({ lines: Object.entries(lines).map(([member, amount]) => ({ member, amount })), ...fields }),
+    });
+  const shared = () =>
     change({
       title: 'Bar',
-      entry: {
-        version: 3,
-        kind: 'expense',
-        payer: 'basile',
-        total: 6_000,
-        participants: ['agathe', 'basile'],
-        lines: Object.entries(lines).map(([member, amount]) => ({ member, amount })),
-      },
+      entry: { version: 1, kind: 'expense', payer: 'basile', total: 6_000, lines: ['agathe', 'basile'].map((member) => ({ member, weight: 1 })) },
     });
+  const gone = () => change({ title: 'Bar', author: 'basile', deleted: true });
 
-  it('has its versions in the history with their amount, only those that miss nothing to open', () => {
+  it('has its versions in the history, each to open, the arrows leading from one to the next', () => {
     const [opened, complete, reopened] = [bar({ agathe: 1_000 }), bar({ agathe: 1_000, basile: 5_000 }), bar({ agathe: 2_000 })];
-    const history = operationHistory(dinner, [opened, complete, reopened], [], agathe, []);
-    expect(history?.entries.map(({ total, viewable }) => ({ total, viewable }))).toStrictEqual([
-      { total: 6_000, viewable: false },
-      { total: 6_000, viewable: true },
-      { total: 6_000, viewable: false },
+    const versions = [opened, complete, reopened];
+    const history = operationHistory(dinner, versions, [], agathe, []);
+    expect(history?.entries).toMatchObject([
+      { total: 6_000, viewable: true, entered: { weights: undefined }, diff: { completion: 'reopened', myShare: { before: 1_000, after: 0 } } },
+      { total: 6_000, viewable: true, entered: { weights: undefined }, diff: { completion: 'completed', myShare: { before: 0, after: 1_000 } } },
+      { total: 6_000, viewable: true, diff: { kind: 'added', myShare: { before: 0, after: 0 } } },
     ]);
-    expect(operationVersion(dinner, [opened, complete], [], opened.revisionId, [])).toBeUndefined();
-    expect(operationVersion(dinner, [opened, complete], [], complete.revisionId, [])).toMatchObject({
-      number: 2,
+    expect(history?.entries.at(-1)).not.toHaveProperty('entered');
+    expect(operationVersion(dinner, versions, [], opened.revisionId, [])).toMatchObject({
+      number: 1,
+      next: complete.revisionId,
+      restorable: true,
+      operation: { completion: { left: 5_000 }, paid: { total: 6_000 } },
+    });
+    expect(operationVersion(dinner, versions, [], complete.revisionId, [])).toMatchObject({
+      count: 3,
+      previous: opened.revisionId,
+      next: reopened.revisionId,
       operation: { entry: { version: 2 } },
     });
-    // Neither arrow leads to a version that has no screen.
-    expect(operationVersion(dinner, [opened, complete, reopened], [], complete.revisionId, [])).toMatchObject({
-      count: 3,
-      previous: undefined,
-      next: undefined,
+  });
+
+  it('says the sharing by weights that comes or goes, which no amount tells', () => {
+    const { entries = [] } = operationHistory(dinner, [bar({}), shared(), bar({})], [], agathe, []) ?? {};
+    expect(entries.map((entry) => entry.entered)).toStrictEqual([{ weights: 'removed' }, { weights: 'added' }, undefined]);
+  });
+
+  it('says who may complete it when a mark of common costs alone changed that', () => {
+    const delivery = (marked: object) => bar({ basile: 5_000 }, { items: [{ id: 'i1', amount: 400, members: ['agathe', 'basile'], ...marked }] });
+    const [plain, marked] = [delivery({}), delivery({ common: true })];
+    // With 6,00 left to give, everyone is waited for; once marked, Agathe alone, who has nothing but the delivery.
+    const versions = [plain, marked];
+    expect(operationHistory(dinner, versions, [], agathe, [])?.entries[0]).toMatchObject({ diff: { changes: [] }, waitedFor: true });
+    expect(restoration(dinner, versions, [], plain.revisionId, agathe, [])).toMatchObject({
+      diff: { changes: [] },
+      waitedFor: true,
+      toComplete: true,
+    });
+    // A title changed with it already says that something changed.
+    const renamed = [plain, { ...marked, title: 'Bar du port' }];
+    expect(operationHistory(dinner, renamed, [], agathe, [])?.entries[0]).not.toHaveProperty('waitedFor');
+  });
+
+  it('restores over a version that counts, and the other way round, saying which', () => {
+    const [opened, complete] = [bar({ agathe: 1_000 }), bar({ agathe: 1_000, basile: 5_000 })];
+    expect(restoration(dinner, [opened, complete], [], opened.revisionId, agathe, [])).toMatchObject({
+      toComplete: true,
+      diff: { kind: 'changed', completion: 'reopened', myShare: { before: 1_000, after: 0 } },
+    });
+    expect(restoration(dinner, [complete, opened], [], complete.revisionId, agathe, [])).toMatchObject({
+      toComplete: false,
+      diff: { completion: 'completed', myShare: { before: 0, after: 1_000 } },
+    });
+  });
+
+  it('deleted, comes back as it was, or complete again as an earlier version left it', () => {
+    const [complete, opened] = [bar({ agathe: 1_000, basile: 5_000 }), bar({ agathe: 1_000 })];
+    const versions = [complete, opened, gone()];
+    expect(deletedOperation(dinner, versions, [], [])).toMatchObject({ deleted: true, operation: { completion: { left: 5_000 } } });
+    const last = restoration(dinner, versions, [], opened.revisionId, agathe, []);
+    expect(last).toMatchObject({ latest: true, toComplete: true, diff: { kind: 'undeleted', changes: [] } });
+    expect(last?.diff).not.toHaveProperty('completion');
+    expect(restoration(dinner, versions, [], complete.revisionId, agathe, [])).toMatchObject({
+      latest: false,
+      toComplete: false,
+      diff: { kind: 'undeleted', completion: 'completed', myShare: { before: 0, after: 1_000 } },
     });
   });
 });
@@ -467,8 +527,8 @@ describe('a deleted operation', () => {
       restorable: false,
     });
     expect(shown?.operation).toMatchObject({ title: 'Pizzas', date: '2026-11-28', kind: 'expense', pending: false });
-    expect(shown?.operation.effect.total).toBe(3_850);
-    expect(shown?.operation.effect.shares.find((share) => share.member === agathe)?.amount).toBe(1_200);
+    expect(counted(shown?.operation).effect.total).toBe(3_850);
+    expect(counted(shown?.operation).effect.shares.find((share) => share.member === agathe)?.amount).toBe(1_200);
   });
 
   it('waits in the outbox when its deletion does, and is none for an operation alive, unknown, or whose versions are not read', () => {
@@ -526,7 +586,7 @@ describe('deleted operations of the list', () => {
   it('lists one deleted on this phone and not sent yet, and none the import deleted, alive, or whose versions are not read yet', () => {
     const versions = [added(), moreItems()];
     const mine = deletedOperations(history(versions), [queued({ author: 'agathe', deleted: true })], []);
-    expect(mine.map(({ deletion, operation }) => [deletion.author, operation.pending, operation.effect.total])).toStrictEqual([
+    expect(mine.map(({ deletion, operation }) => [deletion.author, operation.pending, counted(operation).effect.total])).toStrictEqual([
       [agathe, true, 9_001],
     ]);
     expect(deletedOperations(history([...versions, change({ deleted: true })]), [], [])).toStrictEqual([]);

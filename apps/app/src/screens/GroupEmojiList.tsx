@@ -35,7 +35,7 @@ export function GroupEmojiList({ view }: { readonly view: GroupView }): ReactNod
   const countId = useId();
   const alive = useMemo(() => aliveByName(view.groupEmoji), [view.groupEmoji]);
   const shown = useMemo(() => searchGroupEmoji(alive, query), [alive, query]);
-  const uses = emojiUses(view.operations, view.groupEmoji, view.icon);
+  const uses = emojiUses(view.alive, view.groupEmoji, view.icon);
   const full = alive.length >= MAX_GROUP_EMOJI;
   const canAdd = view.edit.online && !full;
   return (

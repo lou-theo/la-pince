@@ -30,7 +30,7 @@ import { type SplitHeading, splitHeading, type SplitSummary, splitSummary } from
 import type { TicketCaptures } from '../model/ticketCaptures.ts';
 import { type DishesHeading, dishesHeading, type TicketAction, totalBanner } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
-import { AvatarStack } from './AvatarStack.tsx';
+import { AvatarStack, UnknownMember } from './AvatarStack.tsx';
 import { CaptureViewing } from './CaptureViewer.tsx';
 import { CloseIcon, invalid } from './FormFrame.tsx';
 import { eachText } from './ItemSheet.tsx';
@@ -389,9 +389,7 @@ function ItemLine({
         <span className={styles.itemWho}>
           {toAssign ? (
             <>
-              <span className={styles.unknown} aria-hidden="true">
-                ?
-              </span>
+              <UnknownMember />
               <span className={styles.toAssign}>{m.ticket_to_assign()}</span>
             </>
           ) : (

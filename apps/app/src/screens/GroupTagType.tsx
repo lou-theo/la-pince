@@ -84,7 +84,7 @@ function OpenType({
   const online = view.edit.online;
   const shown = hue ?? type.hue;
   const tags = view.tags.filter((tag) => tag.type === type.id);
-  const expenses = expensesOfType(view.operations, type.id);
+  const expenses = expensesOfType(view.alive, type.id);
   // The hue is saved once the thumb is let go; the group's answer then shows it, or the slider goes back to the hue saved.
   const saveHue = async (value: number) => {
     const move = moves.current;

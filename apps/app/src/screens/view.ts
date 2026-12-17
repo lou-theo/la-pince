@@ -27,7 +27,7 @@ import type {
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { CaptureAddress } from '../model/capturesOnPhone.ts';
-import type { BalanceLine, OperationView, WaitingView } from '../model/group.ts';
+import { type BalanceLine, type OperationView, paidSide, pendingInBalances, type ShownOperation, type WaitingView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import type { CaptureState } from '../sync/captureLoader.ts';
 import type { EmojiError, GroupEditError, PhotoError, TagError } from '../sync/client.ts';
@@ -87,6 +87,8 @@ export interface GroupView {
   /** The operations that count in the balances; those alive that do not yet are in `waiting`. */
   readonly operations: readonly OperationView[];
   readonly waiting: readonly WaitingView[];
+  /** Both together, in the order of the list: what a screen that shows, names or counts operations reads, never one that adds up money. */
+  readonly alive: readonly ShownOperation[];
   readonly balances: readonly BalanceLine[];
   readonly transfers: readonly SuggestedTransfer[];
   readonly me: MemberId;
@@ -144,11 +146,11 @@ export function joinNames(names: readonly string[]): string {
   return last === undefined || others.length === 0 ? (last ?? '') : m.names_and({ names: others.toReversed().join(', '), last });
 }
 
-/** Who paid an operation, co-payers included, in the order members were added and who I am last; never empty, an effect having a payment at least. */
-export function payersInOrder(view: GroupView, operation: OperationView): MemberId[] {
+/** Who paid an operation, co-payers included, in the order members were added and who I am last; never empty, an operation having a payer at least. */
+export function payersInOrder(view: GroupView, operation: ShownOperation): MemberId[] {
   return meLast(
     view,
-    inGroupOrder(view, operation.effect.payments, (payment) => payment.member).map((payment) => payment.member),
+    inGroupOrder(view, paidSide(operation).payments, (payment) => payment.member).map((payment) => payment.member),
   );
 }
 
@@ -226,10 +228,10 @@ export function refundedText(
   return count > 1 && times !== undefined ? times({ amount, count: String(count) }) : (total < 200 ? words.one : words.many)({ amount });
 }
 
-/** What the balances count beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
+/** What the balances say beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
 export function syncLine(view: GroupView): string {
   const when = formatMoment(view.readAt);
-  const counted = view.pendingCount - view.waiting.filter((operation) => operation.pending).length;
+  const counted = pendingInBalances(view);
   if (counted === 0) {
     return m.balances_sync({ when });
   }
