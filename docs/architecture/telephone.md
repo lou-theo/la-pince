@@ -32,7 +32,7 @@ Un membre inconnu est refusé avant la file, un échec d'écriture dans IndexedD
 
 `enqueue` pose sur chaque version, avant la file, l'heure d'enregistrement (`recordedAt`, horloge du téléphone en UTC) : un renvoi porte la même ; une horloge qui donne un instant que le schéma refuse (année au-delà de 9999) laisse la version sans heure plutôt que de la faire refuser par le serveur.
 
-La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie (de 5 versions au plus quand le lot porte une réponse à une dépense à compléter, [depense-a-completer.md](depense-a-completer.md)), une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
+La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie (dont 5 réponses au plus à une dépense à compléter, [depense-a-completer.md](depense-a-completer.md)), une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
 
 Les captures d'un ticket qu'une version apporte partent avant elle, et une capture refusée sort de la file sans la version ([ticket.md](ticket.md), App : file d'envoi des captures).
 

@@ -114,7 +114,7 @@ Une version porte `basedOn` quand celle qu'on a ouverte était à compléter, ou
 
 Le départ est `written` si la version montrée vient du serveur, `sent` si elle vient de la file d'envoi. Il est figé à l'ouverture du formulaire : une synchro pendant la saisie ne le change pas, sinon la réponse paraîtrait retirer ce que les autres viennent de prendre.
 
-Un lot qui porte une réponse compte au plus 5 versions (`MAX_BATCH_ANSWERS`) : comparer une dépense de 100 plats prend environ 0,7 ms, et l'offre gratuite en donne 10 par requête.
+Un lot porte au plus 5 réponses (`MAX_BATCH_ANSWERS`), les autres versions ne comptant pas : comparer une dépense de 100 plats prend environ 0,7 ms, et l'offre gratuite en donne 10 par requête.
 
 ## Réponse refusée
 
@@ -122,17 +122,23 @@ Repères : `refusedAnswers`, `keepAnswersOf` (`groupStore.ts`), `RefusedAnswer.t
 
 Un refus n'est publié qu'après la lecture qui suit l'envoi, pour que le bandeau arrive sur la dépense à jour. L'app ne dit « a pris « Quatre fromages » » qu'au-dessus d'une répartition qui le montre.
 
-Il n'est dit que si la réponse est partie avec du réseau et que l'écran de la dépense est resté ouvert : un envoi ou une lecture en échec, l'écran quitté ou le formulaire rouvert l'oublient. La réponse sort alors de la file sans avis, et la dépense reste à compléter. Un refus lu par une autre fenêtre du même groupe n'est pas dit non plus.
+Il n'est dit que si la réponse est partie avec du réseau et que l'écran de la dépense est resté ouvert : un envoi en échec, l'écran quitté ou le formulaire rouvert l'oublient ; une lecture en échec le garde pour la suivante. La réponse sort alors de la file sans avis, et la dépense reste à compléter. Un refus lu par une autre fenêtre du même groupe n'est pas dit non plus.
 
-Le bandeau nomme qui et quoi d'après le conflit, et la ligne concernée est surlignée (`concernedBy`) ; il part par sa croix ou dès qu'une nouvelle réponse à la même dépense est enregistrée.
+Le bandeau nomme qui et quoi d'après le conflit, et la ligne concernée est surlignée (`concernedBy`), ou les plats de la personne quand elle n'a pas de ligne ; il part par sa croix ou dès qu'une nouvelle version de la même dépense est enregistrée.
 
-`already_answered` se dit « La part de Firmin a changé entre-temps. », jamais que quelqu'un a répondu à sa place : dans un même envoi, ce conflit peut venir de ma propre réponse refusée juste avant.
+`already_answered` et `answered_since` se disent « La part de Firmin a changé entre-temps. », jamais « Firmin a répondu » : quelqu'un d'autre a pu répondre pour lui.
+
+`item_taken` se dit « Firmin a pris « Calzone » entre-temps. » même quand Firmin l'avait déjà et que c'est Agathe qui l'a quittée : le conflit ne dit que qui l'a maintenant.
+
+Une réponse dont le formulaire était ouvert sur une version refusée depuis repart du départ de celle-ci (`refusedStarts`, en mémoire) : le serveur n'en a rien gardé et refuserait tout ce qui part d'elle (`unknown_base`). Enregistrée pendant que la première est encore en vol, ou après un rechargement de la page, elle est refusée ainsi.
+
+Refusée dans le même envoi que celle dont elle part, une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
 
 ## Historique et restauration
 
 Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « non fixé ».
 
-« Pas encore dans les soldes » ne se dit que du détail vivant, jamais d'une version passée ni d'une dépense supprimée.
+Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; l'en-tête d'une liste filtrée et le revenu qui l'attend le disent.
 
 La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une version d'un revenu dit de même qu'il attend sa dépense, ou qu'il compte quand celui d'aujourd'hui attend.
 
