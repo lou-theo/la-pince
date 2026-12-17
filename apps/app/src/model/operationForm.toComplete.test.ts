@@ -291,8 +291,13 @@ describe('the pizzas, dish by dish', () => {
     const again = give(emptied, DELIVERY, ...four);
     expect(hasChanged(opened(pizzas()), again)).toBe(false);
     expect(entryOf(again)).toStrictEqual(entryV3Schema.parse(pizzas()));
-    const unchecked = apply(opened(pizzas()), { type: 'uncheckAll' }, { type: 'checkAll', members: four });
-    expect(unchecked.items[DELIVERY]).toMatchObject({ common: true, members: [...four] });
+  });
+
+  it('leaves common costs to give once nobody is checked, whoever is checked again', () => {
+    for (const sharers of [four, [me, basile]]) {
+      const form = apply(give(opened(pizzas()), DELIVERY, ...sharers), { type: 'uncheckAll' }, { type: 'checkAll', members: four });
+      expect(form.items[DELIVERY]?.members).toStrictEqual([]);
+    }
   });
 
   it('leaves common costs changed to a discount to those they were for', () => {

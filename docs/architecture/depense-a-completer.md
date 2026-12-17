@@ -88,7 +88,7 @@ Les montants à part sans personne comptent dans les sommes du formulaire (`coun
 
 « Partager les N à M » donne tous les montants à payer sans personne, lus ou tapés, sans les marquer frais communs.
 
-Décocher un membre rend ses plats à attribuer, et en cocher un l'ajoute aux frais communs qui étaient pour tous les cochés.
+Décocher un membre rend ses plats à attribuer, et en cocher un l'ajoute aux frais communs qui étaient pour tous les cochés ; une fois tout le monde décoché, ces frais restent à attribuer.
 
 Des frais communs que plus personne ne partage s'écrivent sans la marque, que le schéma refuse sans membre (`itemOf`) ; le formulaire la garde, pour que les redonner à quelqu'un revienne au même.
 

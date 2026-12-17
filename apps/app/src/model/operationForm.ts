@@ -176,9 +176,9 @@ const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
 
 const ONE_SHARE = 100;
 
-/** On an expense to complete, the common costs shared between everyone checked, to share with those who are `added` too. */
+/** On an expense to complete, the common costs shared between everyone checked, to share with those who are `added` too; with nobody checked, none was. */
 const commonWith = (state: FormState, added: readonly MemberId[]): readonly ItemDraft[] =>
-  state.toComplete !== true
+  state.toComplete !== true || state.checked.length === 0
     ? state.items
     : state.items.map((item) =>
         item.common === true && item.discount !== true && state.checked.every((member) => item.members.includes(member))
