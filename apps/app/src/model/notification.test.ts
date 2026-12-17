@@ -42,6 +42,15 @@ describe('notificationOf', () => {
     expect(told(reminder)).toStrictEqual({ title: 'Week-end', body: '« Pizzas » attend que je la complète', path });
   });
 
+  it('counts the expenses of a reminder of several, without a title, and opens the group', () => {
+    const reminder = { kind: 'reminder', operationId: 'op1', title: 'Pizzas' };
+    expect(notificationOf(operations(3, [reminder]), group)).toStrictEqual({
+      title: 'Week-end',
+      body: '3 dépenses à compléter',
+      path: `/g/${group.token}`,
+    });
+  });
+
   it('lists the changes of a batch one per line, says how many more there were, and opens the group', () => {
     const notices = [notice('added', 'Pizza', 'a'), notice('deleted', 'Taxi', 'b')];
     expect(notificationOf(operations(2, notices), group)).toStrictEqual({

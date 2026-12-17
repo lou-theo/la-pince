@@ -41,7 +41,8 @@ export function pathOf(data: unknown): string {
 }
 
 /**
- * The notification of a push message: titled with the group, one line per notice and how many more there were. A touch opens the operation when
+ * The notification of a push message: titled with the group, one line per notice and how many more there were, or how many expenses are to complete for
+ * a reminder of several. A touch opens the operation when
  * the message tells about one, deleted or not (its detail offers to restore a deleted one), the group otherwise. A message it cannot read, or from a group this phone no longer knows, still
  * shows a notification, which browsers require of every push, and opens the app.
  */
@@ -52,6 +53,9 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
   const home = `/g/${group.token}`;
   if (message.type === 'test') {
     return { title: group.title, body: m.notification_test(), path: home };
+  }
+  if (message.count > 1 && message.notices.every((notice) => notice.kind === 'reminder')) {
+    return { title: group.title, body: m.notification_reminders({ count: message.count }), path: home };
   }
   const lines = message.notices.map(line);
   const more = message.count - message.notices.length;
