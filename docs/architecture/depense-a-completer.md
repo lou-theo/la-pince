@@ -130,9 +130,9 @@ Le bandeau nomme qui et quoi d'après le conflit, et la ligne concernée est sur
 
 `item_taken` se dit « Firmin a pris « Calzone » entre-temps. » même quand Firmin l'avait déjà et que c'est Agathe qui l'a quittée : le conflit ne dit que qui l'a maintenant.
 
-Une réponse dont le formulaire était ouvert sur une version refusée depuis repart du départ de celle-ci (`refusedStarts`, en mémoire) : le serveur n'en a rien gardé et refuserait tout ce qui part d'elle (`unknown_base`). Enregistrée pendant que la première est encore en vol, ou après un rechargement de la page, elle est refusée ainsi.
+Une réponse dont le formulaire était ouvert sur une version refusée depuis repart du départ de celle-ci (`refusedStarts`, en mémoire) : le serveur n'en a rien gardé et refuserait tout ce qui part d'elle (`unknown_base`). Enregistrée pendant que la première est encore en vol, ou quand une autre fenêtre du groupe a reçu le refus, elle est refusée ainsi.
 
-Refusée dans le même envoi que celle dont elle part, une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
+Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unseen`), une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
 
 ## Historique et restauration
 
