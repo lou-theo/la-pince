@@ -422,11 +422,11 @@ Une remise lue dont la personne a changé le montant (montant tapé autre que le
 
 Le montant de l'import (`amountOwner`) n'est remplacé par aucune lecture ni pris pour un total payé tapé : seules les remises lues qui arrivent, partent ou changent le déplacent, d'autant (`paidKept`), une remise tapée à la main ne changeant que le payé, comme sur tout montant tapé, si bien que le payé ne bouge plus, quels que soient l'ordre des départs et les captures retirées ou remises ; « Prendre Y » le rend à la lecture, et le taper le rend à la personne.
 
-`ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat lu sans membre ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
+`ticketReducer` est `formReducer` avec cinq actions de plus : `assignAll` (« Partager les N à M ») donne aux cochés chaque plat sans membre, lu ou tapé ; `openItem` marque une ligne lue retouchée dès que sa feuille s'ouvre ; `takeReceiptAmount` (« Prendre Y ») prend le montant lu ; `reading` applique une lecture (`withReading`) ; `plain` ramène à une dépense ordinaire (`withoutReceipt`).
 
 Après chaque action, un frais ou une remise lus et jamais retouchés suivent les cochés, à l'ajout comme au retrait (point 17 de la décision) ; une ligne lue remplacée par l'action `item` est retouchée ; décocher un membre le retire de toute ligne, retouchée ou non, comme dans toute saisie.
 
-`dishesHeading` dit l'en-tête de la liste : le nombre de plats lus sans membre et, dès qu'un plat lu a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu.
+`dishesHeading` dit l'en-tête de la liste : le nombre de plats sans membre, lus ou tapés, et, dès qu'un montant à payer hors frais lus a quelqu'un, le nombre de cochés de « Partager les N à M », ou `allAssigned` ; rien sans plat lu ni plat à personne.
 
 Un frais lu porte la marque de frais communs (`common`) dans le formulaire ; ce qui s'en enregistre dépend de la dépense ([depense-a-completer.md](depense-a-completer.md), Identifiant et frais communs).
 
