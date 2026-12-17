@@ -19,7 +19,7 @@ export interface Completion {
 
 /**
  * The participants who have nothing of their own: no fixed amount, and no separate amount to pay besides common costs, a discount giving them nothing
- * to pay either. One shared with others is theirs too. The only place that says so: an expense made of common costs alone thus misses everyone.
+ * to pay either. One shared with others is theirs too. The only place that says so.
  */
 function withoutOwn({ participants, lines, items = [] }: EntryV3): MemberId[] {
   const served = new Set([
@@ -29,7 +29,10 @@ function withoutOwn({ participants, lines, items = [] }: EntryV3): MemberId[] {
   return participants.filter((member) => !served.has(member));
 }
 
-/** What an expense entered in version 3 still misses: complete once all its total and discounts are given and each participant has something of their own. */
+/**
+ * What an expense entered in version 3 still misses: complete once all its total and discounts are given and each participant has something of their
+ * own, or it is made of common costs alone.
+ */
 export function completionOf(entry: EntryV3): Completion {
   const items = entry.items ?? [];
   const toAssign = items.filter((item) => item.members.length === 0);
@@ -37,8 +40,11 @@ export function completionOf(entry: EntryV3): Completion {
   // Never below zero: the entry schema refuses amounts above the total.
   const looseRest = entry.total - toPay(items) - entry.lines.reduce((sum, line) => sum + line.amount, 0);
   const left = looseRest + toPay(toAssign);
-  const missing = withoutOwn(entry);
-  const complete = left === 0 && toAssign.length === 0 && missing.length === 0;
+  const assigned = left === 0 && toAssign.length === 0;
+  // A delivery alone, all given out, waits for nobody: nothing is left that anyone could take.
+  const commonAlone = entry.lines.length === 0 && items.every((item) => item.amount < 0 || item.common === true);
+  const missing = assigned && commonAlone ? [] : withoutOwn(entry);
+  const complete = assigned && missing.length === 0;
   const everyone = [...new Set([...entry.participants, entry.payer, ...(entry.coPayers ?? []).map((coPayer) => coPayer.member)])];
   return { complete, toAssign, looseRest, left, missing, waitingFor: complete ? [] : missing.length > 0 ? missing : everyone };
 }

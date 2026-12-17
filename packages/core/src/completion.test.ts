@@ -92,13 +92,26 @@ describe('completionOf', () => {
     });
   });
 
-  // The rule as first written; whether common costs alone should be enough is still open.
-  it('never completes an expense made of common costs alone', () => {
-    expect(completionOf(expense({ total: 400, items: [common('delivery', 400, ...four)] }))).toMatchObject({
+  it('completes an expense made of common costs alone once they are given out, a discount beside them or not', () => {
+    const delivery = expense({ total: 400, items: [common('delivery', 400, ...four)] });
+    expect(completionOf(delivery)).toMatchObject({ complete: true, left: 0, missing: [], waitingFor: [] });
+    expect(sharesOf(delivery)).toStrictEqual({ agathe: 100, basile: 100, firmin: 100, isidore: 100 });
+    const code = (...members: string[]) => expense({ total: 400, items: [common('delivery', 400, ...four), item('code', -100, ...members)] });
+    expect(completionOf(code('agathe')).complete).toBe(true);
+    expect(completionOf(code())).toMatchObject({ complete: false, missing: four });
+    expect(completionOf(expense({ total: 500, items: [common('delivery', 400, ...four)] }))).toMatchObject({ complete: false, missing: four });
+  });
+
+  it('waits for who has the same common costs alone once others have a dish or an amount', () => {
+    const delivery = common('delivery', 400, ...four);
+    const dishes = [item('calzone', 1_250, 'agathe'), item('pasta', 1_000, 'basile'), item('pizza', 1_100, 'firmin')];
+    expect(completionOf(expense({ total: 3_750, items: [delivery, ...dishes] }))).toMatchObject({
       complete: false,
       left: 0,
-      missing: four,
+      waitingFor: ['isidore'],
     });
+    const fixed = { agathe: 1_250, basile: 1_000, firmin: 1_100 };
+    expect(completionOf(expense({ total: 3_750, fixed, items: [delivery] }))).toMatchObject({ complete: false, left: 0, waitingFor: ['isidore'] });
   });
 
   it('waits while a discount has no member, though nothing is left to pay', () => {
@@ -201,12 +214,11 @@ describe('properties', () => {
   it('gives a version 3 that misses nothing the payments and shares of its version 2, summing to what was paid', () => {
     fc.assert(
       fc.property(completes, (entry) => {
-        const completed = completedEntry(entry);
-        if (completed === undefined) {
-          throw new Error('it misses nothing');
-        }
+        const { kind, payer, coPayers, total, lines, items } = entry;
+        const asV2 = entryV2Schema.parse({ version: 2, kind, payer, ...(coPayers && { coPayers }), total, lines, ...(items && { items }) });
         const effect = computeEffect(bar, entry);
-        expect(effect).toStrictEqual(computeEffect(bar, completed));
+        expect(completedEntry(entry)).toStrictEqual(asV2);
+        expect(effect).toStrictEqual(computeEffect(bar, asV2));
         expect(paymentsOf(entry)).toStrictEqual(effect?.payments);
         expect(effect?.shares.reduce((sum, share) => sum + share.amount, 0)).toBe(paidOf(entry));
         expect(effect?.payments.reduce((sum, payment) => sum + payment.amount, 0)).toBe(paidOf(entry));
