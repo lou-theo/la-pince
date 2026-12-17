@@ -120,8 +120,12 @@ export const revisions = sqliteTable(
       .notNull()
       .references(() => groups.id),
     operationId: text('operation_id').notNull(),
-    // The revision as parsed by `operationSchema`, in JSON.
+    // The revision as written, in JSON (`operationSchema`, without `basedOn`): as received, or added to the answers of others.
     content: text('content').notNull(),
+    // The revision as received, in JSON, when it is not the one written: tells a resend, and is the version a later answer of the same phone starts from.
+    received: text('received'),
+    // When it was written, in seconds since the epoch, by the clock of the server; null on the revisions written before this column.
+    receivedAt: integer('received_at'),
   },
   (table) => [index('revisions_changes').on(table.groupId, table.seq)],
 );

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { type Completion, completionOf } from './completion.ts';
-import { coPayersOf, type Entry, type EntryV3, itemsOf } from './entry.ts';
+import { type EntryV3, namedMembers } from './entry.ts';
 import { memberNameSchema } from './group.ts';
 import { groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { type Operation, operationEffect, operationTitleSchema } from './operation.ts';
@@ -25,17 +25,6 @@ const reminderSchema = z.strictObject({ kind: z.literal('reminder'), ...noticeFi
 /** One operation a notification tells about: what happened to it, and its title in the revision. */
 export const noticeSchema = z.discriminatedUnion('kind', [authoredNoticeSchema, reminderSchema]);
 export type Notice = z.infer<typeof noticeSchema>;
-
-// Everyone an entry names; in an expense to complete, its participants and payers, whose shares are not known yet.
-function namedMembers(entry: Entry): MemberId[] {
-  return [
-    entry.payer,
-    ...coPayersOf(entry).map((coPayer) => coPayer.member),
-    ...(entry.version === 3 ? entry.participants : []),
-    ...entry.lines.map((line) => line.member),
-    ...itemsOf(entry).flatMap((item) => item.members),
-  ];
-}
 
 type Pending = Completion & Pick<EntryV3, 'participants'>;
 

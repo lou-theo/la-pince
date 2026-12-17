@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { centsSchema, MAX_CENTS } from './amount.ts';
-import { itemIdSchema, memberIdSchema } from './ids.ts';
+import { itemIdSchema, type MemberId, memberIdSchema } from './ids.ts';
 import { textSchema } from './text.ts';
 
 // Keeps `amount × weight` (at most MAX_CENTS × MAX_WEIGHT, about 1e13) an exact integer while sharing out what the fixed amounts leave.
@@ -257,3 +257,12 @@ export const coPayersOf = (entry: Entry): readonly CoPayer[] => (entry.version =
 
 /** The separate amounts of an entry, none for a version 1; without members, those of a version 3 nobody took yet. */
 export const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 1 ? [] : (entry.items ?? []));
+
+/** Everyone an entry names, some more than once; in an expense to complete, its participants and payers, whose shares are not known yet. */
+export const namedMembers = (entry: Entry): MemberId[] => [
+  entry.payer,
+  ...coPayersOf(entry).map((coPayer) => coPayer.member),
+  ...(entry.version === 3 ? entry.participants : []),
+  ...entry.lines.map((line) => line.member),
+  ...itemsOf(entry).flatMap((item) => item.members),
+];
