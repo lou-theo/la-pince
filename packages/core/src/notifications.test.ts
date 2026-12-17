@@ -277,6 +277,11 @@ describe('noticesByMember about an expense to complete', () => {
     const left = expense({ max: 1000, lea: 500, tom: 500 }, { author: 'tom' });
     expect(told(before, left)).toStrictEqual({ lea: 'to_complete', max: 'to_complete', zoe: 'to_complete' });
     expect(told(left, expense({ max: 1000, lea: 500, tom: 600 }, { author: 'tom' }))).toStrictEqual({});
+    // Unticking the last one missing leaves nobody missing either.
+    expect(told(before, expense({ max: 1000, lea: 500 }, { participants: ['lea', 'max'] }))).toStrictEqual({
+      lea: 'to_complete',
+      zoe: 'to_complete',
+    });
     // A participant added with a part of their own finds the expense waiting for them as for the others.
     expect(told(left, expense({ max: 1000, lea: 500, tom: 500, ana: 100 }, { participants: [...everyone, 'ana'] }))).toStrictEqual({
       ana: 'to_complete',
