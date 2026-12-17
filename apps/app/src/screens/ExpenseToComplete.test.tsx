@@ -328,14 +328,16 @@ describe('the filter « À compléter »', () => {
 });
 
 describe('the detail of an expense to complete', () => {
-  it('says what is left to give out, what is fixed and who has nothing yet, without « Modifier » nor a way to give money back', async () => {
+  it('says what is left to give out, what is fixed and who has nothing yet, with « Modifier » and « Compléter », and no way to give money back', async () => {
     await open('/operations/op-bar', [bar({ m1: 1_000 })]);
-    expect(page()).toMatch(/À compléter : il reste 50,00 € à attribuer\. Pas encore dans les soldes\./);
+    expect(page()).toContain('Il reste 50,00 € à attribuer. Il ne manque que moi.');
     const lines = within(screen.getByRole('region', { name: 'Répartition' }))
       .getAllByRole('listitem')
       .map(plain);
     expect(lines).toStrictEqual(['Moià compléter', 'Alice10,00 €']);
-    expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Modifier' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Compléter' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Partager/ })).toBeNull();
     expect(screen.queryByText(/Annulée ou remboursée/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Supprimer la dépense' })).toBeDefined();
   });
@@ -349,7 +351,7 @@ describe('the detail of an expense to complete', () => {
     ["À compléter : Chloé et moi n'avons rien pris.", { items: [dish('a', 6_000, ['m1'])], participants: trio }],
   ])('%s', async (text, entry) => {
     await open('/operations/op-bar', [bar({}, entry)]);
-    expect(page()).toContain(`${text} Donner un plat ou un montant à chacun, ou décocher qui n'a rien pris. Pas encore dans les soldes.`);
+    expect(page()).toContain(`${text} Donner un plat ou un montant à chacun, ou décocher qui n'a rien pris.`);
   });
 
   it.each([
@@ -358,7 +360,7 @@ describe('the detail of an expense to complete', () => {
   ])('%s', async (text, discounts) => {
     const items = [dish('a', 6_000 + 100 * discounts.length, ['m1', 'm2']), ...discounts.map((id) => dish(id, -100, []))];
     await open('/operations/op-bar', [bar({}, { total: 6_000 + 100 * discounts.length, items })]);
-    expect(page()).toContain(`À compléter : ${text}. Pas encore dans les soldes.`);
+    expect(page()).toContain(`À compléter : ${text}.`);
   });
 
   it('closes the sheet to say it was given back when it comes to miss something', async () => {
@@ -368,7 +370,7 @@ describe('the detail of an expense to complete', () => {
     expect(screen.getByRole('dialog')).toBeDefined();
     changes.push({ ...bar({ m1: 1_000 }), createdSeq: before.createdSeq });
     window.dispatchEvent(new Event('online'));
-    expect(await screen.findByText(/^À compléter : il reste/)).toBeDefined();
+    expect(await screen.findByRole('link', { name: 'Compléter' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -382,11 +384,6 @@ describe('the detail of an expense to complete', () => {
     expect(dishes[0]).toMatch(/pour Alice et moi/);
     expect(dishes[1]).toMatch(/5,00 € chacun/);
     expect(dishes[2]).toMatch(/à attribuer/);
-  });
-
-  it('cannot be modified yet, said at its address', async () => {
-    await open('/operations/op-bar/modifier', [bar()]);
-    expect(await screen.findByText('Cette dépense est à compléter, elle ne peut pas encore être modifiée.')).toBeDefined();
   });
 
   it('is deleted from the list, the money given back with it, without a word of the balances', async () => {

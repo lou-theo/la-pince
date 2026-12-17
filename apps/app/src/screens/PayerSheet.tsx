@@ -5,10 +5,10 @@ import { m } from '../i18n/paraglide/messages.js';
 import { centsToInput, formatCents } from '../model/money.ts';
 import {
   type CoPayerError,
-  discountsSum,
   type FormAction,
   type FormErrors,
   type FormState,
+  paidDiscounts,
   payerRest,
   payersOf,
   payersTotal,
@@ -299,7 +299,7 @@ function CoPayerLine({
  */
 function othersMessage(rest: number, state: FormState): string {
   const words = payerWords(state);
-  const paid = discountsSum(state) > 0 ? payersTotal(state) : undefined;
+  const paid = paidDiscounts(state) > 0 ? payersTotal(state) : undefined;
   if (paid !== undefined && paid > 0) {
     return rest < 0 ? words.overPaid({ amount: formatCents(-rest), paid: formatCents(paid) }) : words.makePaid({ paid: formatCents(paid) });
   }

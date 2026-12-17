@@ -820,6 +820,37 @@ const typeAmounts = async (page: Page, amounts: readonly string[]): Promise<void
   }
 };
 
+/** Adds a new expense of 60,00 € for three once `amounts` are typed on its first lines, which asks of what they leave; the form before asked nothing. */
+const askedOf = async (page: Page, demo: Demo, amounts: readonly string[]): Promise<void> => {
+  await splitOf(page, demo, { title: 'Bar du port', total: '60,00', count: 3 });
+  await typeAmounts(page, amounts);
+  await page.locator('header button[type="submit"]').click({ timeout: 2000 });
+  await page.locator('dialog[open]').waitFor({ timeout: 2000 });
+};
+
+/** The expense of `askedOf` saved by the answer that leaves the others to complete it, the last one, on its detail; deleted after the shot. */
+const savedToComplete = (): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      await askedOf(page, demo, ['14,90']);
+      await page.locator('dialog[open] button').last().click();
+      await page.waitForURL(/\/operations\/[^/]+$/, { timeout: 10_000 });
+      const id = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
+      written = { id, title: 'Bar du port', date: '2026-12-04' };
+      await page.locator('article').waitFor();
+      // Sent before the shot, so that the detail never says it waits.
+      await page.getByText("En attente d'envoi").waitFor({ state: 'hidden', timeout: 10_000 });
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
 /**
  * From the form of a new expense, the split's step of `total` for the first `count` members, `title` typed (the restaurant of 124,00 € for four of the
  * mock-ups by default).
@@ -1302,7 +1333,24 @@ const refundedExpense = (
  * unfolded (`history`), or the sheet to restore its first version over the complete one (`restore`).
  */
 const expenseToComplete = (
-  target: 'list' | 'concerned' | 'searched' | 'mine' | 'group' | 'statistics' | 'left' | 'dishes' | 'missing' | 'income' | 'history' | 'restore',
+  target:
+    | 'list'
+    | 'concerned'
+    | 'searched'
+    | 'mine'
+    | 'group'
+    | 'statistics'
+    | 'left'
+    | 'dishes'
+    | 'missing'
+    | 'rest'
+    | 'share'
+    | 'splitDishes'
+    | 'splitAmounts'
+    | 'refused'
+    | 'income'
+    | 'history'
+    | 'restore',
   { dark = false, narrow = false }: { dark?: boolean; narrow?: boolean } = {},
 ): Pick<Screen, 'reach' | 'leave'> => {
   const bannered = target === 'mine' || target === 'group' || target === 'statistics';
@@ -1332,16 +1380,23 @@ const expenseToComplete = (
         { id: 'i2', label: 'Tapas', amount: 1_250, members: [first, third] },
         { id: 'i3', label: 'Pinte de blonde', amount: 1_450, members: [second] },
       ];
+      // One refused leaves something to give once the Mojito is taken.
+      const drinks = (members: string[]) => [
+        { id: 'i4', label: 'Mojito', amount: target === 'refused' ? 900 : 1_500, members },
+        ...(target === 'refused' ? [{ id: 'i5', label: 'Verre de blanc', amount: 600, members: [] }] : []),
+      ];
       const amounts = { lines: [{ member: second, amount: 1_490 }] };
       const complete = { lines: [first, second, third].map((member, at) => ({ member, amount: [1_790, 1_490, 2_720][at] })) };
       await send(
         '2026-12-08T21:10:00Z',
         second,
-        target === 'dishes'
-          ? { items: [...dishes, { id: 'i4', label: 'Mojito', amount: 1_500, members: [] }] }
+        target === 'dishes' || target === 'splitDishes' || target === 'refused'
+          ? { items: [...dishes, ...drinks([])] }
           : target === 'missing'
             ? { items: [{ id: 'i1', label: 'Tournée', amount: 6_000, members: [first, second] }] }
-            : amounts,
+            : target === 'rest' || target === 'share'
+              ? { lines: [first, second, third].map((member, at) => ({ member, amount: [1_790, 1_490, 2_250][at] })) }
+              : amounts,
       );
       if (target === 'history' || target === 'restore') {
         await send('2026-12-08T22:30:00Z', third, complete);
@@ -1422,6 +1477,26 @@ const expenseToComplete = (
       }
       await page.goto(shown);
       await page.locator('article').waitFor({ timeout: 3000 });
+      if (target === 'share') {
+        await page.getByRole('button', { name: /^Partager à / }).click({ timeout: 3000 });
+        await page.locator('dialog[open]').waitFor({ timeout: 3000 });
+      }
+      if (target === 'splitDishes' || target === 'splitAmounts' || target === 'refused') {
+        await page.locator('a[href$="?etape=repartition"]').click({ timeout: 3000 });
+        await page.locator('form').waitFor({ timeout: 3000 });
+      }
+      if (target === 'refused') {
+        // The third takes the dish on another phone, which this one has not read when the first, who I am, takes it too.
+        await send('2026-12-08T22:30:00Z', third, { items: [...dishes, ...drinks([third])] });
+        await page.getByRole('button', { name: /^Mojito/ }).click({ timeout: 3000 });
+        await page
+          .locator('dialog[open]')
+          .getByRole('button', { name: /\(moi\)$/ })
+          .click({ timeout: 3000 });
+        await page.locator('dialog[open]').getByRole('button', { name: 'OK' }).click({ timeout: 3000 });
+        await page.locator('header button[type="submit"]').click({ timeout: 3000 });
+        await page.locator('article [role="alert"]').waitFor({ timeout: 5000 });
+      }
     },
     leave: async (demo) => {
       for (const operation of written) {
@@ -3633,6 +3708,30 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'question-sans-montant',
+    label: "« Ajouter » : deux personnes n'ont pas de montant",
+    reach: (page, demo) => askedOf(page, demo, ['14,90']),
+  },
+  {
+    name: 'question-reste',
+    label: '« Ajouter » : chacun a un montant, il reste 4,70 € à attribuer',
+    reach: (page, demo) => askedOf(page, demo, ['14,90', '17,90', '22,50']),
+  },
+  {
+    name: 'question-plats',
+    label: 'Dépense avec ticket, « Ajouter » : les plats à attribuer',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await receiptSplit(page, demo);
+      await page.locator('header button[type="submit"]').click({ timeout: 2000 });
+      await page.locator('dialog[open]').waitFor({ timeout: 2000 });
+    },
+  },
+  {
+    name: 'question-enregistree',
+    label: '« Enregistrer à compléter » : le détail obtenu',
+    ...savedToComplete(),
+  },
+  {
     name: 'repartition-reste-partage',
     label: 'Étape « Répartition » : « Partager à 4 » fait du reste un montant à part sans nom',
     reach: async (page: Page, demo: Demo): Promise<void> => {
@@ -3836,6 +3935,11 @@ export const screens: readonly Screen[] = [
   { name: 'a-completer', label: 'Dépense à compléter, par montants : détail', ...expenseToComplete('left') },
   { name: 'a-completer-plats', label: 'Dépense à compléter, par plats : détail', ...expenseToComplete('dishes') },
   { name: 'a-completer-manquant', label: "Dépense à compléter, quelqu'un n'a rien pris : détail", ...expenseToComplete('missing') },
+  { name: 'a-completer-reste', label: 'Dépense à compléter, il ne reste qu’un montant à partager : détail', ...expenseToComplete('rest') },
+  { name: 'a-completer-partage', label: '« Partager à 3 » : ce que chacun aurait', ...expenseToComplete('share') },
+  { name: 'a-completer-repartition', label: '« Compléter », par plats : répartition', ...expenseToComplete('splitDishes') },
+  { name: 'a-completer-repartition-montants', label: '« Compléter », par montants : répartition', ...expenseToComplete('splitAmounts') },
+  { name: 'a-completer-refus', label: 'Dépense à compléter, mon plat pris entre-temps : détail', ...expenseToComplete('refused') },
   { name: 'a-completer-sombre', label: 'Dépense à compléter, par plats, thème sombre', ...expenseToComplete('dishes', { dark: true }) },
   { name: 'a-completer-revenu', label: 'Revenu en attente de sa dépense : détail', ...expenseToComplete('income') },
   { name: 'a-completer-historique', label: 'Historique : complétée, puis de nouveau à compléter', ...expenseToComplete('history') },

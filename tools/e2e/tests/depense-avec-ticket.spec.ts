@@ -49,9 +49,11 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await expect(page.getByText('5 plats à attribuer')).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
 
-  // Saved too early, the button grey but pressed as a finger would: each dish says it is to assign, and nothing leaves.
-  await page.getByRole('button', { name: 'Ajouter', exact: true }).click({ force: true });
-  await expect(page.getByText("À attribuer avant d'ajouter", { exact: true })).toHaveCount(5);
+  // Saved too early: the dishes left are asked about, and the split goes on.
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  const question = page.getByRole('dialog', { name: 'Il reste 5 plats à attribuer' });
+  await question.getByRole('button', { name: 'Continuer la répartition' }).click();
+  await expect(question).toHaveCount(0);
 
   const items = page.getByRole('list', { name: 'Montants à part' });
   // Two dishes of the same name, told apart by the choices read under their name, in their description.

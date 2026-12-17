@@ -1,4 +1,17 @@
-import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType, TagTypeId } from '@la-pince/core';
+import {
+  type Change,
+  type Emoji,
+  type GroupEmoji,
+  type GroupResponse,
+  type Member,
+  type MemberId,
+  type Operation,
+  type OperationId,
+  operationIdSchema,
+  type Tag,
+  type TagType,
+  type TagTypeId,
+} from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
@@ -13,7 +26,7 @@ import { withKnownTags } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
 import { loadCapture } from '../sync/captureLoader.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
-import type { CapturesNotKept, GroupStore } from '../sync/groupStore.ts';
+import type { CapturesNotKept, GroupStore, RefusedAnswer } from '../sync/groupStore.ts';
 import { ArchivedBanner, ArchiveGroup } from './Archive.tsx';
 import { ARRIVAL_STEPS, WhoAmI } from './Arrival.tsx';
 import { Avatar } from './Avatar.tsx';
@@ -79,6 +92,9 @@ interface GroupHomeProps {
   /** Captures of a receipt not kept, told once by a band (`GroupStore.capturesNotKept`), then dismissed by `onCapturesNotKeptShown`. */
   readonly capturesNotKept: readonly CapturesNotKept[];
   readonly onCapturesNotKeptShown: () => void;
+  /** My answers the server did not add (`GroupStore.refusedAnswers`), said by the detail of their expense, and which of them still matter. */
+  readonly refusedAnswers: readonly RefusedAnswer[];
+  readonly onKeepAnswersOf: GroupStore['keepAnswersOf'];
   /** Edits of the group, the network and the photos aside, which this screen tells. */
   readonly edits: Omit<GroupEdit, 'online' | 'photos'>;
   /** « Recevoir les notifications ? », the last step of an arrival where it asks. */
@@ -108,6 +124,8 @@ export function GroupHome({
   enqueue,
   capturesNotKept,
   onCapturesNotKeptShown,
+  refusedAnswers,
+  onKeepAnswersOf,
   edits,
   notifications,
   created,
@@ -148,6 +166,11 @@ export function GroupHome({
     setGroupsAt(undefined);
   }
   const chrome = chromeOf(location);
+  // An answer refused is told on the detail of its expense alone: left, or its form opened again, it says nothing more.
+  const onDetail = operationIdSchema.safeParse(/^\/operations\/([^/]+)$/.exec(location)?.[1]).data;
+  useEffect(() => {
+    onKeepAnswersOf(onDetail);
+  }, [onDetail, onKeepAnswersOf]);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [savedFilter, setFilter] = useListFilter(token);
@@ -377,7 +400,18 @@ export function GroupHome({
         <Route path="/operations/:id/versions/:revision">
           {({ id, revision }) => <OperationVersion view={view} id={id} revision={revision} handoffRef={restoredRef} />}
         </Route>
-        <Route path="/operations/:id">{({ id }) => <OperationDetail view={view} id={id} />}</Route>
+        <Route path="/operations/:id">
+          {({ id }) => (
+            <OperationDetail
+              view={view}
+              id={id}
+              refused={refusedAnswers.find((answer) => answer.operation === id)?.conflict}
+              onRefusedClosed={() => {
+                onKeepAnswersOf(undefined);
+              }}
+            />
+          )}
+        </Route>
         <Route path="/soldes">
           <Balances view={view} />
         </Route>

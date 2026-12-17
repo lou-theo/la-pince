@@ -5,9 +5,9 @@ import { Link, useSearch } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
-import { isToComplete, type ShownOperation } from '../model/group.ts';
+import type { ShownOperation } from '../model/group.ts';
 import { editIncome, newIncome, readCarried, withCarried } from '../model/incomeForm.ts';
-import { editForm, editWaiting, newExpense, newReimbursement } from '../model/operationForm.ts';
+import { editExpense, editForm, newExpense, newReimbursement } from '../model/operationForm.ts';
 import { refundedTotal, refundsOf } from '../model/refund.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import { IncomeForm } from './IncomeForm.tsx';
@@ -74,13 +74,9 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
       </>
     );
   }
-  if (isToComplete(operation)) {
-    return (
-      <>
-        <CloseBar href={`/operations/${operation.id}`} heading={m.form_edit_expense()} />
-        <p className={layout.muted}>{m.form_to_complete()}</p>
-      </>
-    );
+  // First, so that the form stays mounted when the expense comes to miss nothing, or something again.
+  if (operation.kind === 'expense') {
+    return <EditExpense view={view} expense={operation} />;
   }
   if (operation.kind === 'reimbursement') {
     // The page gives a reimbursement a single receiver: saving one to several would move the money of the others.
@@ -96,21 +92,15 @@ export function EditOperation({ view, id }: { readonly view: GroupView; readonly
     }
     return <ReimbursementForm view={view} initial={editForm(operation)} back={`/operations/${operation.id}`} />;
   }
-  if (operation.kind === 'income') {
-    return <IncomeForm view={view} initial={editIncome(operation, view.operations, view.me)} back={`/operations/${operation.id}`} />;
-  }
-  return <EditExpense view={view} expense={operation} />;
+  return <IncomeForm view={view} initial={editIncome(operation, view.operations, view.me)} back={`/operations/${operation.id}`} />;
 }
 
-/**
- * The form of an expense, to complete or not: one component for both, so that what was typed stays when another phone completes the expense
- * meanwhile. No screen opens one to complete yet.
- */
+/** The form of an expense, to complete or not: one component for both, so that what was typed stays when another phone completes the expense meanwhile. */
 export function EditExpense({ view, expense }: { readonly view: GroupView; readonly expense: ShownOperation }): ReactNode {
   return (
     <OperationForm
       view={view}
-      initial={isToComplete(expense) ? editWaiting(expense) : editForm(expense)}
+      initial={editExpense(expense)}
       // An income given back on an expense to complete waits with it.
       refunded={refundedTotal(refundsOf(view.alive, expense.id))}
       editing

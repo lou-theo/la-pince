@@ -24,7 +24,7 @@ interface ItemSheetProps {
   readonly initial: ItemDraft;
   /** A new separate amount, whose members follow the switch until one is chosen; one touched again keeps its own, even none. */
   readonly isNew: boolean;
-  /** On an expense to complete: it may be for nobody, left for someone to take. */
+  /** On an expense: it may be for nobody, left for someone to take. */
   readonly forNobody?: boolean;
   /** The amount entered when the discounts, this one as the sheet holds it included, reach it (`reachedByDiscounts`); none otherwise. */
   readonly reached: (item: ItemDraft) => number | undefined;

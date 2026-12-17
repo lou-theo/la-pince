@@ -52,7 +52,7 @@ Une app d'avant les revenus refuse entière la page de changements qui en contie
 
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
-Départ facultatif (`basedOn`), sur une dépense seulement et jamais avec `restoredFrom` (`answer_not_on_expense`) : la version dont part une réponse à une dépense à compléter, et laquelle de ses deux formes le téléphone avait sous les yeux, telle qu'envoyée (`sent`) ou telle que le serveur l'a écrite (`written`). Il n'est jamais écrit dans le contenu ni servi à la lecture ; aucun fichier de l'app ne l'envoie encore (`answers.test.ts` de l'app).
+Départ facultatif (`basedOn`), sur une dépense seulement et jamais avec `restoredFrom` (`answer_not_on_expense`) : la version dont part une réponse à une dépense à compléter, et laquelle de ses deux formes le téléphone avait sous les yeux, telle qu'envoyée (`sent`) ou telle que le serveur l'a écrite (`written`). Il n'est jamais écrit dans le contenu ni servi à la lecture. Quand l'app l'envoie : [depense-a-completer.md](depense-a-completer.md), section « Réponse envoyée ».
 
 ### Envoi
 
@@ -117,7 +117,7 @@ Le serveur garde dans D1 (`apps/server/src/schema.ts`, migrations dans `apps/ser
 
 La lecture des changements lit `revisions` par son index `revisions_changes` (groupe, `seq`), jointe à `operations` pour le `createdSeq`. L'index `operations_changes` n'est lu par aucune requête ; il est gardé pour que revenir à la seule version courante ne change que la requête.
 
-Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `tag_types` et `tags` dans [etiquettes.md](etiquettes.md), `subscriptions` dans [notifications.md](notifications.md).
+Les autres tables sont décrites avec leur fonction : `groups` et `members` dans [groupe.md](groupe.md), `group_emoji` dans [emoji.md](emoji.md), `tag_types` et `tags` dans [etiquettes.md](etiquettes.md), `subscriptions` dans [notifications.md](notifications.md), `reminders` dans [depense-a-completer.md](depense-a-completer.md).
 
 Une version et l'état courant de son opération s'écrivent dans un seul lot D1, qui est une transaction (`apps/server/src/store.ts`). Les gardes vivent dans les instructions, pas dans la lecture qui les précède : la version n'est insérée que si son identifiant est nouveau et son opération n'appartient pas à un autre groupe, et l'état courant ne bouge que si la version vient d'être insérée (`changes()`).
 
@@ -133,7 +133,7 @@ Une version qui porte `basedOn` est ajoutée à l'état courant de sa dépense, 
 
 Le départ se cherche parmi les versions de la base et celles du lot, refusées comprises (forme `sent` seulement) ; introuvable, d'une autre opération ou sans saisie, il donne `unknown_base`.
 
-`revisions.received` garde la version telle que reçue quand elle diffère de celle écrite (`content`), vide sinon ; un renvoi se reconnaît à elle. `revisions.received_at` est l'heure de réception en secondes Unix, vide pour les versions écrites avant la colonne ; aucun code ne la lit.
+`revisions.received` garde la version telle que reçue quand elle diffère de celle écrite (`content`), vide sinon ; un renvoi se reconnaît à elle. `revisions.received_at` est l'heure de réception en secondes Unix, vide pour les versions écrites avant la colonne ; seuls les rappels automatiques la lisent ([depense-a-completer.md](depense-a-completer.md), section Rappels).
 
 Une réponse ne s'insère que si l'état courant est toujours la version à laquelle elle a été comparée (`onto`), garde tenue dans l'instruction d'écriture. Les versions du même lot qui suivent une réponse sur la même dépense portent la même garde, une restauration ou une suppression comprise, pour rester après elle ; les autres n'en ont aucune.
 

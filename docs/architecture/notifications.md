@@ -30,6 +30,8 @@ Le chiffrement d'un message coûte environ 0,6 ms de CPU sur Workers : tous les 
 
 L'écriture d'une version ne dépend jamais de l'envoi.
 
+Les rappels d'une dépense à compléter passent par la même file, déposés par leur route ou par une tâche planifiée ([depense-a-completer.md](depense-a-completer.md), section Rappels).
+
 ### Chiffrement et clés
 
 Par `@block65/webcrypto-web-push` (essayée le 16/11/2026), qui s'appuie sur Web Crypto, une seule dépendance (`web-push` dépend de Node) ; clés VAPID générées par `apps/server/scripts/vapid-keys.ts` (`docs/auto-hebergement.md`, Clés des notifications) ; l'adresse de l'instance sert de contact VAPID, si bien que la config ne demande aucune adresse e-mail.
@@ -43,6 +45,8 @@ La taille est choisie sous ce que porte le service de Firefox sur Android : il r
 ### Abonnements
 
 Table `subscriptions` (groupe, adresse du téléphone chez son service de notifications, membre, clés), 200 au plus par groupe ; seuls les services de notifications des navigateurs sont acceptés comme adresse, pour que le lien d'un groupe ne fasse pas envoyer des requêtes ailleurs.
+
+`subscriptions.origin` garde l'adresse de l'instance où le téléphone s'est abonné, réécrite à chaque renvoi de l'abonnement : le contact VAPID d'un message qu'aucune requête ne demande. Elle est vide pour un abonnement d'avant la colonne, jusqu'à la prochaine ouverture du groupe.
 
 Un abonnement que son service dit disparu (404 ou 410) est oublié dans tous les groupes ; un service injoignable ou saturé fait réessayer le message 30 s plus tard, 3 réessais au plus (`max_retries` de la file) avant abandon, chaque essai journalisé avec son numéro.
 
@@ -97,6 +101,8 @@ Un abonnement dont le tour vient alors que le groupe n'est plus dans la liste du
 Entre le retrait hors ligne et le retour du réseau, une dépense qui concerne le membre donne la notification générique d'un groupe inconnu de la base, dont l'appui ouvre le dernier groupe ouvert.
 
 Une app d'avant restée ouverte, ou son service worker, n'ouvre plus la base passée en version 2 jusqu'à son rechargement : ses notifications s'affichent sans le nom du groupe.
+
+Un rappel de plusieurs dépenses s'affiche par leur nombre (« 3 dépenses à compléter »), sans titre, et son toucher ouvre le groupe (`notificationOf`, `src/model/notification.ts`). Son message porte un seul avis et le nombre : un service worker qui lit `reminder` sans connaître ce texte montre « « Pizzas » attend que je la complète » puis « Et 2 de plus », et celui qui ne lit pas `reminder`, la notification générique.
 
 Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
 

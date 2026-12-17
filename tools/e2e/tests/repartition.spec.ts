@@ -52,6 +52,7 @@ test('a split customized in amounts then in shares is saved to the cent, reaches
   await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await expect(page.getByLabel('Montant de Basile', { exact: true })).toHaveValue('4');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await page.getByRole('dialog', { name: "2 personnes n'ont pas de montant" }).getByRole('button', { name: 'Partager à parts égales' }).click();
   await expect(page.getByRole('heading', { name: 'Apéro de la répartition' })).toBeVisible();
   // Back from the detail: the list, not the form again.
   await page.goBack();

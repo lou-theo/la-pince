@@ -477,7 +477,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
 });
 
 describe('an expense with a receipt, on the split’s step', () => {
-  it('has no tabs, says the dishes to assign, refuses to save them without anyone, then saves every line read', async () => {
+  it('has no tabs, says the dishes to assign, asks before saving them without anyone, then saves every line read', async () => {
     const { user, posted } = await importing('paulette.png');
     await screen.findByText('1 capture lue');
     await user.click(screen.getByRole('button', { name: 'Alice' }));
@@ -489,7 +489,10 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(screen.getAllByText('à attribuer')).toHaveLength(5);
 
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
-    expect(screen.getAllByText("À attribuer avant d'ajouter")).toHaveLength(5);
+    const question = screen.getByRole('dialog', { name: 'Il reste 5 plats à attribuer' });
+    expect(question.textContent).toContain("Alice et moi n'avons encore rien. La dépense comptera dans les soldes une fois complète.");
+    await user.click(within(question).getByRole('button', { name: 'Continuer la répartition' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(posted).toHaveLength(0);
 
     // A dish given to someone in its sheet, the others to the members checked in one touch.
@@ -525,6 +528,30 @@ describe('an expense with a receipt, on the split’s step', () => {
     // An instance without images: no capture reduced, none cited.
     expect(posted[0]).not.toHaveProperty('captures');
     expect(reader.reduced).toStrictEqual([]);
+  });
+
+  it('saves the dishes nobody took to complete, the fees read marked as common costs', async () => {
+    const { user, posted } = await importing('paulette.png');
+    await screen.findByText('1 capture lue');
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
+    await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer à compléter' }));
+    await waitFor(() => {
+      expect(posted).toHaveLength(1);
+    });
+    const left = { id: expect.any(String) as string, members: [] };
+    const fee = { id: expect.any(String) as string, members: ['m2', 'm1'], common: true };
+    expect(posted[0]).toMatchObject({
+      entry: {
+        version: 3,
+        total: 6518,
+        participants: ['m2', 'm1'],
+        lines: [],
+        items: [left, left, left, left, left, { ...fee, amount: 249 }, { ...fee, amount: 299 }],
+      },
+    });
+    expect(await screen.findByRole('link', { name: 'Compléter' })).toBeDefined();
   });
 
   it('says an excess over the receipt in its band and refuses to save it', async () => {

@@ -127,7 +127,7 @@ export const revisions = sqliteTable(
     // When it was written, in seconds since the epoch, by the clock of the server; null on the revisions written before this column.
     receivedAt: integer('received_at'),
   },
-  (table) => [index('revisions_changes').on(table.groupId, table.seq)],
+  (table) => [index('revisions_changes').on(table.groupId, table.seq), index('revisions_operations').on(table.operationId, table.seq)],
 );
 
 // Current state of each operation: its last revision written. An operation id belongs to a single group.
@@ -142,8 +142,14 @@ export const operations = sqliteTable(
     createdSeq: integer('created_seq').notNull(),
     content: text('content').notNull(),
   },
-  // Read by no query, kept so that sending only the current revisions again stays a change of the query alone.
-  (table) => [index('operations_changes').on(table.groupId, table.seq)],
+  (table) => [
+    // Read by no query, kept so that sending only the current revisions again stays a change of the query alone.
+    index('operations_changes').on(table.groupId, table.seq),
+    // The expenses to complete, the only ones written in version 3 (`writtenRevision`). A query uses it only with the same condition, its 3 written in full.
+    index('operations_waiting')
+      .on(table.groupId, table.seq)
+      .where(sql`json_extract(${table.content}, '$.entry.version') = 3`),
+  ],
 );
 
 // Push subscription of a phone to a group's notifications, as the member it said it was; one per phone and group, since the endpoint names the
@@ -159,10 +165,30 @@ export const subscriptions = sqliteTable(
     // Public key of the phone and authentication secret, in base64url: what the server encrypts each message with.
     p256dh: text('p256dh').notNull(),
     auth: text('auth').notNull(),
+    // Address of the instance the phone subscribed at, for a message no request asks for; null until a phone from before this column opens the group again.
+    origin: text('origin'),
   },
   (table) => [
     primaryKey({ columns: [table.groupId, table.endpoint] }),
     index('subscriptions_members').on(table.groupId, table.memberId),
     index('subscriptions_endpoint').on(table.endpoint),
   ],
+);
+
+// Reminders sent to a member, whose key is the limit itself: one a day of each kind, whoever asks and however often (`reminders.ts`).
+export const reminders = sqliteTable(
+  'reminders',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    memberId: text('member_id').notNull(),
+    // What the reminder is about: `to_complete`, the only one so far.
+    kind: text('kind').notNull(),
+    // UTC day, in days since the epoch.
+    day: integer('day').notNull(),
+    // JSON array of the ids of the operations the message counted: a reminder due that day for one of them is then done.
+    operations: text('operations').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.memberId, table.kind, table.day] })],
 );
