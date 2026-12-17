@@ -310,4 +310,4 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, ne donne rien à compter aux statistiques sous son filtre, puis compte au centime une fois complète.
 
-Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, complétée d'un autre navigateur, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
+Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, retrouvée par le bandeau et complétée d'un autre navigateur, bandeau et nombre de la pastille partis sur les deux, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
