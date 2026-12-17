@@ -52,7 +52,7 @@ Une app d'avant les revenus refuse entière la page de changements qui en contie
 
 Les identifiants s'écrivent en lettres ASCII, chiffres, `-` et `_` : un caractère qu'UTF-8 ne porte pas reviendrait changé du stockage et déplacerait le centime restant.
 
-Départ facultatif (`basedOn`), sur une dépense seulement et jamais avec `restoredFrom` (`answer_not_on_expense`) : la version dont part une réponse à une dépense à compléter, et laquelle de ses deux formes le téléphone avait sous les yeux, telle qu'envoyée (`sent`) ou telle que le serveur l'a écrite (`written`). Il n'est jamais écrit dans le contenu ni servi à la lecture ; aucun fichier de l'app ne l'envoie encore (`answers.test.ts` de l'app).
+Départ facultatif (`basedOn`), sur une dépense seulement et jamais avec `restoredFrom` (`answer_not_on_expense`) : la version dont part une réponse à une dépense à compléter, et laquelle de ses deux formes le téléphone avait sous les yeux, telle qu'envoyée (`sent`) ou telle que le serveur l'a écrite (`written`). Il n'est jamais écrit dans le contenu ni servi à la lecture. Quand l'app l'envoie : [depense-a-completer.md](depense-a-completer.md), section « Réponse envoyée ».
 
 ### Envoi
 
