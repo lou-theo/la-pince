@@ -1,17 +1,25 @@
 import {
   type Captures,
   type Cents,
+  completedEntry,
+  type Completion,
+  completionOf,
   computeEffect,
   type CoPayer,
   coPayersOf,
   type Effect,
   type Emoji,
   enteredAmountSchema,
+  type Entry,
+  type EntryItem,
   entryV1Schema,
   entryV2Schema,
+  type EntryV3,
+  entryV3Schema,
   type FullEntry,
   incomeEntry,
   type ItemId,
+  itemIdSchema,
   itemsOf,
   type Kind,
   MAX_ENTRY_ITEMS,
@@ -25,7 +33,7 @@ import {
   type Share,
 } from '@la-pince/core';
 
-import { enteredAmount, type OperationView } from './group.ts';
+import { enteredAmount, type OperationView, type ShownOperation, type WaitingExpense } from './group.ts';
 import type { IncomeDraft } from './incomeForm.ts';
 import { centsToInput } from './money.ts';
 import { revisionTagsOf, type TagChoices } from './tagForm.ts';
@@ -42,9 +50,9 @@ export type SplitMode = 'equal' | 'amounts' | 'weights';
  * code) is typed above zero too: saved below zero, it comes off its members' shares and off what was paid, never off the total.
  */
 export interface ItemDraft {
-  /** The identifier of the saved separate amount opened, written again with it whatever changes; absent for one added here, saved without any. */
+  /** The identifier of the saved separate amount opened, written again with it whatever changes; absent for one added here (`withItemIds`). */
   readonly id?: ItemId;
-  /** Common costs, as the separate amount opened says; saved again unless it became a discount. */
+  /** Common costs: as the separate amount opened says, a fee read on a receipt, or what « Partager à N » shared; not saved on a discount. */
   readonly common?: true;
   /** What it is, optional: empty or spaces only, it is saved without a label. */
   readonly label: string;
@@ -107,6 +115,11 @@ export interface FormState {
   /** Fixed when the form opens: the leftover cent of a split depends on it, so the preview shows what will be saved. */
   readonly id: OperationId;
   readonly kind: Kind;
+  /**
+   * An expense opened to complete (`editWaiting`), until it is saved: what nobody gave stays missing instead of being shared, a separate amount may be
+   * for nobody, and its split is always by amounts (docs/decisions/depense-a-completer.md).
+   */
+  readonly toComplete?: true;
   readonly title: string;
   readonly date: string;
   /** Total of the expense or of the reimbursement; may stay empty when every member's amount is typed. */
@@ -149,7 +162,7 @@ export type FormAction =
   | { readonly type: 'coPayerAmount'; readonly member: MemberId; readonly value: string }
   | { readonly type: 'tab'; readonly mode: 'amounts' | 'weights' }
   | { readonly type: 'checkAll'; readonly members: readonly MemberId[] }
-  | { readonly type: 'uncheckAll' | 'equalize' | 'shareRest' }
+  | { readonly type: 'uncheckAll' | 'equalize' | 'shareRest' | 'giveRest' }
   | { readonly type: 'memberAmount' | 'memberWeight'; readonly member: MemberId; readonly value: string }
   | { readonly type: 'weight'; readonly member: MemberId; readonly step: 1 | -1 }
   /** A separate amount added at the end, or the one at `index` replaced, keeping its rank. */
@@ -162,6 +175,22 @@ const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => key !== member)) as Record<MemberId, T>;
 
 const ONE_SHARE = 100;
+
+/** Common costs left without anyone are a separate amount like any other, to be given: the entry refuses the mark without members. */
+function unmarkedIfEmpty(item: ItemDraft): ItemDraft {
+  const { common, ...unmarked } = item;
+  return common === true && item.members.length === 0 ? unmarked : item;
+}
+
+/** On an expense to complete, the common costs shared between everyone checked, to share with those who are `added` too. */
+const commonWith = (state: FormState, added: readonly MemberId[]): readonly ItemDraft[] =>
+  state.toComplete !== true
+    ? state.items
+    : state.items.map((item) =>
+        item.common === true && state.checked.every((member) => item.members.includes(member))
+          ? { ...item, members: [...item.members, ...added] }
+          : item,
+      );
 
 export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
@@ -196,7 +225,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       };
     case 'toggle': {
       if (!state.checked.includes(action.member)) {
-        return { ...state, checked: [...state.checked, action.member] };
+        return { ...state, checked: [...state.checked, action.member], items: commonWith(state, [action.member]) };
       }
       // A member taken out of the split comes back with an empty line and one share; they leave the separate amounts too, one left without anyone
       // staying in error rather than going away unsaid.
@@ -205,7 +234,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         checked: state.checked.filter((member) => member !== action.member),
         amounts: without(state.amounts, action.member),
         weights: without(state.weights, action.member),
-        items: state.items.map((item) => ({ ...item, members: item.members.filter((member) => member !== action.member) })),
+        items: state.items.map((item) => unmarkedIfEmpty({ ...item, members: item.members.filter((member) => member !== action.member) })),
       };
     }
     case 'receiver':
@@ -213,13 +242,21 @@ export function formReducer(state: FormState, action: FormAction): FormState {
     case 'release':
       return { ...state, amounts: without(state.amounts, action.member) };
     case 'tab':
-      return { ...state, mode: action.mode };
+      return state.toComplete === true ? state : { ...state, mode: action.mode };
     case 'checkAll':
-      return { ...state, checked: [...action.members] };
+      return {
+        ...state,
+        checked: [...action.members],
+        items: commonWith(
+          state,
+          action.members.filter((member) => !state.checked.includes(member)),
+        ),
+      };
     case 'uncheckAll':
-      return { ...state, checked: [], amounts: {}, weights: {}, items: state.items.map((item) => ({ ...item, members: [] })) };
+      return { ...state, checked: [], amounts: {}, weights: {}, items: state.items.map((item) => unmarkedIfEmpty({ ...item, members: [] })) };
     case 'equalize':
-      return { ...state, mode: 'equal', amounts: {}, weights: {}, items: [] };
+      // It would erase what everyone answered.
+      return state.toComplete === true ? state : { ...state, mode: 'equal', amounts: {}, weights: {}, items: [] };
     case 'memberAmount':
       return { ...state, amounts: { ...state.amounts, [action.member]: action.value } };
     case 'memberWeight':
@@ -231,22 +268,30 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       const next = action.step > 0 ? Math.min(MAX_WEIGHT_HUNDREDTHS, current + ONE_SHARE) : Math.max(ONE_SHARE, current - ONE_SHARE);
       return { ...state, weights: { ...state.weights, [action.member]: weightToInput(next) } };
     }
-    case 'item':
+    case 'item': {
+      const changed = unmarkedIfEmpty(action.item);
       return {
         ...state,
-        items:
-          action.index === undefined
-            ? [...state.items, action.item]
-            : state.items.map((item, index) => (index === action.index ? action.item : item)),
+        items: action.index === undefined ? [...state.items, changed] : state.items.map((item, index) => (index === action.index ? changed : item)),
       };
+    }
     case 'removeItem':
       return { ...state, items: state.items.filter((_, index) => index !== action.index) };
     case 'shareRest': {
       // « Partager à N »: what the typed amounts leave to nobody becomes a separate amount without a name for every member checked.
       const rest = unassignedRest(state);
-      return rest === undefined
-        ? state
-        : { ...state, items: [...state.items, { label: '', amount: centsToInput(rest), members: [...state.checked] }] };
+      if (rest === undefined) {
+        return state;
+      }
+      // Common costs, except when sharing them completes an expense where someone has nothing: their part is then what they have of their own.
+      const left = completionIn(state);
+      const own = left !== undefined && left.missing.length > 0 && left.left === left.looseRest;
+      const shared: ItemDraft = { ...(own ? {} : { common: true }), label: '', amount: centsToInput(rest), members: [...state.checked] };
+      return { ...state, items: [...state.items, shared] };
+    }
+    case 'giveRest': {
+      const taker = restTaker(state);
+      return taker === undefined ? state : { ...state, amounts: { ...state.amounts, [taker.member]: centsToInput(taker.amount) } };
     }
   }
 }
@@ -273,9 +318,10 @@ export function typedOf(state: FormState, member: MemberId): string {
   return (state.amounts[member] ?? '').trim();
 }
 
-/** Whether the split says more than equal shares: a separate amount, an amount typed in a split by amounts, or weights not all the same, or one unreadable, in a split by shares. */
+/** Whether the split says more than equal shares: an expense to complete, whatever it misses, a separate amount, an amount typed in a split by amounts, or weights not all the same, or one unreadable, in a split by shares. */
 export function isCustomized(state: FormState): boolean {
-  if (state.items.length > 0) {
+  // Said as equal shares, an expense nobody answered yet would be completed by the correction of its title.
+  if (state.toComplete === true || state.items.length > 0) {
     return true;
   }
   if (state.mode === 'amounts') {
@@ -376,7 +422,29 @@ interface NeutralItem {
  */
 export function editForm(operation: OperationView): FormState {
   const { entry, effect } = operation;
-  const base = {
+  const base = openedFields(operation);
+  if (entry.kind === 'reimbursement') {
+    return { ...base, mode: 'amounts', checked: effect.shares.map((share) => share.member) };
+  }
+  // The share of each member typed, fixed amounts making the total, and a share below zero a discount of its member's own: whole cents everywhere,
+  // which no rounding moves, so the same shares whatever the entry.
+  const owed = effect.shares.filter((share) => share.amount < 0);
+  const typed: FormState = {
+    ...base,
+    amount: centsToInput(effect.total - owed.reduce((sum, share) => sum + share.amount, 0)),
+    mode: 'amounts',
+    checked: effect.shares.map((share) => share.member),
+    amounts: Object.fromEntries(effect.shares.flatMap((share) => (share.amount > 0 ? [[share.member, centsToInput(share.amount)]] : []))),
+    items: owed.map((share) => ({ label: '', amount: centsToInput(Math.abs(share.amount)), members: [share.member], discount: true })),
+  };
+  const shares = JSON.stringify(effect.shares);
+  return candidateForms(entry, base).find((form) => JSON.stringify(previewEffect(form)?.shares) === shares) ?? typed;
+}
+
+/** What the form of a saved operation opens with whatever its split, left empty. */
+function openedFields(operation: ShownOperation): Omit<FormState, 'mode' | 'checked'> {
+  const { entry } = operation;
+  return {
     id: operation.id,
     kind: entry.kind,
     title: operation.title,
@@ -395,22 +463,29 @@ export function editForm(operation: OperationView): FormState {
     weights: {},
     items: [],
   };
-  if (entry.kind === 'reimbursement') {
-    return { ...base, mode: 'amounts', checked: effect.shares.map((share) => share.member) };
-  }
-  // The share of each member typed, fixed amounts making the total, and a share below zero a discount of its member's own: whole cents everywhere,
-  // which no rounding moves, so the same shares whatever the entry.
-  const owed = effect.shares.filter((share) => share.amount < 0);
-  const typed: FormState = {
-    ...base,
-    amount: centsToInput(effect.total - owed.reduce((sum, share) => sum + share.amount, 0)),
+}
+
+const draftOf = (item: EntryItem): ItemDraft => ({
+  ...(item.id === undefined ? {} : { id: item.id }),
+  ...(item.common === undefined ? {} : { common: item.common }),
+  label: item.label ?? '',
+  ...(item.description === undefined ? {} : { description: item.description }),
+  amount: centsToInput(Math.abs(item.amount)),
+  members: [...item.members],
+  ...(item.amount < 0 ? { discount: true } : {}),
+});
+
+/** The form of an expense to complete, opened so that saving it unchanged says the same thing, nothing missing given to anyone. */
+export function editWaiting(expense: WaitingExpense): FormState {
+  const { participants, lines } = expense.entry;
+  return {
+    ...openedFields(expense),
+    toComplete: true,
     mode: 'amounts',
-    checked: effect.shares.map((share) => share.member),
-    amounts: Object.fromEntries(effect.shares.flatMap((share) => (share.amount > 0 ? [[share.member, centsToInput(share.amount)]] : []))),
-    items: owed.map((share) => ({ label: '', amount: centsToInput(Math.abs(share.amount)), members: [share.member], discount: true })),
+    checked: [...participants],
+    amounts: Object.fromEntries(lines.map((line) => [line.member, centsToInput(line.amount)])),
+    items: itemsOf(expense.entry).map(draftOf),
   };
-  const shares = JSON.stringify(effect.shares);
-  return candidateForms(entry, base).find((form) => JSON.stringify(previewEffect(form)?.shares) === shares) ?? typed;
 }
 
 /** The forms that may say an entry in the fewest words, most likely first; `editForm` keeps the first that saves the same shares. */
@@ -430,15 +505,7 @@ function candidateForms(entry: FullEntry, base: Omit<FormState, 'mode' | 'checke
   const checked = [...lineMembers, ...itemOnly];
   const withItems = {
     ...base,
-    items: items.map((item) => ({
-      ...(item.id === undefined ? {} : { id: item.id }),
-      ...(item.common === undefined ? {} : { common: item.common }),
-      label: item.label ?? '',
-      ...(item.description === undefined ? {} : { description: item.description }),
-      amount: centsToInput(Math.abs(item.amount)),
-      members: [...item.members],
-      ...(item.amount < 0 ? { discount: true } : {}),
-    })),
+    items: items.map(draftOf),
   };
   const equalWeights = new Set(weighted.map((line) => line.hundredths)).size <= 1;
   const amountsForm: FormState = {
@@ -460,6 +527,21 @@ function candidateForms(entry: FullEntry, base: Omit<FormState, 'mode' | 'checke
   ];
 }
 
+/** What a separate amount says as typed, its identifier and mark of common costs aside. */
+const itemMeaning = (item: ItemDraft) => [
+  item.label.trim(),
+  (item.description ?? '').trim(),
+  item.amount.trim(),
+  item.members.toSorted(),
+  item.discount ?? false,
+];
+
+/** Whether a separate amount was added or changed since the form `opened`. */
+export function itemChanged(opened: FormState, item: ItemDraft): boolean {
+  const before = opened.items.find((candidate) => candidate.id !== undefined && candidate.id === item.id);
+  return before === undefined || JSON.stringify(itemMeaning(before)) !== JSON.stringify(itemMeaning(item));
+}
+
 /** Whether the form says something else than when it opened, what a person would lose by leaving it; only the values of the saved mode count. */
 export function hasChanged(initial: FormState, state: FormState): boolean {
   const meaning = (form: FormState) => {
@@ -474,13 +556,7 @@ export function hasChanged(initial: FormState, state: FormState): boolean {
         : mode === 'amounts'
           ? checked.map((member) => typedOf(form, member))
           : [];
-    const items = (follows ? [] : form.items).map((item) => [
-      item.label.trim(),
-      (item.description ?? '').trim(),
-      item.amount.trim(),
-      item.members.toSorted(),
-      item.discount ?? false,
-    ]);
+    const items = (follows ? [] : form.items).map(itemMeaning);
     const coPayers = form.coPayers.map((coPayer) => [coPayer.member, coPayer.amount.trim()]);
     // A capture taken out of a saved expense changes what its next version cites.
     const captures = form.captures?.map((capture) => capture.version) ?? [];
@@ -584,7 +660,8 @@ export function payersTotal(state: FormState): number | undefined {
 
 /** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
 export function amountEntered(state: FormState): number | undefined {
-  return state.amount.trim() === '' ? summedTotal(state) : typedTotal(state);
+  // On an expense to complete, the sum of what is given yet is no total.
+  return state.amount.trim() === '' && state.toComplete !== true ? summedTotal(state) : typedTotal(state);
 }
 
 /**
@@ -614,14 +691,17 @@ export function payerRest(state: FormState): number | undefined {
   return total === undefined ? undefined : total - state.coPayers.reduce((sum, coPayer) => sum + (typedCents(coPayer.amount.trim()) ?? 0), 0);
 }
 
-/** Sum of the separate amounts to pay that can be read and are for someone, those the shares shown count: what they take of the total. */
+/** Whether a separate amount counts in the sums: one for someone, or on an expense to complete any, part of the total though nobody took it yet. */
+export const countsIn = (state: FormState, item: ItemDraft): boolean => state.toComplete === true || item.members.length > 0;
+
+/** Sum of the separate amounts to pay that can be read and count (`countsIn`): what they take of the total. */
 export function itemsSum(state: FormState): number {
-  return state.items.reduce((sum, item) => sum + (item.discount !== true && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0), 0);
+  return state.items.reduce((sum, item) => sum + (item.discount !== true && countsIn(state, item) ? (typedCents(item.amount) ?? 0) : 0), 0);
 }
 
-/** Sum of the discounts that can be read and are for someone: what they take off what was paid, never off the total. */
+/** Sum of the discounts that can be read and count (`countsIn`): what they take off what was paid, never off the total. */
 export function discountsSum(state: FormState): number {
-  return state.items.reduce((sum, item) => sum + (item.discount === true && item.members.length > 0 ? (typedCents(item.amount) ?? 0) : 0), 0);
+  return state.items.reduce((sum, item) => sum + (item.discount === true && countsIn(state, item) ? (typedCents(item.amount) ?? 0) : 0), 0);
 }
 
 /** Sum of the amounts typed for the members checked and of the separate amounts, those that can be read: the total when it is left empty. */
@@ -637,7 +717,7 @@ export function typedTotal(state: FormState): Cents | undefined {
 
 /**
  * What a split by amounts leaves to nobody, every line typed, under the total: what « Partager à N » shares. None when there is a line to share it,
- * or nothing left.
+ * or nothing left. On an expense to complete, no line shares it: what nothing covers of the total, even when someone has nothing yet.
  */
 export function unassignedRest(state: FormState): number | undefined {
   const total = typedTotal(state);
@@ -645,12 +725,46 @@ export function unassignedRest(state: FormState): number | undefined {
     state.mode !== 'amounts' ||
     total === undefined ||
     state.checked.length === 0 ||
-    state.checked.some((member) => typedOf(state, member) === '')
+    (state.toComplete !== true && state.checked.some((member) => typedOf(state, member) === ''))
   ) {
     return undefined;
   }
   const rest = total - typedSum(state);
   return rest > 0 ? rest : undefined;
+}
+
+/**
+ * What an expense to complete still misses as the form stands, for what its steps say before it reads: what cannot be read is left out as not given
+ * yet, and who is waited for is not said, the co-payers being left out. None on another form, without a total, or when the entry refuses it (amounts
+ * above the total).
+ */
+export function completionIn(state: FormState): Omit<Completion, 'waitingFor'> | undefined {
+  const total = typedTotal(state);
+  if (state.toComplete !== true || total === undefined) {
+    return undefined;
+  }
+  const lines = state.checked.flatMap((member) => {
+    const amount = typedCents(typedOf(state, member)) ?? 0;
+    return amount > 0 ? [{ member, amount }] : [];
+  });
+  const items = withItemIds(state).items.flatMap((item) => {
+    const amount = typedCents(item.amount) ?? 0;
+    return amount > 0 ? [itemOf(item, amount)] : [];
+  });
+  const entry = waitingEntry(state, state.payer ?? state.checked[0], total, lines, items, []);
+  return entry === undefined ? undefined : completionOf(entry);
+}
+
+/**
+ * On an expense to complete, the only member without anything when no separate amount to pay is left to give, and what is left: what
+ * « Donner à Isidore » gives them.
+ */
+export function restTaker(state: FormState): { readonly member: MemberId; readonly amount: number } | undefined {
+  const left = completionIn(state);
+  const [member, ...others] = left?.missing ?? [];
+  return left === undefined || member === undefined || others.length > 0 || left.looseRest === 0 || left.left > left.looseRest
+    ? undefined
+    : { member, amount: left.looseRest };
 }
 
 /** Whether a member has a part in a separate amount, which makes them concerned whatever their line. */
@@ -704,6 +818,52 @@ function writeEntry(
   return entry.success ? entry.data : undefined;
 }
 
+/** An expense entered to be completed, in version 3; none when the entry refuses it. */
+function waitingEntry(
+  state: FormState,
+  payer: MemberId | undefined,
+  total: number,
+  lines: readonly NeutralLine[],
+  items: readonly NeutralItem[],
+  coPayers: readonly NeutralCoPayer[],
+): EntryV3 | undefined {
+  return entryV3Schema.safeParse({
+    version: 3,
+    kind: state.kind,
+    payer,
+    ...(coPayers.length === 0 ? {} : { coPayers }),
+    total,
+    participants: state.checked,
+    lines,
+    ...(items.length === 0 ? {} : { items }),
+  }).data;
+}
+
+/**
+ * Whether a separate amount added to an ordinary expense is written with an identifier, and a new mark of common costs with it. Off: a phone whose app
+ * dates from before both were read refuses the whole page of changes that holds one. On an expense to complete, whose version asks for them, they
+ * always are.
+ */
+const IDENTIFIES_ORDINARY_ITEMS = false;
+
+/**
+ * The separate amounts of an expense as it is written, those added here given an identifier; the only place that draws one. While an ordinary expense
+ * has none (`ordinary`), nor is the mark of common costs written without one.
+ */
+export function withItemIds(state: FormState, ordinary = IDENTIFIES_ORDINARY_ITEMS): FormState {
+  const identified = state.kind === 'expense' && (ordinary || state.toComplete === true);
+  return {
+    ...state,
+    items: state.items.map((item) => {
+      if (item.id !== undefined) {
+        return item;
+      }
+      const { common, ...unmarked } = item;
+      return identified ? { ...item, id: itemIdSchema.parse(crypto.randomUUID()) } : common === undefined ? item : unmarked;
+    }),
+  };
+}
+
 /** A separate amount as saved from the cents typed: its identifier and mark of common costs as opened, its label and description trimmed, each absent when empty; below zero for a discount. */
 function itemOf(item: ItemDraft, cents: number): NeutralItem {
   const label = item.label.trim();
@@ -721,7 +881,8 @@ function itemOf(item: ItemDraft, cents: number): NeutralItem {
 /**
  * The effect of the split as it stands, for what the split's step shows beside each line before the form reads: the typed amounts that read
  * fixed, the other members sharing what they leave of the total, or the shares of each weight, with the separate amounts. Written as the saved
- * entry is, so that every cent shown is the one saved. None without a total to share, or when the amounts leave nothing to share out.
+ * entry is, so that every cent shown is the one saved. None without a total to share, or when the amounts leave nothing to share out. On an expense to
+ * complete, the part of each member in what is given yet, a cent of which may still move until nothing is missing.
  */
 export function provisionalEffect(state: FormState): Effect | undefined {
   const payer = state.payer ?? state.checked[0];
@@ -739,15 +900,17 @@ export function provisionalEffect(state: FormState): Effect | undefined {
       : state.checked.flatMap((member): NeutralLine[] => {
           const typed = typedOf(state, member);
           if (typed === '') {
-            return [{ member, hundredths: ONE_SHARE }];
+            return state.toComplete === true ? [] : [{ member, hundredths: ONE_SHARE }];
           }
           const amount = typedCents(typed) ?? 0;
           return amount > 0 ? [{ member, amount }] : [];
         });
-  // Every line typed without a total: they make it.
+  // Every line typed without a total: they make it. On an expense to complete, what is given yet, the rest being nobody's.
   const total =
-    typedTotal(state) ??
-    (state.mode === 'amounts' && lines.every((line) => 'amount' in line) && state.amount.trim() === '' ? typedSum(state) : undefined);
+    state.toComplete === true
+      ? takenOf(lines, items)
+      : (typedTotal(state) ??
+        (state.mode === 'amounts' && lines.every((line) => 'amount' in line) && state.amount.trim() === '' ? typedSum(state) : undefined));
   if (total === undefined || total === 0 || payer === undefined) {
     return undefined;
   }
@@ -762,12 +925,17 @@ export function shareOf(effect: Effect | undefined, member: MemberId): number | 
 }
 
 /** An entry written, or what the fields allow and the schema refuses: a sum of amounts above the largest total. */
-function written(entry: FullEntry | undefined): Read<FullEntry> {
+function written(entry: Entry | undefined): Read<Entry> {
   return entry === undefined ? { ok: false, errors: { split: 'too_large' } } : { ok: true, value: entry };
 }
 
-/** The entry the form describes, or what keeps it from being one. */
-export function readEntry(state: FormState): Read<FullEntry> {
+/**
+ * The entry the form describes, or what keeps it from being one: of an expense to complete, its version 3 while something is missing, which is no error,
+ * then the version 2 that says the same. `ordinaryIds` as `withItemIds` has it.
+ */
+export function readEntry(form: FormState, ordinaryIds?: boolean): Read<Entry> {
+  const state = withItemIds(form, ordinaryIds);
+  const toComplete = state.toComplete === true;
   const errors: {
     payer?: 'required' | 'nothing_left';
     coPayers?: Partial<Record<MemberId, CoPayerError>>;
@@ -783,7 +951,7 @@ export function readEntry(state: FormState): Read<FullEntry> {
   const total = typedCents(typedTotalText);
   const mode = state.kind === 'reimbursement' ? 'reimbursement' : savedMode(state);
   // Only a split whose every amount is typed may leave the total empty: it is their sum (docs/decisions/saisie-par-montants.md).
-  if (mode !== 'amounts' || typedTotalText !== '') {
+  if (mode !== 'amounts' || typedTotalText !== '' || toComplete) {
     if (typedTotalText === '') {
       errors.amount = 'required';
     } else if (total === undefined) {
@@ -817,13 +985,13 @@ export function readEntry(state: FormState): Read<FullEntry> {
     const amount = typedCents(item.amount);
     if (amount === undefined || amount === 0) {
       itemErrors[index] = 'invalid';
-    } else if (item.members.length === 0) {
+    } else if (item.members.length === 0 && !toComplete) {
       itemErrors[index] = 'empty';
     } else {
       items.push(itemOf(item, amount));
     }
   }
-  // The lines that read; a member without a typed amount shares what is left, one share each.
+  // The lines that read; a member without a typed amount shares what is left, one share each, or misses theirs on an expense to complete.
   const lines: NeutralLine[] = [];
   for (const member of state.checked) {
     if (mode === 'equal') {
@@ -843,7 +1011,9 @@ export function readEntry(state: FormState): Read<FullEntry> {
       const typed = typedOf(state, member);
       const amount = typedCents(typed);
       if (typed === '') {
-        lines.push({ member, hundredths: ONE_SHARE });
+        if (!toComplete) {
+          lines.push({ member, hundredths: ONE_SHARE });
+        }
       } else if (amount === undefined) {
         lineErrors[member] = 'invalid';
       } else if (amount === 0) {
@@ -862,6 +1032,10 @@ export function readEntry(state: FormState): Read<FullEntry> {
     // Without a total, every line of a split by amounts must be typed; any other split is told to give a total.
     for (const member of mode === 'amounts' ? open : []) {
       lineErrors[member] = 'missing';
+    }
+  } else if (toComplete) {
+    if (sharedTotal !== undefined && taken > sharedTotal) {
+      errors.split = 'over';
     }
   } else if (sharedTotal !== undefined && mode !== 'equal') {
     if (open.length === 0 && mode === 'amounts') {
@@ -925,8 +1099,10 @@ export function readEntry(state: FormState): Read<FullEntry> {
   }
   // Fixed amounts first, as the entries written before separate amounts: the order of the lines changes no share.
   const ordered = [...lines.filter((line) => 'amount' in line), ...lines.filter((line) => 'hundredths' in line)];
-  const entry =
-    state.shares !== undefined && state.payer !== undefined
+  const waiting = toComplete && sharedTotal !== undefined ? waitingEntry(state, state.payer, sharedTotal, lines, items, coPayers) : undefined;
+  const entry = toComplete
+    ? waiting && (completedEntry(waiting) ?? waiting)
+    : state.shares !== undefined && state.payer !== undefined
       ? incomeEntry(state.payer, coPayers, state.shares)
       : writeEntry(state, state.payer, sharedTotal, withoutIdleLines(ordered, items, sharedTotal), items, coPayers);
   if (entry === undefined) {
@@ -936,7 +1112,8 @@ export function readEntry(state: FormState): Read<FullEntry> {
   // says it beside « Pour qui » (`eachShare`). A discount that brings a share to 0 says why, and is no error.
   const effect = computeEffect(state.id, entry);
   const discounted = (member: MemberId) => items.some((item) => item.amount < 0 && item.members.includes(member));
-  const zero = mode === 'equal' ? [] : open.filter((member) => shareOf(effect, member) === 0 && !discounted(member));
+  const free = toComplete ? state.checked.filter((member) => !lines.some((line) => line.member === member)) : open;
+  const zero = mode === 'equal' ? [] : free.filter((member) => shareOf(effect, member) === 0 && !discounted(member));
   if (zero.length > 0) {
     return { ok: false, errors: { lines: Object.fromEntries(zero.map((member) => [member, 'zero' as const])) } };
   }
@@ -964,7 +1141,7 @@ export function previewShares(state: FormState): Effect['shares'] | undefined {
   return previewEffect({ ...state, coPayers: [] })?.shares;
 }
 
-/** Effect of the form as it stands, to preview each share before saving; none while the form is not an entry. */
+/** Effect of the form as it stands, to preview each share before saving; none while the form is not an entry, or misses something. */
 export function previewEffect(state: FormState): Effect | undefined {
   const entry = readEntry(state);
   return entry.ok ? computeEffect(state.id, entry.value) : undefined;

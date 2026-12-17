@@ -308,7 +308,7 @@ describe('« Partager à N »', () => {
     expect(unassignedRest(state)).toBe(480);
     expect(readEntry(state)).toStrictEqual({ ok: false, errors: { split: 'unassigned' } });
     const shared = apply(state, { type: 'shareRest' });
-    expect(shared.items).toStrictEqual([{ label: '', amount: '4,80', members: [...four] }]);
+    expect(shared.items).toStrictEqual([{ common: true, label: '', amount: '4,80', members: [...four] }]);
     expect(splitHeading(shared)).toStrictEqual({ kind: 'eachOwn' });
     // 1,20 more for each: 16,10 / 19,10 / 13,70 / 16,60, as the mock-up says.
     expect(sharesOf(saved(shared))).toStrictEqual({ [alice]: 1_610, [bob]: 1_910, [carol]: 1_370, [dave]: 1_660 });
