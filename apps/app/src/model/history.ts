@@ -5,6 +5,7 @@ import {
   completionOf,
   computeEffect,
   type Effect,
+  type EntryV3,
   fullEntry,
   type GroupEmoji,
   type Kind,
@@ -124,11 +125,14 @@ function enteredChange(before: LiveRevision, after: LiveRevision, { changes, com
   }
   const weighted = (revision: LiveRevision) => revision.entry.lines.some((line) => !('amount' in line));
   const entered = { weights: weighted(before) ? ('removed' as const) : weighted(after) ? ('added' as const) : undefined };
-  const waitedFor = (revision: LiveRevision) => (revision.entry.version === 3 ? completionOf(revision.entry).waitingFor.toSorted().join() : '');
-  return {
-    entered,
-    ...(changes.length === 0 && completion === undefined && waitedFor(before) !== waitedFor(after) && { waitedFor: true as const }),
-  };
+  const waiting = (entry: EntryV3) => completionOf(entry).waitingFor.toSorted().join();
+  const moved =
+    before.entry.version === 3 &&
+    after.entry.version === 3 &&
+    changes.length === 0 &&
+    completion === undefined &&
+    waiting(before.entry) !== waiting(after.entry);
+  return { entered, ...(moved && { waitedFor: true as const }) };
 }
 
 /**
