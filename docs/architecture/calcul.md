@@ -26,6 +26,8 @@ Version 2 (`entryV2Schema`, dépense ou revenu, décision [Saisie version 2](../
 
 Une remise est un montant à part négatif : le total de la saisie est le montant de la dépense avant remise, le montant payé (`paidOf`) le total moins les remises, refusé s'il n'est pas au-dessus de zéro (`discounts_reach_total`). Une remise ne compte pas dans ce que les montants à part prennent au total : le reste à répartir se calcule sans elle.
 
+Version 3 (`entryV3Schema`) : une dépense dont la répartition peut encore manquer de quelque chose ([depense-a-completer.md](depense-a-completer.md)).
+
 Seule une saisie validée par le schéma se calcule (type marqué).
 
 ### Effet
@@ -54,7 +56,7 @@ Une table par nature (`ACCOUNTS`) fixe les deux réponses : une nature ajoutée 
 
 Repères : `operationEffect`.
 
-`computeEffect(operation.id, saisie)`, identique au centime d'un appel à l'autre, d'une version à l'autre et après le transit et le stockage en UTF-8 ; aucun pour une opération supprimée.
+`computeEffect(operation.id, saisie)`, identique au centime d'un appel à l'autre, d'une version à l'autre et après le transit et le stockage en UTF-8 ; aucun pour une opération supprimée, ni pour une dépense à compléter.
 
 ### Soldes et remboursements suggérés
 

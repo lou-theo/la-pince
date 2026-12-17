@@ -282,6 +282,42 @@ describe('one version of an operation', () => {
   });
 });
 
+describe('an expense to complete', () => {
+  const bar = (lines: Record<string, number>) =>
+    change({
+      title: 'Bar',
+      entry: {
+        version: 3,
+        kind: 'expense',
+        payer: 'basile',
+        total: 6_000,
+        participants: ['agathe', 'basile'],
+        lines: Object.entries(lines).map(([member, amount]) => ({ member, amount })),
+      },
+    });
+
+  it('has its versions in the history with their amount, only those that miss nothing to open', () => {
+    const [opened, complete, reopened] = [bar({ agathe: 1_000 }), bar({ agathe: 1_000, basile: 5_000 }), bar({ agathe: 2_000 })];
+    const history = operationHistory(dinner, [opened, complete, reopened], [], agathe, []);
+    expect(history?.entries.map(({ total, viewable }) => ({ total, viewable }))).toStrictEqual([
+      { total: 6_000, viewable: false },
+      { total: 6_000, viewable: true },
+      { total: 6_000, viewable: false },
+    ]);
+    expect(operationVersion(dinner, [opened, complete], [], opened.revisionId, [])).toBeUndefined();
+    expect(operationVersion(dinner, [opened, complete], [], complete.revisionId, [])).toMatchObject({
+      number: 2,
+      operation: { entry: { version: 2 } },
+    });
+    // Neither arrow leads to a version that has no screen.
+    expect(operationVersion(dinner, [opened, complete, reopened], [], complete.revisionId, [])).toMatchObject({
+      count: 3,
+      previous: undefined,
+      next: undefined,
+    });
+  });
+});
+
 describe('restoring a version', () => {
   it('offers to restore every earlier version with an entry that differs from the current one', () => {
     const versions = [added(), moreItems(), retitled()];

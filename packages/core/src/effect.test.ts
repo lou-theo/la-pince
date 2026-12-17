@@ -6,15 +6,15 @@ import { describe, expect, it } from 'vitest';
 import { MAX_CENTS } from './amount.ts';
 import { computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
-import { type Entry, entrySchema, entryV1Schema, type EntryV2, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
+import { entryV1Schema, type EntryV2, type FullEntry, fullEntrySchema, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
 import { compareIds, type MemberId, type OperationId, operationIdSchema } from './ids.ts';
 import { suggestTransfers } from './transfers.ts';
 
 type Line = { member: string; amount: number } | { member: string; weight: number };
 
 const id = (value: string): OperationId => operationIdSchema.parse(value);
-const entry = (lines: Line[], total?: number): Entry => entryV1Schema.parse({ version: 1, kind: 'expense', payer: 'alice', lines, total });
-const evenly = (total: number, members: string[]): Entry =>
+const entry = (lines: Line[], total?: number): FullEntry => entryV1Schema.parse({ version: 1, kind: 'expense', payer: 'alice', lines, total });
+const evenly = (total: number, members: string[]): FullEntry =>
   entry(
     members.map((member) => ({ member, weight: 1 })),
     total,
@@ -219,8 +219,8 @@ interface CoPayer {
   amount: number;
 }
 
-const entryV2 = (payer: string, total: number, lines: LineV2[], items?: Item[], coPayers?: CoPayer[]): Entry =>
-  entrySchema.parse({
+const entryV2 = (payer: string, total: number, lines: LineV2[], items?: Item[], coPayers?: CoPayer[]): FullEntry =>
+  fullEntrySchema.parse({
     version: 2,
     kind: 'expense',
     payer,
@@ -279,7 +279,7 @@ describe('computeEffect of a version 2', () => {
     expect(effect.shares).toStrictEqual(computeEffect(id('e2'), wholeWeights).shares);
   });
 
-  const wineAndDessert = (first: Item, second: Item): Entry =>
+  const wineAndDessert = (first: Item, second: Item): FullEntry =>
     entryV2('alice', 7000, everyoneAt(100, ['alice', 'bob', 'carol', 'dave']), [first, second]);
   const wine = { label: 'Vin', amount: 1000, members: ['alice', 'bob', 'carol'] };
   const dessert = { label: 'Dessert', amount: 500, members: ['alice', 'bob', 'carol'] };
@@ -406,7 +406,7 @@ describe('computeEffect of a version 2', () => {
   });
 
   // 20,00 of pizzas for four, a promo code of 15,00, 5,00 paid by moi.
-  const pizzas = (discountMembers: string[], coPayers?: CoPayer[]): Entry =>
+  const pizzas = (discountMembers: string[], coPayers?: CoPayer[]): FullEntry =>
     entryV2(
       'moi',
       2000,
@@ -580,7 +580,7 @@ describe('computeEffect of a version 2', () => {
   const entriesV2 = fc.oneof(entriesV2UpTo(1_000_000, MAX_WEIGHT_HUNDREDTHS), entriesV2UpTo(10, 300));
   // One to three discounts, each a part of the total out of 1 000 × their number so that something is always paid, often enough to bring a share
   // below zero; the co-payers scaled down to stay below what is paid.
-  const withDiscounts = (generated: fc.Arbitrary<{ lines: LineV2[]; items: Item[]; coPayers: CoPayer[]; total: number; entry: Entry }>) =>
+  const withDiscounts = (generated: fc.Arbitrary<{ lines: LineV2[]; items: Item[]; coPayers: CoPayer[]; total: number; entry: FullEntry }>) =>
     fc
       .tuple(
         generated,
@@ -773,7 +773,7 @@ describe('computeEffect of a version 2', () => {
         ),
         (operationId, [generated, lines, itemMembers, coPayers, itemOrder]) => {
           const shuffledItems = generated.items.map((item, index) => ({ ...item, members: itemMembers[index] }));
-          const reordered = entrySchema.parse({
+          const reordered = fullEntrySchema.parse({
             ...generated.entry,
             lines,
             ...(coPayers.length > 0 ? { coPayers } : {}),
@@ -789,7 +789,7 @@ describe('computeEffect of a version 2', () => {
     fc.assert(
       fc.property(operationIds, fc.oneof(entries, entriesUpTo(10, 3)), (operationId, generated) => {
         const v1 = computeEffect(operationId, generated.entry);
-        const translated = entrySchema.parse({
+        const translated = fullEntrySchema.parse({
           version: 2,
           kind: 'expense',
           payer: generated.entry.payer,
@@ -803,13 +803,13 @@ describe('computeEffect of a version 2', () => {
   });
 
   describe('an income', () => {
-    const income = (fields: object): Entry => entrySchema.parse({ version: 1, kind: 'income', payer: 'basile', ...fields });
+    const income = (fields: object): FullEntry => fullEntrySchema.parse({ version: 1, kind: 'income', payer: 'basile', ...fields });
     const four = ['agathe', 'basile', 'gaspard', 'isidore'];
     /**
      * The income that gives back all that was paid of an expense: each payer receives what they paid, and each member gets back their own share, in
      * fixed amounts, a share below zero being a discount of the version 2.
      */
-    const allGivenBack = (effect: Effect, version: 1 | 2): Entry => {
+    const allGivenBack = (effect: Effect, version: 1 | 2): FullEntry => {
       const [payer, ...coPayers] = effect.payments;
       const lines = effect.shares.filter((share) => share.amount > 0);
       if (version === 1) {
@@ -878,7 +878,7 @@ describe('computeEffect of a version 2', () => {
       fc.assert(
         fc.property(operationIds, fc.oneof(entries, entriesV2AndDiscounts), (operationId, generated) => {
           const spent = computeEffect(operationId, generated.entry);
-          const received = computeEffect(operationId, entrySchema.parse({ ...generated.entry, kind: 'income' }));
+          const received = computeEffect(operationId, fullEntrySchema.parse({ ...generated.entry, kind: 'income' }));
           expect(received).toStrictEqual({ ...spent, direction: 'received', countsAsSpending: false });
           expect(nonZero([spent, received])).toStrictEqual([]);
         }),

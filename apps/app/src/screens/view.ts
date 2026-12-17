@@ -27,7 +27,7 @@ import type {
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { CaptureAddress } from '../model/capturesOnPhone.ts';
-import type { BalanceLine, OperationView } from '../model/group.ts';
+import type { BalanceLine, OperationView, WaitingView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import type { CaptureState } from '../sync/captureLoader.ts';
 import type { EmojiError, GroupEditError, PhotoError, TagError } from '../sync/client.ts';
@@ -82,9 +82,11 @@ export interface GroupEdit {
   readonly deleteTag: (id: TagId) => Promise<TagResult>;
 }
 
-/** What the group's screens read: its live operations and balances, the server's copy overlaid with the outbox, seen as “who I am”. */
+/** What the group's screens read: its operations alive and balances, the server's copy overlaid with the outbox, seen as “who I am”. */
 export interface GroupView {
+  /** The operations that count in the balances; those alive that do not yet are in `waiting`. */
   readonly operations: readonly OperationView[];
+  readonly waiting: readonly WaitingView[];
   readonly balances: readonly BalanceLine[];
   readonly transfers: readonly SuggestedTransfer[];
   readonly me: MemberId;
@@ -103,7 +105,7 @@ export interface GroupView {
   readonly tags: readonly Tag[];
   /** Queues a revision of an operation on the phone, shown at once, sent as soon as the server answers, with the captures of a receipt it brings. */
   readonly enqueue: GroupStore['enqueue'];
-  /** Operations whose revision waits in the outbox, counted in the balances. */
+  /** Operations whose revision waits in the outbox, those that do not count yet included. */
   readonly pendingCount: number;
   /** Every version the server sent of each operation, deleted ones included, by increasing seq. */
   readonly history: ReadonlyMap<OperationId, readonly Change[]>;
@@ -227,8 +229,9 @@ export function refundedText(
 /** What the balances count beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
 export function syncLine(view: GroupView): string {
   const when = formatMoment(view.readAt);
-  if (view.pendingCount === 0) {
+  const counted = view.pendingCount - view.waiting.filter((operation) => operation.pending).length;
+  if (counted === 0) {
     return m.balances_sync({ when });
   }
-  return view.pendingCount === 1 ? m.balances_sync_pending_one({ when }) : m.balances_sync_pending({ count: String(view.pendingCount), when });
+  return counted === 1 ? m.balances_sync_pending_one({ when }) : m.balances_sync_pending({ count: String(counted), when });
 }

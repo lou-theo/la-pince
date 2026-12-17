@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import corpus from '../fixtures/tricount-demo.json' with { type: 'json' };
 import { type Balance, computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
-import { entrySchema } from './entry.ts';
+import { fullEntrySchema } from './entry.ts';
 import { honouredReferents, type SettlingMember } from './guests.ts';
 import { compareIds, type MemberId, memberIdSchema, operationIdSchema } from './ids.ts';
 import { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
@@ -15,12 +15,12 @@ import { convertTricount } from './tricount.ts';
 const evenly = (operationId: string, payer: string, total: number, members: string[]): Effect =>
   computeEffect(
     operationIdSchema.parse(operationId),
-    entrySchema.parse({ version: 1, kind: 'expense', payer, total, lines: members.map((member) => ({ member, weight: 1 })) }),
+    fullEntrySchema.parse({ version: 1, kind: 'expense', payer, total, lines: members.map((member) => ({ member, weight: 1 })) }),
   );
 const reimbursement = (operationId: string, from: string, to: string, amount: number): Effect =>
   computeEffect(
     operationIdSchema.parse(operationId),
-    entrySchema.parse({ version: 1, kind: 'reimbursement', payer: from, lines: [{ member: to, amount }] }),
+    fullEntrySchema.parse({ version: 1, kind: 'reimbursement', payer: from, lines: [{ member: to, amount }] }),
   );
 const recorded = (transfers: SuggestedTransfer[]): Effect[] =>
   transfers.map(({ from, to, amount }, index) => reimbursement(`transfer-${String(index)}`, from, to, amount));

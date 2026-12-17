@@ -1,4 +1,4 @@
-import type { Notice, PushMessage } from '@la-pince/core';
+import type { PushMessage } from '@la-pince/core';
 
 import { m } from '../i18n/paraglide/messages.js';
 
@@ -15,15 +15,23 @@ export interface ShownNotification {
   readonly path: string;
 }
 
-function line(notice: Notice & { readonly authorName: string }): string {
-  const values = { author: notice.authorName, title: notice.title };
+type SentNotice = Extract<PushMessage, { type: 'operations' }>['notices'][number];
+
+function line(notice: SentNotice): string {
+  const { title } = notice;
   switch (notice.kind) {
     case 'added':
-      return m.notification_added(values);
+      return m.notification_added({ author: notice.authorName, title });
     case 'changed':
-      return m.notification_changed(values);
+      return m.notification_changed({ author: notice.authorName, title });
     case 'deleted':
-      return m.notification_deleted(values);
+      return m.notification_deleted({ author: notice.authorName, title });
+    case 'to_complete':
+      return m.notification_to_complete({ author: notice.authorName, title });
+    case 'completed':
+      return m.notification_completed({ title });
+    case 'reminder':
+      return m.notification_reminder({ title });
   }
 }
 

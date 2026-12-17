@@ -3,13 +3,16 @@ import {
   type Cents,
   computeEffect,
   type CoPayer,
+  coPayersOf,
   type Effect,
   type Emoji,
   enteredAmountSchema,
-  type Entry,
   entryV1Schema,
   entryV2Schema,
+  type FullEntry,
   incomeEntry,
+  type ItemId,
+  itemsOf,
   type Kind,
   MAX_ENTRY_ITEMS,
   MAX_WEIGHT_HUNDREDTHS,
@@ -39,6 +42,10 @@ export type SplitMode = 'equal' | 'amounts' | 'weights';
  * code) is typed above zero too: saved below zero, it comes off its members' shares and off what was paid, never off the total.
  */
 export interface ItemDraft {
+  /** The identifier of the saved separate amount opened, written again with it whatever changes; absent for one added here, saved without any. */
+  readonly id?: ItemId;
+  /** Common costs, as the separate amount opened says; saved again unless it became a discount. */
+  readonly common?: true;
   /** What it is, optional: empty or spaces only, it is saved without a label. */
   readonly label: string;
   /** What it holds beyond its label (the choices of a dish), optional as the label; absent, none typed. */
@@ -349,6 +356,8 @@ interface NeutralCoPayer {
 
 /** A separate amount as an entry holds it. */
 interface NeutralItem {
+  readonly id?: ItemId;
+  readonly common?: true;
   readonly label?: string;
   readonly description?: string;
   readonly amount: number;
@@ -378,7 +387,7 @@ export function editForm(operation: OperationView): FormState {
     ...(operation.rawTags === undefined ? {} : { tags: operation.rawTags }),
     ...(operation.refundOf === undefined ? {} : { refundOf: operation.refundOf }),
     payer: entry.payer,
-    coPayers: entry.version === 2 ? (entry.coPayers ?? []).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })) : [],
+    coPayers: coPayersOf(entry).map((coPayer) => ({ member: coPayer.member, amount: centsToInput(coPayer.amount) })),
     // The amount entered, before the discounts: the effect's total is what was paid.
     // An income says what was received, its form the amount entered as any other.
     amount: centsToInput(entry.kind === 'income' && entry.version === 2 ? entry.total : enteredAmount(operation)),
@@ -405,14 +414,14 @@ export function editForm(operation: OperationView): FormState {
 }
 
 /** The forms that may say an entry in the fewest words, most likely first; `editForm` keeps the first that saves the same shares. */
-function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>): FormState[] {
+function candidateForms(entry: FullEntry, base: Omit<FormState, 'mode' | 'checked'>): FormState[] {
   // A weight `w` of the version 1 is `100 × w` hundredths of the version 2, which gives the same cents (docs/decisions/saisie-version-2.md).
   const lines: NeutralLine[] = entry.lines.map((line) =>
     'amount' in line
       ? { member: line.member, amount: line.amount }
       : { member: line.member, hundredths: 'weight' in line ? line.weight * ONE_SHARE : line.weightHundredths },
   );
-  const items = entry.version === 2 ? (entry.items ?? []) : [];
+  const items = itemsOf(entry);
   const fixed = lines.flatMap((line) => ('amount' in line ? [line] : []));
   const weighted = lines.flatMap((line) => ('hundredths' in line ? [line] : []));
   const lineMembers = lines.map((line) => line.member);
@@ -422,6 +431,8 @@ function candidateForms(entry: Entry, base: Omit<FormState, 'mode' | 'checked'>)
   const withItems = {
     ...base,
     items: items.map((item) => ({
+      ...(item.id === undefined ? {} : { id: item.id }),
+      ...(item.common === undefined ? {} : { common: item.common }),
       label: item.label ?? '',
       ...(item.description === undefined ? {} : { description: item.description }),
       amount: centsToInput(Math.abs(item.amount)),
@@ -669,7 +680,7 @@ function writeEntry(
   lines: readonly NeutralLine[],
   items: readonly NeutralItem[],
   coPayers: readonly NeutralCoPayer[],
-): Entry | undefined {
+): FullEntry | undefined {
   if (coPayers.length === 0 && items.length === 0 && lines.every((line) => 'amount' in line || line.hundredths % ONE_SHARE === 0)) {
     const entry = entryV1Schema.safeParse({
       version: 1,
@@ -693,11 +704,13 @@ function writeEntry(
   return entry.success ? entry.data : undefined;
 }
 
-/** A separate amount as saved from the cents typed: its label and description trimmed, each absent when empty; below zero for a discount. */
+/** A separate amount as saved from the cents typed: its identifier and mark of common costs as opened, its label and description trimmed, each absent when empty; below zero for a discount. */
 function itemOf(item: ItemDraft, cents: number): NeutralItem {
   const label = item.label.trim();
   const description = (item.description ?? '').trim();
   return {
+    ...(item.id === undefined ? {} : { id: item.id }),
+    ...(item.common === undefined || item.discount === true ? {} : { common: item.common }),
     ...(label === '' ? {} : { label }),
     ...(description === '' ? {} : { description }),
     amount: item.discount === true ? -cents : cents,
@@ -749,12 +762,12 @@ export function shareOf(effect: Effect | undefined, member: MemberId): number | 
 }
 
 /** An entry written, or what the fields allow and the schema refuses: a sum of amounts above the largest total. */
-function written(entry: Entry | undefined): Read<Entry> {
+function written(entry: FullEntry | undefined): Read<FullEntry> {
   return entry === undefined ? { ok: false, errors: { split: 'too_large' } } : { ok: true, value: entry };
 }
 
 /** The entry the form describes, or what keeps it from being one. */
-export function readEntry(state: FormState): Read<Entry> {
+export function readEntry(state: FormState): Read<FullEntry> {
   const errors: {
     payer?: 'required' | 'nothing_left';
     coPayers?: Partial<Record<MemberId, CoPayerError>>;

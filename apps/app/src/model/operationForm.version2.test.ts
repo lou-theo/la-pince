@@ -451,6 +451,72 @@ const keepsShares = (operation: ReturnType<typeof operationOf>) => {
 describe('editForm on a version 2', () => {
   const v2 = (fields: object) => operationOf('op-v2', { version: 2, kind: 'expense', payer: 'dave', ...fields });
 
+  describe('the identifier and the mark of common costs of a separate amount', () => {
+    const delivery = { id: 'line-1', label: 'Livraison', amount: 400, members: ['alice', 'bob'], common: true };
+    const opened = () =>
+      editForm(v2({ total: 1_000, lines: [{ member: 'dave', amount: 300 }], items: [delivery, { amount: 300, members: ['bob'] }] }));
+    const itemsSaved = (state: FormState) => {
+      const read = readEntry(state);
+      return read.ok && read.value.version === 2 ? read.value.items : undefined;
+    };
+
+    it('are saved as they were opened, none given to a separate amount without any nor to one added', () => {
+      const state = apply(opened(), { type: 'amount', value: '12,00' }, item('2,00', [dave]));
+      expect(itemsSaved(state)).toStrictEqual([delivery, { amount: 300, members: ['bob'] }, { amount: 200, members: ['dave'] }]);
+    });
+
+    it('follow a separate amount whose label, price or members change, the mark leaving one that becomes a discount', () => {
+      const [first] = opened().items;
+      if (first === undefined) {
+        throw new Error('the delivery is there');
+      }
+      const changed = (fields: object) =>
+        itemsSaved(
+          apply(opened(), { type: 'memberAmount', member: dave, value: '' }, { type: 'item', index: 0, item: { ...first, ...fields } }),
+        )?.[0];
+      expect(changed({ label: 'Port', amount: '3,50', members: [alice] })).toStrictEqual({
+        ...delivery,
+        label: 'Port',
+        amount: 350,
+        members: ['alice'],
+      });
+      expect(changed({ discount: true })).toStrictEqual({ id: 'line-1', label: 'Livraison', amount: -400, members: ['alice', 'bob'] });
+    });
+
+    it('are no change of the form on their own', () => {
+      expect(
+        hasChanged(
+          opened(),
+          editForm(
+            v2({
+              total: 1_000,
+              lines: [{ member: 'dave', amount: 300 }],
+              items: [
+                { ...delivery, id: 'line-9' },
+                { amount: 300, members: ['bob'] },
+              ],
+            }),
+          ),
+        ),
+      ).toBe(false);
+    });
+  });
+
+  it('opens an expense entered to be completed and that misses nothing, and saves it in version 2', () => {
+    const operation = operationOf('op-v3', {
+      version: 3,
+      kind: 'expense',
+      payer: 'dave',
+      total: 1_000,
+      participants: ['alice', 'bob'],
+      lines: [{ member: 'alice', amount: 600 }],
+      items: [{ id: 'line-1', label: 'Calzone', amount: 400, members: ['bob'] }],
+    });
+    keepsShares(operation);
+    const read = readEntry(editForm(operation));
+    expect(read.ok ? read.value : undefined).toMatchObject({ version: 2, items: [{ id: 'line-1', label: 'Calzone' }] });
+  });
+
   it('opens separate amounts in their order, the lines of equal shares on the amounts tab, nothing typed', () => {
     const operation = v2({
       total: 12_400,

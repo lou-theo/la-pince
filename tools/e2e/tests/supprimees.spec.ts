@@ -1,7 +1,8 @@
-import { type Change, changesResponseSchema, computeEffect, convertTricount, operationIdSchema } from '@la-pince/core';
+import { type Change, changesResponseSchema, convertTricount, operationIdSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, enterExpense, openAs, openTab, synced, wake } from './app.ts';
 
@@ -68,7 +69,7 @@ test('an expense deleted in one browser, opened and restored offline in another,
 
   // Agathe sees it again, and balances computed outside the app with it, to the cent.
   const expected = new Map(before);
-  const effect = computeEffect(added.id, added.entry);
+  const effect = effectOf(added.id, added.entry);
   for (const payment of effect.payments) {
     const name = nameOf.get(payment.member) ?? payment.member;
     expected.set(name, (expected.get(name) ?? 0) + payment.amount);

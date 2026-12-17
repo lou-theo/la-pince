@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_CENTS } from './amount.ts';
-import { entrySchema, entryV1Schema, entryV2Schema, MAX_ITEM_DESCRIPTION_LENGTH, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
+import { entrySchema, entryV1Schema, entryV2Schema, entryV3Schema, MAX_ITEM_DESCRIPTION_LENGTH, MAX_WEIGHT_HUNDREDTHS } from './entry.ts';
 
 const base = { version: 1, kind: 'expense', payer: 'alice' };
 
@@ -373,5 +373,97 @@ describe('entrySchema', () => {
   it('runs the checks of the version it reads', () => {
     const result = entrySchema.safeParse({ ...v2, total: 3000, lines: [], items: [bottle] });
     expect(result.error?.issues.map((issue) => issue.message)).toStrictEqual(['unassigned_rest']);
+  });
+});
+
+describe('the identifier and the mark of common costs of a separate amount', () => {
+  const withItems = (...items: object[]) =>
+    entryV2Schema.safeParse({ version: 2, kind: 'expense', payer: 'alice', total: 5_000, lines: [{ member: 'bob', weightHundredths: 100 }], items });
+
+  it('are read on a version 2 that has them, and left out of one that has none', () => {
+    const marked = { id: 'line-1', label: 'Livraison', amount: 400, members: ['bob'], common: true };
+    const bare = { amount: 300, members: ['bob'] };
+    expect(withItems(marked, bare).data?.items).toStrictEqual([marked, bare]);
+  });
+
+  it.each([
+    [
+      'the same identifier twice',
+      [
+        { id: 'a', amount: 100, members: ['bob'] },
+        { id: 'a', amount: 200, members: ['bob'] },
+      ],
+      'duplicate_item',
+    ],
+    ['a common discount', [{ amount: -100, members: ['bob'], common: true }], 'common_discount'],
+  ])('refuse %s', (_, items, message) => {
+    expect(withItems(...items).error?.issues.map((issue) => issue.message)).toStrictEqual([message]);
+  });
+
+  it('refuse a mark set to false and a malformed identifier', () => {
+    expect(withItems({ amount: 100, members: ['bob'], common: false }).success).toBe(false);
+    expect(withItems({ id: 'not an id', amount: 100, members: ['bob'] }).success).toBe(false);
+  });
+});
+
+describe('entryV3Schema', () => {
+  const bare = {
+    version: 3,
+    kind: 'expense',
+    payer: 'alice',
+    total: 6_000,
+    participants: ['bob', 'carol'],
+    lines: [{ member: 'bob', amount: 1_000 }],
+  };
+  const valid = {
+    ...bare,
+    coPayers: [{ member: 'dave', amount: 1_000 }],
+    items: [
+      { id: 'calzone', label: 'Calzone', description: 'Sans olives', amount: 1_250, members: [] },
+      { id: 'delivery', amount: 400, members: ['bob', 'carol'], common: true },
+      { id: 'code', amount: -500, members: [] },
+    ],
+  };
+  const item = { id: 'a', amount: 100, members: ['bob'] };
+
+  it('reads every field back as entered, what is still missing included', () => {
+    expect(entryV3Schema.parse(valid)).toStrictEqual(valid);
+    expect(entrySchema.parse(valid)).toStrictEqual(valid);
+    expect(entryV3Schema.parse({ ...bare, lines: [] })).toStrictEqual({ ...bare, lines: [] });
+  });
+
+  it('accepts an expense that misses nothing', () => {
+    expect(entryV3Schema.safeParse({ ...bare, total: 1_000, participants: ['bob'] }).success).toBe(true);
+  });
+
+  it.each([
+    ['a member with two amounts', { lines: [bare.lines[0], bare.lines[0]] }, 'duplicate_member'],
+    ['a payer given twice', { coPayers: [{ member: 'alice', amount: 100 }] }, 'duplicate_payer'],
+    ['co-payers who leave the payer nothing', { coPayers: [{ member: 'dave', amount: 6_000 }] }, 'copayers_reach_total'],
+    ['a participant given twice', { participants: ['bob', 'carol', 'bob'] }, 'duplicate_participant'],
+    ['an amount for someone who does not take part', { participants: ['carol'] }, 'unknown_participant'],
+    ['a separate amount for someone who does not take part', { items: [{ ...item, members: ['dave'] }] }, 'unknown_participant'],
+    ['a member twice in a separate amount', { items: [{ ...item, members: ['bob', 'bob'] }] }, 'duplicate_item_member'],
+    ['the same identifier twice', { items: [item, item] }, 'duplicate_item'],
+    ['a common discount', { items: [{ ...item, amount: -100, common: true }] }, 'common_discount'],
+    ['common costs without members', { items: [{ ...item, members: [], common: true }] }, 'common_without_members'],
+    ['discounts that leave nothing to pay', { items: [{ ...item, amount: -6_000 }] }, 'discounts_reach_total'],
+    ['amounts above the total, one nobody took included', { items: [{ ...item, amount: 5_001, members: [] }] }, 'amounts_exceed_total'],
+    ['a total at 0', { total: 0, lines: [] }, 'zero_amount'],
+    ['a fixed amount at 0', { lines: [{ member: 'bob', amount: 0 }] }, 'zero_amount'],
+    ['a separate amount at 0', { items: [{ ...item, amount: 0 }] }, 'zero_amount'],
+  ])('refuses %s', (_, fields, message) => {
+    expect(entryV3Schema.safeParse({ ...bare, ...fields }).error?.issues.map((issue) => issue.message)).toContain(message);
+  });
+
+  it.each([
+    ['another kind', { kind: 'income' }],
+    ['no participant', { participants: [], lines: [] }],
+    ['a weight', { lines: [{ member: 'bob', weightHundredths: 100 }] }],
+    ['a separate amount without identifier', { items: [{ amount: 100, members: [] }] }],
+    ['an empty list of separate amounts', { items: [] }],
+    ['an unknown field', { complete: false }],
+  ])('refuses %s', (_, fields) => {
+    expect(entryV3Schema.safeParse({ ...bare, ...fields }).success).toBe(false);
   });
 });

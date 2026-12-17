@@ -60,7 +60,7 @@ const groupEmoji: GroupEmoji[] = [
 ];
 
 /** The operations of a group as the screens get them, the latest day first. */
-function operations(): OperationView[] {
+function operations(): readonly OperationView[] {
   return liveOperations(
     [
       change({ id: 'toll-1', date: '2026-11-01', title: 'Péage A7', tags: { category: 'transport' }, emoji: { group: 'e2' } }),

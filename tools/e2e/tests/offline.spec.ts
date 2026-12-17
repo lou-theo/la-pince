@@ -1,7 +1,8 @@
-import { computeEffect, convertTricount, entrySchema, operationIdSchema } from '@la-pince/core';
+import { convertTricount, entrySchema, operationIdSchema } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { balances, enterExpense, openAs, synced, wake } from './app.ts';
 
@@ -32,7 +33,7 @@ test('an expense entered offline, after a restart without network, reaches anoth
   const { members } = convertTricount(demoGroup(token));
   const idOf = (name: string) => members.find((member) => member.name === name)?.id;
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  const effect = computeEffect(
+  const effect = effectOf(
     id,
     entrySchema.parse({
       version: 1,

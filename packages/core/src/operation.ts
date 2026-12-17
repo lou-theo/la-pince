@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { computeEffect, type Effect } from './effect.ts';
 import { emojiSchema, readEmojiSchema } from './emoji.ts';
-import { entrySchema } from './entry.ts';
+import { coPayersOf, entrySchema, itemsOf } from './entry.ts';
 import { type MemberId, memberIdSchema, operationIdSchema, revisionIdSchema } from './ids.ts';
 import { capturesSchema } from './storedCapture.ts';
 import { revisionTagsSchema } from './tags.ts';
@@ -130,25 +130,25 @@ export const changeSchema = z
   .refine((change) => change.createdSeq <= change.seq, { message: 'created_after_change', path: ['createdSeq'] });
 export type Change = z.infer<typeof changeSchema>;
 
-/** Effect of the operation on the accounts, computed from its entry as on every phone; none for a deleted operation. */
+/** Effect of the operation on the accounts, computed from its entry as on every phone; none for a deleted operation, nor for an expense to complete. */
 export function operationEffect(operation: Operation): Effect | undefined {
   return 'entry' in operation ? computeEffect(operation.id, operation.entry) : undefined;
 }
 
 /**
- * Members the operation names (payer, co-payers, lines, members of the separate amounts, author) that are not members of the group, each once, in that order; the server rejects an operation
+ * Members the operation names (payer, co-payers, participants, lines, members of the separate amounts, author) that are not members of the group, each once, in that order; the server rejects an operation
  * that names one, and the phone runs the same check before queuing it.
  */
 export function unknownMembers(operation: Operation, members: ReadonlySet<MemberId>): MemberId[] {
   const named: MemberId[] = [];
   if ('entry' in operation) {
     const { entry } = operation;
-    const v2 = entry.version === 2 ? entry : undefined;
     named.push(
       entry.payer,
-      ...(v2?.coPayers ?? []).map((coPayer) => coPayer.member),
+      ...coPayersOf(entry).map((coPayer) => coPayer.member),
+      ...(entry.version === 3 ? entry.participants : []),
       ...entry.lines.map((line) => line.member),
-      ...(v2?.items ?? []).flatMap((item) => item.members),
+      ...itemsOf(entry).flatMap((item) => item.members),
     );
   }
   if (operation.author !== undefined) {

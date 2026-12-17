@@ -368,7 +368,7 @@ describe('queueNotifications', () => {
     const { batches, notifier } = fakeQueue();
     await queueNotifications(notifier, groupId, written, 'https://pince.example');
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect(message.type === 'operations' ? message.notices[0]?.authorName : undefined).toBe('tom');
+    expect(message.type === 'operations' ? message.notices[0] : undefined).toMatchObject({ authorName: 'tom' });
   });
 
   // docs/decisions/notifications.md (g): past the 13 members of the largest group seen, and past one `sendBatch`.

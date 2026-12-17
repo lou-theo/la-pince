@@ -33,7 +33,7 @@ Une ligne par fichier, dans l'ordre alphabétique de chaque groupe.
 
 Mécanismes communs, que plusieurs fonctions appellent, et ce qui vaut pour tout le dépôt (outillage, tests, import).
 
-- [calcul.md](architecture/calcul.md) : modèle de données, schémas de saisie (versions 1 et 2), effet, soldes, remboursements suggérés, centime restant.
+- [calcul.md](architecture/calcul.md) : modèle de données, schémas de saisie, effet, soldes, remboursements suggérés, centime restant.
 - [import-tricount.md](architecture/import-tricount.md) : conversion d'un export Tricount et import dans un serveur.
 - [interface.md](architecture/interface.md) : routes communes, feuilles et grille des membres, bandeau d'annulation, mise en page, textes.
 - [outillage.md](architecture/outillage.md) : dépôt, CI, développement et production.
@@ -45,6 +45,7 @@ Mécanismes communs, que plusieurs fonctions appellent, et ce qui vaut pour tout
 
 Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonction.
 
+- [depense-a-completer.md](architecture/depense-a-completer.md) : saisie version 3, ce qui manque à une dépense, opérations en attente, hors des soldes.
 - [detail.md](architecture/detail.md) : détail d'une opération, ligne « Ajoutée par » ou « Modifiée par », suppression.
 - [emoji.md](architecture/emoji.md) : emoji des dépenses, suggestion d'emoji, emoji du groupe.
 - [etiquettes.md](architecture/etiquettes.md) : types d'étiquette et étiquettes du groupe, étiquettes d'une dépense, type « Catégorie ».

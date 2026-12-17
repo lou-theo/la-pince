@@ -1,7 +1,8 @@
-import { changesResponseSchema, computeEffect, convertTricount, type Operation } from '@la-pince/core';
+import { changesResponseSchema, convertTricount, type Operation } from '@la-pince/core';
 import { expect, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, cents, fillTitle, openAs, openTab, synced } from './app.ts';
 
@@ -62,7 +63,7 @@ test('a restaurant with a separate amount typed on the screen, its description t
 
   // Computed again by another browser from what the server holds: the core's balances, to the cent.
   const expected = balancesByName(demoGroup(token));
-  const effect = computeEffect(resto.id, resto.entry);
+  const effect = effectOf(resto.id, resto.entry);
 
   // Its detail says the split as typed: the bottle apart, what is left equally, each total the core's share to the cent.
   await page.goto(`${appUrl()}/g/${token}/operations/${resto.id}`);

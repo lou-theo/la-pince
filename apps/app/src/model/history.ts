@@ -4,6 +4,7 @@ import {
   compareRevisions,
   computeEffect,
   type Effect,
+  fullEntry,
   type GroupEmoji,
   type Kind,
   knownTags,
@@ -39,7 +40,10 @@ export interface HistoryEntry {
   readonly total: Cents | undefined;
   /** It waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
-  /** It has something to show on its own screen: a version with an entry, or a deletion of one; not a deletion before any entry. */
+  /**
+   * It has something to show on its own screen: a version with an entry, or a deletion of one; not a deletion before any entry, nor an expense to
+   * complete, which no screen shows yet.
+   */
   readonly viewable: boolean;
   /** It can be restored (`restoration`). */
   readonly restorable: boolean;
@@ -84,7 +88,7 @@ export type LiveRevision = Extract<Operation, { entry: unknown }>;
 const isLive = (revision: Operation): revision is LiveRevision => 'entry' in revision;
 
 /** The amount of a version as entered, before discounts, as its diff compares it (`compareRevisions`). */
-const amountOf = (revision: LiveRevision): Cents => enteredAmount({ entry: revision.entry, effect: computeEffect(revision.id, revision.entry) });
+const amountOf = (revision: LiveRevision): Cents => enteredAmount(revision);
 
 /**
  * A version with its emoji and tags as the screens show them. The emoji by `shownEmoji`: an emoji of the group deleted since gives its replacement,
@@ -164,7 +168,7 @@ export function operationHistory(
       kind: (content ?? lastLive).entry.kind,
       total: isLive(revision) ? amountOf(revision) : undefined,
       pending: index >= sent.length,
-      viewable: content !== undefined,
+      viewable: content !== undefined && fullEntry(content.entry) !== undefined,
       restorable: restorable(versions, index, groupEmoji, groupTags, deletionOf),
       restoredFrom: isLive(revision) && revision.restoredFrom !== undefined ? numberOf.get(revision.restoredFrom) : undefined,
     };
@@ -199,7 +203,7 @@ export interface OperationVersion {
   readonly count: number;
   /** The version before it, if it has something to show: a deletion before any entry, which the server accepts, has nothing. */
   readonly previous: RevisionId | undefined;
-  /** The version after it, if any. */
+  /** The version after it, if it has something to show. */
   readonly next: RevisionId | undefined;
   /** Who wrote it; none for a version of the Tricount import. */
   readonly author: MemberId | undefined;
@@ -216,9 +220,10 @@ export interface OperationVersion {
 }
 
 /**
- * The version `revisionId` of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know or a version
- * it does not have. Named by its id and not its number: a version of another phone arriving before one of the outbox is sent takes its number. Its
- * tags are read against those of the group (`knownTags`), none without them; `deletionOf` as for the history.
+ * The version `revisionId` of an operation, numbered as its history numbers them; `undefined` for an operation the phone does not know, a version
+ * it does not have, or an expense to complete, which no screen shows yet. Named by its id and not its number: a version of another phone arriving
+ * before one of the outbox is sent takes its number. Its tags are read against those of the group (`knownTags`), none without them; `deletionOf` as
+ * for the history.
  */
 export function operationVersion(
   id: OperationId,
@@ -234,18 +239,24 @@ export function operationVersion(
   const revision = versions[index];
   // A deletion shows what it deleted: the last version with an entry before it.
   const content = versions.slice(0, index + 1).findLast(isLive);
-  if (revision === undefined || content === undefined) {
+  const entry = content && fullEntry(content.entry);
+  if (revision === undefined || content === undefined || entry === undefined) {
     return undefined;
   }
   const { author, recordedAt } = revision;
-  const { title, date, emoji, captures, refundOf, entry } = content;
+  const { title, date, emoji, captures, refundOf } = content;
   const number = index + 1;
+  // The version at a place, unless it has nothing to show: a deletion before any entry, or an expense to complete.
+  const shownAt = (place: number): RevisionId | undefined => {
+    const shown = versions.slice(0, Math.max(place + 1, 0)).findLast(isLive);
+    return shown !== undefined && fullEntry(shown.entry) !== undefined ? versions[place]?.revisionId : undefined;
+  };
   return {
     revisionId: revision.revisionId,
     number,
     count: versions.length,
-    previous: index > versions.findIndex(isLive) ? versions[index - 1]?.revisionId : undefined,
-    next: versions[index + 1]?.revisionId,
+    previous: shownAt(index - 1),
+    next: shownAt(index + 1),
     author,
     recordedAt,
     deleted: !isLive(revision),
@@ -371,7 +382,8 @@ export function refundsOfDeleted(
   const ids = new Set([...history.keys(), ...outbox.map((revision) => revision.id)]);
   return [...ids].flatMap((id) => {
     const current = versionsOf(id, history.get(id), outbox).versions.at(-1);
-    return current !== undefined && isLive(current) && current.refundOf === expense ? [{ effect: computeEffect(id, current.entry) }] : [];
+    const effect = current !== undefined && isLive(current) && current.refundOf === expense ? computeEffect(id, current.entry) : undefined;
+    return effect === undefined ? [] : [{ effect }];
   });
 }
 

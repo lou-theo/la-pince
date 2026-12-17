@@ -700,6 +700,149 @@ describe('compareRevisions', () => {
   });
 });
 
+// A bar of 60,00 € paid by Basile, what each took told as the entry goes.
+describe('an expense to complete', () => {
+  const calzone = { id: 'calzone', label: 'Calzone', amount: 1250 };
+  const bar = (entry: object) =>
+    revision({
+      id: 'bar',
+      entry: { version: 3, kind: 'expense', payer: 'basile', total: 6000, participants: ['agathe', 'basile', 'capucine'], ...entry },
+    });
+  const line = (member: string, amount: number) => ({ member, amount });
+  const opened = bar({ lines: [line('basile', 1490)], items: [{ ...calzone, members: [] }] });
+  const taken = bar({ lines: [line('basile', 1490)], items: [{ ...calzone, members: ['capucine'] }] });
+  const complete = bar({ lines: [line('basile', 1490), line('agathe', 3260)], items: [{ ...calzone, members: ['capucine'] }] });
+
+  it('tells a dish taken by its members, my share staying at nothing', () => {
+    expect(compareRevisions(opened, taken, agathe)).toStrictEqual({
+      kind: 'changed',
+      changes: [{ field: 'split', members: [], addedItems: [{ ...calzone, members: ['capucine'] }], removedItems: [{ ...calzone, members: [] }] }],
+      myShare: { before: 0, after: 0 },
+      myPayment: { before: 0, after: 0 },
+    });
+  });
+
+  it('tells the amounts fixed and that it counts from then on, my share starting from nothing', () => {
+    expect(compareRevisions(taken, complete, agathe)).toStrictEqual({
+      kind: 'changed',
+      changes: [{ field: 'split', members: [{ member: 'agathe', before: 0, after: 3260 }], addedItems: [], removedItems: [] }],
+      completion: 'completed',
+      myShare: { before: 0, after: 3260 },
+      myPayment: { before: 0, after: 0 },
+    });
+    expect(compareRevisions(complete, taken, agathe)).toMatchObject({ completion: 'reopened', myShare: { before: 3260, after: 0 } });
+    expect(compareRevisions(taken, complete, basile).myPayment).toStrictEqual({ before: 0, after: 6000 });
+  });
+
+  it('tells who was added to the split and taken out of it', () => {
+    const without = bar({ lines: [line('basile', 1490)], participants: ['odilon', 'basile', 'capucine'], items: [{ ...calzone, members: [] }] });
+    expect(changeOf(opened, without, 'split')).toStrictEqual({
+      field: 'split',
+      members: [],
+      addedItems: [],
+      removedItems: [],
+      participants: { added: ['odilon'], removed: ['agathe'] },
+    });
+  });
+
+  it('tells the title, the amount and who paid without any share to compare', () => {
+    const more = bar({ lines: [line('basile', 1490)], items: [{ ...calzone, members: [] }], total: 6100 });
+    expect(fields(opened, more)).toStrictEqual(['amount']);
+    const coPaid = bar({ lines: [line('basile', 1490)], items: [{ ...calzone, members: [] }], coPayers: [line('agathe', 1000)] });
+    expect(changeOf(opened, coPaid, 'payers')).toStrictEqual({
+      field: 'payers',
+      members: [
+        { member: 'agathe', before: 0, after: 1000 },
+        { member: 'basile', before: 6000, after: 5000 },
+      ],
+    });
+  });
+
+  it('tells the split of an expense in equal shares whose shares are asked again', () => {
+    const evenSplit = revision({ id: 'bar', entry: evenly(6000, ['agathe', 'basile', 'capucine']) });
+    const asked = bar({ lines: [] });
+    expect(compareRevisions(evenSplit, asked, agathe)).toMatchObject({
+      changes: [{ field: 'split', members: [], addedItems: [], removedItems: [] }],
+      completion: 'reopened',
+      myShare: { before: 2000, after: 0 },
+    });
+  });
+
+  it('tells who takes part in a version that counts by its lines and its separate amounts', () => {
+    const entered = { version: 2, kind: 'expense', payer: 'basile', total: 6000, lines: [line('basile', 4750)] };
+    const before = revision({ id: 'bar', entry: { ...entered, items: [{ ...calzone, members: ['agathe'] }] } });
+    expect(changeOf(before, opened, 'split')).toStrictEqual({
+      field: 'split',
+      members: [{ member: 'basile', before: 4750, after: 1490 }],
+      addedItems: [{ ...calzone, members: [] }],
+      removedItems: [{ ...calzone, members: ['agathe'] }],
+      participants: { added: ['capucine'], removed: [] },
+    });
+  });
+
+  it('compares a version restored after a deletion to the last live version, what it misses included', () => {
+    const [, , , restored] = revisionHistory([complete, taken, deletion('bar'), complete], agathe);
+    expect(restored).toMatchObject({ kind: 'undeleted', completion: 'completed', myShare: { before: 0, after: 3260 } });
+    expect(restored?.changes.map((change) => change.field)).toStrictEqual(['split']);
+  });
+
+  it('finds nothing between one that misses nothing and the version 2 that says the same, which have the same content', () => {
+    const asV2 = revision({
+      id: 'bar',
+      entry: {
+        version: 2,
+        kind: 'expense',
+        payer: 'basile',
+        total: 6000,
+        lines: [line('basile', 1490), line('agathe', 3260)],
+        items: [{ label: 'Calzone', amount: 1250, members: ['capucine'] }],
+      },
+    });
+    expect(compareRevisions(complete, asV2, agathe)).toMatchObject({ changes: [], myShare: { before: 3260, after: 3260 } });
+    expect(compareRevisions(complete, asV2, agathe)).not.toHaveProperty('completion');
+    expect(sameContent(complete, asV2)).toBe(true);
+    expect(sameContent(taken, asV2)).toBe(false);
+    expect(sameContent(opened, taken)).toBe(false);
+  });
+});
+
+describe('the identifier and the mark of common costs of a separate amount', () => {
+  const marked = revision({ entry: dinner(8401, [{ ...wine, id: 'line-1', common: true }]) });
+
+  it('change nothing when they are all that differs', () => {
+    expect(compareRevisions(dinnerV1, marked, agathe).changes).toStrictEqual([]);
+    expect(sameContent(dinnerV1, marked)).toBe(true);
+  });
+
+  it('are another content by the mark alone while something is missing, since it decides who is waited for', () => {
+    const waiting = (said: object) =>
+      revision({
+        entry: {
+          version: 3,
+          kind: 'expense',
+          payer: 'basile',
+          total: 1000,
+          participants: ['agathe', 'basile'],
+          lines: [],
+          items: [{ id: 'line-1', amount: 400, members: ['agathe', 'basile'], ...said }],
+        },
+      });
+    expect(sameContent(waiting({}), waiting({ common: true }))).toBe(false);
+    expect(sameContent(waiting({}), waiting({ id: 'line-9' }))).toBe(true);
+  });
+
+  it('match two separate amounts alike one to one, whatever their identifiers', () => {
+    const twins = revision({
+      entry: dinner(8401, [
+        { ...wine, id: 'a' },
+        { ...wine, id: 'b' },
+      ]),
+    });
+    const one = revision({ entry: dinner(8401, [{ ...wine, id: 'c' }]) });
+    expect(changeOf(twins, one, 'split')).toMatchObject({ addedItems: [], removedItems: [{ ...wine, id: 'b' }] });
+  });
+});
+
 describe('revisionHistory', () => {
   it('compares each version to the one before, oldest first', () => {
     expect(

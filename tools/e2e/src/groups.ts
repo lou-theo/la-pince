@@ -52,6 +52,7 @@ export const scenarios = [
   'deleted-list',
   'deletion',
   'income',
+  'to-complete',
   'income-form',
   'income-form-other',
   'given-back',

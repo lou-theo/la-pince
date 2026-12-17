@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Cents, MAX_CENTS, type SignedCents } from './amount.ts';
 import { computeBalances } from './balances.ts';
 import { computeEffect, type Effect, type Share } from './effect.ts';
-import { type Entry, entrySchema, paidOf } from './entry.ts';
+import { type FullEntry, fullEntrySchema, paidOf } from './entry.ts';
 import { compareIds, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { followsRefund, incomeEntry, type RefundedExpense, refundMembers, refundReceiver, refundShares } from './refund.ts';
 
@@ -24,13 +24,13 @@ const shares = (amounts: Record<string, number>): Share[] =>
 const amountsOf = (list: readonly Share[]) => Object.fromEntries(list.map(({ member, amount }) => [member, amount]));
 const sum = (list: readonly Share[]) => list.reduce((total, share) => total + share.amount, 0);
 
-const evenly = (total: number, members: readonly string[], payer = 'basile'): Entry =>
-  entrySchema.parse({ version: 1, kind: 'expense', payer, total, lines: members.map((member) => ({ member, weight: 1 })) });
+const evenly = (total: number, members: readonly string[], payer = 'basile'): FullEntry =>
+  fullEntrySchema.parse({ version: 1, kind: 'expense', payer, total, lines: members.map((member) => ({ member, weight: 1 })) });
 const chalet = computeEffect(id('chalet'), evenly(12_000, ['agathe', 'basile', 'gaspard', 'isidore']));
 // 20,00 of pizzas for three, 5,00 paid with a code of 15,00 for Agathe, whose share goes below zero.
 const pizzas = computeEffect(
   id('pizzas'),
-  entrySchema.parse({
+  fullEntrySchema.parse({
     version: 2,
     kind: 'expense',
     payer: 'basile',
@@ -77,7 +77,7 @@ const expenses = (cap: number) =>
         items.reduce((total, item) => total + Math.max(item.amount, 0), 0);
       const total = taken + (lines.some((line) => 'weightHundredths' in line) ? extra : 0);
       const entry = { version: 2, kind: 'expense', payer: 'basile', total, lines, ...(items.length > 0 && { items }) };
-      return paidOf({ total, items }) > 0 ? computeEffect(id(operation), entrySchema.parse(entry)) : undefined;
+      return paidOf({ total, items }) > 0 ? computeEffect(id(operation), fullEntrySchema.parse(entry)) : undefined;
     })
     .filter((effect) => effect !== undefined);
 // An income either follows the rule or is shared out by hand, between anyone.
@@ -289,8 +289,8 @@ describe('incomeEntry', () => {
 });
 
 describe('refundReceiver', () => {
-  const paidBy = (payer: string, coPayers: Record<string, number>, total = 12_000): Entry =>
-    entrySchema.parse({
+  const paidBy = (payer: string, coPayers: Record<string, number>, total = 12_000): FullEntry =>
+    fullEntrySchema.parse({
       version: 2,
       kind: 'expense',
       payer,
@@ -298,13 +298,13 @@ describe('refundReceiver', () => {
       total,
       lines: [{ member: 'gaspard', weightHundredths: 100 }],
     });
-  const receiver = (entry: Entry, me = capucine) => refundReceiver(entry, computeEffect(id('e1'), entry), me);
+  const receiver = (entry: FullEntry, me = capucine) => refundReceiver(entry, computeEffect(id('e1'), entry), me);
 
   it('names who paid, alone or the most', () => {
     expect(receiver(evenly(12_000, ['agathe']))).toBe(basile);
     expect(receiver(paidBy('basile', { agathe: 5000 }))).toBe(basile);
     expect(
-      receiver(entrySchema.parse({ version: 2, kind: 'expense', payer: 'isidore', total: 500, lines: [{ member: 'agathe', amount: 500 }] })),
+      receiver(fullEntrySchema.parse({ version: 2, kind: 'expense', payer: 'isidore', total: 500, lines: [{ member: 'agathe', amount: 500 }] })),
     ).toBe(isidore);
     expect(receiver(paidBy('basile', { agathe: 7000 }), basile)).toBe(agathe);
   });

@@ -1,7 +1,8 @@
-import { type Change, changesResponseSchema, computeEffect, convertTricount, type Effect } from '@la-pince/core';
+import { type Change, changesResponseSchema, convertTricount, type Effect } from '@la-pince/core';
 import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
+import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, stats } from '../src/reference.ts';
 import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
@@ -74,7 +75,7 @@ test('a version restored offline reaches the server once the network is back: an
 
   // Another browser sees the first version again, restored by Agathe, and balances computed outside the app from that version.
   const expected = balancesByName(demoGroup(token));
-  const effect = computeEffect(first.id, first.entry);
+  const effect = effectOf(first.id, first.entry);
   for (const payment of effect.payments) {
     const name = nameOf.get(payment.member) ?? payment.member;
     expected.set(name, (expected.get(name) ?? 0) + payment.amount);
@@ -235,7 +236,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     lines: ['Agathe', 'Basile', 'Capucine'].map((name) => ({ member: idOf(name), weightHundredths: 100 })),
     items: [{ label: 'Bouteille', amount: 2_500, members: [idOf('Agathe'), idOf('Basile')] }],
   });
-  const original = figuresOf(computeEffect(added.id, added.entry));
+  const original = figuresOf(effectOf(added.id, added.entry));
   expect(original.total).toBe(ORIGINAL.total);
   expect(original.payments).toStrictEqual(ORIGINAL.payments);
   const leftOver = Object.entries(ORIGINAL.sharesWithoutCent).map(([name, share]) => (original.shares[name] ?? 0) - share);
@@ -275,7 +276,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
       { member: idOf('Capucine'), weightHundredths: 200 },
     ],
   });
-  expect(figuresOf(computeEffect(modified.id, modified.entry))).toStrictEqual(MODIFIED);
+  expect(figuresOf(effectOf(modified.id, modified.entry))).toStrictEqual(MODIFIED);
   await wake(second);
   await check(second, 'Basile', MODIFIED);
   await openTab(second, 'Dépenses');

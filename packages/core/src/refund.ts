@@ -1,6 +1,6 @@
 import type { Cents, SignedCents } from './amount.ts';
 import { byMember, type Effect, floorDiv, rotation, type Share, sharesOf } from './effect.ts';
-import { type CoPayer, type Entry, entrySchema } from './entry.ts';
+import { type CoPayer, coPayersOf, type Entry, type FullEntry, fullEntrySchema } from './entry.ts';
 import type { MemberId, OperationId } from './ids.ts';
 
 // How an income given back on an expense is shared out (docs/decisions/revenus.md): the app writes the amounts found here as fixed ones, an equal
@@ -71,10 +71,10 @@ export function followsRefund(shares: readonly Share[], income: OperationId, amo
  * The entry of an income whose shares are known: fixed amounts in version 1, else the version 2 that several receivers or a share below zero ask for,
  * written as a discount of its member. `undefined` when the amounts make no valid entry.
  */
-export function incomeEntry(payer: MemberId, coPayers: readonly CoPayer[], shares: readonly Share[]): Entry | undefined {
+export function incomeEntry(payer: MemberId, coPayers: readonly CoPayer[], shares: readonly Share[]): FullEntry | undefined {
   const lines = shares.filter((share) => share.amount > 0);
   const discounts = shares.filter((share) => share.amount < 0);
-  const parsed = entrySchema.safeParse(
+  const parsed = fullEntrySchema.safeParse(
     coPayers.length === 0 && discounts.length === 0
       ? { version: 1, kind: 'income', payer, lines }
       : {
@@ -93,8 +93,7 @@ export function incomeEntry(payer: MemberId, coPayers: readonly CoPayer[], share
 /** Who most likely got the money back: the member who paid the most of the expense; on a tie `me` if I am one of them, else the first payer entered. */
 export function refundReceiver(entry: Entry, { payments }: Pick<Effect, 'payments'>, me: MemberId | undefined): MemberId {
   const paidBy = (member: MemberId) => payments.find((payment) => payment.member === member)?.amount ?? 0;
-  const coPayers = entry.version === 2 ? (entry.coPayers ?? []) : [];
-  return [entry.payer, ...coPayers.map((coPayer) => coPayer.member)].reduce(
+  return [entry.payer, ...coPayersOf(entry).map((coPayer) => coPayer.member)].reduce(
     (most, member) => (paidBy(member) > paidBy(most) ? member : most),
     me ?? entry.payer,
   );

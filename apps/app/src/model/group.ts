@@ -3,18 +3,25 @@ import {
   type Captures,
   type Cents,
   type Change,
+  type Completion,
+  completionOf,
   computeBalances,
+  computeEffect,
   type Effect,
   type Emoji,
   type Entry,
+  type EntryV3,
+  type FullEntry,
+  fullEntry,
   honouredReferents,
   type Kind,
   knownTags,
   type Member,
   type MemberId,
   type Operation,
-  operationEffect,
   type OperationId,
+  type Payment,
+  paymentsOf,
   type RevisionTags,
   shownAmount,
   type SuggestedTransfer,
@@ -31,8 +38,8 @@ export interface GroupTags {
 
 export const NO_GROUP_TAGS: GroupTags = {};
 
-/** An operation as the screens show it: its current revision and the effect computed from its entry, as on every phone. */
-export interface OperationView {
+/** What the screens show of an operation whether it counts or not: its current revision. */
+interface RevisionView {
   readonly id: OperationId;
   readonly title: string;
   readonly date: string;
@@ -60,10 +67,37 @@ export interface OperationView {
   /** The expense an income gives money back on; none for an income of its own, nor on any other kind. */
   readonly refundOf: OperationId | undefined;
   readonly createdSeq: number;
-  readonly entry: Entry;
-  readonly effect: Effect;
   /** Its current revision waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
+}
+
+/** An operation that counts, as the screens show it: its current revision and the effect computed from its entry, as on every phone. */
+export interface OperationView extends RevisionView {
+  /** An expense entered to be completed and that misses nothing is read as its version 2 (`fullEntry`): no reader meets a version 3. */
+  readonly entry: FullEntry;
+  readonly effect: Effect;
+}
+
+/** An expense that still misses something: it counts in no balance nor statistic, and has no shares (docs/decisions/depense-a-completer.md). */
+export interface WaitingExpense extends RevisionView {
+  readonly entry: EntryV3;
+  readonly completion: Completion;
+  readonly payments: readonly Payment[];
+}
+
+/** An income given back on an expense to complete: it counts once that expense does. */
+export interface WaitingIncome extends OperationView {
+  /** The expense it waits for, with its title. */
+  readonly awaiting: Pick<Operation, 'id' | 'title'>;
+}
+
+/** An operation alive that does not count yet. Apart from those that do, so that a reader that leaves it out hides a line and never a wrong balance. */
+export type WaitingView = WaitingExpense | WaitingIncome;
+
+/** The operations of a group that are not deleted, those that count and those that do not yet. */
+export interface LiveOperations {
+  readonly operations: readonly OperationView[];
+  readonly waiting: readonly WaitingView[];
 }
 
 /**
@@ -111,28 +145,32 @@ function isEdited(revision: Revision): boolean {
 }
 
 /**
- * Operations of the group that are not deleted, the latest day first and, within a day, the latest entered first; their tags read against those of
- * the group, none without them. An income follows the expense it gives money back on: deleted with it, back with it, nothing being written
- * (docs/decisions/revenus.md). `revisions` is then every current revision of the group, an expense missing from it leaving its income counted.
+ * Operations of the group that are not deleted, those that count apart from those that do not yet, each list the latest day first and, within a day,
+ * the latest entered first; their tags read against those of the group, none without them. An income follows the expense it gives money back on:
+ * deleted with it, back with it, nothing being written (docs/decisions/revenus.md), and waiting with it while it is to complete. `revisions` is then
+ * every current revision of the group, an expense missing from it leaving its income counted.
  */
-export function liveOperations(
+export function splitOperations(
   revisions: Iterable<Revision>,
   pending: ReadonlySet<OperationId> = new Set(),
   groupTags: GroupTags = NO_GROUP_TAGS,
-): OperationView[] {
+): LiveOperations {
   const operations: OperationView[] = [];
+  const waiting: WaitingView[] = [];
   const current = [...revisions];
   const deleted = new Set(current.filter((revision) => 'deleted' in revision).map((revision) => revision.id));
+  const toComplete = new Map(
+    current.filter((revision) => 'entry' in revision && fullEntry(revision.entry) === undefined).map(({ id, title }) => [id, { id, title }]),
+  );
   for (const revision of current) {
-    const effect = operationEffect(revision);
-    if ('entry' in revision && effect !== undefined && !(revision.refundOf !== undefined && deleted.has(revision.refundOf))) {
-      const { id, title, date, author, recordedAt, emoji, captures, refundOf, createdSeq } = revision;
+    if ('entry' in revision && !(revision.refundOf !== undefined && deleted.has(revision.refundOf))) {
+      const { id, title, date, author, recordedAt, emoji, captures, refundOf, createdSeq, entry } = revision;
       const tags = knownTags(revision.tags, groupTags);
-      operations.push({
+      const view: RevisionView = {
         id,
         title,
         date,
-        kind: revision.entry.kind,
+        kind: entry.kind,
         author,
         recordedAt,
         edited: isEdited(revision),
@@ -142,14 +180,29 @@ export function liveOperations(
         rawTags: revision.tags,
         refundOf,
         createdSeq,
-        entry: revision.entry,
-        effect,
         pending: pending.has(id),
-      });
+      };
+      const full = fullEntry(entry);
+      const awaiting = refundOf === undefined ? undefined : toComplete.get(refundOf);
+      if (full === undefined) {
+        // Only a version 3 may miss something.
+        const missing = entry as EntryV3;
+        waiting.push({ ...view, entry: missing, completion: completionOf(missing), payments: paymentsOf(missing) });
+      } else {
+        const operation = { ...view, entry: full, effect: computeEffect(id, full) };
+        if (awaiting === undefined) {
+          operations.push(operation);
+        } else {
+          waiting.push({ ...operation, awaiting });
+        }
+      }
     }
   }
-  return operations.sort(listOrder);
+  return { operations: operations.sort(listOrder), waiting: waiting.sort(listOrder) };
 }
+
+/** The operations that count among those alive (`splitOperations`). */
+export const liveOperations = (...group: Parameters<typeof splitOperations>): readonly OperationView[] => splitOperations(...group).operations;
 
 /** The order of the list, as a comparator: the latest day first and, within a day, the latest entered first. */
 export function listOrder(a: Pick<OperationView, 'date' | 'createdSeq'>, b: Pick<OperationView, 'date' | 'createdSeq'>): number {
@@ -163,8 +216,8 @@ export function myShare(effect: Effect, member: MemberId): number {
 }
 
 /** The amount the screens say of an operation, before its discounts, or received of an income (`shownAmount`): its effect's total is what was paid. */
-export function enteredAmount(operation: Pick<OperationView, 'entry' | 'effect'>): Cents {
-  return shownAmount(operation.entry, operation.effect);
+export function enteredAmount(operation: { readonly entry: Entry }): Cents {
+  return shownAmount(operation.entry);
 }
 
 /** What that member paid of the operation, or received of an income, 0 when they are none of its payers. */
@@ -217,11 +270,10 @@ export function transfers(balances: readonly BalanceLine[], members: readonly Me
 }
 
 /** What the group's screens and its summary read of its operations: the server's copy overlaid with the outbox. */
-export interface GroupTotals {
-  readonly operations: readonly OperationView[];
+export interface GroupTotals extends LiveOperations {
   readonly balances: readonly BalanceLine[];
   readonly transfers: readonly SuggestedTransfer[];
-  /** Operations whose revision waits in the outbox, counted in the balances. */
+  /** Operations whose revision waits in the outbox, those that do not count yet included. */
   readonly pendingCount: number;
 }
 
@@ -236,7 +288,7 @@ export function groupTotals(
   groupTags: GroupTags = NO_GROUP_TAGS,
 ): GroupTotals {
   const { revisions, pending } = overlay(changes, outbox);
-  const operations = liveOperations(revisions, pending, groupTags);
+  const { operations, waiting } = splitOperations(revisions, pending, groupTags);
   const balances = sortedBalances(members, operations);
-  return { operations, balances, transfers: transfers(balances, members), pendingCount: pending.size };
+  return { operations, waiting, balances, transfers: transfers(balances, members), pendingCount: pending.size };
 }

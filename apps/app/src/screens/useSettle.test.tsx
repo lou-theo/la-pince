@@ -19,6 +19,7 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
   const queued: Operation[] = [];
   const view: GroupView = {
     operations: [],
+    waiting: [],
     balances: [],
     transfers: [],
     me: bruno,

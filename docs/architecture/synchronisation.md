@@ -46,7 +46,7 @@ Captures facultatives (`captures`), sur une dépense seulement : les référence
 
 Dépense d'origine facultative (`refundOf`), sur un revenu seulement et jamais lui-même (`invalid_operation` sinon) : l'identifiant de la dépense dont il rend de l'argent. Le serveur ne vérifie pas qu'elle existe : elle peut attendre dans la file d'un autre téléphone. À la lecture, un lien mal formé est retiré sans refuser la version.
 
-Seul le téléphone lit un revenu comme supprimé avec sa dépense (`liveOperations`, `src/model/group.ts`), sur les versions courantes, file d'envoi comprise : le serveur garde et rend les deux telles quelles. Une dépense absente de la copie laisse compter le revenu.
+Seul le téléphone lit un revenu comme supprimé avec sa dépense (`splitOperations`, `src/model/group.ts`), sur les versions courantes, file d'envoi comprise : le serveur garde et rend les deux telles quelles. Une dépense absente de la copie laisse compter le revenu.
 
 Une app d'avant les revenus refuse entière la page de changements qui en contient un : elle garde sa copie et sa file, continue d'envoyer, montre l'erreur de lecture et relit tout une fois à jour (`previousApp.test.ts`, son schéma figé dans le test).
 

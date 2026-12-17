@@ -1,7 +1,8 @@
 import type { Cents, SignedCents } from './amount.ts';
-import { computeEffect, type Effect, type Payment, type Share } from './effect.ts';
+import { fullEntry } from './completion.ts';
+import { amountPaid, computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
 import type { Emoji } from './emoji.ts';
-import { type Entry, type EntryItem, entrySchema, entryV1Schema } from './entry.ts';
+import { coPayersOf, type Entry, type EntryItem, entryV1Schema, type FullEntry, fullEntrySchema, itemsOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
 import { canonicalJson } from './json.ts';
 import { type Operation, operationEffect } from './operation.ts';
@@ -30,13 +31,16 @@ export type FieldChange =
   | { readonly field: 'payers'; readonly members: readonly MemberAmounts[] }
   /**
    * `members`: the raw shares of the two versions, only the members whose share moved, possibly none when only a separate amount changed; a
-   * separate amount renamed or given other members is listed as removed then added, having no identifier to follow it.
+   * separate amount renamed or given other members is listed as removed then added, its identifier not being read. When one of the two versions
+   * is still to complete, which has no shares: the amounts fixed for a member, and who was added to the split or taken out of it.
    */
   | {
       readonly field: 'split';
       readonly members: readonly MemberAmounts[];
       readonly addedItems: readonly EntryItem[];
       readonly removedItems: readonly EntryItem[];
+      /** Only between versions one of which is still to complete, and when they differ, each list ordered by member. */
+      readonly participants?: { readonly added: readonly MemberId[]; readonly removed: readonly MemberId[] };
     }
   /** The captures of the receipt one version keeps and the other does not, each in the order of its version. */
   | { readonly field: 'captures'; readonly added: readonly CaptureReference[]; readonly removed: readonly CaptureReference[] };
@@ -57,7 +61,9 @@ export interface RevisionDiff {
   readonly kind: 'added' | 'changed' | 'deleted' | 'undeleted';
   /** In `SUMMARY_ORDER`, empty when nothing changed; empty for `added` and `deleted`, and for `undeleted` outside `revisionHistory`. */
   readonly changes: readonly FieldChange[];
-  /** The member's share, 0 where none (not involved, no version, a deletion). */
+  /** The expense came to miss nothing and counts (`completed`), or misses something again (`reopened`); absent otherwise, as `changes` is empty. */
+  readonly completion?: 'completed' | 'reopened';
+  /** The member's share, 0 where none (not involved, no version, a deletion, an expense to complete). */
   readonly myShare: Shift;
   /** What the member paid, 0 where none; or received of an income; the share alone says nothing of a reimbursement to the one who sends it. */
   readonly myPayment: Shift;
@@ -71,13 +77,13 @@ const amountOf = (list: readonly (Share | Payment)[] | undefined, member: Member
   list?.find((amount) => amount.member === member)?.amount ?? (0 as SignedCents);
 
 /** The amount of an expense as entered, before its discounts: what was paid for a version 1, which has none. */
-const enteredAmount = (entry: Entry, effect: Effect): Cents => (entry.version === 2 ? entry.total : effect.total);
+const enteredAmount = (entry: Entry): Cents => (entry.version === 1 ? amountPaid(entry) : entry.total);
 
 /**
  * The amount the screens say: as entered, before its discounts (20,00 € of pizzas, 5,00 € paid with a code of 15,00 €), or of an income what was
  * received, its discounts only writing shares below zero (`shownItems`).
  */
-export const shownAmount = (entry: Entry, effect: Effect): Cents => (entry.kind === 'income' ? effect.total : enteredAmount(entry, effect));
+export const shownAmount = (entry: Entry): Cents => (entry.kind === 'income' ? amountPaid(entry) : enteredAmount(entry));
 
 /** The members whose amount differs between two lists, 0 where absent, ordered by member. */
 function memberShifts(before: readonly (Share | Payment)[], after: readonly (Share | Payment)[]): MemberAmounts[] {
@@ -91,10 +97,10 @@ function memberShifts(before: readonly (Share | Payment)[], after: readonly (Sha
  * The payments `entry` would give when `paid` is paid, `payer` paying what the co-payers leave, so that a payer alone whose payment follows the
  * amount or the discounts is no change of who paid; its own payments when the co-payers would leave nothing.
  */
-function paymentsAt(entry: Entry, effect: Effect, paid: Cents): readonly Payment[] {
-  const coPayers = entry.version === 2 ? (entry.coPayers ?? []) : [];
+function paymentsAt(entry: Entry, paid: Cents): readonly Payment[] {
+  const coPayers = coPayersOf(entry);
   const left = paid - coPayers.reduce((sum, coPayer) => sum + coPayer.amount, 0);
-  return left > 0 ? [{ member: entry.payer, amount: left as Cents }, ...coPayers] : effect.payments;
+  return left > 0 ? [{ member: entry.payer, amount: left as Cents }, ...coPayers] : paymentsOf(entry);
 }
 
 /**
@@ -103,13 +109,12 @@ function paymentsAt(entry: Entry, effect: Effect, paid: Cents): readonly Payment
  * entry form reopens them (`editForm` in the app); any other entry only gets the new total, the weights sharing what is left. Its own shares when
  * the entry would not be valid (amounts that no longer add up to the total, discounts that reach it), which then makes the split a change.
  */
-function sharesAt(revision: LiveRevision, effect: Effect, entered: Cents): readonly Share[] {
-  const { entry } = revision;
+function sharesAt(id: OperationId, entry: FullEntry, effect: Effect, entered: Cents): readonly Share[] {
   // Without separate amounts, nor discounts, what was paid is the amount entered.
   if (itemsOf(entry).length === 0 && entry.lines.every((line) => 'amount' in line)) {
     const equalAt = (at: Cents) =>
       computeEffect(
-        revision.id,
+        id,
         entryV1Schema.parse({
           version: 1,
           kind: entry.kind,
@@ -124,8 +129,8 @@ function sharesAt(revision: LiveRevision, effect: Effect, entered: Cents): reado
   }
   // The shares do not depend on the payers: dropped, the co-payers cannot make the entry at a smaller total invalid.
   const splitOnly = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'coPayers'));
-  const parsed = entrySchema.safeParse({ ...splitOnly, total: entered });
-  return parsed.success ? computeEffect(revision.id, parsed.data).shares : effect.shares;
+  const parsed = fullEntrySchema.safeParse({ ...splitOnly, total: entered });
+  return parsed.success ? computeEffect(id, parsed.data).shares : effect.shares;
 }
 
 /**
@@ -142,8 +147,6 @@ function inSameParts(was: Effect, is: Effect): boolean {
   );
 }
 
-const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 2 ? (entry.items ?? []) : []);
-
 /**
  * The separate amounts the screens show. An entry has no line below zero: an income writes the share below zero of a member who gives back a discount
  * as a discount of theirs, which that share already says.
@@ -151,7 +154,10 @@ const itemsOf = (entry: Entry): readonly EntryItem[] => (entry.version === 2 ? (
 export const shownItems = (entry: Entry): readonly EntryItem[] =>
   entry.kind === 'income' ? itemsOf(entry).filter((item) => item.amount > 0) : itemsOf(entry);
 
-const itemKey = (item: EntryItem): string => canonicalJson({ ...item, members: item.members.toSorted(compareIds) });
+/** What a separate amount says: neither its identifier nor the mark of common costs changes an amount, and a version written before them has none. */
+const saidBy = (item: EntryItem): object => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'id' && key !== 'common'));
+
+const itemKey = (item: EntryItem): string => canonicalJson({ ...saidBy(item), members: item.members.toSorted(compareIds) });
 
 /** The items of `items` that `others` does not have, each item of `others` matching one only, in the order of `items`. */
 function unmatched(items: readonly EntryItem[], others: readonly EntryItem[]): EntryItem[] {
@@ -176,15 +182,49 @@ const capturesOf = (revision: LiveRevision): readonly CaptureReference[] => revi
 const missingFrom = (captures: readonly CaptureReference[], others: readonly CaptureReference[]): CaptureReference[] =>
   captures.filter((capture) => !others.some((other) => other.version === capture.version));
 
+type SplitChange = Extract<FieldChange, { field: 'split' }>;
+
+/** The split that differs between two versions that count, compared on the shares of each, or nothing. */
+function sharedSplitChange(id: OperationId, before: FullEntry, after: FullEntry, items: Pick<SplitChange, 'addedItems' | 'removedItems'>) {
+  const was = computeEffect(id, before);
+  const is = computeEffect(id, after);
+  const sameAmount = shownAmount(before) === shownAmount(after);
+  const broughtToAmount = sameAmount ? was.shares : sharesAt(id, before, was, enteredAmount(after));
+  const splitMoved = memberShifts(broughtToAmount, is.shares).length > 0 && !(after.kind === 'income' && !sameAmount && inSameParts(was, is));
+  return splitMoved || items.addedItems.length > 0 || items.removedItems.length > 0
+    ? { field: 'split' as const, members: memberShifts(was.shares, is.shares), ...items }
+    : undefined;
+}
+
+const fixedAmountsOf = (entry: Entry): Payment[] =>
+  entry.lines.flatMap((line) => ('amount' in line ? [{ member: line.member, amount: line.amount }] : []));
+
+const participantsOf = (entry: Entry): MemberId[] =>
+  entry.version === 3 ? entry.participants : [...entry.lines.map((line) => line.member), ...itemsOf(entry).flatMap((item) => item.members)];
+
+/** The split that differs between two versions one of which is still to complete, compared on what was entered, or nothing. */
+function enteredSplitChange(before: Entry, after: Entry, items: Pick<SplitChange, 'addedItems' | 'removedItems'>): SplitChange | undefined {
+  const members = memberShifts(fixedAmountsOf(before), fixedAmountsOf(after));
+  const [was, is] = [new Set(participantsOf(before)), new Set(participantsOf(after))];
+  const added = [...is].filter((member) => !was.has(member)).toSorted(compareIds);
+  const removed = [...was].filter((member) => !is.has(member)).toSorted(compareIds);
+  const moved = added.length > 0 || removed.length > 0;
+  // A version to complete has no weight: any in the other one shares something this one leaves.
+  const weighted = [before, after].some((entry) => entry.lines.some((line) => !('amount' in line)));
+  return moved || weighted || members.length > 0 || items.addedItems.length > 0 || items.removedItems.length > 0
+    ? { field: 'split', members, ...items, ...(moved && { participants: { added, removed } }) }
+    : undefined;
+}
+
 /**
  * The fields that differ between two live versions, compared on the amounts computed per member and not on the way they were entered. Who paid and
  * the split are compared to the version before brought to the new amount, and who paid to what is now paid, so that a new amount alone changes only
- * the amount, and a discount alone only the split. The kind of the
- * operation is not compared: only an import can change it.
+ * the amount, and a discount alone only the split. Between versions one of which is still to complete, the split is compared as it was entered. The
+ * kind of the operation is not compared: only an import can change it.
  */
-function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] {
-  const was = computeEffect(before.id, before.entry);
-  const is = computeEffect(after.id, after.entry);
+function fieldChanges(before: LiveRevision, after: LiveRevision): Pick<RevisionDiff, 'changes' | 'completion'> {
+  const was = fullEntry(before.entry);
+  const is = fullEntry(after.entry);
   const changes: FieldChange[] = [];
   if (before.title !== after.title) {
     changes.push({ field: 'title', before: before.title, after: after.title });
@@ -201,21 +241,22 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
   if (canonicalJson(tagsOf(before)) !== canonicalJson(tagsOf(after))) {
     changes.push({ field: 'tags', before: tagsOf(before), after: tagsOf(after) });
   }
-  const amounts = { before: shownAmount(before.entry, was), after: shownAmount(after.entry, is) };
+  const amounts = { before: shownAmount(before.entry), after: shownAmount(after.entry) };
   if (amounts.before !== amounts.after) {
     changes.push({ field: 'amount', ...amounts });
   }
-  if (memberShifts(paymentsAt(before.entry, was, is.total), is.payments).length > 0) {
-    changes.push({ field: 'payers', members: memberShifts(was.payments, is.payments) });
+  const payments = paymentsOf(after.entry);
+  if (memberShifts(paymentsAt(before.entry, amountPaid(after.entry)), payments).length > 0) {
+    changes.push({ field: 'payers', members: memberShifts(paymentsOf(before.entry), payments) });
   }
-  const addedItems = unmatched(shownItems(after.entry), shownItems(before.entry));
-  const removedItems = unmatched(shownItems(before.entry), shownItems(after.entry));
-  const broughtToAmount = amounts.before === amounts.after ? was.shares : sharesAt(before, was, enteredAmount(after.entry, is));
-  const splitMoved =
-    memberShifts(broughtToAmount, is.shares).length > 0 &&
-    !(after.entry.kind === 'income' && amounts.before !== amounts.after && inSameParts(was, is));
-  if (splitMoved || addedItems.length > 0 || removedItems.length > 0) {
-    changes.push({ field: 'split', members: memberShifts(was.shares, is.shares), addedItems, removedItems });
+  const items = {
+    addedItems: unmatched(shownItems(after.entry), shownItems(before.entry)),
+    removedItems: unmatched(shownItems(before.entry), shownItems(after.entry)),
+  };
+  const split =
+    was === undefined || is === undefined ? enteredSplitChange(before.entry, after.entry, items) : sharedSplitChange(after.id, was, is, items);
+  if (split !== undefined) {
+    changes.push(split);
   }
   const addedCaptures = missingFrom(capturesOf(after), capturesOf(before));
   const removedCaptures = missingFrom(capturesOf(before), capturesOf(after));
@@ -223,7 +264,7 @@ function fieldChanges(before: LiveRevision, after: LiveRevision): FieldChange[] 
     changes.push({ field: 'captures', added: addedCaptures, removed: removedCaptures });
   }
   // Pushed in SUMMARY_ORDER, which a test pins.
-  return changes;
+  return { changes, ...((was === undefined) !== (is === undefined) && { completion: is === undefined ? 'reopened' : 'completed' }) };
 }
 
 function kindOf(before: Operation | undefined, after: Operation): RevisionDiff['kind'] {
@@ -245,7 +286,7 @@ export function compareRevisions(before: Operation | undefined, after: Operation
   const is = operationEffect(after);
   return {
     kind: kindOf(before, after),
-    changes: before !== undefined && isLive(before) && isLive(after) ? fieldChanges(before, after) : [],
+    ...(before !== undefined && isLive(before) && isLive(after) ? fieldChanges(before, after) : { changes: [] }),
     myShare: { before: amountOf(was?.shares, member), after: amountOf(is?.shares, member) },
     myPayment: { before: amountOf(was?.payments, member), after: amountOf(is?.payments, member) },
   };
@@ -260,8 +301,20 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
   return versions.map((after, index) => {
     const diff = compareRevisions(versions[index - 1], after, member);
     const lastLive = versions.slice(0, index).findLast(isLive);
-    return diff.kind === 'undeleted' && lastLive !== undefined && isLive(after) ? { ...diff, changes: fieldChanges(lastLive, after) } : diff;
+    return diff.kind === 'undeleted' && lastLive !== undefined && isLive(after) ? { ...diff, ...fieldChanges(lastLive, after) } : diff;
   });
+}
+
+/**
+ * What an entry says, whatever its version: one that misses nothing says what its version 2 says, and a separate amount what `saidBy` keeps. While
+ * something is missing, the mark of common costs says something too: it decides who is waited for.
+ */
+function entryContent(entry: Entry): object {
+  const full = fullEntry(entry);
+  const said = full ?? entry;
+  const items = itemsOf(said);
+  const saidHere = (item: EntryItem) => (full === undefined && item.common === true ? { ...saidBy(item), common: true } : saidBy(item));
+  return items.length === 0 ? said : { ...said, items: items.map(saidHere) };
 }
 
 // The tags and the captures as `fieldChanges` compares them, the captures as a set: the app never reorders the captures of an expense without
@@ -273,7 +326,7 @@ const contentOf = (revision: Operation): string =>
     ...(isLive(revision)
       ? {
           emoji: revision.emoji,
-          entry: revision.entry,
+          entry: entryContent(revision.entry),
           refundOf: revision.refundOf,
           tags: tagsOf(revision),
           captures: capturesOf(revision)

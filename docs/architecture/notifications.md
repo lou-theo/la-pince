@@ -16,7 +16,7 @@ File : Cloudflare Queues.
 
 La requête qui écrit répond d'abord, puis relit les versions écrites et leurs précédentes et dépose un message par téléphone dans la file ; le consommateur lit un message par invocation, le chiffre (RFC 8291) et l'envoie au service de notifications du téléphone, signé par les clés VAPID de l'instance (RFC 8292).
 
-Le message porte les `MAX_PUSH_NOTICES` (5) premiers avis, leur nombre et le nom de l'auteur de chacun, le service worker n'ayant pas la liste des membres ; le service de notifications le garde un jour (`ttl`).
+Le message porte les `MAX_PUSH_NOTICES` (5) premiers avis, leur nombre et le nom de l'auteur de chacun qui en a un, le service worker n'ayant pas la liste des membres ; le service de notifications le garde un jour (`ttl`).
 
 Le chiffrement d'un message coûte environ 0,6 ms de CPU sur Workers : tous les envois dans une seule invocation dépasseraient régulièrement les 10 ms de l'offre gratuite dès une dizaine de destinataires, ce qu'une invocation par message évite (mesures : décision [Notifications](../decisions/notifications.md)).
 

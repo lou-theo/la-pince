@@ -14,6 +14,8 @@ Titre et date se comparent comme textes, l'emoji par son JSON aux clés triées 
 
 Qui a payé et la répartition se comparent sur les montants calculés par membre, jamais sur la forme de la saisie : passer de parts égales aux montants qu'elles donnaient, de poids entiers aux mêmes poids en centièmes, ou de poids 1, 1 à 2, 2 ne change rien. La rotation du centime restant ne fait pas de fausse différence, sa graine étant l'identifiant de l'opération, le même dans toutes ses versions.
 
+Entre deux versions dont l'une est à compléter, la répartition se compare telle que saisie ([depense-a-completer.md](depense-a-completer.md)).
+
 Un montant changé seul ne dit que « le montant » : la version d'avant est d'abord remise au nouveau total, sa façon de répartir gardée, puis comparée à la nouvelle. Une saisie en montants seuls, sans montant à part, qu'un partage égal de son total redonne au centime (une dépense importée, ou une seule ligne, comme un remboursement) est remise au nouveau total à parts égales : c'est la forme sous laquelle le formulaire de modification rouvre une telle dépense (`editForm`), et donc celle qu'il écrit quand seul le montant change ; pour une seule ligne, cela revient à lui donner tout le nouveau total, ce que le formulaire écrit pour un remboursement.
 
 Toute autre saisie ne change que son total, ses remises gardées, les poids se partageant le reste ; le payeur paie ce que les co-payeurs laissent du nouveau montant payé.
