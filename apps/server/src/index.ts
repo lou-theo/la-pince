@@ -40,6 +40,9 @@ import {
   type PushKeyResponse,
   readEmojiSchema,
   readPaymentMethodsSchema,
+  type RemindedResponse,
+  reminderRequestSchema,
+  type RemindersResponse,
   revisionIdSchema,
   subscribeRequestSchema,
   type SubscribeResponse,
@@ -70,6 +73,7 @@ import {
   saveSubscription,
 } from './notifications.ts';
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
+import { hasMember, remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
 import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag, updateTagType } from './tags.ts';
@@ -726,7 +730,7 @@ app.put('/api/groups/:token/subscription', async (context) => {
   if (notifierOf(context.env) === undefined) {
     return apiError(context, 'notifications_disabled', 404);
   }
-  const saved = await saveSubscription(context.env.DB, groupId, request.data);
+  const saved = await saveSubscription(context.env.DB, groupId, request.data, new URL(context.req.url).origin);
   if (saved === 'unknown_member') {
     return apiError(context, 'invalid_request', 400);
   }
@@ -762,6 +766,53 @@ app.post('/api/groups/:token/subscription/test', async (context) => {
   }
   const queued = await queueTest(notifier, groupId, request.data.endpoint, new URL(context.req.url).origin);
   return queued ? context.body(null, 202) : apiError(context, 'subscription_not_found', 404);
+});
+
+// Reminder of those who miss something in an expense to complete, asked by any member. What it answers, and whether someone has notifications, is said in
+// numbers only, never by name. Computed from the version of the server, the phone's may be behind.
+async function askedReminder(context: AppContext, asked: unknown): Promise<Response | Parameters<typeof remindersOf>> {
+  const operationId = operationIdSchema.safeParse(context.req.param('id'));
+  const request = reminderRequestSchema.safeParse(asked);
+  if (!operationId.success || !request.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const notifier = notifierOf(context.env);
+  if (notifier === undefined) {
+    return apiError(context, 'notifications_disabled', 404);
+  }
+  if (!(await hasMember(notifier.db, groupId, request.data.member))) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  return [
+    notifier,
+    { groupId, operationId: operationId.data, member: request.data.member, origin: new URL(context.req.url).origin, now: Date.now() },
+  ];
+}
+
+app.get('/api/groups/:token/operations/:id/reminders', async (context) => {
+  context.header('Cache-Control', 'no-store');
+  const asked = await askedReminder(context, { member: context.req.query('member') });
+  if (asked instanceof Response) {
+    return asked;
+  }
+  const state = await remindersOf(...asked);
+  return state === undefined ? apiError(context, 'operation_not_waiting', 409) : context.json(state satisfies RemindersResponse);
+});
+
+app.post('/api/groups/:token/operations/:id/reminders', async (context) => {
+  const asked = await askedReminder(context, await context.req.json().catch(() => undefined));
+  if (asked instanceof Response) {
+    return asked;
+  }
+  const reminded = await remindMissing(...asked);
+  if (reminded === undefined) {
+    return apiError(context, 'operation_not_waiting', 409);
+  }
+  return reminded === 'unavailable' ? apiError(context, 'notifications_unavailable', 503) : context.json(reminded satisfies RemindedResponse);
 });
 
 app.put('/api/admin/groups/:id', async (context) => {
@@ -804,5 +855,9 @@ app.put('/api/admin/groups/:id', async (context) => {
 
 export default {
   fetch: app.fetch,
+  // Called only on an instance whose config declares `triggers`. The time planned rather than the clock, so that a local run can play another day.
+  scheduled: async (controller, env) => {
+    await remindAutomatically(notifierOf(env), controller.scheduledTime);
+  },
   queue: (batch, env) => deliverBatch(batch, env, (endpoint, init) => fetch(endpoint, init)),
 } satisfies ExportedHandler<Env>;

@@ -56,8 +56,16 @@ export function notifierOf(env: NotificationEnv): Notifier | undefined {
 /** Most subscriptions a group keeps: far above a group's phones, it bounds what a leaked link can make the server send for each change. */
 export const MAX_GROUP_SUBSCRIPTIONS = 200;
 
-/** Saves the subscription of a phone as the member it says it is, or moves it to that member; refused when the group already holds the most. */
-export async function saveSubscription(db: D1Database, groupId: GroupId, request: SubscribeRequest): Promise<'saved' | 'unknown_member' | 'full'> {
+/**
+ * Saves the subscription of a phone as the member it says it is, or moves it to that member; refused when the group already holds the most. `origin`
+ * is the instance's address it was asked at, kept for the messages no request asks for.
+ */
+export async function saveSubscription(
+  db: D1Database,
+  groupId: GroupId,
+  request: SubscribeRequest,
+  origin: string,
+): Promise<'saved' | 'unknown_member' | 'full'> {
   const member = await db.prepare('SELECT 1 FROM members WHERE group_id = ? AND id = ?').bind(groupId, request.member).first();
   if (member === null) {
     return 'unknown_member';
@@ -66,11 +74,12 @@ export async function saveSubscription(db: D1Database, groupId: GroupId, request
   // The count lives in the statement, so that concurrent subscriptions cannot go past the limit together.
   const result = await db
     .prepare(
-      `INSERT INTO subscriptions (group_id, endpoint, member_id, p256dh, auth)
-       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM subscriptions WHERE group_id = ? AND endpoint <> ?) < ?
-       ON CONFLICT (group_id, endpoint) DO UPDATE SET member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+      `INSERT INTO subscriptions (group_id, endpoint, member_id, p256dh, auth, origin)
+       SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM subscriptions WHERE group_id = ? AND endpoint <> ?) < ?
+       ON CONFLICT (group_id, endpoint) DO UPDATE
+       SET member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth, origin = excluded.origin`,
     )
-    .bind(groupId, endpoint, request.member, keys.p256dh, keys.auth, groupId, endpoint, MAX_GROUP_SUBSCRIPTIONS)
+    .bind(groupId, endpoint, request.member, keys.p256dh, keys.auth, origin, groupId, endpoint, MAX_GROUP_SUBSCRIPTIONS)
     .run();
   return result.meta.changes === 1 ? 'saved' : 'full';
 }
@@ -80,14 +89,15 @@ export async function deleteSubscription(db: D1Database, groupId: GroupId, endpo
   await db.prepare('DELETE FROM subscriptions WHERE group_id = ? AND endpoint = ?').bind(groupId, endpoint).run();
 }
 
-interface SubscriptionRow {
+/** A subscription as the statements of this file and of `reminders.ts` read it. */
+export interface SubscriptionRow {
   readonly endpoint: string;
   readonly member: string;
   readonly p256dh: string;
   readonly auth: string;
 }
 
-function messageTo(row: SubscriptionRow, groupId: GroupId, subject: string, message: NotificationMessage['message']): NotificationMessage {
+export function messageTo(row: SubscriptionRow, groupId: GroupId, subject: string, message: NotificationMessage['message']): NotificationMessage {
   return {
     endpoint: row.endpoint,
     keys: { p256dh: row.p256dh, auth: row.auth },
