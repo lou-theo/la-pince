@@ -62,6 +62,10 @@ Sans dépense affichée, remboursements et revenus ont chacun leur ligne, leur n
 
 L'en-tête ne compte que les opérations vivantes de `listing` (`live`), jamais une supprimée : quand des supprimées sont affichées, son libellé devient « Total, hors supprimées » (« Ma part, hors supprimées », etc.), sa ligne de détails gardée ; avec « Seules », aucune vivante, aucun chiffre.
 
+Les dépenses à compléter affichées (`toComplete` de `listing`) n'entrent dans aucun de ces chiffres : à côté de dépenses comptées, leur nombre s'ajoute (« 3 dépenses, et 1 à compléter ») ; sous des remboursements ou des revenus seuls, il a sa ligne (« et 1 dépense à compléter »).
+
+Quand rien d'affiché ne compte, l'en-tête devient « Pas encore dans les soldes », la somme de ce qui en a été payé, leur nombre et combien je dois en compléter (`waiting`). Un revenu qui attend sa dépense n'y est ni compté ni additionné, et n'a pas d'en-tête seul.
+
 Les sommes viennent de `spendingFigures` (`src/model/figures.ts`), qui ne lit que l'effet et ne garde que `countsAsSpending`, en centimes entiers, pour un membre donné : réutilisable par toute statistique ; ce qu'il a payé est son paiement, et ce qu'il a avancé pour les autres ce qui dépasse sa part, dépense par dépense, rien pour un co-payeur qui a payé moins que sa part.
 
 Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée pour les autres (décision [Import de ticket](../decisions/import-de-ticket.md)), comme sur la ligne de la liste : 20,00 € pour trois, payés 5,00 € par Alice avec un code de 15,00 € pour elle seule, donnent « dont 13,33 € pour les autres », au-delà de ses 5,00 € payés.

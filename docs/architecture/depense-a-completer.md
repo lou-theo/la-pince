@@ -54,9 +54,11 @@ La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`, `pending
 
 ## Écrans
 
-Liste : la ligne garde sa date et dit « À compléter » à la place de ma part ; un revenu lié dit « En attente de « Chalet » ».
+Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépense attend de moi (`waitingRole`, `group.ts`) : « Je dois compléter » pour qui est dans `waitingFor`, « En attente des autres » pour tout autre participant ou payeur, « Pas concerné, à compléter » pour les autres membres. Un revenu lié dit « En attente de « Chalet » ».
 
-Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée ne compte que ce qui compte dans les soldes ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
+Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
+
+Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
 Détail (`WaitingLine.tsx`) : sous le haut, ce qui reste à attribuer, ou qui n'a rien pris, ou la remise sans preneur, puis « Pas encore dans les soldes. ». Pas de « Modifier » ni de « Annulée ou remboursée ? » ; « Supprimer » reste.
 
@@ -130,7 +132,7 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
 
-`ExpenseToComplete.test.tsx` : les écrans, dont les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
+`ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
