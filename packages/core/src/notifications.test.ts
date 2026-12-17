@@ -222,10 +222,10 @@ describe('noticesByMember about an expense to complete', () => {
   // 25,00 € paid by Zoé, who takes no part in it, for Léa, Max and Tom unless told otherwise.
   const expense = (
     amounts: Amounts,
-    { participants = everyone, items, ...fields }: { participants?: string[]; items?: object[]; author?: string } = {},
+    { participants = everyone, items, payer = 'zoe', ...fields }: { participants?: string[]; items?: object[]; payer?: string; author?: string } = {},
   ) =>
     bar({
-      entry: { version: 3, kind: 'expense', payer: 'zoe', total: 2500, participants, lines: linesOf(amounts), ...(items && { items }) },
+      entry: { version: 3, kind: 'expense', payer, total: 2500, participants, lines: linesOf(amounts), ...(items && { items }) },
       ...fields,
     });
   // The version 2 the same expense becomes once complete.
@@ -281,6 +281,9 @@ describe('noticesByMember about an expense to complete', () => {
     expect(told(left, expense({ max: 1000, lea: 500, tom: 500, ana: 100 }, { participants: [...everyone, 'ana'] }))).toStrictEqual({
       ana: 'to_complete',
     });
+    // The payer, asked like everyone, then added as a participant: now the one it waits for. A new payer who takes no part is not asked again.
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 500 }, { participants: [...everyone, 'zoe'] }))).toStrictEqual({ zoe: 'to_complete' });
+    expect(told(left, expense({ max: 1000, lea: 500, tom: 500 }, { payer: 'ana' }))).toStrictEqual({});
   });
 
   it('tells every participant and payer that it is complete, but the author', () => {
@@ -289,8 +292,9 @@ describe('noticesByMember about an expense to complete', () => {
       max: 'completed',
       zoe: 'completed',
     });
-    // Written in version 3 too, and nothing to whoever was unticked on the way, who took nothing.
+    // Written in version 3 too.
     expect(told(maxAnswered, expense({ lea: 700, max: 1000, tom: 800 }))).toStrictEqual({ lea: 'completed', tom: 'completed', zoe: 'completed' });
+    // Tom, unticked on the way, took nothing.
     expect(told(maxAnswered, full({ lea: 1500, max: 1000 }))).toStrictEqual({ lea: 'completed', zoe: 'completed' });
   });
 
@@ -334,6 +338,15 @@ describe('noticesByMember about an expense to complete', () => {
     expect(told(undefined, maxAnswered, expense({ max: 1000, lea: 500 }))).toStrictEqual({ tom: 'to_complete' });
     expect(told(maxAnswered, expense({ max: 1000, lea: 500 }), complete)).toStrictEqual({ lea: 'completed', tom: 'completed', zoe: 'completed' });
     expect(told(complete, maxAnswered, complete)).toStrictEqual({ lea: 'changed', tom: 'changed', zoe: 'changed' });
+  });
+
+  it('does not ask a member for what they gave later in the same batch, sent by a phone used by two members', () => {
+    expect(told(undefined, maxAnswered, full({ lea: 700, max: 1000, tom: 800 }, { author: 'tom' }))).toStrictEqual({
+      lea: 'added',
+      max: 'completed',
+      zoe: 'added',
+    });
+    expect(told(undefined, maxAnswered, expense({ max: 1000, lea: 500 }, { author: 'lea' }))).toStrictEqual({ tom: 'to_complete' });
   });
 
   it('tells of an income that gives money back on it like of any income, and of nothing about the income when it completes', () => {

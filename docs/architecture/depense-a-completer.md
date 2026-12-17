@@ -60,7 +60,7 @@ Le serveur accepte et rend la version 3 par le schéma du cœur, sans migration 
 
 Repères des avis : `kindOf` et `isAsked`, `packages/core/src/notifications.ts` ; l'auteur d'une version n'en reçoit jamais d'avis.
 
-Créée ou restaurée à compléter, elle envoie `to_complete` à ceux de `waitingFor` : un payeur qui ne partage pas la dépense n'est donc prévenu qu'à la fin, sauf s'il reste quelque chose sans que personne ne manque.
+Créée à compléter, ou restaurée ainsi après une suppression, elle envoie `to_complete` à ceux de `waitingFor` : un payeur qui ne partage pas la dépense n'est donc prévenu qu'à la fin, sauf s'il reste quelque chose sans que personne ne manque.
 
 Tant qu'elle reste à compléter, une version ne prévient que dans deux cas, par `to_complete` : le participant ajouté que la dépense attend, lui seul ; tous les participants et payeurs, quand plus personne ne manque et qu'il reste quelque chose. Qui perd ce qu'il avait pris n'est pas prévenu.
 
@@ -70,7 +70,9 @@ Supprimée à compléter, elle envoie `deleted` à ses participants et payeurs.
 
 Complète puis de nouveau à compléter, elle envoie `to_complete` à ceux qu'elle attend et `changed` aux autres que touchait sa version complète.
 
-Créée et complétée dans le même envoi, elle n'envoie que `added`.
+Créée et complétée par la même personne dans le même envoi, elle n'envoie que `added`.
+
+Si un membre complète, dans le même envoi, ce qu'un autre lui y laissait (deux membres sur un téléphone hors ligne), il ne reçoit pas `to_complete`.
 
 Un revenu lié à une dépense à compléter prévient comme tout revenu, les avis ne lisant que son propre effet.
 

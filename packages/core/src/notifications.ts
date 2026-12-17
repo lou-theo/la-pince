@@ -71,7 +71,7 @@ function isAsked(member: MemberId, before: Pending | undefined, after: Pending):
   if (before === undefined || (before.missing.length > 0 && after.missing.length === 0)) {
     return true;
   }
-  return !before.participants.includes(member) && !before.waitingFor.includes(member);
+  return after.participants.includes(member) && !before.participants.includes(member);
 }
 
 // What happened to an operation from one version to another, for one member; nothing when it does not concern them.
@@ -108,7 +108,9 @@ function noticeFor(member: MemberId, versions: readonly [Operation | undefined, 
     return undefined;
   }
   const kind = kindOf(member, versions[first - 1], after);
-  return kind === undefined ? undefined : { kind, operationId: after.id, title: after.title, author: after.author };
+  // Their own later revision in the batch may have given what the others left them to complete.
+  const settled = kind === 'to_complete' && pendingOf(versions.at(-1))?.waitingFor.includes(member) !== true;
+  return kind === undefined || settled ? undefined : { kind, operationId: after.id, title: after.title, author: after.author };
 }
 
 /**

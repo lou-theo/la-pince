@@ -14,7 +14,7 @@ Une dépense à compléter a ses propres règles : `depense-a-completer.md`, sec
 
 ### Versions d'une autre requête
 
-`queueNotifications` s'appelle une fois par requête, avec toutes les versions qu'elle a écrites, même en plusieurs transactions : une fois par transaction, un téléphone recevrait plusieurs notifications pour un envoi.
+`queueNotifications` s'appelle une fois par requête, avec toutes les versions qu'elle a écrites : appelée à chaque transaction d'un envoi qui en demanderait plusieurs, elle ferait recevoir à un téléphone plusieurs notifications.
 
 Si une autre requête a écrit une version d'une opération entre deux de celles-là, la comparaison part de cette version-là : ce qui la précède est laissé de côté, l'autre requête ayant déjà dit l'état qu'elle a trouvé. Une dépense complétée par l'autre n'est ainsi pas dite complète une seconde fois. En échange, ce qu'un envoi a changé avant cette version, et que l'autre requête n'a pas dit, ne s'annonce pas.
 
