@@ -259,7 +259,8 @@ export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
 /**
  * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
  * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none; said « hors
- * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over a list without a live operation.
+ * supprimées » (`deletedAside`) when deleted operations are shown too, which it never counts; nothing over an empty list, nor over a
+ * filtered one without an operation that counts.
  */
 export type ListHeading =
   | { readonly kind: 'none' }

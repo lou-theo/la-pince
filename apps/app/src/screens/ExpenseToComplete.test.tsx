@@ -98,6 +98,20 @@ describe('an expense to complete in the list', () => {
     }
   });
 
+  it.each([
+    ['/', false],
+    ['/statistiques', true],
+  ])('gives its month to the calendar of the list, not to that of the statistics: %s', async (path, oldest) => {
+    // A month before the only expense that counts.
+    const { user } = await open(path, [bar({}, {}, { date: '2026-10-08' })]);
+    await user.click(await screen.findByRole('button', { name: /^Filtres/ }));
+    await user.click(screen.getByRole('button', { name: 'Dates' }));
+    const previous = within(screen.getByRole('dialog', { name: 'Choisir les dates' })).getByRole('button', { name: 'Mois précédent' });
+    await user.click(previous);
+    expect(screen.getByRole('heading', { name: 'Novembre 2026' })).toBeDefined();
+    expect(previous).toHaveProperty('disabled', oldest);
+  });
+
   it.each(['/soldes', '/statistiques'])('changes nothing of %s, with its income', async (path) => {
     await open(path, []);
     const without = page();
