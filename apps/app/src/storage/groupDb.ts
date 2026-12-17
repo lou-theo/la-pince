@@ -193,8 +193,9 @@ export async function openGroupDb(token: string): Promise<GroupDb> {
   // Each version closes the connections of an older app open in another window (`blocking`). Version 2, which changes no store: its stricter schemas
   // would drop from the shared outbox a revision carrying an emoji, amounts included. Version 3 adds `revisions`: an older app, which cannot read the revisions
   // this app queues (their recorded instant), would send its own past them, and could reverse the order of two revisions of one operation. Version 4
-  // adds `captures`: an older app would send a revision before the captures it cites, or citing one the server refused.
-  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 4, {
+  // adds `captures`: an older app would send a revision before the captures it cites, or citing one the server refused. Version 5, which changes
+  // no store: an older app, which cannot read the version an answer starts from, would send its own revisions of the expense past the answer.
+  const db: IDBPDatabase<Schema> = await openDB<Schema>(name, 5, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         database.createObjectStore('operations', { keyPath: 'id' });

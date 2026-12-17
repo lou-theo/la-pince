@@ -1,4 +1,13 @@
-import { type Change, memberIdSchema, memberSchema, type Operation, type OperationId, operationIdSchema, operationSchema } from '@la-pince/core';
+import {
+  type Change,
+  memberIdSchema,
+  memberSchema,
+  type Operation,
+  type OperationId,
+  operationIdSchema,
+  operationSchema,
+  revisionIdSchema,
+} from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
@@ -95,6 +104,25 @@ describe('overlay', () => {
       ['a', 'Renamed', true],
     ]);
     expect([...pending]).toStrictEqual(['new-1', 'a', 'new-2', 'c']);
+  });
+
+  it('shows a revision the server has and the outbox not given up yet as the server wrote it, and what the outbox has after it', () => {
+    const sent = revision('bar', 'r1', expense('m1', [['m1', 700]]));
+    const server = copy([
+      { ...change({ id: 'bar', date: '2026-11-02', title: 'Added to others', createdSeq: 3 }), revisionId: revisionIdSchema.parse('r1') },
+    ]);
+    const shown = (changes: ReadonlyMap<OperationId, Change>, outbox: Operation[]) => {
+      const { revisions, pending } = overlay(changes, outbox);
+      return liveOperations(revisions, pending).map((operation) => [operation.title, operation.pending, operation.edited]);
+    };
+    expect(shown(server, [sent])).toStrictEqual([['Added to others', true, true]]);
+    const renamed = { ...sent, revisionId: revisionIdSchema.parse('r2'), title: 'Renamed' };
+    expect(shown(server, [sent, renamed])).toStrictEqual([['Renamed', true, true]]);
+    // The server has both: the first, still in the outbox, does not come back over the second.
+    const both = copy([
+      { ...change({ id: 'bar', date: '2026-11-02', title: 'Both added', createdSeq: 3 }), revisionId: revisionIdSchema.parse('r2') },
+    ]);
+    expect(shown(both, [sent, renamed])).toStrictEqual([['Both added', true, true]]);
   });
 
   it('counts the outbox in the balances to the cent, the revision of the outbox replacing the server one', () => {
