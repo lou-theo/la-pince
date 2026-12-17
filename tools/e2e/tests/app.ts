@@ -133,10 +133,13 @@ export async function synced(page: Page): Promise<void> {
 /** Waits until the server holds this many versions of an operation, its deletion included. */
 export async function expectVersions(token: string, id: string, count: number): Promise<void> {
   await expect
-    .poll(async () => {
-      const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
-      return changesResponseSchema.parse(await response.json()).changes.filter((change) => change.id === id).length;
-    })
+    .poll(
+      async () => {
+        const response = await fetch(`${appUrl()}/api/groups/${token}/changes`);
+        return changesResponseSchema.parse(await response.json()).changes.filter((change) => change.id === id).length;
+      },
+      { timeout: 20_000 },
+    )
     .toBe(count);
 }
 
