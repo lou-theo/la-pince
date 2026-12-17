@@ -19,17 +19,17 @@ const authoredNoticeSchema = z.strictObject({
 });
 export type AuthoredNotice = z.infer<typeof authoredNoticeSchema>;
 
-/** An expense still waiting for this member to complete it: nobody wrote anything, so no author. Read and not sent yet. */
+/** An expense still waiting for this member to complete it: nobody wrote anything, so no author. */
 const reminderSchema = z.strictObject({ kind: z.literal('reminder'), ...noticeFields });
 
 /** One operation a notification tells about: what happened to it, and its title in the revision. */
 export const noticeSchema = z.discriminatedUnion('kind', [authoredNoticeSchema, reminderSchema]);
 export type Notice = z.infer<typeof noticeSchema>;
 
-type Pending = Completion & Pick<EntryV3, 'participants'>;
+export type Pending = Completion & Pick<EntryV3, 'participants'>;
 
-// The participants of an expense to complete and what it misses; nothing for any other version, a complete version 3 included.
-function pendingOf(version: Operation | undefined): Pending | undefined {
+/** The participants of an expense to complete and what it misses; nothing for any other version, a complete version 3 included. */
+export function pendingOf(version: Operation | undefined): Pending | undefined {
   if (version === undefined || 'deleted' in version || version.entry.version !== 3) {
     return undefined;
   }
@@ -132,7 +132,8 @@ export const MAX_PUSH_NOTICES = 5;
 
 /**
  * What the service worker of a phone receives, encrypted for it alone: `test` when the person asked for a test notification, `operations` with the
- * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent.
+ * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent. A reminder
+ * carries a single notice, the first expense waiting for the member, `count` telling how many do.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('test'), groupId: groupIdSchema }),
