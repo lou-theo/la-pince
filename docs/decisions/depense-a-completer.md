@@ -1,6 +1,6 @@
 # Dépense à compléter
 
-16/12/2026, demandé par le mainteneur : « pouvoir enregistrer une dépense incomplète », quand qui enregistre ne sait pas qui a pris quoi ; elle remplit le titre, le montant, les participants et « ce qu'elle sache », « que les autres participants remplisse à leur tour leur truc ». Points 1 à 12 dits ou acceptés par lui, l'assistant ayant proposé ce que chaque point signale, les points 3 et 4 complétés par lui le 17/12/2026 ; points 13 à 41 choisis par l'assistant les 16 et 17/12/2026, révisables, sauf les points 26, 27 et 29 et l'addition du point 28, proposés par lui et acceptés par le mainteneur le 17/12/2026 (« ok pour les quatre choix »). Ce fichier dit les règles ; ce qui est déjà en place se lit dans l'issue [Dépense à compléter](https://github.com/lou-theo/la-pince/issues/236) et dans le doc d'architecture, et une règle au futur n'est pas encore codée.
+16/12/2026, demandé par le mainteneur : « pouvoir enregistrer une dépense incomplète », quand qui enregistre ne sait pas qui a pris quoi ; elle remplit le titre, le montant, les participants et « ce qu'elle sache », « que les autres participants remplisse à leur tour leur truc ». Points 1 à 12 dits ou acceptés par lui, l'assistant ayant proposé ce que chaque point signale, les points 3 et 4 complétés par lui le 17/12/2026 ; points 13 à 46 choisis par l'assistant les 16 et 17/12/2026, révisables, sauf les points 26, 27 et 29 et l'addition du point 28, proposés par lui et acceptés par le mainteneur le 17/12/2026 (« ok pour les quatre choix »). Ce fichier dit les règles ; ce qui est déjà en place se lit dans l'issue [Dépense à compléter](https://github.com/lou-theo/la-pince/issues/236) et dans le doc d'architecture, et une règle au futur n'est pas encore codée.
 
 ## Ce que le mainteneur a décidé
 
@@ -13,7 +13,7 @@
 7. **Compléter passera par le formulaire de modification**, ouvert sur la répartition (idée du mainteneur). Écartés : un écran par personne, des boutons « Je prends » dans la dépense.
 8. **Enregistrer avec un reste** : « Ajouter » posera la question dès qu'il reste quelque chose, au lieu d'un bouton à part ; corriger un titre ne rendra jamais une dépense incomplète.
 9. **Qui est prévenu** (« on prévient au début et à la fin ») : à la création, ceux à qui il manque quelque chose ; une fois complète, tous les participants et payeurs sauf l'auteur ; rien entre les deux, sauf au participant ajouté à qui il manque quelque chose et dans le cas du point 21 (choix de l'assistant, révisable).
-10. **Relance** (« je veux les 2 : bouton et relance auto ») : un rappel à 2 jours puis à 7 jours, et un bouton ouvert à n'importe qui, une fois par jour et par personne au plus. Délais au jugé de l'assistant.
+10. **Relance** (« je veux les 2 : bouton et relance auto ») : un rappel à 2 jours puis à 7 jours, et un bouton ouvert à n'importe qui. Délais au jugé de l'assistant. La limite porte sur celui qui reçoit, pas sur celui qui relance : « max 1 relance par jour par type et aggréger les notifs de relance concernant les depenses à compléter : x dépenses à compléter » (17/12/2026). Écartée : une limite par dépense, trois dépenses relancées faisant trois messages en une minute.
 11. **Les réponses s'additionneront** (« ok avec ka reco d'aditionner les réponses ») : une réponse n'enverra que ce qu'elle change et le serveur l'ajoutera aux autres, pour les dépenses à compléter seules ; partout ailleurs, la dernière version arrivée remplace tout (décision [Conflits et refus hors ligne](conflits-hors-ligne.md)). Deux personnes qui prennent le même plat ne s'additionnent pas.
 12. **Une réponse qui ne s'additionne pas sera refusée et dite** (« il faut prévenir l'utilisateur ») : en ligne, retour sur la dépense à jour avec la raison ; hors ligne, rien de plus, la dépense reste à compléter (« ok avec la proposition pour faire simple »).
 
@@ -53,7 +53,15 @@ Les points 25 à 33 précisent ce que le point 11 compare (`mergeRevision`, dans
 40. **Une version 3 qui ne manque de rien s'écrit en version 2**, qu'elle vienne d'une addition ou telle quelle : une dépense complète redevient une dépense ordinaire, lisible par tout ce qui lit la version 2.
 41. **L'app apprend à lire ces réponses avant d'envoyer un départ** : un serveur qui ne le connaîtrait pas refuserait la réponse, qui sortirait de la file. La base du téléphone passe à une nouvelle version au même moment, pour qu'une fenêtre restée sur l'app d'avant, incapable de lire une réponse en file, ne l'enjambe pas en envoyant la suite.
 
-Textes des avis (choix de l'assistant) : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, que rien n'envoie encore, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète ».
+Les points 42 à 46 précisent la relance du point 10.
+
+42. **Bouton et rappel automatique sont du même type** : une personne relancée le matin ne reçoit rien le soir. Le message compte toutes les dépenses du groupe qui l'attendent, relancées ou non, et donne le titre s'il n'y en a qu'une.
+43. **Relancer n'est jamais refusé à celui qui touche** : la réponse dit combien ont déjà été relancés aujourd'hui, en nombres et sans nom. Celui qui touche n'est jamais prévenu, et le message ne dit pas qui relance, ce serait plus accusateur.
+44. **Le bouton s'adresse à ceux à qui il manque quelque chose**. Quand il ne reste que de l'argent à partager, celui qui regarde peut terminer lui-même ; le rappel automatique part quand même, à tous sauf l'auteur de la dernière version.
+45. **L'attente se compte par personne**, en jours de calendrier UTC, et repart de zéro quand la dépense recommence à l'attendre. Un message du jour qui comptait la dépense tient lieu du rappel prévu ce jour-là. Après le second rappel, plus rien d'automatique.
+46. **Un rappel perdu plutôt qu'un rappel en double** : l'envoi est noté avant de partir.
+
+Textes des avis (choix de l'assistant) : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète », ou « 3 dépenses à compléter ».
 
 ## Coût si faux
 
