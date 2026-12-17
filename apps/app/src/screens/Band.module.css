@@ -15,6 +15,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Over « Compléter », at the bottom of an expense to complete. */
+:global(body:has([data-bottom-bar])) .band {
+  bottom: calc(var(--complete-height) + env(safe-area-inset-bottom) + var(--space-2));
+}
+
 .withNav {
   bottom: calc(var(--nav-total) + var(--space-2));
 }

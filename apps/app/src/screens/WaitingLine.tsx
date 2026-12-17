@@ -9,21 +9,54 @@ import { Chevron } from './Chevron.tsx';
 import styles from './Operations.module.css';
 import { type GroupView, joinNames, meLast, shortName } from './view.ts';
 
+/** Under the top of a version of an expense that left it to complete: what it missed then (decision `docs/decisions/depense-a-completer.md`). */
+export function WaitingLine({ view, operation }: { readonly view: GroupView; readonly operation: WaitingExpense }): ReactNode {
+  return <p className={styles.waiting}>{waitingText(view, operation.completion, false)}</p>;
+}
+
 /**
- * Under the top of an expense to complete: what it misses, and as it is now (`current`), how to settle that nobody's turn would, and that it is not in
- * the balances yet (decision `docs/decisions/depense-a-completer.md`).
+ * Over the split of an expense to complete as it is now: what is left to give out and who has nothing yet, or how to settle what nobody's turn would.
+ * `action` is what the box offers to do, green when that is all the expense misses.
  */
-export function WaitingLine({
+export function WaitingBox({
   view,
   operation,
-  current,
+  action,
 }: {
   readonly view: GroupView;
   readonly operation: WaitingExpense;
-  readonly current: boolean;
+  readonly action?: { readonly label: string; readonly onClick: () => void } | undefined;
 }): ReactNode {
+  const { left, missing } = operation.completion;
+  const amount = formatCents(left);
+  const text =
+    left === 0
+      ? waitingText(view, operation.completion, true)
+      : missing.length === 0
+        ? m.operation_left({ amount })
+        : missing.length === 1 && missing[0] === view.me
+          ? m.operation_left_missing_me({ amount })
+          : m.operation_left_missing({ amount, names: joinNames(meLast(view, missing).map((member) => shortName(view, member, 'object'))) });
+  const [before = '', after] = text.split(amount);
   return (
-    <p className={styles.waiting}>{[waitingText(view, operation.completion, current), ...(current ? [m.operation_not_counted()] : [])].join(' ')}</p>
+    <div className={`${styles.notice ?? ''} ${(action === undefined ? styles.toComplete : styles.toShare) ?? ''}`}>
+      <p className={styles.noticeText}>
+        {after === undefined ? (
+          text
+        ) : (
+          <>
+            {before}
+            <strong>{amount}</strong>
+            {after}
+          </>
+        )}
+      </p>
+      {action === undefined ? null : (
+        <button className={styles.noticeAction} type="button" aria-haspopup="dialog" onClick={action.onClick}>
+          {action.label}
+        </button>
+      )}
+    </div>
   );
 }
 
