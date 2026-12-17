@@ -126,11 +126,13 @@ const calzoneTaken: Conflict = { kind: 'item_taken', item: calzone, members: ['f
 /** The database, `others` writing one by one just before each write of the request under test; what it wrote and read is counted as D1 counts it. */
 const raced = (others: (() => Promise<unknown>)[]) => {
   const count = { queries: 0 };
+  let last = '';
   const racing = new Proxy(db, {
     get(target, key) {
       if (key === 'prepare') {
         return (query: string) => {
           count.queries += 1;
+          last = query;
           return target.prepare(query);
         };
       }
@@ -138,7 +140,10 @@ const raced = (others: (() => Promise<unknown>)[]) => {
         return async (statements: D1PreparedStatement[]) => {
           // A batch is one query, whatever its statements.
           count.queries += 1 - statements.length;
-          await others.shift()?.();
+          // The reads of a pass are a batch too.
+          if (last.trimStart().startsWith('INSERT')) {
+            await others.shift()?.();
+          }
           return target.batch(statements);
         };
       }
@@ -292,7 +297,7 @@ describe('an expense and an answer to it in the same batch', () => {
     const batch = [bar(group, 'r0', start), answer(group, 'r1', 'firmin', { calzone: ['firmin'] }, { basedOn: ['r0', 'sent'] })];
     expect(answers(await applyBatch(racing, group, batch))).toStrictEqual(['written', 'written']);
     expect(taken(await current(group))).toStrictEqual({ margherita: ['basile'], calzone: ['firmin'] });
-    expect(count.queries).toBe(4);
+    expect(count.queries).toBe(2);
   });
 });
 
@@ -396,8 +401,8 @@ describe('others who keep writing the same expense', () => {
     const { written: told, results } = await applyBatch(racing, group, [answer(group, 'b', 'firmin', { calzone: ['firmin'] })]);
     expect(results).toStrictEqual([{ revisionId: `${group}-b`, status: 'written', seq: expect.any(Number) as number }]);
     expect(told).toStrictEqual([`${group}-b`]);
-    // Three reads and one write a pass.
-    expect(count.queries).toBe(4 * (times + 1));
+    // One read and one write a pass, each a batch.
+    expect(count.queries).toBe(2 * (times + 1));
     const now = await current(group);
     expect([now.title, taken(now)]).toStrictEqual([times === 1 ? 'x' : 'y', { margherita: ['basile'], calzone: ['firmin'] }]);
   });
@@ -408,7 +413,7 @@ describe('others who keep writing the same expense', () => {
     const { racing, count } = raced(['x', 'y', 'z'].map((title) => rename(group, title)));
     const batch = [bar(group, 'taxi', start, 'taxi'), answer(group, 'b', 'firmin', { calzone: ['firmin'] })];
     expect(await applyBatch(racing, group, batch)).toStrictEqual({ written: [`${group}-taxi`], results: undefined });
-    expect(count.queries).toBe(12);
+    expect(count.queries).toBe(6);
     expect(answers(await applyBatch(db, group, batch))).toStrictEqual(['duplicate', 'written']);
     expect(taken(await current(group))).toStrictEqual({ margherita: ['basile'], calzone: ['firmin'] });
   });
@@ -458,8 +463,8 @@ describe('others who keep writing the same expense', () => {
         messages.map(({ member, message }) => [member, 'notices' in message && message.notices.map((notice) => notice.operationId)]),
       );
     expect(told()).toStrictEqual([[['agathe', [`${group}-taxi`]]]]);
-    // The group, three passes of four, then the notifications: the worst a request may do, far under the 50 queries of the free plan.
-    expect(count.queries).toBe(17);
+    // The group, three passes of two, then the notifications: the worst a request may do, far under the 50 queries of the free plan.
+    expect(count.queries).toBe(11);
     expect(await post()).toMatchObject([200, { results: [{ status: 'duplicate' }, { status: 'written' }] }]);
     expect(told()).toHaveLength(1);
   });
@@ -526,7 +531,7 @@ describe('the batches of an app that sends no start', () => {
     const { racing, count } = raced([() => applyBatch(db, group, [answer(group, 'b', 'firmin', { calzone: ['firmin'] })])]);
     expect(answers(await applyBatch(racing, group, [bar(group, 'c', { title: 'Mine' })]))).toStrictEqual(['written']);
     expect(await current(group)).toMatchObject({ title: 'Mine' });
-    expect(count.queries).toBe(4);
+    expect(count.queries).toBe(2);
   });
 
   it('never receives the reason it does not know, which that app would refuse', () => {

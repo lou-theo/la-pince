@@ -28,12 +28,15 @@ export const MAX_PASSES = 3;
 // A batch and the versions its answers start from make up to 100 ids, passed as one JSON parameter: D1 takes at most 100 parameters per statement.
 const among = (column: SQLiteColumn, ids: readonly string[]): SQL => sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
 
-/** Reads what the batch's revisions meet in the database (`BatchContext`), in three queries whatever the batch. */
+/**
+ * Reads what the batch's revisions meet in the database (`BatchContext`), at a single instant: the same batch, sent again while its first request
+ * still runs, would otherwise see the state that one left without the revisions it wrote, and write a refused answer over them.
+ */
 export async function readBatchContext(db: D1Database, groupId: GroupId, batch: readonly ReceivedRevision[]): Promise<BatchContext> {
   const orm = drizzle(db);
   const sent = batch.flatMap(({ valid }) => (valid === undefined ? [] : [valid.operation]));
   const bases = sent.flatMap((operation) => ('entry' in operation && operation.basedOn !== undefined ? [operation.basedOn.revision] : []));
-  const [memberRows, revisionRows, operationRows] = await Promise.all([
+  const [memberRows, revisionRows, operationRows] = await orm.batch([
     orm.select({ id: members.id }).from(members).where(eq(members.groupId, groupId)),
     orm
       .select({ revisionId: revisions.revisionId, groupId: revisions.groupId, content: revisions.content, received: revisions.received })
