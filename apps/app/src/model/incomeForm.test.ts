@@ -440,7 +440,7 @@ describe('modifying an income', () => {
     const { link, saved, shown } = edit([chalet, { ...refund({ refundOf: undefined, payer: bruno }), entry }]);
     link('Chalet');
     expect(shown()).toMatchObject({ amount: '20,00', items: [{ label: 'Frais', amount: '5,00' }], income: { follows: false } });
-    expect(saved()).toMatchObject({ refundOf: 'op-chalet', entry: { ...entry, payer: alice } });
+    expect(saved()).toMatchObject({ refundOf: 'op-chalet', entry });
   });
 
   it('keeps a split typed otherwise than the rule writes it, even when it gives the same shares', () => {
@@ -501,17 +501,26 @@ describe('modifying an income', () => {
     expect(noAmount.act(amount(''), { type: 'unlink' })).toMatchObject({ mode: 'equal', checked: [alice, bruno, chloe] });
   });
 
-  it('takes who received it and its members for the person’s own, unless they are those the form gives', () => {
+  it('takes who received it for the person’s own, and its members unless they are those the form gives', () => {
     const touched = (changes: readonly Change[]) => {
       const { income } = edit(changes).shown();
       return [income?.payerTouched, income?.splitTouched];
     };
-    expect(touched([chalet, refund({})])).toStrictEqual([false, false]);
+    expect(touched([chalet, refund({})])).toStrictEqual([true, false]);
     expect(touched([chalet, refund({ payer: bruno, lines: [[chloe, 3000]] })])).toStrictEqual([true, true]);
-    expect(touched([refund({ refundOf: undefined, payer: bruno, lines: [[bruno, 3000]] })])).toStrictEqual([false, false]);
-    expect(touched([refund({ refundOf: undefined, author: undefined, payer: bruno, lines: [[alice, 3000]] })])).toStrictEqual([false, true]);
+    expect(touched([refund({ refundOf: undefined, payer: bruno, lines: [[bruno, 3000]] })])).toStrictEqual([true, false]);
+    expect(touched([refund({ refundOf: undefined, author: undefined, payer: bruno, lines: [[alice, 3000]] })])).toStrictEqual([true, true]);
+  });
+
+  it('keeps who received it when an expense someone else paid is chosen, only its split following', () => {
     const alone = edit([chalet, refund({ refundOf: undefined, payer: bruno, lines: [[bruno, 3000]] })]);
-    expect(alone.link('Chalet')).toMatchObject({ title: 'Geste', payer: alice, income: { follows: true } });
+    expect(alone.link('Chalet')).toMatchObject({ title: 'Geste', payer: bruno, income: { follows: true } });
+    expect(alone.saved()).toMatchObject({
+      refundOf: 'op-chalet',
+      entry: { payer: bruno, lines: thirds(1000).map(([member]) => ({ member, amount: 1000 })) },
+    });
+    const linked = edit([chalet, train, refund({})]);
+    expect(linked.link('Train')).toMatchObject({ payer: alice, income: { follows: true } });
   });
 
   it('changes the title with the expense when it was the expense’s', () => {
