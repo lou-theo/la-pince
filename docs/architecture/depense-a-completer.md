@@ -236,7 +236,7 @@ Personne de joignable : pas de bouton, l'encadré dit qui prévenir autrement. P
 
 Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous ceux qu'il nomme sont dans le même cas. Nommés, ils se disent sans accord (« Rappel envoyé aujourd'hui »), l'app ne connaissant pas leur genre.
 
-Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; la lecture suivante l'efface, sauf celle qui n'attendait que la fin de l'envoi.
+Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
 
 Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
 

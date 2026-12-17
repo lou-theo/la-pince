@@ -50,8 +50,6 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
         missed.current = true;
         return;
       }
-      const afterTouch = missed.current;
-      missed.current = false;
       turn.current += 1;
       const mine = turn.current;
       const result = await reminders.read(operation, me);
@@ -61,10 +59,9 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
       if (result.ok) {
         setKnown({ state: result.value, to, day: today() });
         setPossible(true);
-        // A failure told before is out of date, unless it was only just told; what a touch sent is not.
-        if (!afterTouch) {
-          setTold((last) => (last?.outcome === 'sent' || last?.outcome === 'nobody' ? last : undefined));
-        }
+        const { reachable, remindedToday } = result.value;
+        // A failure is told until nobody is left to remind.
+        setTold((last) => (last?.outcome === 'changed' || (last?.outcome === 'failed' && remindedToday === reachable) ? undefined : last));
       } else if (result.error === 'notifications_disabled') {
         setPossible(false);
       }
@@ -102,6 +99,7 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
       tell(result.error === 'operation_not_waiting' ? 'changed' : 'failed');
     }
     if (missed.current) {
+      missed.current = false;
       setRound((last) => last + 1);
     }
   };

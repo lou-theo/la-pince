@@ -193,36 +193,48 @@ describe('« Relancer »', () => {
     });
   });
 
-  it('keeps telling a failure that came while the app was coming back to the foreground', async () => {
-    let fail: () => void = () => undefined;
+  it('keeps telling a failure while someone is left to remind', async () => {
     let reads = 0;
     const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
       answer: (url) => {
         if (url.includes('/reminders?')) {
           reads += 1;
         }
-        return url.endsWith('/reminders')
-          ? new Promise((resolve) => {
-              fail = () => {
-                resolve(json({}, 500));
-              };
-            })
-          : undefined;
+        return url.endsWith('/reminders') ? Promise.resolve(json({}, 500)) : undefined;
       },
     });
     await opened.user.click(button());
-    comeBack();
+    await waitFor(() => {
+      expect(note()).toBe('Envoi du rappel non confirmé. Réessaie.');
+    });
     const before = reads;
-    fail();
+    comeBack();
     await waitFor(() => {
       expect(reads).toBe(before + 1);
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(note()).toBe('Envoi du rappel non confirmé. Réessaie.');
+  });
+
+  it('says nothing the day after while it cannot read where they stand', async () => {
+    let unread = false;
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      answer: (url) => (unread && url.includes('/reminders?') ? Promise.resolve(json({}, 500)) : undefined),
+    });
+    opened.reminded.add('m3');
     comeBack();
     await waitFor(() => {
-      expect(page()).not.toContain('non confirmé');
+      expect(note()).toBe("Rappel déjà envoyé aujourd'hui");
     });
+    unread = true;
+    vi.setSystemTime(new Date('2026-12-11T20:00:00Z'));
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(page()).not.toContain("aujourd'hui");
+    });
+    expect(greyed(button())).toBe(false);
   });
 
   it('says the expense changed when it cannot read it again', async () => {
