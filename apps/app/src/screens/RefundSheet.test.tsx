@@ -256,6 +256,10 @@ describe('what was given back, under the day of the expense', () => {
     await user.click(list.getAllByRole('link')[1] ?? document.body);
     expect(await screen.findByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
+    // Back on the expense, nobody asked for the list.
+    await user.click(screen.getByRole('link', { name: /^Pour « Chalet »/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dépense' })).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says what came back beyond the expense, so that a return noted twice is seen', async () => {

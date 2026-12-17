@@ -82,7 +82,7 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
         <OperationBody
           view={view}
           operation={operation}
-          refunded={<RefundedLine view={view} expense={operation} refunds={refunds} line={refundedLine} />}
+          refunded={<RefundedLine key={operation.id} view={view} expense={operation} refunds={refunds} line={refundedLine} />}
         />
         <RevisionLine view={view} operation={operation} />
         <Foot
