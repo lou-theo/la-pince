@@ -1,0 +1,73 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.5rem;
+  padding: var(--space-2) 0.875rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-highlight-text);
+  color: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.banner > svg {
+  color: inherit;
+}
+
+.emojis {
+  display: flex;
+  flex: none;
+}
+
+/* In a disc of the card's color, ringed with the band's color where the next one overlaps it. */
+.emoji {
+  --emoji-size: 1.25rem;
+  --emoji-default-size: 1.125rem;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-highlight-text);
+}
+
+.emoji + .emoji {
+  margin-left: -0.5rem;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* One line, whatever the number of expenses. */
+.titles {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The title on one line on a small phone. */
+@media (width < 24rem) {
+  .banner {
+    gap: var(--space-2);
+    padding: var(--space-2) 0.75rem;
+  }
+
+  .title {
+    font-size: 0.875rem;
+  }
+}

@@ -2,8 +2,8 @@ import { memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { liveOperations } from './group.ts';
-import { byDay, myPart } from './listing.ts';
+import { isToComplete, liveOperations, splitOperations } from './group.ts';
+import { byDay, byRole, myPart } from './listing.ts';
 
 const me = memberIdSchema.parse('m2');
 
@@ -142,5 +142,21 @@ describe('byDay', () => {
       ['2026-11-01', ['c']],
     ]);
     expect(byDay([])).toStrictEqual([]);
+  });
+});
+
+describe('byRole', () => {
+  it('puts the expenses that expect me apart from those that wait for others, me among them or not, each in order', () => {
+    const toComplete = (id: string, date: string, participants: string[], lines: object[]) =>
+      change({ id, date, entry: { version: 3, kind: 'expense', payer: 'm1', total: 900, participants, lines } });
+    const { waiting } = splitOperations([
+      toComplete('left', '2026-11-04', ['m1', 'm2'], [{ member: 'm1', amount: 100 }]),
+      toComplete('others', '2026-11-03', ['m2', 'm3'], [{ member: 'm2', amount: 100 }]),
+      toComplete('without-me', '2026-11-02', ['m1', 'm3'], []),
+      toComplete('mine', '2026-11-01', ['m2'], []),
+    ]);
+    const { mine, others } = byRole(waiting.filter(isToComplete), me);
+    expect(mine.map(({ id }) => id)).toStrictEqual(['left', 'mine']);
+    expect(others.map(({ id }) => id)).toStrictEqual(['others', 'without-me']);
   });
 });

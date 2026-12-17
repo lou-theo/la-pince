@@ -69,6 +69,18 @@ async function choosePerson(page: Page, current: string, next: string) {
   await page.getByRole('dialog', { name: 'Les statistiques de qui ?' }).getByRole('button', { name: next, exact: true }).click();
 }
 
+/** Makes who I am the payer, in the sheet of the list. */
+async function payerMe(page: Page, me: string) {
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filtres' });
+  await sheet.getByRole('button', { name: 'Ajouter un payeur' }).click();
+  const grid = page.getByRole('dialog', { name: 'Payé par' });
+  await grid.getByRole('button', { name: `${me} (moi)`, exact: true }).click();
+  await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await expect(sheet).toBeHidden();
+}
+
 test('the list heading and the statistics of Agathe add up the demo group to the cent, filter kept from the list to the tab and back', async ({
   page,
 }, info) => {
@@ -95,25 +107,25 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   await choosePerson(page, 'Gaspard', 'Agathe (moi)');
   await checkStats(page, { involvesMe: true }, 'Agathe', 'Agathe');
 
-  // Back on the list, the pill still pressed; « Payé par moi » alone, then both pills.
+  // Back on the list, the pill still pressed; with me as the payer too, then me as the payer alone.
   await tab(page, 'Dépenses');
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'true');
   await checkHeading(page, { involvesMe: true }, 'Agathe');
-  await page.getByRole('button', { name: 'Me concerne' }).click();
-  await page.getByRole('button', { name: 'Payé par moi' }).click();
-  await checkHeading(page, { paidByMe: true }, 'Agathe');
-  await tab(page, 'Stats');
-  await checkStats(page, { paidByMe: true }, 'Agathe', 'Agathe');
-  await tab(page, 'Dépenses');
-  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await payerMe(page, 'Agathe');
   await checkHeading(page, { involvesMe: true, paidByMe: true }, 'Agathe');
   await tab(page, 'Stats');
   await checkStats(page, { involvesMe: true, paidByMe: true }, 'Agathe', 'Agathe');
+  await tab(page, 'Dépenses');
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await payerMe(page, 'Agathe');
+  await checkHeading(page, { paidByMe: true }, 'Agathe');
+  await tab(page, 'Stats');
+  await expect(summary('De moi')).toBeVisible();
+  await checkStats(page, { paidByMe: true }, 'Agathe', 'Agathe');
 
   // A search, from the sheet of the list: the total first.
   await tab(page, 'Dépenses');
-  await page.getByRole('button', { name: 'Me concerne' }).click();
-  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await page.getByRole('button', { name: 'Filtres' }).click();
   await sheet.getByRole('searchbox').fill('courses');
   await sheet.getByRole('button', { name: /^Voir / }).click();
@@ -190,9 +202,9 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await expect(page.getByRole('button', { name: 'Modifier les filtres : 30 jours', exact: true })).toBeVisible();
   await checkHeading(page, last30, 'Gaspard');
 
-  // « Payé par moi » stays Gaspard's while Agathe is shown.
+  // Gaspard stays the payer while Agathe is shown.
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
-  await page.getByRole('button', { name: 'Payé par moi' }).click();
+  await payerMe(page, 'Gaspard');
   await checkHeading(page, { paidByMe: true }, 'Gaspard');
   await tab(page, 'Stats');
   await checkStats(page, { paidByMe: true }, 'Gaspard', 'Agathe');

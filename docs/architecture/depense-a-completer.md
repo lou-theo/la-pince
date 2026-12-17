@@ -62,6 +62,14 @@ Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépens
 
 Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
 
+Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant.
+
+Le bandeau n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
+
+Sous « À compléter », `byRole` (`src/model/listing.ts`) range la liste en deux groupes à la place des jours, et chaque ligne dit sa date.
+
+« En attente des autres » réunit aussi celles qui ne me concernent pas, leur mention les distinguant.
+
 Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
 Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition, un encadré dit ce qui reste à attribuer et à qui il manque quelque chose, par leur nom jusqu'à deux et par leur nombre au-delà, ou la remise sans preneur. Pas de « Annulée ou remboursée ? » ; « Supprimer » reste.
@@ -314,7 +322,7 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris, et ce que la ligne des saisies non envoyées compte.
 
-`ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
+`ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, le bandeau et le filtre « À compléter » jusque dans les statistiques, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
 `operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, sans passer par le détail. `CompleteExpense.test.tsx` : le parcours depuis le détail, « Partager à N », le bandeau, et ses silences.
 
@@ -328,8 +336,8 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `RemindMissing.test.tsx` : chaque état du bouton, double appui, échec, hors ligne, dépense complétée entre-temps, lecture arrivée après un appui, personnes changées pendant l'envoi, lendemain. `reminders.test.ts` (app) : ses textes.
 
-Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
+Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, ne donne rien à compter aux statistiques sous son filtre, puis compte au centime une fois complète.
 
-Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, complétée d'un autre navigateur, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
+Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, retrouvée par le bandeau et complétée d'un autre navigateur, d'où le bandeau part, le nombre de la pastille partant sur les deux, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
 
 Bout en bout du bouton, dans le même fichier : « Relancer » depuis un téléphone, « déjà envoyé » sur l'autre, puis plus de bouton une fois la dépense complète. Les abonnements y portent une clé invalide, sur laquelle le Worker s'arrête avant tout envoi, comme dans les captures.

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +32,17 @@ const heading = () => {
   return figures === null ? undefined : [...figures.querySelectorAll('span')].map((text) => text.textContent.replace(/\s/g, ' '));
 };
 
+/** Me as the only payer, chosen in the sheet, then the sheet closed. */
+const payerMe = async (user: Awaited<ReturnType<typeof open>>['user']) => {
+  await user.click(screen.getByRole('button', { name: 'Filtres' }));
+  const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+  await user.click(within(sheet).getByRole('button', { name: 'Ajouter un payeur' }));
+  const grid = screen.getByRole('dialog', { name: 'Payé par' });
+  await user.click(within(grid).getByRole('button', { name: 'Bruno (moi)' }));
+  await user.click(within(grid).getByRole('button', { name: 'Valider · 1 personne' }));
+  fireEvent.keyDown(within(sheet).getByRole('searchbox'), { key: 'Escape' });
+};
+
 describe('pills of the list', () => {
   it('shows every operation without a heading at first, nothing pressed', async () => {
     await open();
@@ -43,34 +54,36 @@ describe('pills of the list', () => {
         .map((pill) => [pill.textContent, pill.getAttribute('aria-pressed')]),
     ).toStrictEqual([
       ['Me concerne', 'false'],
-      ['Payé par moi', 'false'],
+      ['À compléter', 'false'],
       ['Filtres', null],
     ]);
     expect(heading()).toBeUndefined();
   });
 
-  it('keeps what I have a share of, what I paid, or either under both, and counts the expenses with my share', async () => {
+  it('keeps what I have a share of, and counts the expenses with my share', async () => {
     const { user } = await open();
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
     // My share first; the reimbursement is shown but not counted: expenses only.
     expect(heading()).toStrictEqual(['Ma part', '20,00 €', '1 dépense', '45,00 € au total']);
-
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
-    expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Remboursement cinéma']);
-    // Both pills: the total first.
-    expect(heading()).toStrictEqual(['Total', '57,00 €', '2 dépenses', 'ma part 20,00 €']);
-
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
-    expect(titles()).toStrictEqual(['Cinéma']);
-    // « Payé par moi » alone keeps the pills: it is a pill, not a criterion of the sheet.
-    expect(screen.getByRole('button', { name: 'Payé par moi' }).getAttribute('aria-pressed')).toBe('true');
-    expect(heading()).toStrictEqual(["J'ai payé", '12,00 €', '1 dépense', 'dont 12,00 € pour les autres']);
-
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
     expect(titles()).toHaveLength(4);
     expect(heading()).toBeUndefined();
+  });
+
+  it('finds what I paid from the sheet, said in the summary, and with « Me concerne » only what meets both', async () => {
+    const { user } = await open();
+    await payerMe(user);
+    expect(titles()).toStrictEqual(['Cinéma']);
+    expect(heading()).toStrictEqual(["J'ai payé", '12,00 €', '1 dépense', 'dont 12,00 € pour les autres']);
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : De moi' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    await payerMe(user);
+    // The cinema I advanced for Chloé alone does not concern me, and Alice paid the shopping.
+    expect(titles()).toStrictEqual([]);
+    expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
   });
 
   it('keeps the filters while an operation is open, and back on the list', async () => {
@@ -85,16 +98,25 @@ describe('pills of the list', () => {
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
   });
 
-  it('keeps « Payé par moi » on whoever I am after I said I am someone else', async () => {
+  it('keeps the payer chosen after I said I am someone else, a person picked in the grid', async () => {
     const { user } = await open();
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
-    expect(titles()).toStrictEqual(['Cinéma']);
+    await payerMe(user);
     await user.click(screen.getByRole('link', { name: 'Je suis Bruno' }));
     await user.click(screen.getByRole('button', { name: "Ce n'est pas moi" }));
     await user.click(screen.getByRole('button', { name: 'Chloé' }));
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
-    expect(screen.getByRole('button', { name: 'Payé par moi' }).getAttribute('aria-pressed')).toBe('true');
-    expect(titles()).toStrictEqual(['Pizzas', 'Remboursement cinéma']);
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : De Bruno' })).toBeDefined();
+    expect(titles()).toStrictEqual(['Cinéma']);
+  });
+
+  it('opens the whole list when the app opens again, its filters kept nowhere on the phone', async () => {
+    const { user } = await open();
+    await payerMe(user);
+    expect(titles()).toStrictEqual(['Cinéma']);
+    cleanup();
+    await open();
+    expect(titles()).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'À compléter' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
 
@@ -130,12 +152,12 @@ describe('sheet of the filters', () => {
     expect(screen.getByRole('button', { name: 'Filtres' })).toBeDefined();
   });
 
-  it('keeps the incomes alone by their type, counted apart from the reimbursements, and never under « Payé par moi »', async () => {
+  it('keeps the incomes alone by their type, counted apart from the reimbursements, and never under me as the payer', async () => {
     const { chalet, refund } = refundedChalet({ payer: 'm2' });
     const { user } = await openAsBruno(token, '/', { more: [...more, chalet, refund] });
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await payerMe(user);
     expect(titles()).toStrictEqual(['Cinéma']);
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
     const types = within(sheet).getByRole('group', { name: 'Type' });
@@ -178,10 +200,9 @@ describe('sheet of the filters', () => {
 
   it('chooses the payers in the grid of the group, applied by « Valider » only, each removed by its cross', async () => {
     const { user } = await open();
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
-    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await payerMe(user);
+    await user.click(screen.getByRole('button', { name: 'Modifier les filtres : De moi' }));
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
-    // « Payé par moi » is me among the payers.
     const payers = within(sheet).getByRole('region', { name: 'Payé par' });
     expect(
       within(payers)

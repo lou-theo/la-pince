@@ -69,27 +69,39 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(page).toHaveURL(new RegExp(`${appUrl()}/g/${token}/soldes$`));
   await openTab(page, 'Dépenses');
 
-  // Each pill chooses the figure first: my share, the total under both, what I paid.
+  // The criteria on people choose the figure first: my share under « Me concerne », what I paid with me as the payer, the total under both.
   await page.getByRole('button', { name: 'Me concerne' }).click();
   const mine = expected(involvesMe);
   await expect(lines(page)).toHaveCount(mine.lines);
   expect(await figures(page)).toStrictEqual({ label: 'Ma part', amount: mine.share, count: mine.count, detail: mine.total });
-  await page.getByRole('button', { name: 'Payé par moi' }).click();
-  const either = expected((effect) => involvesMe(effect) || paidBy(effect));
-  await expect(lines(page)).toHaveCount(either.lines);
-  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: either.total, count: either.count, detail: either.share });
-  await page.getByRole('button', { name: 'Me concerne' }).click();
-  const paid = expected((effect) => paidBy(effect));
-  await expect(lines(page)).toHaveCount(paid.lines);
-  expect(await figures(page)).toStrictEqual({ label: "J'ai payé", amount: paid.paid, count: paid.paidCount, detail: paid.forOthers });
-  await page.getByRole('button', { name: 'Me concerne' }).click();
-  await page.getByRole('button', { name: 'Payé par moi' }).click();
-  await expect(lines(page)).toHaveCount(mine.lines);
-
   await page.getByRole('button', { name: 'Filtres' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtres' });
   await sheet.getByRole('button', { name: 'Ajouter un payeur' }).click();
   const grid = page.getByRole('dialog', { name: 'Payé par' });
+  await grid.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
+  await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await expect(sheet).toBeHidden();
+  const both = expected((effect) => involvesMe(effect) && paidBy(effect));
+  await expect(lines(page)).toHaveCount(both.lines);
+  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: both.total, count: both.count, detail: both.share });
+
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('button', { name: 'Ajouter un payeur' }).click();
+  await grid.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
+  await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await expect(sheet).toBeHidden();
+  const paid = expected((effect) => paidBy(effect));
+  await expect(lines(page)).toHaveCount(paid.lines);
+  expect(await figures(page)).toStrictEqual({ label: "J'ai payé", amount: paid.paid, count: paid.paidCount, detail: paid.forOthers });
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await page.getByRole('button', { name: 'Me concerne' }).click();
+  await expect(lines(page)).toHaveCount(mine.lines);
+
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('button', { name: 'Ajouter un payeur' }).click();
   await grid.getByRole('button', { name: 'Basile', exact: true }).click();
   await grid.getByRole('button', { name: 'Valider · 1 personne' }).click();
   await sheet.getByRole('textbox', { name: 'Montant au moins' }).fill('20');

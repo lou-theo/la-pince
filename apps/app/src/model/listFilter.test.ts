@@ -16,8 +16,6 @@ import {
   listing,
   NO_FILTER,
   normalized,
-  paidByMe,
-  togglePaidByMe,
   toggleTag,
   withKnownTags,
   withoutDeleted,
@@ -87,12 +85,11 @@ describe('filterOperations', () => {
     expect(ids({})).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
   });
 
-  it('keeps what I have a share of under « Me concerne », what I paid under « Payé par moi », and whatever involves me under both', () => {
+  it('keeps what I have a share of under « Me concerne », what I paid with me as the payer, and only what meets both together', () => {
     expect(ids({ involvesMe: true })).toStrictEqual(['shopping', 'coffee', 'back']);
     expect(ids({ payers: [me] })).toStrictEqual(['cinema', 'coffee']);
-    // Either: the cinema I advanced without a share comes in.
-    expect(ids({ involvesMe: true, payers: [me] })).toStrictEqual(['shopping', 'cinema', 'coffee', 'back']);
-    // With other payers, both narrow the list, me among them or not.
+    // Neither the cinema I advanced without a share, nor the shopping Alice paid.
+    expect(ids({ involvesMe: true, payers: [me] })).toStrictEqual(['coffee']);
     expect(ids({ involvesMe: true, payers: [m1, m3] })).toStrictEqual(['shopping', 'back']);
     expect(ids({ involvesMe: true, payers: [me, m3] })).toStrictEqual(['coffee', 'back']);
   });
@@ -120,8 +117,8 @@ describe('filterOperations', () => {
     expect(kept({ payers: [me] })).toStrictEqual(['together']);
     expect(kept({ payers: [m1] })).toStrictEqual(['together']);
     expect(kept({ payers: [m3] })).toStrictEqual([]);
-    // Both pills: an expense I co-paid without a share of mine comes in.
-    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual(['together']);
+    // Co-paid without a share of mine, it does not concern me.
+    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual([]);
   });
 
   it('keeps the operations where all the members chosen have a share, or at least one of them', () => {
@@ -172,25 +169,15 @@ describe('filterOperations', () => {
 });
 
 describe('the pills and the sheet', () => {
-  it('reads « Payé par moi » as the payers reduced to me, and presses it by setting them', () => {
-    expect(paidByMe(NO_FILTER, me)).toBe(false);
-    const pressed = togglePaidByMe(NO_FILTER, me);
-    expect(pressed.payers).toStrictEqual([me]);
-    expect(paidByMe(pressed, me)).toBe(true);
-    expect(paidByMe({ ...NO_FILTER, payers: [me, m1] }, me)).toBe(false);
-    expect(togglePaidByMe(pressed, me).payers).toStrictEqual([]);
-    // Pressed over other payers, it replaces them.
-    expect(togglePaidByMe({ ...NO_FILTER, payers: [m1] }, me).payers).toStrictEqual([me]);
-  });
-
   it('tells a criterion of the sheet from the pills', () => {
-    expect(isActive(NO_FILTER, me)).toBe(false);
-    expect(hasAdvanced({ ...NO_FILTER, involvesMe: true, payers: [me] }, me)).toBe(false);
-    expect(isActive({ ...NO_FILTER, involvesMe: true }, me)).toBe(true);
-    expect(isActive({ ...NO_FILTER, payers: [me] }, me)).toBe(true);
+    expect(isActive(NO_FILTER)).toBe(false);
+    expect(hasAdvanced({ ...NO_FILTER, involvesMe: true, toComplete: true })).toBe(false);
+    expect(isActive({ ...NO_FILTER, involvesMe: true })).toBe(true);
+    expect(isActive({ ...NO_FILTER, toComplete: true })).toBe(true);
     const advanced: Partial<ListFilter>[] = [
       { search: 'pizza' },
       { kind: 'expense' },
+      { payers: [me] },
       { payers: [m1] },
       { payers: [me, m1] },
       { involved: [me] },
@@ -202,13 +189,13 @@ describe('the pills and the sheet', () => {
       { tags: [{ type: tagTypeIdSchema.parse('category'), tag: null }] },
     ];
     for (const criterion of advanced) {
-      expect(hasAdvanced({ ...NO_FILTER, ...criterion }, me)).toBe(true);
-      expect(isActive({ ...NO_FILTER, ...criterion }, me)).toBe(true);
+      expect(hasAdvanced({ ...NO_FILTER, ...criterion })).toBe(true);
+      expect(isActive({ ...NO_FILTER, ...criterion })).toBe(true);
     }
     // Blank or unreadable, a field sets nothing.
-    expect(hasAdvanced({ ...NO_FILTER, search: ' ', minAmount: 'x', maxAmount: ' ' }, me)).toBe(false);
+    expect(hasAdvanced({ ...NO_FILTER, search: ' ', minAmount: 'x', maxAmount: ' ' })).toBe(false);
     // The mode alone, without members, sets nothing either.
-    expect(hasAdvanced({ ...NO_FILTER, involvedMode: 'any' }, me)).toBe(false);
+    expect(hasAdvanced({ ...NO_FILTER, involvedMode: 'any' })).toBe(false);
   });
 
   it('reads a bound typed in euros, to the cent, never through a float', () => {
@@ -240,7 +227,7 @@ describe('headlineFocus', () => {
     expect(headlineFocus({ ...NO_FILTER, involvesMe: true, involved: [me] }, me)).toBe('share');
   });
 
-  it('puts first the total otherwise: both pills, other people, or no criterion on people', () => {
+  it('puts first the total otherwise: « Me concerne » with me as the payer, other people, or no criterion on people', () => {
     const others: Partial<ListFilter>[] = [
       { involvesMe: true, payers: [me] },
       { payers: [me], involved: [me] },
@@ -299,9 +286,9 @@ describe('listHeading', () => {
     });
     expect(heading({ involvesMe: true, payers: [me] })).toStrictEqual({
       kind: 'total',
-      total: 4_500 + 1_200 + 250,
-      count: 3,
-      share: 2_000 + 250,
+      total: 250,
+      count: 1,
+      share: 250,
       deletedAside: false,
       toComplete: 0,
     });
@@ -363,16 +350,16 @@ describe('incomes in a filtered list', () => {
     expect(kept({ payers: [me] })).toStrictEqual(['cinema', 'coffee']);
     expect(kept({ payers: [m1] })).toStrictEqual(['shopping']);
     expect(kept({ involvesMe: true })).toStrictEqual(['refund', 'shopping', 'coffee', 'back']);
-    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual(['refund', 'shopping', 'cinema', 'coffee', 'back']);
+    expect(kept({ involvesMe: true, payers: [me] })).toStrictEqual(['coffee']);
     expect(kept({ involved: [m3], kind: 'income' })).toStrictEqual(['deposit', 'refund']);
   });
 
-  it('keeps as mine one I received without having a share of it, alone or with « Payé par moi », the members of the sheet being those who share', () => {
+  it('keeps as mine one I received without having a share of it, never with me as the payer, the members of the sheet being those who share', () => {
     const forOthers = change({ id: 'for-others', date: '2026-11-07', title: 'Avoir', kind: 'income', payer: 'm2', lines: [['m1', 900]] });
     const mine = (filter: Partial<ListFilter>) =>
       listing(liveOperations([forOthers, deposit]), [], { ...NO_FILTER, ...filter }, me, today).live.map(({ id }) => id);
     expect(mine({ involvesMe: true })).toStrictEqual(['for-others']);
-    expect(mine({ involvesMe: true, payers: [me] })).toStrictEqual(['for-others']);
+    expect(mine({ involvesMe: true, payers: [me] })).toStrictEqual([]);
     expect(mine({ involved: [me] })).toStrictEqual([]);
   });
 
@@ -508,13 +495,13 @@ describe('deleted operations in the list', () => {
   });
 
   it('sets a criterion of the sheet, cleared by « Tout effacer », and leaves the statistics without', () => {
-    expect(hasAdvanced({ ...NO_FILTER, deleted: 'with' }, me)).toBe(true);
-    expect(hasAdvanced({ ...NO_FILTER, deleted: 'only' }, me)).toBe(true);
+    expect(hasAdvanced({ ...NO_FILTER, deleted: 'with' })).toBe(true);
+    expect(hasAdvanced({ ...NO_FILTER, deleted: 'only' })).toBe(true);
     expect(NO_FILTER.deleted).toBe('hidden');
     const filter: ListFilter = { ...NO_FILTER, involvesMe: true, deleted: 'only' };
     expect(withoutDeleted(filter)).toStrictEqual({ ...filter, deleted: 'hidden' });
     expect(withoutDeleted(NO_FILTER)).toBe(NO_FILTER);
-    expect(isActive(withoutDeleted({ ...NO_FILTER, deleted: 'with' }), me)).toBe(false);
+    expect(isActive(withoutDeleted({ ...NO_FILTER, deleted: 'with' }))).toBe(false);
   });
 });
 
@@ -711,5 +698,35 @@ describe('an expense to complete in the list', () => {
     expect(kept({ tags: [{ type: tagTypeIdSchema.parse('category'), tag: tagIdSchema.parse('t-restaurant') }] })).toStrictEqual(['bar']);
     expect(kept({ search: 'pizz' })).toStrictEqual(['pizzas']);
     expect(kept({ deleted: 'only' })).toStrictEqual([]);
+  });
+
+  it('is alone under « À compléter », without the income that waits for it, the other criteria narrowing it', () => {
+    expect(kept({ toComplete: true })).toStrictEqual(['bar', 'pizzas']);
+    expect(kept({ toComplete: true, involvesMe: true })).toStrictEqual(['pizzas']);
+    expect(kept({ toComplete: true, payers: [m1] })).toStrictEqual(['bar']);
+    expect(kept({ toComplete: true, search: 'pizz' })).toStrictEqual(['pizzas']);
+    expect(kept({ toComplete: true, kind: 'income' })).toStrictEqual([]);
+    const filter: ListFilter = { ...NO_FILTER, toComplete: true };
+    expect(listHeading(filter, shown(filter), m3, 0)).toStrictEqual({ kind: 'waiting', total: 12_000, count: 2, mine: 2, deletedAside: false });
+    // Nothing that counts is among them, for the statistics neither.
+    expect(filterOperations(operations, filter, me, today)).toStrictEqual([]);
+  });
+
+  it('is no longer under « À compléter » once deleted, whatever the setting of deletions', () => {
+    const history = new Map([
+      [
+        operationIdSchema.parse('gone'),
+        [
+          change({ id: 'gone', date: '2026-11-04', title: 'Glaces', author: 'm1', entry: entry({ payer: 'm1' }) }),
+          change({ id: 'gone', date: '2026-11-04', title: 'Glaces', author: 'm1', deleted: true }),
+        ],
+      ],
+    ]);
+    const deleted = deletedOperations(history, [], []);
+    const lines = (filter: Partial<ListFilter>) =>
+      listing(alive, deleted, { ...NO_FILTER, ...filter }, me, today).lines.map(({ operation }) => operation.id);
+    expect(lines({ deleted: 'only' })).toStrictEqual(['gone']);
+    expect(lines({ deleted: 'only', toComplete: true })).toStrictEqual([]);
+    expect(lines({ deleted: 'with', toComplete: true })).toStrictEqual(['bar', 'pizzas']);
   });
 });

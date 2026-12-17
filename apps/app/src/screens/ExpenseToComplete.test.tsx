@@ -186,6 +186,149 @@ describe('an expense to complete in the list', () => {
   });
 });
 
+describe('the filter « À compléter »', () => {
+  // As who I am, Bruno: a bar and pizzas that expect me, burgers I paid that wait for Chloé, tacos that leave me out; a refund waits for the bar.
+  const group = () => [
+    bar({ m1: 1_000 }),
+    bar({}, { payer: 'm3', total: 6_100, participants: ['m2', 'm3'] }, { id: 'op-pizzas', title: 'Pizzas', date: '2026-12-09' }),
+    bar({ m2: 1_000 }, { payer: 'm2', total: 6_518, participants: ['m2', 'm3'] }, { id: 'op-burgers', title: 'Burgers', date: '2026-12-07' }),
+    bar({}, { total: 4_687, participants: ['m1', 'm3'] }, { id: 'op-tacos', title: 'Tacos', date: '2025-12-06' }),
+    refund(),
+  ];
+  const pill = () => screen.getByRole('button', { name: /^À compléter/ });
+  const concerned = () => screen.getByRole('button', { name: 'Me concerne' });
+  const banner = () => screen.queryByRole('button', { name: /^Je dois compléter/ });
+  const figures = () => [...screen.getByRole('group', { name: 'Chiffres de la liste' }).querySelectorAll('span')].map(plain);
+  /** The headings of the list, each followed by the titles under it. */
+  const groups = () =>
+    [...document.querySelectorAll('main section:has(a[href*="/operations/"])')].map((section) => [
+      section.querySelector('h2')?.textContent,
+      ...[...section.querySelectorAll('li > a > span:nth-child(2) > span:first-child')].map((title) => title.textContent),
+    ]);
+
+  it('is pressed with « Me concerne » by the banner, which leaves, the focus on its pill', async () => {
+    const { user } = await open('/', group());
+    expect(pill().getAttribute('aria-label')).toBe('À compléter, 4 dépenses');
+    expect(pill().textContent).toBe('À compléter4');
+    expect(plain(banner() ?? document.body)).toMatch(/Je dois compléter 2 dépenses.*Pizzas, Bar$/);
+    await user.click(banner() ?? document.body);
+    expect(banner()).toBeNull();
+    expect([concerned(), pill()].map((one) => one.getAttribute('aria-pressed'))).toStrictEqual(['true', 'true']);
+    expect(document.activeElement).toBe(pill());
+    // The number would count more than what the two keep together.
+    expect(pill().textContent).toBe('À compléter');
+    expect(pill().getAttribute('aria-label')).toBeNull();
+    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '186,18 €', '3 dépenses', 'je dois en compléter 2']);
+    expect(groups()).toStrictEqual([
+      ['Je dois compléter · 2', 'Pizzas', 'Bar'],
+      ['En attente des autres · 1', 'Burgers'],
+    ]);
+  });
+
+  it('keeps those of the whole group alone, each line saying its day, and gives the list back', async () => {
+    const { user } = await open('/', group());
+    await user.click(pill());
+    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '233,05 €', '4 dépenses', 'je dois en compléter 2']);
+    expect(groups()).toStrictEqual([
+      ['Je dois compléter · 2', 'Pizzas', 'Bar'],
+      ['En attente des autres · 2', 'Burgers', 'Tacos'],
+    ]);
+    expect(line(/^Bar/)).toContain('60,00 € · 8 déc.');
+    // The dot holds to the amount, so that no line of a narrow screen starts with it.
+    expect(screen.getByRole('link', { name: /^Bar/ }).textContent).toMatch(/€\u00a0· 8\u00a0déc\./);
+    expect(line(/^Tacos/)).toContain('46,87 € · 6 déc. 2025');
+    expect(pill().textContent).toBe('À compléter4');
+    await user.click(pill());
+    expect(screen.getByRole('link', { name: /^Courses/ })).toBeDefined();
+    expect(line(/^Bar/)).not.toContain('8 déc.');
+    expect(banner()).not.toBeNull();
+  });
+
+  it('gives back by each pill released what the other keeps', async () => {
+    const { user } = await open('/', group());
+    await user.click(banner() ?? document.body);
+    await user.click(pill());
+    // « Me concerne » alone: the banner is back.
+    expect(figures()[0]).toBe('Ma part');
+    expect(banner()).not.toBeNull();
+    await user.click(pill());
+    await user.click(concerned());
+    expect(figures().slice(0, 3)).toStrictEqual(['Pas encore dans les soldes', '233,05 €', '4 dépenses']);
+  });
+
+  it('has no banner when nothing expects me nor under a criterion of the sheet, its summary naming the filter', async () => {
+    await open('/', [bar({ m2: 1_000 })]);
+    expect(banner()).toBeNull();
+    expect(pill().getAttribute('aria-label')).toBe('À compléter, 1 dépense');
+    cleanup();
+    const { user } = await open('/', [bar({ m1: 1_000 })]);
+    expect(plain(banner() ?? document.body)).toMatch(/Je dois compléter 1 dépense.*Bar$/);
+    await user.click(pill());
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.type(screen.getByRole('searchbox'), 'bar');
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : À compléter, « bar »' })).toBeDefined();
+    expect(banner()).toBeNull();
+    expect(groups()).toStrictEqual([['Je dois compléter · 1', 'Bar']]);
+    await user.type(screen.getByRole('searchbox'), ' inconnu');
+    expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
+  });
+
+  it('has no banner over a search, which its touch would leave in force', async () => {
+    const { user } = await open('/', group());
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.type(screen.getByRole('searchbox'), 'bar');
+    expect(line(/^Bar/)).toContain('60,00 €');
+    expect(banner()).toBeNull();
+  });
+
+  it('keeps the focus on a line when another phone completes the other one of its group', async () => {
+    const before = bar({ m1: 1_000 });
+    const { user, changes } = await open('/', [before, bar({}, { payer: 'm3', participants: ['m2', 'm3'] }, { id: 'op-pizzas', title: 'Pizzas' })]);
+    await user.click(pill());
+    const kept = screen.getByRole('link', { name: /^Pizzas/ });
+    kept.focus();
+    changes.push({ ...complete(), createdSeq: before.createdSeq });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByRole('heading', { name: 'Je dois compléter · 1' })).toBeDefined();
+    expect(document.activeElement).toBe(kept);
+  });
+
+  it('says there is none once the last one is completed', async () => {
+    const before = bar({ m1: 1_000 });
+    const { user, changes } = await open('/', [before]);
+    await user.click(banner() ?? document.body);
+    changes.push({ ...complete(), createdSeq: before.createdSeq });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByText('Aucune dépense à compléter.')).toBeDefined();
+    expect(pill().textContent).toBe('À compléter');
+  });
+
+  it('leaves the statistics nothing to count, said with a button that takes it alone out', async () => {
+    const { user } = await open('/', group());
+    await user.click(concerned());
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    const alone = page();
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(pill());
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(page()).toContain(
+      'Les dépenses à compléter ne comptent pas encore dans les statistiques : elles y entreront une fois complètes.Retirer « À compléter »',
+    );
+    expect(screen.getByRole('button', { name: 'Modifier les filtres : Me concerne, À compléter' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Retirer « À compléter »' }));
+    expect(page()).toBe(alone);
+    expect(page()).toContain('20,00 €');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Modifier les filtres : Me concerne' }));
+    // Alone, the summary gives its place to « Filtres ».
+    await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(pill());
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer « À compléter »' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filtres' }));
+  });
+});
+
 describe('the detail of an expense to complete', () => {
   it('says what is left to give out, what is fixed and who has nothing yet, with « Modifier » and « Compléter », and no way to give money back', async () => {
     await open('/operations/op-bar', [bar({ m1: 1_000 })]);

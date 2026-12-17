@@ -434,7 +434,7 @@ const changePhoto = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('main [role="status"] button').waitFor();
 };
 
-// The pills under the group's title: « Me concerne », « Payé par moi », then the one that opens the sheet of the filters; the sheet, in the band
+// The pills under the group's title: « Me concerne », « À compléter », then the one that opens the sheet of the filters; the sheet, in the band
 // too, has groups of its own.
 const filterPills = 'header > div > [role="group"] button';
 // The grid of the members, a dialog over the sheet, and its button that applies the choice.
@@ -1429,8 +1429,9 @@ const reminder = ({
 
 /**
  * A bar of 60,00 € to complete, paid by the second member for the first three, who I am first, and the 20,00 € given back on it, sent through the API
- * under new ids at each shot and deleted after it: the list, with burgers I paid that wait for the others and tacos that leave me out, whole (`list`),
- * under « Me concerne » (`concerned`) or a search that keeps the expenses to complete alone (`searched`); the detail of the bar by amounts (`left`), of the same bar read on a receipt (`dishes`), or
+ * under new ids at each shot and deleted after it: the list, with pizzas that expect me too, burgers I paid that wait for the others and tacos that leave me out, whole (`list`),
+ * under « Me concerne » (`concerned`), a search that keeps the expenses to complete alone (`searched`), both filters of its banner (`mine`) or
+ * « À compléter » alone (`group`), and the statistics under both (`statistics`); the detail of the bar by amounts (`left`), of the same bar read on a receipt (`dishes`), or
  * with a participant who took nothing (`missing`), of the income (`income`), the history of the bar once completed then opened again, its last version
  * unfolded (`history`), or the sheet to restore its first version over the complete one (`restore`).
  */
@@ -1439,6 +1440,9 @@ const expenseToComplete = (
     | 'list'
     | 'concerned'
     | 'searched'
+    | 'mine'
+    | 'group'
+    | 'statistics'
     | 'left'
     | 'dishes'
     | 'missing'
@@ -1450,9 +1454,10 @@ const expenseToComplete = (
     | 'income'
     | 'history'
     | 'restore',
-  { dark = false }: { dark?: boolean } = {},
+  { dark = false, narrow = false }: { dark?: boolean; narrow?: boolean } = {},
 ): Pick<Screen, 'reach' | 'leave'> => {
-  const listed = target === 'list' || target === 'concerned' || target === 'searched';
+  const bannered = target === 'mine' || target === 'group' || target === 'statistics';
+  const listed = bannered || target === 'list' || target === 'concerned' || target === 'searched';
   let written: { id: string; title: string; date: string }[] = [];
   return {
     reach: async (page, demo) => {
@@ -1504,6 +1509,7 @@ const expenseToComplete = (
       }
       if (listed) {
         const others = [
+          { title: 'Pizzas du port', emoji: '🍕', payer: second, total: 6_100, participants: [first, second], served: second },
           { title: 'Burgers du port', emoji: '🍔', payer: first, total: 6_518, participants: [first, second, third], served: first },
           { title: 'Tacos du port', emoji: '🌮', payer: third, total: 4_687, participants: [second, third], served: third },
         ];
@@ -1541,6 +1547,21 @@ const expenseToComplete = (
         await page.locator('dialog[open] input[type="search"]').first().fill('du port');
         await page.locator('dialog[open] > div > button:last-child').click();
         await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+      }
+      if (narrow) {
+        await page.setViewportSize({ width: 360, height: 780 });
+      }
+      if (bannered) {
+        // The only button of the list: a version without the banner fails here.
+        await page.locator('main button:has(svg)').first().click({ timeout: 3000 });
+        await page.locator(`${filterPills}[aria-pressed="true"]`).nth(1).waitFor();
+        if (target === 'group') {
+          await page.locator(filterPills).first().click();
+        }
+        if (target === 'statistics') {
+          await page.locator('nav a[href$="/statistiques"]').click();
+          await page.locator('main > button').waitFor();
+        }
       }
       if (listed) {
         return;
@@ -2912,11 +2933,13 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'filtres-paye-par-moi',
-    label: 'Filtre « Payé par moi » : en-tête du résultat',
+    label: 'Moi comme payeur, choisi dans la feuille : en-tête du résultat',
     reach: async (page: Page, demo: Demo): Promise<void> => {
-      await chooseFirstMember(page, demo);
-      await page.locator(filterPills).nth(1).click();
-      await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
+      await openFilterSheet(page, demo);
+      await pickMembers(page, 0, [0]);
+      await page.locator(applyGrid).click();
+      await page.locator('dialog[open] > div > button:last-child').click();
+      await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     },
   },
   { name: 'filtres-feuille', label: 'Feuille des filtres', reach: fillFilterSheet },
@@ -4002,10 +4025,16 @@ export const screens: readonly Screen[] = [
   { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
   { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
   { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
-  { name: 'a-completer-liste', label: 'Liste : trois dépenses à compléter et un revenu en attente', ...expenseToComplete('list') },
-  { name: 'a-completer-liste-sombre', label: 'Liste : trois dépenses à compléter, thème sombre', ...expenseToComplete('list', { dark: true }) },
+  { name: 'a-completer-liste', label: 'Liste : quatre dépenses à compléter et un revenu en attente', ...expenseToComplete('list') },
+  { name: 'a-completer-liste-sombre', label: 'Liste : quatre dépenses à compléter, thème sombre', ...expenseToComplete('list', { dark: true }) },
   { name: 'a-completer-me-concerne', label: 'Liste mêlée sous « Me concerne » : en-tête', ...expenseToComplete('concerned') },
   { name: 'a-completer-recherche', label: 'Recherche qui ne garde que des dépenses à compléter : en-tête', ...expenseToComplete('searched') },
+  { name: 'a-completer-filtre', label: 'Bandeau touché : « Me concerne » et « À compléter »', ...expenseToComplete('mine') },
+  { name: 'a-completer-filtre-sombre', label: 'Bandeau touché, thème sombre', ...expenseToComplete('mine', { dark: true }) },
+  { name: 'a-completer-groupe', label: '« À compléter » seul : tout le groupe', ...expenseToComplete('group') },
+  { name: 'a-completer-groupe-etroit', label: '« À compléter » seul, sur 360 px de large', ...expenseToComplete('group', { narrow: true }) },
+  { name: 'a-completer-liste-etroite', label: 'Liste et bandeau, sur 360 px de large', ...expenseToComplete('list', { narrow: true }) },
+  { name: 'a-completer-stats', label: 'Statistiques sous « À compléter »', ...expenseToComplete('statistics') },
   { name: 'a-completer', label: 'Dépense à compléter, par montants : détail', ...expenseToComplete('left') },
   { name: 'a-completer-plats', label: 'Dépense à compléter, par plats : détail', ...expenseToComplete('dishes') },
   { name: 'a-completer-manquant', label: "Dépense à compléter, quelqu'un n'a rien pris : détail", ...expenseToComplete('missing') },

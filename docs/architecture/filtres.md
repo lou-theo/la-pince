@@ -6,7 +6,13 @@ Repères : `src/model/listFilter.ts`, `src/screens/ListFilters.tsx`, `FilterShee
 
 Une fonction pure garde, dans l'ordre de la liste, les opérations que tous les critères posés gardent.
 
-« Payé par moi » n'est que la liste des payeurs réduite à moi, et une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris ; pressé avec « Me concerne », il garde ce qui me concerne ou ce que j'ai payé (une avance sans part comprise), les autres critères se cumulant.
+Une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris.
+
+Moi comme payeur, choisi dans la feuille, se croise avec « Me concerne » comme tout autre critère : une dépense complète que j'ai avancée sans y avoir de part n'est pas gardée.
+
+Le payeur choisi reste la même personne quand « Ce n'est pas moi » change qui je suis.
+
+« À compléter » (`toComplete`) ne garde que les dépenses à compléter (`isToComplete`) : ni le revenu qui attend l'une d'elles, ni une supprimée, même avec « Avec » ou « Seules ».
 
 Un revenu n'est jamais gardé par qui a payé, même pour qui l'a reçu (`direction`), et l'est par ses concernés ; « Me concerne » garde aussi celui que j'ai reçu sans y avoir de part, les concernés choisis dans la feuille restant ceux qui ont une part ; le type « Revenus » les garde seuls (décision [Revenus](../decisions/revenus.md), point 7).
 
@@ -73,6 +79,12 @@ Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée
 ## Mémoire et écran
 
 Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts`, une `Map` fournie par `App`) : gardés tant que l'app est ouverte, d'un écran ou d'un groupe à l'autre, jamais écrits sur le téléphone.
+
+Les pastilles « Me concerne » et « À compléter » se pressent et se relâchent chacune seule.
+
+« À compléter » porte le nombre des dépenses à compléter du groupe, sauf à zéro ou sous « Me concerne », qui peut en garder moins.
+
+Sous 24rem de large, les pastilles se resserrent pour tenir avec « Filtres » sur un écran de 360 px.
 
 Pastilles ou résumé dans le bandeau de la liste, choix de la personne puis « Filtres » ou le résumé dans celui des statistiques (`chromeOf(...).filters`, prop `below` de `Layout`) ; feuille, grille des membres et calendrier en `dialog` modaux, grille et calendrier par-dessus la feuille ; chaque changement de la feuille s'applique aussitôt, la grille seulement à « Valider ».
 
