@@ -37,7 +37,7 @@ export interface IncomeDraft {
   readonly me: MemberId;
   /** Whether the income is already saved: taking the expense off then leaves every field as it is. */
   readonly saved: boolean;
-  /** Whether who received it, and who it is for, were filled by the person: an expense chosen then leaves them. */
+  /** Whether who received it (always, once saved), and who it is for, were filled by the person: an expense chosen then leaves them. */
   readonly payerTouched: boolean;
   readonly splitTouched: boolean;
   /** The title an expense chosen wrote: still there, another expense replaces it. */
@@ -204,8 +204,8 @@ const onlyOne = (members: readonly MemberId[], member: MemberId | undefined) => 
 
 /**
  * The form of an income to modify. Its split follows that of its expense when it is what the rule gives, to the cent, said as the form writes it: one
- * typed otherwise (a separate amount, uneven weights) stays the person's own, following the expense forgetting it. Who received it and who it is for
- * count as filled by the person unless they are what the form would have put there.
+ * typed otherwise (a separate amount, uneven weights) stays the person's own, following the expense forgetting it. Who it is for counts as filled by the
+ * person unless it is what the form would have put there; who received it always does, the group having read that name.
  */
 export function editIncome(operation: OperationView, operations: readonly OperationView[], me: MemberId): FormState {
   const form = editForm(operation);
@@ -222,7 +222,7 @@ export function editIncome(operation: OperationView, operations: readonly Operat
     income: {
       me,
       saved: true,
-      payerTouched: !onlyOne(payersOf(form), expense?.receiver ?? author),
+      payerTouched: true,
       splitTouched: !follows && !(operation.refundOf === undefined && onlyOne(form.checked, author) && form.items.length === 0),
       filledTitle: expense?.title === operation.title ? operation.title : undefined,
       follows,
