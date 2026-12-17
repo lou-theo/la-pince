@@ -56,7 +56,7 @@ La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`, `pending
 
 Liste : la ligne garde sa date et dit « À compléter » à la place de ma part ; un revenu lié dit « En attente de « Chalet » ».
 
-Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée ne compte que ce qui compte dans les soldes ; la feuille des filtres des statistiques annonce de même ses résultats sans elle.
+Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée ne compte que ce qui compte dans les soldes ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
 Détail (`WaitingLine.tsx`) : sous le haut, ce qui reste à attribuer, ou qui n'a rien pris, ou la remise sans preneur, puis « Pas encore dans les soldes. ». Pas de « Modifier » ni de « Annulée ou remboursée ? » ; « Supprimer » reste.
 
@@ -68,11 +68,11 @@ Revenu lié : il mène à la dépense qu'il attend, reste modifiable et supprima
 
 ## Historique et restauration
 
-Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « aucun ».
+Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « non fixé ».
 
 « Pas encore dans les soldes » ne se dit que du détail vivant, jamais d'une version passée ni d'une dépense supprimée.
 
-La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une dépense supprimée revient à compléter, et un revenu restauré attend sa dépense.
+La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une version d'un revenu dit de même qu'il attend sa dépense, ou qu'il compte quand celui d'aujourd'hui attend.
 
 ## Différence entre deux versions
 
