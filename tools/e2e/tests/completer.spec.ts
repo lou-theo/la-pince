@@ -124,7 +124,8 @@ test('an expense added to complete without network, then completed from another 
   // Closed, the question leaves the form as it was; the second time, its answer saves.
   const add = page.getByRole('button', { name: 'Ajouter', exact: true });
   const question = page.getByRole('dialog', { name: "Capucine n'a pas de montant", includeHidden: true });
-  await add.click();
+  // A double touch opens it and leaves it open.
+  await add.dblclick();
   await expect(question).toContainText(/Il reste 25,05\s€ pour Capucine\./);
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
@@ -136,7 +137,13 @@ test('an expense added to complete without network, then completed from another 
   await expect(page.getByText(/^Il reste 25,05\s€ à attribuer\. Il manque Capucine\.$/)).toBeVisible();
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
   await phone.setOffline(false);
-  await wake(page);
+  // Woken until it is sent: a first request that fails as the network comes back would wait for the 30 s wake.
+  await expect
+    .poll(async () => {
+      await wake(page);
+      return page.getByText("En attente d'envoi").count();
+    })
+    .toBe(0);
   await synced(page);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
