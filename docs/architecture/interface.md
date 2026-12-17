@@ -26,7 +26,7 @@ La feuille de l'argent rendu et la liste des revenus d'une dépense ([detail.md]
 
 Le bouton est à la couleur d'accent, et non rouge, quand rien d'enregistré ne disparaît (`tone`), et « Annuler » peut dire ce qui reste (`cancel`, « Garder la dépense »).
 
-Elle peut s'ouvrir sous le doigt, son premier bouton à la place du bouton qui l'a ouverte : il ignore les touchers pendant 0,4 s, le second toucher d'un double appui n'y répondant donc pas (une animation CSS, l'iPhone comptant ce toucher comme un premier) ; le focus va d'abord à « Annuler », pour qu'Entrée maintenue n'y réponde pas non plus.
+Elle peut s'ouvrir sous le doigt, un de ses boutons à la place de celui qui l'a ouverte : ceux qui agissent ignorent les touchers pendant 0,4 s, le second toucher d'un double appui n'y répondant donc pas (une animation CSS, l'iPhone comptant ce toucher comme un premier) ; le focus va d'abord à « Annuler », pour qu'Entrée maintenue n'y réponde pas non plus.
 
 La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `Me.module.css` ([mes-groupes.md](mes-groupes.md)).
 
