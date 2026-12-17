@@ -3,6 +3,8 @@
   "name": "la-pince",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Reminders of the expenses to complete, once a day, in UTC. `wrangler dev` and the tests never start it by themselves.
+  "triggers": { "crons": ["0 17 * * *"] },
   // One message per phone to notify, sent by the request that wrote the revisions and read one at a time, so that the encryption of each
   // stays within the CPU time of one invocation whatever the size of the group.
   "queues": {

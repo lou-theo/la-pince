@@ -1,6 +1,6 @@
 import { apiErrorSchema, pushKeyResponseSchema, remindedResponseSchema, remindersResponseSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestHarness } from 'wrangler';
+import { createTestHarness, unstable_readConfig } from 'wrangler';
 
 import type { Env } from './index.ts';
 import { generateVapidKeys, toBase64Url } from './vapid.ts';
@@ -266,6 +266,13 @@ describe('GET and POST /api/groups/:token/operations/:id/reminders', () => {
 });
 
 describe('the planned task', () => {
+  const cronsOf = (config: string) => (unstable_readConfig({ config }) as { triggers: { crons: string[] } }).triggers.crons;
+
+  it('is planned once a day, the same in the template of an instance', () => {
+    expect(cronsOf('./wrangler.jsonc')).toStrictEqual(['0 17 * * *']);
+    expect(cronsOf('./wrangler.production.example.jsonc')).toStrictEqual(cronsOf('./wrangler.jsonc'));
+  });
+
   it('reminds from the subscription alone, at the instance address the phone subscribed at', async () => {
     const { id, token } = await newGroup();
     await send(token, toComplete('task', ['bob']));
@@ -274,7 +281,7 @@ describe('the planned task', () => {
     const { origin } = (await DB.prepare('SELECT origin FROM subscriptions WHERE group_id = ?').bind(id).first<{ origin: string }>()) ?? {};
     expect(origin).toMatch(/^https?:\/\/[^/]+$/);
     const day = Math.floor(Date.now() / 86_400_000) + 2;
-    await server.getWorker().scheduled({ cron: '0 17 * * *', scheduledTime: new Date(day * 86_400_000 + 61_200_000) });
+    await server.getWorker().scheduled({ cron: cronsOf('./wrangler.jsonc')[0] ?? '', scheduledTime: new Date(day * 86_400_000 + 61_200_000) });
     const { results } = await DB.prepare('SELECT member_id AS member, day, operations FROM reminders WHERE group_id = ?').bind(id).all();
     expect(results).toStrictEqual([{ member: 'bob', day, operations: '["task"]' }]);
   });
