@@ -1,6 +1,6 @@
 # Dépense à compléter
 
-16/12/2026, demandé par le mainteneur : « pouvoir enregistrer une dépense incomplète », quand qui enregistre ne sait pas qui a pris quoi ; elle remplit le titre, le montant, les participants et « ce qu'elle sache », « que les autres participants remplisse à leur tour leur truc ». Points 1 à 12 dits ou acceptés par lui, l'assistant ayant proposé ce que chaque point signale, les points 3 et 4 complétés par lui le 17/12/2026 ; points 13 à 24 choisis par l'assistant les 16 et 17/12/2026, révisables. Ce fichier dit les règles ; ce qui est déjà en place se lit dans l'issue [Dépense à compléter](https://github.com/lou-theo/la-pince/issues/236) et dans le doc d'architecture, et une règle au futur n'est pas encore codée.
+16/12/2026, demandé par le mainteneur : « pouvoir enregistrer une dépense incomplète », quand qui enregistre ne sait pas qui a pris quoi ; elle remplit le titre, le montant, les participants et « ce qu'elle sache », « que les autres participants remplisse à leur tour leur truc ». Points 1 à 12 dits ou acceptés par lui, l'assistant ayant proposé ce que chaque point signale, les points 3 et 4 complétés par lui le 17/12/2026 ; points 13 à 33 choisis par l'assistant les 16 et 17/12/2026, révisables. Ce fichier dit les règles ; ce qui est déjà en place se lit dans l'issue [Dépense à compléter](https://github.com/lou-theo/la-pince/issues/236) et dans le doc d'architecture, et une règle au futur n'est pas encore codée.
 
 ## Ce que le mainteneur a décidé
 
@@ -32,8 +32,20 @@
 23. **Personne n'a de montant à 0,00 €** : qui n'a rien pris se décoche, et n'est alors plus prévenu.
 24. **Restaurer une version à compléter par-dessus une complète sera permis**, la feuille disant que la dépense sort des soldes : l'annulation d'une restauration se sert du même geste.
 
+Les points 25 à 33 précisent le point 11, dont la comparaison est codée dans le cœur (`mergeRevision`) sans que le serveur ne l'appelle encore.
+
+25. **Trois versions se comparent** : celle dont part la réponse, l'actuelle et la réponse. Changé d'un seul côté, gardé ; changé pareil des deux côtés, gardé une fois ; changé différemment, refusé, sauf ce que disent les points suivants. Un seul conflit refuse toute la réponse, et un seul est dit.
+26. **Titre, date, emoji et étiquette changés des deux côtés : la dernière arrivée gagne**, étiquette par étiquette. Aucun ne touche l'argent, et une réponse ne se perd pas pour une lettre. Écarté : le refus, qui ferait perdre la Calzone de Firmin parce que Basile a aussi corrigé « Piza ».
+27. **Décocher quelqu'un n'est refusé que si cette personne a reçu quelque chose entre-temps**, remise comprise ; que d'autres aient répondu n'y change rien. Écarté : le refus dès une réponse de n'importe qui, qui gênerait le geste normal pour terminer une dépense.
+28. **Deux personnes se joignent au même plat déjà pris : additionné**, chacune ayant dit en avoir pris, même si la part de chacun baisse. L'une s'y joint pendant que l'autre le quitte : refusé, la première paierait plus que ce qu'elle a vu. Écarté : refuser la seconde dans tous les cas.
+29. **Une réponse tardive ne sort jamais une dépense complète des soldes** : refusée si le résultat n'est plus complet. Rouvrir la version complète qu'on a sous les yeux reste possible. Écarté : additionner, la dépense de tous quittant les soldes.
+30. **Deux lignes identiques ajoutées sont gardées toutes les deux**, rien ne disant s'il y avait une ou deux bouteilles. Données aux mêmes personnes, elles ne comptent qu'une fois, comme deux partages du reste entre tous : sinon quelqu'un paierait deux fois ce que chacun n'a dit qu'une.
+31. **Une personne, une réponse** : deux réponses différentes pour la même personne sont refusées, même sur deux plats différents. Ni les frais communs, ni une remise, ni une ligne ajoutée pour tous n'en sont une. Deux plats identiques se remplacent : si celui demandé est pris et qu'un autre est libre, la réponse prend l'autre.
+32. **Total et prix corrigés** : appliqués si personne n'a répondu depuis, refusés sinon ; à l'inverse, un plat ou un montant saisi sur l'ancien total, ou à l'ancien prix, est refusé. L'ordre d'arrivée compte donc pour ces corrections, jamais entre deux réponses.
+33. **Payeurs en un seul bloc**, avec leurs montants : changés différemment, refusés ; refusés aussi quand plusieurs payeurs ont été saisis pour un montant payé qui a changé, le payeur principal payant ce que les autres laissent.
+
 Textes des avis (choix de l'assistant), lus par l'app et que rien n'envoie encore : « Basile me laisse « Pizzas » à compléter », « « Pizzas » est complète et compte dans les soldes », et pour le rappel, sans auteur puisque personne n'a rien écrit, « « Pizzas » attend que je la complète ».
 
 ## Coût si faux
 
-Dès la première version 3 enregistrée, sa lecture ne se retire plus : les téléphones refuseraient la page entière. Un champ oublié demanderait une version 4. Une règle « complète » trop stricte laisse une dépense hors des soldes, ce que la liste montrera ; trop large, elle fait compter des parts que personne n'a dites. La règle elle-même peut changer sans migration, rien de ce qu'elle déduit n'étant enregistré, mais chaque dépense en attente serait alors relue avec la nouvelle.
+Dès la première version 3 enregistrée, sa lecture ne se retire plus : les téléphones refuseraient la page entière. Un champ oublié demanderait une version 4. Une règle d'addition trop stricte fait refaire une réponse ; trop large, elle fait payer à quelqu'un ce que personne n'a dit. Une règle « complète » trop stricte laisse une dépense hors des soldes, ce que la liste montrera ; trop large, elle fait compter des parts que personne n'a dites. La règle elle-même peut changer sans migration, rien de ce qu'elle déduit n'étant enregistré, mais chaque dépense en attente serait alors relue avec la nouvelle.

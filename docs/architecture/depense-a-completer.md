@@ -54,6 +54,24 @@ Son adresse et celle de sa modification disent qu'elle n'existe pas. Dans l'hist
 
 Quand l'une des deux est à compléter, la répartition se compare telle que saisie (montants fixés, montants à part, participants ajoutés et retirés), faute de parts ; `completion` dit que la dépense est devenue complète (`completed`) ou qu'il lui manque de nouveau quelque chose (`reopened`).
 
+## Réponse ajoutée à la version actuelle
+
+Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts` ; aucun appelant, ni serveur ni app.
+
+`mergeRevision` reçoit la version de départ, l'actuelle et la réponse, et rend soit la version à écrire, soit un seul `Conflict` ; fonction pure, qui ne lève aucune exception. Les règles, champ par champ, sont aux points 25 à 33 de la décision.
+
+La version rendue porte les identifiants, l'auteur et l'heure de la réponse ; elle s'écrit en version 2 dès que plus rien ne manque.
+
+Sur la saisie, si un côté n'a rien changé, celle de l'autre est rendue telle quelle : corriger un titre passe donc même quand la répartition a été refaite en parts égales.
+
+Sinon les trois saisies se lisent en version 3 (`asV3`). Une saisie à poids, une ligne sans identifiant ou une opération qui n'est plus une dépense ne s'y lit pas : `split_changed`.
+
+Les montants à part se comparent par identifiant, leurs membres et les participants comme des ensembles. Un plat déjà pris par un autre est remplacé par un plat identique resté libre, cherché une fois tous les autres placés, pour que l'ordre des réponses n'y change rien.
+
+Des frais communs partagés entre tous les participants de leur version le restent entre tous ceux du résultat ; donnés à quelques-uns, leurs ajouts et leurs retraits s'additionnent.
+
+Plusieurs conflits : `PRIORITY` dit lequel est rendu. `unknown_base` ne vient jamais de la comparaison, mais de qui cherche la version de départ ; `item_taken` a une liste `members` vide quand le plat a été laissé par ceux qui l'avaient.
+
 ## Serveur et avis
 
 Le serveur accepte et rend la version 3 par le schéma du cœur, sans migration ; il contrôle aussi ses participants (`unknownMembers`).
@@ -69,6 +87,8 @@ Trois genres d'avis sont lus par le service worker et jamais envoyés : `to_comp
 ## Tests
 
 `completion.test.ts` : chaque cas de la règle, et par propriété les mêmes parts et paiements que la version 2 équivalente, leur somme égale au montant payé.
+
+`mergeRevision.test.ts` : chaque champ changé d'un côté, de l'autre, pareil et différemment, chaque conflit, et par propriété : chacun garde ce qu'un des deux côtés a dit de lui, et deux réponses acceptées dans un ordre le sont dans l'autre, aux mêmes parts.
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris.
 
