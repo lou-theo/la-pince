@@ -1,5 +1,6 @@
 import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType, TagTypeId } from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
@@ -151,6 +152,7 @@ export function GroupHome({
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [savedFilter, setFilter] = useListFilter(token);
   const toCompletePill = useRef<HTMLButtonElement>(null);
+  const filtersOpener = useRef<HTMLButtonElement>(null);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   // The type of the block « Par étiquette », kept the same way; the first type with a tag in the filters when unset or no longer in the group.
@@ -297,6 +299,7 @@ export function GroupHome({
             deleted={deleted}
             variant={chrome.filters}
             toCompletePill={toCompletePill}
+            opener={filtersOpener}
             lead={
               chrome.filters === 'stats' ? (
                 <StatsPerson
@@ -386,7 +389,11 @@ export function GroupHome({
             tagType={statsTagType}
             onTagType={setStatsTagType}
             onWithoutToComplete={() => {
-              setFilter({ ...filter, toComplete: false });
+              // The button touched leaves: the focus goes to the one that opens the filters, which the same render may replace.
+              flushSync(() => {
+                setFilter({ ...filter, toComplete: false });
+              });
+              filtersOpener.current?.focus();
             }}
           />
         </Route>

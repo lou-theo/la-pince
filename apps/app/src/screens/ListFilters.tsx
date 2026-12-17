@@ -31,6 +31,8 @@ interface ListFilterBarProps {
   readonly variant: 'list' | 'stats';
   /** The pill « À compléter » of the list, which takes the focus of the banner that presses it. */
   readonly toCompletePill: RefObject<HTMLButtonElement | null>;
+  /** The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other. */
+  readonly opener: RefObject<HTMLButtonElement | null>;
   /** Put first in the band, the statistics' choice of a person. */
   readonly lead?: ReactNode;
 }
@@ -47,6 +49,7 @@ export function ListFilterBar({
   deleted,
   variant,
   toCompletePill,
+  opener,
   lead,
 }: ListFilterBarProps): ReactNode {
   const stats = variant === 'stats';
@@ -55,8 +58,6 @@ export function ListFilterBar({
     onListChange(stats ? { ...next, deleted: listFilter.deleted } : next);
   };
   const dialog = useRef<HTMLDialogElement>(null);
-  // The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other.
-  const opener = useRef<HTMLButtonElement>(null);
   // The day the period counts from, shared with the sheet.
   const today = useToday();
   // The statistics count no operation that waits: their sheet offers the months and says the results they show.

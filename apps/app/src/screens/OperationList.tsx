@@ -65,11 +65,11 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
       ) : filter.toComplete ? (
         <div className={styles.days}>
           {[
-            { heading: m.list_group_mine({ count: String(groups.mine.length) }), color: styles.mine, expenses: groups.mine },
-            { heading: m.list_group_others({ count: String(groups.others.length) }), color: undefined, expenses: groups.others },
-          ].map(({ heading, color, expenses }) =>
+            { role: 'mine', heading: m.list_group_mine({ count: String(groups.mine.length) }), color: styles.mine, expenses: groups.mine },
+            { role: 'others', heading: m.list_group_others({ count: String(groups.others.length) }), color: undefined, expenses: groups.others },
+          ].map(({ role, heading, color, expenses }) =>
             expenses.length === 0 ? null : (
-              <section key={heading} className={styles.day}>
+              <section key={role} className={styles.day}>
                 <h2 className={`${styles.dayHeading ?? ''} ${color ?? ''}`}>{heading}</h2>
                 <ul className={styles.list}>
                   {expenses.map((operation) => (

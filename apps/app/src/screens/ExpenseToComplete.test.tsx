@@ -271,6 +271,26 @@ describe('the filter « À compléter »', () => {
     expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
   });
 
+  it('has no banner over a search, which its touch would leave in force', async () => {
+    const { user } = await open('/', group());
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.type(screen.getByRole('searchbox'), 'bar');
+    expect(line(/^Bar/)).toContain('60,00 €');
+    expect(banner()).toBeNull();
+  });
+
+  it('keeps the focus on a line when another phone completes the other one of its group', async () => {
+    const before = bar({ m1: 1_000 });
+    const { user, changes } = await open('/', [before, bar({}, { payer: 'm3', participants: ['m2', 'm3'] }, { id: 'op-pizzas', title: 'Pizzas' })]);
+    await user.click(pill());
+    const kept = screen.getByRole('link', { name: /^Pizzas/ });
+    kept.focus();
+    changes.push({ ...complete(), createdSeq: before.createdSeq });
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByRole('heading', { name: 'Je dois compléter · 1' })).toBeDefined();
+    expect(document.activeElement).toBe(kept);
+  });
+
   it('says there is none once the last one is completed', async () => {
     const before = bar({ m1: 1_000 });
     const { user, changes } = await open('/', [before]);
@@ -296,6 +316,14 @@ describe('the filter « À compléter »', () => {
     await user.click(screen.getByRole('button', { name: 'Retirer « À compléter »' }));
     expect(page()).toBe(alone);
     expect(page()).toContain('20,00 €');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Modifier les filtres : Me concerne' }));
+    // Alone, the summary gives its place to « Filtres ».
+    await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
+    await user.click(screen.getByRole('link', { name: 'Dépenses' }));
+    await user.click(pill());
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer « À compléter »' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filtres' }));
   });
 });
 
