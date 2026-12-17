@@ -19,7 +19,7 @@ test('an expense to complete shows on both phones without changing a balance, th
     }
     return member.id;
   };
-  // No screen enters one yet: every revision is written through the API, a bar of 60,00 € Basile paid for the three.
+  // Every revision is written through the API, a bar of 60,00 € Basile paid for the three.
   const write = async (revision: number, amounts: Readonly<Record<string, number>>) => {
     const id = `e2e-bar-${info.project.name}`;
     const entry = {
@@ -56,7 +56,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await expect(pill).toHaveAttribute('aria-pressed', 'true');
   await expect(pill).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Je dois compléter · 1' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /^Bar du port.*60,00\s€ ·\s8\sdéc\./ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Bar du port.*60,00\s€\s·\s8\sdéc\./ })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toContainText(
     /Pas encore dans les soldes60,00\s€1 dépenseje dois la compléter/,
   );

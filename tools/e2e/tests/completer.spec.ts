@@ -100,7 +100,7 @@ test('an expense completed from two browsers, one without network, counts to the
   await context.close();
 });
 
-test('an expense added to complete without network, then completed from another browser, counts to the cent on both', async ({
+test('an expense added to complete without network, then found by its banner and completed from another browser, counts to the cent on both', async ({
   page,
   browser,
   context: phone,
@@ -146,6 +146,12 @@ test('an expense added to complete without network, then completed from another 
     .toBe(0);
   await synced(page);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
+  // It expects Capucine alone: counted by the pill, without a banner for who entered it.
+  const pill = (on: Page) => on.getByRole('button', { name: /^À compléter/ });
+  const banner = (on: Page) => on.getByRole('button', { name: /^Je dois compléter/ });
+  await openTab(page, 'Dépenses');
+  await expect(pill(page)).toHaveAccessibleName('À compléter, 1 dépense');
+  await expect(banner(page)).toHaveCount(0);
 
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -153,6 +159,9 @@ test('an expense added to complete without network, then completed from another 
   await synced(other);
   expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
   await openTab(other, 'Dépenses');
+  await expect(pill(other)).toHaveAccessibleName('À compléter, 1 dépense');
+  await expect(banner(other)).toHaveText(/^Je dois compléter 1 dépense\s*Bar du vieux port$/);
+  await banner(other).click();
   await other.getByRole('link', { name: /^Bar du vieux port/ }).click();
   await other.getByRole('link', { name: 'Compléter' }).click();
   await other.getByLabel('Montant de Capucine (moi)', { exact: true }).fill('25,05');
@@ -166,6 +175,17 @@ test('an expense added to complete without network, then completed from another 
         return balances(on);
       })
       .toStrictEqual(counted);
+  }
+  // Nothing left to complete, the filters of the banner still on where it was touched.
+  await openTab(other, 'Dépenses');
+  await expect(other.getByText('Aucune dépense à compléter.')).toBeVisible();
+  await pill(other).click();
+  await other.getByRole('button', { name: 'Me concerne' }).click();
+  await openTab(page, 'Dépenses');
+  for (const on of [other, page]) {
+    await expect(on.getByRole('link', { name: /^Bar du vieux port/ })).toBeVisible();
+    await expect(banner(on)).toHaveCount(0);
+    await expect(pill(on)).toHaveText('À compléter');
   }
   await context.close();
 });
