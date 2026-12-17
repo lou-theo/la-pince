@@ -338,6 +338,12 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, ne donne rien à compter aux statistiques sous son filtre, puis compte au centime une fois complète.
 
-Bout en bout (`completer.spec.ts`) : ajoutée à compléter sans réseau, retrouvée par le bandeau et complétée d'un autre navigateur, d'où le bandeau part, le nombre de la pastille partant sur les deux, mêmes soldes au centime avant et après ; complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
+Bout en bout (`completer.spec.ts`), trois téléphones : ajoutée avec deux plats à personne, complétée par les deux autres, la réponse saisie la première, hors ligne, arrivant la dernière ; à chaque étape, soldes et statistiques des trois identiques à ceux d'avant, puis changés du montant exact.
+
+Même fichier, deux téléphones : une dépense complète rouverte par un plat retiré sort des soldes avec l'argent rendu sur elle, et les deux y reviennent au centime ; supprimée pendant qu'une réponse attend hors ligne, rien ne la ramène, puis restaurée elle se complète.
+
+Même fichier, deux téléphones : ajoutée à compléter sans réseau, retrouvée par le bandeau et complétée de l'autre, d'où le bandeau part, le nombre de la pastille partant sur les deux, mêmes soldes au centime avant et après ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.
 
 Bout en bout du bouton, dans le même fichier : « Relancer » depuis un téléphone, « déjà envoyé » sur l'autre, puis plus de bouton une fois la dépense complète. Les abonnements y portent une clé invalide, sur laquelle le Worker s'arrête avant tout envoi, comme dans les captures.
+
+Bout en bout (`depense-avec-ticket.spec.ts`) : un ticket enregistré avec des plats à attribuer, complété d'un autre téléphone, compte au centime, sa capture et la marque de ses frais gardées.
