@@ -450,6 +450,23 @@ describe('the identifier of a separate amount added', () => {
     expect(saved.items.map((item) => item.id)).toStrictEqual(['i1', 'i2', 'i3', 'i4', 'i5', 'i6']);
     expect(withItemIds({ ...ordinary(), kind: 'income' }).items.every((item) => item.id === undefined)).toBe(true);
   });
+
+  it('is written on no income, nor the mark once « Partager à N » shares what its amounts leave', () => {
+    const income: FormState = {
+      ...apply(
+        newExpense({ id: opId, me, today: '2026-12-08' }),
+        { type: 'amount', value: '30' },
+        { type: 'checkAll', members: [me, basile] },
+        { type: 'tab', mode: 'amounts' },
+        typed(me, '10'),
+        typed(basile, '10'),
+      ),
+      kind: 'income',
+    };
+    const entry = entryOf(apply(income, { type: 'shareRest' }));
+    expect(entry).toMatchObject({ version: 2, kind: 'income' });
+    expect(entry.version === 2 ? entry.items : undefined).toStrictEqual([{ amount: 1_000, members: [me, basile] }]);
+  });
 });
 
 const participants = ['me', 'basile', 'firmin', 'isidore', 'octave'];

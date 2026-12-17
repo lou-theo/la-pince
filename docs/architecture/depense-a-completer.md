@@ -144,7 +144,7 @@ Des plats et une remise à personne s'y partagent ensemble, le bouton disant « 
 
 À la modification d'une dépense complète, `people` et `nothing` ne se demandent que si la répartition a changé : corriger un titre, ou le nom d'un montant à part, n'en pose aucune. Une dépense ouverte à compléter n'en pose pas non plus, sauf si une réponse encore dans la file l'avait complétée.
 
-`shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété) ; les identifiants des montants à part ne sont tirés que pour `waiting`.
+`shared` écrit la même saisie, au centime, qu'un enregistrement sans question quand celui-ci était possible (testé par propriété).
 
 ## Réponse envoyée
 

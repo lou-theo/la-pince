@@ -280,10 +280,15 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       if (rest === undefined) {
         return state;
       }
-      // Common costs, except on an expense where someone has nothing: their part is then what they have of their own.
+      // Common costs of an expense, except where someone has nothing: their part is then what they have of their own.
       const left = completionIn(state);
       const own = left !== undefined && left.missing.length > 0;
-      const shared: ItemDraft = { ...(own ? {} : { common: true }), label: '', amount: centsToInput(rest), members: [...state.checked] };
+      const shared: ItemDraft = {
+        ...(own || state.kind !== 'expense' ? {} : { common: true }),
+        label: '',
+        amount: centsToInput(rest),
+        members: [...state.checked],
+      };
       return { ...state, items: [...state.items, shared] };
     }
     case 'giveRest': {
