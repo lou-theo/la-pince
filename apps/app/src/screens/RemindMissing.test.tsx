@@ -48,8 +48,7 @@ const comeBack = () => {
 type Opened = Awaited<ReturnType<typeof open>>;
 
 const button = (name = 'Relancer') => screen.getByRole('button', { name });
-const note = () =>
-  spokenText(screen.getByText(/aujourd'hui|notifications|Réessaie|demande une connexion|entre-temps|Pas de réponse/)).replace(/\s+/g, ' ');
+const note = () => spokenText(screen.getByText(/aujourd'hui|notifications|Réessaie|demande une connexion|entre-temps/)).replace(/\s+/g, ' ');
 const page = () => spokenText(document.body).replace(/\s+/g, ' ');
 const greyed = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true';
 /** The requests about reminders, `down` failing them while `lost` says so. */
@@ -168,7 +167,7 @@ describe('« Relancer »', () => {
     const { user, reminded } = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), { down: watched(() => lost).down });
     await user.click(button());
     await waitFor(() => {
-      expect(note()).toBe("Pas de réponse : le rappel n'est peut-être pas parti. Réessaie.");
+      expect(note()).toBe('Envoi du rappel non confirmé. Réessaie.');
     });
     expect(greyed(button())).toBe(false);
     lost = false;
@@ -185,12 +184,44 @@ describe('« Relancer »', () => {
     });
     await opened.user.click(button());
     await waitFor(() => {
-      expect(note()).toBe("Le rappel n'est pas parti. Réessaie.");
+      expect(note()).toBe('Envoi du rappel non confirmé. Réessaie.');
     });
     opened.reminded.add('m3');
     comeBack();
     await waitFor(() => {
       expect(note()).toBe("Rappel déjà envoyé aujourd'hui");
+    });
+  });
+
+  it('keeps telling a failure that came while the app was coming back to the foreground', async () => {
+    let fail: () => void = () => undefined;
+    let reads = 0;
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      answer: (url) => {
+        if (url.includes('/reminders?')) {
+          reads += 1;
+        }
+        return url.endsWith('/reminders')
+          ? new Promise((resolve) => {
+              fail = () => {
+                resolve(json({}, 500));
+              };
+            })
+          : undefined;
+      },
+    });
+    await opened.user.click(button());
+    comeBack();
+    const before = reads;
+    fail();
+    await waitFor(() => {
+      expect(reads).toBe(before + 1);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(note()).toBe('Envoi du rappel non confirmé. Réessaie.');
+    comeBack();
+    await waitFor(() => {
+      expect(page()).not.toContain('non confirmé');
     });
   });
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { GroupView } from './view.ts';
 
-type Outcome = 'sent' | 'nobody' | 'failed' | 'unanswered' | 'changed';
+type Outcome = 'sent' | 'nobody' | 'failed' | 'changed';
 
 // The day a reminder counts for, the server's (UTC).
 const today = () => Math.floor(Date.now() / 86_400_000);
@@ -14,7 +14,7 @@ export interface Reminder {
   /** Whether the instance sends notifications at all, as far as the phone knows. */
   readonly possible: boolean;
   readonly busy: boolean;
-  /** What my last touch of the day did: reminded someone, nobody when all already were, failed, had no answer, or came after the expense changed. */
+  /** What my last touch of the day did: reminded someone, nobody when all already were, was not confirmed, or came after the expense changed. */
   readonly outcome: Outcome | undefined;
   readonly ask: () => void;
 }
@@ -28,7 +28,7 @@ export interface Reminder {
 export function useReminder(view: GroupView, operation: OperationId, others: readonly MemberId[]): Reminder {
   const { reminders, me } = view;
   const online = view.edit.online;
-  const [known, setKnown] = useState<{ readonly state: RemindersResponse; readonly to: string }>();
+  const [known, setKnown] = useState<{ readonly state: RemindersResponse; readonly to: string; readonly day: number }>();
   const [possible, setPossible] = useState(true);
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState<{ readonly outcome: Outcome; readonly to: string; readonly day: number }>();
@@ -50,6 +50,8 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
         missed.current = true;
         return;
       }
+      const afterTouch = missed.current;
+      missed.current = false;
       turn.current += 1;
       const mine = turn.current;
       const result = await reminders.read(operation, me);
@@ -57,10 +59,12 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
         return;
       }
       if (result.ok) {
-        setKnown({ state: result.value, to });
+        setKnown({ state: result.value, to, day: today() });
         setPossible(true);
-        // A failure told before is out of date; what a touch sent is not.
-        setTold((last) => (last?.outcome === 'sent' || last?.outcome === 'nobody' ? last : undefined));
+        // A failure told before is out of date, unless it was only just told; what a touch sent is not.
+        if (!afterTouch) {
+          setTold((last) => (last?.outcome === 'sent' || last?.outcome === 'nobody' ? last : undefined));
+        }
       } else if (result.error === 'notifications_disabled') {
         setPossible(false);
       }
@@ -90,21 +94,20 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
     sending.current = false;
     setBusy(false);
     if (result.ok) {
-      setKnown({ state: result.value, to });
+      setKnown({ state: result.value, to, day: today() });
       tell(result.value.sent > 0 ? 'sent' : 'nobody');
     } else if (result.error === 'notifications_disabled') {
       setPossible(false);
     } else {
-      tell(result.error === 'operation_not_waiting' ? 'changed' : result.error === 'network' ? 'unanswered' : 'failed');
+      tell(result.error === 'operation_not_waiting' ? 'changed' : 'failed');
     }
     if (missed.current) {
-      missed.current = false;
       setRound((last) => last + 1);
     }
   };
 
   return {
-    state: known?.to === to ? known.state : undefined,
+    state: known?.to === to && known.day === today() ? known.state : undefined,
     possible,
     busy,
     outcome: told?.to === to && told.day === today() ? told.outcome : undefined,
