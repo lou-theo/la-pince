@@ -16,6 +16,8 @@ import {
 } from '@la-pince/core';
 import { z } from 'zod';
 
+import { toBase64Url } from './vapid.ts';
+
 // Raw statements throughout, so that one style serves the guarded insert and the lists, passed as one JSON parameter (`json_each`) since D1
 // takes at most 100 parameters per statement. Table and column names follow `schema.ts`.
 
@@ -262,6 +264,20 @@ export function log(line: Readonly<Record<string, unknown>>): void {
 /** Sends a request: `fetch`, played by the tests. */
 export type Send = (endpoint: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * The topic of a reminder (RFC 8030, section 5.4): the push service drops the one still waiting for the phone when the next of the same group arrives,
+ * which counts every expense again. Nothing for any other message, each telling something of its own. The push service reads it: the secret it does not
+ * have, drawn by each phone, keeps it from telling the group, or that two phones share one.
+ */
+async function topicOf({ groupId, keys, message }: NotificationMessage): Promise<string | undefined> {
+  if (message.type !== 'operations' || !message.notices.every((notice) => notice.kind === 'reminder')) {
+    return undefined;
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`reminder ${groupId} ${keys.auth}`));
+  // 24 bytes make the 32 characters of base64url a topic may have at most.
+  return toBase64Url(new Uint8Array(digest, 0, 24));
+}
+
 type Outcome = 'sent' | 'gone' | 'refused' | 'retry' | 'invalid';
 
 async function pushRequest(message: NotificationMessage, vapid: { subject: string; publicKey: string; privateKey: string }): Promise<RequestInit> {
@@ -270,11 +286,22 @@ async function pushRequest(message: NotificationMessage, vapid: { subject: strin
   // Padded with spaces, which JSON reads past, rather than by the library, which pads every record to 4096 bytes.
   const plaintext = new Uint8Array(Math.max(MAX_PUSH_BYTES, json.byteLength)).fill(0x20);
   plaintext.set(json);
-  const [{ headers }, body] = await Promise.all([vapidHeaders(subscription, vapid), encryptNotification(subscription, plaintext, { pad: false })]);
+  const [{ headers }, body, topic] = await Promise.all([
+    vapidHeaders(subscription, vapid),
+    encryptNotification(subscription, plaintext, { pad: false }),
+    topicOf(message),
+  ]);
   return {
     method: 'post',
     // A day, then the push service drops it: a phone off for longer catches up when the app opens.
-    headers: { ...headers, ttl: '86400', urgency: 'normal', 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream' },
+    headers: {
+      ...headers,
+      ttl: '86400',
+      urgency: 'normal',
+      ...(topic === undefined ? {} : { topic }),
+      'content-encoding': 'aes128gcm',
+      'content-type': 'application/octet-stream',
+    },
     body,
   };
 }
