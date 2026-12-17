@@ -115,7 +115,7 @@ interface LineProps {
   readonly view: GroupView;
   readonly operation: ShownOperation;
   readonly icon: Emoji | undefined;
-  /** Its day, said on the line where no heading says it. */
+  /** Its day, said on the line where no heading says it; no-break spaces hold it together, and in the message the dot before it to the amount. */
   readonly day?: string;
 }
 
