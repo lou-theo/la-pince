@@ -20,9 +20,8 @@ import {
  * separate amounts leave to the others (and each one's part of it beside separate amounts), how much they go over the total, what they leave to
  * nobody once every line is typed, or that they make the total (`eachOwn` beside separate amounts). By shares: their number and the amount of one,
  * what the separate amounts leave to share. Whatever the tab, discounts that take the whole amount entered (`discounts`). None while the total
- * cannot be read. On an expense to complete, what nothing covers of the total: `toComplete` while someone has nothing, `taker` the only one it would go
- * to, `unassigned` otherwise; then who has nothing once nothing is left (`withoutAnything`), the discounts for nobody, and nothing while separate amounts
- * are left to give, which their own heading says.
+ * cannot be read. On an expense to complete, what is missing first, `taker` being the only one the rest would go to; nothing while separate amounts are
+ * left to give, which their own heading says (`dishesHeading`).
  */
 export type SplitHeading =
   | { readonly kind: 'typeEach' | 'equalForNow' | 'matches' | 'eachOwn' }

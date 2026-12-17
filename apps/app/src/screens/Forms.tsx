@@ -111,6 +111,7 @@ export function EditExpense({ view, expense }: { readonly view: GroupView; reado
     <OperationForm
       view={view}
       initial={isToComplete(expense) ? editWaiting(expense) : editForm(expense)}
+      // An income given back on an expense to complete waits with it.
       refunded={refundedTotal(refundsOf(view.alive, expense.id))}
       editing
     />

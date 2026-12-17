@@ -128,6 +128,8 @@ describe('the form of an expense to complete', () => {
     const { user, queued } = openForm(bar({}, { title: 'Pizza' }));
     // The row suggests a pizza once the emoji are read, none selected.
     await screen.findByRole('button', { name: /pizza/i });
+    // A space at the end is no other title: it is saved without it.
+    await user.type(screen.getByRole('textbox', { name: 'Quoi' }), ' ');
     const amount = screen.getByRole('textbox', { name: 'Montant' });
     await user.clear(amount);
     await user.type(amount, '70');
@@ -210,6 +212,16 @@ describe('the dishes of an expense to complete', () => {
       expect(queued).toHaveLength(1);
     });
     expect(entryOf(queued[0])).toMatchObject({ version: 2, items: [{ id: 'i1' }, { id: 'i2' }, { id: 'i3' }, { id: 'i4', common: true }] });
+  });
+});
+
+describe('the parts of an expense to complete with a discount', () => {
+  it('say what each one has yet, nobody owing anything to who has not taken anything', async () => {
+    const promo = { id: 'i5', label: 'Promo', amount: -1_200, members: all };
+    const current = entryOf(dishes());
+    await openSplit(bar({ items: [...(current?.version === 3 ? (current.items ?? []) : []), promo] }));
+    expect(page()).toMatch(/Chloé.*à compléter/);
+    expect(page()).not.toMatch(/doit/);
   });
 });
 

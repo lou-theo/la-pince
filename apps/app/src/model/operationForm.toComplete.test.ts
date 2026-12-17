@@ -199,6 +199,12 @@ describe('what an expense to complete counts', () => {
     const shares = provisionalEffect(opened(bar()))?.shares ?? [];
     expect(Object.fromEntries(shares.map((share) => [share.member, share.amount]))).toStrictEqual({ me: 1_490, basile: 1_790, firmin: 1_250 });
     expect(provisionalEffect(opened(v3(6_000)))).toBeUndefined();
+    const parts = { me: 100, basile: 1_400, firmin: 1_350, isidore: 100 };
+    const partsOf = (form: FormState) => Object.fromEntries((provisionalEffect(form)?.shares ?? []).map((share) => [share.member, share.amount]));
+    expect(partsOf(opened(pizzas()))).toStrictEqual(parts);
+    // A discount that reaches what is given yet is left out, for the parts to show.
+    const off: FormAction = { type: 'item', index: undefined, item: { label: 'Promo', amount: '35', members: [...four], discount: true } };
+    expect(partsOf(apply(opened(pizzas()), off))).toStrictEqual(parts);
   });
 });
 
@@ -272,12 +278,28 @@ describe('the pizzas, dish by dish', () => {
     expect(apply(some, { type: 'toggle', member: isidore }).items[DELIVERY]?.members).toStrictEqual([me, basile]);
   });
 
-  it('takes the mark off common costs left without anyone, which the entry refuses', () => {
-    const form = give(opened(pizzas()), DELIVERY);
-    expect(form.items[DELIVERY]).toStrictEqual({ id: 'i6', label: 'Frais de livraison', amount: '4,00', members: [] });
-    expect(apply(opened(pizzas()), { type: 'uncheckAll' }).items[DELIVERY]).not.toHaveProperty('common');
-    const alone = opened(v3(6_000, { participants: [me], items: [{ id: 'i1', amount: 400, members: [me], common: true }] }));
-    expect(apply(alone, { type: 'toggle', member: me }).items[0]).not.toHaveProperty('common');
+  it('writes common costs left without anyone unmarked, which the entry refuses, the mark coming back with someone', () => {
+    const emptied = give(opened(pizzas()), DELIVERY);
+    const entry = entryOf(emptied);
+    expect(entry.version === 3 ? entry.items?.[DELIVERY] : undefined).toStrictEqual({
+      id: 'i6',
+      label: 'Frais de livraison',
+      amount: 400,
+      members: [],
+    });
+    // Emptied then given to everyone again, the delivery is still nobody's own: the expense says the same as when it opened.
+    const again = give(emptied, DELIVERY, ...four);
+    expect(hasChanged(opened(pizzas()), again)).toBe(false);
+    expect(entryOf(again)).toStrictEqual(entryV3Schema.parse(pizzas()));
+    const unchecked = apply(opened(pizzas()), { type: 'uncheckAll' }, { type: 'checkAll', members: four });
+    expect(unchecked.items[DELIVERY]).toMatchObject({ common: true, members: [...four] });
+  });
+
+  it('leaves common costs changed to a discount to those they were for', () => {
+    const form = apply(opened(pizzas()), { type: 'toggle', member: isidore });
+    const item = form.items[DELIVERY];
+    const off = apply(form, { type: 'item', index: DELIVERY, item: { label: '', amount: '4', members: [], ...item, discount: true } });
+    expect(apply(off, { type: 'toggle', member: isidore }).items[DELIVERY]?.members).toStrictEqual([me, basile, firmin]);
   });
 });
 
@@ -317,10 +339,26 @@ describe('what is left of the bar', () => {
     expect(Object.values(sharesOf(shared)).reduce((sum, amount) => sum + amount, 0)).toBe(6_000);
   });
 
-  it('shares it as common costs when a dish is left to give, someone having nothing until it is', () => {
+  it('shares it the same whether a dish is given before or after, as what those who have nothing take', () => {
     const form = opened(v3(6_000, { items: [{ id: 'i1', amount: 1_000, members: [] }] }));
     expect(splitHeading(form)).toStrictEqual({ kind: 'unassigned', amount: 5_000 });
-    expect(apply(form, { type: 'shareRest' }).items[1]).toMatchObject({ common: true, amount: '50,00' });
+    const sharedFirst = give(apply(form, { type: 'shareRest' }), 0, me);
+    const givenFirst = apply(give(form, 0, me), { type: 'shareRest' });
+    for (const done of [sharedFirst, givenFirst]) {
+      expect(entryOf(done)).toMatchObject({ version: 2 });
+      expect(done.items[1]).not.toHaveProperty('common');
+      expect(sharesOf(done)).toStrictEqual({ me: 2_250, basile: 1_250, firmin: 1_250, isidore: 1_250 });
+    }
+  });
+
+  it('gives it to nobody while a dish is left to give too', () => {
+    const form = opened({ ...bar(), items: [{ id: 'i1', amount: 500, members: [] }] });
+    expect(completionIn(form)).toMatchObject({ looseRest: 970, missing: [isidore] });
+    expect(restTaker(form)).toBeUndefined();
+  });
+
+  it('says a share that comes out at 0 instead of saving an expense that leaves someone out', () => {
+    expect(readEntry(apply(opened(v3(1)), { type: 'shareRest' }))).toMatchObject({ ok: false, errors: { lines: {} } });
   });
 
   it('has nothing to give nor to share once the amounts make the total', () => {

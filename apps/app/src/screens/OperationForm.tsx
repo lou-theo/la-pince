@@ -72,7 +72,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   const rowOf = (title: string, emoji: FormState['emoji']): EmojiRow => {
     const row = suggestedRow(title, emoji);
     // Completing an expense gives it no emoji it did not have: the one suggested is for a title being typed.
-    return first.toComplete === true && emoji === undefined && title === first.title ? { ...row, selected: undefined } : row;
+    return first.toComplete === true && emoji === undefined && title.trim() === first.title.trim() ? { ...row, selected: undefined } : row;
   };
   // The day against which the date box says “aujourd’hui” or “hier”, and a capture without a year is read.
   const [today] = useState(() => localDay(new Date()));

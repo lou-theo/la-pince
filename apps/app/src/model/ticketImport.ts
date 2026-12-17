@@ -316,7 +316,7 @@ export function ticketReducer(state: FormState, action: TicketAction): FormState
     ...next,
     items: next.items.map((item) =>
       follows(item) && (item.members.length !== next.checked.length || item.members.some((member, index) => member !== next.checked[index]))
-        ? { ...item, ...(item.read?.list === 'fees' ? { common: true } : {}), members: [...next.checked] }
+        ? { ...item, members: [...next.checked] }
         : item,
     ),
   };

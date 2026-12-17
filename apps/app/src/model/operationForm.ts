@@ -52,7 +52,7 @@ export type SplitMode = 'equal' | 'amounts' | 'weights';
 export interface ItemDraft {
   /** The identifier of the saved separate amount opened, written again with it whatever changes; absent for one added here (`withItemIds`). */
   readonly id?: ItemId;
-  /** Common costs: as the separate amount opened says, a fee read on a receipt, or what « Partager à N » shared; not saved on a discount. */
+  /** Common costs: as the separate amount opened says, a fee read on a receipt, or what « Partager à N » shared; not saved on a discount nor without anyone. */
   readonly common?: true;
   /** What it is, optional: empty or spaces only, it is saved without a label. */
   readonly label: string;
@@ -176,18 +176,12 @@ const without = <T>(record: Readonly<Record<MemberId, T>>, member: MemberId) =>
 
 const ONE_SHARE = 100;
 
-/** Common costs left without anyone are a separate amount like any other, to be given: the entry refuses the mark without members. */
-function unmarkedIfEmpty(item: ItemDraft): ItemDraft {
-  const { common, ...unmarked } = item;
-  return common === true && item.members.length === 0 ? unmarked : item;
-}
-
 /** On an expense to complete, the common costs shared between everyone checked, to share with those who are `added` too. */
 const commonWith = (state: FormState, added: readonly MemberId[]): readonly ItemDraft[] =>
   state.toComplete !== true
     ? state.items
     : state.items.map((item) =>
-        item.common === true && state.checked.every((member) => item.members.includes(member))
+        item.common === true && item.discount !== true && state.checked.every((member) => item.members.includes(member))
           ? { ...item, members: [...item.members, ...added] }
           : item,
       );
@@ -234,7 +228,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         checked: state.checked.filter((member) => member !== action.member),
         amounts: without(state.amounts, action.member),
         weights: without(state.weights, action.member),
-        items: state.items.map((item) => unmarkedIfEmpty({ ...item, members: item.members.filter((member) => member !== action.member) })),
+        items: state.items.map((item) => ({ ...item, members: item.members.filter((member) => member !== action.member) })),
       };
     }
     case 'receiver':
@@ -253,7 +247,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         ),
       };
     case 'uncheckAll':
-      return { ...state, checked: [], amounts: {}, weights: {}, items: state.items.map((item) => unmarkedIfEmpty({ ...item, members: [] })) };
+      return { ...state, checked: [], amounts: {}, weights: {}, items: state.items.map((item) => ({ ...item, members: [] })) };
     case 'equalize':
       // It would erase what everyone answered.
       return state.toComplete === true ? state : { ...state, mode: 'equal', amounts: {}, weights: {}, items: [] };
@@ -268,13 +262,14 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       const next = action.step > 0 ? Math.min(MAX_WEIGHT_HUNDREDTHS, current + ONE_SHARE) : Math.max(ONE_SHARE, current - ONE_SHARE);
       return { ...state, weights: { ...state.weights, [action.member]: weightToInput(next) } };
     }
-    case 'item': {
-      const changed = unmarkedIfEmpty(action.item);
+    case 'item':
       return {
         ...state,
-        items: action.index === undefined ? [...state.items, changed] : state.items.map((item, index) => (index === action.index ? changed : item)),
+        items:
+          action.index === undefined
+            ? [...state.items, action.item]
+            : state.items.map((item, index) => (index === action.index ? action.item : item)),
       };
-    }
     case 'removeItem':
       return { ...state, items: state.items.filter((_, index) => index !== action.index) };
     case 'shareRest': {
@@ -283,9 +278,9 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       if (rest === undefined) {
         return state;
       }
-      // Common costs, except when sharing them completes an expense where someone has nothing: their part is then what they have of their own.
+      // Common costs, except on an expense where someone has nothing: their part is then what they have of their own.
       const left = completionIn(state);
-      const own = left !== undefined && left.missing.length > 0 && left.left === left.looseRest;
+      const own = left !== undefined && left.missing.length > 0;
       const shared: ItemDraft = { ...(own ? {} : { common: true }), label: '', amount: centsToInput(rest), members: [...state.checked] };
       return { ...state, items: [...state.items, shared] };
     }
@@ -864,13 +859,16 @@ export function withItemIds(state: FormState, ordinary = IDENTIFIES_ORDINARY_ITE
   };
 }
 
-/** A separate amount as saved from the cents typed: its identifier and mark of common costs as opened, its label and description trimmed, each absent when empty; below zero for a discount. */
+/**
+ * A separate amount as saved from the cents typed: its identifier and mark of common costs as opened, its label and description trimmed, each absent
+ * when empty; below zero for a discount. Without anyone on an expense to complete, the entry refuses the mark: the form keeps it, for a gesture undone.
+ */
 function itemOf(item: ItemDraft, cents: number): NeutralItem {
   const label = item.label.trim();
   const description = (item.description ?? '').trim();
   return {
     ...(item.id === undefined ? {} : { id: item.id }),
-    ...(item.common === undefined || item.discount === true ? {} : { common: item.common }),
+    ...(item.common === undefined || item.discount === true || item.members.length === 0 ? {} : { common: item.common }),
     ...(label === '' ? {} : { label }),
     ...(description === '' ? {} : { description }),
     amount: item.discount === true ? -cents : cents,
@@ -887,7 +885,7 @@ function itemOf(item: ItemDraft, cents: number): NeutralItem {
 export function provisionalEffect(state: FormState): Effect | undefined {
   const payer = state.payer ?? state.checked[0];
   // A line being typed (« 12, ») or at 0 is left out until it reads, the others keeping their shares; so is a separate amount without anyone.
-  const items = state.items.flatMap((item) => {
+  const given = state.items.flatMap((item) => {
     const amount = typedCents(item.amount) ?? 0;
     return amount > 0 && item.members.length > 0 ? [itemOf(item, amount)] : [];
   });
@@ -908,12 +906,15 @@ export function provisionalEffect(state: FormState): Effect | undefined {
   // Every line typed without a total: they make it. On an expense to complete, what is given yet, the rest being nobody's.
   const total =
     state.toComplete === true
-      ? takenOf(lines, items)
+      ? takenOf(lines, given)
       : (typedTotal(state) ??
         (state.mode === 'amounts' && lines.every((line) => 'amount' in line) && state.amount.trim() === '' ? typedSum(state) : undefined));
   if (total === undefined || total === 0 || payer === undefined) {
     return undefined;
   }
+  // On an expense to complete, discounts that reach what is given yet would hide every part.
+  const off = given.reduce((sum, item) => sum + Math.max(0, -item.amount), 0);
+  const items = state.toComplete === true && off >= total ? given.filter((item) => item.amount > 0) : given;
   // Without the co-payers, which change who paid and no share: the shares show while their amounts are typed.
   const entry = writeEntry(state, payer, total, withoutIdleLines(lines, items, total), items, []);
   return entry === undefined ? undefined : computeEffect(state.id, entry);

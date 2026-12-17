@@ -283,7 +283,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
           <ul className={styles.lines}>
             {chosen.map((member) => {
               const share = shareOf(effect, member.id);
-              const owed = paid === undefined ? 0 : owedTo(paid, member.id);
+              const owed = paid === undefined || missing.includes(member.id) ? 0 : owedTo(paid, member.id);
               const name = view.nameOf(member.id);
               const error = lineMessage(lineErrors[member.id], weights);
               return weights ? (
@@ -830,7 +830,8 @@ function Shares({
                 income={state.kind === 'income'}
                 id={member.id}
                 shortName={shortName}
-                owed={paid === undefined ? 0 : owedTo(paid, member.id)}
+                // With a discount alone yet, nobody owes them: they have not taken anything.
+                owed={paid === undefined || missing.includes(member.id) ? 0 : owedTo(paid, member.id)}
                 mine={member.id === view.me}
                 missing={missing.includes(member.id)}
               />
