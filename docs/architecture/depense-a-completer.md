@@ -84,13 +84,17 @@ Les montants à part sans personne comptent dans les sommes du formulaire (`coun
 
 « Donner à Isidore » (« Prendre le reste » pour moi) écrit tout le reste comme montant de la seule personne à qui il manque quelque chose, quand aucun montant à part n'est à attribuer.
 
-« Partager à N » crée un montant à part en frais communs ; sans la marque quand ce geste termine une dépense où quelqu'un n'avait rien, sa part devenant ce qu'il a à lui.
+« Partager à N » crée un montant à part en frais communs ; sans la marque tant que quelqu'un n'avait rien, sa part devenant ce qu'il a à lui, qu'un plat reste à attribuer ou non.
 
 « Partager les N à M » donne tous les montants à payer sans personne, lus ou tapés, sans les marquer frais communs.
 
-Décocher un membre rend ses plats à attribuer ; des frais communs que plus personne ne partage perdent la marque, que le schéma refuse sans membre. Cocher un membre l'ajoute aux frais communs qui étaient pour tous les cochés.
+Décocher un membre rend ses plats à attribuer, et en cocher un l'ajoute aux frais communs qui étaient pour tous les cochés.
 
-L'étape de la répartition montre les champs des membres, ou à leur place « Part de chacun » repliée quand la dépense a des plats et qu'aucun montant n'était fixé à l'ouverture (`takesItems`) ; ce qui manque se dit alors au-dessus des plats. Ce que le formulaire a changé depuis son ouverture est teinté (`itemChanged`).
+Des frais communs que plus personne ne partage s'écrivent sans la marque, que le schéma refuse sans membre (`itemOf`) ; le formulaire la garde, pour que les redonner à quelqu'un revienne au même.
+
+L'étape de la répartition montre les champs des membres, ou à leur place « Part de chacun » repliée quand la dépense a des plats et qu'aucun montant n'était fixé à l'ouverture (`takesItems`) ; ce qui manque se dit alors au-dessus des plats.
+
+Un montant à part ajouté ou changé depuis l'ouverture du formulaire est teinté (`itemChanged`).
 
 La feuille d'un montant à part y accepte « Personne ».
 
