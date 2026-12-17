@@ -158,6 +158,10 @@ describe('what is left of an expense, shared between all from its detail', () =>
   it.each([
     ['someone has nothing', entryOf({ me: 2_000, basile: 2_000 })],
     ['a dish is for nobody', entryOf({ me: 1_000, basile: 1_000, firmin: 1_000 }, { items: [{ id: 'i1', amount: 1_000, members: [] }] })],
+    [
+      'it has as many dishes as an entry holds',
+      entryOf({}, { items: Array.from({ length: 100 }, (_, i) => ({ id: `i${String(i)}`, amount: 50, members: all })) }),
+    ],
     ['only a discount is', entryOf({ me: 2_000, basile: 2_000, firmin: 2_000 }, { items: [{ id: 'i1', amount: -100, members: [] }] })],
   ])('is not offered while %s', (_, entry) => {
     expect(completionOf(entry as never).complete).toBe(false);

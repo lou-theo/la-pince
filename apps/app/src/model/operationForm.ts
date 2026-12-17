@@ -121,7 +121,7 @@ export interface FormState {
    */
   readonly toComplete?: true;
   /** The version opened, which the revision saved says it starts from: that one whatever the phone receives meanwhile (`RevisionView.answerStart`). */
-  readonly basedOn?: AnswerStart;
+  readonly basedOn?: AnswerStart | undefined;
   readonly title: string;
   readonly date: string;
   /** Total of the expense or of the reimbursement; may stay empty when every member's amount is typed. */
@@ -483,13 +483,13 @@ export function editWaiting(expense: ShownOperation): FormState {
   return {
     ...openedFields(expense),
     toComplete: true,
-    ...(expense.answerStart === undefined ? {} : { basedOn: expense.answerStart }),
+    basedOn: expense.answerStart,
     mode: 'amounts',
     checked:
       entry.version === 3
         ? [...entry.participants]
         : [...new Set([...entry.lines.map((line) => line.member), ...items.flatMap((item) => item.members)])],
-    amounts: Object.fromEntries(entry.lines.flatMap((line) => ('amount' in line ? [[line.member, centsToInput(line.amount)]] : []))),
+    amounts: Object.fromEntries(entry.lines.filter((line) => 'amount' in line).map((line) => [line.member, centsToInput(line.amount)])),
     items: items.map(draftOf),
   };
 }
