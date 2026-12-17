@@ -4,21 +4,29 @@ import { memberNameSchema } from './group.ts';
 import { groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { type Operation, operationEffect, operationTitleSchema } from './operation.ts';
 
-/** What a revision did to its operation, from the point of view of a member who sees the operation in the list. */
-export const noticeKindSchema = z.enum(['added', 'changed', 'deleted']);
-export type NoticeKind = z.infer<typeof noticeKindSchema>;
+const noticeFields = { operationId: operationIdSchema, title: operationTitleSchema };
 
-/** One operation a notification tells about: what happened to it, its title in the revision, and who entered the revision. */
-export const noticeSchema = z.strictObject({
-  kind: noticeKindSchema,
-  operationId: operationIdSchema,
-  title: operationTitleSchema,
+/**
+ * What a revision did to its operation, from the point of view of a member who sees the operation in the list, with who entered it. `to_complete`
+ * (an expense misses something this member may give) and `completed` (it misses nothing any more) are read and not sent yet, a phone on an older app
+ * losing the whole message over a kind it does not know (docs/decisions/depense-a-completer.md).
+ */
+const authoredNoticeSchema = z.strictObject({
+  kind: z.enum(['added', 'changed', 'deleted', 'to_complete', 'completed']),
+  ...noticeFields,
   author: memberIdSchema,
 });
+export type AuthoredNotice = z.infer<typeof authoredNoticeSchema>;
+
+/** An expense still waiting for this member to complete it: nobody wrote anything, so no author. Read and not sent yet, like `to_complete`. */
+const reminderSchema = z.strictObject({ kind: z.literal('reminder'), ...noticeFields });
+
+/** One operation a notification tells about: what happened to it, and its title in the revision. */
+export const noticeSchema = z.discriminatedUnion('kind', [authoredNoticeSchema, reminderSchema]);
 export type Notice = z.infer<typeof noticeSchema>;
 
 // Members a version of an operation affects: its payers, co-payers included, and every member with a non-zero share (wider than “involved”); none
-// for a deletion.
+// for a deletion, nor for an expense to complete.
 function affectedMembers(operation: Operation | undefined): MemberId[] {
   const effect = operation === undefined ? undefined : operationEffect(operation);
   return effect === undefined ? [] : [...effect.payments.map((payment) => payment.member), ...effect.shares.map((share) => share.member)];
@@ -28,7 +36,7 @@ const lives = (version: Operation | undefined) => version !== undefined && !('de
 
 // What one member is told about an operation the batch wrote: the revisions entered by others than them, from the version just before the first of
 // them to the last of them, when one of these two versions affects them.
-function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]]): Notice | undefined {
+function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]]): AuthoredNotice | undefined {
   const byOthers = (version: Operation | undefined, index: number) => index > 0 && version?.author !== undefined && version.author !== member;
   const first = versions.findIndex(byOthers);
   const before = versions[first - 1];
@@ -50,9 +58,9 @@ function noticeFor(member: MemberId, versions: readonly [Operation | undefined, 
  * `previous` holds the version of each operation before the batch. A revision without an author, which only an import writes, tells no one, so
  * that importing a group again does not notify every member of its whole history.
  */
-export function noticesByMember(previous: ReadonlyMap<OperationId, Operation>, written: readonly Operation[]): Map<MemberId, Notice[]> {
+export function noticesByMember(previous: ReadonlyMap<OperationId, Operation>, written: readonly Operation[]): Map<MemberId, AuthoredNotice[]> {
   const revisions = Map.groupBy(written, (operation) => operation.id);
-  const byMember = new Map<MemberId, Notice[]>();
+  const byMember = new Map<MemberId, AuthoredNotice[]>();
   for (const [id, ofOperation] of revisions) {
     const versions = [previous.get(id), ...ofOperation] as const;
     // Added then deleted by the batch: whoever entered which revision, they came from one phone and nobody else saw any of them.
@@ -74,7 +82,7 @@ export const MAX_PUSH_NOTICES = 5;
 
 /**
  * What the service worker of a phone receives, encrypted for it alone: `test` when the person asked for a test notification, `operations` with the
- * first notices of a batch for the member the phone is subscribed as, each with the author's name at the time it was sent.
+ * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('test'), groupId: groupIdSchema }),
@@ -84,7 +92,7 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
       groupId: groupIdSchema,
       count: z.int().positive(),
       notices: z
-        .array(noticeSchema.extend({ authorName: memberNameSchema }))
+        .array(z.discriminatedUnion('kind', [authoredNoticeSchema.extend({ authorName: memberNameSchema }), reminderSchema]))
         .min(1)
         .max(MAX_PUSH_NOTICES),
     })

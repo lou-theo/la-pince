@@ -1,17 +1,18 @@
 import { type PushMessage, pushMessageSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { appMessageOf, notificationOf, notificationWindow, opensInstalledApp, pathOf } from './notification.ts';
 
 const group = { token: 'abcdefghijklmnopqrstuvwxyz_0123456789-AB', title: 'Week-end' };
-const notice = (kind: 'added' | 'changed' | 'deleted', title: string, operationId = 'op1') => ({
+const notice = (kind: 'added' | 'changed' | 'deleted' | 'to_complete' | 'completed', title: string, operationId = 'op1') => ({
   kind,
   operationId,
   title,
   author: 'm2',
   authorName: 'Bruno',
 });
-const operations = (count: number, notices: ReturnType<typeof notice>[]): PushMessage =>
+const operations = (count: number, notices: object[]): PushMessage =>
   pushMessageSchema.parse({ type: 'operations', groupId: 'week-end', count, notices });
 
 describe('notificationOf', () => {
@@ -30,6 +31,15 @@ describe('notificationOf', () => {
       body: 'Bruno a supprimé « Pizza »',
       path: `/g/${group.token}/operations/op1`,
     });
+  });
+
+  it('says an expense is to complete, complete, or still waiting, and opens it', () => {
+    const told = (one: object) => notificationOf(operations(1, [one]), group);
+    const path = `/g/${group.token}/operations/op1`;
+    expect(told(notice('to_complete', 'Pizzas'))).toStrictEqual({ title: 'Week-end', body: 'Bruno me laisse « Pizzas » à compléter', path });
+    expect(told(notice('completed', 'Pizzas'))).toStrictEqual({ title: 'Week-end', body: '« Pizzas » est complète et compte dans les soldes', path });
+    const reminder = { kind: 'reminder', operationId: 'op1', title: 'Pizzas' };
+    expect(told(reminder)).toStrictEqual({ title: 'Week-end', body: '« Pizzas » attend que je la complète', path });
   });
 
   it('lists the changes of a batch one per line, says how many more there were, and opens the group', () => {
@@ -54,6 +64,37 @@ describe('notificationOf', () => {
     const fallback = { title: 'La Pince', body: 'Du nouveau dans un de mes groupes.', path: '/' };
     expect(notificationOf(undefined, group)).toStrictEqual(fallback);
     expect(notificationOf(operations(1, [notice('added', 'Pizza')]), undefined)).toStrictEqual(fallback);
+  });
+});
+
+// What the service worker read of a push message before the expenses to complete, copied and never to change.
+describe('the service worker before the expenses to complete', () => {
+  const previousMessage = z.strictObject({
+    type: z.literal('operations'),
+    groupId: z.string(),
+    count: z.int().positive(),
+    notices: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['added', 'changed', 'deleted']),
+          operationId: z.string(),
+          title: z.string(),
+          author: z.string(),
+          authorName: z.string(),
+        }),
+      )
+      .min(1)
+      .max(5),
+  });
+  const shownBy = (message: PushMessage) => notificationOf(previousMessage.safeParse(message).success ? message : undefined, group);
+
+  it('loses the whole message over a kind it does not know, the changes beside it included, and opens the home', () => {
+    const added = notice('added', 'Pizza', 'a');
+    expect(shownBy(operations(1, [added])).body).toBe('Bruno a ajouté « Pizza »');
+    const fallback = { title: 'La Pince', body: 'Du nouveau dans un de mes groupes.', path: '/' };
+    expect(shownBy(operations(2, [added, notice('to_complete', 'Bar', 'b')]))).toStrictEqual(fallback);
+    expect(shownBy(operations(1, [notice('completed', 'Bar')]))).toStrictEqual(fallback);
+    expect(shownBy(operations(1, [{ kind: 'reminder', operationId: 'op1', title: 'Bar' }]))).toStrictEqual(fallback);
   });
 });
 

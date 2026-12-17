@@ -6,6 +6,7 @@ import {
   MAX_PUSH_NOTICES,
   type Notice,
   noticesByMember,
+  noticeSchema,
   pushKeyResponseSchema,
   pushMessageSchema,
   pushSubscriptionSchema,
@@ -210,6 +211,34 @@ describe('noticesByMember', () => {
 
 const keys = { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) };
 
+describe('noticesByMember about an expense to complete', () => {
+  const bar = (revisionId: string, lines: { member: string; amount: number }[]): Operation =>
+    operationSchema.parse({
+      id: 'bar',
+      revisionId,
+      title: 'Bar',
+      date: '2026-11-19',
+      author: 'max',
+      entry: { version: 3, kind: 'expense', payer: 'max', total: 2500, participants: ['lea', 'tom'], lines },
+    });
+  const opened = bar('rev-opened', [{ member: 'lea', amount: 1000 }]);
+  const complete = bar('rev-complete', [
+    { member: 'lea', amount: 1000 },
+    { member: 'tom', amount: 1500 },
+  ]);
+
+  it('tells no one while it misses something, deleted included', () => {
+    expect(noticesByMember(new Map(), [opened])).toStrictEqual(new Map());
+    const gone = operationSchema.parse({ id: 'bar', revisionId: 'rev-gone', title: 'Bar', date: '2026-11-19', author: 'max', deleted: true });
+    expect(noticesByMember(previousOf(opened), [gone])).toStrictEqual(new Map());
+  });
+
+  it('tells a change, no other kind being sent yet, to those it affects once complete and those it affected before', () => {
+    expect(notified(noticesByMember(previousOf(opened), [complete]))).toStrictEqual({ lea: ['changed bar Bar'], tom: ['changed bar Bar'] });
+    expect(notified(noticesByMember(previousOf(complete), [opened]))).toStrictEqual({ lea: ['changed bar Bar'], tom: ['changed bar Bar'] });
+  });
+});
+
 describe('pushSubscriptionSchema', () => {
   it.each([
     'https://fcm.googleapis.com/fcm/send/abc',
@@ -268,11 +297,26 @@ describe('pushMessageSchema', () => {
     expect(pushMessageSchema.parse(message)).toStrictEqual(message);
   });
 
+  it('reads that an expense is to complete, complete, or still waiting, the last one without author', () => {
+    const notices = [
+      { ...notice, kind: 'to_complete' },
+      { ...notice, kind: 'completed' },
+      { kind: 'reminder', operationId: 'op1', title: 'Pizza' },
+    ];
+    const message = { type: 'operations', groupId: 'g1', count: 3, notices };
+    expect(pushMessageSchema.parse(message)).toStrictEqual(message);
+    expect(
+      notices.map(({ kind, operationId, title }) => ({ kind, operationId, title, author: 'max' })).map((one) => noticeSchema.safeParse(one).success),
+    ).toStrictEqual([true, true, false]);
+  });
+
   it.each([
     ['no notice', { count: 1, notices: [] }],
     ['too many notices', { count: 6, notices: Array.from({ length: MAX_PUSH_NOTICES + 1 }, () => notice) }],
     ['a count below the notices carried', { count: 1, notices: [notice, notice] }],
     ['an unknown kind', { count: 1, notices: [{ ...notice, kind: 'moved' }] }],
+    ['a reminder with an author', { count: 1, notices: [{ ...notice, kind: 'reminder' }] }],
+    ['an expense to complete without author', { count: 1, notices: [{ kind: 'to_complete', operationId: 'op1', title: 'Pizza' }] }],
   ])('rejects a message with %s', (_, fields) => {
     expect(pushMessageSchema.safeParse({ type: 'operations', groupId: 'g1', ...fields }).success).toBe(false);
   });

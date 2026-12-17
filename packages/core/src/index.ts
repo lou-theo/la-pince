@@ -113,12 +113,11 @@ export {
 } from './ids.ts';
 export { canonicalJson } from './json.ts';
 export {
+  type AuthoredNotice,
   type EndpointRequest,
   endpointRequestSchema,
   MAX_PUSH_NOTICES,
   type Notice,
-  type NoticeKind,
-  noticeKindSchema,
   noticesByMember,
   noticeSchema,
   type PushKeyResponse,
