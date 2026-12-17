@@ -58,7 +58,7 @@ Quand l'une des deux est à compléter, la répartition se compare telle que sai
 
 Repères : `mergeRevision`, `packages/core/src/mergeRevision.ts` ; aucun appelant, ni serveur ni app.
 
-`mergeRevision` reçoit la version de départ, l'actuelle et la réponse, et rend soit la version à écrire, soit un seul `Conflict` ; fonction pure, qui ne lève aucune exception. Les règles, champ par champ, sont aux points 25 à 33 de la décision.
+`mergeRevision` reçoit la version de départ, l'actuelle et la réponse, et rend soit la version à écrire, soit un seul `Conflict` ; fonction pure, qui ne lève aucune exception. Les règles sont aux points 25 à 33 de la décision.
 
 La version rendue porte les identifiants, l'auteur et l'heure de la réponse ; elle s'écrit en version 2 dès que plus rien ne manque.
 
@@ -68,9 +68,9 @@ Sinon les trois saisies se lisent en version 3 (`asV3`). Une saisie à poids, un
 
 Les montants à part se comparent par identifiant, leurs membres et les participants comme des ensembles. Un plat déjà pris par un autre est remplacé par un plat identique resté libre, cherché une fois tous les autres placés, pour que l'ordre des réponses n'y change rien.
 
-Des frais communs partagés entre tous les participants de leur version le restent entre tous ceux du résultat ; donnés à quelques-uns, leurs ajouts et leurs retraits s'additionnent.
+Des frais communs partagés entre tous les participants de leur version le restent entre tous ceux du résultat ; donnés à quelques-uns sur l'une des trois, leurs ajouts et leurs retraits s'additionnent, sans jamais y mettre quelqu'un qu'aucun côté n'y a mis.
 
-Plusieurs conflits : `PRIORITY` dit lequel est rendu. `unknown_base` ne vient jamais de la comparaison, mais de qui cherche la version de départ ; `item_taken` a une liste `members` vide quand le plat a été laissé par ceux qui l'avaient.
+Plusieurs conflits : `RANK` dit lequel est rendu. `unknown_base` ne vient jamais de la comparaison, mais de qui cherche la version de départ ; `item_taken` a une liste `members` vide quand le plat a été laissé par ceux qui l'avaient.
 
 ## Serveur et avis
 
@@ -88,7 +88,7 @@ Trois genres d'avis sont lus par le service worker et jamais envoyés : `to_comp
 
 `completion.test.ts` : chaque cas de la règle, et par propriété les mêmes parts et paiements que la version 2 équivalente, leur somme égale au montant payé.
 
-`mergeRevision.test.ts` : chaque champ changé d'un côté, de l'autre, pareil et différemment, chaque conflit, et par propriété : chacun garde ce qu'un des deux côtés a dit de lui, et deux réponses acceptées dans un ordre le sont dans l'autre, aux mêmes parts.
+`mergeRevision.test.ts` : chaque champ changé d'un côté, de l'autre, pareil et différemment, chaque conflit, et par propriété : personne ne reçoit ce qu'aucun des deux côtés n'a dit, ni deux fois ce que chacun a dit une fois, et deux réponses acceptées dans un ordre le sont dans l'autre, aux mêmes parts.
 
 `group.test.ts` : les soldes au centime avant, après et de retour, depuis le serveur et depuis la file d'envoi, revenu lié compris.
 
