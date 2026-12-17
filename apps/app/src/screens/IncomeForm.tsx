@@ -209,7 +209,7 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
             shortName={shortName}
           />
         ) : (
-          <SplitCard members={members} state={state} dispatch={dispatch} shortName={shortName} />
+          <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />
         )}
         <QueueErrorLine error={frame.queueError} />
         <div className={styles.actions}>

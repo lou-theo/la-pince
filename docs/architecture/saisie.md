@@ -8,6 +8,8 @@ L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, mo
 
 `OperationForm.tsx` montre l'étape de la dépense ou, sous `?etape=repartition` sur la même adresse, celle de la répartition (`SplitStep.tsx`), une entrée de l'historique que le retour du navigateur quitte, le formulaire restant monté (wouter ne lit que le chemin) ; une adresse ouverte sur cette étape (rechargement) retombe sur la première.
 
+`directSplit` (`useSplitStep.ts`) donne l'adresse et l'état d'historique qui ouvrent un formulaire droit sur la répartition, rechargement compris : la flèche et l'enregistrement mènent alors au détail sans revenir d'une entrée, qui serait un autre écran, et le rappel de la dépense remplace l'entrée par celle de la première étape. Aucun écran ne s'en sert encore.
+
 Enregistrée depuis la seconde étape, la saisie revient d'une entrée avant que le détail remplace le formulaire, pour que le retour depuis le détail ne rouvre pas un formulaire vide ; une erreur montre l'étape de son champ avant d'y porter le focus.
 
 Pendant l'enregistrement (`sending`), le formulaire d'une dépense comme d'un remboursement est inerte (`inert`) : la version est lue au toucher du bouton, une retouche faite ensuite manquerait à la dépense sans le dire. Si le téléphone ne peut pas garder la saisie, tout redevient modifiable, avec l'erreur.

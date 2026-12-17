@@ -600,6 +600,29 @@ describe('ticketReducer', () => {
     expect(fewer.items[7]?.read?.touched).toBe(true);
   });
 
+  it('marks the fees as common costs, and saves the mark on no ordinary expense', () => {
+    const marked = (state: FormState) => state.items.filter((item) => item.common === true).map((item) => item.label);
+    const fees = ['Frais de service', 'Frais de livraison'];
+    const all = apply(imported().state, { type: 'checkAll', members: four });
+    expect(marked(all)).toStrictEqual(fees);
+    const read = readEntry(apply(all, { type: 'assignAll' }));
+    expect(read.ok).toBe(true);
+    expect(JSON.stringify(read)).not.toMatch(/common|"id"/);
+  });
+
+  it('leaves the dishes read on an expense to complete to give, its fees common, each with an identifier', () => {
+    const waiting: FormState = { ...apply(expense(), { type: 'checkAll', members: four }), title: 'Resto', toComplete: true, mode: 'amounts' };
+    const form = imported(waiting).state;
+    expect(form).toMatchObject({ toComplete: true, mode: 'amounts' });
+    const read = readEntry(form);
+    const items = read.ok && read.value.version === 3 ? (read.value.items ?? []) : [];
+    expect(items.filter((item) => item.common === true).map((item) => item.label)).toStrictEqual(['Frais de service', 'Frais de livraison']);
+    expect(items.filter((item) => item.members.length === 0)).not.toHaveLength(0);
+    expect(new Set(items.map((item) => item.id)).size).toBe(form.items.length);
+    const shared = readEntry(apply(form, { type: 'assignAll' }));
+    expect(shared.ok ? shared.value.version : undefined).toBe(2);
+  });
+
   it('marks nothing on a line typed by hand, opened, replaced or taken out', () => {
     const typed: FormAction = { type: 'item', index: undefined, item: { label: 'Boissons', amount: '6', members: [dave] } };
     const state = apply(
