@@ -1,5 +1,5 @@
 import { type Kind, type OperationId, operationIdSchema, type RevisionId } from '@la-pince/core';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -8,17 +8,20 @@ import { iconOf } from '../model/emojiDisplay.ts';
 import { enteredAmount, myPayment, type OperationView } from '../model/group.ts';
 import { type DeletedExpense, deletedOperation, deletionsIn, type OperationVersion } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
+import { leftToRefund, refundedTotal, refundsOf } from '../model/refund.ts';
 import { typedTags } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { useBand } from './Band.tsx';
 import { Chevron } from './Chevron.tsx';
 import { DeleteSheet } from './DeleteSheet.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
+import { RefundedLine } from './ExpenseRefunds.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import { RestoreIcon } from './OperationHistory.tsx';
 import styles from './Operations.module.css';
+import { RefundSheet } from './RefundSheet.tsx';
 import { PencilIcon } from './RenameField.tsx';
 import { type Restored, RestoredBand, RestoreSheet } from './RestoreSheet.tsx';
 import { SplitView } from './SplitView.tsx';
@@ -29,7 +32,8 @@ import { type GroupView, memberOf, payersInOrder, shortName, whoReimbursed } fro
 
 /**
  * One operation, as its detail shows it from top to bottom (decision `docs/decisions/detail-et-historique.md`): its emoji, title, day and amount;
- * who paid it; how it is split (`SplitView`); who added it or last modified it, and when; its deletion. A deleted operation shows the same, struck,
+ * what was given back on it; who paid it; how it is split (`SplitView`); who added it or last modified it, and when; at its foot, the way to say it
+ * was given back, and its deletion. A deleted operation shows the same, struck,
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
  * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
  * expense, and comes back with it (decision `docs/decisions/revenus.md`).
@@ -59,10 +63,12 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
           ),
     [operation, parsed, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
+  const refundedLine = useRef<HTMLDivElement>(null);
   const words = WORDS[operation?.kind ?? deleted?.operation.kind ?? 'expense'];
   let bar: ReactNode;
   let body: ReactNode;
   if (operation !== undefined) {
+    const refunds = refundsOf(view.operations, operation.id);
     bar = (
       <BackBar href="/" label={m.operation_back()} title={words.title()}>
         <Link className={styles.edit} href={`/operations/${operation.id}/modifier`}>
@@ -73,19 +79,26 @@ export function OperationDetail({ view, id }: { readonly view: GroupView; readon
     );
     body = (
       <article className={styles.detail}>
-        <OperationBody view={view} operation={operation} />
+        <OperationBody
+          view={view}
+          operation={operation}
+          refunded={<RefundedLine view={view} expense={operation} refunds={refunds} line={refundedLine} />}
+        />
         <RevisionLine view={view} operation={operation} />
-        <div className={styles.foot}>
-          <Delete
-            view={view}
-            operation={operation}
-            onDeleted={() => {
-              if (mounted.current) {
-                navigate('/', { replace: true });
-              }
-            }}
-          />
-        </div>
+        <Foot
+          key={operation.id}
+          view={view}
+          operation={operation}
+          refundable={operation.kind === 'expense' && leftToRefund(operation, refundedTotal(refunds)) > 0}
+          onRefunded={() => {
+            refundedLine.current?.focus();
+          }}
+          onDeleted={() => {
+            if (mounted.current) {
+              navigate('/', { replace: true });
+            }
+          }}
+        />
       </article>
     );
   } else if (deleted !== undefined) {
@@ -184,17 +197,19 @@ const WORDS: Record<
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
  * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
- * whether it waits in the outbox; who paid or received it; how it is split.
+ * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it; how it is split.
  */
 export function OperationBody({
   view,
   operation,
   deletion,
+  refunded,
   followed = false,
 }: {
   readonly view: GroupView;
   readonly operation: OperationView;
   readonly deletion?: ReactNode;
+  readonly refunded?: ReactNode;
   readonly followed?: boolean;
 }): ReactNode {
   const paymentsTitle = useId();
@@ -225,6 +240,7 @@ export function OperationBody({
             )}
           </div>
           {operation.refundOf === undefined || followed ? null : <RefundLine view={view} expense={operation.refundOf} />}
+          {refunded}
           <OperationTags view={view} operation={operation} />
         </div>
       </header>
@@ -412,31 +428,73 @@ function ClockIcon() {
   );
 }
 
-/** The deletion at the foot, a red link to the sheet that asks for it. */
-function Delete({ view, operation, onDeleted }: { readonly view: GroupView; readonly operation: OperationView; readonly onDeleted: () => void }) {
-  const [asking, setAsking] = useState(false);
+/**
+ * The foot of the detail, its links to a sheet: the deletion, in red, beside « Annulée ou remboursée ? » on an expense with something left to give
+ * back, which the sheet of the deletion offers too.
+ */
+function Foot({
+  view,
+  operation,
+  refundable,
+  onRefunded,
+  onDeleted,
+}: {
+  readonly view: GroupView;
+  readonly operation: OperationView;
+  readonly refundable: boolean;
+  readonly onRefunded: () => void;
+  readonly onDeleted: () => void;
+}) {
+  const [sheet, setSheet] = useState<'refund' | 'delete'>();
+  const openRefund = () => {
+    setSheet('refund');
+  };
+  const remove = WORDS[operation.kind].remove();
   return (
-    <>
-      <button
-        className={`${layout.link ?? ''} ${styles.deleteLink ?? ''}`}
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setAsking(true);
-        }}
-      >
-        {WORDS[operation.kind].remove()}
-      </button>
-      {asking ? (
+    <div className={styles.foot}>
+      <div className={styles.footLinks} data-refundable={refundable}>
+        {refundable ? (
+          <button className={layout.link} type="button" aria-haspopup="dialog" onClick={openRefund}>
+            {m.refund_open()}
+          </button>
+        ) : null}
+        <button
+          className={`${layout.link ?? ''} ${styles.deleteLink ?? ''}`}
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={remove}
+          onClick={() => {
+            setSheet('delete');
+          }}
+        >
+          {refundable ? m.operation_delete_submit() : remove}
+        </button>
+      </div>
+      {sheet === 'delete' ? (
         <DeleteSheet
           view={view}
           operation={operation}
+          {...(refundable ? { onRefund: openRefund } : {})}
           onClosed={() => {
-            setAsking(false);
+            // Closed for the other sheet, it leaves that one open.
+            setSheet((current) => (current === 'delete' ? undefined : current));
           }}
           onDeleted={onDeleted}
         />
       ) : null}
-    </>
+      {/* It stays open when another phone gives back all that was left. */}
+      {sheet === 'refund' ? (
+        <RefundSheet
+          view={view}
+          expense={operation}
+          onClosed={(saved) => {
+            setSheet(undefined);
+            if (saved) {
+              onRefunded();
+            }
+          }}
+        />
+      ) : null}
+    </div>
   );
 }

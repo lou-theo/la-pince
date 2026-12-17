@@ -19,7 +19,7 @@ describe('an expense that has incomes', () => {
   const second = income('op-second', 1_000);
 
   it.each([
-    ['none', [], ''],
+    ['none', [], " Si elle a été remboursée, garde-la et indique l'argent rendu."],
     ['one', [refund], ' Les 30,00 € rendus seront supprimés aussi.'],
     ['one under 2 €', [income('op-small', 100)], ' 1,00 € rendu sera supprimé aussi.'],
     ['two', [refund, second], ' Les 40,00 € rendus en 2 fois seront supprimés aussi.'],
