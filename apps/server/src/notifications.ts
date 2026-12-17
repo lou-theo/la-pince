@@ -10,6 +10,7 @@ import {
   operationSchema,
   pushMessageSchema,
   type RevisionId,
+  sameContent,
   type SubscribeRequest,
 } from '@la-pince/core';
 import { z } from 'zod';
@@ -163,10 +164,13 @@ const parseOperation = (content: string): Operation => operationSchema.parse(JSO
 export async function queueNotifications(notifier: Notifier, groupId: GroupId, revisionIds: readonly RevisionId[], subject: string): Promise<number> {
   const { db } = notifier;
   const { results: writtenRows } = await db
-    .prepare(`SELECT seq, content FROM revisions WHERE group_id = ? AND revision_id IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+    .prepare(
+      `SELECT seq, content, json_extract(received, '$.basedOn') IS NOT NULL AS answer FROM revisions
+       WHERE group_id = ? AND revision_id IN (SELECT value FROM json_each(?)) ORDER BY seq`,
+    )
     .bind(groupId, JSON.stringify(revisionIds))
-    .all<{ seq: number; content: string }>();
-  const rows = writtenRows.map(({ seq, content }) => ({ seq, operation: parseOperation(content) }));
+    .all<{ seq: number; content: string; answer: number }>();
+  const rows = writtenRows.map(({ seq, content, answer }) => ({ seq, operation: parseOperation(content), answer: answer === 1 }));
   if (rows.every(({ operation }) => operation.author === undefined)) {
     return 0;
   }
@@ -188,7 +192,18 @@ export async function queueNotifications(notifier: Notifier, groupId: GroupId, r
     previousSeqs.set(operation.id, seq);
     previous.set(operation.id, operation);
   }
-  const written = rows.filter(({ seq, operation }) => seq > (previousSeqs.get(operation.id) ?? 0)).map(({ operation }) => operation);
+  const last = new Map(previous);
+  const written: Operation[] = [];
+  for (const { seq, operation, answer } of rows) {
+    const before = last.get(operation.id);
+    if (seq > (previousSeqs.get(operation.id) ?? 0)) {
+      last.set(operation.id, operation);
+      // An answer someone had already given the same changes nothing: nobody is told.
+      if (!(answer && before !== undefined && sameContent(before, operation))) {
+        written.push(operation);
+      }
+    }
+  }
   const notices = noticesByMember(previous, written);
   if (notices.size === 0) {
     return 0;

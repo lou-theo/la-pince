@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
+import { fullEntry } from './completion.ts';
 import { computeEffect, type Effect } from './effect.ts';
 import { emojiSchema, readEmojiSchema } from './emoji.ts';
-import { coPayersOf, type Entry, entrySchema, itemsOf } from './entry.ts';
+import { type Entry, entrySchema, namedMembers } from './entry.ts';
 import { type MemberId, memberIdSchema, operationIdSchema, revisionIdSchema } from './ids.ts';
 import { capturesSchema } from './storedCapture.ts';
 import { revisionTagsSchema } from './tags.ts';
@@ -32,31 +33,41 @@ const revisionFields = {
 
 // The emoji sits next to the title, out of the entry: a phone on an older app leaves out a field it does not know only at the root of a revision,
 // the entry staying strict. Never on a deletion.
+const entryFields = {
+  ...revisionFields,
+  emoji: emojiSchema.optional(),
+  /**
+   * Revision that a restoration copies, set by the phone on the new revision it writes, so that the history tells a restoration from a change
+   * made by hand that comes back to an earlier state. Never on a deletion, which a restoration never writes. The server does not check that it
+   * names a revision of the same operation: a wrong one changes no amount.
+   */
+  restoredFrom: revisionIdSchema.optional(),
+  /**
+   * Captures of the receipt the expense was entered from, kept with the revision: a change or a restoration copies them, and a deletion has
+   * none, so that restoring the expense brings them back. On an expense only. The server does not check that their bytes are stored: they are
+   * sent before the revision, and a missing one changes no amount.
+   */
+  captures: capturesSchema.optional(),
+  /** Tags of the expense, one per type (`revisionTagsSchema`); on an expense only, never on a deletion. */
+  tags: revisionTagsSchema.optional(),
+  /**
+   * The expense an income gives money back on, absent for an income of its own; on an income only, never itself. It never changes an amount, but
+   * the app counts the income as deleted while that expense is (docs/decisions/revenus.md). The server does not check that it names an expense:
+   * the expense may still wait in the outbox of another phone, and one the phone does not know leaves the income counted.
+   */
+  refundOf: operationIdSchema.optional(),
+  entry: entrySchema,
+};
 const entryRevisionSchema = z
   .strictObject({
-    ...revisionFields,
-    emoji: emojiSchema.optional(),
+    ...entryFields,
     /**
-     * Revision that a restoration copies, set by the phone on the new revision it writes, so that the history tells a restoration from a change
-     * made by hand that comes back to an earlier state. Never on a deletion, which a restoration never writes. The server does not check that it
-     * names a revision of the same operation: a wrong one changes no amount.
+     * The version an answer to an expense to complete starts from, for the server to add what it changed to the current one instead of replacing it
+     * (docs/decisions/depense-a-completer.md, points 34 to 41). `as` tells which content the phone held under that identifier: the one a phone `sent`,
+     * or the one the server has `written`, which may hold the answers of others too. On an expense only, never with a restoration, which replaces
+     * the operation as a deletion does. The server takes it out of what it writes.
      */
-    restoredFrom: revisionIdSchema.optional(),
-    /**
-     * Captures of the receipt the expense was entered from, kept with the revision: a change or a restoration copies them, and a deletion has
-     * none, so that restoring the expense brings them back. On an expense only. The server does not check that their bytes are stored: they are
-     * sent before the revision, and a missing one changes no amount.
-     */
-    captures: capturesSchema.optional(),
-    /** Tags of the expense, one per type (`revisionTagsSchema`); on an expense only, never on a deletion. */
-    tags: revisionTagsSchema.optional(),
-    /**
-     * The expense an income gives money back on, absent for an income of its own; on an income only, never itself. It never changes an amount, but
-     * the app counts the income as deleted while that expense is (docs/decisions/revenus.md). The server does not check that it names an expense:
-     * the expense may still wait in the outbox of another phone, and one the phone does not know leaves the income counted.
-     */
-    refundOf: operationIdSchema.optional(),
-    entry: entrySchema,
+    basedOn: z.strictObject({ revision: revisionIdSchema, as: z.enum(['sent', 'written']) }).optional(),
   })
   .refine((revision) => revision.captures === undefined || revision.entry.kind === 'expense', {
     message: 'captures_not_on_expense',
@@ -67,7 +78,11 @@ const entryRevisionSchema = z
     message: 'refund_not_on_income',
     path: ['refundOf'],
   })
-  .refine((revision) => revision.refundOf !== revision.id, { message: 'refund_of_itself', path: ['refundOf'] });
+  .refine((revision) => revision.refundOf !== revision.id, { message: 'refund_of_itself', path: ['refundOf'] })
+  .refine((revision) => revision.basedOn === undefined || (revision.entry.kind === 'expense' && revision.restoredFrom === undefined), {
+    message: 'answer_not_on_expense',
+    path: ['basedOn'],
+  });
 const deletionSchema = z.strictObject({ ...revisionFields, deleted: z.literal(true) });
 
 /**
@@ -90,10 +105,10 @@ const changeFields = { seq: seqSchema, createdSeq: seqSchema };
 
 // Read leniently, like the emoji: no computation reads them, and a malformed one must not make the phone refuse the whole page.
 const readRecordedAtSchema = revisionFields.recordedAt.catch(undefined);
-const readRestoredFromSchema = entryRevisionSchema.shape.restoredFrom.catch(undefined);
-const readCapturesSchema = entryRevisionSchema.shape.captures.catch(undefined);
-const readRevisionTagsSchema = entryRevisionSchema.shape.tags.catch(undefined);
-const readRefundOfSchema = entryRevisionSchema.shape.refundOf.catch(undefined);
+const readRestoredFromSchema = entryFields.restoredFrom.catch(undefined);
+const readCapturesSchema = entryFields.captures.catch(undefined);
+const readRevisionTagsSchema = entryFields.tags.catch(undefined);
+const readRefundOfSchema = entryFields.refundOf.catch(undefined);
 
 /**
  * One revision of an operation as the server sends it back, with the seq that wrote it and the seq of the operation's first revision; the read of
@@ -111,7 +126,8 @@ export const changeSchema = z
     z.union([
       z
         .object({
-          ...entryRevisionSchema.shape,
+          // Without `basedOn`, which the server takes out of what it writes.
+          ...entryFields,
           emoji: readEmojiSchema,
           recordedAt: readRecordedAtSchema,
           restoredFrom: readRestoredFromSchema,
@@ -145,19 +161,19 @@ export function operationEffect(operation: Operation): Effect | undefined {
  * that names one, and the phone runs the same check before queuing it.
  */
 export function unknownMembers(operation: Operation, members: ReadonlySet<MemberId>): MemberId[] {
-  const named: MemberId[] = [];
-  if ('entry' in operation) {
-    const { entry } = operation;
-    named.push(
-      entry.payer,
-      ...coPayersOf(entry).map((coPayer) => coPayer.member),
-      ...(entry.version === 3 ? entry.participants : []),
-      ...entry.lines.map((line) => line.member),
-      ...itemsOf(entry).flatMap((item) => item.members),
-    );
-  }
-  if (operation.author !== undefined) {
-    named.push(operation.author);
-  }
+  const named = [...('entry' in operation ? namedMembers(operation.entry) : []), ...(operation.author !== undefined ? [operation.author] : [])];
   return [...new Set(named)].filter((member) => !members.has(member));
+}
+
+/**
+ * The revision the server writes for one it received and does not add to another: without the version it starts from, and in version 2 once the
+ * expense misses nothing, so that a version 3 written is an expense to complete.
+ */
+export function writtenRevision(operation: Operation): Operation {
+  if (!isLive(operation)) {
+    return operation;
+  }
+  const written = { ...operation, entry: fullEntry(operation.entry) ?? operation.entry };
+  delete written.basedOn;
+  return written;
 }

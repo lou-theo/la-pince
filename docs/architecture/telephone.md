@@ -66,6 +66,8 @@ La base passe en version 3 en ajoutant `revisions` : l'ouvrir ferme de même une
 
 La base passe en version 4 en ajoutant `captures`, les captures d'un ticket qu'une version en file attend d'envoyer ([ticket.md](ticket.md), App : file d'envoi des captures) : l'ouvrir ferme de même une app d'avant, qui enverrait une version avant ses captures, ou citant une capture refusée.
 
+En version 5, sans changement de magasin : une fenêtre restée sur l'app d'avant, qui ne sait pas lire le départ d'une réponse ([synchronisation.md](synchronisation.md), Opération envoyée), ne peut plus ouvrir la base, et n'envoie donc pas ses propres versions de la dépense en enjambant la réponse en file.
+
 Des versions gardées qui ne se lisent plus ou ne correspondent plus à la copie (opération sans ses versions, dernière version qui n'est pas la courante) laissent la copie affichée, l'historique dit incomplet, et la lecture suivante repart de 0.
 
 La copie enregistrée contient toujours chaque changement jusqu'à son curseur : une lecture y est fusionnée (version au plus grand `seq` de chaque opération, chaque version ajoutée à `revisions`, plus grand curseur) quand la copie va au moins jusqu'au curseur d'où la lecture est partie, ce qui garde ce qu'une autre fenêtre du même groupe a enregistré plus loin.

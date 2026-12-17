@@ -174,6 +174,29 @@ describe('operationBatchResponseSchema', () => {
   });
 });
 
+describe('an answer the server could not add', () => {
+  const response = (result: object) => ({ results: [{ revisionId: 'rev1', status: 'rejected', ...result }] });
+
+  it('comes with its conflict', () => {
+    const refused = response({ reason: 'not_added', conflict: { kind: 'total_changed', before: 6000, after: 6200 } });
+    expect(operationBatchResponseSchema.parse(refused)).toStrictEqual(refused);
+  });
+
+  it.each([
+    ['a kind a later server adds', { kind: 'payer_left', member: 'bob' }],
+    ['a field a later server adds', { kind: 'split_changed', since: 12 }],
+    ['nothing', undefined],
+  ])('reads as refused all the same with %s', (_, conflict) => {
+    expect(operationBatchResponseSchema.parse(response({ reason: 'not_added', conflict }))).toStrictEqual(
+      response({ reason: 'not_added', conflict: { kind: 'other' } }),
+    );
+  });
+
+  it('is the only refusal with a conflict', () => {
+    expect(operationBatchResponseSchema.safeParse(response({ reason: 'unknown_member', conflict: { kind: 'other' } })).success).toBe(false);
+  });
+});
+
 describe('apiErrorSchema', () => {
   it('accepts a known error and nothing else', () => {
     expect(apiErrorSchema.parse({ error: 'unknown_cursor' })).toStrictEqual({ error: 'unknown_cursor' });

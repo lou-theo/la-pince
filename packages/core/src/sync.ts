@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { type Conflict, conflictSchema } from './conflict.ts';
 import { revisionIdSchema } from './ids.ts';
 import { changeSchema, operationSchema, seqSchema } from './operation.ts';
 
@@ -87,7 +88,7 @@ export function pageFollowsQuery(query: ChangesQuery, page: ChangesResponse): bo
   return page.changes.length <= query.limit && (first === undefined ? page.cursor === query.since : first > query.since);
 }
 
-/** Why the server refused one revision of a batch; the other revisions of the batch are applied all the same. */
+/** Why the server refused one revision of a batch, but for an answer it could not add (`not_added`, with its `Conflict`); the other revisions of the batch are applied all the same. */
 export const rejectionReasonSchema = z.enum([
   // The revision does not match `operationSchema`: unknown field, entry that does not add up, malformed title.
   'invalid_operation',
@@ -104,12 +105,22 @@ export type RejectionReason = z.infer<typeof rejectionReasonSchema>;
  * Outcome of one revision: `written` with the seq it got, `duplicate` when the same revision had already been received (a resend), or `rejected`
  * with its reason. The outbox drops the revision in all three cases, so that no revision blocks the ones behind it. The phone shows the server's
  * copy of each operation overlaid with the revisions still in its outbox: a rejected revision leaves the outbox and its operation falls back to the
- * server's copy. The cursor moves only by reading changes, never by the seq of a `written` answer, which may come after changes not read yet.
+ * server's copy. `not_added` answers only a revision that names the version it starts from (`basedOn`): an app that never sends one, which would refuse
+ * the whole answer over a reason it does not know, never receives it. Its conflict is read leniently, one of a later server being `other`: the
+ * revision leaves the outbox all the same. The cursor moves only by reading changes, never by the seq of a `written` answer, which may come after changes not read yet.
  */
 export const revisionResultSchema = z.discriminatedUnion('status', [
   z.strictObject({ revisionId: revisionIdSchema, status: z.literal('written'), seq: seqSchema }),
   z.strictObject({ revisionId: revisionIdSchema, status: z.literal('duplicate') }),
-  z.strictObject({ revisionId: revisionIdSchema, status: z.literal('rejected'), reason: rejectionReasonSchema }),
+  z.discriminatedUnion('reason', [
+    z.strictObject({ revisionId: revisionIdSchema, status: z.literal('rejected'), reason: rejectionReasonSchema }),
+    z.strictObject({
+      revisionId: revisionIdSchema,
+      status: z.literal('rejected'),
+      reason: z.literal('not_added'),
+      conflict: conflictSchema.catch({ kind: 'other' } satisfies Conflict),
+    }),
+  ]),
 ]);
 export type RevisionResult = z.infer<typeof revisionResultSchema>;
 
@@ -136,6 +147,7 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * the group: `tag_type_not_found` and `tag_not_found`, no type or tag alive with that id; `tag_type_name_taken`, another type alive of the group has
  * the same name, `tag_name_taken`, another tag alive of the same type (`memberNameKey`, an archived tag keeping its name); `tag_type_unavailable`,
  * the type of a new tag is unknown or deleted; `too_many_tag_types` and `too_many_tags`, the group already holds `MAX_TAG_TYPES` or `MAX_TAGS`.
+ * `busy`: others kept writing the same expense while the server added the answers of the batch, which may be written in part: to send again as it is.
  */
 export const apiErrorSchema = z.strictObject({
   error: z.enum([
@@ -143,6 +155,7 @@ export const apiErrorSchema = z.strictObject({
     'group_not_found',
     'unknown_cursor',
     'unauthorized',
+    'busy',
     'token_in_use',
     'notifications_disabled',
     'subscription_not_found',

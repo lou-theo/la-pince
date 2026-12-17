@@ -144,19 +144,24 @@ export interface Overlaid {
 }
 
 /**
- * The server's copy overlaid with the outbox, in the order of entry. An operation entered on this phone and not yet on the server comes after every
+ * The server's copy overlaid with the outbox, in the order of entry. A revision the server has and the outbox not yet given up is shown as the server
+ * wrote it, with the answers of others it may have added, and so is its operation when the outbox has nothing after it. An operation entered on this phone and not yet on the server comes after every
  * operation of the server, in the order of entry, until the server gives it its own `createdSeq`.
  */
 export function overlay(changes: ReadonlyMap<OperationId, Change>, outbox: readonly Operation[]): Overlaid {
   const revisions = new Map<OperationId, Revision>(changes);
   const pending = new Set<OperationId>();
+  // Where the server's current revision of each operation is in the outbox: what comes up to there is on the server, its read saved before the outbox
+  // emptied.
+  const written = new Map(outbox.flatMap(({ id, revisionId }, index) => (changes.get(id)?.revisionId === revisionId ? [[id, index]] : [])));
   outbox.forEach((operation, index) => {
+    pending.add(operation.id);
+    if (index <= (written.get(operation.id) ?? -1)) {
+      return;
+    }
     const before = revisions.get(operation.id);
     const createdSeq = before?.createdSeq ?? queuedCreatedSeq(outbox, index);
-    // A revision already on the server and not yet out of the outbox (its read saved before the outbox emptied) is not a change of itself.
-    const edited = before !== undefined && (before.revisionId !== operation.revisionId || isEdited(before));
-    revisions.set(operation.id, { ...operation, createdSeq, edited });
-    pending.add(operation.id);
+    revisions.set(operation.id, { ...operation, createdSeq, edited: before !== undefined });
   });
   return { revisions: [...revisions.values()], pending };
 }

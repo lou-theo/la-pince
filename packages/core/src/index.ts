@@ -143,6 +143,7 @@ export {
   operationTitleSchema,
   seqSchema,
   unknownMembers,
+  writtenRevision,
 } from './operation.ts';
 export {
   bankTransferSchema,

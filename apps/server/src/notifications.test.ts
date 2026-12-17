@@ -139,9 +139,18 @@ const fakeQueue = () => {
 let revisions = 0;
 const write = async (
   groupId: GroupId,
-  operations: readonly { id: string; title?: string; payer?: string; members?: readonly string[]; author?: string; deleted?: true; entry?: object }[],
+  operations: readonly {
+    id: string;
+    title?: string;
+    payer?: string;
+    members?: readonly string[];
+    author?: string;
+    deleted?: true;
+    entry?: object;
+    basedOn?: RevisionId;
+  }[],
 ): Promise<RevisionId[]> => {
-  const batch = operations.map(({ id, title = 'Pizza', payer = 'max', members = ['lea', 'max'], author, deleted, entry }) => {
+  const batch = operations.map(({ id, title = 'Pizza', payer = 'max', members = ['lea', 'max'], author, deleted, entry, basedOn }) => {
     revisions += 1;
     const revisionId = revisionIdSchema.parse(`nrev${String(revisions)}`);
     const raw = {
@@ -150,14 +159,15 @@ const write = async (
       title,
       date: '2026-11-19',
       ...(author === undefined ? {} : { author }),
+      ...(basedOn === undefined ? {} : { basedOn: { revision: basedOn, as: 'written' } }),
       ...(deleted === true
         ? { deleted }
         : { entry: entry ?? { version: 1, kind: 'expense', payer, total: 2500, lines: members.map((member) => ({ member, weight: 1 })) } }),
     };
     return { revisionId, raw };
   });
-  const results = await applyBatch(db, groupId, batch);
-  expect(results.every((result) => result.status === 'written')).toBe(true);
+  const { written } = await applyBatch(db, groupId, batch);
+  expect(written).toHaveLength(batch.length);
   return batch.map((item) => item.revisionId);
 };
 
@@ -372,6 +382,41 @@ describe('queueNotifications', () => {
           ],
         ],
       ]);
+    });
+
+    it('tells nobody about an answer that changes nothing, and still tells what follows it', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea', 'max', 'tom');
+      const all = { max: 1000, lea: 700, tom: 800 };
+      const [basedOn] = await write(groupId, [{ id: 'n14-bar', author: 'max', entry: expense({ max: 1000 }) }]);
+      await write(groupId, [{ id: 'n14-bar', author: 'max', entry: expense(all) }]);
+      const { batches, notifier } = fakeQueue();
+      const same = { id: 'n14-bar', author: 'lea', entry: expense({ max: 1000, lea: 700 }), ...(basedOn && { basedOn }) };
+      expect(await queueNotifications(notifier, groupId, await write(groupId, [same]), 'https://pince.example')).toBe(0);
+      const renamed = await write(groupId, [same, { ...same, title: 'Bars' }]);
+      expect(await queueNotifications(notifier, groupId, renamed, 'https://pince.example')).toBe(2);
+      expect(kinds(batches)).toStrictEqual(['max', 'tom'].map((member) => [member, [['changed', 'n14-bar']]]));
+      // A change that says the same without being an answer is told, as before.
+      batches.length = 0;
+      const again = await write(groupId, [{ id: 'n14-bar', title: 'Bars', author: 'lea', entry: expense(all) }]);
+      expect(await queueNotifications(notifier, groupId, again, 'https://pince.example')).toBe(2);
+    });
+
+    it('tells nobody when adding it only puts the members of a shared dish in another order', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea', 'max', 'tom');
+      const bar = (tom: string[], shared: string[]) => ({
+        ...expense({}),
+        items: [
+          { id: 'burger', amount: 1500, members: shared },
+          { id: 'reine', amount: 1000, members: tom },
+        ],
+      });
+      const [basedOn] = await write(groupId, [{ id: 'n15-bar', author: 'max', entry: bar([], []) }]);
+      await write(groupId, [{ id: 'n15-bar', author: 'max', entry: bar(['tom'], ['max', 'lea']) }]);
+      const { notifier } = fakeQueue();
+      const same = await write(groupId, [{ id: 'n15-bar', author: 'tom', entry: bar(['tom'], []), ...(basedOn && { basedOn }) }]);
+      expect(await queueNotifications(notifier, groupId, same, 'https://pince.example')).toBe(0);
     });
 
     it('tells once that it is complete when another request completes it between two revisions of this one', async () => {

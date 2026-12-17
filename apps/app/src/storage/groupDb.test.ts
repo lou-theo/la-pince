@@ -313,7 +313,7 @@ describe('openGroupDb', () => {
     expect((await db.saveRead(readOf(0, [a, b], [], true))).historyComplete).toBe(true);
   });
 
-  it.each([1, 2, 3])(
+  it.each([1, 2, 3, 4])(
     'closes the connection of an older app on version %i open in another window, keeping its outbox and who I am',
     async (version) => {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
@@ -323,8 +323,11 @@ describe('openGroupDb', () => {
           database.createObjectStore('operations', { keyPath: 'id' });
           database.createObjectStore('meta');
           database.createObjectStore('outbox', { autoIncrement: true });
-          if (version === 3) {
+          if (version >= 3) {
             database.createObjectStore('revisions', { keyPath: 'revisionId' }).createIndex('seq', 'seq');
+          }
+          if (version === 4) {
+            database.createObjectStore('captures', { keyPath: ['entry', 'position'] });
           }
         },
         blocking() {

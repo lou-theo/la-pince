@@ -29,11 +29,14 @@ import {
   MAX_TAGS,
   memberNameKey,
   memberUpdateSchema,
+  type Merge,
+  mergeRevision,
   newGroupEmojiSchema,
   newGroupSchema,
   newMemberSchema,
   newTagSchema,
   newTagTypeSchema,
+  type Operation,
   operationBatchResponseSchema,
   operationBatchSchema,
   type PhotoChangeResponse,
@@ -51,6 +54,7 @@ import {
   tagTypeUpdateSchema,
   tagUpdateSchema,
   unknownMembers,
+  writtenRevision,
 } from '@la-pince/core';
 import catalog from '@la-pince/core/emoji-catalog.json';
 import emojiCatalogUrl from '@la-pince/core/emoji-catalog.json?url';
@@ -103,7 +107,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
- * duplicate, one naming a stranger is rejected); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
+ * duplicate, one naming a stranger is rejected, one that names its start is added to the current one or refused with its conflict, as the server does); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
  * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
@@ -482,6 +486,23 @@ export function fakeServer({
     }
     return now === undo.data.previous ? answerPhoto(undefined) : json({ error: 'photo_changed' } satisfies ApiError, 409);
   };
+  // The revisions as the phones sent them, an answer being written with those of others.
+  const received = new Map<string, Operation>();
+  const added = (operation: Operation, refused: ReadonlyMap<string, Operation>): Merge | { readonly ok: true; readonly operation: Operation } => {
+    if (!('entry' in operation) || operation.basedOn === undefined) {
+      return { ok: true, operation: writtenRevision(operation) };
+    }
+    const { revision, as } = operation.basedOn;
+    const written = changes.find((candidate) => candidate.revisionId === revision);
+    const from = as === 'written' ? written : (received.get(revision) ?? written ?? refused.get(revision));
+    const current = changes
+      .filter((candidate) => candidate.id === operation.id)
+      .toSorted((a, b) => a.seq - b.seq)
+      .at(-1);
+    return from !== undefined && 'entry' in from && from.id === operation.id && current !== undefined
+      ? mergeRevision(from, current, operation)
+      : { ok: false, conflict: { kind: 'unknown_base' } };
+  };
   return {
     calls,
     group: () => served,
@@ -578,6 +599,7 @@ export function fakeServer({
       if (url === `${base}/operations` && init?.method === 'POST') {
         const batch = operationBatchSchema.parse(JSON.parse(typeof init.body === 'string' ? init.body : ''));
         const members = new Set(served.members.map((member) => member.id));
+        const refused = new Map<string, Operation>();
         const results = batch.operations.map((operation): RevisionResult => {
           if (changes.some((current) => current.revisionId === operation.revisionId)) {
             return { revisionId: operation.revisionId, status: 'duplicate' };
@@ -585,9 +607,15 @@ export function fakeServer({
           if (unknownMembers(operation, members).length > 0) {
             return { revisionId: operation.revisionId, status: 'rejected', reason: 'unknown_member' };
           }
+          const merge = added(operation, refused);
+          if (!merge.ok) {
+            refused.set(operation.revisionId, operation);
+            return { revisionId: operation.revisionId, status: 'rejected', reason: 'not_added', conflict: merge.conflict };
+          }
           seq += 1;
           const createdSeq = changes.find((current) => current.id === operation.id)?.createdSeq ?? seq;
-          changes.push(changeSchema.parse({ ...operation, seq, createdSeq }));
+          received.set(operation.revisionId, operation);
+          changes.push(changeSchema.parse({ ...merge.operation, seq, createdSeq }));
           return { revisionId: operation.revisionId, status: 'written', seq };
         });
         return Promise.resolve(json(operationBatchResponseSchema.parse({ results })));
