@@ -62,9 +62,13 @@ Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépens
 
 Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
 
-Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant. Il n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
+Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant.
 
-Sous « À compléter », `byRole` (`src/model/listing.ts`) range la liste en deux groupes à la place des jours, et chaque ligne dit sa date. « En attente des autres » y réunit aussi celles qui ne me concernent pas, leur mention les distinguant.
+Le bandeau n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
+
+Sous « À compléter », `byRole` (`src/model/listing.ts`) range la liste en deux groupes à la place des jours, et chaque ligne dit sa date.
+
+« En attente des autres » réunit aussi celles qui ne me concernent pas, leur mention les distinguant.
 
 Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 

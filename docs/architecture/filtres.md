@@ -76,7 +76,11 @@ Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée
 
 Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts`, une `Map` fournie par `App`) : gardés tant que l'app est ouverte, d'un écran ou d'un groupe à l'autre, jamais écrits sur le téléphone.
 
-Les pastilles « Me concerne » et « À compléter » se pressent et se relâchent chacune seule ; la seconde porte le nombre des dépenses à compléter du groupe, sauf à zéro ou sous « Me concerne », qui en garde moins. Sous 24rem de large, elles se resserrent pour tenir avec « Filtres » sur un écran de 360 px.
+Les pastilles « Me concerne » et « À compléter » se pressent et se relâchent chacune seule.
+
+« À compléter » porte le nombre des dépenses à compléter du groupe, sauf à zéro ou sous « Me concerne », qui en garde moins.
+
+Sous 24rem de large, les pastilles se resserrent pour tenir avec « Filtres » sur un écran de 360 px.
 
 Pastilles ou résumé dans le bandeau de la liste, choix de la personne puis « Filtres » ou le résumé dans celui des statistiques (`chromeOf(...).filters`, prop `below` de `Layout`) ; feuille, grille des membres et calendrier en `dialog` modaux, grille et calendrier par-dessus la feuille ; chaque changement de la feuille s'applique aussitôt, la grille seulement à « Valider ».
 

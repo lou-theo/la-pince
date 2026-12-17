@@ -6,7 +6,7 @@ Repères : onglet Stats, `/statistiques`, `src/screens/Statistics.tsx`, `src/mod
 
 Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés sur les opérations que garde le filtre de la liste, le même objet tenu par `GroupHome` et passé en prop, file d'envoi comprise ; le filtre reste le mien (« Me concerne », moi comme payeur) quelle que soit la personne regardée, qui ne change que la part et le payé affichés.
 
-Sous « À compléter », rien de ce que garde le filtre ne compte : l'onglet le dit à la place de ses blocs, avec un bouton qui retire ce filtre seul.
+Sous « À compléter », rien de ce que garde le filtre ne compte : l'onglet le dit à la place de ses blocs, avec un bouton qui retire ce filtre seul et rend le focus à celui qui ouvre les filtres.
 
 Sans pastilles, tout filtre posé s'y montre en étiquettes (`isActive`).
 
