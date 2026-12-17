@@ -54,6 +54,8 @@ export const scenarios = [
   'income',
   'income-form',
   'income-form-other',
+  'given-back',
+  'given-back-sheet',
   'sheet',
   'sheet-other',
   'archive',

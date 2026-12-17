@@ -1200,11 +1200,12 @@ const reimbursementDetail = (): Pick<Screen, 'reach' | 'leave'> =>
 /**
  * A chalet of 120,00 € for the first three members paid by the second, and 40,00 € of it given back to him, sent through the API under new ids at
  * each shot and deleted after it: the detail of the income, the list, the list narrowed to the incomes, the detail of the income once the chalet is
- * deleted, or what asks to delete the chalet; its form (`modify`), or that of another one, titled like the chalet, before (`offers`) and after it is
+ * deleted, or what asks to delete the chalet; the detail of the chalet with that income (`refunded`), with a second one of 20,00 € (`several`), or with
+ * none and its sheet open on all of it (`all`) or on 40,00 € of it (`part`); the form of the income (`modify`), or that of another one, titled like the chalet, before (`offers`) and after it is
  * chosen (`chosen`), or while another expense is looked for (`search`). The server of `--avant` from before the incomes refuses it: the shot is then absent.
  */
 const refundedExpense = (
-  target: 'detail' | 'list' | 'filter' | 'deleted' | 'delete' | 'modify' | 'offers' | 'chosen' | 'search',
+  target: 'detail' | 'list' | 'filter' | 'deleted' | 'delete' | 'modify' | 'offers' | 'chosen' | 'search' | 'refunded' | 'several' | 'all' | 'part',
 ): Pick<Screen, 'reach' | 'leave'> => {
   let written: { id: string; title: string; date: string }[] = [];
   return {
@@ -1218,8 +1219,15 @@ const refundedExpense = (
       const entry = (kind: string, total: number) => ({ version: 1, kind, payer: second, total, lines });
       await sendOperation(demo, { ...chalet, ...by('2026-12-08T09:00:00Z'), entry: entry('expense', 12_000) });
       written = [chalet];
-      await sendOperation(demo, { ...refund, ...by('2026-12-08T18:10:00Z'), refundOf: chalet.id, entry: entry('income', 4_000) });
-      written = [refund, chalet];
+      if (target !== 'all' && target !== 'part') {
+        await sendOperation(demo, { ...refund, ...by('2026-12-08T18:10:00Z'), refundOf: chalet.id, entry: entry('income', 4_000) });
+        written = [refund, chalet];
+      }
+      if (target === 'several') {
+        const deposit = { id: `captures-revenu-${crypto.randomUUID()}`, title: 'Caution', date: '2026-12-15' };
+        await sendOperation(demo, { ...deposit, ...by('2026-12-15T18:10:00Z'), refundOf: chalet.id, entry: entry('income', 2_000) });
+        written = [deposit, ...written];
+      }
       if (target === 'deleted') {
         await sendOperation(demo, { ...chalet, ...by('2026-12-09T07:30:00Z'), deleted: true });
       }
@@ -1253,11 +1261,27 @@ const refundedExpense = (
         await page.locator('form').waitFor({ timeout: 3000 });
         return;
       }
-      await page.goto(`${groupUrl}/operations/${target === 'delete' ? chalet.id : refund.id}`);
+      await page.goto(`${groupUrl}/operations/${target === 'detail' || target === 'deleted' ? refund.id : chalet.id}`);
       await page.locator('article').waitFor();
+      // At the foot of the chalet, the way to say it was given back comes before its deletion, which is alone there in an earlier version.
+      const foot = page.locator('article > div button');
       if (target === 'delete') {
-        await page.locator('article > div > button').click();
+        await foot.last().click();
         await page.locator('dialog[open]').waitFor();
+      }
+      if (target === 'several') {
+        await page.locator('article > header button').click({ timeout: 2000 });
+        await page.locator('dialog[open] li').first().waitFor();
+      }
+      if (target === 'all' || target === 'part') {
+        await foot.nth(1).waitFor({ timeout: 2000 });
+        await foot.first().click();
+        const tabs = page.locator('dialog[open] form [role="group"] button');
+        await tabs.first().waitFor();
+        if (target === 'part') {
+          await tabs.last().click();
+          await page.locator('dialog[open] input[inputmode="decimal"]').fill('40,00');
+        }
       }
     },
     leave: async (demo) => {
@@ -2918,8 +2942,8 @@ export const screens: readonly Screen[] = [
       await chooseFirstMember(page, demo);
       await page.locator(operationLink).first().click();
       // The only button of the detail, next to the link to edit; the one of the sheet is never touched.
-      await page.locator('article > div > button').click();
-      await page.locator('dialog[open], article > div > div button').first().waitFor();
+      await page.locator('article > div button').last().click();
+      await page.locator('dialog[open]').waitFor();
     },
   },
   { name: 'stats', label: 'Statistiques : chiffres clés et mois par mois', reach: openStats },
@@ -3651,6 +3675,10 @@ export const screens: readonly Screen[] = [
   { name: 'nouveau-revenu-recherche', label: "Nouveau revenu : chercher la dépense d'origine", ...refundedExpense('search') },
   { name: 'revenu-modifier', label: 'Modifier un revenu', ...refundedExpense('modify') },
   { name: 'depense-rendue-suppression', label: 'Supprimer une dépense dont une partie a été rendue', ...refundedExpense('delete') },
+  { name: 'depense-rendre-tout', label: "Dire qu'une dépense a été rendue : tout", ...refundedExpense('all') },
+  { name: 'depense-rendre-partie', label: "Dire qu'une dépense a été rendue : une partie", ...refundedExpense('part') },
+  { name: 'depense-rendue', label: 'Dépense dont une partie a été rendue : détail', ...refundedExpense('refunded') },
+  { name: 'depense-rendue-liste', label: 'Dépense rendue en plusieurs fois : la liste des revenus', ...refundedExpense('several') },
   { name: 'revenu-liste', label: 'Liste : un revenu et sa dépense', ...refundedExpense('list') },
   { name: 'revenu-filtre', label: 'Feuille des filtres : les revenus seuls', ...refundedExpense('filter') },
   { name: 'revenu-supprime', label: 'Un revenu supprimé avec sa dépense : détail', ...refundedExpense('deleted') },
