@@ -402,6 +402,23 @@ describe('queueNotifications', () => {
       expect(await queueNotifications(notifier, groupId, again, 'https://pince.example')).toBe(2);
     });
 
+    it('tells nobody when adding it only puts the members of a shared dish in another order', async () => {
+      const groupId = await newGroup();
+      await subscribe(groupId, 'lea', 'max', 'tom');
+      const bar = (tom: string[], shared: string[]) => ({
+        ...expense({}),
+        items: [
+          { id: 'burger', amount: 1500, members: shared },
+          { id: 'reine', amount: 1000, members: tom },
+        ],
+      });
+      const [basedOn] = await write(groupId, [{ id: 'n15-bar', author: 'max', entry: bar([], []) }]);
+      await write(groupId, [{ id: 'n15-bar', author: 'max', entry: bar(['tom'], ['max', 'lea']) }]);
+      const { notifier } = fakeQueue();
+      const same = await write(groupId, [{ id: 'n15-bar', author: 'tom', entry: bar(['tom'], []), ...(basedOn && { basedOn }) }]);
+      expect(await queueNotifications(notifier, groupId, same, 'https://pince.example')).toBe(0);
+    });
+
     it('tells once that it is complete when another request completes it between two revisions of this one', async () => {
       const groupId = await newGroup();
       await subscribe(groupId, 'lea');

@@ -1,6 +1,6 @@
 import type { Cents, SignedCents } from './amount.ts';
 import { fullEntry } from './completion.ts';
-import { amountPaid, computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
+import { amountPaid, byMember, computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
 import type { Emoji } from './emoji.ts';
 import { coPayersOf, type Entry, type EntryItem, entryV1Schema, type FullEntry, fullEntrySchema, itemsOf } from './entry.ts';
 import { compareIds, type MemberId, type OperationId } from './ids.ts';
@@ -303,14 +303,26 @@ export function revisionHistory(versions: readonly Operation[], member: MemberId
 
 /**
  * What an entry says, whatever its version: one that misses nothing says what its version 2 says, and a separate amount what `saidBy` keeps. While
- * something is missing, the mark of common costs says something too: it decides who is waited for.
+ * something is missing, the mark of common costs says something too: it decides who is waited for. The members of a list are a set: their order
+ * changes no amount, and adding two answers together may change it.
  */
 function entryContent(entry: Entry): object {
   const full = fullEntry(entry);
   const said = full ?? entry;
   const items = itemsOf(said);
-  const saidHere = (item: EntryItem) => (full === undefined && item.common === true ? { ...saidBy(item), common: true } : saidBy(item));
-  return items.length === 0 ? said : { ...said, items: items.map(saidHere) };
+  const coPayers = coPayersOf(said);
+  const saidHere = (item: EntryItem) => ({
+    ...saidBy(item),
+    members: item.members.toSorted(compareIds),
+    ...(full === undefined && item.common === true && { common: true }),
+  });
+  return {
+    ...said,
+    lines: said.lines.toSorted(byMember),
+    ...(said.version === 3 && { participants: said.participants.toSorted(compareIds) }),
+    ...(coPayers.length > 0 && { coPayers: coPayers.toSorted(byMember) }),
+    ...(items.length > 0 && { items: items.map(saidHere) }),
+  };
 }
 
 // The tags and the captures as `fieldChanges` compares them, the captures as a set: the app never reorders the captures of an expense without

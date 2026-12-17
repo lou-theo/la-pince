@@ -896,6 +896,30 @@ describe('sameContent', () => {
     expect(sameContent(dinnerV1, revision({ deleted: true }))).toBe(false);
   });
 
+  it('holds on the same members in another order, wherever they are listed', () => {
+    const bar = (turn: (names: string[]) => string[], missing: boolean) =>
+      revision({
+        entry: {
+          version: 3,
+          kind: 'expense',
+          payer: 'agathe',
+          coPayers: turn(['basile', 'capucine']).map((member) => ({ member, amount: 500 })),
+          total: 3000,
+          participants: turn(['agathe', 'basile', 'capucine']),
+          lines: turn(['agathe', 'basile', 'capucine']).map((member) => ({ member, amount: 500 })),
+          items: [{ id: 'burger', label: 'Burger', amount: missing ? 1000 : 1500, members: turn(['agathe', 'basile']) }],
+        },
+      });
+    for (const missing of [true, false]) {
+      expect(
+        sameContent(
+          bar((names) => names, missing),
+          bar((names) => names.toReversed(), missing),
+        ),
+      ).toBe(true);
+    }
+  });
+
   it('fails on other captures, and holds on the same captures in another order', () => {
     expect(sameContent(dinnerV1, withCaptures('a'))).toBe(false);
     expect(sameContent(withCaptures('a'), withCaptures('a', 'b'))).toBe(false);
