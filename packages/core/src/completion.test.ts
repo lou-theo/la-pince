@@ -102,6 +102,12 @@ describe('completionOf', () => {
     expect(completionOf(expense({ total: 500, items: [common('delivery', 400, ...four)] }))).toMatchObject({ complete: false, missing: four });
   });
 
+  it('completes common costs alone given to some of the participants, the others having no share', () => {
+    const delivery = expense({ total: 400, items: [common('delivery', 400, 'agathe', 'basile')] });
+    expect(completionOf(delivery)).toMatchObject({ complete: true, missing: [] });
+    expect(sharesOf(delivery)).toStrictEqual({ agathe: 200, basile: 200 });
+  });
+
   it('waits for who has the same common costs alone once others have a dish or an amount', () => {
     const delivery = common('delivery', 400, ...four);
     const dishes = [item('calzone', 1_250, 'agathe'), item('pasta', 1_000, 'basile'), item('pizza', 1_100, 'firmin')];
