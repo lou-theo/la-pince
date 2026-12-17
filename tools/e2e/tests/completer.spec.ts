@@ -160,7 +160,7 @@ test('an expense added to complete without network, then found by its banner and
   expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
   await openTab(other, 'Dépenses');
   await expect(pill(other)).toHaveAccessibleName('À compléter, 1 dépense');
-  await expect(banner(other)).toHaveText(/^Je dois compléter 1 dépense\s*Bar du vieux port$/);
+  await expect(banner(other)).toHaveAccessibleName(/^Je dois compléter 1 dépense\s*Bar du vieux port$/);
   await banner(other).click();
   await other.getByRole('link', { name: /^Bar du vieux port/ }).click();
   await other.getByRole('link', { name: 'Compléter' }).click();
@@ -176,7 +176,7 @@ test('an expense added to complete without network, then found by its banner and
       })
       .toStrictEqual(counted);
   }
-  // Nothing left to complete, the filters of the banner still on where it was touched.
+  // Nothing left to complete: the filters the banner pressed say so, and once both are released the whole list is back.
   await openTab(other, 'Dépenses');
   await expect(other.getByText('Aucune dépense à compléter.')).toBeVisible();
   await pill(other).click();
