@@ -186,4 +186,4 @@ Le genre d'avis `reminder`, seul sans auteur, est lu par le service worker et ja
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
-Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, sort des statistiques avec son filtre, puis compte au centime une fois complète.
+Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, se retrouve par le bandeau, ne donne rien à compter aux statistiques sous son filtre, puis compte au centime une fois complète.

@@ -6,7 +6,11 @@ Repères : `src/model/listFilter.ts`, `src/screens/ListFilters.tsx`, `FilterShee
 
 Une fonction pure garde, dans l'ordre de la liste, les opérations que tous les critères posés gardent.
 
-Une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris. Moi comme payeur est un choix de la feuille comme un autre : croisé avec « Me concerne », il ne garde pas une avance sans part, et il reste la personne choisie quand « Ce n'est pas moi » change qui je suis.
+Une dépense est gardée quand l'un des payeurs choisis l'a payée, co-payeurs compris.
+
+Moi comme payeur, choisi dans la feuille, se croise avec « Me concerne » comme tout autre critère : une dépense complète que j'ai avancée sans y avoir de part n'est pas gardée.
+
+Le payeur choisi reste la même personne quand « Ce n'est pas moi » change qui je suis.
 
 « À compléter » (`toComplete`) ne garde que les dépenses à compléter (`isToComplete`) : ni le revenu qui attend l'une d'elles, ni une supprimée, même avec « Avec » ou « Seules ».
 
@@ -78,7 +82,7 @@ Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts
 
 Les pastilles « Me concerne » et « À compléter » se pressent et se relâchent chacune seule.
 
-« À compléter » porte le nombre des dépenses à compléter du groupe, sauf à zéro ou sous « Me concerne », qui en garde moins.
+« À compléter » porte le nombre des dépenses à compléter du groupe, sauf à zéro ou sous « Me concerne », qui peut en garder moins.
 
 Sous 24rem de large, les pastilles se resserrent pour tenir avec « Filtres » sur un écran de 360 px.
 
