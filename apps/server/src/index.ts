@@ -696,7 +696,7 @@ app.post('/api/groups/:token/operations', async (context) => {
   );
   const notifier = notifierOf(context.env);
   if (notifier !== undefined && written.length > 0) {
-    // After the answer: a notification never delays nor fails the write. Before a `busy` too, the resend writing again nothing of what was written.
+    // After the answer: a notification never delays nor fails the write. Before a `busy` too: the resend does not write these again, so would never tell them.
     context.executionCtx.waitUntil(
       queueNotifications(notifier, groupId, written, new URL(context.req.url).origin).catch((error: unknown) => {
         log({ notification: 'not_queued', group: groupId, error: String(error) });

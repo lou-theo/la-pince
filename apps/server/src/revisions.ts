@@ -90,7 +90,8 @@ export type Decision =
  * earlier in the batch counts as received, and its operation is then as that revision left it.
  *
  * A revision that names the version it starts from (`basedOn`) is added to the current one (`mergeRevision`), or rejected with the conflict; any other
- * replaces it. `refused` holds the answers of the batch refused so far, in canonical JSON: the next answer of the same phone started from them, and
+ * replaces it. An answer followed in the batch by a revision of the same expense received before was refused then, the batch being sent again: it stays
+ * so, as it would otherwise be written over what came after it. `refused` holds the answers of the batch refused so far, in canonical JSON: the next answer of the same phone started from them, and
  * only what it changed itself is added.
  */
 export function decideRevisions(
@@ -103,6 +104,11 @@ export function decideRevisions(
   const notAdded = new Map(refused);
   // Operations an answer of the batch was added to: what follows it there is written only after it.
   const answered = new Set<OperationId>();
+  const lastReceived = new Map(
+    batch.flatMap(({ revisionId, valid }, index) =>
+      valid !== undefined && context.storedRevisions.has(revisionId) ? [[valid.operation.id, index] as const] : [],
+    ),
+  );
   // An expense answered many times in one batch is read once from each of its contents.
   const read = new Map<string, Operation>();
   // Written by the server after the same schema: content it cannot read (written by a later version, then reverted) fails the request, which the phone
@@ -124,7 +130,7 @@ export function decideRevisions(
       : { ok: false, conflict: { kind: 'unknown_base' } };
   };
 
-  return batch.map(({ revisionId, valid }): Decision => {
+  return batch.map(({ revisionId, valid }, index): Decision => {
     if (valid === undefined) {
       return { revisionId, status: 'rejected', reason: 'invalid_operation' };
     }
@@ -146,9 +152,10 @@ export function decideRevisions(
     let written = writtenRevision(operation);
     if ('entry' in operation && operation.basedOn !== undefined) {
       const merge = add(operation, operation.basedOn);
-      if (!merge.ok) {
+      if (!merge.ok || index < (lastReceived.get(operation.id) ?? -1)) {
         notAdded.set(revisionId, received);
-        return { revisionId, status: 'rejected', reason: 'not_added', conflict: merge.conflict, ...(before && { onto: before.revisionId }) };
+        const conflict: Conflict = merge.ok ? { kind: 'other' } : merge.conflict;
+        return { revisionId, status: 'rejected', reason: 'not_added', conflict, ...(before && { onto: before.revisionId }) };
       }
       written = merge.operation;
       answered.add(operation.id);

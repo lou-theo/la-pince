@@ -259,6 +259,18 @@ describe('an answer sent again', () => {
     expect(taken(await current(group))).toStrictEqual({ margherita: ['basile'], calzone: ['firmin'], reine: ['isidore'] });
   });
 
+  it('stays refused when what followed it was written, rather than be written over it', async () => {
+    const group = await newGroup();
+    await open(group);
+    await applyBatch(db, group, [answer(group, 'b', 'firmin', { calzone: ['firmin'] })]);
+    // The restoration frees the Calzone the answer was refused over; the phone never received the answer to its batch.
+    const batch = [answer(group, 'r1', 'isidore', { calzone: ['isidore'] }), bar(group, 'r2', { ...start, author: 'isidore', restoredFrom: 'a' })];
+    expect(answers(await applyBatch(db, group, batch))).toStrictEqual([calzoneTaken, 'written']);
+    expect(answers(await applyBatch(db, group, batch))).toStrictEqual([{ kind: 'other' }, 'duplicate']);
+    expect((await written(group)).map(({ id }) => id)).toStrictEqual(['a', 'b', 'r2']);
+    expect(taken(await current(group))).toStrictEqual({ margherita: ['basile'] });
+  });
+
   it('keeps what was received apart from what is written, only where they differ, and when it came', async () => {
     const group = await newGroup();
     const sent = answer(group, 'b', 'firmin', { calzone: ['firmin'] });
