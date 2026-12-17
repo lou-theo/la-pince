@@ -1,9 +1,12 @@
-import { type ReactNode, type RefObject, useId } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import styles from './ConfirmSheet.module.css';
 import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
+
+/** As long as the buttons of the sheet stay untouchable (`ConfirmSheet.module.css`). */
+const DOUBLE_TOUCH_MS = 400;
 
 /**
  * The sheet that asks before something is taken away or given up (decision `docs/decisions/principes-d-interface.md`), a modal dialog at the bottom of the
@@ -13,12 +16,18 @@ import { useBackdropClose } from './useBackdropClose.ts';
 export function ConfirmSheet({
   dialog,
   title,
+  question = false,
   busy,
   onClosed,
   children,
 }: {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly title: string;
+  /**
+   * A question opened as the sheet mounts, whose every button answers: the title takes the focus, Enter held on what opened the sheet touching the
+   * first button otherwise, and the second touch of a double touch does not close it by its backdrop.
+   */
+  readonly question?: boolean;
   readonly busy: boolean;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed?: () => void;
@@ -26,6 +35,12 @@ export function ConfirmSheet({
 }): ReactNode {
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
+  const mountedAt = useRef(0);
+  useEffect(() => {
+    mountedAt.current = performance.now();
+  }, []);
+  // Judged as the press begins: released later, it is still the second touch.
+  const doubleTouch = useRef(false);
   return (
     <dialog
       ref={dialog}
@@ -37,16 +52,19 @@ export function ConfirmSheet({
           event.preventDefault();
         }
       }}
-      onPointerDown={backdrop.onPointerDown}
+      onPointerDown={(event) => {
+        doubleTouch.current = question && performance.now() - mountedAt.current < DOUBLE_TOUCH_MS;
+        backdrop.onPointerDown(event);
+      }}
       onClick={(event) => {
-        if (!busy) {
+        if (!busy && !doubleTouch.current) {
           backdrop.onClick(event);
         }
       }}
     >
       <div className={sheet.sheetContent}>
         <span className={sheet.handle} aria-hidden="true" />
-        <h2 id={titleId} className={sheet.sheetTitle}>
+        <h2 id={titleId} className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`} {...(question ? { ref: focusedOnOpening, tabIndex: -1 } : {})}>
           {title}
         </h2>
         {children}
@@ -55,10 +73,10 @@ export function ConfirmSheet({
   );
 }
 
-/** The focus `showModal` gives on opening: to « Annuler », so that Enter held on the button that opens the sheet does not answer it. */
-const focusedOnOpening = (button: HTMLButtonElement | null) => {
-  // React turns `autoFocus` into a call to `focus()` as the button mounts, which `showModal` then ignores.
-  button?.setAttribute('autofocus', '');
+/** The focus `showModal` gives on opening: to « Annuler », or the title, so that Enter held on the button that opens the sheet does not answer it. */
+const focusedOnOpening = (element: HTMLElement | null) => {
+  // React turns `autoFocus` into a call to `focus()` as the element mounts, which `showModal` then ignores.
+  element?.setAttribute('autofocus', '');
 };
 
 /** The button that does what the sheet asks, red, or `accent` when nothing saved is lost; `other`, what may be done instead; then « Annuler », or `cancel`. */

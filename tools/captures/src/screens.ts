@@ -820,6 +820,37 @@ const typeAmounts = async (page: Page, amounts: readonly string[]): Promise<void
   }
 };
 
+/** Adds a new expense of 60,00 € for three once `amounts` are typed on its first lines, which asks of what they leave; the form before asked nothing. */
+const askedOf = async (page: Page, demo: Demo, amounts: readonly string[]): Promise<void> => {
+  await splitOf(page, demo, { title: 'Bar du port', total: '60,00', count: 3 });
+  await typeAmounts(page, amounts);
+  await page.locator('header button[type="submit"]').click({ timeout: 2000 });
+  await page.locator('dialog[open]').waitFor({ timeout: 2000 });
+};
+
+/** The expense of `askedOf` saved by the answer that leaves the others to complete it, the last one, on its detail; deleted after the shot. */
+const savedToComplete = (): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      await askedOf(page, demo, ['14,90']);
+      await page.locator('dialog[open] button').last().click();
+      await page.waitForURL(/\/operations\/[^/]+$/, { timeout: 10_000 });
+      const id = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
+      written = { id, title: 'Bar du port', date: '2026-12-04' };
+      await page.locator('article').waitFor();
+      // Sent before the shot, so that the detail never says it waits.
+      await page.getByText("En attente d'envoi").waitFor({ state: 'hidden', timeout: 10_000 });
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+        written = undefined;
+      }
+    },
+  };
+};
+
 /**
  * From the form of a new expense, the split's step of `total` for the first `count` members, `title` typed (the restaurant of 124,00 € for four of the
  * mock-ups by default).
@@ -3755,6 +3786,30 @@ export const screens: readonly Screen[] = [
       await openSplitStep(page, demo);
       await typeAmounts(page, ['14,90', '17,90', '12,50', '10,00']);
     },
+  },
+  {
+    name: 'question-sans-montant',
+    label: "« Ajouter » : deux personnes n'ont pas de montant",
+    reach: (page, demo) => askedOf(page, demo, ['14,90']),
+  },
+  {
+    name: 'question-reste',
+    label: '« Ajouter » : chacun a un montant, il reste 4,70 € à attribuer',
+    reach: (page, demo) => askedOf(page, demo, ['14,90', '17,90', '22,50']),
+  },
+  {
+    name: 'question-plats',
+    label: 'Dépense avec ticket, « Ajouter » : les plats à attribuer',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await receiptSplit(page, demo);
+      await page.locator('header button[type="submit"]').click({ timeout: 2000 });
+      await page.locator('dialog[open]').waitFor({ timeout: 2000 });
+    },
+  },
+  {
+    name: 'question-enregistree',
+    label: '« Enregistrer à compléter » : le détail obtenu',
+    ...savedToComplete(),
   },
   {
     name: 'repartition-reste-partage',

@@ -3,11 +3,10 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, openTab, startExpense, synced, wake } from './app.ts';
 
 /**
- * Pizzas of 42,20 € Basile paid for the three, written through the API since no screen enters an expense to complete: his own, two left to take, and
- * the delivery common to all.
+ * Pizzas of 42,20 € Basile paid for the three, written through the API: his own, two left to take, and the delivery common to all.
  */
 async function writePizzas(token: string, id: string): Promise<void> {
   const { members } = convertTricount(demoGroup(token));
@@ -69,8 +68,8 @@ async function take(page: Page, dish: string, me: string): Promise<void> {
   await expect(page.getByRole('link', { name: 'Modifier' })).toBeVisible();
 }
 
-/** The balances of the group with the pizzas: Agathe the Margherita, Capucine the Quatre fromages, 1,40 € of delivery each. */
-function withPizzas(token: string, added: Readonly<Record<string, number>>): Map<string, number> {
+/** The balances of the group, what an expense changes in some of them added. */
+function balancesWith(token: string, added: Readonly<Record<string, number>>): Map<string, number> {
   return new Map([...balancesByName(demoGroup(token))].map(([name, cents]) => [name, cents + (added[name] ?? 0)]));
 }
 
@@ -94,11 +93,12 @@ test('an expense completed from two browsers, one without network, counts to the
   await take(page, 'Margherita', 'Agathe');
   await expect(page.getByText('Il reste 14,00 € à attribuer. Il manque Capucine.')).toBeVisible();
   await synced(page);
-  expect(await balances(page)).toStrictEqual(withPizzas(token, {}));
+  expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
   await context.setOffline(false);
   await wake(other);
-  const counted = withPizzas(token, { Agathe: -1_240, Basile: 2_780, Capucine: -1_540 });
+  // Agathe the Margherita, Capucine the Quatre fromages, 1,40 € of delivery each.
+  const counted = balancesWith(token, { Agathe: -1_240, Basile: 2_780, Capucine: -1_540 });
   for (const on of [other, page]) {
     await expect
       .poll(async () => {
@@ -111,6 +111,76 @@ test('an expense completed from two browsers, one without network, counts to the
     await expect(on.getByRole('link', { name: 'Modifier' })).toBeVisible();
     await expect(on.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
     await expect(on.getByRole('alert')).toHaveCount(0);
+  }
+  await context.close();
+});
+
+test('an expense added to complete without network, then completed from another browser, counts to the cent on both', async ({
+  page,
+  browser,
+  context: phone,
+}, info) => {
+  const token = tokenFor(info.project.name, 'left-to-complete');
+  await openAs(page, token, 'Agathe');
+  await synced(page);
+  await phone.setOffline(true);
+  await startExpense(page, 'Bar du vieux port');
+  await page.getByLabel('Montant', { exact: true }).fill('60');
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
+    await page.getByRole('button', { name: member, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  const mine = page.getByLabel('Montant de Agathe (moi)', { exact: true });
+  await mine.fill('14,90');
+  const basile = page.getByLabel('Montant de Basile', { exact: true });
+  await basile.fill('20,05');
+
+  // Closed, the question leaves the form as it was; the second time, its answer saves.
+  const add = page.getByRole('button', { name: 'Ajouter', exact: true });
+  const question = page.getByRole('dialog', { name: "Capucine n'a pas de montant", includeHidden: true });
+  // A double touch opens it and leaves it open.
+  await add.dblclick();
+  await expect(question).toContainText(/Il reste 25,05\s€ pour Capucine\./);
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(mine).toHaveValue('14,90');
+  await expect(basile).toHaveValue('20,05');
+  await add.click();
+  await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
+  await expect(page.getByRole('link', { name: 'Compléter' })).toBeVisible();
+  await expect(page.getByText(/^Il reste 25,05\s€ à attribuer\. Il manque Capucine\.$/)).toBeVisible();
+  await expect(page.getByText("En attente d'envoi")).toBeVisible();
+  await phone.setOffline(false);
+  // Woken until it is sent: a first request that fails as the network comes back would wait for the 30 s wake.
+  await expect
+    .poll(async () => {
+      await wake(page);
+      return page.getByText("En attente d'envoi").count();
+    })
+    .toBe(0);
+  await synced(page);
+  expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await openAs(other, token, 'Capucine');
+  await synced(other);
+  expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
+  await openTab(other, 'Dépenses');
+  await other.getByRole('link', { name: /^Bar du vieux port/ }).click();
+  await other.getByRole('link', { name: 'Compléter' }).click();
+  await other.getByLabel('Montant de Capucine (moi)', { exact: true }).fill('25,05');
+  await other.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
+  const counted = balancesWith(token, { Agathe: 4_510, Basile: -2_005, Capucine: -2_505 });
+  for (const on of [other, page]) {
+    await expect
+      .poll(async () => {
+        await wake(on);
+        return balances(on);
+      })
+      .toStrictEqual(counted);
   }
   await context.close();
 });
@@ -135,7 +205,7 @@ test('the same dish taken on two phones: the second is told, on the expense as i
 
   await take(other, 'Margherita', 'Capucine');
   await expect(refusal).toHaveCount(0);
-  const counted = withPizzas(token, { Agathe: -1_540, Basile: 2_780, Capucine: -1_240 });
+  const counted = balancesWith(token, { Agathe: -1_540, Basile: 2_780, Capucine: -1_240 });
   for (const on of [other, page]) {
     await expect
       .poll(async () => {

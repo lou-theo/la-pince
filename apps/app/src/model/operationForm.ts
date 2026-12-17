@@ -679,7 +679,7 @@ export function payersOf(state: FormState): MemberId[] {
  */
 export function payersTotal(state: FormState): number | undefined {
   const total = amountEntered(state);
-  return total === undefined ? undefined : total - discountsSum(state);
+  return total === undefined ? undefined : total - paidDiscounts(state);
 }
 
 /** The amount entered, before the discounts: the total typed, or left empty the sum of the amounts once they all read; none while unknown. */
@@ -694,7 +694,7 @@ export function amountEntered(state: FormState): number | undefined {
  */
 export function reachedByDiscounts(state: FormState): number | undefined {
   const total = amountEntered(state);
-  const discounts = discountsSum(state);
+  const discounts = paidDiscounts(state);
   return total !== undefined && discounts > 0 && discounts >= total ? total : undefined;
 }
 
@@ -715,8 +715,12 @@ export function payerRest(state: FormState): number | undefined {
   return total === undefined ? undefined : total - state.coPayers.reduce((sum, coPayer) => sum + (typedCents(coPayer.amount.trim()) ?? 0), 0);
 }
 
-/** Whether a separate amount counts in the sums: one for someone, or on an expense to complete any, part of the total though nobody took it yet. */
-export const countsIn = (state: FormState, item: ItemDraft): boolean => state.toComplete === true || item.members.length > 0;
+/**
+ * Whether a separate amount counts in the sums: one for someone, or on an expense one to pay, part of the total though nobody took it yet. A discount
+ * for nobody counts on an expense to complete only, and in what the payers paid (`paidDiscounts`).
+ */
+export const countsIn = (state: FormState, item: ItemDraft): boolean =>
+  state.toComplete === true || item.members.length > 0 || (state.kind === 'expense' && item.discount !== true);
 
 /** Sum of the separate amounts to pay that can be read and count (`countsIn`): what they take of the total. */
 export function itemsSum(state: FormState): number {
@@ -727,6 +731,9 @@ export function itemsSum(state: FormState): number {
 export function discountsSum(state: FormState): number {
   return state.items.reduce((sum, item) => sum + (item.discount === true && countsIn(state, item) ? (typedCents(item.amount) ?? 0) : 0), 0);
 }
+
+/** What the discounts take off what the payers paid: on an expense those for nobody too, which count once it is saved to complete. */
+export const paidDiscounts = (state: FormState): number => discountsSum(state.kind === 'expense' ? { ...state, toComplete: true } : state);
 
 /** Sum of the amounts typed for the members checked and of the separate amounts, those that can be read: the total when it is left empty. */
 export function typedSum(state: FormState): number {
@@ -905,6 +912,10 @@ function itemOf(item: ItemDraft, cents: number): NeutralItem {
   };
 }
 
+/** What a total leaves to share once the separate amounts of an expense nobody took yet are out of it: they are in no one's share. */
+const givenOf = (state: FormState, total: number | undefined): number | undefined =>
+  total === undefined ? undefined : total - itemsSum({ ...state, items: state.items.filter((item) => item.members.length === 0) });
+
 /**
  * The effect of the split as it stands, for what the split's step shows beside each line before the form reads: the typed amounts that read
  * fixed, the other members sharing what they leave of the total, or the shares of each weight, with the separate amounts. Written as the saved
@@ -936,9 +947,12 @@ export function provisionalEffect(state: FormState): Effect | undefined {
   const total =
     state.toComplete === true
       ? takenOf(lines, given)
-      : (typedTotal(state) ??
-        (state.mode === 'amounts' && lines.every((line) => 'amount' in line) && state.amount.trim() === '' ? typedSum(state) : undefined));
-  if (total === undefined || total === 0 || payer === undefined) {
+      : givenOf(
+          state,
+          typedTotal(state) ??
+            (state.mode === 'amounts' && lines.every((line) => 'amount' in line) && state.amount.trim() === '' ? typedSum(state) : undefined),
+        );
+  if (total === undefined || total <= 0 || payer === undefined) {
     return undefined;
   }
   // On an expense to complete, discounts that reach what is given yet would hide every part.

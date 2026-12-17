@@ -48,6 +48,8 @@ La description s'écrit espaces de bord retirés et reste absente si elle est vi
 
 Plus de 100 montants à part (`MAX_ENTRY_ITEMS` du cœur) sont refusés avant l'envoi : erreur `too_many_items` du formulaire, dite sur l'étape de la répartition avec le nombre à retirer.
 
+Ce que la répartition laisse à personne ne bloque pas « Ajouter » : une feuille demande quoi en faire ([depense-a-completer.md](depense-a-completer.md), Question à l'enregistrement).
+
 Les membres d'un montant à part se choisissent parmi les cochés ; décocher un membre le retire des montants à part, et cocher un membre ne l'ajoute à aucun, remises comprises.
 
 La part grisée d'une ligne est toujours le centime enregistré : sans montant à part, le champ d'une ligne libre l'affiche en placeholder ; avec, sa part du reste tombe en fractions de centime et le champ reste vide, une colonne « total » donnant la part enregistrée de chacun et le bandeau le reste et un « chacun » arrondi, simple indice.
@@ -68,11 +70,15 @@ Sous le libellé, ou sous « Sans nom » quand il n'y en a pas, la ligne d'un mo
 
 Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés par moi »), sous le montant saisi.
 
+La carte « Répartition précisée » dit « N plats à attribuer » à la place de son résumé tant qu'un plat n'est à personne, et de même « Une remise de 5,00 € n'est pour personne ».
+
+Ce que les payeurs ont payé compte aussi, sur une dépense, les remises sans membre (`paidDiscounts`), comme la dépense enregistrée à compléter le fera.
+
 La carte « Répartition précisée » dit une remise seule « Code promo 15,00 de remise pour 4 », et plusieurs « 2 remises » ou « 3 montants à part et remises ».
 
 Quand les co-payeurs couvrent ce qui a été payé après les remises, la case « Payé par » le dit (« Les autres payeurs font les 5,00 € payés après remise »), une remise saisie à la répartition pouvant faire tomber le payé sous leurs montants ; des remises qui atteignent le montant ne s'y disent pas, l'étape de la répartition le disant.
 
-Des remises qui atteignent le montant saisi ne laisseraient rien à payer, ce que le cœur refuse (`discounts_reach_total`) : l'app les arrête avant tout envoi (`reachedByDiscounts`), la feuille grisant « OK » et le disant sous le montant, l'étape de la répartition au-dessus des lignes quand le montant baisse après coup (erreur `discounts_reach_total` du formulaire, qui y ramène).
+Des remises qui atteignent le montant saisi ne laisseraient rien à payer, ce que le cœur refuse (`discounts_reach_total`) : l'app les arrête avant tout envoi (`reachedByDiscounts`, remises sans membre d'une dépense comprises), la feuille grisant « OK » et le disant sous le montant, l'étape de la répartition au-dessus des lignes quand le montant baisse après coup (erreur `discounts_reach_total` du formulaire, qui y ramène).
 
 Le montant de l'étape 1 est le montant saisi, avant remise : les payeurs paient ce montant moins les remises (`payersTotal`), une remise ne compte pas dans ce que les montants à part prennent au total (`takenOf`), et « rien ne reste » se juge sur le montant moins les remises (`nothing_left`).
 

@@ -8,6 +8,7 @@ import { shortDay } from '../model/dates.ts';
 import { type OperationFormAction, operationFormReducer } from '../model/incomeForm.ts';
 import { withoutCapture } from '../model/keptCaptures.ts';
 import { type FormAction, type FormErrors, type FormState, hasChanged, readForm } from '../model/operationForm.ts';
+import type { RestQuestion } from '../model/restQuestion.ts';
 import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
@@ -39,6 +40,11 @@ export interface OperationFormFrame {
   readonly withCaptures: boolean;
   readonly discard: () => void;
   readonly keep: () => void;
+  /** What is asked before saving, once the form was touched to save and reads (`OperationFormOptions.asks`). */
+  readonly asked: RestQuestion | undefined;
+  readonly answer: (answer: 'shared' | 'waiting') => void;
+  /** Closes the question, the form as it was. */
+  readonly unask: () => void;
 }
 
 /** What a form in several steps does around a save: show the step of the first error before it takes the focus, leave its steps before the detail opens. */
@@ -54,6 +60,8 @@ interface OperationFormOptions {
   readonly resolve?: (state: FormState) => FormState;
   /** The steps of a form in several. */
   readonly steps?: FormSteps;
+  /** What to ask before the form is saved, `step` being the one it is asked on: another one shown takes the question away. */
+  readonly asks?: { readonly question: (state: FormState) => RestQuestion | undefined; readonly step: string };
   /** What follows a save, in place of opening the detail of the operation. */
   readonly onSaved?: () => void;
   /** The emoji written with the operation, the one chosen or else the one suggested, as the form shows it selected. */
@@ -81,7 +89,18 @@ export function useOperationForm(
   initial: FormState,
   back: string,
   formRef: RefObject<HTMLFormElement | null>,
-  { opened: openedAs, resolve, steps, onSaved, savedEmoji, savedTags, captures = false, keptCaptures, waiting = false }: OperationFormOptions = {},
+  {
+    opened: openedAs,
+    resolve,
+    steps,
+    asks,
+    onSaved,
+    savedEmoji,
+    savedTags,
+    captures = false,
+    keptCaptures,
+    waiting = false,
+  }: OperationFormOptions = {},
 ): OperationFormFrame {
   // The reducer of an import, of an expense saved with its captures and of an income does what `formReducer` does on any other form.
   const [held, dispatch] = useReducer(operationFormReducer, initial);
@@ -103,7 +122,14 @@ export function useOperationForm(
     const tags = savedTags?.(current);
     return { ...current, ...(emoji === undefined ? {} : { emoji }), ...(tags === undefined ? {} : { tags }) };
   };
-  const read = readForm(asSaved(state), { revisionId: draft, author: view.me });
+  const [askedOn, setAskedOn] = useState<string>();
+  if (askedOn !== undefined && askedOn !== asks?.step) {
+    setAskedOn(undefined);
+  }
+  // Judged as its answers save it: what is left to nobody is asked, the other errors are told first.
+  const question = asks?.question(state);
+  const judged = question?.waiting ?? question?.shared ?? state;
+  const read = readForm(asSaved(judged), { revisionId: draft, author: view.me });
   // A new version waits for what was typed to be saved or given up; a form opened and left as it was reloads as it was.
   const changed = captures || hasChanged(opened, state);
   useHoldUpdate(sending || changed);
@@ -114,20 +140,29 @@ export function useOperationForm(
       return;
     }
     setSubmitted(true);
-    // Each send is a new revision, its identifier drawn here.
-    const operation = readForm(asSaved(state), { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
-    if (!operation.ok) {
-      await steps?.show(operation.errors);
+    if (!read.ok) {
+      await steps?.show(read.errors);
       // The messages appear under their fields, maybe out of sight on a phone: the first field in error takes the focus.
       requestAnimationFrame(() => {
         formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], fieldset[aria-describedby]')?.focus();
       });
       return;
     }
-    if (working.current) {
+    if (question !== undefined) {
+      setAskedOn(asks?.step);
+      return;
+    }
+    await send(state);
+  };
+
+  const send = async (form: FormState) => {
+    // Each send is a new revision, its identifier drawn here.
+    const operation = readForm(asSaved(form), { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
+    if (working.current || !operation.ok) {
       return;
     }
     working.current = true;
+    setAskedOn(undefined);
     setSending(true);
     setQueueError(undefined);
     // Made before the expense is queued, which cites them: a form left meanwhile still saves what it was asked to.
@@ -179,6 +214,16 @@ export function useOperationForm(
     },
     keep: () => {
       setClosing(false);
+    },
+    asked: askedOn === undefined || sending ? undefined : question,
+    answer: (answer) => {
+      const form = question?.[answer];
+      if (form !== undefined) {
+        void send(form);
+      }
+    },
+    unask: () => {
+      setAskedOn(undefined);
     },
   };
 }
