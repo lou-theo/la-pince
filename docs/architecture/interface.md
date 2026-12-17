@@ -20,7 +20,9 @@ Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la per
 
 `AvatarStack.tsx` superpose les avatars de quelques membres, les quatre premiers puis « +n » : rappel de l'étape de la répartition et montants à part de la saisie, montants à part du détail et de l'historique ; un écran règle leur taille par `--stack-avatar-size`.
 
-`ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait ou un abandon (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à la suppression d'une opération, au retrait d'un groupe du téléphone et au passage d'une dépense en remboursement ; la feuille de l'argent rendu et la liste des revenus d'une dépense ([detail.md](detail.md)) en prennent le cadre, sans ses boutons : titre, contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge, au besoin ce qui peut se faire à la place (`other`), et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
+`ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait ou un abandon (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à la suppression d'une opération, au retrait d'un groupe du téléphone et au passage d'une dépense en remboursement : titre, contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge, au besoin ce qui peut se faire à la place (`other`), et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
+
+La feuille de l'argent rendu et la liste des revenus d'une dépense ([detail.md](detail.md)) prennent le cadre de `ConfirmSheet`, sans `ConfirmButtons`.
 
 Le bouton est à la couleur d'accent, et non rouge, quand rien d'enregistré ne disparaît (`tone`), et « Annuler » peut dire ce qui reste (`cancel`, « Garder la dépense »).
 
