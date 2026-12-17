@@ -30,7 +30,9 @@ Repères : `completionOf`, `packages/core/src/completion.ts`.
 
 Complète quand les montants fixés et les montants à part pris couvrent le total, que chaque montant à part et chaque remise a un membre, et que chaque participant a un montant fixé ou un montant à part positif hors frais communs, même partagé (`withoutOwn`).
 
-Une dépense faite seulement de frais communs, tous donnés, est complète : sans plat ni montant fixé, personne ne manque. Dès qu'un plat ou un montant fixé existe, qui n'a que des frais manque. Donnés à une partie des participants seulement, ces frais suffisent aussi : les autres n'ont aucune part.
+Une dépense faite seulement de frais communs, tous donnés, est complète quand chaque participant en partage un : sans plat ni montant fixé, seuls manquent ceux qui n'ont aucun de ces frais. Dès qu'un plat ou un montant fixé existe, qui n'a que des frais manque.
+
+Chaque participant d'une dépense complète se retrouve donc dans la version 2 équivalente, sur une ligne ou un montant à part positif (testé par propriété).
 
 `missing` nomme les participants sans rien à eux ; `waitingFor` nomme qui peut compléter : eux, ou tous les participants et payeurs quand il reste quelque chose sans que personne ne manque.
 

@@ -102,10 +102,18 @@ describe('completionOf', () => {
     expect(completionOf(expense({ total: 500, items: [common('delivery', 400, ...four)] }))).toMatchObject({ complete: false, missing: four });
   });
 
-  it('completes common costs alone given to some of the participants, the others having no share', () => {
+  it('waits for the participants left out of common costs alone, each covered by one of them being enough', () => {
     const delivery = expense({ total: 400, items: [common('delivery', 400, 'agathe', 'basile')] });
-    expect(completionOf(delivery)).toMatchObject({ complete: true, missing: [] });
-    expect(sharesOf(delivery)).toStrictEqual({ agathe: 200, basile: 200 });
+    expect(completionOf(delivery)).toMatchObject({ complete: false, left: 0, missing: ['firmin', 'isidore'], waitingFor: ['firmin', 'isidore'] });
+    expect(sharesOf(delivery)).toBeUndefined();
+    const items = [common('delivery', 400, 'agathe', 'basile'), common('bags', 100, 'basile', 'firmin', 'isidore')];
+    expect(completionOf(expense({ total: 500, items })).complete).toBe(true);
+    // A discount covers nobody.
+    const code = item('code', -100, 'firmin', 'isidore');
+    expect(completionOf(expense({ total: 400, items: [common('delivery', 400, 'agathe', 'basile'), code] })).missing).toStrictEqual([
+      'firmin',
+      'isidore',
+    ]);
   });
 
   it('waits for who has the same common costs alone once others have a dish or an amount', () => {
@@ -230,6 +238,45 @@ describe('properties', () => {
         expect(effect?.payments.reduce((sum, payment) => sum + payment.amount, 0)).toBe(paidOf(entry));
       }),
     );
+  });
+
+  // Any split of the whole total between the four, complete or not, common costs alone often.
+  const splits = fc
+    .record({
+      fixed: fc.oneof(fc.constant<string[]>([]), fc.uniqueArray(fc.constantFrom(...four))),
+      items: fc.array(fc.record({ members: fc.uniqueArray(fc.constantFrom(...four), { minLength: 1 }), common: fc.boolean(), off: fc.boolean() }), {
+        minLength: 1,
+        maxLength: 3,
+      }),
+      allCommon: fc.boolean(),
+    })
+    .map(({ fixed, items, allCommon }) =>
+      expense({
+        total: 100 * (fixed.length + items.length),
+        fixed: Object.fromEntries(fixed.map((member) => [member, 100])),
+        items: items.flatMap(({ members, common: marked, off }, index) => [
+          (allCommon || marked ? common : item)(`item-${String(index)}`, 100, ...members),
+          ...(off ? [item(`off-${String(index)}`, -10, ...members)] : []),
+        ]),
+      }),
+    );
+
+  it('keeps every participant of a version 3 that misses nothing in its version 2', () => {
+    let completed = 0;
+    fc.assert(
+      fc.property(splits, (entry) => {
+        const asV2 = completedEntry(entry);
+        if (asV2 === undefined) {
+          return completionOf(entry).missing.length > 0;
+        }
+        completed += 1;
+        const toPay = (asV2.items ?? []).filter((one) => one.amount > 0);
+        const named = new Set([...asV2.lines.map((line) => line.member), ...toPay.flatMap((one) => one.members)]);
+        return entry.participants.every((member) => named.has(member));
+      }),
+      { numRuns: 1_000 },
+    );
+    expect(completed).toBeGreaterThan(50);
   });
 
   it('has no effect once a cent more is to give, or a participant more has nothing, its payments known all the same', () => {
