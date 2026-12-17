@@ -350,7 +350,7 @@ const rows: Row[] = [
     name: 'members of common costs',
     one: give('delivery', 'agathe', 'basile', 'firmin'),
     other: give('delivery', 'agathe', 'basile', 'isidore'),
-    both: [give('delivery', 'agathe', 'basile')],
+    both: { kind: 'item_taken', item: { id: 'delivery', label: 'Livraison', amount: 400 }, members: ['agathe', 'basile', 'firmin'] },
   },
   {
     name: 'discount taken',
@@ -486,7 +486,6 @@ describe('mergeRevision, the participants', () => {
       give('calzone', 'firmin'),
       give('wine', 'agathe', 'basile', 'firmin'),
       give('code', 'firmin'),
-      give('delivery', 'basile', 'firmin'),
       add('rest', { amount: 1_000, members: [...four] }),
       add('bags', { amount: 100, members: ['basile', 'firmin'], common: true }),
     ]) {
@@ -509,12 +508,35 @@ describe('mergeRevision, the participants', () => {
     expect(outcome([join('odilon')], marked)).toStrictEqual(revision([join('odilon'), ...marked]));
   });
 
+  it('adds up who joins common costs named one by one, and refuses a part larger than each side said', () => {
+    const bags = (...members: string[]) => add('bags', { amount: 400, members, common: true });
+    const taken = (...members: string[]) => ({ kind: 'item_taken', item: { id: 'bags', amount: 400 }, members });
+    const after = (now: string[], asked: string[], base: string[]) => outcome([give('bags', ...now)], [give('bags', ...asked)], [bags(...base)]);
+    expect(after(['agathe', 'firmin'], ['agathe', 'isidore'], ['agathe'])).toStrictEqual(
+      revision([give('bags', 'agathe', 'firmin', 'isidore')], [bags('agathe')]),
+    );
+    expect(after(['agathe', 'basile'], ['agathe', 'firmin'], four)).toStrictEqual(taken('agathe', 'basile'));
+    expect(after(['agathe', 'basile'], ['firmin', 'isidore'], four)).toStrictEqual(taken('agathe', 'basile'));
+    expect(after(['agathe'], ['basile', 'firmin'], ['agathe', 'basile'])).toStrictEqual(taken('agathe'));
+    expect(outcome([join('odilon')], [give('delivery', 'agathe', 'basile')])).toMatchObject({ kind: 'item_taken', members: [...four, 'odilon'] });
+  });
+
+  it('counts once the same common costs added for the same people, all of them on one side only', () => {
+    const bags = (id: string) => add(id, { amount: 300, members: ['agathe', 'basile', 'firmin'], common: true });
+    expect(outcome([bags('a')], [untick('isidore'), bags('b')])).toStrictEqual(revision([bags('a'), untick('isidore')]));
+    expect(outcome([untick('isidore'), bags('a')], [bags('b')])).toStrictEqual(revision([bags('a'), untick('isidore')]));
+  });
+
   it('takes out someone whose common costs only lost their mark, not who is left with more of them', () => {
     const unmark: Change = (draft) => {
       delete itemOf(draft, 'delivery').common;
     };
     expect(outcome([unmark], [untick('firmin')])).toStrictEqual(revision([unmark, untick('firmin')]));
-    expect(outcome([give('delivery', 'firmin')], [untick('firmin')])).toStrictEqual(answered);
+    const [left, delivery] = [give('delivery', 'basile', 'firmin'), { id: 'delivery', label: 'Livraison', amount: 400 }];
+    expect(outcome([left], [untick('firmin')])).toStrictEqual({ kind: 'item_taken', item: delivery, members: ['basile', 'firmin'] });
+    expect(outcome([untick('firmin')], [left])).toStrictEqual({ kind: 'member_removed', member: 'firmin' });
+    const bags = add('bags', { amount: 100, members: ['agathe'], common: true });
+    expect(outcome([give('bags', 'agathe', 'firmin')], [untick('firmin')], [bags])).toStrictEqual(answered);
   });
 
   it('refuses a split nobody is left in', () => {
@@ -529,9 +551,6 @@ describe('mergeRevision, the participants', () => {
     expect(outcome([bags(...four)], [join('odilon')])).toStrictEqual(revision([join('odilon'), bags(...four, 'odilon')]));
     // Those named one by one stay as named.
     expect(outcome([bags('agathe', 'basile')], [join('odilon')])).toStrictEqual(revision([join('odilon'), bags('agathe', 'basile')]));
-    expect(outcome([join('odilon')], [give('delivery', 'agathe', 'basile')])).toStrictEqual(
-      revision([join('odilon'), give('delivery', 'agathe', 'basile', 'odilon')]),
-    );
     expect(outcome([join('odilon')], [remove('delivery')])).toStrictEqual(revision([remove('delivery'), set({ participants: [...four, 'odilon'] })]));
     expect(outcome([remove('delivery')], [join('odilon')])).toStrictEqual(revision([remove('delivery'), set({ participants: [...four, 'odilon'] })]));
   });

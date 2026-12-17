@@ -141,8 +141,10 @@ const named = ({ id, label, amount }: EntryItemV3) => ({ id, amount, ...(label !
  * each gave Firmin one of two identical burgers gave him one burger, and two people who both shared the rest between all shared it once.
  */
 function givenTwice(base: Side, current: Side, sent: Side): ReadonlyMap<ItemId, ItemId> {
-  const keyOf = (side: Side, item: EntryItemV3) =>
-    canonicalJson([dishOf(item), isForAll(side, item) ? 'all' : sorted(item.members), base.items.has(item.id)]);
+  const alike = (item: EntryItemV3, side: Side, one: EntryItemV3, other: Side) =>
+    same(dishOf(item), dishOf(one)) &&
+    base.items.has(item.id) === base.items.has(one.id) &&
+    ((isForAll(side, item) && isForAll(other, one)) || same(sorted(item.members), sorted(one.members)));
   // What one side gave since the base, left out what the other side gave alike under the same identifier.
   const givenOn = (side: Side, other: Side) =>
     [...side.items.values()].filter((item) => {
@@ -151,14 +153,13 @@ function givenTwice(base: Side, current: Side, sent: Side): ReadonlyMap<ItemId, 
       return (
         item.members.length > 0 &&
         (before === undefined || (before.members.length === 0 && same(dishOf(item), dishOf(before)))) &&
-        (counterpart === undefined || keyOf(side, item) !== keyOf(other, counterpart))
+        (counterpart === undefined || !alike(item, side, counterpart, other))
       );
     });
-  const already = givenOn(current, sent).map((item) => ({ id: item.id, key: keyOf(current, item) }));
+  const already = givenOn(current, sent);
   const twice = new Map<ItemId, ItemId>();
   for (const item of givenOn(sent, current)) {
-    const key = keyOf(sent, item);
-    const place = already.findIndex((one) => one.key === key);
+    const place = already.findIndex((one) => alike(item, sent, one, current));
     for (const { id } of place === -1 ? [] : already.splice(place, 1)) {
       twice.set(item.id, id);
     }
@@ -262,7 +263,7 @@ function checkAnswers(base: Side, current: Side, received: Side, twice: Readonly
   }
 }
 
-/** A separate amount the three sides have; `members` is `undefined` when the answer takes it though others took, joined or left it since. */
+/** A separate amount the three sides have; `members` is `undefined` when who has it changed on both sides in ways that do not add up. */
 function mergeItem(
   sides: Sides,
   [before, now, asked]: readonly [EntryItemV3, EntryItemV3, EntryItemV3],
@@ -296,9 +297,13 @@ function mergeItem(
 
   const membersOf = (): readonly MemberId[] | undefined => {
     if (before.common === true && now.common === true && asked.common === true) {
-      return isForAll(base, before) && isForAll(current, now) && isForAll(sent, asked)
-        ? participants
-        : fuse(before.members, now.members, asked.members).filter((member) => participants.includes(member));
+      if (isForAll(base, before) && isForAll(current, now) && isForAll(sent, asked)) {
+        return participants;
+      }
+      const members = fuse(before.members, now.members, asked.members).filter((member) => participants.includes(member));
+      // Nobody is left with a larger part than a side that put them in gave them, as when each side took someone else out.
+      const fair = members.every((member) => [now, asked].some((one) => one.members.includes(member) && one.members.length <= members.length));
+      return fair && members.length > 0 ? members : undefined;
     }
     const holders = threeWay(sorted(before.members), sorted(now.members), sorted(asked.members));
     if (!holders.clash) {
