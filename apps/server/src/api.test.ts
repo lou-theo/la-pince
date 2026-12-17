@@ -416,8 +416,31 @@ describe('POST /api/groups/:token/operations', () => {
     expect(await send(token, [completed])).toMatchObject([{ status: 'written' }]);
     expect((await read(token)).changes.map((revision) => ('entry' in revision ? revision.entry : undefined))).toStrictEqual([
       opened.entry,
-      completed.entry,
+      // In version 2, which says the same.
+      { version: 2, kind: 'expense', payer: 'alice', coPayers: completed.entry.coPayers, total: 3000, lines: completed.entry.lines, items },
     ]);
+    expect(await send(token, [completed])).toMatchObject([{ status: 'duplicate' }]);
+  });
+
+  it('adds an answer to the expense it starts from, and tells why it cannot add another', async () => {
+    const { token } = await newGroup();
+    const opened = toComplete('bar2', 'bar2-r1');
+    const took = (revisionId: string, member: string) => ({
+      ...toComplete('bar2', revisionId, { items: [{ id: 'calzone', label: 'Calzone', amount: 1250, members: [member] }] }),
+      basedOn: { revision: 'bar2-r1', as: 'written' },
+    });
+    expect(await send(token, [opened, took('bar2-r2', 'bob'), took('bar2-r3', 'alice')])).toStrictEqual([
+      { revisionId: 'bar2-r1', status: 'written', seq: expect.any(Number) as number },
+      { revisionId: 'bar2-r2', status: 'written', seq: expect.any(Number) as number },
+      {
+        revisionId: 'bar2-r3',
+        status: 'rejected',
+        reason: 'not_added',
+        conflict: { kind: 'item_taken', item: { id: 'calzone', label: 'Calzone', amount: 1250 }, members: ['bob'] },
+      },
+    ]);
+    // `read` checks that nothing but the fields of a change is served, the start of the answer not being one.
+    expect((await read(token)).changes.map((revision) => revision.revisionId)).toStrictEqual(['bar2-r1', 'bar2-r2']);
   });
 
   it('refuses an expense to complete that names a member outside the group, or gives out more than its total', async () => {

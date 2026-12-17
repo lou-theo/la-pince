@@ -1,9 +1,10 @@
-import { type GroupId, groupIdSchema, type RevisionId, revisionIdSchema } from '@la-pince/core';
+import { type GroupId, groupIdSchema, operationIdSchema, type RevisionId, revisionIdSchema } from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
 import type { Env } from './index.ts';
-import { readBatchContext, settleBatch, writeRevisions } from './store.ts';
+import { type BatchItem, readBatch } from './revisions.ts';
+import { applyBatch, readBatchContext, settleBatch, writeRevisions } from './store.ts';
 
 // The statements run against the local D1 of workerd, called from the tests: a concurrent request is played by a context read before the writes.
 const server = createTestHarness({ workers: [{ configPath: './wrangler.jsonc' }] });
@@ -31,7 +32,11 @@ const newGroup = async (): Promise<GroupId> => {
 };
 
 const revisionId = (id: string): RevisionId => revisionIdSchema.parse(id);
-const write = (revision: string, operationId: string, content: string) => ({ revisionId: revisionId(revision), operationId, content });
+const write = (revision: string, operationId: string, content: string) => ({
+  revisionId: revisionId(revision),
+  operationId: operationIdSchema.parse(operationId),
+  content,
+});
 
 const currentState = (operationId: string) =>
   db.prepare('SELECT group_id AS groupId, seq, created_seq AS createdSeq, content FROM operations WHERE id = ?').bind(operationId).first();
@@ -98,10 +103,12 @@ describe('settleBatch', () => {
     const [group, other] = [await newGroup(), await newGroup()];
     const batch = [expense('s6', 's6-r1'), expense('s7', 's7-r1'), expense('s8', 's8-r1'), expense('s9', 's9-r1')];
     // The context is read before the concurrent request writes.
-    const stale = await readBatchContext(db, group, batch);
-    await settleBatch(db, [expense('s6', 's6-r1'), expense('s7', 's7-r1', 2000)], await readBatchContext(db, group, batch));
-    await settleBatch(db, [expense('s8', 's8-r0')], await readBatchContext(db, other, batch));
-    expect(await settleBatch(db, batch, stale)).toStrictEqual([
+    const stale = await readBatchContext(db, group, readBatch(batch));
+    await applyBatch(db, group, [expense('s6', 's6-r1'), expense('s7', 's7-r1', 2000)]);
+    await applyBatch(db, other, [expense('s8', 's8-r0')]);
+    const { written, results } = await settleBatch(db, readBatch(batch), stale);
+    expect(written).toStrictEqual(['s9-r1']);
+    expect(results).toStrictEqual([
       { revisionId: 's6-r1', status: 'duplicate' },
       { revisionId: 's7-r1', status: 'rejected', reason: 'revision_conflict' },
       { revisionId: 's8-r1', status: 'rejected', reason: 'operation_in_other_group' },
@@ -111,9 +118,7 @@ describe('settleBatch', () => {
 
   it('refuses a revision outside the schema of an operation, without reading any operation for it', async () => {
     const group = await newGroup();
-    const batch = [{ revisionId: revisionId('s10-r1'), raw: { id: 'not an id!', revisionId: 's10-r1' } }];
-    expect(await settleBatch(db, batch, await readBatchContext(db, group, batch))).toStrictEqual([
-      { revisionId: 's10-r1', status: 'rejected', reason: 'invalid_operation' },
-    ]);
+    const batch: BatchItem[] = [{ revisionId: revisionId('s10-r1'), raw: { id: 'not an id!', revisionId: 's10-r1' } }];
+    expect((await applyBatch(db, group, batch)).results).toStrictEqual([{ revisionId: 's10-r1', status: 'rejected', reason: 'invalid_operation' }]);
   });
 });

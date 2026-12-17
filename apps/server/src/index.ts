@@ -689,24 +689,21 @@ app.post('/api/groups/:token/operations', async (context) => {
   if (groupId === undefined) {
     return apiError(context, 'group_not_found', 404);
   }
-  const response: OperationBatchResponse = {
-    results: await applyBatch(
-      context.env.DB,
-      groupId,
-      envelope.data.operations.map((raw) => ({ revisionId: raw.revisionId, raw })),
-    ),
-  };
+  const { written, results } = await applyBatch(
+    context.env.DB,
+    groupId,
+    envelope.data.operations.map((raw) => ({ revisionId: raw.revisionId, raw })),
+  );
   const notifier = notifierOf(context.env);
-  const written = response.results.flatMap((result) => (result.status === 'written' ? [result.revisionId] : []));
   if (notifier !== undefined && written.length > 0) {
-    // After the answer: a notification never delays nor fails the write.
+    // After the answer: a notification never delays nor fails the write. Before a `busy` too, the resend writing again nothing of what was written.
     context.executionCtx.waitUntil(
       queueNotifications(notifier, groupId, written, new URL(context.req.url).origin).catch((error: unknown) => {
         log({ notification: 'not_queued', group: groupId, error: String(error) });
       }),
     );
   }
-  return context.json(response);
+  return results === undefined ? apiError(context, 'busy', 503) : context.json({ results: [...results] } satisfies OperationBatchResponse);
 });
 
 app.get('/api/notifications/key', (context) => {

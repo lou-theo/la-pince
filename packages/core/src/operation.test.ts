@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { computeEffect } from './effect.ts';
 import { type MemberId, memberIdSchema } from './ids.ts';
-import { changeSchema, type Operation, operationEffect, operationSchema, unknownMembers } from './operation.ts';
+import { changeSchema, type Operation, operationEffect, operationSchema, unknownMembers, writtenRevision } from './operation.ts';
 
 const entry = {
   version: 1,
@@ -158,6 +158,56 @@ describe('operationSchema', () => {
   it('accepts a title of 100 characters and ids of 64', () => {
     const longest = { ...expense, id: 'a'.repeat(64), revisionId: 'b'.repeat(64), title: 'c'.repeat(100) };
     expect(operationSchema.parse(longest)).toStrictEqual(longest);
+  });
+});
+
+describe('the version an answer starts from', () => {
+  const basedOn = { revision: 'rev0', as: 'sent' };
+  const toComplete = {
+    ...expense,
+    entry: { version: 3, kind: 'expense', payer: 'alice', total: 1000, participants: ['alice', 'bob'], lines: [{ member: 'bob', amount: 400 }] },
+  };
+
+  it('is accepted on an expense, whatever its version, as sent or as written', () => {
+    for (const answer of [
+      { ...toComplete, basedOn },
+      { ...expense, basedOn: { ...basedOn, as: 'written' } },
+    ]) {
+      expect(operationSchema.parse(answer)).toStrictEqual(answer);
+    }
+  });
+
+  it.each([
+    ['with a restoration', { ...expense, restoredFrom: 'rev0', basedOn }],
+    ['on a deletion', { ...deletion, basedOn }],
+    ['on an income', { ...income, basedOn }],
+    ['on a reimbursement', { ...expense, entry: reimbursement, basedOn }],
+    ['without saying which content', { ...expense, basedOn: { revision: 'rev0' } }],
+    ['under another content', { ...expense, basedOn: { revision: 'rev0', as: 'shown' } }],
+    ['as an identifier alone', { ...expense, basedOn: 'rev0' }],
+    ['in the entry', { ...expense, entry: { ...entry, basedOn } }],
+  ])('is refused %s', (_, operation) => {
+    expect(operationSchema.safeParse(operation).success).toBe(false);
+  });
+
+  it('is never in what the server writes, nor in a change read back', () => {
+    expect(writtenRevision(operationSchema.parse({ ...toComplete, basedOn }))).toStrictEqual(toComplete);
+    expect(changeSchema.parse({ ...toComplete, basedOn, seq: 4, createdSeq: 2 })).not.toHaveProperty('basedOn');
+  });
+
+  it('writes in version 2 a version 3 that misses nothing, and anything else as received', () => {
+    const lines = [
+      { member: 'bob', amount: 400 },
+      { member: 'alice', amount: 600 },
+    ];
+    const complete = operationSchema.parse({ ...toComplete, entry: { ...toComplete.entry, lines } });
+    expect(writtenRevision(complete)).toStrictEqual({
+      ...expense,
+      entry: { version: 2, kind: 'expense', payer: 'alice', total: 1000, lines },
+    });
+    for (const operation of [expense, deletion, toComplete, income]) {
+      expect(writtenRevision(operationSchema.parse(operation))).toStrictEqual(operation);
+    }
   });
 });
 
