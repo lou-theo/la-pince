@@ -151,6 +151,10 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 
+/** Whether a message only reminds: the next one of the group, which counts every expense again, then takes its place. */
+export const isReminder = (message: PushMessage): boolean =>
+  message.type === 'operations' && message.notices.every((notice) => notice.kind === 'reminder');
+
 // Hosts of the push services of the browsers the app runs on (Chrome and the Android browsers on FCM, Firefox, Safari, Edge). The server sends
 // to the endpoint a phone gives: any other address would let a holder of the link make the server send requests wherever they like.
 const PUSH_SERVICE_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];

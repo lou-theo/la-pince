@@ -118,6 +118,7 @@ export {
   type AuthoredNotice,
   type EndpointRequest,
   endpointRequestSchema,
+  isReminder,
   MAX_PUSH_NOTICES,
   type Notice,
   noticesByMember,

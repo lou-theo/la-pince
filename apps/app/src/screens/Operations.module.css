@@ -391,6 +391,15 @@
   overflow-wrap: anywhere;
 }
 
+.noticeText p {
+  margin: 0;
+}
+
+.noticeNote {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
 .toComplete {
   border-color: color-mix(in srgb, var(--color-highlight-text) 45%, var(--color-highlight));
   background: var(--color-highlight);
@@ -417,6 +426,20 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Beside « Compléter », the main gesture of the screen: outlined, then a grey pill once there is nothing to do with it. */
+.remind {
+  border: 1px solid var(--color-accent);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+.remind[aria-disabled='true'] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-muted) 22%, var(--color-surface));
+  color: var(--color-muted);
+  cursor: default;
 }
 
 .noticeClose {

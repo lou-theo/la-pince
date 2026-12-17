@@ -39,7 +39,7 @@ describe('notificationOf', () => {
     expect(told(notice('to_complete', 'Pizzas'))).toStrictEqual({ title: 'Week-end', body: 'Bruno me laisse « Pizzas » à compléter', path });
     expect(told(notice('completed', 'Pizzas'))).toStrictEqual({ title: 'Week-end', body: '« Pizzas » est complète et compte dans les soldes', path });
     const reminder = { kind: 'reminder', operationId: 'op1', title: 'Pizzas' };
-    expect(told(reminder)).toStrictEqual({ title: 'Week-end', body: '« Pizzas » attend que je la complète', path });
+    expect(told(reminder)).toStrictEqual({ title: 'Week-end', body: '« Pizzas » attend que je la complète', path, tag: 'reminder-week-end' });
   });
 
   it('counts the expenses of a reminder of several, without a title, and opens the group', () => {
@@ -48,7 +48,18 @@ describe('notificationOf', () => {
       title: 'Week-end',
       body: '3 dépenses à compléter',
       path: `/g/${group.token}`,
+      tag: 'reminder-week-end',
     });
+  });
+
+  it('gives its group’s tag to a reminder alone, even from a group the phone no longer knows', () => {
+    const reminder = { kind: 'reminder', operationId: 'op1', title: 'Pizzas' };
+    expect(notificationOf(operations(1, [reminder]), undefined).tag).toBe('reminder-week-end');
+    for (const kind of ['added', 'changed', 'deleted', 'to_complete', 'completed'] as const) {
+      expect(notificationOf(operations(1, [notice(kind, 'Pizzas')]), group)).not.toHaveProperty('tag');
+    }
+    expect(notificationOf(operations(2, [notice('added', 'Bar'), reminder]), group)).not.toHaveProperty('tag');
+    expect(notificationOf(pushMessageSchema.parse({ type: 'test', groupId: 'week-end' }), group)).not.toHaveProperty('tag');
   });
 
   it('lists the changes of a batch one per line, says how many more there were, and opens the group', () => {

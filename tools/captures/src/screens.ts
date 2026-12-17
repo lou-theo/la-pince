@@ -1325,6 +1325,109 @@ const refundedExpense = (
 };
 
 /**
+ * A delivery of 92,10 € read on a receipt, paid by the first member, who I am and the only one to have a dish of the seven who share it: its detail
+ * before a reminder (`asked` false) and after it; or where the third member alone misses something, without notifications (`unreachable`); `offline`
+ * cuts the network once it is shown. Phones are subscribed with a key that is no point of P-256, on which the Worker stops before it sends anything.
+ */
+const reminder = ({
+  asked = false,
+  unreachable = false,
+  offline = false,
+  dark = false,
+  narrow = false,
+}: {
+  asked?: boolean;
+  unreachable?: boolean;
+  offline?: boolean;
+  dark?: boolean;
+  narrow?: boolean;
+} = {}): Pick<Screen, 'reach' | 'leave'> => {
+  let written: { id: string; title: string; date: string } | undefined;
+  return {
+    reach: async (page, demo) => {
+      if (dark) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      if (narrow) {
+        await page.setViewportSize({ width: 360, height: 780 });
+      }
+      const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string }[] };
+      const members = group.members.map((member) => member.id);
+      const sharing = unreachable ? members.slice(0, 3) : members.slice(0, 7);
+      const operation = { id: `captures-relance-${crypto.randomUUID()}`, title: 'Livraison', date: '2026-11-24' };
+      const dish = (label: string, amount: number, served: (string | undefined)[], at: number) => ({
+        id: `i${String(at)}`,
+        label,
+        amount,
+        members: served,
+      });
+      const dishes: [string, number][] = [
+        ['Burger classique', 1_390],
+        ['Menu poulet croustillant', 1_550],
+        ['Wrap végétarien', 1_190],
+        ['Poke saumon', 1_350],
+        ['Salade César', 1_290],
+        ['Burger bacon', 1_390],
+        ['Tacos poulet', 1_050],
+      ];
+      const items = dishes
+        .slice(0, sharing.length)
+        .map(([label, amount], at) => dish(label, amount, at === 0 || (unreachable && at === 1) ? [sharing[at]] : [], at));
+      await sendOperation(demo, {
+        ...operation,
+        emoji: '🥡',
+        revisionId: crypto.randomUUID(),
+        author: members[0],
+        recordedAt: '2026-11-24T20:10:00Z',
+        entry: {
+          version: 3,
+          kind: 'expense',
+          payer: members[0],
+          total: items.reduce((sum, { amount }) => sum + amount, 0),
+          participants: sharing,
+          lines: [],
+          items,
+        },
+      });
+      written = operation;
+      // Each shot under its own phones, so that no reminder of another shot counts: the members reminded are those of the day, in the whole group.
+      for (const [at, member] of members.slice(3, 7).entries()) {
+        await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            member,
+            subscription: {
+              endpoint: `https://fcm.googleapis.com/fcm/send/captures-${String(at)}`,
+              keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) },
+            },
+          }),
+        });
+      }
+      await chooseFirstMember(page, demo);
+      await page.goto(`${demo.appUrl}/g/${demo.token}/operations/${operation.id}`);
+      await page.locator('article').waitFor({ timeout: 3000 });
+      const note = page.locator('article [role="status"]:not(:empty)');
+      if (offline) {
+        await page.context().setOffline(true);
+      }
+      if (asked) {
+        await page.locator('article button[aria-disabled="false"]').click({ timeout: 3000 });
+        await page.locator('article button[aria-disabled="true"]').waitFor({ timeout: 3000 });
+      }
+      // The version before says nothing of the reminders.
+      await note.waitFor({ timeout: 3000 }).catch(() => undefined);
+    },
+    leave: async (demo) => {
+      if (written !== undefined) {
+        await sendOperation(demo, { ...written, revisionId: crypto.randomUUID(), deleted: true });
+      }
+      written = undefined;
+    },
+  };
+};
+
+/**
  * A bar of 60,00 € to complete, paid by the second member for the first three, who I am first, and the 20,00 € given back on it, sent through the API
  * under new ids at each shot and deleted after it: the list, with pizzas that expect me too, burgers I paid that wait for the others and tacos that leave me out, whole (`list`),
  * under « Me concerne » (`concerned`), a search that keeps the expenses to complete alone (`searched`), both filters of its banner (`mine`) or
@@ -3940,6 +4043,17 @@ export const screens: readonly Screen[] = [
   { name: 'a-completer-repartition', label: '« Compléter », par plats : répartition', ...expenseToComplete('splitDishes') },
   { name: 'a-completer-repartition-montants', label: '« Compléter », par montants : répartition', ...expenseToComplete('splitAmounts') },
   { name: 'a-completer-refus', label: 'Dépense à compléter, mon plat pris entre-temps : détail', ...expenseToComplete('refused') },
+  { name: 'relancer', label: 'Dépense à compléter : « Relancer »', ...reminder() },
+  { name: 'relancer-hors-ligne', label: '« Relancer » hors ligne', ...reminder({ offline: true }) },
+  {
+    name: 'relancer-injoignable',
+    label: 'La seule personne à qui il manque quelque chose n’a pas les notifications',
+    ...reminder({ unreachable: true }),
+  },
+  // After the ones above: nobody is reminded twice in a day.
+  { name: 'relancee', label: '« Relancé » : rappel envoyé', ...reminder({ asked: true }) },
+  { name: 'relancee-360', label: 'Rappel déjà envoyé, écran de 360 px', ...reminder({ narrow: true }) },
+  { name: 'relancee-sombre', label: '« Relancé », thème sombre', ...reminder({ asked: true, dark: true }) },
   { name: 'a-completer-sombre', label: 'Dépense à compléter, par plats, thème sombre', ...expenseToComplete('dishes', { dark: true }) },
   { name: 'a-completer-revenu', label: 'Revenu en attente de sa dépense : détail', ...expenseToComplete('income') },
   { name: 'a-completer-historique', label: 'Historique : complétée, puis de nouveau à compléter', ...expenseToComplete('history') },

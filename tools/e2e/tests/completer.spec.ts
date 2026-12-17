@@ -33,6 +33,21 @@ async function writePizzas(token: string, id: string): Promise<void> {
   expect(await response.json()).toMatchObject({ results: [{ status: 'written' }] });
 }
 
+/** Subscribes a phone as a member. Its key is no point of P-256: the Worker stops at the encryption, and no request ever leaves for the push service. */
+async function subscribe(token: string, name: string): Promise<void> {
+  const member = convertTricount(demoGroup(token)).members.find((candidate) => candidate.name === name)?.id;
+  const subscription = {
+    endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${token}`,
+    keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) },
+  };
+  const response = await fetch(`${appUrl()}/api/groups/${token}/subscription`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ member, subscription }),
+  });
+  expect(response.ok).toBe(true);
+}
+
 async function openPizzas(page: Page, token: string, member: string): Promise<void> {
   await openAs(page, token, member);
   await synced(page);
@@ -220,5 +235,40 @@ test('the same dish taken on two phones: the second is told, on the expense as i
       })
       .toStrictEqual(counted);
   }
+  await context.close();
+});
+
+test('« Relancer » reminds who can be, once a day whoever asks, and goes once the expense is complete', async ({ page, browser }, info) => {
+  const token = tokenFor(info.project.name, 'remind');
+  await writePizzas(token, `e2e-remind-${info.project.name}`);
+  await subscribe(token, 'Capucine');
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await openPizzas(page, token, 'Basile');
+
+  await expect(page.getByText('Il manque Agathe et Capucine.')).toBeVisible();
+  await expect(page.getByText("1 n'a pas activé les notifications")).toBeVisible();
+  await page.getByRole('button', { name: 'Relancer' }).click();
+  await expect(page.getByText("1 rappel envoyé aujourd'hui, 1 sans notifications")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Relancé' })).toHaveAttribute('aria-disabled', 'true');
+
+  // Agathe, who misses something too: only Capucine is left to remind, and already was.
+  await openPizzas(other, token, 'Agathe');
+  await expect(other.getByText("Rappel déjà envoyé aujourd'hui")).toBeVisible();
+  await other.getByRole('button', { name: 'Relancer' }).click();
+  await expect(other.getByRole('button', { name: 'Relancé' })).toBeVisible();
+
+  await take(other, 'Margherita', 'Agathe');
+  // Agathe answers for Capucine: nobody is left to remind, on the phone that had not read it either.
+  await other.getByRole('link', { name: 'Compléter' }).click();
+  await other.getByRole('button', { name: /^Quatre fromages/ }).click();
+  const sheet = other.getByRole('dialog', { name: 'Montant à part' });
+  await sheet.getByRole('button', { name: 'Capucine' }).click();
+  await sheet.getByRole('button', { name: 'OK' }).click();
+  await other.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
+  await expect(other.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
+  await wake(page);
+  await expect(page.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
   await context.close();
 });

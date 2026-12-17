@@ -1,4 +1,4 @@
-import type { PushMessage } from '@la-pince/core';
+import { isReminder, type PushMessage } from '@la-pince/core';
 
 import { m } from '../i18n/paraglide/messages.js';
 
@@ -13,6 +13,8 @@ export interface ShownNotification {
   readonly title: string;
   readonly body: string;
   readonly path: string;
+  /** The notification takes the place of the one shown under the same tag. */
+  readonly tag?: string;
 }
 
 type SentNotice = Extract<PushMessage, { type: 'operations' }>['notices'][number];
@@ -40,28 +42,35 @@ export function pathOf(data: unknown): string {
   return typeof data === 'object' && data !== null && 'path' in data && typeof data.path === 'string' && data.path.startsWith('/') ? data.path : '/';
 }
 
+const fallback = (): ShownNotification => ({ title: m.app_name(), body: m.notification_fallback_body(), path: '/' });
+
 /**
  * The notification of a push message: titled with the group, one line per notice and how many more there were, or how many expenses are to complete for
  * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
  * group otherwise. A message it cannot read, or from a group this phone no longer knows, still shows a notification, which browsers require of every
- * push, and opens the app.
+ * push, and opens the app. A reminder takes the place of the last one of its group, whose count is out of date.
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
-  if (message === undefined || group === undefined) {
-    return { title: m.app_name(), body: m.notification_fallback_body(), path: '/' };
+  if (message === undefined) {
+    return fallback();
+  }
+  const reminds = isReminder(message);
+  const replaces = reminds ? { tag: `reminder-${message.groupId}` } : {};
+  if (group === undefined) {
+    return { ...fallback(), ...replaces };
   }
   const home = `/g/${group.token}`;
   if (message.type === 'test') {
     return { title: group.title, body: m.notification_test(), path: home };
   }
-  if (message.count > 1 && message.notices.every((notice) => notice.kind === 'reminder')) {
-    return { title: group.title, body: m.notification_reminders({ count: message.count }), path: home };
+  if (reminds && message.count > 1) {
+    return { title: group.title, body: m.notification_reminders({ count: message.count }), path: home, ...replaces };
   }
   const lines = message.notices.map(line);
   const more = message.count - message.notices.length;
   const [only] = message.notices;
   const path = message.count === 1 && only !== undefined ? `${home}/operations/${only.operationId}` : home;
-  return { title: group.title, body: [...lines, ...(more > 0 ? [m.notification_more({ count: more })] : [])].join('\n'), path };
+  return { title: group.title, body: [...lines, ...(more > 0 ? [m.notification_more({ count: more })] : [])].join('\n'), path, ...replaces };
 }
 
 /** What a window of the installed app sends the service worker when it starts, so that a touched notification opens there. */
