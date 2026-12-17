@@ -72,12 +72,21 @@ async function show(data: PushMessageData | null): Promise<void> {
     group = undefined;
   }
   const notification = notificationOf(message, group);
+  const { tag } = notification;
+  if (tag !== undefined) {
+    // Closed rather than left to the tag alone: iOS shows both all the same (WebKit bug 258922), and a notification replaced in place makes no sound.
+    const shown = await self.registration.getNotifications({ tag }).catch(() => []);
+    shown.forEach((previous) => {
+      previous.close();
+    });
+  }
   await self.registration.showNotification(notification.title, {
     body: notification.body,
     icon: '/icon-192.png',
     // Android draws it in the status bar from its alpha alone: a white silhouette on transparency.
     badge: '/badge-96.png',
     data: { path: notification.path },
+    ...(tag === undefined ? {} : { tag }),
   });
 }
 
