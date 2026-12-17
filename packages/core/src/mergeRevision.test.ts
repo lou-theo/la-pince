@@ -129,6 +129,14 @@ const itemOf = (draft: Draft, id: string): Item => {
   }
   return item;
 };
+/** Adds fifty separate amounts of a cent, half of what an entry holds. */
+const many =
+  (prefix: string): Change =>
+  (draft) => {
+    for (let index = 0; index < 50; index += 1) {
+      draft.items[`${prefix}${String(index)}`] = { amount: 1, members: [] };
+    }
+  };
 /** Gives a separate amount to these members alone; none to leave it free. */
 const give =
   (id: string, ...members: string[]): Change =>
@@ -153,7 +161,7 @@ const setItem =
 const add =
   (id: string, item: Item): Change =>
   (draft) => {
-    draft.items[id] = item;
+    draft.items[id] = { ...item, members: [...item.members] };
   };
 const remove =
   (id: string): Change =>
@@ -205,7 +213,7 @@ interface Row {
   /** A change of the same field that says something else, received after `one`. */
   readonly other: Change;
   /** What `other` after `one` gives: the changes of the result, or the conflict. */
-  readonly both: Change[] | Conflict | { readonly kind: Conflict['kind']; readonly [field: string]: unknown };
+  readonly both: Change[] | { readonly kind: Conflict['kind']; readonly [field: string]: unknown };
 }
 
 const capture = (letter: string) => letter.repeat(22);
@@ -436,6 +444,10 @@ describe('mergeRevision, the total', () => {
     expect(outcome([fix('firmin', 600)], [fix('isidore', 400)])).toStrictEqual(revision([fix('firmin', 600), fix('isidore', 400)]));
   });
 
+  it('speaks of the rest only on the current total', () => {
+    expect(outcome([fix('firmin', 500)], [set({ total: 7_600 }), fix('isidore', 200)])).toStrictEqual(answered);
+  });
+
   it('refuses a total lowered below the dishes added since', () => {
     expect(outcome([add('dessert', { amount: 900, members: [] })], [set({ total: 7_500 })])).toStrictEqual({ kind: 'other' });
   });
@@ -449,6 +461,11 @@ describe('mergeRevision, who paid', () => {
     expect(outcome([discount], [coPayers])).toStrictEqual(conflict);
     expect(outcome([coPayers], [discount])).toStrictEqual(conflict);
     expect(outcome([coPayers], [set({ total: 8_200 })])).toStrictEqual(conflict);
+    // Each side saw the same amount paid, the result pays less than both.
+    const voucher = add('voucher', { amount: -100, members: [] });
+    expect(outcome([discount], [voucher, coPayers])).toStrictEqual(conflict);
+    expect(outcome([discount, coPayers], [voucher])).toStrictEqual(conflict);
+    expect(outcome([discount, coPayers], [set({ total: 8_200 }), coPayers])).toStrictEqual(conflict);
     // A single payer pays everything, whatever the amount.
     expect(outcome([discount], [set({ payer: 'firmin' })])).toStrictEqual(revision([discount, set({ payer: 'firmin' })]));
     expect(outcome([discount, coPayers], [coPayers])).toStrictEqual(revision([discount, coPayers]));
@@ -482,6 +499,24 @@ describe('mergeRevision, the participants', () => {
     );
   });
 
+  it('gives nobody a part of common costs no side put them in, the others leaving as they may', () => {
+    const bags = add('bags', { amount: 300, members: ['agathe', 'basile', 'firmin'], common: true });
+    const changes = [join('odilon'), untick('isidore')];
+    expect(outcome([join('odilon')], [untick('isidore')], [bags])).toStrictEqual(revision(changes, [bags]));
+    expect(outcome([untick('isidore')], [join('odilon')], [bags])).toStrictEqual(revision(changes, [bags]));
+    // Marked as common costs on one side, a dish of all who are left stays theirs.
+    const marked = [untick('firmin'), untick('isidore'), setItem('wine', { common: true })];
+    expect(outcome([join('odilon')], marked)).toStrictEqual(revision([join('odilon'), ...marked]));
+  });
+
+  it('takes out someone whose common costs only lost their mark, not who is left with more of them', () => {
+    const unmark: Change = (draft) => {
+      delete itemOf(draft, 'delivery').common;
+    };
+    expect(outcome([unmark], [untick('firmin')])).toStrictEqual(revision([unmark, untick('firmin')]));
+    expect(outcome([give('delivery', 'firmin')], [untick('firmin')])).toStrictEqual(answered);
+  });
+
   it('refuses a split nobody is left in', () => {
     const two = [untick('agathe'), untick('basile')];
     expect(outcome([untick('firmin')], [untick('isidore')], two)).toStrictEqual({ kind: 'other' });
@@ -495,7 +530,7 @@ describe('mergeRevision, the participants', () => {
     // Those named one by one stay as named.
     expect(outcome([bags('agathe', 'basile')], [join('odilon')])).toStrictEqual(revision([join('odilon'), bags('agathe', 'basile')]));
     expect(outcome([join('odilon')], [give('delivery', 'agathe', 'basile')])).toStrictEqual(
-      revision([join('odilon'), give('delivery', 'agathe', 'basile')]),
+      revision([join('odilon'), give('delivery', 'agathe', 'basile', 'odilon')]),
     );
     expect(outcome([join('odilon')], [remove('delivery')])).toStrictEqual(revision([remove('delivery'), set({ participants: [...four, 'odilon'] })]));
     expect(outcome([remove('delivery')], [join('odilon')])).toStrictEqual(revision([remove('delivery'), set({ participants: [...four, 'odilon'] })]));
@@ -511,6 +546,20 @@ describe('mergeRevision, the dishes', () => {
     expect(outcome([first, give('burger2', 'basile')], [give('burger1', 'isidore')])).toStrictEqual(taken);
     expect(outcome([first, setItem('burger2', { description: 'Bacon' })], [give('burger1', 'isidore')])).toStrictEqual(taken);
     expect(outcome([first], [give('burger1', 'isidore'), setItem('burger1', { description: 'Bacon' })])).toStrictEqual(taken);
+  });
+
+  it('never gives someone both of two identical dishes when each side gave them one', () => {
+    const item = { id: 'burger1', label: 'Burger', amount: 900 };
+    for (const [now, asked] of [
+      [['firmin'], ['firmin', 'isidore']],
+      [['firmin', 'isidore'], ['firmin']],
+      [
+        ['firmin', 'isidore'],
+        ['firmin', 'agathe'],
+      ],
+    ] as const) {
+      expect(outcome([give('burger1', ...now)], [give('burger1', ...asked)])).toStrictEqual({ kind: 'item_taken', item, members: [...now] });
+    }
   });
 
   it('gives one dish only when both gave the same person one of two identical ones', () => {
@@ -553,6 +602,7 @@ describe('mergeRevision, the dishes', () => {
       setItem('calzone', { amount: 1_300 }),
       setItem('calzone', { label: 'Calzone XL' }),
       setItem('calzone', { description: 'Sans ail' }),
+      setItem('calzone', { members: ['firmin'], common: true }),
     ]) {
       expect(outcome([remove('calzone')], [change])).toStrictEqual({ kind: 'item_removed', item: calzone });
     }
@@ -561,6 +611,12 @@ describe('mergeRevision, the dishes', () => {
       item: calzone,
       after: 1_300,
     });
+  });
+
+  it('refuses to lose the mark of common costs put on a line the other side took out', () => {
+    const mark = setItem('wine', { common: true });
+    expect(outcome([remove('wine')], [mark])).toStrictEqual({ kind: 'item_removed', item: wine });
+    expect(outcome([mark], [remove('wine')])).toStrictEqual({ kind: 'both_changed', field: 'common', item: wine });
   });
 
   it('refuses a dish taken at its former price, and a price changed though someone answered since', () => {
@@ -586,7 +642,7 @@ describe('mergeRevision, the dishes', () => {
     );
   });
 
-  it('refuses a result with no label to name when the dish has none', () => {
+  it('names a dish without label by its identifier and amount alone', () => {
     const unnamed = add('plain', { amount: 100, members: [] });
     expect(outcome([give('plain', 'firmin')], [give('plain', 'isidore')], [unnamed])).toStrictEqual({
       kind: 'item_taken',
@@ -631,27 +687,25 @@ describe('mergeRevision, the rest of the revision', () => {
   });
 
   it('refuses a whole answer for one conflict, the first in order when it meets several', () => {
-    expect(
-      outcome(
-        [give('calzone', 'firmin'), setItem('reine', { label: 'Reine XL' })],
-        [give('calzone', 'isidore'), setItem('reine', { label: 'Reine bio' }), set({ title: 'Bar' })],
-      ),
-    ).toStrictEqual({ kind: 'item_taken', item: calzone, members: ['firmin'] });
-    expect(outcome([set({ total: 8_200 }), remove('calzone')], [give('calzone', 'firmin')])).toStrictEqual({
-      kind: 'total_changed',
-      before: 8_000,
-      after: 8_200,
-    });
+    const label = (text: string) => setItem('reine', { label: text });
+    const price = setItem('reine', { amount: 1_500 });
+    const [firmin, isidore] = [give('calzone', 'firmin'), give('calzone', 'isidore')];
+    const kindOf = (current: Change[], sent: Change[]) => {
+      const met = outcome(current, sent);
+      return 'kind' in met ? met.kind : 'merged';
+    };
+    expect(kindOf([set({ total: 8_200 }), remove('calzone')], [firmin])).toBe('total_changed');
+    expect(kindOf([remove('calzone'), price], [firmin, give('reine', 'agathe')])).toBe('item_removed');
+    expect(kindOf([price, untick('isidore')], [give('reine', 'firmin'), fix('isidore', 100)])).toBe('item_price_changed');
+    expect(kindOf([untick('isidore'), firmin], [give('calzone', 'agathe'), fix('isidore', 100)])).toBe('member_removed');
+    expect(kindOf([firmin, fix('agathe', 100)], [isidore, fix('agathe', 200)])).toBe('item_taken');
+    expect(kindOf([fix('firmin', 600)], [fix('firmin', 500), fix('isidore', 500)])).toBe('already_answered');
+    expect(kindOf([fix('firmin', 600)], [price, fix('isidore', 500)])).toBe('not_enough_left');
+    expect(kindOf([firmin, label('Reine XL')], [setItem('margherita', { amount: 900 }), label('Reine bio')])).toBe('answered_since');
+    expect(kindOf([many('a'), label('Reine XL')], [many('b'), label('Reine bio')])).toBe('both_changed');
   });
 
   it('refuses a result another rule of the entry refuses', () => {
-    const many =
-      (prefix: string): Change =>
-      (draft) => {
-        for (let index = 0; index < 50; index += 1) {
-          draft.items[`${prefix}${String(index)}`] = { amount: 1, members: [] };
-        }
-      };
     expect(outcome([many('a')], [many('b')])).toStrictEqual({ kind: 'other' });
   });
 });
@@ -759,6 +813,9 @@ describe('mergeRevision, properties', () => {
   /** What people do to say what they had: take a dish, join it, leave it, give an amount. */
   const answers = fc.array(
     fc.oneof(
+      fc
+        .record({ id: fc.constantFrom('burger1', 'burger2', 'calzone'), members: fc.uniqueArray(member, { minLength: 1, maxLength: 2 }) })
+        .map(({ id, members }) => give(id, ...members)),
       fc.record({ dish, member }).map(({ dish: id, member: who }): Change => (draft) => {
         const { members } = itemOf(draft, id);
         itemOf(draft, id).members = members.includes(who) ? members.filter((one) => one !== who) : [...members, who];
@@ -798,9 +855,11 @@ describe('mergeRevision, properties', () => {
   /** Two sides, as each list of changes leaves them, when both are entries a phone could send. */
   const versions = fc
     .record({ a: answers, b: answers, editA: edits, editB: edits })
-    .map(({ a, b, editA, editB }) => ({ current: tryLive(changed(...a, ...editA)), sent: tryLive(changed(...b, ...editB)) }))
+    .map(({ a, b, editA, editB }) => ({ current: tryLive(changed(bags, ...a, ...editA)), sent: tryLive(changed(bags, ...b, ...editB)) }))
     .filter((sides): sides is { current: LiveRevision; sent: LiveRevision } => sides.current !== undefined && sides.sent !== undefined);
-  const base = live(bar());
+  // Bags shared by three of the four, so that taking out the fourth makes them shared by all.
+  const bags = add('bags', { amount: 100, members: ['agathe', 'basile', 'firmin'], common: true });
+  const base = live(changed(bags));
 
   it('gives the current version back to an answer that changes nothing, and the answer when nothing changed since', () => {
     fc.assert(
@@ -822,6 +881,9 @@ describe('mergeRevision, properties', () => {
     ].toSorted();
   };
 
+  const counts = (held: string[]): Record<string, number> =>
+    Object.fromEntries(held.map((what) => [what, held.filter((one) => one === what).length]));
+
   it('gives each person what one of the two sides said, refusing otherwise, in a result the schema accepts', () => {
     let merged = 0;
     fc.assert(
@@ -834,14 +896,21 @@ describe('mergeRevision, properties', () => {
         const { operation } = result;
         return (
           operationSchema.safeParse(operation).success &&
+          ['delivery', 'bags'].every((id) =>
+            (read(operation).items[id]?.members ?? []).every((who) =>
+              [current, sent].some((side) => {
+                return read(side).items[id]?.members.includes(who) ?? false;
+              }),
+            ),
+          ) &&
           [...four, 'odilon'].every((who) => {
             const [before, now, asked, after] = [has(base, who), has(current, who), has(sent, who), has(operation, who)].map((one) => one.join());
-            // Changed on one side, what that side says; on both, the same, or what stands beside an answer: a discount, a price, a line for all.
-            return now === before
-              ? after === asked
-              : asked === before
-                ? after === now
-                : has(operation, who).every((one) => [...has(current, who), ...has(sent, who)].includes(one));
+            if (now === before || asked === before) {
+              return after === (now === before ? asked : now);
+            }
+            // Changed on both, at most what one of them says, and never twice: beside an answer stand a discount or a price.
+            const [held, one, other] = [has(operation, who), has(current, who), has(sent, who)].map(counts);
+            return Object.entries(held ?? {}).every(([what, count]) => count <= Math.max(one?.[what] ?? 0, other?.[what] ?? 0));
           })
         );
       }),
@@ -854,7 +923,7 @@ describe('mergeRevision, properties', () => {
   it('accepts two answers in one order when it accepts them in the other, with the same shares to the cent', () => {
     const pairs = fc
       .record({ a: answers, b: answers })
-      .map(({ a, b }) => ({ a: tryLive(changed(...a)), b: tryLive(changed(...b)) }))
+      .map(({ a, b }) => ({ a: tryLive(changed(bags, ...a)), b: tryLive(changed(bags, ...b)) }))
       .filter((sides): sides is { a: LiveRevision; b: LiveRevision } => sides.a !== undefined && sides.b !== undefined);
     const bill = operationIdSchema.parse('bar');
     /** The shares once what is left is given to Agathe, so that an expense to complete has some too. */

@@ -12,22 +12,24 @@ import type { RevisionTags } from './tags.ts';
 /** The revision to write, the answer added to the current version, or why it could not be. */
 export type Merge = { readonly ok: true; readonly operation: LiveRevision } | { readonly ok: false; readonly conflict: Conflict };
 
-type Report = (conflict: Conflict) => void;
+/** The conflicts a comparison may meet together; the others are told before it, or once it met none. */
+type Met = Exclude<Conflict, { kind: 'unknown_base' | 'deleted' | 'completed_since' }>;
+type Report = (conflict: Met) => void;
 
-/** The conflict said when an answer meets several: the first of this list. The others are told before any comparison, or once there is none. */
-const PRIORITY: readonly Conflict['kind'][] = [
-  'total_changed',
-  'item_removed',
-  'item_price_changed',
-  'member_removed',
-  'item_taken',
-  'already_answered',
-  'not_enough_left',
-  'answered_since',
-  'split_changed',
-  'both_changed',
-  'other',
-];
+/** Of several conflicts, the lowest is said: what explains the others first. */
+const RANK: Readonly<Record<Met['kind'], number>> = {
+  total_changed: 0,
+  item_removed: 1,
+  item_price_changed: 2,
+  member_removed: 3,
+  item_taken: 4,
+  already_answered: 5,
+  not_enough_left: 6,
+  answered_since: 7,
+  split_changed: 8,
+  both_changed: 9,
+  other: 10,
+};
 
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
 
@@ -126,9 +128,8 @@ const takenBy = (fixed: ReadonlyMap<MemberId, Cents>, items: ReadonlyMap<ItemId,
 
 const sharedByAll = (side: Side, item: EntryItemV3): boolean => item.members.length === side.participants.length;
 
-/** Who a separate amount is for, as two sides compare it: common costs shared by all the participants stay so when these change. */
-const holdersOf = (side: Side, item: EntryItemV3): 'all' | MemberId[] =>
-  item.common === true && sharedByAll(side, item) ? 'all' : sorted(item.members);
+/** Common costs shared by all the participants of their version, which stay so when these change. */
+const isForAll = (side: Side, item: EntryItemV3): boolean => item.common === true && sharedByAll(side, item);
 
 /** What makes two separate amounts interchangeable, whoever has them (two « Burger 12,00 € »). */
 const dishOf = ({ label, description, amount, common }: EntryItemV3): object => ({ label, description, amount, common });
@@ -140,7 +141,8 @@ const named = ({ id, label, amount }: EntryItemV3) => ({ id, amount, ...(label !
  * each gave Firmin one of two identical burgers gave him one burger, and two people who both shared the rest between all shared it once.
  */
 function givenTwice(base: Side, current: Side, sent: Side): ReadonlyMap<ItemId, ItemId> {
-  const keyOf = (side: Side, item: EntryItemV3) => canonicalJson([dishOf(item), holdersOf(side, item), base.items.has(item.id)]);
+  const keyOf = (side: Side, item: EntryItemV3) =>
+    canonicalJson([dishOf(item), isForAll(side, item) ? 'all' : sorted(item.members), base.items.has(item.id)]);
   // What one side gave since the base, left out what the other side gave alike under the same identifier.
   const givenOn = (side: Side, other: Side) =>
     [...side.items.values()].filter((item) => {
@@ -178,18 +180,21 @@ function ownOf(base: Side, side: Side, member: MemberId, renamed: ReadonlyMap<It
   return [side.fixed.get(member), items.map((item) => renamed.get(item.id) ?? item.id).toSorted(compareIds)];
 }
 
-/** Whether a side gave the member something since the base: an amount, a separate amount, a discount, or common costs not shared by all. */
+/** Whether a side gave the member something since the base: an amount, a separate amount, a discount, or more of common costs than all have. */
 function wasGiven(base: Side, side: Side, member: MemberId): boolean {
   const fixed = side.fixed.get(member);
   return (
     (fixed !== undefined && fixed !== base.fixed.get(member)) ||
     [...side.items.values()].some((item) => {
       const before = base.items.get(item.id);
-      const singledOut = (from: Side, one: EntryItemV3) => {
-        const holders = holdersOf(from, one);
-        return holders !== 'all' && holders.includes(member);
-      };
-      return singledOut(side, item) && !(before !== undefined && singledOut(base, before));
+      if (!item.members.includes(member)) {
+        return false;
+      }
+      if (before === undefined) {
+        return !isForAll(side, item);
+      }
+      const leftToFewer = before.members.some((one) => side.participants.includes(one) && !item.members.includes(one));
+      return isForAll(base, before) ? leftToFewer : !before.members.includes(member);
     })
   );
 }
@@ -204,7 +209,7 @@ function answeredSince({ base, current }: Sides): MemberId[] {
 
 /** Whether a side changed who has a separate amount of the base. */
 const heldOtherwise = (base: Side, before: EntryItemV3, side: Side, item: EntryItemV3): boolean =>
-  !same(holdersOf(side, item), holdersOf(base, before));
+  !(isForAll(base, before) && sharedByAll(side, item)) && !same(sorted(item.members), sorted(before.members));
 
 /** Whether the answer changes an amount, or who has it, which only makes sense on the total it was entered with. */
 function changesAmounts(base: Side, sent: Side): boolean {
@@ -259,18 +264,19 @@ function checkAnswers(base: Side, current: Side, received: Side, twice: Readonly
 
 /** A separate amount the three sides have; `members` is `undefined` when the answer takes it though others took, joined or left it since. */
 function mergeItem(
-  { base, current, sent }: Sides,
+  sides: Sides,
   [before, now, asked]: readonly [EntryItemV3, EntryItemV3, EntryItemV3],
   participants: readonly MemberId[],
   report: Report,
 ): Omit<EntryItemV3, 'members'> & { readonly members: readonly MemberId[] | undefined } {
+  const { base, current, sent } = sides;
   const item = named(before);
   const amount = threeWay(before.amount, now.amount, asked.amount);
   if (amount.clash || (now.amount !== before.amount && now.amount !== asked.amount && heldOtherwise(base, before, sent, asked))) {
     report({ kind: 'item_price_changed', item, after: now.amount });
   }
   if (asked.amount !== before.amount && asked.amount !== now.amount) {
-    const members = answeredSince({ base, current, sent });
+    const members = answeredSince(sides);
     if (members.length > 0) {
       report({ kind: 'answered_since', members });
     } else if (now.common !== true && heldOtherwise(base, before, current, now)) {
@@ -289,12 +295,14 @@ function mergeItem(
   const common = threeWay(before.common, now.common, asked.common).value;
 
   const membersOf = (): readonly MemberId[] | undefined => {
-    const holders = threeWay(holdersOf(base, before), holdersOf(current, now), holdersOf(sent, asked));
-    if (!holders.clash) {
-      return holders.value === 'all' ? participants : holders.value;
-    }
     if (before.common === true && now.common === true && asked.common === true) {
-      return fuse(before.members, now.members, asked.members).filter((member) => participants.includes(member));
+      return isForAll(base, before) && isForAll(current, now) && isForAll(sent, asked)
+        ? participants
+        : fuse(before.members, now.members, asked.members).filter((member) => participants.includes(member));
+    }
+    const holders = threeWay(sorted(before.members), sorted(now.members), sorted(asked.members));
+    if (!holders.clash) {
+      return holders.value;
     }
     // Two people who both joined a dish someone has both had some of it; one joining while another leaves would pay for more than they saw.
     const joined = (one: EntryItemV3) => before.members.every((member) => one.members.includes(member));
@@ -317,17 +325,16 @@ function mergeAddedOrRemoved(
   participants: readonly MemberId[],
   report: Report,
 ): EntryItemV3 | undefined {
-  const added = (side: Side, item: EntryItemV3) => (holdersOf(side, item) === 'all' ? { ...item, members: [...participants] } : item);
+  const added = (side: Side, item: EntryItemV3) => (isForAll(side, item) ? { ...item, members: [...participants] } : item);
   if (before === undefined) {
-    if (now !== undefined && asked !== undefined && !same([dishOf(now), holdersOf(current, now)], [dishOf(asked), holdersOf(sent, asked)])) {
+    if (now !== undefined && asked !== undefined && !same([dishOf(now), sorted(now.members)], [dishOf(asked), sorted(asked.members)])) {
       report({ kind: 'item_taken', item: named(asked), members: now.members });
     }
     return now !== undefined ? added(current, now) : asked && added(sent, asked);
   }
   const item = named(before);
   if (asked !== undefined) {
-    const { label, description, amount } = asked;
-    if (heldOtherwise(base, before, sent, asked) || amount !== before.amount || label !== before.label || description !== before.description) {
+    if (heldOtherwise(base, before, sent, asked) || !same(dishOf(asked), dishOf(before))) {
       report({ kind: 'item_removed', item });
     }
   }
@@ -338,7 +345,7 @@ function mergeAddedOrRemoved(
     if (heldOtherwise(base, before, current, now)) {
       report({ kind: 'item_taken', item, members: now.members });
     }
-    for (const field of ['label', 'description'] as const) {
+    for (const field of ['label', 'description', 'common'] as const) {
       if (now[field] !== before[field]) {
         report({ kind: 'both_changed', field, item });
       }
@@ -367,10 +374,11 @@ function mergeItems(sides: Sides, participants: readonly MemberId[], report: Rep
       }
     }
   }
-  // Only once the others are known: an identical dish left free by both sides stands for the one someone took first.
+  // Only once the others are known: an identical dish left free by both sides stands for the one someone else took first. Who has it on both sides
+  // answered for one dish, shared differently: giving them the second one too would charge them for both.
   for (const [before, now, asked] of displaced) {
     const twin =
-      before.members.length === 0 && same(dishOf(asked), dishOf(before))
+      before.members.length === 0 && same(dishOf(asked), dishOf(before)) && !asked.members.some((member) => now.members.includes(member))
         ? [...items.values()].find((one) => one.members.length === 0 && same(dishOf(one), dishOf(before)))
         : undefined;
     if (twin === undefined) {
@@ -382,20 +390,21 @@ function mergeItems(sides: Sides, participants: readonly MemberId[], report: Rep
   return items;
 }
 
-/** Who paid, in one block: with co-payers, the payer pays what these leave, so that who changed them also said what was paid in all. */
-function mergePayers({ base, current, sent }: Sides, report: Report): ReturnType<typeof payersOf> {
-  const [before, now, asked] = [payersOf(base.entry), payersOf(current.entry), payersOf(sent.entry)];
-  const { value, clash } = threeWay(before, now, asked);
-  const paid = { before: paidOf(base.entry), now: paidOf(current.entry), asked: paidOf(sent.entry) };
-  const split = (payers: typeof before) => payers.coPayers.length > 0 && !same(payers, before);
-  const outdated =
-    !same(now, asked) && paid.now !== paid.asked && ((split(asked) && paid.now !== paid.before) || (split(now) && paid.asked !== paid.before));
-  if (clash || outdated) {
+/**
+ * Who paid, in one block. The payer pays what the co-payers leave of `paid`, what the result says was paid: co-payers entered since only hold when one
+ * of the sides that has them saw that sum.
+ */
+function mergePayers({ base, current, sent }: Sides, paid: number, report: Report): ReturnType<typeof payersOf> {
+  const before = payersOf(base.entry);
+  const { value, clash } = threeWay(before, payersOf(current.entry), payersOf(sent.entry));
+  const seen = [current, sent].some((side) => same(payersOf(side.entry), value) && paidOf(side.entry) === paid);
+  if (clash || (value.coPayers.length > 0 && !same(value, before) && !seen)) {
     report({ kind: 'both_changed', field: 'payers' });
   }
   return value;
 }
 
+/** The total, which holds the amounts entered with it: changed on one side, it stands only if the other entered none. */
 function mergeTotal(sides: Sides, report: Report): Cents {
   const { base, current, sent } = sides;
   const [before, now, asked] = [base.entry.total, current.entry.total, sent.entry.total];
@@ -430,10 +439,10 @@ function mergeSplit(base: Side, current: Side, received: Side, report: Report): 
   const participants = mergeParticipants(sides, report);
   const fixed = mergeFixed(sides);
   const items = mergeItems(sides, participants, report);
-  const { payer, coPayers } = mergePayers(sides, report);
   const total = mergeTotal(sides, report);
+  const { payer, coPayers } = mergePayers(sides, paidOf({ total, items: [...items.values()] }), report);
   const [taken, takenNow] = [takenBy(fixed, items), takenBy(current.fixed, current.items)];
-  if (taken > total && total >= takenNow) {
+  if (taken > total && total === current.entry.total) {
     report({ kind: 'not_enough_left', left: (total - takenNow) as Cents, asked: (taken - takenNow) as Cents });
   }
   return {
@@ -502,13 +511,13 @@ export function mergeRevision(base: LiveRevision, current: Operation, sent: Live
   if (!isLive(current)) {
     return { ok: false, conflict: { kind: 'deleted', ...(current.author !== undefined && { author: current.author }) } };
   }
-  const conflicts: Conflict[] = [];
+  const conflicts: Met[] = [];
   const report: Report = (conflict) => {
     conflicts.push(conflict);
   };
   const entry = mergeEntry(base.entry, current.entry, sent.entry, report);
   const captures = mergeCaptures(base.captures, current.captures, sent.captures, report);
-  const [conflict] = conflicts.toSorted((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
+  const [conflict] = conflicts.toSorted((a, b) => RANK[a.kind] - RANK[b.kind]);
   if (conflict !== undefined) {
     return { ok: false, conflict };
   }

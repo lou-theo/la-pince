@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { centsSchema } from './amount.ts';
-import { entryItemSchema, entryItemV3Schema } from './entry.ts';
+import { entryItemV3Schema } from './entry.ts';
 import { memberIdSchema } from './ids.ts';
 
 /** A separate amount as a conflict names it: copied, since the current version may no longer hold it. */
@@ -19,21 +19,22 @@ export const conflictSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('total_changed'), before: centsSchema, after: centsSchema }),
   z.strictObject({ kind: z.literal('item_removed'), item: conflictItemSchema }),
   // `after`: the current amount, below zero for a discount.
-  z.strictObject({ kind: z.literal('item_price_changed'), item: conflictItemSchema, after: entryItemSchema.shape.amount }),
+  z.strictObject({ kind: z.literal('item_price_changed'), item: conflictItemSchema, after: entryItemV3Schema.shape.amount }),
   // Others took the separate amount, joined it or left it; `members`: who has it now, nobody once it was left.
   z.strictObject({ kind: z.literal('item_taken'), item: conflictItemSchema, members: z.array(memberIdSchema) }),
   // The answer gives something to a participant taken out since.
   z.strictObject({ kind: z.literal('member_removed'), member: memberIdSchema }),
   // Another answer already gave `member` something else.
   z.strictObject({ kind: z.literal('already_answered'), member: memberIdSchema }),
-  // `left`: what no amount covers in the current version; `asked`: what the answer adds to the amounts.
+  // `left`: what no amount covers in the current version; `asked`: what the answer adds to the amounts, less
+  // what it takes off them.
   z.strictObject({ kind: z.literal('not_enough_left'), left: centsSchema, asked: centsSchema }),
   // The answer changes the total or a price `members` relied on when they answered, or takes out `members`, who were given something.
   z.strictObject({ kind: z.literal('answered_since'), members: z.array(memberIdSchema).min(1) }),
-  // `item`: the separate amount whose text changed on both sides.
+  // `item`: the separate amount whose text changed on both sides, or whose text or mark changed while the answer takes it out.
   z.strictObject({
     kind: z.literal('both_changed'),
-    field: z.enum(['payers', 'label', 'description', 'captures']),
+    field: z.enum(['payers', 'label', 'description', 'common', 'captures']),
     item: conflictItemSchema.optional(),
   }),
   // One of the versions shares by weights, or holds separate amounts without identifiers: nothing tells what each side changed.
