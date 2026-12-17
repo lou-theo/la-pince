@@ -18,7 +18,7 @@ Ce qui manque n'est jamais un refus du schéma. Les montants fixés et tous les 
 
 `id` (`ItemId`), obligatoire en version 3, facultatif en version 2, unique dans la saisie (`duplicate_item`) ; `common: true` marque des frais communs, absent sinon, refusé sur une remise (`common_discount`) et, en version 3, sans membres (`common_without_members`).
 
-Aucun calcul de part ne les lit, et l'historique ne les compare pas : deux versions qui ne diffèrent que par eux ont le même contenu (`sameContent`).
+Aucun calcul de part ne les lit, et l'historique ne montre pas leur changement. Deux versions qui ne diffèrent que par eux ont le même contenu (`sameContent`), sauf la marque tant qu'il manque quelque chose : elle décide qui est attendu.
 
 Le formulaire les garde de la lecture à l'écriture (`ItemDraft`, `operationForm.ts`) sans jamais en créer ; un montant à part changé en remise perd la marque à l'enregistrement, pas l'identifiant.
 
@@ -26,7 +26,9 @@ Le formulaire les garde de la lecture à l'écriture (`ItemDraft`, `operationFor
 
 Repères : `completionOf`, `packages/core/src/completion.ts`.
 
-Complète quand les montants fixés et les montants à part pris couvrent le total, que chaque montant à part et chaque remise a un membre, et que chaque participant a un montant fixé ou un montant à part positif hors frais communs, même partagé (`withoutOwn`, seul endroit de cette dernière règle).
+Complète quand les montants fixés et les montants à part pris couvrent le total, que chaque montant à part et chaque remise a un membre, et que chaque participant a un montant fixé ou un montant à part positif hors frais communs, même partagé (`withoutOwn`).
+
+Une dépense faite seulement de frais communs, tous donnés, est complète : sans plat ni montant fixé, personne ne manque. Dès qu'un plat ou un montant fixé existe, qui n'a que des frais manque.
 
 `missing` nomme les participants sans rien à eux ; `waitingFor` nomme qui peut compléter : eux, ou tous les participants et payeurs quand il reste quelque chose sans que personne ne manque.
 
@@ -40,9 +42,9 @@ Complète quand les montants fixés et les montants à part pris couvrent le tot
 
 La suppression l'emporte : une dépense à compléter supprimée quitte `waiting`, son revenu avec elle.
 
-La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`) ne compte pas les saisies en attente, que les soldes ignorent.
+La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`) ne compte pas les opérations en attente. Elle ne dit donc rien d'une saisie non envoyée qui fait redevenir à compléter une dépense complète sur le serveur, alors que les soldes l'ont déjà retirée.
 
-Son adresse et celle de sa modification disent qu'elle n'existe pas. Dans l'historique, une version à compléter a sa carte et son montant, sans « Voir » ni « Restaurer » (`viewable` faux).
+Son adresse et celle de sa modification disent qu'elle n'existe pas. Dans l'historique, une version à compléter a sa carte et son montant, sans se déplier (`viewable` faux), donc sans « Voir » ni « Restaurer » ; les flèches d'une version voisine n'y mènent pas.
 
 ## Différence entre deux versions
 
@@ -52,7 +54,11 @@ Quand l'une des deux est à compléter, la répartition se compare telle que sai
 
 Le serveur accepte et rend la version 3 par le schéma du cœur, sans migration ; il contrôle aussi ses participants (`unknownMembers`).
 
-Une dépense à compléter ne prévient personne ; une dépense complète qui le redevient envoie « a modifié » à ceux qu'elle touchait.
+Une dépense à compléter ne prévient personne.
+
+Une dépense qui devient complète, ou qui ne l'est plus, envoie « a modifié » à ceux que touche sa version complète.
+
+Un revenu lié à une dépense à compléter prévient comme tout revenu, les avis ne lisant que son propre effet.
 
 Trois genres d'avis sont lus par le service worker et jamais envoyés : `to_complete`, `completed`, et `reminder`, seul sans auteur.
 
