@@ -1,6 +1,6 @@
 # Revenus
 
-16/12/2026, demandé par le mainteneur : de l'argent reçu pour le groupe (une location annulée et rendue, un geste commercial) ne s'enregistrait que comme une dépense corrigée ou un remboursement détourné. Points 1 à 3, 10 et 14 dits par lui ; points 4, 12 et 13 proposés par l'assistant et acceptés par lui ; points 5 à 9 et 11 choisis par l'assistant et révisables.
+16/12/2026, demandé par le mainteneur : de l'argent reçu pour le groupe (une location annulée et rendue, un geste commercial) ne s'enregistrait que comme une dépense corrigée ou un remboursement détourné. Points 1 à 3, 10, 14 et 15 dits par lui ; points 4, 12, 13 et 16 proposés par l'assistant et acceptés par lui ; points 5 à 9, 11 et 17 choisis par l'assistant et révisables.
 
 1. **Un revenu ne compte pas dans les statistiques** (« plus simple si on ne retranche pas les revenus des dépenses dans les stats comme ça pas de pb et pas d'étiquette sur les revenus ») : il ne change que les soldes ; total dépensé, part de chacun, mois et étiquettes l'ignorent, comme un remboursement. Écarté : le retrancher, ce qui demandait des étiquettes sur le revenu et pouvait donner des mois négatifs.
 2. **Aucune étiquette sur un revenu** (même phrase), lié à une dépense ou non.
@@ -16,6 +16,9 @@
 12. **Le lien se propose sous le titre** (« go reco ») : au plus deux dépenses qui lui ressemblent, à un geste, et « Une autre » pour chercher dans toutes. Écarté : une liste à ouvrir dans tous les cas, qui n'incite pas.
 13. **Modifier une dépense ne change pas les revenus déjà notés** (« oui go a ») : son formulaire le dit, et « Répartir comme « Chalet » » se touche sur le revenu. Écarté : les recalculer, ce qui réécrirait sans le montrer ce que quelqu'un a saisi.
 14. **La suppression d'une dépense annonce la somme rendue qui part avec elle** (« on supprime mais en avertissant »), et sa restauration celle qui revient.
+15. **L'argent rendu se note depuis la dépense** : « Annulée ou remboursée ? », à côté de « Supprimer », ouvre une feuille courte, tout ou une partie (« c'est celui que je trouve le mieux pour indiquer le remboursement ») ; la feuille de suppression la propose aussi. « Tout » veut dire tout ce qui reste à rendre. Écartés : une ligne et le formulaire complet ; un bouton et le montant en grand, dont les symboles « font penser à des fichiers à télécharger ou upload ».
+16. **Plusieurs revenus d'une dépense tiennent en une ligne** (« ok avec ta reco »), le total et le nombre de fois, qui ouvre leur liste. Écarté : une ligne par revenu, qui allonge l'en-tête.
+17. **L'argent rendu en trop se dit** : « 240,00 € rendus en 2 fois, 120,00 € de plus », pour qu'un retour noté par deux personnes se voie.
 
 Raison du lien hors de la saisie, à la racine de la version : il décide si le revenu compte, jamais de son montant.
 

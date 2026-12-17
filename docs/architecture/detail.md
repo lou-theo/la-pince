@@ -8,7 +8,7 @@ Route `/operations/:id` sous `/g/:token`. L'écran prend tout l'écran, sans men
 
 Le haut, les paiements et la répartition forment `OperationBody`, que l'écran d'une version reprend ([historique.md](historique.md)).
 
-De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement », « le revenu ») au pied.
+De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; « En attente d'envoi » tant que sa version attend dans la file ; qui a payé ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement », « le revenu ») au pied, précédé d'« Annulée ou remboursée ? » sur une dépense dont il reste quelque chose à rendre.
 
 Le montant du haut est le montant saisi, avant remise (`enteredAmount`) ; quand des remises le font différer du montant payé, le jour est suivi de « 15,00 € payés ».
 
@@ -82,11 +82,31 @@ Supprimé avec sa dépense (`DeletedDetail.with`), il se montre barré sous « S
 
 Supprimé lui-même, il garde sa propre ligne de suppression ; « Restaurer » n'apparaît que si sa dépense n'est pas supprimée (`DeletedDetail.revivable`), une restauration ne le ramenant pas sinon.
 
+## Argent rendu sur une dépense
+
+Décision [Revenus](../decisions/revenus.md), points 15 à 17. Repères : `RefundSheet.tsx` (la feuille), `ExpenseRefunds.tsx` (la ligne sous le jour et la liste), `resolveRefund` et `refundFields` de `src/model/incomeForm.ts`.
+
+« Annulée ou remboursée ? » ouvre la feuille « Chalet : combien a été rendu ? » : « Tout · 120,00 € » (« Tout le reste · 80,00 € » après un premier retour) ou « Une partie » et son montant, « Reçu par », « Quand », la répartition en une phrase, et le bouton qui redit le montant. Elle enregistre un revenu lié, au titre de la dépense, et laisse la personne sur la dépense.
+
+La feuille tient l'état d'un formulaire de revenu (`useOperationForm`, `onSaved`) : répartition, receveur et écriture sont ceux de [saisie.md](saisie.md), section Revenu.
+
+À chaque rendu, `resolveRefund` relie ce que la feuille tient à la dépense telle que le groupe l'a maintenant : titre, reste, parts, et receveur tant qu'il n'est pas touché, suivent ce qu'un autre téléphone note ou modifie. Ce qui s'enregistre est ce qui est affiché.
+
+Si tout a été rendu entre-temps, la feuille reste ouverte, le dit et n'enregistre rien ; « Une partie » reste possible, plus que le montant de la dépense pouvant revenir.
+
+« Répartir autrement » mène à `/nouveau-revenu` avec la dépense, le montant, le receveur et le jour de la feuille, gardés dans l'entrée de l'historique du navigateur (`CarriedFields.refund`) ; fermer ce formulaire ramène à la dépense.
+
+Le second appui d'un double appui sur le lien ne répond pas dans la feuille (`.submit` de `ConfirmSheet.module.css`), et Entrée maintenue ne note qu'un revenu : le focus va à « Tout » à l'ouverture, à la ligne de l'argent rendu après l'enregistrement, qu'Entrée n'ouvre pas.
+
+Sous le jour, `RefundedLine` dit ce qui est rendu et ce qui reste : « 40,00 € rendus, reste 80,00 € » mène au revenu ; « 60,00 € rendus en 2 fois » ouvre leur liste, le plus récent d'abord ; « Entièrement remboursée, reste 0,00 € » ; au-delà, « 240,00 € rendus en 2 fois, 120,00 € de plus ». L'écran d'une version et une dépense supprimée ne la montrent pas.
+
 ## Suppression
 
 « Supprimer la dépense » ouvre la feuille « Supprimer « titre » ? » (`DeleteSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), qui dit que la dépense (ou le remboursement, le revenu) disparaît de la liste et des soldes de tous.
 
 Sur une dépense dont de l'argent a été rendu, elle ajoute « Les 40,00 € rendus seront supprimés aussi. », ou « Les 60,00 € rendus en 2 fois » (`refundedText`), les revenus comptés étant les vivants.
+
+Tant qu'il reste quelque chose à rendre, elle propose « Indiquer l'argent rendu », qui ouvre à sa place la feuille de l'argent rendu ; sans aucun revenu, elle ajoute « Si elle a été remboursée, garde-la et indique l'argent rendu. ».
 
 Son bouton « Supprimer » met en file la version de suppression (`deletionOf`) et revient à la liste en remplaçant l'entrée de l'historique du navigateur, sauf si la personne a déjà quitté l'écran ; une erreur de mise en file s'affiche dans la feuille, qui reste ouverte.
 
@@ -118,4 +138,5 @@ La feuille et le bandeau tiennent leur place dans l'écran quel que soit l'état
 - Captures : `supprimee-ouverte`, `supprimee-ouverte-sombre`, `restaurer-supprimee` (la feuille), `supprimee-restauree` (le détail après, avec son bandeau).
 - Captures : `depense` (import), `depense-egale` (parts égales), `depense-version-2` (un payeur, modifiée par moi), `depense-montants` (en montants avec un montant à part), `depense-deux-payeurs`, `depense-sombre`, `remboursement-detail`, `depense-suppression`.
 - Formes d'un revenu (`IncomeForms.test.tsx`) : montants fixés inégaux ou à un centime près, part négative, plusieurs receveurs, les deux ensemble, plus que sa dépense, deux revenus d'une dépense ; mêmes montants dans la liste, le détail, l'historique et après restauration.
+- Argent rendu : `incomeForm.test.ts` (soldes ramenés au centime, dépense changée pendant que la feuille est ouverte, champs passés au formulaire), `RefundSheet.test.tsx` (tout, une partie, à plusieurs, double appui, autre téléphone, ligne et liste) ; bout en bout (`argent-rendu.spec.ts`, groupes `given-back` et `given-back-sheet`) : une partie puis le reste hors ligne, soldes d'avant la dépense sur deux téléphones, double appui, Entrée maintenue ; captures `depense-rendre-tout`, `depense-rendre-partie`, `depense-rendue`, `depense-rendue-liste`.
 - Revenu (`OperationDetail.test.tsx`) : qui a reçu, seul ou à plusieurs, lien vers la dépense vivante, supprimée ou introuvable, lien vers son formulaire, suppression puis restauration, revenu supprimé avec sa dépense et revenu avec elle ; bout en bout (`revenu.spec.ts`, groupe `income`, revenu écrit par l'API) : soldes de deux navigateurs au centime, dépense supprimée puis restaurée ; captures `revenu-detail`, `revenu-liste`, `revenu-filtre`, `revenu-supprime`.
