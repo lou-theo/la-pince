@@ -335,7 +335,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
   await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
 
-  // A burger of 13,90 € for two of them, and for each a third of the 37,38 € shared: 12,46 €.
+  // A burger of 13,90 € each for Agathe and Basile, and for the three a third of the 37,38 € shared: 12,46 €.
   const added: Readonly<Record<string, number>> = { Agathe: 6_518 - 2_636, Basile: -2_636, Capucine: -1_246 };
   const counted = new Map([...before].map(([name, balance]) => [name, balance + (added[name] ?? 0)]));
   for (const on of [other, page]) {
