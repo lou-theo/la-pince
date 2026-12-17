@@ -91,7 +91,7 @@ const revisionOf = (
   return { revisionId, raw };
 };
 
-// Writes revisions received at the same time in one batch.
+// Writes revisions received at the same time in one batch, which may hold more than a request: one by one, their calls to D1 take seconds in CI.
 const writeAll = async (groupId: GroupId, batch: readonly ReturnType<typeof revisionOf>[], at = MONDAY) => {
   expect((await applyBatch(db, groupId, batch)).written).toHaveLength(batch.length);
   await db
