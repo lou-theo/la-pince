@@ -16,7 +16,7 @@ import { change, fakeServer, json } from '../testing/fake-server.ts';
 import { createApiClient } from './client.ts';
 import { createGroupStore } from './groupStore.ts';
 
-// What the phone does with the answers to an expense to complete, which no screen sends yet: a bar of 60,00 € nobody took the dishes of.
+// What the phone does with the answers to an expense to complete, as the form sends them: a bar of 60,00 € nobody took the dishes of.
 const members = ['basile', 'firmin', 'isidore'];
 const group = groupResponseSchema.parse({ title: 'Week-end', members: members.map((id) => ({ id, name: id })) });
 
@@ -29,33 +29,49 @@ const entryOf = (has: Readonly<Record<string, readonly string[]>>) => ({
   lines: [],
   items: ['calzone', 'reine'].map((id) => ({ id, label: id, amount: 1_500, members: has[id] ?? [] })),
 });
-const answer = (revisionId: string, has: Readonly<Record<string, readonly string[]>>, start: Operation) =>
+const answer = (revisionId: string, has: Readonly<Record<string, readonly string[]>>, start: string) =>
   operationSchema.parse({
     id: 'bar',
     revisionId,
     title: 'Bar',
     date: '2026-12-10',
-    basedOn: { revision: start.revisionId, as: 'written' },
+    basedOn: { revision: start, as: 'written' },
     entry: entryOf(has),
   }) as LiveRevision;
+const coffee = operationSchema.parse({
+  id: 'coffee',
+  revisionId: 'coffee-1',
+  title: 'Café',
+  date: '2026-12-10',
+  entry: { version: 1, kind: 'expense', payer: 'basile', lines: [{ member: 'firmin', amount: 200 }] },
+});
 
 let phones = 0;
-/** A phone that read the bar as it opened, the Calzone Firmin took since being on the server alone. */
+/** A phone that read the bar as it opened, the Calzone Firmin took since being on the server alone; `batches` records the revisions it sends. */
 async function phone() {
   phones += 1;
   const token = `demo-token-of-the-answers-tests-${String(phones).padStart(10, '0')}`;
-  const start: Change = change({ id: 'bar', title: 'Bar', date: '2026-12-10', entry: entryOf({}) });
+  const opened: Change = change({ id: 'bar', title: 'Bar', date: '2026-12-10', entry: entryOf({}) });
+  const start = opened.revisionId;
   let online = true;
+  let reading = true;
+  const batches: string[][] = [];
   const server = fakeServer({
     token,
     group,
-    changes: [start],
-    answer: () => (online ? undefined : Promise.resolve(json({ error: 'busy' }, 503))),
+    changes: [opened],
+    answer: (url) => (online && (reading || url.endsWith('/operations')) ? undefined : Promise.resolve(json({ error: 'busy' }, 503))),
   });
-  const client = createApiClient(server.fetch);
+  const client = createApiClient((url, init) => {
+    if (url.endsWith('/operations') && typeof init?.body === 'string') {
+      batches.push((JSON.parse(init.body) as { operations: Operation[] }).operations.map((operation) => operation.revisionId));
+    }
+    return server.fetch(url, init);
+  });
   const store = createGroupStore(client, token);
   await store.load();
   expect(await client.sendOperations(token, [answer('firmin-1', { calzone: ['firmin'] }, start)])).toMatchObject({ value: [{ status: 'written' }] });
+  batches.length = 0;
   const ready = () => {
     const state = store.getSnapshot();
     if (state.status !== 'ready') {
@@ -66,10 +82,16 @@ async function phone() {
   return {
     token,
     start,
+    bar: opened.id,
     store,
     ready,
+    batches,
     setOnline: (next: boolean) => {
       online = next;
+    },
+    /** Whether the server answers the reads, as it answers the revisions sent. */
+    setReading: (next: boolean) => {
+      reading = next;
     },
     /** Who has each dish, on screen. */
     shown: () => {
@@ -96,13 +118,13 @@ describe('an answer to an expense to complete', () => {
     expect(ready().outbox).toStrictEqual([]);
     expect(shown()).toStrictEqual({ calzone: ['firmin'], reine: ['isidore'] });
     expect(ready().changes.get(mine.id)).not.toHaveProperty('basedOn');
+    expect(store.refusedAnswers()).toStrictEqual([]);
   });
 
   it('leaves the outbox once refused, as any other refusal, the revisions behind it going through', async () => {
     const { start, store, ready, shown } = await phone();
     await store.enqueue(answer('isidore-1', { calzone: ['isidore'] }, start));
-    const coffee = { version: 1, kind: 'expense', payer: 'basile', lines: [{ member: 'firmin', amount: 200 }] };
-    await store.enqueue(operationSchema.parse({ id: 'coffee', revisionId: 'coffee-1', title: 'Café', date: '2026-12-10', entry: coffee }));
+    await store.enqueue(coffee);
     await store.sync();
     expect(ready().outbox).toStrictEqual([]);
     expect(shown()).toStrictEqual({ calzone: ['firmin'], reine: [] });
@@ -110,22 +132,93 @@ describe('an answer to an expense to complete', () => {
   });
 });
 
-// A phone names the version its revision starts from only once every server knows it: one that does not would refuse the revision, which would leave
-// the outbox and be lost.
-describe('the start of an answer, which the app reads and does not send yet', () => {
-  it('is written by no file of the app', () => {
-    const sources = import.meta.glob<string>(['../**/*.ts', '../**/*.tsx', '!../**/*.test.*', '!../testing/**', '!../i18n/paraglide/**'], {
-      query: '?raw',
-      import: 'default',
-      eager: true,
+describe('an answer refused', () => {
+  const calzone = (start: string) => answer('isidore-1', { calzone: ['isidore'] }, start);
+  const taken = { kind: 'item_taken', members: ['firmin'] };
+
+  it('is told with the expense as it is now, until its screen is left', async () => {
+    const { start, bar, store, shown } = await phone();
+    const seen: unknown[] = [];
+    store.subscribe(() => {
+      if (store.refusedAnswers().length > 0) {
+        seen.push(shown());
+      }
     });
-    expect(Object.keys(sources)).toContain('./groupStore.ts');
-    expect(Object.entries(sources).flatMap(([file, text]) => (text.includes('basedOn') ? [file] : []))).toStrictEqual([]);
+    await store.enqueue(calzone(start));
+    await store.sync();
+    expect(store.refusedAnswers()).toMatchObject([{ operation: 'bar', revision: 'isidore-1', conflict: taken }]);
+    expect(seen[0]).toStrictEqual({ calzone: ['firmin'], reine: [] });
+    store.keepAnswersOf(bar);
+    expect(store.refusedAnswers()).toHaveLength(1);
+    store.keepAnswersOf(undefined);
+    expect(store.refusedAnswers()).toStrictEqual([]);
   });
 
+  it('is told by the next read when the one that follows it fails', async () => {
+    const { start, store, setReading } = await phone();
+    setReading(false);
+    await store.enqueue(calzone(start));
+    await store.sync();
+    expect(store.refusedAnswers()).toStrictEqual([]);
+    setReading(true);
+    await store.sync();
+    expect(store.refusedAnswers()).toMatchObject([{ conflict: taken }]);
+  });
+
+  it('says nothing once it waited for the network', async () => {
+    const { start, store, ready, setOnline } = await phone();
+    setOnline(false);
+    await store.enqueue(calzone(start));
+    await store.sync();
+    setOnline(true);
+    await store.sync();
+    expect(ready().outbox).toStrictEqual([]);
+    expect(store.refusedAnswers()).toStrictEqual([]);
+  });
+
+  it('says nothing once the expense was left before the server answered', async () => {
+    const { start, store, ready } = await phone();
+    await store.enqueue(calzone(start));
+    store.keepAnswersOf(undefined);
+    await store.sync();
+    expect(ready().outbox).toStrictEqual([]);
+    expect(store.refusedAnswers()).toStrictEqual([]);
+  });
+
+  it('gives way to the next answer to the same expense', async () => {
+    const { start, store } = await phone();
+    await store.enqueue(calzone(start));
+    await store.sync();
+    expect(store.refusedAnswers()).toHaveLength(1);
+    await store.enqueue(answer('isidore-2', { calzone: ['firmin'], reine: ['isidore'] }, 'firmin-1'));
+    expect(store.refusedAnswers()).toStrictEqual([]);
+    await store.sync();
+    expect(store.refusedAnswers()).toStrictEqual([]);
+  });
+});
+
+describe('a batch', () => {
+  it('holds five answers at most, the revisions behind them going with the next, all in the order entered', async () => {
+    const { start, store, ready, setOnline, batches } = await phone();
+    setOnline(false);
+    const ids = Array.from({ length: 7 }, (_, index) => `isidore-${String(index)}`);
+    for (const id of ids) {
+      await store.enqueue(answer(id, { reine: ['isidore'] }, start));
+    }
+    await store.enqueue(coffee);
+    await store.sync();
+    batches.length = 0;
+    setOnline(true);
+    await store.sync();
+    expect(batches).toStrictEqual([ids.slice(0, 5), [...ids.slice(5), 'coffee-1']]);
+    expect(ready().outbox).toStrictEqual([]);
+  });
+});
+
+describe('the start of an answer', () => {
   it('is not copied by the restoration of a version of the outbox that has one', () => {
     const start = change({ id: 'bar', date: '2026-12-10', entry: entryOf({}) });
-    const restored = restorationOf(answer('r1', { reine: ['isidore'] }, start), {
+    const restored = restorationOf(answer('r1', { reine: ['isidore'] }, start.revisionId), {
       revisionId: revisionIdSchema.parse('r2'),
       author: memberIdSchema.parse('basile'),
     });

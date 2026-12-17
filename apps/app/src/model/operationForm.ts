@@ -33,7 +33,7 @@ import {
   type Share,
 } from '@la-pince/core';
 
-import { enteredAmount, type OperationView, type ShownOperation, type WaitingExpense } from './group.ts';
+import { type AnswerStart, enteredAmount, isToComplete, type OperationView, type ShownOperation, type WaitingExpense } from './group.ts';
 import type { IncomeDraft } from './incomeForm.ts';
 import { centsToInput } from './money.ts';
 import { revisionTagsOf, type TagChoices } from './tagForm.ts';
@@ -120,6 +120,8 @@ export interface FormState {
    * for nobody, and its split is always by amounts (docs/decisions/depense-a-completer.md).
    */
   readonly toComplete?: true;
+  /** The version opened, which the revision saved says it starts from: that one whatever the phone receives meanwhile (`RevisionView.answerStart`). */
+  readonly basedOn?: AnswerStart;
   readonly title: string;
   readonly date: string;
   /** Total of the expense or of the reimbursement; may stay empty when every member's amount is typed. */
@@ -470,17 +472,44 @@ const draftOf = (item: EntryItem): ItemDraft => ({
   ...(item.amount < 0 ? { discount: true } : {}),
 });
 
-/** The form of an expense to complete, opened so that saving it unchanged says the same thing, nothing missing given to anyone. */
-export function editWaiting(expense: WaitingExpense): FormState {
-  const { participants, lines } = expense.entry;
+/**
+ * The form of an expense to complete, opened so that saving it unchanged says the same thing, nothing missing given to anyone. One completed by an
+ * answer still waiting here opens so too: rewritten as an ordinary expense (equal shares, a separate amount without identifier), it would no longer
+ * be compared with the answers of others, and the server would refuse it.
+ */
+export function editWaiting(expense: ShownOperation): FormState {
+  const { entry } = expense;
+  const items = itemsOf(entry);
   return {
     ...openedFields(expense),
     toComplete: true,
+    ...(expense.answerStart === undefined ? {} : { basedOn: expense.answerStart }),
     mode: 'amounts',
-    checked: [...participants],
-    amounts: Object.fromEntries(lines.map((line) => [line.member, centsToInput(line.amount)])),
-    items: itemsOf(expense.entry).map(draftOf),
+    checked:
+      entry.version === 3
+        ? [...entry.participants]
+        : [...new Set([...entry.lines.map((line) => line.member), ...items.flatMap((item) => item.members)])],
+    amounts: Object.fromEntries(entry.lines.flatMap((line) => ('amount' in line ? [[line.member, centsToInput(line.amount)]] : []))),
+    items: items.map(draftOf),
   };
+}
+
+/** The form of a saved expense, as one to complete as long as its changes are answers. */
+export const editExpense = (expense: ShownOperation): FormState =>
+  isToComplete(expense) || expense.answerStart !== undefined ? editWaiting(expense) : editForm(expense);
+
+/**
+ * An expense to complete once « Partager à N » gave everyone what is left, when that is all it misses: each participant has something, and no separate
+ * amount is for nobody.
+ */
+export function sharedRest(expense: WaitingExpense): FormState | undefined {
+  const { looseRest, missing, toAssign } = expense.completion;
+  if (looseRest === 0 || missing.length > 0 || toAssign.length > 0) {
+    return undefined;
+  }
+  const shared = formReducer(editWaiting(expense), { type: 'shareRest' });
+  // None when the entry cannot hold one more separate amount.
+  return readEntry(shared).ok ? shared : undefined;
 }
 
 /** The forms that may say an entry in the fewest words, most likely first; `editForm` keeps the first that saves the same shares. */
@@ -1163,6 +1192,7 @@ export function readForm(state: FormState, { revisionId, author }: { revisionId:
     ...(state.captures === undefined ? {} : { captures: state.captures }),
     ...(tags === undefined || state.kind !== 'expense' ? {} : { tags }),
     ...(state.refundOf === undefined ? {} : { refundOf: state.refundOf }),
+    ...(state.basedOn === undefined ? {} : { basedOn: state.basedOn }),
     entry: entry.ok ? entry.value : undefined,
   });
   if (entry.ok && operation.success) {

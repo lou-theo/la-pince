@@ -1,5 +1,6 @@
 import {
   type Change,
+  type Conflict,
   type Cursor,
   cursorSchema,
   type GroupResponse,
@@ -72,6 +73,13 @@ export interface CapturesNotKept {
   readonly total: number;
 }
 
+/** An answer to an expense to complete the server did not add to those received, which left the outbox: why, for the detail of the expense to say it. */
+export interface RefusedAnswer {
+  readonly operation: OperationId;
+  readonly revision: RevisionId;
+  readonly conflict: Conflict;
+}
+
 export interface GroupStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => GroupState;
@@ -93,6 +101,14 @@ export interface GroupStore {
    */
   readonly capturesNotKept: () => readonly CapturesNotKept[];
   readonly dismissCapturesNotKept: () => void;
+  /**
+   * The answers refused while the screen that sent them waited, the last one of each expense, told once a read has brought the expense as it is now;
+   * the same array until it changes. One sent later, the server not having answered at once, is refused without notice
+   * (docs/decisions/depense-a-completer.md).
+   */
+  readonly refusedAnswers: () => readonly RefusedAnswer[];
+  /** Forgets the refusals, and the answers still waited for, but those of the expense whose detail is on screen: all of them without one. */
+  readonly keepAnswersOf: (operation: OperationId | undefined) => void;
   /** Sends the outbox, then reads what changed. */
   readonly sync: () => Promise<void>;
   /**
@@ -119,6 +135,20 @@ const NOT_KEPT: ReadonlySet<CaptureError> = new Set(['photos_disabled', 'photos_
 /** Whether two entries of the outbox are the same: a key names one revision, which only ever loses a capture the server did not keep. */
 const sameEntry = (a: Queued, b: Queued | undefined) => a.key === b?.key && capturesOf(a.operation).length === capturesOf(b.operation).length;
 
+/**
+ * Most answers to an expense to complete in one batch. The server compares each with the version it starts from and the current one: about 0.7 ms
+ * for an expense of 100 dishes, measured under Node, out of the 10 ms of computation a request has on the free plan of Cloudflare.
+ */
+const MAX_BATCH_ANSWERS = 5;
+
+const isAnswer = ({ operation }: Queued) => 'entry' in operation && operation.basedOn !== undefined;
+
+/** The first entries of the outbox that go in one batch. */
+function nextBatch(outbox: readonly Queued[]): readonly Queued[] {
+  const tooMany = outbox.findIndex((entry, index) => isAnswer(entry) && outbox.slice(0, index).filter(isAnswer).length === MAX_BATCH_ANSWERS);
+  return outbox.slice(0, Math.min(MAX_BATCH_REVISIONS, tooMany === -1 ? outbox.length : tooMany));
+}
+
 const start = cursorSchema.parse(0);
 const SYNC_INTERVAL = 30_000;
 const FIRST_RETRY = 1_000;
@@ -144,6 +174,10 @@ export function createGroupStore(
   let memoryKey = 0;
   const memoryCaptures = new Map<number, QueuedCapture[]>();
   let notKept: readonly CapturesNotKept[] = [];
+  // Answers entered on this screen and not answered yet; those refused, until a read brings the expense as it is now; then those told.
+  const awaited = new Map<RevisionId, OperationId>();
+  let untold: readonly RefusedAnswer[] = [];
+  let refused: readonly RefusedAnswer[] = [];
   let persistenceAsked = false;
   const db = openDb().catch(() => undefined);
   // Opened and read once, before the first read from the server.
@@ -177,6 +211,13 @@ export function createGroupStore(
       earlier === undefined ? report : { ...report, notKept: earlier.notKept + report.notKept, total: Math.max(earlier.total, report.total) };
     notKept = [...notKept.filter((kept) => kept !== earlier), merged];
     notify();
+  };
+  /** Told with the read that follows them, in the same publication. */
+  const tellRefused = () => {
+    if (untold.length > 0) {
+      refused = [...new Map([...refused, ...untold].map((answer) => [answer.operation, answer])).values()];
+      untold = [];
+    }
   };
   const queued = () => outbox.map((entry) => entry.operation);
   // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
@@ -311,6 +352,9 @@ export function createGroupStore(
       reading = read()
         // A group already shown stays on screen when a read fails, with the error beside it.
         .then((next) => {
+          if (next.status === 'ready') {
+            tellRefused();
+          }
           if (state.status === 'ready' && next.status === 'error') {
             publish({ ...state, readError: next.error });
           } else if (state.status === 'ready' && next.status === 'ready' && applied !== appliedBefore) {
@@ -427,7 +471,7 @@ export function createGroupStore(
           publishOutbox();
         }
       }
-      const keys = outbox.slice(0, MAX_BATCH_REVISIONS).map((entry) => entry.key);
+      const keys = nextBatch(outbox).map((entry) => entry.key);
       if (keys.length === 0) {
         return sent ? 'sent' : 'empty';
       }
@@ -446,6 +490,16 @@ export function createGroupStore(
       await removeFromOutbox(batch.filter((_, index) => answer.value[index]?.status === 'rejected').map((entry) => entry.key));
       // A read that started before the send may have missed it: wait for it, then read again.
       await reading;
+      untold = [
+        ...untold,
+        ...answer.value.flatMap((result) => {
+          const operation = awaited.get(result.revisionId);
+          awaited.delete(result.revisionId);
+          return operation !== undefined && result.status === 'rejected' && result.reason === 'not_added'
+            ? [{ operation, revision: result.revisionId, conflict: result.conflict }]
+            : [];
+        }),
+      ];
       await load();
       if (state.status !== 'ready' || state.readError !== undefined || (opened !== undefined && !lastReadSaved)) {
         // Written but not read back, or not saved: sent again next time, the server answering `duplicate`.
@@ -501,6 +555,8 @@ export function createGroupStore(
         const requests = flushRequests;
         const result = await exclusive(pass).catch(() => 'failed' as const);
         if (result === 'failed') {
+          // What is still in the outbox leaves it later, without notice.
+          awaited.clear();
           scheduleRetry();
           return readBack;
         }
@@ -536,6 +592,20 @@ export function createGroupStore(
     dismissCapturesNotKept() {
       if (notKept.length > 0) {
         notKept = [];
+        notify();
+      }
+    },
+    refusedAnswers: () => refused,
+    keepAnswersOf(operation) {
+      for (const [revision, answered] of awaited) {
+        if (answered !== operation) {
+          awaited.delete(revision);
+        }
+      }
+      untold = untold.filter((answer) => answer.operation === operation);
+      const kept = refused.filter((answer) => answer.operation === operation);
+      if (kept.length < refused.length) {
+        refused = kept;
         notify();
       }
     },
@@ -605,6 +675,10 @@ export function createGroupStore(
       // A pass may have read the outbox again since the revision was stored.
       if (!outbox.some((entry) => entry.key === key)) {
         outbox = [...outbox, { key, operation }];
+      }
+      if (isAnswer({ key, operation })) {
+        awaited.set(operation.revisionId, operation.id);
+        refused = refused.filter((answer) => answer.operation !== operation.id);
       }
       publishOutbox();
       void flush();

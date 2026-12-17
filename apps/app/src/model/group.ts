@@ -16,6 +16,7 @@ import {
   honouredReferents,
   type Kind,
   knownTags,
+  type LiveRevision,
   type Member,
   type MemberId,
   type Operation,
@@ -36,6 +37,9 @@ export interface GroupTags {
 }
 
 export const NO_GROUP_TAGS: GroupTags = {};
+
+/** The version an answer to an expense to complete starts from, as the server is told it (`basedOn`). */
+export type AnswerStart = NonNullable<LiveRevision['basedOn']>;
 
 /** What the screens show of an operation whether it counts or not: its current revision. */
 export interface RevisionView {
@@ -68,6 +72,11 @@ export interface RevisionView {
   readonly createdSeq: number;
   /** Its current revision waits in the outbox, not yet sent to the server. */
   readonly pending: boolean;
+  /**
+   * What a change entered from its current revision says it starts from: on an expense to complete, or one completed here by an answer the server has
+   * not added yet. Absent on any other, whose change replaces it whole.
+   */
+  readonly answerStart?: AnswerStart | undefined;
 }
 
 /** An operation that counts, as the screens show it: its current revision and the effect computed from its entry, as on every phone. */
@@ -165,6 +174,14 @@ function isEdited(revision: Revision): boolean {
   return 'seq' in revision ? revision.seq !== revision.createdSeq : revision.edited;
 }
 
+/** See `RevisionView.answerStart`. What the server wrote may hold the answers of others; what waits here is still as it was sent. */
+function answerStartOf(revision: Revision & LiveRevision): AnswerStart | undefined {
+  if (fullEntry(revision.entry) !== undefined && revision.basedOn === undefined) {
+    return undefined;
+  }
+  return { revision: revision.revisionId, as: 'seq' in revision ? 'written' : 'sent' };
+}
+
 /**
  * Operations of the group that are not deleted, those that count apart from those that do not yet, each list the latest day first and, within a day,
  * the latest entered first; their tags read against those of the group, none without them. An income follows the expense it gives money back on:
@@ -202,6 +219,7 @@ export function splitOperations(
         refundOf,
         createdSeq,
         pending: pending.has(id),
+        answerStart: answerStartOf(revision),
       };
       const operation = withEntry(view, entry);
       const awaiting = refundOf === undefined ? undefined : toComplete.get(refundOf);
