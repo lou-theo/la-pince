@@ -1,5 +1,5 @@
 import type { Completion, MemberId } from '@la-pince/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -28,6 +28,35 @@ interface WaitingAction {
   readonly label: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
+  /** The button left the screen while in focus: the focus has to go somewhere. */
+  readonly onFocusLost?: () => void;
+}
+
+function NoticeButton({ kind, label, onClick, disabled, onFocusLost }: WaitingAction): ReactNode {
+  const button = useRef<HTMLButtonElement>(null);
+  const focusLost = useRef(onFocusLost);
+  useLayoutEffect(() => {
+    const own = button.current;
+    const lost = focusLost.current;
+    // Before the button is taken out of the page, when it can still be told from one that never had the focus.
+    return () => {
+      if (document.activeElement === own) {
+        lost?.();
+      }
+    };
+  }, []);
+  return (
+    <button
+      ref={button}
+      className={`${styles.noticeAction ?? ''} ${(kind === 'remind' ? styles.remind : undefined) ?? ''}`}
+      type="button"
+      aria-haspopup={kind === 'share' ? 'dialog' : undefined}
+      aria-disabled={disabled}
+      onClick={disabled === true ? undefined : onClick}
+    >
+      {label}
+    </button>
+  );
 }
 
 /**
@@ -80,17 +109,7 @@ export function WaitingBox({
           {note}
         </p>
       </div>
-      {action === undefined ? null : (
-        <button
-          className={`${styles.noticeAction ?? ''} ${(action.kind === 'remind' ? styles.remind : undefined) ?? ''}`}
-          type="button"
-          aria-haspopup={action.kind === 'share' ? 'dialog' : undefined}
-          aria-disabled={action.disabled}
-          onClick={action.disabled === true ? undefined : action.onClick}
-        >
-          {action.label}
-        </button>
-      )}
+      {action === undefined ? null : <NoticeButton {...action} />}
     </div>
   );
 }
@@ -100,7 +119,15 @@ export function WaitingBox({
  * points 42 to 46): never refused to who touches it, it says who already had their reminder today. Not offered for a version still in the outbox, which
  * the server does not know, nor on an instance without notifications, nor when nobody has them on.
  */
-export function RemindBox({ view, operation }: { readonly view: GroupView; readonly operation: WaitingExpense }): ReactNode {
+export function RemindBox({
+  view,
+  operation,
+  onFocusLost,
+}: {
+  readonly view: GroupView;
+  readonly operation: WaitingExpense;
+  readonly onFocusLost: () => void;
+}): ReactNode {
   const { missing } = operation.completion;
   const others = operation.pending ? [] : missing.filter((member) => member !== view.me);
   const { state, possible, busy, outcome, ask } = useReminder(view, operation.id, others);
@@ -108,7 +135,7 @@ export function RemindBox({ view, operation }: { readonly view: GroupView; reado
     return <WaitingBox view={view} operation={operation} />;
   }
   if (!view.edit.online) {
-    const action = { kind: 'remind', label: m.remind_submit(), onClick: ask, disabled: true } as const;
+    const action = { kind: 'remind', label: m.remind_submit(), onClick: ask, disabled: true, onFocusLost } as const;
     return <WaitingBox view={view} operation={operation} note={m.remind_offline()} action={action} />;
   }
   const named = missing.length <= MAX_NAMED ? { names: namesOf(view, others), count: others.length } : undefined;
@@ -124,7 +151,7 @@ export function RemindBox({ view, operation }: { readonly view: GroupView; reado
       action={
         state?.reachable === 0
           ? undefined
-          : { kind: 'remind', label: done ? m.remind_done() : m.remind_submit(), onClick: ask, disabled: busy || done }
+          : { kind: 'remind', label: done ? m.remind_done() : m.remind_submit(), onClick: ask, disabled: busy || done, onFocusLost }
       }
     />
   );

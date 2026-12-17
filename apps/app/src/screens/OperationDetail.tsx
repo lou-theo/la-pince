@@ -129,7 +129,14 @@ export function OperationDetail({
             <>
               {banner}
               {!isToComplete(operation) ? null : shared === undefined ? (
-                <RemindBox key={operation.id} view={view} operation={operation} />
+                <RemindBox
+                  key={operation.id}
+                  view={view}
+                  operation={operation}
+                  onFocusLost={() => {
+                    edit.current?.focus();
+                  }}
+                />
               ) : (
                 <WaitingBox
                   view={view}

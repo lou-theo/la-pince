@@ -209,6 +209,8 @@ describe('« Relancer »', () => {
       expect(screen.queryByRole('link', { name: 'Compléter' })).toBeNull();
     });
     expect([...opened.reminded]).toStrictEqual([]);
+    // The button had the focus.
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Modifier' }));
   });
 });
 
