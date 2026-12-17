@@ -32,11 +32,11 @@ Un membre inconnu est refusé avant la file, un échec d'écriture dans IndexedD
 
 `enqueue` pose sur chaque version, avant la file, l'heure d'enregistrement (`recordedAt`, horloge du téléphone en UTC) : un renvoi porte la même ; une horloge qui donne un instant que le schéma refuse (année au-delà de 9999) laisse la version sans heure plutôt que de la faire refuser par le serveur.
 
-La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie, une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
+La file part par lots de `MAX_BATCH_REVISIONS` dans l'ordre de saisie (dont 5 réponses au plus à une dépense à compléter, [depense-a-completer.md](depense-a-completer.md)), une requête à la fois, sans fusionner les versions d'une même opération (une version ancienne arrivée après une récente gagnerait).
 
 Les captures d'un ticket qu'une version apporte partent avant elle, et une capture refusée sort de la file sans la version ([ticket.md](ticket.md), App : file d'envoi des captures).
 
-Une version refusée sort aussitôt de la file, sans avis (décision [Conflits et refus hors ligne](../decisions/conflits-hors-ligne.md)).
+Une version refusée sort aussitôt de la file, sans avis (décision [Conflits et refus hors ligne](../decisions/conflits-hors-ligne.md)), sauf une réponse à une dépense à compléter enregistrée avec du réseau ([depense-a-completer.md](depense-a-completer.md), section « Réponse refusée »).
 
 Une version écrite n'en sort qu'après une lecture réussie, commencée après l'envoi et enregistrée sur le téléphone, pour que l'opération ne quitte jamais l'écran ni la copie, et repart sinon, le serveur répondant `duplicate`.
 

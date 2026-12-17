@@ -1,3 +1,4 @@
+import type { ItemId } from '@la-pince/core';
 import { type ReactNode, useId } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -9,32 +10,60 @@ import { Avatar } from './Avatar.tsx';
 import { AvatarStack, UnknownMember } from './AvatarStack.tsx';
 import layout from './Layout.module.css';
 import operations from './Operations.module.css';
+import type { Concerned } from './RefusedAnswer.tsx';
 import styles from './SplitView.module.css';
 import { type GroupView, joinNames, meFirst, meLast, memberOf, shortName } from './view.ts';
 
 /**
  * The split of an operation, read only, as the split's step of the form shows it (decision `docs/decisions/detail-et-historique.md`, point 4): its
  * separate amounts first, then what is left and how, then each member with their shares or amount typed, their total and their part apart. A
- * reimbursement to a single member has none, its sentence saying it all. An expense to complete has no total of each yet: what was entered.
+ * reimbursement to a single member has none, its sentence saying it all. An expense to complete has no total of each yet: what was entered. `concerned`
+ * stands out.
  */
-export function SplitView({ view, operation }: { readonly view: GroupView; readonly operation: ShownOperation }): ReactNode {
-  return isToComplete(operation) ? <Entered view={view} operation={operation} /> : <Shared view={view} operation={operation} />;
+export function SplitView({
+  view,
+  operation,
+  concerned,
+}: {
+  readonly view: GroupView;
+  readonly operation: ShownOperation;
+  readonly concerned?: Concerned | undefined;
+}): ReactNode {
+  return isToComplete(operation) ? (
+    <Entered view={view} operation={operation} concerned={concerned} />
+  ) : (
+    <Shared view={view} operation={operation} concerned={concerned} />
+  );
 }
 
 /** The separate amounts, those nobody took said « à attribuer », then who has an amount of their own and who still has nothing. */
-function Entered({ view, operation }: { readonly view: GroupView; readonly operation: WaitingExpense }) {
+function Entered({
+  view,
+  operation,
+  concerned,
+}: {
+  readonly view: GroupView;
+  readonly operation: WaitingExpense;
+  readonly concerned: Concerned | undefined;
+}) {
   const titleId = useId();
   const { items, lines } = waitingSplit(operation);
+  const changed = concerned?.member;
+  // Who has dishes and no amount of their own has no line: their dishes stand out.
+  const theirs =
+    changed === undefined || lines.some((line) => line.member === changed)
+      ? []
+      : (operation.entry.items ?? []).filter((item) => item.common !== true && item.members.includes(changed)).map((item) => item.id);
   return (
     <section className={operations.detailSection} aria-labelledby={titleId}>
       <h3 id={titleId} className={operations.sectionTitle}>
         {m.operation_split()}
       </h3>
-      {items.length > 0 ? <Items view={view} items={items} /> : null}
+      {items.length > 0 ? <Items view={view} items={items} concerned={[concerned?.item, ...theirs]} /> : null}
       {lines.length > 0 ? (
         <ul className={operations.card} aria-label={m.operation_split_lines()}>
           {meFirst(view, lines, (line) => line.member).map(({ member, amount }) => (
-            <li key={member} className={member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
+            <li key={member} className={rowClass(member === view.me, member === concerned?.member)}>
               <Avatar member={memberOf(view, member)} view={view} />
               <span className={operations.rowName}>{shortName(view, member)}</span>
               {amount === undefined ? (
@@ -50,7 +79,15 @@ function Entered({ view, operation }: { readonly view: GroupView; readonly opera
   );
 }
 
-function Shared({ view, operation }: { readonly view: GroupView; readonly operation: OperationView }) {
+function Shared({
+  view,
+  operation,
+  concerned,
+}: {
+  readonly view: GroupView;
+  readonly operation: OperationView;
+  readonly concerned: Concerned | undefined;
+}) {
   const titleId = useId();
   const { items, heading, lines } = detailSplit(operation);
   if (operation.kind === 'reimbursement' && lines.length < 2) {
@@ -61,7 +98,7 @@ function Shared({ view, operation }: { readonly view: GroupView; readonly operat
       <h3 id={titleId} className={operations.sectionTitle}>
         {m.operation_split()}
       </h3>
-      {items.length > 0 ? <Items view={view} items={items} /> : null}
+      {items.length > 0 ? <Items view={view} items={items} concerned={[concerned?.item]} /> : null}
       {heading === undefined ? null : (
         <div className={styles.headingRow}>
           <p className={styles.heading}>{headingText(view, heading)}</p>
@@ -72,7 +109,7 @@ function Shared({ view, operation }: { readonly view: GroupView; readonly operat
       )}
       <ul className={operations.card} aria-label={m.operation_split_lines()}>
         {meFirst(view, lines, (line) => line.member).map((line) => (
-          <Line key={line.member} view={view} line={line} income={operation.kind === 'income'} />
+          <Line key={line.member} view={view} line={line} income={operation.kind === 'income'} concerned={line.member === concerned?.member} />
         ))}
       </ul>
     </section>
@@ -80,7 +117,15 @@ function Shared({ view, operation }: { readonly view: GroupView; readonly operat
 }
 
 /** The separate amounts of an operation, under « À part ». */
-function Items({ view, items }: { readonly view: GroupView; readonly items: readonly WaitingItem[] }) {
+function Items({
+  view,
+  items,
+  concerned,
+}: {
+  readonly view: GroupView;
+  readonly items: readonly WaitingItem[];
+  readonly concerned: readonly (ItemId | undefined)[];
+}) {
   return (
     <>
       <p className={styles.subtitle} aria-hidden="true">
@@ -92,7 +137,7 @@ function Items({ view, items }: { readonly view: GroupView; readonly items: read
           const [alone] = members;
           return (
             // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
-            <li key={index} className={operations.row}>
+            <li key={index} className={rowClass(false, item.id !== undefined && concerned.includes(item.id))}>
               {alone === undefined ? <UnknownMember /> : <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />}
               <span className={operations.rowName}>
                 <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>
@@ -130,7 +175,20 @@ function Items({ view, items }: { readonly view: GroupView; readonly items: read
   );
 }
 
-function Line({ view, line, income }: { readonly view: GroupView; readonly line: DetailLine; readonly income: boolean }) {
+const rowClass = (mine: boolean, concerned: boolean) =>
+  [operations.row, ...(mine ? [operations.mineRow] : []), ...(concerned ? [operations.concerned] : [])].join(' ');
+
+function Line({
+  view,
+  line,
+  income,
+  concerned,
+}: {
+  readonly view: GroupView;
+  readonly line: DetailLine;
+  readonly income: boolean;
+  readonly concerned: boolean;
+}) {
   const qualifier =
     line.hundredths === undefined
       ? line.typed === undefined
@@ -139,7 +197,7 @@ function Line({ view, line, income }: { readonly view: GroupView; readonly line:
       : (line.hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(line.hundredths) });
   const sub = lineSub(view, line, income);
   return (
-    <li className={line.member === view.me ? `${operations.row ?? ''} ${operations.mineRow ?? ''}` : operations.row}>
+    <li className={rowClass(line.member === view.me, concerned)}>
       <Avatar member={memberOf(view, line.member)} view={view} />
       <span className={operations.rowName}>
         <span>{shortName(view, line.member)}</span>

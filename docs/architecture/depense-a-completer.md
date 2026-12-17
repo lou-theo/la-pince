@@ -2,7 +2,7 @@
 
 Une dépense dont il manque encore des parts : elle se voit partout sans compter nulle part, jusqu'à ce que rien ne manque (décision [Dépense à compléter](../decisions/depense-a-completer.md)).
 
-L'app la montre sans pouvoir la créer, et aucun écran ne mène encore au formulaire qui la complète : une dépense à compléter n'arrive que par l'API.
+L'app la montre et la complète sans pouvoir la créer : une dépense à compléter n'arrive que par l'API, ou en restaurant une de ses versions.
 
 ## Saisie version 3
 
@@ -64,11 +64,13 @@ Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la m
 
 Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
-Détail (`WaitingLine.tsx`) : sous le haut, ce qui reste à attribuer, ou qui n'a rien pris, ou la remise sans preneur, puis « Pas encore dans les soldes. ». Pas de « Modifier » ni de « Annulée ou remboursée ? » ; « Supprimer » reste.
+Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition, un encadré dit ce qui reste à attribuer et à qui il manque quelque chose, ou la remise sans preneur. Pas de « Annulée ou remboursée ? » ; « Supprimer » reste.
+
+« Compléter », fixé en bas de l'écran et visible de tous, ouvre `/operations/:id/modifier` droit sur la répartition (`directSplit`) ; « Modifier », en haut, ouvre la première étape du même formulaire.
+
+« Partager à N » (`sharedRest`, `ShareRestSheet.tsx`) : offert dans l'encadré quand plus personne ne manque, qu'aucun montant à part n'est à attribuer et qu'il reste de l'argent. Une feuille dit ce que chacun aurait et que la dépense comptera ; confirmer ajoute le reste en frais communs. La feuille se ferme d'elle-même si une synchro fait cesser ce cas.
 
 Répartition (`waitingSplit`, `SplitView.tsx`) : les montants à part, « à attribuer » sous un rond « ? » quand personne ne les a pris, puis les participants qui ont un montant fixé ou à qui il manque quelque chose. La part de chacun d'un plat n'est dite que si elle tombe juste, les centimes restants ne se donnant qu'une fois la dépense complète.
-
-L'adresse de sa modification dit qu'elle ne peut pas encore être modifiée.
 
 Revenu lié : il mène à la dépense qu'il attend, reste modifiable et supprimable, et son formulaire nomme la dépense en la disant à compléter.
 
@@ -104,11 +106,39 @@ L'emoji suggéré ne s'enregistre que si le titre a changé depuis l'ouverture :
 
 `EditExpense` est le même composant pour une dépense complète ou non : complétée par un autre téléphone pendant la saisie, elle garde le formulaire monté et ce qui y est tapé.
 
+## Réponse envoyée
+
+Repères : `answerStartOf` (`group.ts`), `FormState.basedOn` (`operationForm.ts`), `nextBatch` (`groupStore.ts`).
+
+Une version porte `basedOn` quand celle qu'on a ouverte était à compléter, ou attendait encore dans la file en étant elle-même une réponse. Toute autre version part sans, et remplace ce qui est enregistré.
+
+Le départ est `written` si la version montrée vient du serveur, `sent` si elle vient de la file d'envoi. Il est figé à l'ouverture du formulaire : une synchro pendant la saisie ne le change pas, sinon la réponse paraîtrait retirer ce que les autres viennent de prendre.
+
+Un lot porte au plus 5 réponses (`MAX_BATCH_ANSWERS`), les autres versions ne comptant pas : comparer une dépense de 100 plats prend environ 0,7 ms, et l'offre gratuite en donne 10 par requête.
+
+## Réponse refusée
+
+Repères : `refusedAnswers`, `keepAnswersOf` (`groupStore.ts`), `RefusedAnswer.tsx`.
+
+Un refus n'est publié qu'après la lecture qui suit l'envoi, pour que le bandeau arrive sur la dépense à jour. L'app ne dit « a pris « Quatre fromages » » qu'au-dessus d'une répartition qui le montre.
+
+Il n'est dit que si la réponse est partie avec du réseau et que l'écran de la dépense est resté ouvert : un envoi en échec, l'écran quitté ou le formulaire rouvert l'oublient ; une lecture en échec le garde pour la suivante. La réponse sort alors de la file sans avis, et la dépense reste à compléter. Un refus lu par une autre fenêtre du même groupe n'est pas dit non plus.
+
+Le bandeau nomme qui et quoi d'après le conflit, et la ligne concernée est surlignée (`concernedBy`), ou les plats de la personne quand elle n'a pas de ligne ; il part par sa croix ou dès qu'une nouvelle version de la même dépense est enregistrée.
+
+`already_answered` et `answered_since` se disent « La part de Firmin a changé entre-temps. », jamais « Firmin a répondu » : quelqu'un d'autre a pu répondre pour lui.
+
+`item_taken` se dit « Firmin a pris « Calzone » entre-temps. » même quand Firmin l'avait déjà et que c'est Agathe qui l'a quittée : le conflit ne dit que qui l'a maintenant.
+
+Une réponse dont le formulaire était ouvert sur une version refusée depuis repart du départ de celle-ci (`refusedStarts`, en mémoire) : le serveur n'en a rien gardé et refuserait tout ce qui part d'elle (`unknown_base`). Enregistrée pendant que la première est encore en vol, ou quand une autre fenêtre du groupe a reçu le refus, elle est refusée ainsi.
+
+Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unseen`, en mémoire : une autre fenêtre ne le sait pas), une réponse ne dit que « La dépense a changé entre-temps. » : le serveur l'a comparée à une version que personne d'autre n'a vue, et le conflit peut nommer un changement qui n'a pas eu lieu.
+
 ## Historique et restauration
 
 Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « non fixé ».
 
-« Pas encore dans les soldes » ne se dit que du détail vivant, jamais d'une version passée ni d'une dépense supprimée.
+Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; l'en-tête d'une liste filtrée et le revenu qui l'attend le disent.
 
 La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une version d'un revenu dit de même qu'il attend sa dépense, ou qu'il compte quand celui d'aujourd'hui attend.
 
@@ -230,10 +260,14 @@ Calcul mesuré sous Node sur un ordinateur portable, base simulée, donc sans la
 
 `ExpenseToComplete.test.tsx` : les écrans, dont chaque mention de la liste, les en-têtes des listes filtrées, les soldes et les statistiques identiques au texte près avec et sans elle, et chaque sens de restauration suivi de son annulation.
 
-`operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, rendus sans route puisque aucune n'y mène.
+`operationForm.toComplete.test.ts` : le formulaire au centime, et par propriété la même saisie réécrite sans rien toucher ; les deux états de `IDENTIFIES_ORDINARY_ITEMS`. `EditExpense.test.tsx` : ses écrans, sans passer par le détail. `CompleteExpense.test.tsx` : le parcours depuis le détail, « Partager à N », le bandeau, et ses silences.
+
+`answerStart.test.ts` (modèle) : de quelle version et sous quelle forme part une réponse. `answers.test.ts` (app) : ce qui part avec elle, les lots, et quand un refus est publié. `RefusedAnswer.test.ts` : la phrase de chaque conflit et ce qu'elle surligne.
 
 `previousApp.test.ts` fige le schéma de l'app d'avant : page refusée entière pour une version 3 comme pour une version 2 à identifiant ou à marque, copie et file gardées, tout relu une fois à jour. `notification.test.ts` fige de même la lecture du service worker d'avant.
 
 `reminders.test.ts` (cœur) : qui est rappelé chaque jour sur vingt jours, pour chaque remise à zéro. Celui du serveur, sur la base locale et une file simulée : un seul message pour trois demandes, deux demandes ou deux passages simultanés, demande le matin puis passage le soir, passage manqué, file en échec, changement d'heure. `api-notifications.test.ts` : les routes et la tâche planifiée dans workerd.
 
 Bout en bout (`depense-a-completer.spec.ts`) : écrite par l'API, elle se voit sur deux téléphones, dont un hors ligne, sans changer aucun solde, puis compte au centime une fois complète.
+
+Bout en bout (`completer.spec.ts`) : complétée depuis deux téléphones dont un hors ligne, deux modifications à la suite, mêmes soldes au centime sur les deux ; le même plat pris par les deux, le second le lit sur la dépense à jour et en prend un autre.

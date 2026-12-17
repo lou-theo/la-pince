@@ -56,8 +56,8 @@ test('an expense to complete shows on both phones without changing a balance, th
   await context.setOffline(true);
   await openTab(other, 'Dépenses');
   await other.getByRole('link', { name: /^Bar du port/ }).click();
-  await expect(other.getByText(/^À compléter : il reste 45,10\s€ à attribuer\. Pas encore dans les soldes\.$/)).toBeVisible();
-  await expect(other.getByRole('link', { name: 'Modifier' })).toHaveCount(0);
+  await expect(other.getByText(/^Il reste 45,10\s€ à attribuer\. Il manque Agathe et moi\.$/)).toBeVisible();
+  await expect(other.getByRole('link', { name: 'Compléter' })).toBeVisible();
 
   await write(2, { Basile: 1_490, Agathe: 1_790, Capucine: 2_720 });
   await wake(page);
@@ -69,8 +69,8 @@ test('an expense to complete shows on both phones without changing a balance, th
 
   await context.setOffline(false);
   await wake(other);
-  await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
-  await expect(other.getByText(/À compléter/)).toHaveCount(0);
+  await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
+  await expect(other.getByText(/à attribuer/)).toHaveCount(0);
   expect(await balances(other)).toStrictEqual(counted);
   await context.close();
 });
