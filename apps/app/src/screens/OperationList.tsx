@@ -4,18 +4,19 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { dayHeading, formatRecordedDay } from '../model/dates.ts';
+import { compactDay, dayHeading, formatRecordedDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
-import { isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
-import { byDay, type MyPart, myPart } from '../model/listing.ts';
+import { hasAdvanced, isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
+import { byDay, byRole, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
+import { ToCompleteBanner } from './ToCompleteBanner.tsx';
 import { useToday } from './useToday.ts';
 import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
 
@@ -27,32 +28,60 @@ interface OperationListProps {
   readonly filter: ListFilter;
   /** The operations a member deleted, which the filter may show among the others. */
   readonly deleted: readonly DeletedOperation[];
+  /** Shows the expenses I have to complete, by the filters « Me concerne » and « À compléter ». */
+  readonly onComplete: () => void;
 }
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
  * does not count, deleted ones struck among them when the filter shows them, and the button to add an expense; above it, my balance, or what a
- * filtered list adds up to.
+ * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days.
  */
-export function OperationList({ view, filter, deleted }: OperationListProps): ReactNode {
+export function OperationList({ view, filter, deleted, onComplete }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
-  const active = isActive(filter, view.me);
+  const active = isActive(filter);
   const shown = useMemo(() => listing(view.alive, deleted, filter, view.me, today), [view.alive, deleted, filter, view.me, today]);
   // The default emoji, read once for every line.
   const icon = iconOf(view.icon, view.groupEmoji);
+  const toComplete = useMemo(() => view.waiting.filter(isToComplete), [view.waiting]);
+  const groups = byRole(shown.toComplete, view.me);
   return (
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
+      {/* Not over a list narrowed by another criterion, which the touch would leave in force. */}
+      {filter.toComplete || hasAdvanced(filter) ? null : (
+        <ToCompleteBanner expenses={byRole(toComplete, view.me).mine} view={view} icon={icon} onClick={onComplete} />
+      )}
       {shown.lines.length === 0 ? (
         active ? (
-          <p className={layout.muted}>{m.filters_empty()}</p>
+          <p className={layout.muted}>{filter.toComplete && toComplete.length === 0 ? m.filters_empty_to_complete() : m.filters_empty()}</p>
         ) : (
           <div className={styles.empty}>
             <p>{m.operations_empty()}</p>
             <p className={layout.muted}>{m.operations_empty_hint()}</p>
           </div>
         )
+      ) : filter.toComplete ? (
+        <div className={styles.days}>
+          {[
+            { heading: m.list_group_mine({ count: String(groups.mine.length) }), color: styles.mine, expenses: groups.mine },
+            { heading: m.list_group_others({ count: String(groups.others.length) }), color: undefined, expenses: groups.others },
+          ].map(({ heading, color, expenses }) =>
+            expenses.length === 0 ? null : (
+              <section key={heading} className={styles.day}>
+                <h2 className={`${styles.dayHeading ?? ''} ${color ?? ''}`}>{heading}</h2>
+                <ul className={styles.list}>
+                  {expenses.map((operation) => (
+                    <li key={operation.id}>
+                      <Line view={view} operation={operation} icon={icon} day={compactDay(operation.date, today)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ),
+          )}
+        </div>
       ) : (
         <div className={styles.days}>
           {byDay(shown.lines).map(({ day, operations }) => (
@@ -82,7 +111,15 @@ export function OperationList({ view, filter, deleted }: OperationListProps): Re
   );
 }
 
-function Line({ view, operation, icon }: { readonly view: GroupView; readonly operation: ShownOperation; readonly icon: Emoji | undefined }) {
+interface LineProps {
+  readonly view: GroupView;
+  readonly operation: ShownOperation;
+  readonly icon: Emoji | undefined;
+  /** Its day, said on the line where no heading says it. */
+  readonly day?: string;
+}
+
+function Line({ view, operation, icon, day }: LineProps) {
   const payers = payersInOrder(view, operation);
   const more = payers.length - MAX_PAYER_FACES;
   return (
@@ -107,7 +144,9 @@ function Line({ view, operation, icon }: { readonly view: GroupView; readonly op
             ))}
             {more > 0 ? <span className={styles.facesMore}>{m.filters_more({ count: String(more) })}</span> : null}
           </span>
-          <span>{subLine(view, operation)}</span>
+          <span>
+            {day === undefined ? subLine(view, operation) : m.list_line_dated({ line: subLine(view, operation), day: day.replaceAll(' ', '\u00a0') })}
+          </span>
         </span>
         {operation.pending ? <span className={styles.pending}>{m.operation_pending()}</span> : null}
       </span>

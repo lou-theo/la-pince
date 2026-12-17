@@ -71,9 +71,10 @@ describe('the reference figures of the demo corpus', () => {
     ]);
   });
 
-  it('keeps by the filter: both pills either, the search any case and accents, the days bounds included', () => {
+  it('keeps by the filter: « Me concerne » and me as the payer both met, the search any case and accents, the days bounds included', () => {
     const operation = { title: 'Crêpes', day: '2026-10-15', spending: true, total: 1_000, payer: 'Basile', shares: new Map([['Agathe', 1_000]]) };
-    expect(keeps(operation, { involvesMe: true, paidByMe: true }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { involvesMe: true }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { involvesMe: true, paidByMe: true }, 'Agathe')).toBe(false);
     expect(keeps(operation, { paidByMe: true }, 'Agathe')).toBe(false);
     expect(keeps(operation, { search: ' CREPE ' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { from: '2026-10-15', to: '2026-10-15' }, 'Agathe')).toBe(true);

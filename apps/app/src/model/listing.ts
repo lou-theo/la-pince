@@ -1,6 +1,6 @@
 import type { MemberId } from '@la-pince/core';
 
-import { isPayer, myPayment, myShare, type OperationView } from './group.ts';
+import { isPayer, myPayment, myShare, type OperationView, type WaitingExpense, waitingRole } from './group.ts';
 
 /**
  * What an operation means for “who I am”, as its line in the list says it in words: an expense someone else paid puts my share on me (`owe`), or
@@ -59,4 +59,10 @@ export function byDay<T extends { readonly operation: { readonly date: string } 
     }
   }
   return days;
+}
+
+/** The expenses to complete, in the order of the list: those that expect me, then those that wait for others, whether they concern me or not. */
+export function byRole(expenses: readonly WaitingExpense[], me: MemberId): { readonly mine: WaitingExpense[]; readonly others: WaitingExpense[] } {
+  const expectsMe = (expense: WaitingExpense) => waitingRole(expense, me) === 'mine';
+  return { mine: expenses.filter(expectsMe), others: expenses.filter((expense) => !expectsMe(expense)) };
 }

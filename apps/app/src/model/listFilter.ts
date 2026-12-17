@@ -19,12 +19,14 @@ import type { DeletedOperation, ListLine } from './history.ts';
 import { typedCents } from './operationForm.ts';
 
 /**
- * Filters of the list of operations, as the screens hold them: the two pills (“Me concerne”, “Payé par moi”, the latter being the payers reduced to
- * me) and the criteria of the sheet, amounts as typed, so that a field half typed keeps what the person wrote.
+ * Filters of the list of operations, as the screens hold them: the two pills (“Me concerne”, “À compléter”) and the criteria of the sheet,
+ * amounts as typed, so that a field half typed keeps what the person wrote.
  */
 export interface ListFilter {
   /** “Me concerne”: I have a share; of an expense to complete, I am one of its participants or payers. */
   readonly involvesMe: boolean;
+  /** “À compléter”: the expenses that still miss something alone, never a deleted one nor the income that waits for one. */
+  readonly toComplete: boolean;
   /** Part of the title, any case and accents. */
   readonly search: string;
   readonly kind: 'all' | Kind;
@@ -58,6 +60,7 @@ export interface TagChoice {
 
 export const NO_FILTER: ListFilter = {
   involvesMe: false,
+  toComplete: false,
   search: '',
   kind: 'all',
   payers: [],
@@ -75,27 +78,17 @@ export function withoutDeleted(filter: ListFilter): ListFilter {
   return filter.deleted === 'hidden' ? filter : { ...filter, deleted: 'hidden' };
 }
 
-/** “Payé par moi”: the payers are me alone. */
-export function paidByMe(filter: ListFilter, me: MemberId): boolean {
-  return filter.payers.length === 1 && filter.payers[0] === me;
-}
-
-/** Presses or releases “Payé par moi”, which sets the payers to me alone or clears them. */
-export function togglePaidByMe(filter: ListFilter, me: MemberId): ListFilter {
-  return { ...filter, payers: paidByMe(filter, me) ? [] : [me] };
-}
-
 /** Cents of a bound typed in euros, a euro sign allowed; none when the field is empty or cannot be read. */
 export function amountBound(typed: string): number | undefined {
   return typedCents(typed.replace('€', '').trim());
 }
 
 /** Whether a criterion of the sheet is set, beyond the two pills: the list then shows the summary instead of the pills. */
-export function hasAdvanced(filter: ListFilter, me: MemberId): boolean {
+export function hasAdvanced(filter: ListFilter): boolean {
   return (
     normalized(filter.search) !== '' ||
     filter.kind !== 'all' ||
-    (filter.payers.length > 0 && !paidByMe(filter, me)) ||
+    filter.payers.length > 0 ||
     filter.involved.length > 0 ||
     amountBound(filter.minAmount) !== undefined ||
     amountBound(filter.maxAmount) !== undefined ||
@@ -133,8 +126,8 @@ export function withKnownTags(filter: ListFilter, group: { readonly tagTypes: re
 }
 
 /** Whether any filter narrows the list. */
-export function isActive(filter: ListFilter, me: MemberId): boolean {
-  return filter.involvesMe || filter.payers.length > 0 || hasAdvanced(filter, me);
+export function isActive(filter: ListFilter): boolean {
+  return filter.involvesMe || filter.toComplete || hasAdvanced(filter);
 }
 
 /** A title as the search compares it: without accents, in lower case, trimmed. */
@@ -159,9 +152,6 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Sho
   // Of an income, whoever received it too: they owe the others their shares of it. And whoever paid an expense to complete, who waits for it to count.
   const concernsMe = (operation: ShownOperation) =>
     involves(operation, me) || ((isToComplete(operation) || operation.effect.direction === 'received') && isPayer(paidSide(operation), me));
-  // Both pills pressed keep whatever involves me, an expense I advanced without a share of mine included; with other payers chosen in the sheet,
-  // « Me concerne » narrows them like any other criterion.
-  const either = filter.involvesMe && paidByMe(filter, me);
   const tagsByType = new Map<TagTypeId, (TagId | null)[]>();
   for (const { type, tag } of filter.tags) {
     tagsByType.set(type, [...(tagsByType.get(type) ?? []), tag]);
@@ -176,11 +166,7 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Sho
   return (operation) => {
     const paid = paidSide(operation);
     const paidBy = paid.direction === 'paid' && filter.payers.some((member) => isPayer(paid, member));
-    if (either) {
-      if (!concernsMe(operation) && !paidBy) {
-        return false;
-      }
-    } else if ((filter.involvesMe && !concernsMe(operation)) || (filter.payers.length > 0 && !paidBy)) {
+    if ((filter.toComplete && !isToComplete(operation)) || (filter.involvesMe && !concernsMe(operation)) || (filter.payers.length > 0 && !paidBy)) {
       return false;
     }
     if (tagsByType.size > 0 && !tagged(operation)) {
@@ -225,7 +211,7 @@ export function listing(
   me: MemberId,
   today: string,
 ): Listing {
-  if (!isActive(filter, me)) {
+  if (!isActive(filter)) {
     return {
       lines: alive.map((operation) => ({ operation, deletion: undefined })),
       live: alive.filter(counts),
@@ -237,7 +223,8 @@ export function listing(
   const kept = filter.deleted === 'only' ? [] : alive.filter(keep);
   // A revision of the outbox already on the server keeps an operation alive while the server's history says another phone deleted it since.
   const ids = new Set(alive.map((operation) => operation.id));
-  const gone = filter.deleted === 'hidden' ? [] : deleted.filter((line) => !ids.has(line.operation.id) && keep(line.operation));
+  // A deleted expense is no longer to complete, whatever its last version missed.
+  const gone = filter.deleted === 'hidden' || filter.toComplete ? [] : deleted.filter((line) => !ids.has(line.operation.id) && keep(line.operation));
   const lines: ListLine[] = [];
   let next = 0;
   for (const operation of kept) {
@@ -260,11 +247,12 @@ export type HeadlineFocus = 'share' | 'paid' | 'total';
 
 /**
  * « J'ai payé » for the payers reduced to me without a criterion on who is involved; « Ma part » for « Me concerne », or the involved reduced to me
- * in either mode, without payers; the total otherwise, both pills together included (docs/decisions/statistiques.md).
+ * in either mode, without payers; the total otherwise, « Me concerne » with me as the payer included (docs/decisions/statistiques.md).
  */
 export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
   const involvedIsMe = filter.involved.length === 1 && filter.involved[0] === me;
-  if (paidByMe(filter, me) && !filter.involvesMe && filter.involved.length === 0) {
+  const payerIsMe = filter.payers.length === 1 && filter.payers[0] === me;
+  if (payerIsMe && !filter.involvesMe && filter.involved.length === 0) {
     return 'paid';
   }
   if (filter.payers.length === 0 && (involvedIsMe || (filter.involvesMe && filter.involved.length === 0))) {
@@ -297,7 +285,7 @@ export function listHeading(filter: ListFilter, shown: Listing, me: MemberId, ba
   if (lines.length === 0) {
     return { kind: 'none' };
   }
-  if (!isActive(filter, me)) {
+  if (!isActive(filter)) {
     return { kind: 'balance', balance, standing: standing(balance) };
   }
   const toComplete = shown.toComplete.length;

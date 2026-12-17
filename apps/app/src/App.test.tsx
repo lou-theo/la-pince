@@ -829,9 +829,13 @@ describe('an expense paid by several', () => {
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDefined();
   });
 
-  it('keeps it under « Payé par moi » for a co-payer', async () => {
+  it('keeps it for a co-payer chosen in « Payé par »', async () => {
     const user = await openAs('m2', '');
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter un payeur' }));
+    const grid = screen.getByRole('dialog', { name: 'Payé par' });
+    await user.click(within(grid).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(grid).getByRole('button', { name: 'Valider · 1 personne' }));
     expect(screen.getAllByRole('link', { name: /avons payé/ })).toHaveLength(2);
     expect(screen.getByRole('link', { name: /^Courses Alice et moi avons payé/ })).toBeDefined();
     expect(screen.getByRole('link', { name: /^Taxi \+1 Alice, Chloé et moi avons payé/ })).toBeDefined();

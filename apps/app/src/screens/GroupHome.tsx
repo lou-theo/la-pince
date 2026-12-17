@@ -8,7 +8,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { GroupTotals } from '../model/group.ts';
 import { type DeletedOperation, deletedOperations } from '../model/history.ts';
-import { paidByMe, withKnownTags } from '../model/listFilter.ts';
+import { withKnownTags } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
 import { loadCapture } from '../sync/captureLoader.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
@@ -150,6 +150,7 @@ export function GroupHome({
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [savedFilter, setFilter] = useListFilter(token);
+  const toCompletePill = useRef<HTMLButtonElement>(null);
   // Whose statistics show, me when unset: kept from tab to tab like the filter, back to me with another group or when the app opens again.
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   // The type of the block « Par étiquette », kept the same way; the first type with a tag in the filters when unset or no longer in the group.
@@ -172,13 +173,6 @@ export function GroupHome({
   // Who has no network cannot edit: a read that failed for that says so, and so does the browser.
   const edit: GroupEdit = { ...edits, online: online && readError !== 'network', photos: group.photos === true };
   const arriving = !again;
-  const choose = (member: MemberId) => {
-    // « Payé par moi » names whoever I am now, not the member I was when I pressed it.
-    if (remembered !== undefined && paidByMe(filter, remembered)) {
-      setFilter({ ...filter, payers: [member] });
-    }
-    onChooseMember(member);
-  };
   const toGroup = () => {
     setAgain(false);
     if (!arriving || asks === false) {
@@ -202,7 +196,7 @@ export function GroupHome({
         steps={arriving ? steps : undefined}
         members={group.members}
         edit={edit}
-        onJoined={choose}
+        onJoined={onChooseMember}
         onDone={toGroup}
         onBack={toGrid}
       />
@@ -217,7 +211,7 @@ export function GroupHome({
         currentMember={currentMember}
         steps={arriving ? steps : undefined}
         onChoose={(member) => {
-          choose(member.id);
+          onChooseMember(member.id);
           // Once, at the arrival, for a member with nothing to recognise them by; never on an instance that keeps no photos.
           if (arriving && edit.photos && isBlankProfile(member)) {
             setWaiting(false);
@@ -302,6 +296,7 @@ export function GroupHome({
             onChange={setFilter}
             deleted={deleted}
             variant={chrome.filters}
+            toCompletePill={toCompletePill}
             lead={
               chrome.filters === 'stats' ? (
                 <StatsPerson
@@ -354,7 +349,16 @@ export function GroupHome({
       )}
       <Switch>
         <Route path="/">
-          <OperationList view={view} filter={filter} deleted={deleted} />
+          <OperationList
+            view={view}
+            filter={filter}
+            deleted={deleted}
+            onComplete={() => {
+              setFilter({ ...filter, involvesMe: true, toComplete: true });
+              // The banner touched leaves: the focus goes to the pill that brings it back.
+              toCompletePill.current?.focus();
+            }}
+          />
         </Route>
         <Route path="/nouvelle-depense">
           <NewExpense view={view} />
@@ -375,7 +379,16 @@ export function GroupHome({
           <Balances view={view} />
         </Route>
         <Route path="/statistiques">
-          <Statistics view={view} filter={filter} person={person} tagType={statsTagType} onTagType={setStatsTagType} />
+          <Statistics
+            view={view}
+            filter={filter}
+            person={person}
+            tagType={statsTagType}
+            onTagType={setStatsTagType}
+            onWithoutToComplete={() => {
+              setFilter({ ...filter, toComplete: false });
+            }}
+          />
         </Route>
         <Route path="/soldes/virements">
           <Transfers view={view} />

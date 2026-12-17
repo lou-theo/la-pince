@@ -79,7 +79,7 @@ const shareOf = (operation: ReferenceOperation, member: string) => operation.sha
 /** The first difference that is not zero, for an order on several keys. */
 const firstOf = (...differences: readonly number[]) => differences.find((difference) => difference !== 0) ?? 0;
 
-/** The criteria the scenarios set: the two pills, a search in the titles, days included at both ends. */
+/** The criteria the scenarios set: « Me concerne », me as the payer, a search in the titles, days included at both ends. */
 export interface ReferenceFilter {
   readonly involvesMe?: boolean;
   readonly paidByMe?: boolean;
@@ -102,19 +102,16 @@ const folded = (text: string) =>
     .trim();
 
 /**
- * Whether `filter`, set by `me`, keeps an operation: « Me concerne » when I have a share; « Payé par moi » when I paid; both pills together keep
- * either; the search a part of the title; the days, bounds included.
+ * Whether `filter`, set by `me`, keeps an operation: « Me concerne » when I have a share; me as the payer when I paid; both together, what meets
+ * both; the search a part of the title; the days, bounds included.
  */
 export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me: string): boolean {
   // Concerned: a share other than 0, below zero when a discount outweighs it.
   const involved = shareOf(operation, me) !== 0;
   const paid = operation.payer === me;
-  const people =
-    filter.involvesMe === true && filter.paidByMe === true
-      ? involved || paid
-      : (filter.involvesMe !== true || involved) && (filter.paidByMe !== true || paid);
   return (
-    people &&
+    (filter.involvesMe !== true || involved) &&
+    (filter.paidByMe !== true || paid) &&
     (filter.search === undefined || folded(operation.title).includes(folded(filter.search))) &&
     (filter.from === undefined || operation.day >= filter.from) &&
     (filter.to === undefined || operation.day <= filter.to)
@@ -133,7 +130,7 @@ export type ReferenceHeading =
   | { readonly label: string; readonly amount: number; readonly count: number; readonly detail: number };
 
 /**
- * The heading of the list of `me` under `filter`, over the expenses alone: my balance without a filter; « J'ai payé » for « Payé par moi » alone,
+ * The heading of the list of `me` under `filter`, over the expenses alone: my balance without a filter; « J'ai payé » for me as the payer alone,
  * with what I advanced beyond my share; « Ma part » for « Me concerne » alone, with the total; the total and my share otherwise, the search and the
  * days only narrowing what is counted; « , hors supprimées » after the label while deleted operations show, which it never counts.
  */

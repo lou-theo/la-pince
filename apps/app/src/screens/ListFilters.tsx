@@ -3,19 +3,9 @@ import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useSt
 
 import { m } from '../i18n/paraglide/messages.js';
 import { periodTag } from '../model/dates.ts';
+import { isToComplete } from '../model/group.ts';
 import type { DeletedOperation } from '../model/history.ts';
-import {
-  amountBound,
-  hasAdvanced,
-  isActive,
-  type ListFilter,
-  listing,
-  NO_FILTER,
-  normalized,
-  paidByMe,
-  togglePaidByMe,
-  withoutDeleted,
-} from '../model/listFilter.ts';
+import { amountBound, hasAdvanced, isActive, type ListFilter, listing, NO_FILTER, normalized, withoutDeleted } from '../model/listFilter.ts';
 import { formatCents } from '../model/money.ts';
 import { lowerFirst, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -39,16 +29,26 @@ interface ListFilterBarProps {
    * kept for the list.
    */
   readonly variant: 'list' | 'stats';
+  /** The pill « À compléter » of the list, which takes the focus of the banner that presses it. */
+  readonly toCompletePill: RefObject<HTMLButtonElement | null>;
   /** Put first in the band, the statistics' choice of a person. */
   readonly lead?: ReactNode;
 }
 
 /**
- * Filters of the list, in the band under the group's title: the pills « Me concerne », « Payé par moi » and « Filtres », or, once a criterion of
+ * Filters of the list, in the band under the group's title: the pills « Me concerne », « À compléter » and « Filtres », or, once a criterion of
  * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all. The statistics share them,
  * without the pills: « Filtres » alone, or the summary of any filter.
  */
-export function ListFilterBar({ view, filter: listFilter, onChange: onListChange, deleted, variant, lead }: ListFilterBarProps): ReactNode {
+export function ListFilterBar({
+  view,
+  filter: listFilter,
+  onChange: onListChange,
+  deleted,
+  variant,
+  toCompletePill,
+  lead,
+}: ListFilterBarProps): ReactNode {
   const stats = variant === 'stats';
   const filter = useMemo(() => (stats ? withoutDeleted(listFilter) : listFilter), [stats, listFilter]);
   const onChange = (next: ListFilter) => {
@@ -68,7 +68,9 @@ export function ListFilterBar({ view, filter: listFilter, onChange: onListChange
   const open = () => {
     dialog.current?.showModal();
   };
-  const summary = variant === 'list' ? hasAdvanced(filter, view.me) : isActive(filter, view.me);
+  const summary = variant === 'list' ? hasAdvanced(filter) : isActive(filter);
+  // Those of the whole group, not said once « Me concerne » narrows what the pill keeps.
+  const toComplete = filter.involvesMe ? 0 : view.waiting.filter(isToComplete).length;
   const filters = (
     <button ref={opener} className={styles.pill} type="button" aria-haspopup="dialog" onClick={open}>
       <SlidersIcon />
@@ -99,19 +101,26 @@ export function ListFilterBar({ view, filter: listFilter, onChange: onListChange
               onChange({ ...filter, involvesMe: !filter.involvesMe });
             }}
           >
-            {filter.involvesMe ? <CheckIcon /> : null}
             {m.filters_involves_me()}
           </button>
           <button
+            ref={toCompletePill}
             className={styles.pill}
             type="button"
-            aria-pressed={paidByMe(filter, view.me)}
+            aria-pressed={filter.toComplete}
+            aria-label={
+              toComplete === 0
+                ? undefined
+                : toComplete === 1
+                  ? m.filters_to_complete_one()
+                  : m.filters_to_complete_count({ count: String(toComplete) })
+            }
             onClick={() => {
-              onChange(togglePaidByMe(filter, view.me));
+              onChange({ ...filter, toComplete: !filter.toComplete });
             }}
           >
-            {paidByMe(filter, view.me) ? <CheckIcon /> : null}
-            {m.filters_paid_by_me()}
+            {m.filters_to_complete()}
+            {toComplete === 0 ? null : <span className={styles.pillCount}>{toComplete}</span>}
           </button>
           {filters}
         </div>
@@ -231,7 +240,7 @@ interface Tag {
   readonly hue?: number;
 }
 
-/** One tag per filter set, in the order of the sheet, « Me concerne » first since it has no place there. */
+/** One tag per filter set, in the order of the sheet, the two pills first since they have no place there. */
 function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] {
   const tags: Tag[] = [];
   const value = (key: string, text: string) => {
@@ -246,6 +255,9 @@ function summaryTags(view: GroupView, filter: ListFilter, today: string): Tag[] 
   };
   if (filter.involvesMe) {
     value('me', m.filters_involves_me());
+  }
+  if (filter.toComplete) {
+    value('toComplete', m.filters_to_complete());
   }
   const search = filter.search.trim();
   if (normalized(search) !== '') {
@@ -329,23 +341,6 @@ function Faces({ view, label, members }: { readonly view: GroupView; readonly la
       </span>
       {more > 0 ? <span className={styles.facesMore}>{m.filters_more({ count: String(more) })}</span> : null}
     </>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      className={styles.pillIcon}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
   );
 }
 

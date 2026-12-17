@@ -360,7 +360,12 @@ describe('statistics tab', () => {
 
   it('says another member shares nothing under filters that keep none of their expenses', async () => {
     const { user } = await open('/');
-    await user.click(screen.getByRole('button', { name: 'Payé par moi' }));
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter un payeur' }));
+    const grid = screen.getByRole('dialog', { name: 'Payé par' });
+    await user.click(within(grid).getByRole('button', { name: 'Bruno (moi)' }));
+    await user.click(within(grid).getByRole('button', { name: 'Valider · 1 personne' }));
+    await user.click(screen.getByRole('button', { name: 'Voir 1 dépense' }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     // The cinema I paid for Chloé without a share of my own: no expense of mine to count the shared ones on, so no line saying so.
     const mine = screen.getByRole('region', { name: 'Avec qui je partage le plus' });

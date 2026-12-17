@@ -40,13 +40,15 @@ interface StatisticsProps {
   /** The type the block « Par étiquette » was set to, and the change of it. */
   readonly tagType: TagTypeId | undefined;
   readonly onTagType: (type: TagTypeId) => void;
+  /** Takes « À compléter » out of the filters, the others staying. */
+  readonly onWithoutToComplete: () => void;
 }
 
 /**
  * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
  * paid for what share, who `person` shares the most with, the sizes of the expenses and their tags.
  */
-export function Statistics({ view, filter: listFilter, person, tagType, onTagType }: StatisticsProps): ReactNode {
+export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete }: StatisticsProps): ReactNode {
   const today = useToday();
   // Deleted operations never count, whatever the list shows (decision `docs/decisions/detail-et-historique.md`, point 10).
   const filter = useMemo(() => withoutDeleted(listFilter), [listFilter]);
@@ -67,8 +69,18 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
     () => view.tagTypes.map((type) => ({ type, spending: tagSpending(kept, type.id, view.tags) })),
     [kept, view.tagTypes, view.tags],
   );
+  if (filter.toComplete) {
+    return (
+      <>
+        <p className={layout.muted}>{m.stats_to_complete()}</p>
+        <button className={layout.link} type="button" onClick={onWithoutToComplete}>
+          {m.stats_without_to_complete()}
+        </button>
+      </>
+    );
+  }
   if (span === undefined) {
-    const empty = view.operations.length === 0 || !isActive(filter, view.me);
+    const empty = view.operations.length === 0 || !isActive(filter);
     return <p className={layout.muted}>{empty ? m.operations_empty() : kept.length === 0 ? m.filters_empty() : m.stats_only_reimbursements()}</p>;
   }
   const isMe = person === view.me;
