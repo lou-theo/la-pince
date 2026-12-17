@@ -1,4 +1,17 @@
-import type { Change, Emoji, GroupEmoji, GroupResponse, Member, MemberId, Operation, OperationId, Tag, TagType, TagTypeId } from '@la-pince/core';
+import {
+  type Change,
+  type Emoji,
+  type GroupEmoji,
+  type GroupResponse,
+  type Member,
+  type MemberId,
+  type Operation,
+  type OperationId,
+  operationIdSchema,
+  type Tag,
+  type TagType,
+  type TagTypeId,
+} from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
@@ -153,9 +166,9 @@ export function GroupHome({
   }
   const chrome = chromeOf(location);
   // An answer refused is told on the detail of its expense alone: left, or its form opened again, it says nothing more.
-  const [, onDetail] = /^\/operations\/([^/]+)$/.exec(location) ?? [];
+  const onDetail = operationIdSchema.safeParse(/^\/operations\/([^/]+)$/.exec(location)?.[1]).data;
   useEffect(() => {
-    onKeepAnswersOf(onDetail as OperationId | undefined);
+    onKeepAnswersOf(onDetail);
   }, [onDetail, onKeepAnswersOf]);
   const online = useOnline();
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).

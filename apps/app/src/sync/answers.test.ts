@@ -29,13 +29,13 @@ const entryOf = (has: Readonly<Record<string, readonly string[]>>) => ({
   lines: [],
   items: ['calzone', 'reine'].map((id) => ({ id, label: id, amount: 1_500, members: has[id] ?? [] })),
 });
-const answer = (revisionId: string, has: Readonly<Record<string, readonly string[]>>, start: string) =>
+const answer = (revisionId: string, has: Readonly<Record<string, readonly string[]>>, start: string, as = 'written') =>
   operationSchema.parse({
     id: 'bar',
     revisionId,
     title: 'Bar',
     date: '2026-12-10',
-    basedOn: { revision: start, as: 'written' },
+    basedOn: { revision: start, as },
     entry: entryOf(has),
   }) as LiveRevision;
 const coffee = operationSchema.parse({
@@ -192,6 +192,41 @@ describe('an answer refused', () => {
     expect(store.refusedAnswers()).toHaveLength(1);
     await store.enqueue(answer('isidore-2', { calzone: ['firmin'], reine: ['isidore'] }, 'firmin-1'));
     expect(store.refusedAnswers()).toStrictEqual([]);
+    await store.sync();
+    expect(store.refusedAnswers()).toStrictEqual([]);
+  });
+});
+
+describe('an answer whose form opened on one refused since', () => {
+  it('starts from where that one did, and is added', async () => {
+    const { start, store, shown } = await phone();
+    await store.enqueue(answer('isidore-1', { calzone: ['isidore'] }, start));
+    await store.sync();
+    await store.enqueue(answer('isidore-2', { reine: ['isidore'] }, 'isidore-1', 'sent'));
+    await store.sync();
+    expect(store.refusedAnswers()).toStrictEqual([]);
+    expect(shown()).toStrictEqual({ calzone: ['firmin'], reine: ['isidore'] });
+  });
+
+  it('refused in the same batch, says no more than that the expense changed: it was compared with what nobody else saw', async () => {
+    const { start, store, setOnline } = await phone();
+    setOnline(false);
+    const first = { ...answer('isidore-1', { calzone: ['isidore'] }, start), title: 'Bar du port' };
+    await store.enqueue(first);
+    await store.sync();
+    await store.enqueue(answer('isidore-2', { calzone: ['basile'] }, 'isidore-1', 'sent'));
+    setOnline(true);
+    await store.sync();
+    expect(store.refusedAnswers()).toMatchObject([{ revision: 'isidore-2', conflict: { kind: 'other' } }]);
+  });
+
+  it('written before the refusal of the first is read, takes it away', async () => {
+    const { start, store, setReading } = await phone();
+    setReading(false);
+    await store.enqueue(answer('isidore-1', { calzone: ['isidore'] }, start));
+    await store.sync();
+    await store.enqueue(answer('isidore-2', { reine: ['isidore'] }, 'isidore-1', 'sent'));
+    setReading(true);
     await store.sync();
     expect(store.refusedAnswers()).toStrictEqual([]);
   });

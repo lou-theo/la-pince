@@ -13,6 +13,7 @@ import {
   unknownMembers,
 } from '@la-pince/core';
 
+import type { AnswerStart } from '../model/group.ts';
 import { capturesOf, type EncodedCapture, withCaptures, withoutCapture } from '../model/keptCaptures.ts';
 import { keepSentCapture } from '../storage/captureCache.ts';
 import {
@@ -145,8 +146,9 @@ const isAnswer = ({ operation }: Queued) => 'entry' in operation && operation.ba
 
 /** The first entries of the outbox that go in one batch. */
 function nextBatch(outbox: readonly Queued[]): readonly Queued[] {
-  const tooMany = outbox.findIndex((entry, index) => isAnswer(entry) && outbox.slice(0, index).filter(isAnswer).length === MAX_BATCH_ANSWERS);
-  return outbox.slice(0, Math.min(MAX_BATCH_REVISIONS, tooMany === -1 ? outbox.length : tooMany));
+  let answers = 0;
+  const end = outbox.findIndex((entry, index) => index === MAX_BATCH_REVISIONS || (isAnswer(entry) && (answers += 1) > MAX_BATCH_ANSWERS));
+  return end === -1 ? outbox : outbox.slice(0, end);
 }
 
 const start = cursorSchema.parse(0);
@@ -178,6 +180,8 @@ export function createGroupStore(
   const awaited = new Map<RevisionId, OperationId>();
   let untold: readonly RefusedAnswer[] = [];
   let refused: readonly RefusedAnswer[] = [];
+  // What each answer refused here started from: the server kept nothing of it, and would refuse the next one for starting from it.
+  const refusedStarts = new Map<RevisionId, AnswerStart>();
   let persistenceAsked = false;
   const db = openDb().catch(() => undefined);
   // Opened and read once, before the first read from the server.
@@ -218,6 +222,17 @@ export function createGroupStore(
       refused = [...new Map([...refused, ...untold].map((answer) => [answer.operation, answer])).values()];
       untold = [];
     }
+  };
+  /** An answer whose form opened on one refused since: it says again what that one said, and starts from where it did. */
+  const fromKeptVersion = (operation: Operation): Operation => {
+    if (!('entry' in operation) || operation.basedOn === undefined) {
+      return operation;
+    }
+    let basedOn = operation.basedOn;
+    for (let earlier = refusedStarts.get(basedOn.revision); earlier !== undefined; earlier = refusedStarts.get(basedOn.revision)) {
+      basedOn = earlier;
+    }
+    return { ...operation, basedOn };
   };
   const queued = () => outbox.map((entry) => entry.operation);
   // An outbox kept in memory is lost with the page: a new version waits for it to be sent, until the group's screen is left.
@@ -492,12 +507,23 @@ export function createGroupStore(
       await reading;
       untold = [
         ...untold,
-        ...answer.value.flatMap((result) => {
-          const operation = awaited.get(result.revisionId);
+        ...answer.value.flatMap((result, index): RefusedAnswer[] => {
+          const awaitedOn = awaited.get(result.revisionId);
           awaited.delete(result.revisionId);
-          return operation !== undefined && result.status === 'rejected' && result.reason === 'not_added'
-            ? [{ operation, revision: result.revisionId, conflict: result.conflict }]
-            : [];
+          const reply = batch[index]?.operation;
+          if (
+            result.status !== 'rejected' ||
+            result.reason !== 'not_added' ||
+            reply === undefined ||
+            !('entry' in reply) ||
+            reply.basedOn === undefined
+          ) {
+            return [];
+          }
+          // Compared with an answer refused just before, which nobody else saw: what the conflict names may never have changed for the group.
+          const conflict: Conflict = refusedStarts.has(reply.basedOn.revision) ? { kind: 'other' } : result.conflict;
+          refusedStarts.set(reply.revisionId, reply.basedOn);
+          return awaitedOn === undefined ? [] : [{ operation: awaitedOn, revision: result.revisionId, conflict }];
         }),
       ];
       await load();
@@ -619,7 +645,7 @@ export function createGroupStore(
       // Set once, before the outbox, so that a resend carries the same revision. Left out when the clock gives an instant the schema refuses (a year
       // past 9999): the server would refuse the revision, and the change would be lost without notice.
       const stamped = { ...entered, recordedAt: new Date().toISOString() };
-      const plain = operationSchema.safeParse(stamped).success ? stamped : entered;
+      const plain = fromKeptVersion(operationSchema.safeParse(stamped).success ? stamped : entered);
       // Encoded once: the outbox sends these very bytes, under the version the revision cites.
       const encoded = captures.length === 0 ? [] : await encodeCaptures(captures).catch(() => undefined);
       const cited = withCaptures(
@@ -678,8 +704,9 @@ export function createGroupStore(
       }
       if (isAnswer({ key, operation })) {
         awaited.set(operation.revisionId, operation.id);
-        refused = refused.filter((answer) => answer.operation !== operation.id);
       }
+      untold = untold.filter((answer) => answer.operation !== operation.id);
+      refused = refused.filter((answer) => answer.operation !== operation.id);
       publishOutbox();
       void flush();
       // Kept on this phone, under the addresses the server will serve them at, so that their author sees them offline; not waited for, the entry

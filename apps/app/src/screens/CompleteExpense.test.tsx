@@ -97,6 +97,15 @@ describe('an answer that could not be added', () => {
     expect(screen.getAllByRole('listitem').filter((line) => line.className.includes('concerned'))).toStrictEqual([]);
   });
 
+  it('makes the dishes of who has no amount of their own stand out when their part changed', async () => {
+    const opened = await open([bar(dishes())]);
+    elsewhere(opened, dishes({ reine: ['m2'] }));
+    await takeCalzone(opened);
+    expect(plain(await screen.findByRole('alert'))).toContain('Ma part a changé entre-temps.');
+    const concerned = screen.getAllByRole('listitem').filter((line) => line.className.includes('concerned'));
+    expect(concerned.map(plain)).toStrictEqual([expect.stringMatching(/^Reine/)]);
+  });
+
   it('is told of an expense completed meanwhile, with nothing left to complete', async () => {
     const opened = await open([bar(dishes())]);
     elsewhere(opened, amounts({ m1: 2_000, m2: 2_000, m3: 2_000 }));
@@ -110,7 +119,8 @@ describe('an answer that could not be added', () => {
     elsewhere(opened, {}, { deleted: true });
     await takeCalzone(opened);
     expect(plain(await screen.findByRole('alert'))).toContain('Alice a supprimé la dépense entre-temps.');
-    expect(screen.getByRole('button', { name: 'Restaurer' })).toBeDefined();
+    await opened.user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restaurer' }));
   });
 
   it('says no more once the form is opened again', async () => {

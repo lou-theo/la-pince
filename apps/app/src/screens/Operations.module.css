@@ -455,7 +455,7 @@
 }
 
 .detail:has(> .completeBar) {
-  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--complete-height) + env(safe-area-inset-bottom));
 }
 
 .complete {

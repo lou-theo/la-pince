@@ -82,6 +82,7 @@ export function OperationDetail({
   );
   const refundedLine = useRef<HTMLDivElement>(null);
   const edit = useRef<HTMLAnchorElement>(null);
+  const restore = useRef<HTMLButtonElement>(null);
   const [sharing, setSharing] = useState(false);
   const shared = operation !== undefined && isToComplete(operation) ? sharedRest(operation) : undefined;
   // Someone answered while the sheet was open: there is nothing left to share, or not only that.
@@ -93,10 +94,11 @@ export function OperationDetail({
       <RefusedBanner
         view={view}
         conflict={refused}
+        dishesLeft={operation !== undefined && isToComplete(operation) && operation.completion.toAssign.length > 0}
         onClose={() => {
           onRefusedClosed();
-          // Its cross goes with it.
-          edit.current?.focus();
+          // Its close button goes with it.
+          (edit.current ?? restore.current)?.focus();
         }}
       />
     );
@@ -186,6 +188,7 @@ export function OperationDetail({
       <BackBar href="/" label={m.operation_back()} title={words.deleted()}>
         {deleted.revivable ? (
           <button
+            ref={restore}
             className={`${styles.edit ?? ''} ${styles.restore ?? ''}`}
             type="button"
             aria-haspopup="dialog"
@@ -331,6 +334,7 @@ export function OperationBody({
         </div>
       </header>
       {deletion}
+      {/* As it is now, the notice says what it waits for; deleted, the notice holds an answer refused alone. */}
       {isToComplete(operation) && (notice === undefined || deletion !== undefined) ? <WaitingLine view={view} operation={operation} /> : null}
       {awaiting === undefined ? null : <AwaitingLine expense={awaiting} />}
       {operation.pending ? <p className={styles.pending}>{m.operation_pending()}</p> : null}

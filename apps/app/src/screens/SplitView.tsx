@@ -48,12 +48,18 @@ function Entered({
 }) {
   const titleId = useId();
   const { items, lines } = waitingSplit(operation);
+  const changed = concerned?.member;
+  // Who has dishes and no amount of their own has no line: their dishes stand out.
+  const theirs =
+    changed === undefined || lines.some((line) => line.member === changed)
+      ? []
+      : (operation.entry.items ?? []).filter((item) => item.common !== true && item.members.includes(changed)).map((item) => item.id);
   return (
     <section className={operations.detailSection} aria-labelledby={titleId}>
       <h3 id={titleId} className={operations.sectionTitle}>
         {m.operation_split()}
       </h3>
-      {items.length > 0 ? <Items view={view} items={items} concerned={concerned?.item} /> : null}
+      {items.length > 0 ? <Items view={view} items={items} concerned={[concerned?.item, ...theirs]} /> : null}
       {lines.length > 0 ? (
         <ul className={operations.card} aria-label={m.operation_split_lines()}>
           {meFirst(view, lines, (line) => line.member).map(({ member, amount }) => (
@@ -92,7 +98,7 @@ function Shared({
       <h3 id={titleId} className={operations.sectionTitle}>
         {m.operation_split()}
       </h3>
-      {items.length > 0 ? <Items view={view} items={items} concerned={concerned?.item} /> : null}
+      {items.length > 0 ? <Items view={view} items={items} concerned={[concerned?.item]} /> : null}
       {heading === undefined ? null : (
         <div className={styles.headingRow}>
           <p className={styles.heading}>{headingText(view, heading)}</p>
@@ -118,7 +124,7 @@ function Items({
 }: {
   readonly view: GroupView;
   readonly items: readonly WaitingItem[];
-  readonly concerned: ItemId | undefined;
+  readonly concerned: readonly (ItemId | undefined)[];
 }) {
   return (
     <>
@@ -131,7 +137,7 @@ function Items({
           const [alone] = members;
           return (
             // eslint-disable-next-line react-x/no-array-index-key -- two separate amounts may be identical, and the list never reorders.
-            <li key={index} className={rowClass(false, item.id !== undefined && item.id === concerned)}>
+            <li key={index} className={rowClass(false, item.id !== undefined && concerned.includes(item.id))}>
               {alone === undefined ? <UnknownMember /> : <AvatarStack members={members.map((member) => memberOf(view, member))} view={view} />}
               <span className={operations.rowName}>
                 <span className={item.label === undefined ? styles.unnamed : undefined}>{item.label ?? m.operation_item_unnamed()}</span>

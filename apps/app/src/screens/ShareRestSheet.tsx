@@ -49,7 +49,8 @@ export function ShareRestSheet({
     [],
   );
   const count = shared.checked.length;
-  const [low, high] = [Math.floor(rest / count), Math.ceil(rest / count)].map(formatCents) as [string, string];
+  const low = formatCents(Math.floor(rest / count));
+  const high = formatCents(Math.ceil(rest / count));
   const share = async () => {
     const operation = readForm(shared, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
     if (working.current || !operation.ok) {

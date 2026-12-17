@@ -73,6 +73,8 @@
      its home indicator, the tabs a little above the middle of both, clear of the indicator; the whole room would leave a strip of white under them. */
   --nav-height: 3.0625rem;
   --nav-bottom: max(env(safe-area-inset-bottom) - 14px, 0px);
+  /* The bar of « Compléter », its padding included. */
+  --complete-height: 4.5rem;
   --nav-total: calc(var(--nav-height) + var(--nav-bottom));
   /* Round button floating over a list, above that menu. */
   --add-button-size: 3.75rem;

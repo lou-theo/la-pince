@@ -22,16 +22,18 @@ export const concernedBy = (conflict: Conflict): Concerned => ({
 export function RefusedBanner({
   view,
   conflict,
+  dishesLeft,
   onClose,
 }: {
   readonly view: GroupView;
   readonly conflict: Conflict;
+  readonly dishesLeft: boolean;
   readonly onClose: () => void;
 }): ReactNode {
   return (
     <div className={`${styles.notice ?? ''} ${styles.refused ?? ''}`} role="alert">
       <p className={styles.noticeText}>
-        <strong>{m.refused_title()}</strong> {conflictText(view, conflict)}
+        <strong>{m.refused_title()}</strong> {conflictText(view, conflict, dishesLeft)}
       </p>
       <button className={styles.noticeClose} type="button" aria-label={m.refused_close()} onClick={onClose}>
         <CloseIcon />
@@ -51,10 +53,10 @@ function itemName({ label, amount }: ConflictItem): string {
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * Why an answer was not added, in one sentence. Each holds too for an answer that followed a refused one in the same batch: compared with a version
- * nobody else received, it may be refused over someone nobody answered for, whose part did change from what the form showed.
+ * Why an answer was not added, in one sentence. `dishesLeft`: separate amounts are for nobody, which the amount left of a conflict does not count,
+ * unlike what the detail says is left.
  */
-export function conflictText(view: GroupView, conflict: Conflict): string {
+export function conflictText(view: GroupView, conflict: Conflict, dishesLeft: boolean): string {
   const namesOf = (members: readonly MemberId[], place: 'subject' | 'object') =>
     joinNames(
       meLast(
@@ -63,6 +65,8 @@ export function conflictText(view: GroupView, conflict: Conflict): string {
       ).map((member, index) => shortName(view, member, index === 0 ? place : 'object')),
     );
   const isMe = (member: MemberId) => member === view.me;
+  // Never that they answered: someone may have answered for them.
+  const shareText = (member: MemberId) => (isMe(member) ? m.refused_share_me() : m.refused_share({ name: shortName(view, member) }));
   switch (conflict.kind) {
     case 'item_taken': {
       const item = itemName(conflict.item);
@@ -82,18 +86,15 @@ export function conflictText(view: GroupView, conflict: Conflict): string {
     case 'total_changed':
       return m.refused_total({ before: formatCents(conflict.before), after: formatCents(conflict.after) });
     case 'not_enough_left':
-      return conflict.left === 0
-        ? m.refused_nothing_left()
-        : m.refused_left({ left: formatCents(conflict.left), asked: formatCents(conflict.asked) });
-    case 'already_answered':
-      return isMe(conflict.member) ? m.refused_share_me() : m.refused_share({ name: shortName(view, conflict.member) });
-    case 'answered_since': {
-      const { members } = conflict;
-      const names = namesOf(members, 'subject');
-      if (members.some(isMe)) {
-        return members.length === 1 ? m.refused_answered_me() : m.refused_answered_us({ names });
+      if (conflict.left === 0) {
+        return (dishesLeft ? m.refused_nothing_left_apart : m.refused_nothing_left)();
       }
-      return (members.length === 1 ? m.refused_answered_one : m.refused_answered)({ names });
+      return (dishesLeft ? m.refused_left_apart : m.refused_left)({ left: formatCents(conflict.left), asked: formatCents(conflict.asked) });
+    case 'already_answered':
+      return shareText(conflict.member);
+    case 'answered_since': {
+      const [only, ...others] = conflict.members;
+      return only === undefined || others.length > 0 ? m.refused_shares({ names: namesOf(conflict.members, 'object') }) : shareText(only);
     }
     case 'member_removed':
       return isMe(conflict.member) ? m.refused_removed_me() : m.refused_removed({ name: shortName(view, conflict.member) });
@@ -111,7 +112,7 @@ export function conflictText(view: GroupView, conflict: Conflict): string {
       return {
         payers: m.refused_payers,
         label: m.refused_label,
-        description: m.refused_label,
+        description: m.refused_description,
         common: m.refused_common,
         captures: m.refused_captures,
       }[conflict.field]();
