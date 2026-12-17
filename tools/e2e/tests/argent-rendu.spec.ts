@@ -93,8 +93,15 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   await expect(sheet).toBeHidden();
   await expect(page.getByText(/rendus?$/)).toHaveCount(0);
 
-  // Enter held on the link opens the sheet and goes no further; held on the amount, it notes one income, the sheet not opening again.
+  // Left by Escape, the focus back on the link.
   await opener(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(opener(page)).toBeFocused();
+
+  // Enter held on the link opens the sheet and goes no further; held on the amount, it notes one income, the sheet not opening again.
   for (let held = 0; held < 4; held += 1) {
     await page.keyboard.down('Enter');
   }
