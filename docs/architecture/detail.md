@@ -92,7 +92,7 @@ La feuille tient l'état d'un formulaire de revenu (`useOperationForm`, `onSaved
 
 À chaque rendu, `resolveRefund` relie ce que la feuille tient à la dépense telle que le groupe l'a maintenant : titre, reste, parts, et receveur tant qu'il n'est pas touché, suivent ce qu'un autre téléphone note ou modifie. Ce qui s'enregistre est ce qui est affiché.
 
-Si tout a été rendu entre-temps, la feuille reste ouverte, le dit et n'enregistre rien ; « Une partie » reste possible, plus que le montant de la dépense pouvant revenir.
+Si tout a été rendu entre-temps, la feuille reste ouverte, le dit et n'enregistre rien ; « Une partie » reste possible, la somme rendue n'ayant pas de plafond.
 
 « Répartir autrement » mène à `/nouveau-revenu` avec la dépense, le montant, le receveur et le jour de la feuille, gardés dans l'entrée de l'historique du navigateur (`CarriedFields.refund`) ; fermer ce formulaire ramène à la dépense.
 

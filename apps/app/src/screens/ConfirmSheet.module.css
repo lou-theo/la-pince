@@ -44,7 +44,7 @@ button.danger {
   cursor: pointer;
 }
 
-/* « Répartir autrement », where « Annuler » is in a question: it leads further. */
+/* A link that leads further, in the place of « Annuler ». */
 button.otherwise {
   color: var(--color-accent);
 }

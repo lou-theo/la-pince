@@ -7,7 +7,8 @@ import { useBackdropClose } from './useBackdropClose.ts';
 
 /**
  * The sheet that asks before something is taken away or given up (decision `docs/decisions/principes-d-interface.md`), a modal dialog at the bottom of the
- * screen that its caller opens: its title, then what the caller says in it (`children`) and its buttons. It stays open while `busy`.
+ * screen that its caller opens: its title, then what the caller says in it (`children`) and its buttons. It stays open while `busy`. The sheets of the money
+ * given back on an expense take its frame.
  */
 export function ConfirmSheet({
   dialog,
