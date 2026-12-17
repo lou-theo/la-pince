@@ -140,7 +140,13 @@ export function RemindBox({
   }
   const named = missing.length <= MAX_NAMED ? { names: namesOf(view, others), count: others.length } : undefined;
   const note =
-    outcome === 'failed' ? m.remind_failed() : outcome === 'changed' ? m.remind_changed() : state && remindedText(state, outcome === 'sent', named);
+    outcome === 'failed'
+      ? m.remind_failed()
+      : outcome === 'unanswered'
+        ? m.remind_unanswered()
+        : outcome === 'changed'
+          ? m.remind_changed()
+          : state && remindedText(state, outcome === 'sent', named);
   // Greyed once my touch leaves nobody to remind today, not before: who touches is told rather than refused.
   const done = (outcome === 'sent' || outcome === 'nobody') && state?.remindedToday === state?.reachable;
   return (

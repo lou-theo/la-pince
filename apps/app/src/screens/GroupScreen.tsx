@@ -188,7 +188,14 @@ function GroupLoader({ token }: { readonly token: string }) {
     };
     return {
       read: async (operation, me) => followed(await client.fetchReminders(token, operation, me)),
-      send: async (operation, me) => followed(await client.remind(token, operation, me)),
+      send: async (operation, me) => {
+        const result = followed(await client.remind(token, operation, me));
+        if (result.ok) {
+          // The server reminded those its own version waits for, maybe not those this phone shows.
+          void store.reread();
+        }
+        return result;
+      },
     };
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);

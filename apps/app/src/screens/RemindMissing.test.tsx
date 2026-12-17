@@ -39,10 +39,17 @@ const open = (expense: Change, options: Options = {}) =>
     ...options,
     more: [expense],
   });
+/** Back to the foreground. */
+const comeBack = () => {
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+};
 type Opened = Awaited<ReturnType<typeof open>>;
 
 const button = (name = 'Relancer') => screen.getByRole('button', { name });
-const note = () => spokenText(screen.getByText(/aujourd'hui|notifications|Réessaie|demande une connexion|entre-temps/)).replace(/\s+/g, ' ');
+const note = () =>
+  spokenText(screen.getByText(/aujourd'hui|notifications|Réessaie|demande une connexion|entre-temps|Pas de réponse/)).replace(/\s+/g, ' ');
 const page = () => spokenText(document.body).replace(/\s+/g, ' ');
 const greyed = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true';
 /** The requests about reminders, `down` failing them while `lost` says so. */
@@ -156,12 +163,12 @@ describe('« Relancer »', () => {
     expect(asked.filter((method) => method === 'POST')).toHaveLength(1);
   });
 
-  it('says a reminder did not leave, and sends it at the next touch', async () => {
+  it('says a reminder may not have left, and sends it at the next touch', async () => {
     let lost = true;
     const { user, reminded } = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), { down: watched(() => lost).down });
     await user.click(button());
     await waitFor(() => {
-      expect(note()).toBe("Le rappel n'est pas parti. Réessaie.");
+      expect(note()).toBe("Pas de réponse : le rappel n'est peut-être pas parti. Réessaie.");
     });
     expect(greyed(button())).toBe(false);
     lost = false;
@@ -170,6 +177,106 @@ describe('« Relancer »', () => {
       expect(note()).toBe("Rappel envoyé aujourd'hui");
     });
     expect([...reminded]).toStrictEqual(['m3']);
+  });
+
+  it('says the instance could not send, until a read tells where they stand', async () => {
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      answer: (url) => (url.endsWith('/reminders') ? Promise.resolve(json({ error: 'notifications_unavailable' }, 503)) : undefined),
+    });
+    await opened.user.click(button());
+    await waitFor(() => {
+      expect(note()).toBe("Le rappel n'est pas parti. Réessaie.");
+    });
+    opened.reminded.add('m3');
+    comeBack();
+    await waitFor(() => {
+      expect(note()).toBe("Rappel déjà envoyé aujourd'hui");
+    });
+  });
+
+  it('says the expense changed when it cannot read it again', async () => {
+    let unread = false;
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      answer: (url) =>
+        url.endsWith('/reminders')
+          ? Promise.resolve(json({ error: 'operation_not_waiting' }, 409))
+          : unread && !url.includes('/reminders')
+            ? Promise.resolve(json({}, 500))
+            : undefined,
+    });
+    unread = true;
+    await opened.user.click(button());
+    await waitFor(() => {
+      expect(note()).toBe('La dépense a changé entre-temps.');
+    });
+  });
+
+  it('is « Relancer » again the day after, reminded by someone else since', async () => {
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']));
+    await opened.user.click(button());
+    await screen.findByRole('button', { name: 'Relancé' });
+    vi.setSystemTime(new Date('2026-12-11T20:00:00Z'));
+    comeBack();
+    await waitFor(() => {
+      expect(note()).toBe("Rappel déjà envoyé aujourd'hui");
+    });
+    expect(greyed(button())).toBe(false);
+  });
+
+  it('never says of someone what was read of another', async () => {
+    let unread = false;
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      notified: ['m4'],
+      answer: (url) => (unread && url.includes('/reminders?') ? Promise.resolve(json({}, 500)) : undefined),
+    });
+    await waitFor(() => {
+      expect(note()).toContain('Chloé');
+    });
+    unread = true;
+    elsewhere(opened, ['m1', 'm2', 'm3'], ['m1', 'm2', 'm3', 'm4']);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(page()).toContain('Il manque David.');
+    });
+    expect(page()).not.toContain('pas activé');
+    expect(greyed(button())).toBe(false);
+  });
+
+  it('shows who was reminded when the server waits for someone else than this phone says', async () => {
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']));
+    elsewhere(opened, ['m1', 'm2', 'm3'], ['m1', 'm2', 'm3', 'm4']);
+    await opened.user.click(button());
+    await waitFor(() => {
+      expect(page()).toContain('Il manque David.');
+      expect(note()).toBe("Rappel déjà envoyé aujourd'hui");
+    });
+    expect([...opened.reminded]).toStrictEqual(['m4']);
+  });
+
+  it('reads again after my touch when those to remind changed during it', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const opened = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), {
+      notified: ['m3'],
+      answer: (url) =>
+        url.endsWith('/reminders') ? held.then(() => json({ reachable: 1, remindedToday: 1, withoutNotifications: 0, sent: 1 })) : undefined,
+    });
+    await opened.user.click(button());
+    elsewhere(opened, ['m1', 'm2', 'm3'], ['m1', 'm2', 'm3', 'm4']);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(page()).toContain('Il manque David.');
+    });
+    release();
+    await waitFor(() => {
+      expect(note()).toBe("David n'a pas activé les notifications : à prévenir autrement.");
+    });
   });
 
   it('needs the network, which it says, and never waits for it', async () => {

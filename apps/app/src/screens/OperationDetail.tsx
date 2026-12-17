@@ -42,9 +42,8 @@ import { AwaitingLine, RemindBox, WaitingBox, WaitingLine } from './WaitingLine.
  * as its last version before the deletion left it, with who deleted it and « Restaurer » in place of « Modifier » (point 11); restored, it stays
  * on the screen, back alive, with a band to undo it. An income deleted with the expense it gives money back on leads to that
  * expense, and comes back with it (decision `docs/decisions/revenus.md`). An expense to complete says what it misses (`WaitingBox`), with
- * « Relancer » for those who miss something (`RemindBox`) and
- * « Compléter » at the bottom, which opens its form on the split, and no way to say it was given back; an income given back on it says that it waits
- * for it. `refused` says why my answer to it was not added, the operation shown as it is since (decision `docs/decisions/depense-a-completer.md`).
+ * « Relancer » for those who miss something (`RemindBox`) and « Compléter » at the bottom, which opens its form on the split, and no way to say it was
+ * given back; an income given back on it says that it waits for it. `refused` says why my answer to it was not added, the operation shown as it is since (decision `docs/decisions/depense-a-completer.md`).
  */
 export function OperationDetail({
   view,

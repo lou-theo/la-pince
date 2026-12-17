@@ -3,31 +3,39 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { GroupView } from './view.ts';
 
+type Outcome = 'sent' | 'nobody' | 'failed' | 'unanswered' | 'changed';
+
+// The day a reminder counts for, the server's (UTC).
+const today = () => Math.floor(Date.now() / 86_400_000);
+
 export interface Reminder {
   /** Where those to remind stand, as the server last said it; unknown until it answers. */
   readonly state: RemindersResponse | undefined;
   /** Whether the instance sends notifications at all, as far as the phone knows. */
   readonly possible: boolean;
   readonly busy: boolean;
-  /** What my last touch did: reminded someone, nobody when all already were, failed, or came after the expense changed. */
-  readonly outcome: 'sent' | 'nobody' | 'failed' | 'changed' | undefined;
+  /** What my last touch of the day did: reminded someone, nobody when all already were, failed, had no answer, or came after the expense changed. */
+  readonly outcome: Outcome | undefined;
   readonly ask: () => void;
 }
 
 /**
  * Reminding `others`, those who miss something in an expense but who I am (decision `docs/decisions/depense-a-completer.md`, points 42 to 46). Where
  * they stand is read when the expense opens, when they change, with the network back and when the app comes back to the foreground, a day later
- * maybe. The answer to my touch is the latest: a read asked before it is dropped.
+ * maybe. The answer to my touch is the latest: a read asked before it is dropped, one due during it waits for its end. What is known is of those it was
+ * asked for, and says nothing of others.
  */
 export function useReminder(view: GroupView, operation: OperationId, others: readonly MemberId[]): Reminder {
   const { reminders, me } = view;
   const online = view.edit.online;
-  const [state, setState] = useState<RemindersResponse>();
+  const [known, setKnown] = useState<{ readonly state: RemindersResponse; readonly to: string }>();
   const [possible, setPossible] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [told, setTold] = useState<{ readonly outcome: Reminder['outcome']; readonly to: string }>();
+  const [told, setTold] = useState<{ readonly outcome: Outcome; readonly to: string; readonly day: number }>();
+  const [round, setRound] = useState(0);
   const turn = useRef(0);
   const sending = useRef(false);
+  const missed = useRef(false);
   const to = others.join(' ');
 
   useEffect(() => {
@@ -35,7 +43,11 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
       return undefined;
     }
     const read = async () => {
-      if (sending.current || document.visibilityState === 'hidden') {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      if (sending.current) {
+        missed.current = true;
         return;
       }
       turn.current += 1;
@@ -45,20 +57,22 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
         return;
       }
       if (result.ok) {
-        setState(result.value);
+        setKnown({ state: result.value, to });
         setPossible(true);
+        // A failure told before is out of date; what a touch sent is not.
+        setTold((last) => (last?.outcome === 'sent' || last?.outcome === 'nobody' ? last : undefined));
       } else if (result.error === 'notifications_disabled') {
         setPossible(false);
       }
     };
-    const onVisible = () => void read();
-    onVisible();
-    document.addEventListener('visibilitychange', onVisible);
+    const readNow = () => void read();
+    readNow();
+    document.addEventListener('visibilitychange', readNow);
     return () => {
       turn.current += 1;
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', readNow);
     };
-  }, [reminders, operation, me, to, online]);
+  }, [reminders, operation, me, to, online, round]);
 
   const send = async () => {
     // Read here rather than from `busy`: a double touch comes before the screen is drawn again.
@@ -70,18 +84,30 @@ export function useReminder(view: GroupView, operation: OperationId, others: rea
     setBusy(true);
     setTold(undefined);
     const result = await reminders.send(operation, me);
+    const tell = (outcome: Outcome) => {
+      setTold({ outcome, to, day: today() });
+    };
     sending.current = false;
     setBusy(false);
     if (result.ok) {
-      setState(result.value);
-      setTold({ outcome: result.value.sent > 0 ? 'sent' : 'nobody', to });
+      setKnown({ state: result.value, to });
+      tell(result.value.sent > 0 ? 'sent' : 'nobody');
     } else if (result.error === 'notifications_disabled') {
       setPossible(false);
     } else {
-      setTold({ outcome: result.error === 'operation_not_waiting' ? 'changed' : 'failed', to });
+      tell(result.error === 'operation_not_waiting' ? 'changed' : result.error === 'network' ? 'unanswered' : 'failed');
+    }
+    if (missed.current) {
+      missed.current = false;
+      setRound((last) => last + 1);
     }
   };
 
-  // What a touch did says nothing of those who miss something since.
-  return { state, possible, busy, outcome: told?.to === to ? told.outcome : undefined, ask: () => void send() };
+  return {
+    state: known?.to === to ? known.state : undefined,
+    possible,
+    busy,
+    outcome: told?.to === to && told.day === today() ? told.outcome : undefined,
+    ask: () => void send(),
+  };
 }
