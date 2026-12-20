@@ -80,6 +80,20 @@ describe('notificationOf', () => {
     });
   });
 
+  it('says who asks to be paid back and how much, in place of the last request of the same creditor in the group', () => {
+    const request = (creditor: string, amount: number) =>
+      pushMessageSchema.parse({ type: 'refund_request', groupId: 'week-end', creditor, creditorName: 'Gaspard', amount });
+    expect(notificationOf(request('gaspard', 9131), group)).toStrictEqual({
+      title: 'Week-end',
+      body: `Gaspard demande ses 91,31${'\u00a0'}€`,
+      path: `/g/${group.token}`,
+      tag: 'refund-request-week-end-gaspard',
+    });
+    expect(notificationOf(request('gaspard', 1_234_567), group).body).toBe(`Gaspard demande ses 12${'\u202f'}345,67${'\u00a0'}€`);
+    expect(notificationOf(request('eulalie', 1), group).tag).toBe('refund-request-week-end-eulalie');
+    expect(notificationOf(request('gaspard', 1), undefined).tag).toBe('refund-request-week-end-gaspard');
+  });
+
   it('still shows a notification that opens the app for a message it cannot read or a group it no longer knows', () => {
     const fallback = { title: 'La Pince', body: 'Du nouveau dans un de mes groupes.', path: '/' };
     expect(notificationOf(undefined, group)).toStrictEqual(fallback);

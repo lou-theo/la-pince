@@ -1,6 +1,7 @@
 import { isReminder, type PushMessage } from '@la-pince/core';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { formatCents } from './money.ts';
 
 /** What this phone knows of a group whose notifications it receives: the link's token, to open it, and the title, to name it. */
 export interface NotifiedGroupLink {
@@ -48,20 +49,34 @@ const fallback = (): ShownNotification => ({ title: m.app_name(), body: m.notifi
  * The notification of a push message: titled with the group, one line per notice and how many more there were, or how many expenses are to complete for
  * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
  * group otherwise. A message it cannot read, or from a group this phone no longer knows, still shows a notification, which browsers require of every
- * push, and opens the app. A reminder takes the place of the last one of its group, whose count is out of date.
+ * push, and opens the app. A reminder takes the place of the last one of its group, whose count is out of date. A refund request says who asks and how
+ * much, and opens the group.
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
   if (message === undefined) {
     return fallback();
   }
   const reminds = isReminder(message);
-  const replaces = reminds ? { tag: `reminder-${message.groupId}` } : {};
+  // The next request of the same creditor takes the place of the one still shown, whose amount may be out of date.
+  const replaces = reminds
+    ? { tag: `reminder-${message.groupId}` }
+    : message.type === 'refund_request'
+      ? { tag: `refund-request-${message.groupId}-${message.creditor}` }
+      : {};
   if (group === undefined) {
     return { ...fallback(), ...replaces };
   }
   const home = `/g/${group.token}`;
   if (message.type === 'test') {
     return { title: group.title, body: m.notification_test(), path: home };
+  }
+  if (message.type === 'refund_request') {
+    return {
+      title: group.title,
+      body: m.notification_refund_request({ creditor: message.creditorName, amount: formatCents(message.amount) }),
+      path: home,
+      ...replaces,
+    };
   }
   if (reminds && message.count > 1) {
     return { title: group.title, body: m.notification_reminders({ count: message.count }), path: home, ...replaces };

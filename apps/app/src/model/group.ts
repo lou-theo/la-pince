@@ -1,5 +1,6 @@
 import {
   type Balance,
+  balanceStandings,
   type Captures,
   type Cents,
   type Change,
@@ -207,12 +208,12 @@ export function splitOperations(
   const operations: OperationView[] = [];
   const waiting: WaitingView[] = [];
   const current = [...revisions];
-  const deleted = new Set(current.filter((revision) => 'deleted' in revision).map((revision) => revision.id));
-  const toComplete = new Map(
-    current.filter((revision) => 'entry' in revision && fullEntry(revision.entry) === undefined).map(({ id, title }) => [id, { id, title }]),
-  );
+  // The rule of the balances, which the server reads too (`countedEffects`).
+  const standingOf = balanceStandings(current);
+  const titles = new Map(current.map(({ id, title }) => [id, { id, title }]));
   for (const revision of current) {
-    if ('entry' in revision && !(revision.refundOf !== undefined && deleted.has(revision.refundOf))) {
+    const standing = standingOf(revision);
+    if ('entry' in revision && standing !== 'deleted') {
       const { id, title, date, author, recordedAt, emoji, captures, refundOf, createdSeq, entry } = revision;
       const tags = knownTags(revision.tags, groupTags);
       const view: RevisionView = {
@@ -233,7 +234,7 @@ export function splitOperations(
         answerStart: answerStartOf(revision),
       };
       const operation = withEntry(view, entry);
-      const awaiting = refundOf === undefined ? undefined : toComplete.get(refundOf);
+      const awaiting = standing === 'awaiting' && refundOf !== undefined ? titles.get(refundOf) : undefined;
       if (isToComplete(operation)) {
         waiting.push(operation);
       } else if (awaiting === undefined) {
