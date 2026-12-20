@@ -2,7 +2,7 @@ import type { MemberId } from '@la-pince/core';
 
 import { type Period, periodBounds } from './dates.ts';
 import type { OperationView } from './group.ts';
-import { filterOperations, type ListFilter, withoutDeleted } from './listFilter.ts';
+import { filterOperations, type ListFilter, NO_FILTER, withoutDeleted } from './listFilter.ts';
 
 /** An element of a chart of the statistics, touched, whose operations its link opens in the list: days, a month (`YYYY-MM`), or a member as a payer. */
 export type LinkTarget =
@@ -10,25 +10,31 @@ export type LinkTarget =
   | { readonly kind: 'month'; readonly month: string }
   | { readonly kind: 'payer'; readonly member: MemberId };
 
-/** Which operations a link opens: the expenses, as the statistics count them, or those of the type set, for a chart that counts every kind. */
-export type LinkKinds = 'expenses' | 'asSet';
+/**
+ * Which operations a link opens: the expenses, as the statistics count them, or every operation of the element whatever the other filters, for a
+ * chart that counts every kind and reads the period alone (the balances).
+ */
+export type LinkKinds = 'expenses' | 'all';
 
 /**
  * The filter of the list a link of the statistics opens: the filter set, narrowed to the operations of the element touched (docs/decisions/statistiques.md).
- * The statistics count the expenses alone, so the link sets the type to them, unless `kinds` keeps the type set (a chart that counts every kind);
- * the deleted operations alone, which the statistics never count, go back to hidden. Days and a month keep the days of the period they share with
- * it; a payer replaces the payers set, which narrows them when it was among them and otherwise says exactly what the list shows, the filter having
- * no way to ask for two payers at once.
+ * The statistics count the expenses alone, so the link sets the type to them; the deleted operations alone, which the statistics never count, go
+ * back to hidden. Every operation (`kinds`) replaces the filter set by the element alone, days that reach today opened without an end so that the
+ * operations dated ahead, which today's balance counts, show too. Otherwise days and a month keep the days of the period they share with it; a payer replaces the payers set, which narrows them
+ * when it was among them and otherwise says exactly what the list shows, the filter having no way to ask for two payers at once.
  */
 export function linkFilter(filter: ListFilter, target: LinkTarget, today: string, kinds: LinkKinds = 'expenses'): ListFilter {
-  const base: ListFilter = {
-    ...filter,
-    kind: kinds === 'expenses' ? 'expense' : filter.kind,
-    deleted: filter.deleted === 'only' ? 'hidden' : filter.deleted,
-  };
+  const base: ListFilter =
+    kinds === 'all' ? NO_FILTER : { ...filter, kind: 'expense', deleted: filter.deleted === 'only' ? 'hidden' : filter.deleted };
   switch (target.kind) {
     case 'days':
-      return { ...base, period: daysWithin(target.from, target.to, filter.period, today) };
+      return {
+        ...base,
+        period:
+          kinds === 'all'
+            ? { kind: 'days', from: target.from, ...(target.to < today ? { to: target.to } : {}) }
+            : daysWithin(target.from, target.to, filter.period, today),
+      };
     case 'month':
       return { ...base, period: daysWithin(`${target.month}-01`, lastDay(target.month), filter.period, today) };
     case 'payer':
@@ -37,7 +43,7 @@ export function linkFilter(filter: ListFilter, target: LinkTarget, today: string
 }
 
 /**
- * How many expenses the list opened by `filter` counts, or every operation it shows that counts (`asSet`, deleted ones aside): the number a link
+ * How many expenses the list opened by `filter` counts, or every operation it shows that counts (`all`, deleted ones aside): the number a link
  * writes, equal to the list's by construction.
  */
 export function linkCount(
