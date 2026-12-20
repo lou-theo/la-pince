@@ -87,11 +87,15 @@ describe('notificationOf', () => {
       title: 'Week-end',
       body: `Gaspard demande ses 91,31\u00a0€`,
       path: `/g/${group.token}`,
-      tag: 'refund-request-week-end-gaspard',
+      tag: '["refund-request","week-end","gaspard"]',
     });
     expect(notificationOf(request('gaspard', 1_234_567), group).body).toBe(`Gaspard demande ses 12\u202f345,67\u00a0€`);
-    expect(notificationOf(request('eulalie', 1), group).tag).toBe('refund-request-week-end-eulalie');
-    expect(notificationOf(request('gaspard', 1), undefined).tag).toBe('refund-request-week-end-gaspard');
+    expect(notificationOf(request('eulalie', 1), group).tag).not.toBe(notificationOf(request('gaspard', 1), group).tag);
+    expect(notificationOf(request('gaspard', 1), undefined).tag).toBe(notificationOf(request('gaspard', 1), group).tag);
+    // Ids may hold dashes: group a-b and creditor c are not group a and creditor b-c.
+    const of = (groupId: string, creditor: string) =>
+      notificationOf(pushMessageSchema.parse({ type: 'refund_request', groupId, creditor, creditorName: 'C', amount: 1 }), undefined).tag;
+    expect(of('a-b', 'c')).not.toBe(of('a', 'b-c'));
   });
 
   it('still shows a notification that opens the app for a message it cannot read or a group it no longer knows', () => {

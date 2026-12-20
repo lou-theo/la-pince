@@ -45,6 +45,15 @@ export function pathOf(data: unknown): string {
 
 const fallback = (): ShownNotification => ({ title: m.app_name(), body: m.notification_fallback_body(), path: '/' });
 
+// The tag of a notification the next one of the same tag replaces: a reminder of the group, whose count is out of date, or a request of the same
+// creditor in the group, whose amount may be. In JSON, so that ids holding dashes never make two groups or creditors share a tag.
+function tagOf(message: PushMessage): string | undefined {
+  if (isReminder(message)) {
+    return `reminder-${message.groupId}`;
+  }
+  return message.type === 'refund_request' ? JSON.stringify(['refund-request', message.groupId, message.creditor]) : undefined;
+}
+
 /**
  * The notification of a push message: titled with the group, one line per notice and how many more there were, or how many expenses are to complete for
  * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
@@ -57,12 +66,8 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
     return fallback();
   }
   const reminds = isReminder(message);
-  // The next request of the same creditor takes the place of the one still shown, whose amount may be out of date.
-  const replaces = reminds
-    ? { tag: `reminder-${message.groupId}` }
-    : message.type === 'refund_request'
-      ? { tag: `refund-request-${message.groupId}-${message.creditor}` }
-      : {};
+  const tag = tagOf(message);
+  const replaces = tag === undefined ? {} : { tag };
   if (group === undefined) {
     return { ...fallback(), ...replaces };
   }
