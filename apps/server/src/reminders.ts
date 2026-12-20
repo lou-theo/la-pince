@@ -5,33 +5,35 @@ import {
   LAST_REMINDER_DAY,
   type LiveRevision,
   type MemberId,
-  type Operation,
   type OperationId,
   pendingOf,
   type RemindedResponse,
   type RemindersResponse,
 } from '@la-pince/core';
 
-import { log, messageTo, type Notifier, preferencesOf, sendBatches, type SubscriptionRow } from './notifications.ts';
+import {
+  dayOf,
+  log,
+  messageTo,
+  type Notifier,
+  operationOf,
+  type Phone,
+  preferencesOf,
+  SECONDS_PER_DAY,
+  sendBatches,
+  type SubscriptionRow,
+} from './notifications.ts';
 
 // Reminders of the expenses to complete (docs/architecture/notifications.md): raw statements and JSON lists, as in `notifications.ts`. A member receives one a
 // day at most, whoever asks, which counts every expense of the group waiting for them.
 
 const KIND = 'to_complete';
 
-const SECONDS_PER_DAY = 86_400;
 const KEPT_DAYS = 30;
 
 // Most expenses whose whole history one pass reads, the heaviest part of its CPU time. The current version of every expense to complete of the groups to remind is
 // read besides, without a limit.
 export const MAX_PASS_EXPENSES = 50;
-
-const dayOf = (milliseconds: number): number => Math.floor(milliseconds / 1000 / SECONDS_PER_DAY);
-
-// Content the server wrote after `operationSchema`, read back as is: parsing again every version of every expense would cost a pass most of its CPU time.
-const operationOf = (content: string): Operation => JSON.parse(content) as Operation;
-
-type Phone = SubscriptionRow & { readonly subject: string };
 
 /** What a group's reminders are decided from, read at a single instant. */
 interface GroupWaiting {

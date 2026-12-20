@@ -46,7 +46,7 @@ Chaque participant d'une dépense complète se retrouve donc dans la version 2 �
 
 ## Dans l'app
 
-`splitOperations` (`src/model/group.ts`) sépare `operations`, ce qui compte, de `waiting`, les dépenses à compléter et les revenus liés à l'une d'elles ; `alive` réunit les deux dans l'ordre de la liste. `GroupView` porte les trois.
+`splitOperations` (`src/model/group.ts`) sépare, par la règle des soldes du cœur (`balanceStandings`), `operations`, ce qui compte, de `waiting`, les dépenses à compléter et les revenus liés à l'une d'elles ; `alive` réunit les deux dans l'ordre de la liste. `GroupView` porte les trois.
 
 Soldes, statistiques, remboursements suggérés et suggestions de saisie ne lisent que `operations`, où une version 3 complète est déjà lue comme sa version 2. Ce qui montre, nomme ou compte des lignes lit `alive` : liste, détail, filtres, usages des étiquettes et des emoji.
 

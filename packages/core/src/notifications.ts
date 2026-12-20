@@ -234,7 +234,8 @@ export const MAX_PUSH_NOTICES = 5;
 /**
  * What the service worker of a phone receives, encrypted for it alone: `operations` with the first notices of a batch for the member the phone is
  * subscribed as, each that has an author with their name at the time it was sent. A reminder carries a single notice, the first expense waiting for
- * the member, `count` telling how many do.
+ * the member, `count` telling how many do. `refund_request` when a member asks the one the phone is subscribed as to pay them back, with the
+ * creditor's name at the time it was sent and the amount of the suggested transfer, in cents.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
   z
@@ -248,6 +249,13 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
         .max(MAX_PUSH_NOTICES),
     })
     .refine((message) => message.count >= message.notices.length, { message: 'count_below_notices', path: ['count'] }),
+  z.strictObject({
+    type: z.literal('refund_request'),
+    groupId: groupIdSchema,
+    creditor: memberIdSchema,
+    creditorName: memberNameSchema,
+    amount: z.int().positive(),
+  }),
 ]);
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 

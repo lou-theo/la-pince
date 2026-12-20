@@ -196,3 +196,23 @@ export const reminders = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.groupId, table.memberId, table.kind, table.day] })],
 );
+
+// The last refund request of a creditor to a debtor, whose key is the limit of one a day (`refundRequests.ts`).
+export const refundRequests = sqliteTable(
+  'refund_requests',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    creditorId: text('creditor_id').notNull(),
+    debtorId: text('debtor_id').notNull(),
+    // UTC day of the last request, in days since the epoch.
+    day: integer('day').notNull(),
+    // When it was asked, in seconds since the epoch, by the clock of the server.
+    requestedAt: integer('requested_at').notNull(),
+    // The request this one replaced, put back when the queue takes none of its messages; null when there was none.
+    previousDay: integer('previous_day'),
+    previousRequestedAt: integer('previous_requested_at'),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.creditorId, table.debtorId] })],
+);

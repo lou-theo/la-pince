@@ -127,6 +127,20 @@ export function preferencesOf(column: string | null): NotificationPreferences {
   return parsed.success ? parsed.data : {};
 }
 
+/** A subscription with the contact VAPID asks for: the instance's address it was made at, or the one of the request. */
+export type Phone = SubscriptionRow & { readonly subject: string };
+
+export const SECONDS_PER_DAY = 86_400;
+
+/** The UTC day of an instant in milliseconds, counted since the epoch, which the limits of one a day count by. */
+export const dayOf = (milliseconds: number): number => Math.floor(milliseconds / 1000 / SECONDS_PER_DAY);
+
+/**
+ * Content the server wrote after `operationSchema`, read back as is: parsing again every version of every expense would cost a reminders pass most of
+ * its CPU time.
+ */
+export const operationOf = (content: string): Operation => JSON.parse(content) as Operation;
+
 export function messageTo(row: SubscriptionRow, groupId: GroupId, subject: string, message: NotificationMessage['message']): NotificationMessage {
   return {
     endpoint: row.endpoint,

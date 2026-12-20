@@ -1,0 +1,12 @@
+# Demande de remboursement
+
+20/12/2026, besoin dit par le mainteneur le 17/12 : « permettre de notifier qu'on veut être remboursé » ; le 20/12 : l'argent dû traîne « sur plusieirs semaines voire mois », « c'est de l'oubli souvent ou pas envi de relancer directement ». Points a à d proposés par l'assistant et acceptés par le mainteneur le 20/12 (« ok avec la reco », « ok reco », « ok avec reco, si pas d'envoi de notif possible, le signaler ») ; point a retouché le 20/12 sur un retour du groupe rapporté par le mainteneur. Mise en œuvre : `docs/architecture/demande-de-remboursement.md`.
+
+- (a) un geste par débiteur : le créancier choisit qui relancer parmi ceux que les remboursements suggérés désignent comme lui devant, et la demande porte le montant du virement suggéré de ce débiteur vers lui ; retour du groupe : « ils ne sont pas fan d'un bouton qui relance plusieurs personnes, ils préfèrent un bouton par personne qui nous doit de l'argent, le but étant de ne pas relancer des personnes qui nous doivent trop peu mais laisser le choix de savoir à partir de quand ». Une demande à un membre qui ne doit rien au créancier selon les suggestions est refusée, même s'il doit au groupe.
+- (b) une demande au plus par jour et par débiteur, pour chaque créancier ; le jour est le jour UTC, comme pour les rappels des dépenses à compléter. Le serveur garde l'instant de la dernière demande et le rend, même plus ancienne, pour qu'un écran puisse un jour la dater sans changer le serveur.
+- (c) un débiteur qui ne recevra pas la demande, faute de téléphone abonné ou parce que chacun de ses téléphones a coupé les demandes de remboursement, se signale comme tel, sans dire laquelle des deux causes, et aucune demande n'est comptée pour lui.
+- (d) le montant est calculé par le serveur sur sa copie du groupe et fait foi ; une demande à un invité part sur ses propres téléphones.
+
+Écartés : une demande à tous les débiteurs avec tout leur solde, qui relance aussi qui ne doit rien au créancier selon les suggestions et ceux qui lui doivent trop peu ; faire comme si la demande à un débiteur injoignable était partie, ou ne le dire qu'après le geste ; un montant envoyé par le téléphone, qui peut afficher un montant que sa file d'envoi n'a pas encore fait connaître au serveur.
+
+Coût si faux : la règle des destinataires et du montant est isolée dans une fonction du cœur (`requestedRefunds`) ; la limite tient dans une table à une ligne par créancier et débiteur : la retirer ou en changer la période ne touche pas aux soldes.

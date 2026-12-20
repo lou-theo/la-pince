@@ -185,6 +185,7 @@ export const apiErrorSchema = z.strictObject({
     'too_many_tags',
     'operation_not_waiting',
     'notifications_unavailable',
+    'refund_not_owed',
   ]),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;
