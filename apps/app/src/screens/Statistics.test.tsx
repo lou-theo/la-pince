@@ -384,6 +384,11 @@ describe('statistics tab', () => {
     expect(screen.getByRole('button', { name: 'Voir moins' }).getAttribute('aria-expanded')).toBe('true');
     expect(tableRows('Qui a payé, pour quelle part')).toHaveLength(13);
     expect(tableRows('La taille des dépenses')[5]).toStrictEqual(['100 € et plus', '9', '69 %']);
+
+    // A row touched among the unfolded ones lets go as they fold back, a row still shown too.
+    await user.click(screen.getByRole('button', { name: /^Alice : / }));
+    await user.click(screen.getByRole('button', { name: 'Voir moins' }));
+    expect(screen.queryAllByRole('button', { pressed: true })).toStrictEqual([]);
   });
 
   it('writes an amount under half a euro beside its bar as less than one euro', async () => {
@@ -518,5 +523,112 @@ describe('the block « Par étiquette »', () => {
       ['Courses', '1', '30,00 €', '40 %'],
       ['Sans catégorie', '1', '45,00 €', '60 %'],
     ]);
+  });
+});
+
+describe('touching the charts', () => {
+  /** The buttons pressed on the screen, by their names. */
+  const pressed = () =>
+    screen.queryAllByRole('button', { pressed: true }).map((button) => plain(button.getAttribute('aria-label') ?? button.textContent));
+  const reading = () => plain(screen.getByRole('region', { name: 'Mois par mois' }).querySelector('[aria-live]')?.textContent ?? null);
+
+  it('reads a month touched to the cent above the chart, framed, and opens the list on its expenses', async () => {
+    const { user, location } = await open();
+    expect(reading()).toBe('');
+    await user.click(screen.getByRole('button', { name: 'novembre 2026' }));
+    expect(pressed()).toStrictEqual(['novembre 2026']);
+    // The shopping, the cinema and the pizzas; my share of the shopping.
+    expect(reading()).toBe('Novembre 2026 · 77,00 € · ma part 20,00 €Ses 3 dépenses');
+    await user.click(screen.getByRole('link', { name: 'Ses 3 dépenses' }));
+    expect(location.history.at(-1)).toMatch(/\/g\/[^/]+\/?$/);
+    // The month as days, the expenses alone: the reimbursement of 2 November left out.
+    expect(screen.getByRole('button', { name: /^Modifier les filtres : / }).getAttribute('aria-label')).toBe(
+      'Modifier les filtres : Dépenses, Du 1 au 30 nov.',
+    );
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual([
+      'Jeudi 5 novembre',
+      'Mercredi 4 novembre',
+      'Mardi 3 novembre',
+    ]);
+  });
+
+  it('says a month without an expense touched, without a link, in the third person for another member', async () => {
+    const { user } = await open('/statistiques', [
+      ...more,
+      change({ id: 'op-august', date: '2026-08-14', title: 'Bougies', payer: 'm1', lines: [['m3', 500]] }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'septembre 2026' }));
+    expect(reading()).toBe('Septembre 2026 · aucune dépense');
+    expect(screen.queryByRole('link', { name: /dépense/ })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
+    // Another person forgets the month touched.
+    expect(pressed()).toStrictEqual([]);
+    await user.click(screen.getByRole('button', { name: 'août 2026' }));
+    expect(reading()).toBe('Août 2026 · 5,00 € · sa part 5,00 €Sa dépense');
+  });
+
+  it('shows a row of « Qui a payé » touched to the cent, and opens the list on the expenses the member paid', async () => {
+    const { user } = await open();
+    const block = screen.getByRole('region', { name: 'Qui a payé, pour quelle part' });
+    await user.click(within(block).getByRole('button', { name: /^Chloé : / }));
+    expect(listRows('Qui a payé, pour quelle part')).toStrictEqual([
+      'AAlice75 €40 €',
+      'CChloé20,00 €37,00 €Voir la dépense payée par Chloé',
+      'BMoi12 €30 €',
+    ]);
+    await user.click(screen.getByRole('link', { name: 'Voir la dépense payée par Chloé' }));
+    // The pizzas, her reimbursement of me left out.
+    expect(screen.getByRole('button', { name: /^Modifier les filtres : / }).getAttribute('aria-label')).toBe(
+      'Modifier les filtres : Dépenses, De Chloé',
+    );
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual(['Mardi 3 novembre']);
+
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    // The filter of the link stays, the row touched is forgotten.
+    expect(pressed()).toStrictEqual([]);
+    await user.click(screen.getByRole('button', { name: /^Moi : / }));
+    expect(screen.getByRole('link', { name: "Voir la dépense que j'ai payée" })).toBeDefined();
+  });
+
+  it('touches one element of one chart at a time, let go by a touch elsewhere, again, or Escape', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'octobre 2026' }));
+    await user.click(screen.getByRole('button', { name: /^Alice : / }));
+    expect(pressed()).toStrictEqual(['Alice : a payé 75,00 €, part des dépenses 40,00 €']);
+    expect(reading()).toBe('');
+    await user.click(screen.getByRole('button', { name: /^Alice : / }));
+    expect(pressed()).toStrictEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'octobre 2026' }));
+    await user.click(screen.getByRole('heading', { name: 'Qui a payé, pour quelle part' }));
+    expect(pressed()).toStrictEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'octobre 2026' }));
+    await user.keyboard('{Escape}');
+    expect(pressed()).toStrictEqual([]);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('octobre 2026');
+  });
+
+  it('makes each chart a single stop of the tab key, its arrows moving from one element to the next and touching it', async () => {
+    const { user } = await open();
+    const months = screen.getAllByRole('button', { name: /2026$/ });
+    expect(months.map((button) => button.tabIndex)).toStrictEqual([0, -1]);
+    months[0]?.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(pressed()).toStrictEqual(['novembre 2026']);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('novembre 2026');
+    expect(months.map((button) => button.tabIndex)).toStrictEqual([-1, 0]);
+    // Past the last month, nothing moves; the arrows of the rows are up and down.
+    await user.keyboard('{ArrowRight}{ArrowDown}');
+    expect(pressed()).toStrictEqual(['novembre 2026']);
+    await user.keyboard('{Enter}');
+    expect(pressed()).toStrictEqual([]);
+
+    const rows = within(screen.getByRole('region', { name: 'Qui a payé, pour quelle part' })).getAllByRole('button', { pressed: false });
+    rows[0]?.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(pressed()).toStrictEqual(['Chloé : a payé 20,00 €, part des dépenses 37,00 €']);
   });
 });
