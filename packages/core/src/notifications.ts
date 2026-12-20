@@ -232,12 +232,11 @@ export function allows(preferences: NotificationPreferences, setting: NoticeSett
 export const MAX_PUSH_NOTICES = 5;
 
 /**
- * What the service worker of a phone receives, encrypted for it alone: `test` when the person asked for a test notification, `operations` with the
- * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent. A reminder
- * carries a single notice, the first expense waiting for the member, `count` telling how many do.
+ * What the service worker of a phone receives, encrypted for it alone: `operations` with the first notices of a batch for the member the phone is
+ * subscribed as, each that has an author with their name at the time it was sent. A reminder carries a single notice, the first expense waiting for
+ * the member, `count` telling how many do.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('test'), groupId: groupIdSchema }),
   z
     .strictObject({
       type: z.literal('operations'),
@@ -253,8 +252,7 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 
 /** Whether a message only reminds: the next one of the group, which counts every expense again, then takes its place. */
-export const isReminder = (message: PushMessage): boolean =>
-  message.type === 'operations' && message.notices.every((notice) => notice.kind === 'reminder');
+export const isReminder = (message: PushMessage): boolean => message.notices.every((notice) => notice.kind === 'reminder');
 
 // Hosts of the push services of the browsers the app runs on (Chrome and the Android browsers on FCM, Firefox, Safari, Edge). The server sends
 // to the endpoint a phone gives: any other address would let a holder of the link make the server send requests wherever they like.
@@ -297,7 +295,7 @@ export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
 export const subscribeResponseSchema = z.strictObject({ groupId: groupIdSchema });
 export type SubscribeResponse = z.infer<typeof subscribeResponseSchema>;
 
-/** Body of the requests about one subscription of the group: stopping it, or sending it a test notification. */
+/** Body of the stop of one subscription of the group. */
 export const endpointRequestSchema = z.strictObject({ endpoint: z.url().max(1000) });
 export type EndpointRequest = z.infer<typeof endpointRequestSchema>;
 

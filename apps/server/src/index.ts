@@ -75,7 +75,6 @@ import {
   type NotificationEnv,
   notifierOf,
   queueNotifications,
-  queueTest,
   saveSubscription,
 } from './notifications.ts';
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
@@ -824,23 +823,6 @@ app.delete('/api/groups/:token/subscription', async (context) => {
   }
   await deleteSubscription(context.env.DB, groupId, request.data.endpoint);
   return context.body(null, 204);
-});
-
-app.post('/api/groups/:token/subscription/test', async (context) => {
-  const request = endpointRequestSchema.safeParse(await context.req.json().catch(() => undefined));
-  if (!request.success) {
-    return apiError(context, 'invalid_request', 400);
-  }
-  const groupId = await findGroup(context);
-  if (groupId === undefined) {
-    return apiError(context, 'group_not_found', 404);
-  }
-  const notifier = notifierOf(context.env);
-  if (notifier === undefined) {
-    return apiError(context, 'notifications_disabled', 404);
-  }
-  const queued = await queueTest(notifier, groupId, request.data.endpoint, new URL(context.req.url).origin);
-  return queued ? context.body(null, 202) : apiError(context, 'subscription_not_found', 404);
 });
 
 // Reminder of those who miss something in an expense to complete, asked by any member. What it answers, and whether someone has notifications, is said in

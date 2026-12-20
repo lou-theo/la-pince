@@ -581,15 +581,14 @@ describe('isReminder', () => {
     const added = { kind: 'added', operationId: 'op2', title: 'Bar', author: 'm1', authorName: 'Alice' };
     const told = (...notices: object[]) => isReminder(pushMessageSchema.parse({ type: 'operations', groupId: 'g1', count: 2, notices }));
     expect([told(reminder), told(reminder, reminder), told(reminder, added), told(added)]).toStrictEqual([true, true, false, false]);
-    expect(isReminder(pushMessageSchema.parse({ type: 'test', groupId: 'g1' }))).toBe(false);
   });
 });
 
 describe('pushMessageSchema', () => {
   const notice = { kind: 'added', operationId: 'op1', title: 'Pizza', author: 'max', authorName: 'Max' };
 
-  it('reads a test message and a message about operations', () => {
-    expect(pushMessageSchema.parse({ type: 'test', groupId: 'g1' })).toStrictEqual({ type: 'test', groupId: 'g1' });
+  it('reads a message about operations, and no longer a test message', () => {
+    expect(pushMessageSchema.safeParse({ type: 'test', groupId: 'g1' }).success).toBe(false);
     const message = { type: 'operations', groupId: 'g1', count: 7, notices: Array.from({ length: MAX_PUSH_NOTICES }, () => notice) };
     expect(pushMessageSchema.parse(message)).toStrictEqual(message);
   });

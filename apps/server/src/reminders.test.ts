@@ -126,8 +126,8 @@ const fakeQueue = (fails: (batch: number) => boolean = () => false, base = db) =
 
 const told = (sent: readonly NotificationMessage[]) =>
   sent.map(({ groupId, member, message }) => {
-    const [notice] = message.type === 'operations' ? message.notices : [];
-    return `${groupId} ${member} ${message.type === 'operations' ? String(message.count) : ''} ${notice?.title ?? ''}`;
+    const [notice] = message.notices;
+    return `${groupId} ${member} ${String(message.count)} ${notice?.title ?? ''}`;
   });
 
 const asked = (groupId: GroupId, operation: string, member = 'basile', now = MONDAY) => ({

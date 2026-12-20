@@ -138,19 +138,6 @@ export function messageTo(row: SubscriptionRow, groupId: GroupId, subject: strin
   };
 }
 
-/** Queues a test notification to one subscription of the group; false when the group has no subscription behind the endpoint. */
-export async function queueTest(notifier: Notifier, groupId: GroupId, endpoint: string, subject: string): Promise<boolean> {
-  const row = await notifier.db
-    .prepare('SELECT endpoint, member_id AS member, p256dh, auth FROM subscriptions WHERE group_id = ? AND endpoint = ?')
-    .bind(groupId, endpoint)
-    .first<SubscriptionRow>();
-  if (row === null) {
-    return false;
-  }
-  await notifier.queue.send(messageTo(row, groupId, subject, { type: 'test', groupId }));
-  return true;
-}
-
 // Limits of one `sendBatch` (Queues limits: 100 messages, 256 KB in all), the bytes with a margin for what the queue adds to each message.
 const MAX_SEND_MESSAGES = 100;
 const MAX_SEND_BYTES = 200_000;

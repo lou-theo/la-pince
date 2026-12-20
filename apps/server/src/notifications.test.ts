@@ -23,7 +23,6 @@ import {
   notifierOf,
   preferencesOf,
   queueNotifications,
-  queueTest,
   saveSubscription,
   type Send,
   sendBatches,
@@ -261,19 +260,6 @@ describe('preferences of a subscription', () => {
   });
 });
 
-describe('queueTest', () => {
-  it('queues a test message to the phone named, and nothing for a phone the group does not have', async () => {
-    const groupId = await newGroup();
-    const [lea] = await subscribe(groupId, 'lea');
-    const { batches, notifier } = fakeQueue();
-    expect(await queueTest(notifier, groupId, lea?.subscription.endpoint ?? '', 'https://pince.example')).toBe(true);
-    expect(await queueTest(notifier, groupId, 'https://fcm.googleapis.com/fcm/send/unknown', 'https://pince.example')).toBe(false);
-    expect(batches).toStrictEqual([
-      [{ ...lea?.subscription, groupId, member: 'lea', subject: 'https://pince.example', message: { type: 'test', groupId } }],
-    ]);
-  });
-});
-
 describe('queueNotifications', () => {
   it('queues one message to each phone of the members concerned, not to the author nor to the others', async () => {
     const groupId = await newGroup(['lea', 'max', 'tom', 'zoe']);
@@ -316,9 +302,7 @@ describe('queueNotifications', () => {
       .flat()
       .map(({ endpoint, message }) => [
         phonesOf.findIndex((request) => request.subscription.endpoint === endpoint),
-        message.type === 'operations'
-          ? `${String(message.count)} ${message.notices.map((notice) => `${notice.kind} ${notice.title}`).join(', ')}`
-          : '',
+        `${String(message.count)} ${message.notices.map((notice) => `${notice.kind} ${notice.title}`).join(', ')}`,
       ]);
     expect(byPhone).toStrictEqual([
       [0, '1 added Pizza'],
@@ -403,12 +387,7 @@ describe('queueNotifications', () => {
       lines: Object.entries(amounts).map(([member, amount]) => ({ member, amount })),
     });
     const kinds = (batches: readonly NotificationMessage[][]) =>
-      batches
-        .flat()
-        .map(({ member, message }) => [
-          member,
-          message.type === 'operations' ? message.notices.map((notice) => [notice.kind, notice.operationId]) : [],
-        ]);
+      batches.flat().map(({ member, message }) => [member, message.notices.map((notice) => [notice.kind, notice.operationId])]);
 
     it('asks those it waits for, then tells everyone but the last to answer that it is complete', async () => {
       const groupId = await newGroup();
@@ -540,7 +519,7 @@ describe('queueNotifications', () => {
     );
     expect(await queueNotifications(notifier, groupId, written, 'https://pince.example')).toBe(1);
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect(message.type === 'operations' ? [message.count, message.notices.map((notice) => notice.operationId)] : []).toStrictEqual([
+    expect([message.count, message.notices.map((notice) => notice.operationId)]).toStrictEqual([
       7,
       ['n3-op0', 'n3-op1', 'n3-op2', 'n3-op3', 'n3-op4'],
     ]);
@@ -559,7 +538,7 @@ describe('queueNotifications', () => {
     }));
     expect(await queueNotifications(notifier, groupId, await write(groupId, ops), 'https://pince.example')).toBe(1);
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect(message.type === 'operations' ? [message.count, message.notices.length < 5] : []).toStrictEqual([5, true]);
+    expect([message.count, message.notices.length < 5]).toStrictEqual([5, true]);
     expect(new TextEncoder().encode(JSON.stringify(message)).byteLength).toBeLessThanOrEqual(MAX_PUSH_BYTES);
   });
 
@@ -587,7 +566,7 @@ describe('queueNotifications', () => {
     const { batches, notifier } = fakeQueue();
     await queueNotifications(notifier, groupId, written, 'https://pince.example');
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect(message.type === 'operations' ? message.notices[0] : undefined).toMatchObject({ authorName: 'tom' });
+    expect(message.notices[0]).toMatchObject({ authorName: 'tom' });
   });
 
   // docs/decisions/notifications.md (g): past the 13 members of the largest group seen, and past one `sendBatch`.
@@ -651,7 +630,12 @@ describe('deliverBatch', () => {
       groupId,
       member: memberIdSchema.parse(member),
       subject: 'https://pince.example',
-      message: { type: 'test', groupId },
+      message: {
+        type: 'operations',
+        groupId,
+        count: 1,
+        notices: [{ kind: 'added', operationId: 'op1', title: 'Bar', author: 'max', authorName: 'Max' }],
+      },
     };
   };
 
