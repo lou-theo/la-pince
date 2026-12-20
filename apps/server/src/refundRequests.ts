@@ -95,7 +95,7 @@ export async function refundRequestsOf({ db }: Notifier, asked: AskedRefunds): P
 /**
  * Asks the debtor to pay the creditor back the amount of their suggested transfer, one message to each phone of theirs that lets it through, unless a
  * request already went today. The line that forbids another is written first: of two requests at once, one wins. When the queue takes none of the
- * messages, the line is set back as it was, for the next try, and the answer is `unavailable`; when it took some, the debtor was asked.
+ * messages, the line takes back the request it replaced, for the next try, and the answer is `unavailable`; when it took some, the debtor was asked.
  * `refund_not_owed` when the debtor owes the creditor nothing by the suggested transfers; `unknown_member` when the group lacks one of them.
  */
 export async function requestRefund(
