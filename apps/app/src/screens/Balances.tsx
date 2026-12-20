@@ -3,9 +3,8 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { sheetHref } from '../model/back.ts';
-import { decorScale, decorSize, standing } from '../model/balances.ts';
+import { balanceWords, decorScale, decorSize, signedBalance, standing } from '../model/balances.ts';
 import type { BalanceLine } from '../model/group.ts';
-import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
 import { Chevron } from './Chevron.tsx';
@@ -67,12 +66,7 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
   const where = standing(balance);
   const mine = member.id === view.me;
   const word = where === 'ahead' ? m.balances_ahead() : where === 'owes' ? m.balances_owes() : m.balances_settled();
-  const amount = formatCents(Math.abs(balance));
-  const sign = where === 'ahead' ? '+' : '\u2212';
-  const label =
-    where === 'settled'
-      ? m.balances_line_settled({ name: view.nameOf(member.id) })
-      : m.balances_line({ name: view.nameOf(member.id), standing: word, amount });
+  const label = balanceWords(view.nameOf(member.id), balance);
   return (
     <li>
       <Link className={mine ? `${styles.line ?? ''} ${styles.mine ?? ''}` : styles.line} href={sheetHref(member.id, '/soldes')} aria-label={label}>
@@ -89,10 +83,7 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
         {where === 'settled' ? (
           <span className={styles.word}>{word}</span>
         ) : (
-          <span className={`${styles.amount ?? ''} ${styles[where] ?? ''}`}>
-            {sign}
-            {amount}
-          </span>
+          <span className={`${styles.amount ?? ''} ${styles[where] ?? ''}`}>{signedBalance(balance)}</span>
         )}
       </Link>
     </li>
