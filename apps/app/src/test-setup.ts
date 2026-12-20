@@ -15,10 +15,11 @@ configure({ asyncUtilTimeout: 3000 });
 
 // A new, empty IndexedDB for each test: what one test keeps on the phone never leaks into the next. The phone's day set to 20 December 2026, time
 // running on from there, so that the list and the statistics, which start from the last 12 months, keep the operations of the tests in them; a
-// test that needs another day sets its own.
+// test that needs another day sets its own. Time moves by the millisecond, as the real clock: a step of 20 ms by default gives two events in a row the
+// same `Date.now()`, which a strict comparison of times reads as simultaneous (avatar tried again after a later read).
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
-  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true, advanceTimeDelta: 1 });
   vi.setSystemTime(new Date(2026, 11, 20, 12));
 });
 
