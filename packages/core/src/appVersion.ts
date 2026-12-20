@@ -7,7 +7,9 @@ import { toBase64Url } from './base64url.ts';
 export const APP_VERSION_HEADER = 'App-Version';
 
 // The core is typed without the DOM nor Node: Web Crypto, which browsers, workerd and Node all have, is named here alone.
-const web = globalThis as unknown as { readonly crypto: { readonly subtle: { digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer> } } };
+const web = globalThis as unknown as {
+  readonly crypto: { readonly subtle: { digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer> } };
+};
 
 /**
  * The version of a build of the app: the first 16 bytes of the SHA-256 of its service worker, in base64url. The service worker lists every file of
