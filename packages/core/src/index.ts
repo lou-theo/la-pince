@@ -1,5 +1,5 @@
-export { APP_VERSION_HEADER, appVersionOf } from './appVersion.ts';
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
+export { APP_VERSION_HEADER, appVersionOf } from './appVersion.ts';
 export { type Balance, computeBalances } from './balances.ts';
 export { completedEntry, type Completion, completionOf, fullEntry } from './completion.ts';
 export { type Conflict, conflictSchema } from './conflict.ts';
