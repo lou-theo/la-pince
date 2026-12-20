@@ -3,7 +3,7 @@ import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from
 
 import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
-import { daysChoice, type Period } from '../model/dates.ts';
+import { daysChoice, DEFAULT_PERIOD, type Period } from '../model/dates.ts';
 import type { ShownOperation } from '../model/group.ts';
 import { amountBound, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
 import { choiceOf, typedChoices } from '../model/tags.ts';
@@ -498,8 +498,9 @@ interface PeriodRowProps {
 }
 
 /**
- * « 30 jours », « Cette année » and « Dates », which opens the calendar and then shows the days chosen; the choice in force carries a cross that
- * drops it, and a touch on it drops it too, or opens the calendar again for days.
+ * « 30 jours », « 12 mois », « Tout » and « Dates », which opens the calendar and then shows the days chosen; « 12 mois », the period the list starts
+ * from, is framed when no other is chosen, without a cross; another choice in force carries a cross that goes back to it, and a touch on it does too,
+ * or opens the calendar again for days.
  */
 function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
   const calendar = useRef<HTMLDialogElement>(null);
@@ -517,10 +518,10 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
     calendar.current?.showModal();
   };
   const clear = () => {
-    onChange({ kind: 'all' });
+    onChange(DEFAULT_PERIOD);
   };
-  const fixed = (kind: 'last30' | 'thisYear', label: string) => (
-    <Choice active={period.kind === kind} onClear={clear}>
+  const fixed = (kind: 'last30' | 'last12' | 'all', label: string) => (
+    <Choice active={period.kind === kind} onClear={kind === DEFAULT_PERIOD.kind ? undefined : clear}>
       <button
         className={styles.choiceButton}
         type="button"
@@ -544,7 +545,8 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
       </h3>
       <div className={styles.choices}>
         {fixed('last30', m.filters_period_last30())}
-        {fixed('thisYear', m.filters_period_year())}
+        {fixed('last12', m.filters_period_last12())}
+        {fixed('all', m.filters_period_all())}
         <Choice active={period.kind === 'days'} onClear={clear}>
           <button
             className={styles.choiceButton}
@@ -585,12 +587,20 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
   );
 }
 
-/** A choice of the period, framed when in force, with the cross that drops it beside it, a button of its own. */
-function Choice({ active, onClear, children }: { readonly active: boolean; readonly onClear: () => void; readonly children: ReactNode }) {
+/** A choice of the period, framed when in force, with the cross that drops it beside it, a button of its own, unless it cannot be dropped. */
+function Choice({
+  active,
+  onClear,
+  children,
+}: {
+  readonly active: boolean;
+  readonly onClear: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
   return (
     <span className={styles.choice} data-active={active}>
       {children}
-      {active ? (
+      {active && onClear !== undefined ? (
         <button className={styles.choiceClear} type="button" aria-label={m.filters_period_clear()} onClick={onClear}>
           <span aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">

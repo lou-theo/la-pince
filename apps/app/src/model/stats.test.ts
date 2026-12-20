@@ -82,11 +82,15 @@ describe('statsSpan', () => {
       to: '2026-01-31',
     });
     expect(statsSpan(small, { kind: 'last30' }, '2026-01-15')).toStrictEqual({ from: '2025-12-17', to: '2026-01-15' });
-    // « Cette année » ends on the 31st of December: today, unless an expense is dated later.
-    expect(statsSpan(small, { kind: 'thisYear' }, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
-    expect(statsSpan(small, { kind: 'thisYear' }, '2026-11-29')).toStrictEqual({ from: '2026-01-01', to: '2026-11-29' });
+    // Days ending past today stop on today, unless an expense is dated later.
+    const year = { kind: 'days', from: '2026-01-01', to: '2026-12-31' } as const;
+    expect(statsSpan(small, year, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
+    expect(statsSpan(small, year, '2026-11-29')).toStrictEqual({ from: '2026-01-01', to: '2026-11-29' });
+    // « 12 mois » has no end, and starts on the first expense when it comes later.
+    expect(statsSpan(small, { kind: 'last12' }, '2026-11-29')).toStrictEqual({ from: '2025-12-31' });
+    expect(statsSpan(small, { kind: 'last12' }, '2027-01-05')).toStrictEqual({ from: '2026-01-06' });
     // In any order.
-    expect(statsSpan(small.toReversed(), { kind: 'thisYear' }, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
+    expect(statsSpan(small.toReversed(), year, '2026-03-01')).toStrictEqual({ from: '2026-01-01', to: '2026-03-15' });
     expect(statsSpan(small.toReversed(), { kind: 'all' }, '2026-03-01')).toStrictEqual({ from: '2025-12-31' });
   });
 });

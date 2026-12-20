@@ -141,7 +141,7 @@ describe('sheet of the filters', () => {
     // The summary, in place of the pills.
     expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : « CINEMA », Remboursements' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('button', { name: 'Tout' }));
+    await user.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Tout' }));
     // A search chooses no figure: the total first.
     expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
@@ -315,25 +315,46 @@ describe('period of the filters', () => {
     return { ...opened, sheet, period: within(sheet).getByRole('region', { name: 'Période' }) };
   };
 
-  it('chooses « 30 jours » or « Cette année », dropped by its cross or a second touch, and tags it in the summary', async () => {
+  it('starts from « 12 mois », without a cross, and chooses « 30 jours » or « Tout », dropped back to it by its cross or a second touch, and tagged in the summary', async () => {
     const { user, sheet, period } = await openSheet();
+    expect(
+      within(period)
+        .getAllByRole('button')
+        .map((choice) => [choice.textContent, choice.getAttribute('aria-pressed')]),
+    ).toStrictEqual([
+      ['30 jours', 'false'],
+      ['12 mois', 'true'],
+      ['Tout', 'false'],
+      ['Dates', 'false'],
+    ]);
     expect(within(period).queryByRole('button', { name: 'Effacer la période' })).toBeNull();
+    // A touch on « 12 mois » in force changes nothing.
+    await user.click(within(period).getByRole('button', { name: '12 mois' }));
+    expect(within(period).getByRole('button', { name: '12 mois' }).getAttribute('aria-pressed')).toBe('true');
+    expect(titles()).toHaveLength(4);
     await user.click(within(period).getByRole('button', { name: '30 jours' }));
     expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
     expect(heading()).toStrictEqual(['Total', '57,00 €', '2 dépenses', 'ma part 20,00 €']);
 
-    await user.click(within(period).getByRole('button', { name: 'Cette année' }));
+    await user.click(within(period).getByRole('button', { name: 'Tout' }));
     expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('false');
     expect(titles()).toHaveLength(4);
-    // A second touch drops it.
-    await user.click(within(period).getByRole('button', { name: 'Cette année' }));
-    expect(within(period).queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    // « Tout » is a filter set: the figures of a filtered list.
+    expect(heading()).toStrictEqual(['Total', '77,00 €', '3 dépenses', 'ma part 20,00 €']);
+    // A second touch goes back to « 12 mois », not a filter.
+    await user.click(within(period).getByRole('button', { name: 'Tout' }));
+    expect(
+      within(period)
+        .getAllByRole('button', { pressed: true })
+        .map((choice) => choice.textContent),
+    ).toStrictEqual(['12 mois']);
     expect(screen.queryByRole('group', { name: 'Chiffres de la liste' })).toBeNull();
 
     await user.click(within(period).getByRole('button', { name: '30 jours' }));
     await user.click(within(period).getByRole('button', { name: 'Effacer la période' }));
     expect(titles()).toHaveLength(4);
+    expect(within(period).getByRole('button', { name: '12 mois' }).getAttribute('aria-pressed')).toBe('true');
 
     // A period alone turns the pills into the summary.
     await user.click(within(period).getByRole('button', { name: '30 jours' }));
@@ -385,7 +406,7 @@ describe('period of the filters', () => {
     // Opened again, on this month, with nothing picked.
     await user.click(within(period).getByRole('button', { name: 'Dates' }));
     expect(within(calendar).getByRole('heading', { name: 'Décembre 2026' })).toBeDefined();
-    expect(within(calendar).getByRole('button', { name: 'Toutes les dates' })).toBeDefined();
+    expect(within(calendar).getByRole('button', { name: 'Revenir aux 12 mois' })).toBeDefined();
     await user.click(within(calendar).getByRole('button', { name: 'Mois précédent' }));
     await user.click(within(calendar).getByRole('button', { name: 'mercredi 4 novembre 2026' }));
     // A day before the first while the last is set becomes the first.
@@ -421,9 +442,49 @@ describe('period of the filters', () => {
     ).toStrictEqual(['Du Choisir']);
     // Without a first day, « Au » cannot be framed.
     expect(within(calendar).getByRole('button', { name: 'Au Choisir' })).toHaveProperty('disabled', true);
-    await user.click(within(calendar).getByRole('button', { name: 'Toutes les dates' }));
+    await user.click(within(calendar).getByRole('button', { name: 'Revenir aux 12 mois' }));
     expect(titles()).toHaveLength(4);
     expect(within(period).getByRole('button', { name: 'Dates' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(period).getByRole('button', { name: '12 mois' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('the end of the list under « 12 mois »', () => {
+  // The day of the tests, 20 December 2026: the 12 months start on 21 December 2025. A dinner a year before to the day, on Bruno, and a train
+  // in June 2025 Alice paid for Chloé are older.
+  const older = [
+    change({ id: 'op-dinner', date: '2025-12-20', title: 'Dîner', payer: 'm1', lines: [['m2', 1_500]] }),
+    change({ id: 'op-train', date: '2025-06-01', title: 'Train', payer: 'm1', lines: [['m3', 4_000]] }),
+  ];
+  const openOld = () => openAsBruno(token, '/', { more: [...more, ...older] });
+  const end = () => screen.getByRole('button', { name: /plus ancienne/ });
+
+  it('counts the older operations, keeps the pills and my balance, and shows them all under « Tout », whose cross goes back', async () => {
+    const { user } = await openOld();
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
+    expect(screen.getByRole('group', { name: 'Filtrer la liste' })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Je dois .* au groupe/ })).toBeDefined();
+    expect(screen.getByRole('heading', { name: "Plus d'un an" })).toBeDefined();
+    expect(end().textContent).toBe('2 dépenses plus anciennesavant le 21 décembre 2025Afficher');
+
+    await user.click(end());
+    expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma', 'Dîner', 'Train']);
+    expect(screen.queryByRole('heading', { name: "Plus d'un an" })).toBeNull();
+    expect(screen.getByRole('button', { name: "Modifier les filtres : Tout l'historique" })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
+    expect(titles()).toHaveLength(4);
+    expect(end()).toBeDefined();
+  });
+
+  it('counts the older operations the pills keep, and none once they keep none', async () => {
+    const { user } = await openOld();
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    // The dinner alone concerns me.
+    expect(end().textContent).toContain('1 dépense plus ancienne');
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.type(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('searchbox'), 'pizza');
+    expect(screen.queryByRole('heading', { name: "Plus d'un an" })).toBeNull();
   });
 });
 
@@ -682,7 +743,7 @@ describe('tags of the filters', () => {
       [...screen.getByRole('region', { name: 'Chiffres clés' }).querySelectorAll('dt, dd')]
         .slice(0, 3)
         .map((element) => element.textContent.replace(/\s/g, ' ')),
-    ).toStrictEqual(['Dépensé par le groupe', '24,00 €', '1 dépense depuis le 3 novembre 2026']);
+    ).toStrictEqual(['Dépensé par le groupe', '24,00 €', '1 dépense sur les 12 derniers mois']);
   });
 
   it('drops from the filter a type deleted by another phone, the list widening as much', async () => {

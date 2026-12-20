@@ -87,11 +87,11 @@ describe('picking days', () => {
     expect(dayPlace(NO_DAYS, '2026-11-04')).toBe('out');
   });
 
-  it('opens on the days of the period, and applies the days picked or no period', () => {
+  it('opens on the days of the period, and applies the days picked or « 12 mois » once cleared', () => {
     expect(draftOf({ kind: 'last30' })).toBe(NO_DAYS);
     expect(draftOf({ kind: 'days', from: '2026-11-03' })).toStrictEqual({ from: '2026-11-03', editing: 'from' });
     expect(draftOf({ kind: 'days', from: '2026-11-03', to: '2026-11-16' })).toStrictEqual({ from: '2026-11-03', to: '2026-11-16', editing: 'from' });
-    expect(periodOf(NO_DAYS)).toStrictEqual({ kind: 'all' });
+    expect(periodOf(NO_DAYS)).toStrictEqual({ kind: 'last12' });
     expect(periodOf(pick('2026-11-03'))).toStrictEqual({ kind: 'days', from: '2026-11-03' });
     expect(periodOf(pick('2026-11-03', '2026-11-16'))).toStrictEqual({ kind: 'days', from: '2026-11-03', to: '2026-11-16' });
   });

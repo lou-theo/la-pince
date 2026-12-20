@@ -243,3 +243,43 @@
   color: var(--color-muted);
   text-decoration: line-through;
 }
+
+/* The last line under « 12 mois »: a button drawn as a card of the list, its icon in a round cell, « Afficher » in the accent. */
+.older {
+  width: 100%;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.olderIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-mine);
+  color: var(--color-muted);
+}
+
+.olderIcon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.olderShow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--color-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.olderShow svg {
+  color: inherit;
+}

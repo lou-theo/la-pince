@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { compactDay, dayHeading, formatRecordedDay } from '../model/dates.ts';
+import { compactDay, dayHeading, formatRecordedDay, fullDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
@@ -12,6 +12,7 @@ import { hasAdvanced, isActive, type ListFilter, listHeading, listing } from '..
 import { byDay, byRole, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
@@ -30,14 +31,17 @@ interface OperationListProps {
   readonly deleted: readonly DeletedOperation[];
   /** Shows the expenses I have to complete, by the filters « Me concerne » and « À compléter ». */
   readonly onComplete: () => void;
+  /** Sets the period to « Tout », from the end of a list under « 12 mois ». */
+  readonly onShowAll: () => void;
 }
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
  * does not count, deleted ones struck among them when the filter shows them, and the button to add an expense; above it, my balance, or what a
- * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days.
+ * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days;
+ * under « 12 mois », a last line that counts the older ones and shows them.
  */
-export function OperationList({ view, filter, deleted, onComplete }: OperationListProps): ReactNode {
+export function OperationList({ view, filter, deleted, onComplete, onShowAll }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
   const active = isActive(filter);
@@ -53,7 +57,7 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
       {filter.toComplete || hasAdvanced(filter) ? null : (
         <ToCompleteBanner expenses={byRole(toComplete, view.me).mine} view={view} icon={icon} onClick={onComplete} />
       )}
-      {shown.lines.length === 0 ? (
+      {shown.lines.length === 0 && shown.older === undefined ? (
         active ? (
           <p className={layout.muted}>{filter.toComplete && toComplete.length === 0 ? m.filters_empty_to_complete() : m.filters_empty()}</p>
         ) : (
@@ -100,6 +104,7 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
               </ul>
             </section>
           ))}
+          {shown.older === undefined ? null : <Older count={shown.older.count} before={shown.older.before} onShow={onShowAll} />}
         </div>
       )}
       <Link className={styles.add} href="/nouvelle-depense" aria-label={m.operations_add_expense()}>
@@ -108,6 +113,31 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
         </svg>
       </Link>
     </>
+  );
+}
+
+/** Under the heading « Plus d’un an », a line of the list that counts the lines before the 12 months and sets the period to « Tout ». */
+function Older({ count, before, onShow }: { readonly count: number; readonly before: string; readonly onShow: () => void }) {
+  return (
+    <section className={styles.day}>
+      <h2 className={styles.dayHeading}>{m.list_older_heading()}</h2>
+      <button className={`${styles.row ?? ''} ${styles.older ?? ''}`} type="button" onClick={onShow}>
+        <span className={styles.olderIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>
+        </span>
+        <span className={styles.main}>
+          <span className={styles.title}>{count === 1 ? m.list_older_one() : m.list_older({ count: String(count) })}</span>
+          <span className={styles.sub}>{m.list_older_before({ day: fullDay(before) })}</span>
+        </span>
+        <span className={styles.olderShow}>
+          {m.list_older_show()}
+          <Chevron />
+        </span>
+      </button>
+    </section>
   );
 }
 
