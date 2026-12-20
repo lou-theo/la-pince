@@ -48,7 +48,7 @@ Le formulaire de l'autre type remplace le formulaire quitté dans l'historique :
 
 La croix du formulaire atteint ramène à l'écran d'où le premier formulaire s'est ouvert : la liste pour une dépense, la fiche du membre ou les virements pour un remboursement ouvert de là. Ce retour passe par `?retour=` vers la page de remboursement et, vers une dépense ou un revenu, par `retour` dans l'état de l'entrée de l'historique, relu par `carriedBack` (`back.ts`) avec les mêmes écrans admis que `?retour=`.
 
-Tests : `OperationForm.test.tsx`, `IncomeForm.test.tsx` et `ReimbursementForm.test.tsx` (onglets à l'ajout et absents à la modification, passages, questions, focus, croix vers l'écran de départ), `back.test.ts` et `incomeForm.test.ts` (`carriedBack`, `amountCarried`) ; bout en bout dans `type-de-depense.spec.ts` (groupes `expense-type`, `expense-to-reimbursement`, `reimbursement-to-expense`) : passages hors ligne puis soldes au centime, double appui, retour du navigateur, et onglets entiers et touchables à 360 et 320 px.
+Tests : `TypeTabs.test.tsx`, `OperationForm.test.tsx`, `IncomeForm.test.tsx` et `ReimbursementForm.test.tsx` (onglets à l'ajout et absents à la modification, passages, questions, focus, croix vers l'écran de départ), `back.test.ts` et `incomeForm.test.ts` (`carriedBack`, `amountCarried`) ; bout en bout dans `type-de-depense.spec.ts` (groupes `expense-type`, `expense-to-reimbursement`, `reimbursement-to-expense`) : passages hors ligne puis soldes au centime, double appui, retour du navigateur, et onglets entiers et touchables à 360 et 320 px.
 
 ## Montants à part et parts à virgule
 

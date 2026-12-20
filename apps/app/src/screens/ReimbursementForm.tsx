@@ -31,8 +31,8 @@ interface ReimbursementFormProps {
 
 /**
  * The page of a reimbursement, new or to modify: who gives it and who receives it, each changed by touching its box, which opens the grid of the
- * members below; the amount and the day. Its title is not shown: “Remboursement” for a new one, kept as it was for one modified. A new one changes
- * to an expense or an income from the tabs of its band, the amount alone passing.
+ * members below; the amount and the day. The title of the operation is not shown: “Remboursement” for a new one, kept as it was for one modified. A
+ * new one changes to an expense or an income from the tabs of its band, the amount alone passing.
  */
 export function ReimbursementForm({ view, initial, opened, back }: ReimbursementFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
@@ -48,7 +48,8 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
   const [, navigate] = useLocation();
   const [asked, setAsked] = useState<'expense' | 'income'>();
   const amount = typedTotal(state);
-  // Its place in the history, as from an expense: going back from the other form does not open an emptied one, closing it leads where this one does.
+  // The other form takes this page's place in the history, as on any change of type: going back does not open an emptied one, and closing it leads
+  // where closing this page does.
   const toType = (type: 'expense' | 'income') => {
     const carried = amountCarried(state, { me: view.me, today });
     navigate(type === 'expense' ? '/nouvelle-depense' : '/nouveau-revenu', { replace: true, state: { carried, retour: back, ...FROM_TAB } });
@@ -75,11 +76,11 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
 
   return (
     <>
-      {opened === undefined ? (
-        <FormBar frame={frame} heading={m.operation_reimbursement()} />
-      ) : (
-        <FormBar frame={frame} heading={m.form_new_reimbursement()} type={{ current: 'reimbursement', onChoose: changeType }} />
-      )}
+      <FormBar
+        frame={frame}
+        heading={opened === undefined ? m.operation_reimbursement() : m.form_new_reimbursement()}
+        {...(opened === undefined ? {} : { type: { current: 'reimbursement', onChoose: changeType } })}
+      />
       <form
         id={frame.formId}
         ref={formRef}

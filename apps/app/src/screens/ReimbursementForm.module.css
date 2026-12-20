@@ -110,8 +110,8 @@
   animation: untouchable 0.4s;
 }
 
-/* The page may open under the finger, its members where « Remboursement » was in the sheet of the types: the second touch of a double touch must not
-   choose one (see `ConfirmSheet.module.css`). */
+/* The page may open under the finger, its members where the link that opened it was: the second touch of a double touch must not choose one (see
+   `ConfirmSheet.module.css`). */
 @keyframes untouchable {
   from,
   to {

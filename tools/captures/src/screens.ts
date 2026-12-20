@@ -3509,7 +3509,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'type-remboursement',
-    label: 'Remboursement depuis la feuille des types, le montant repris',
+    label: 'Remboursement depuis son onglet, le montant repris',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openNewExpense(page, demo);
       await page.locator('form input[inputmode="decimal"]').first().fill('26,00');

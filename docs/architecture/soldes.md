@@ -10,7 +10,7 @@ Neuve, la page porte les onglets du type dans son bandeau, à la place du titre 
 
 Un montant venu ainsi compte comme une saisie commencée : fermer la page demande « Abandonner cette saisie ? ».
 
-La grille des membres ignore les touchers pendant 0,4 s à son ouverture : sur un petit écran elle s'ouvre sous le doigt, et le second toucher d'un double appui sur « Remboursement » y choisirait quelqu'un.
+La grille des membres ignore les touchers pendant 0,4 s à son ouverture : sur un petit écran elle s'ouvre sous le doigt, et le second toucher d'un double appui sur le lien qui l'ouvre y choisirait quelqu'un.
 
 Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcul.md), le bandeau « Annuler » dans [interface.md](interface.md), les pastilles et la feuille « Rembourser Gaspard » de mes lignes à payer dans [groupe.md](groupe.md), section Moyens de remboursement.
 

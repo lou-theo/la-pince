@@ -33,8 +33,8 @@ export const fromReimbursementQuestion = (to: 'expense' | 'income', keepsAmount:
 });
 
 /**
- * Asks before the form of a new operation is left for that of another type which keeps only a part of it, opened as it mounts: the second touch of a
- * double touch on a tab, which lands on its backdrop, does not close it.
+ * Asks before the form of a new operation is left for that of another type which keeps only a part of it. Opened as it mounts, a `question` of
+ * `ConfirmSheet`: the second touch of a double touch on a tab lands on its backdrop and must not close it.
  */
 export function ChangeTypeSheet({
   question,
