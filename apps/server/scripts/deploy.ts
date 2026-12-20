@@ -7,7 +7,11 @@ import { exit } from 'node:process';
 import { appVersionOf } from '@la-pince/core';
 
 const version = await appVersionOf(readFileSync('../app/dist/sw.js'));
-const { status } = spawnSync('wrangler', ['deploy', '--config', 'wrangler.production.jsonc', '--var', `APP_VERSION:${version}`], {
+const { status, error } = spawnSync('wrangler', ['deploy', '--config', 'wrangler.production.jsonc', '--var', `APP_VERSION:${version}`], {
   stdio: 'inherit',
 });
+// Wrangler missing, or not started: told, rather than a silent failure.
+if (error !== undefined) {
+  throw error;
+}
 exit(status ?? 1);
