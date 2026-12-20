@@ -127,3 +127,30 @@ test('the balances week by week add up the demo group to the cent, the last week
     expect((await readTable(card)).rows.map(([label]) => label)).toStrictEqual(weeks('2026-10-31').map(({ label }) => label));
   }).toPass({ timeout: 10_000 });
 });
+
+test('the ringed week of the cursor scrolls under the band of the screen, not over it', async ({ page }, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), ME);
+  await openTab(page, 'Stats');
+  const card = page.getByRole('region', { name: 'Les soldes, semaine par semaine' });
+  await expect(card.getByRole('slider', { name: 'Semaine lue' })).toBeVisible();
+
+  // The page scrolled until the first ringed cell, the latest week's, sits halfway down the band: what the finger sees there is the band.
+  const seen = await card.evaluate((element) => {
+    const band = document.querySelector('header');
+    const cell = element.querySelector('[aria-hidden="true"] > div + div > i:last-child');
+    if (band === null || cell === null) {
+      return 'missing';
+    }
+    // Only a cell raised over its neighbours could cover the band: without that, the test would pass whatever the band.
+    if (getComputedStyle(cell).zIndex !== '1') {
+      return 'not the cursor';
+    }
+    const middle = band.getBoundingClientRect().top + band.getBoundingClientRect().height / 2;
+    window.scrollBy({ top: cell.getBoundingClientRect().top - middle, behavior: 'instant' });
+    const { left, width, top, height } = cell.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return hit === null ? 'nothing' : band.contains(hit) ? 'band' : hit === cell ? 'cell' : hit.tagName;
+  });
+  expect(seen).toBe('band');
+});
