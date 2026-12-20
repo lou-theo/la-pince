@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
-import { ASK_AGAIN_MS, startAppUpdate, watchAppVersion } from './appUpdate.ts';
+import { ASK_AGAIN_MS, followAppUpdates, startAppUpdate, watchAppVersion } from './appUpdate.ts';
 
 interface FakeHostOptions {
   readonly controlled?: boolean;
@@ -326,5 +326,27 @@ describe('watchAppVersion', () => {
     const fetchFn = vi.fn(() => Promise.resolve(answer));
     expect(await watchAppVersion(fetchFn)('/api/groups/t', { method: 'GET' })).toBe(answer);
     expect(fetchFn).toHaveBeenCalledExactlyOnceWith('/api/groups/t', { method: 'GET' });
+  });
+
+  it('tells the page that follows new versions the version each answer names', async () => {
+    const update = vi.fn(() => Promise.resolve());
+    const registration = Object.assign(new EventTarget(), { update, waiting: null, installing: null });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: Object.assign(new EventTarget(), {
+        controller: null,
+        getRegistration: () => Promise.resolve(registration),
+        ready: Promise.resolve(registration),
+      }),
+    });
+    followAppUpdates();
+    const answering = (version: string) => () => Promise.resolve(new Response('{}', { headers: { 'App-Version': version } }));
+    await watchAppVersion(answering('v1'))('/api/groups/t');
+    await watchAppVersion(answering('v1'))('/api/groups/t');
+    expect(update).not.toHaveBeenCalled();
+    await watchAppVersion(answering('v2'))('/api/groups/t');
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledOnce();
+    });
   });
 });
