@@ -170,10 +170,16 @@ test('a reimbursement opened from the transfers passes its amount alone to an ex
   await typeTab(page, 'Dépense').click();
   await question.getByRole('button', { name: 'Passer en dépense' }).click();
   await expect(typeTab(page, 'Dépense')).toHaveAttribute('aria-current', 'page');
+  await expect(typeTab(page, 'Dépense')).toBeFocused();
   await expect(amount).toHaveValue('12,30');
   await fillTitle(page, 'Courses rendues');
-  await page.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
+  // Back from the split's step, the tabs, mounted again, do not take the focus a second time.
+  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Revenir à la dépense' }).click();
+  await expect(typeTab(page, 'Dépense')).toBeVisible();
+  await expect(typeTab(page, 'Dépense')).not.toBeFocused();
+  await page.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Courses rendues' })).toBeVisible();
   const expected = new Map(before);

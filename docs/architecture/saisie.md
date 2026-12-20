@@ -26,7 +26,7 @@ Les onglets sont un `nav` nommé « Type », fait de boutons et non de liens (un
 
 L'onglet en cours ne fait rien quand on le touche : le second toucher d'un double appui retombe au même endroit du formulaire suivant, sur son onglet en cours. Les onglets sont désactivés pendant l'enregistrement, comme la croix.
 
-Atteint par un onglet, le formulaire suivant met le focus sur son onglet en cours (`FROM_TAB`, écrit dans l'état de l'entrée de l'historique), au lieu de le laisser tomber sur la page.
+Atteint par un onglet, le formulaire suivant met le focus sur son onglet en cours (`FROM_TAB`, écrit dans l'état de l'entrée de l'historique), au lieu de le laisser tomber sur la page ; une fois seulement, la marque retirée de l'état aussitôt, pour que le retour de l'étape de la répartition ne reprenne pas le focus.
 
 Les onglets s'écrivent à 15 px, 14 px sous 380 px de large ; trop larges à côté de la croix (320 px), ils passent sur une ligne à eux sous elle, par le retour à la ligne du bandeau (`flex-wrap`), sans être tronqués.
 

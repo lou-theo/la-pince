@@ -34,9 +34,13 @@ export function TypeTabs({
 }): ReactNode {
   const currentTab = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Reached from a tab, the focus would fall on the page: it stays on the tabs, on the one that now applies.
-    if (fromTab(window.history.state)) {
+    // Reached from a tab, the focus would fall on the page: it stays on the tabs, on the one that now applies. Once only: the tabs mount again on
+    // the way back from the split's step, where the focus is not theirs to take.
+    const state: unknown = window.history.state;
+    if (fromTab(state)) {
       currentTab.current?.focus();
+      const { fromTab: _taken, ...rest } = state;
+      window.history.replaceState(rest, '');
     }
   }, []);
   return (
@@ -62,4 +66,5 @@ export function TypeTabs({
   );
 }
 
-const fromTab = (state: unknown): boolean => typeof state === 'object' && state !== null && 'fromTab' in state && state.fromTab === true;
+const fromTab = (state: unknown): state is { readonly fromTab: true } =>
+  typeof state === 'object' && state !== null && 'fromTab' in state && state.fromTab === true;
