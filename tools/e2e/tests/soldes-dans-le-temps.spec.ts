@@ -48,12 +48,12 @@ test('the curve of my balance adds up the demo group to the cent on each day, it
   const card = page.getByRole('region', { name: 'Les soldes dans le temps' });
   await expect(card.getByText("Aujourd'hui :", { exact: true })).toBeVisible();
 
-  // « 12 mois »: from 30 November 2025, which keeps the beers of the 25th, every operation since the beginning of the group counted.
+  // « 12 mois »: from 30 November 2025. My balance is still 0 on that day, so « 30 jours » below is the check that the days before the period count.
   const expected = expectedCurve('Agathe', '2025-11-30');
   await checkCurve(page, expected);
   const last = expected.at(-1)?.[1];
   // My pill says what I owe today in words, the curve's last point.
-  expect(-cents((await card.getByText(/^Moi, doit, /).textContent()) ?? '')).toBe(last);
+  expect(-cents(((await card.getByText(/^Moi, doit, /).textContent()) ?? '').replace('Moi, doit, ', ''))).toBe(last);
 
   // « 30 jours »: from 31 October, the operations before it in its first point.
   await page.getByRole('button', { name: 'Filtres' }).click();
