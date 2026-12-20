@@ -16,7 +16,7 @@ Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcu
 
 ## Modèle
 
-« C'est payé » (`settle.ts` : remboursement d'un virement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
+« C'est payé » (`settle.ts` : enregistrement d'un remboursement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
 
 Les remboursements suggérés de l'app tiennent compte des invités : `transfers` (`group.ts`) passe au cœur le « Règle avec » de chaque membre tel que `honouredReferents` le retient (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md), section Invités).
 

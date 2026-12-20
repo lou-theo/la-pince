@@ -80,7 +80,7 @@ Tout ce qui reste une fois rendu, en une ou plusieurs fois, les soldes reviennen
 
 Le receveur proposé (`refundReceiver`) est une seule personne, celle qui a payé le plus ; à égalité, moi si j'en suis, sinon le premier payeur saisi.
 
-**Remboursements suggérés** (`suggestTransfers`) : algorithme glouton de Spliit, créanciers puis débiteurs dans un ordre fixe ; un virement suggéré une fois fait laisse les suivants inchangés.
+**Remboursements suggérés** (`suggestTransfers`) : algorithme glouton de Spliit, créanciers puis débiteurs dans un ordre fixe ; un remboursement suggéré une fois fait laisse les suivants inchangés.
 
 **Invités** : le second paramètre de `suggestTransfers`, facultatif, dit avec qui chaque invité règle, tel que `honouredReferents` le donne ; chaque invité sort du glouton et son solde s'ajoute à celui de ce membre, un invité ou un membre absent des soldes comptant pour 0 (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md)).
 
@@ -88,7 +88,7 @@ Chaque invité à solde non nul a un seul remboursement suggéré, marqué par s
 
 Par défense, `suggestTransfers` ignore aussi un « Règle avec » vers un membre qui en a lui-même un, soi compris : une map passée brute ne forme jamais de chaîne.
 
-Un remboursement entre un invité et son membre, entier, partiel ou en trop, laisse les virements du glouton inchangés, seul celui de l'invité changeant ; testé au centime sur le corpus en enregistrant chaque virement suggéré un par un dans quatre ordres, et par propriétés.
+Un remboursement entre un invité et son membre, entier, partiel ou en trop, laisse les virements du glouton inchangés, seul celui de l'invité changeant ; testé au centime sur le corpus en enregistrant chaque remboursement suggéré un par un dans quatre ordres, et par propriétés.
 
 ### Centime restant et plafonds
 
