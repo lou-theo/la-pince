@@ -477,7 +477,7 @@ describe('a group as one of its members', () => {
     ]);
     expect(screen.getByText('Les rentiers')).toBeDefined();
     expect(screen.getByText('Au bagne')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Pour tout solder · 2 virements suggérés' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Pour tout solder · 2 remboursements suggérés' }).getAttribute('href')).toBe(
       `/g/${token}/soldes/virements`,
     );
     cleanup();
