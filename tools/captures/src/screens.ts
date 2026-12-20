@@ -3361,8 +3361,8 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques : une taille des dépenses touchée, sa ligne et son segment de la bande, et le lien vers ses dépenses',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
-      // « 25 à 50 € ».
-      await page.locator('main section').nth(4).locator('button[aria-pressed]').nth(2).click({ timeout: 2000 });
+      // « Moins de 10 € »: the last block of the tab without tags, whose lower lines stay under the menu.
+      await page.locator('main section').nth(4).locator('button[aria-pressed]').first().click({ timeout: 2000 });
       await scrollToBlock(page, 4);
     },
   },
