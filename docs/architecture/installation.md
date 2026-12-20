@@ -82,9 +82,17 @@ Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de b
 
 ## Mise à jour de l'app
 
-Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`, `src/screens/UpdateScreen.tsx` ; décision [Écran de mise à jour](../decisions/ecran-de-mise-a-jour.md).
+Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`, `src/screens/UpdateScreen.tsx`, `apps/server/scripts/deploy.ts`, `appVersionOf` du cœur ; décisions [Écran de mise à jour](../decisions/ecran-de-mise-a-jour.md), [Version de l'app dans l'API](../decisions/version-de-l-app-dans-l-api.md).
 
 Le navigateur cherche une nouvelle version au lancement de l'app, et la page la redemande à chaque retour au premier plan, une app installée pouvant rester ouverte en arrière-plan des jours.
+
+Chaque réponse de l'API nomme la version de l'app que sert l'instance (en-tête `App-Version`) : les 16 premiers octets du SHA-256 du `sw.js` de la construction, en base64url, que le script de déploiement donne au Worker (`APP_VERSION`). Un Worker publié sans elle (développement, tests du serveur, `wrangler deploy` lancé seul) n'envoie pas l'en-tête.
+
+L'app retient la première version lue après son chargement, sur les réponses que reçoit son client de l'API (`watchAppVersion`) ; quand une réponse en nomme une autre, la page cherche une nouvelle version, une fois par version lue. Une page restée affichée la trouve ainsi à la relecture du groupe qui suit le déploiement, au plus tard 30 secondes après.
+
+La recherche se refait à la réponse suivante quand le serveur n'a pas répondu, ou quand elle n'a rien trouvé alors qu'aucune nouvelle version n'est en route (instance qui sert encore l'ancien `sw.js` juste après un déploiement), au plus quatre fois par version (`MAX_LOOKS`, quatre relectures d'une page restée affichée) ; une nouvelle version déjà trouvée, qui attend la fin d'une saisie, n'en relance aucune. Une installation qui échoue ne se retente qu'au lancement ou au retour au premier plan suivants, comme le veut la décision de l'écran de mise à jour.
+
+Une app lancée hors ligne, dont la première réponse arrive après un déploiement, retient la nouvelle version comme la sienne : elle ne la trouve qu'au retour au premier plan suivant. À l'inverse, une page dont la première réponse vient encore de l'ancien Worker cherche quatre fois une version qu'elle exécute déjà, sans écran.
 
 Dès qu'un nouveau service worker s'installe alors que la page est déjà contrôlée par l'ancien (`updatefound`, ou un service worker déjà en cours d'installation ou installé quand la page démarre), l'écran « La Pince se met à jour » couvre toute l'app jusqu'au rechargement ; passé 5 secondes (`SLOW_UPDATE_MS`), il dit que la connexion est lente.
 
@@ -105,6 +113,8 @@ Les requêtes que la page envoie pour remplir elle-même un cache (`loadInTurn` 
 Sous Chromium, une requête de la page envoyée à l'instant où l'ancien service worker est arrêté pour céder la place, quelle qu'elle soit, le fait redémarrer et laisse le nouveau « installed », malgré `skipWaiting`, jusqu'à ce que le navigateur lâche l'ancien (mesuré : plus de 48 s, cinq minutes lors d'un préchargement ; arrivé aussi sur les lectures du groupe qu'envoie un retour au premier plan ; cause interne au navigateur non établie) ; un nouveau `skipWaiting` l'active aussitôt. La page suit donc chaque nouveau service worker : resté « installed » une seconde, alors qu'il est activé en quelques millisecondes d'ordinaire, elle lui demande de reprendre la main (`skipWaitingMessage`), puis chaque seconde tant qu'il le reste.
 
 ### Test de bout en bout
+
+Nouvelle version trouvée par une page restée affichée, sans retour au premier plan, à la relecture du groupe qui suit le déploiement, qui recharge la page.
 
 Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours sans écran de mise à jour puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; nouvelle version dont un fichier répond en 1,5 s (`e2e-delay`, [tests.md](tests.md)), qui montre l'écran de mise à jour puis recharge la page, ou le retire sans recharger quand ce fichier manque ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
 

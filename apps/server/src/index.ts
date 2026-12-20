@@ -1,6 +1,7 @@
 import {
   adminGroupSchema,
   type ApiError,
+  APP_VERSION_HEADER,
   captureVersion,
   captureVersionSchema,
   changesQuerySchema,
@@ -82,6 +83,8 @@ import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag
 export interface Env extends NotificationEnv {
   /** Secret of the admin route; the route refuses everything when it is not set. */
   readonly ADMIN_TOKEN?: string;
+  /** Version of the app the instance serves, given by the deployment script (`scripts/deploy.ts`); without it, no answer names one. */
+  readonly APP_VERSION?: string;
   /** KV namespace of the members' photos; without it the instance keeps no photos (`photos_disabled`) and the group shows none. */
   readonly PHOTOS?: KVNamespace;
 }
@@ -154,6 +157,16 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
 }
 
 const app = new Hono<{ Bindings: Env }>();
+
+// Set once the route has answered, so that every answer carries it, errors and photos included: a page left open compares it with the first one it
+// read and looks for a new version of the app when it changes.
+app.use('/api/*', async (context, next) => {
+  await next();
+  const version = context.env.APP_VERSION;
+  if (version !== undefined && version !== '') {
+    context.header(APP_VERSION_HEADER, version);
+  }
+});
 
 app.get('/api/groups/:token', async (context) => {
   const groupId = await findGroup(context);

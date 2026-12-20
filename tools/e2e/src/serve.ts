@@ -2,6 +2,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 
+import { APP_VERSION_HEADER } from '@la-pince/core';
+
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -30,9 +32,13 @@ export function delayFor(path: string): number {
 
 /**
  * Serves the built app as the host will, files read from disk at each request (a test changes the service worker under a running server), and
- * passes `/api` to the Worker. Gives the address it listens on.
+ * passes `/api` to the Worker once `beforeApi` is done. Gives the address it listens on.
  */
-export async function serveApp(dist: string, apiUrl: string): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
+export async function serveApp(
+  dist: string,
+  apiUrl: string,
+  beforeApi: () => Promise<void>,
+): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
   const server: Server = createServer((request, response) => {
     void (async () => {
       const path = request.url ?? '/';
@@ -41,14 +47,15 @@ export async function serveApp(dist: string, apiUrl: string): Promise<{ readonly
         for await (const chunk of request) {
           chunks.push(chunk as Buffer);
         }
+        await beforeApi();
         const answer = await fetch(new URL(path, apiUrl), {
           method: request.method ?? 'GET',
           headers: { 'Content-Type': request.headers['content-type'] ?? 'application/json' },
           ...(chunks.length > 0 ? { body: Buffer.concat(chunks) } : {}),
         });
-        // The headers the app depends on: a photo's cache rules and its type, which the browser must not guess.
+        // The headers the app depends on: a photo's cache rules and its type, which the browser must not guess, and the version of the app.
         const relayed = Object.fromEntries(
-          ['cache-control', 'x-content-type-options'].flatMap((name) => {
+          ['cache-control', 'x-content-type-options', APP_VERSION_HEADER].flatMap((name) => {
             const value = answer.headers.get(name);
             return value === null ? [] : [[name, value]];
           }),
