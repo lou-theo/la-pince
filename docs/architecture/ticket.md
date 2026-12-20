@@ -502,7 +502,9 @@ Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tap�
 
 En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée, les lignes lues se donnant à l'étape suivante, ni le bouton d'enregistrement : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
 
-« Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu ou à l'arrêt, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+« Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+
+À l'étape de la répartition, une capture ajoutée pendant un import se lit sous ce même bandeau, lien compris, jusqu'à ce que la commande soit relue : il retire alors tout le ticket, pas la seule capture ajoutée.
 
 Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend.
 

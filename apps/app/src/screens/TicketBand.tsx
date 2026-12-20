@@ -29,7 +29,7 @@ const invalidNote = (count: number) => (count === 1 ? m.ticket_invalid_some_one(
 
 /**
  * « Remplir depuis un ticket », at the top of a new expense before any capture is chosen (decision of the import, point 1): it opens the gallery, in
- * the touch itself, without which Safari does not open it. The band of the captures takes its place.
+ * the touch itself, without which Safari does not open it.
  */
 export function ReceiptCard({ onOpen }: { readonly onOpen: () => void }): ReactNode {
   return (
@@ -48,8 +48,7 @@ export function ReceiptCard({ onOpen }: { readonly onOpen: () => void }): ReactN
         <path d="M9 8h6M9 12h6" />
       </svg>
       <span className={styles.text}>
-        <span className={styles.title}>{m.ticket_card()}</span>
-        <span className={styles.hint}>{m.ticket_card_hint()}</span>
+        <span className={styles.title}>{m.ticket_card()}</span> <span className={styles.hint}>{m.ticket_card_hint()}</span>
       </span>
     </button>
   );
@@ -144,6 +143,7 @@ export function ExpenseBand({
             {m.ticket_several({ count: String(band.orders.length) })}
           </p>
           <p className={styles.severalText}>{m.ticket_several_text({ orders: ordersText(band.orders) })}</p>
+          {captures.kept === undefined ? <Without captures={captures} onWithout={onWithout} /> : null}
         </section>
       </>
     );
@@ -201,20 +201,12 @@ function ExpenseHint({
     return (
       <>
         <span className={styles.hint}>{band.kind === 'offline' ? m.ticket_offline_reason() : m.ticket_failed_reason()}</span>
-        {/* Captures added to a saved expense: the way out takes them out, the expense staying as it was. */}
-        <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
-          {captures.kept === undefined ? m.ticket_without() : m.ticket_cancel_add()}
-        </button>
+        <Without captures={captures} onWithout={onWithout} />
       </>
     );
   }
   // The receipt is no type to leave: an import is let go from its band, whatever the reading has come to (decision of the import, point 29).
-  const without =
-    captures.kept === undefined ? (
-      <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
-        {m.ticket_without()}
-      </button>
-    ) : null;
+  const without = captures.kept === undefined ? <Without captures={captures} onWithout={onWithout} /> : null;
   if (band.kind === 'preparing' || band.kind === 'reading') {
     const done = band.kind === 'reading' ? (band.current - 1) / band.total : 0;
     return (
@@ -246,6 +238,15 @@ function ExpenseHint({
       <AmountDiffers state={state} onTakeAmount={onTakeAmount} />
       {without}
     </>
+  );
+}
+
+/** The way out of the captures: back to a plain expense; for captures added to a saved expense, them out, the expense staying as it was. */
+function Without({ captures, onWithout }: { readonly captures: TicketCaptures; readonly onWithout: () => void }) {
+  return (
+    <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
+      {captures.kept === undefined ? m.ticket_without() : m.ticket_cancel_add()}
+    </button>
   );
 }
 

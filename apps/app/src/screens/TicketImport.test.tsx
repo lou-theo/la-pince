@@ -413,6 +413,21 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
     expect(screen.queryByText('Lecture… capture 1 sur 1')).toBeNull();
     expect(screen.getByRole('button', { name: /^Remplir depuis un ticket/ })).toBeDefined();
+    // The reading that ends afterwards fills nothing, and a new import reads.
+    reader.held.get('paulette.png')?.();
+    await user.click(screen.getByRole('button', { name: /^Remplir depuis un ticket/ }));
+    await user.upload(gallery(), picture('promo.png'));
+    expect(await screen.findByText('1 capture lue')).toBeDefined();
+    expect(screen.getByText(shown(`57,18${nbsp}€ payés, 8,00${nbsp}€ de remise`))).toBeDefined();
+  });
+
+  it('goes on without the receipt from the pause on two orders, the order read before asked about', async () => {
+    const { user } = await importing('paulette.png', 'comptoir.png');
+    await screen.findByText('Ces captures viennent de 2 commandes');
+    await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
+    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    expect(screen.queryByText('Ces captures viennent de 2 commandes')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Remplir depuis un ticket/ })).toBeDefined();
   });
 
   it('asks nothing about the read lines while the expense is saved', async () => {

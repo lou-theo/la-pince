@@ -10,7 +10,7 @@
   background: var(--color-surface);
 }
 
-/* « Remplir depuis un ticket », in the place of the band before any capture: dashed, a way to fill the expense rather than a field of it. */
+/* « Remplir depuis un ticket », in the place of the band before any capture: a way to fill the expense rather than a field of it. */
 .card {
   display: flex;
   align-items: center;
