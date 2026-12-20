@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Files each test that failed in an attempt of this run, end to end or unit, as an issue labelled `instable`, one per test, or comments on its open issue.
+# Files each test that failed in an attempt of this run, end to end or unit, as an issue of type `Instable`, one per test, or comments on its open issue.
 # Usage: instables.sh <attempt> <reason> [<later attempt>]: with a later attempt, only the jobs that passed in it, the others failing still.
 # KANBAN_TOKEN, a token with the `project` and `read:org` scopes, puts each issue opened in the column « À cadrer » of project KANBAN_PROJECT of KANBAN_OWNER: the
 # workflow's own token cannot reach a project. INSTABLES_GH replaces gh, for instables.test.sh.
@@ -25,8 +25,7 @@ if [ -z "$jobs" ]; then
   exit 0
 fi
 
-$gh label create instable --color D93F0B --description "Test instable" --force > /dev/null
-open=$($gh issue list --label instable --state open --limit 500 --json number,title)
+open=$($gh issue list --type Instable --state open --limit 500 --json number,title)
 if [ -n "${KANBAN_TOKEN-}" ]; then
   # A token refused or expired leaves the issues filed, out of the kanban.
   if ! { project=$(GH_TOKEN=$KANBAN_TOKEN $gh project view "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --format json --jq .id) &&
@@ -39,10 +38,9 @@ if [ -n "${KANBAN_TOKEN-}" ]; then
 else
   echo "::warning::No KANBAN_TOKEN: the issues opened are left out of the kanban."
 fi
-# The kanban's rule for an issue of this kind: type Run, column « À cadrer ». A failure leaves the issue filed, told as a warning.
+# The kanban's rule for an issue of this kind: column « À cadrer ». A failure leaves the issue filed, told as a warning.
 kanban() {
   local url=$1 item
-  $gh issue edit "$url" --type Run > /dev/null || echo "::warning::$url: type Run not set."
   if [ -n "${KANBAN_TOKEN-}" ]; then
     if ! item=$(GH_TOKEN=$KANBAN_TOKEN $gh project item-add "$KANBAN_PROJECT" --owner "$KANBAN_OWNER" --url "$url" --format json --jq .id); then
       echo "::warning::$url: not added to the kanban."
@@ -62,7 +60,7 @@ file() {
   if [ -n "$number" ]; then
     $gh issue comment "$number" --body "$note"
   else
-    url=$($gh issue create --title "$title" --label instable --body "$(printf '%s\n\n%s' \
+    url=$($gh issue create --title "$title" --type Instable --body "$(printf '%s\n\n%s' \
       "Contexte : $note" \
       "Objectif : trouver la cause et rendre le test stable, sans relance automatique (docs/architecture/tests.md). Chaque nouvel échec de ce test s'ajoute ici en commentaire.")")
     open=$(jq --arg title "$title" --argjson number "${url##*/}" '. + [{number: $number, title: $title}]' <<< "$open")

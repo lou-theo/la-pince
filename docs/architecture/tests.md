@@ -37,7 +37,7 @@ Repères : `.github/scripts/instables.sh`, job `instables` de `.github/workflows
 
 Aucune relance automatique : un test qui passe à la seconde tentative cacherait un défaut de l'app ou du test.
 
-Un test instable, de bout en bout ou unitaire, a son issue, ouverte par la CI avec l'étiquette `instable` : quand un test échoue sur `main`, où sa PR passait (instabilité supposée, une régression échouant aussi à la relance), ou quand un job de tests d'une PR (`controles`, `e2e`) passe à la relance après un échec ou un dépassement de délai, l'autre pouvant échouer encore.
+Un test instable, de bout en bout ou unitaire, a son issue, ouverte par la CI avec le type `Instable` : quand un test échoue sur `main`, où sa PR passait (instabilité supposée, une régression échouant aussi à la relance), ou quand un job de tests d'une PR (`controles`, `e2e`) passe à la relance après un échec ou un dépassement de délai, l'autre pouvant échouer encore.
 
 Une issue par test, les deux moteurs ensemble ; chaque nouvel échec du même test la commente, avec le lien du run et, pour un test de bout en bout, de sa trace.
 
@@ -45,13 +45,15 @@ Les tests en échec se lisent dans les annotations du job : celles du reporter d
 
 Un job en échec sans test nommé (délai dépassé, ou échec hors d'un test : format, lint, types, couverture) a son issue à lui ; un job annulé à la main ou par un push plus récent n'en a pas.
 
-L'issue ouverte prend le type `Run`, posé avec le jeton de la CI, et va dans la colonne « À cadrer » du kanban « La Pince » (projet 2 du propriétaire du repo), par le secret `KANBAN_TOKEN` : le jeton de la CI n'a pas accès aux projets GitHub.
+Le type `Instable` se crée à la main, une fois, dans les types d'issue du propriétaire du repo : sans lui, la création de l'issue échoue et le job `instables` avec.
+
+L'issue, créée avec son type par le jeton de la CI, va dans la colonne « À cadrer » du kanban « La Pince » (projet 2 du propriétaire du repo), par le secret `KANBAN_TOKEN` : le jeton de la CI n'a pas accès aux projets GitHub.
 
 `KANBAN_TOKEN` est un secret du repo (Settings, Secrets and variables, Actions), pas de l'environnement `production` : un jeton « classic » du compte propriétaire du kanban, aux seuls droits `project` et `read:org`, à renouveler avant son expiration.
 
 `read:org` sert à `gh project` : pour savoir si le propriétaire est un compte ou une organisation, il interroge les deux, et sans ce droit la question sur l'organisation est refusée au lieu de répondre « introuvable », ce qui l'arrête sur « unknown owner type ».
 
-Chaque raté laisse l'issue ouverte, avec un avertissement dans le job `instables` : secret absent, refusé ou expiré (issue hors du kanban), ajout ou colonne refusés, type non posé ; la carte se range alors à la main.
+Chaque raté laisse l'issue ouverte, avec un avertissement dans le job `instables` : secret absent, refusé ou expiré (issue hors du kanban), ajout ou colonne refusés ; la carte se range alors à la main.
 
 ## Performance
 
