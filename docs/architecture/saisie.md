@@ -28,7 +28,7 @@ L'onglet en cours ne fait rien quand on le touche : le second toucher d'un doubl
 
 Atteint par un onglet, le formulaire suivant met le focus sur son onglet en cours (`FROM_TAB`, écrit dans l'état de l'entrée de l'historique), au lieu de le laisser tomber sur la page ; une fois seulement, la marque retirée de l'état aussitôt, pour que le retour de l'étape de la répartition ne reprenne pas le focus.
 
-Les onglets s'écrivent à 15 px, 14 px sous 380 px de large ; trop larges à côté de la croix (320 px), ils passent sur une ligne à eux sous elle, par le retour à la ligne du bandeau (`flex-wrap`), sans être tronqués.
+Les onglets s'écrivent à 15 px, 14 px sous 380 px de large ; trop larges à côté de la croix, ils passent sur une ligne à eux sous elle, par le retour à la ligne du bandeau (`flex-wrap`), sans être tronqués ; à 320 px, cela dépend de la police du téléphone (`system-ui`) : sous la croix avec celle d'Apple, à côté avec une plus étroite, comme celle des machines Linux de la CI.
 
 Le ticket n'est pas un type : il remplit une dépense depuis la carte « Remplir depuis un ticket », en tête de l'étape d'une nouvelle dépense ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense).
 

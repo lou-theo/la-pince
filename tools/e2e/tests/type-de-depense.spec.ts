@@ -190,7 +190,7 @@ test('a reimbursement opened from the transfers passes its amount alone to an ex
 });
 
 for (const width of [360, 320]) {
-  test(`the tabs stay whole and touchable at ${String(width)} px, beside the cross or on a line of their own under it`, async ({ page }, info) => {
+  test(`the tabs stay whole and touchable at ${String(width)} px, on one line beside the cross or under it`, async ({ page }, info) => {
     // Read only: the group of the first test serves.
     const token = tokenFor(info.project.name, 'expense-type');
     await page.setViewportSize({ width, height: 640 });
@@ -201,6 +201,7 @@ for (const width of [360, 320]) {
     if (close === null) {
       throw new Error('the cross is on screen');
     }
+    const tops = new Set<number>();
     for (const name of ['Dépense', 'Remboursement', 'Revenu'] as const) {
       const tab = typeTab(page, name);
       expect(await tab.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px');
@@ -214,10 +215,14 @@ for (const width of [360, 320]) {
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       expect(box.height).toBeGreaterThanOrEqual(44);
       if (width === 320) {
-        expect(box.y).toBeGreaterThanOrEqual(close.y + close.height);
+        // Whether they fit beside the cross depends on the phone's font (system-ui): under it, or beside it, never over it.
+        expect(box.y >= close.y + close.height || box.x >= close.x + close.width).toBe(true);
       } else {
         expect(box.y).toBeLessThan(close.y + close.height);
       }
+      tops.add(box.y);
     }
+    // One line of tabs, never split between two.
+    expect(tops.size).toBe(1);
   });
 }
