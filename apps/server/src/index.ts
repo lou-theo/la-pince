@@ -890,7 +890,7 @@ app.get('/g/*', async (context) => {
     .where(eq(groups.tokenHash, await sha256(token.data)))
     .get()
     .catch((error: unknown) => {
-      console.error(error);
+      log({ preview: 'not_read', error: String(error) });
       return undefined;
     });
   if (group === undefined) {
