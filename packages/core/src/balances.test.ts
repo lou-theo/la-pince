@@ -3,10 +3,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { computeBalances } from './balances.ts';
+import { balanceHistory, balancesOn, computeBalances } from './balances.ts';
 import { computeEffect, type Effect } from './effect.ts';
 import { fullEntrySchema } from './entry.ts';
-import { operationIdSchema } from './ids.ts';
+import { memberIdSchema, operationIdSchema } from './ids.ts';
 
 const evenly = (operationId: string, payer: string, total: number, members: string[], kind = 'expense'): Effect =>
   computeEffect(
@@ -76,6 +76,112 @@ describe('computeBalances', () => {
             .reduce((sum, share) => sum + share.amount, 0);
           expect(balance).toBe(paid - owed);
         }
+      }),
+    );
+  });
+});
+
+describe('balanceHistory and balancesOn', () => {
+  // Alice pays 30,00 € for her and Bruno on the 3rd, Bruno 12,00 € for the three of them on the 10th; Carol joins on the 10th.
+  const dinner = { date: '2026-03-03', effect: evenly('e1', 'alice', 3000, ['alice', 'bob']) };
+  const taxi = { date: '2026-03-10', effect: evenly('e2', 'bob', 1200, ['alice', 'bob', 'carol']) };
+  const history = balanceHistory([taxi, dinner]);
+  const carol = memberIdSchema.parse('carol');
+
+  it('steps once per day that has operations, oldest first, whatever the order given', () => {
+    expect(history).toStrictEqual([
+      {
+        day: '2026-03-03',
+        balances: new Map([
+          ['alice', 1500],
+          ['bob', -1500],
+        ]),
+      },
+      {
+        day: '2026-03-10',
+        balances: new Map([
+          ['alice', 1100],
+          ['bob', -700],
+          ['carol', -400],
+        ]),
+      },
+    ]);
+  });
+
+  it('counts every operation up to the day, those before a window included, and nothing after', () => {
+    expect(balancesOn(history, '2026-03-02')).toStrictEqual(new Map());
+    expect(balancesOn(history, '2026-03-03')).toStrictEqual(
+      new Map([
+        ['alice', 1500],
+        ['bob', -1500],
+      ]),
+    );
+    // A day without operations keeps the balances of the day before; a window opening on the 5th starts from them, not from zero.
+    expect(balancesOn(history, '2026-03-05')).toStrictEqual(
+      new Map([
+        ['alice', 1500],
+        ['bob', -1500],
+      ]),
+    );
+    expect(balancesOn(history, '2026-03-10').get(carol)).toBe(-400);
+    expect(balancesOn(history, '2027-01-01')).toStrictEqual(history[1]?.balances);
+  });
+
+  it('leaves a member who joined late out of the days before their first operation', () => {
+    expect(balancesOn(history, '2026-03-09').has(carol)).toBe(false);
+  });
+
+  it('sums the operations of a same day into a single step, reimbursements and incomes as the balances do', () => {
+    const day = '2026-04-01';
+    const sameDay = [
+      { date: day, effect: evenly('e1', 'alice', 3000, ['alice', 'bob']) },
+      { date: day, effect: evenly('r1', 'bob', 1500, ['alice'], 'reimbursement') },
+      { date: day, effect: evenly('i1', 'carol', 900, ['alice', 'bob', 'carol'], 'income') },
+    ];
+    const steps = balanceHistory(sameDay);
+    expect(steps).toStrictEqual([
+      {
+        day,
+        balances: new Map([
+          ['alice', 300],
+          ['bob', 300],
+          ['carol', -600],
+        ]),
+      },
+    ]);
+    expect(steps[0]?.balances).toStrictEqual(computeBalances(sameDay.map(({ effect }) => effect)));
+  });
+
+  it('has no step without operations', () => {
+    expect(balanceHistory([])).toStrictEqual([]);
+    expect(balancesOn([], '2026-03-03')).toStrictEqual(new Map());
+  });
+
+  const members = ['alice', 'bob', 'carol', 'dave'];
+  const dayOf = fc.integer({ min: 1, max: 28 }).map((day) => `2026-02-${String(day).padStart(2, '0')}`);
+  const dated = fc.array(
+    fc.record({
+      operationId: fc.uuid(),
+      date: dayOf,
+      payer: fc.constantFrom(...members),
+      total: fc.integer({ min: 1, max: 10_000_000 }),
+      involved: fc.uniqueArray(fc.constantFrom(...members), { minLength: 1 }),
+      kind: fc.constantFrom('expense', 'reimbursement', 'income'),
+    }),
+    { maxLength: 30 },
+  );
+
+  it('gives on any day the balances of the operations dated up to it, the last step those of every operation', () => {
+    fc.assert(
+      fc.property(dated, dayOf, (generated, day) => {
+        const operations = generated.map(({ operationId, date, payer, total, involved, kind }) => ({
+          date,
+          effect: evenly(operationId, payer, total, involved, kind),
+        }));
+        const steps = balanceHistory(operations);
+        const upTo = (last: string) => computeBalances(operations.filter((operation) => operation.date <= last).map(({ effect }) => effect));
+        expect(balancesOn(steps, day)).toStrictEqual(upTo(day));
+        expect(steps.at(-1)?.balances ?? new Map()).toStrictEqual(upTo('9999-12-31'));
       }),
     );
   });
