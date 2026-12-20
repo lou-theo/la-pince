@@ -181,8 +181,8 @@ const RADIUS = 3;
 const MONTH_Y = 181;
 const YEAR_Y = 194;
 // Half the width of a year in its font; the first month's year ends that far before the next one's when a January follows it.
-const YEAR_HALF = 11;
-const YEAR_SPACE = 3;
+const YEAR_HALF = 12;
+const YEAR_SPACE = 5;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
 const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.

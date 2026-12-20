@@ -266,9 +266,9 @@ describe('statistics tab', () => {
       ['2025', 'end'],
       ['2026', 'middle'],
     ]);
-    // The year of December ends before that of January starts, 11 px being half a year's width.
+    // The year of December ends 5 px before that of January starts, 12 px being half a year's width.
     const [december, january] = years.map((text) => Number(text.getAttribute('x')));
-    expect((december ?? 0) + 3).toBeLessThanOrEqual((january ?? 0) - 11);
+    expect((december ?? 0) + 5).toBeLessThanOrEqual((january ?? 0) - 12);
   });
 
   it('draws a month per column beyond two years, the latest in view once the card is measured', async () => {
