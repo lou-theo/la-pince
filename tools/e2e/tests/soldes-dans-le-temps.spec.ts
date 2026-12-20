@@ -149,3 +149,29 @@ test('an expense dated ahead counts in the balance of today on the curve, as on 
   ]);
   expect((await balances(page)).get('Agathe')).toBe(balanceOf('Agathe') - 12_000);
 });
+
+test('the curves stay in place while the finger slides, over days with operations and without, and from before the first touch', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
+  await openTab(page, 'Stats');
+  const card = page.getByRole('region', { name: 'Les soldes dans le temps' });
+  const slider = card.getByRole('slider', { name: 'Jour lu sur les courbes' });
+  await expect(card.getByText("Aujourd'hui :", { exact: true })).toBeVisible();
+  // From the top of the card: focusing the slider scrolls the page.
+  const top = async () => ((await slider.boundingBox())?.y ?? 0) - ((await card.boundingBox())?.y ?? 0);
+  const before = await top();
+
+  // Back day by day until both a day with its link and a day without it have been read.
+  await slider.focus();
+  await page.keyboard.press('End');
+  const seen = new Set<boolean>();
+  for (let back = 0; back < 60 && seen.size < 2; back += 1) {
+    await page.keyboard.press('ArrowLeft');
+    const linked = await card.getByRole('link', { name: 'Voir ce jour' }).isVisible();
+    seen.add(linked);
+    expect({ linked, top: await top() }).toStrictEqual({ linked, top: before });
+  }
+  expect(seen).toStrictEqual(new Set([true, false]));
+});
