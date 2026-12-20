@@ -58,6 +58,8 @@ Mois par mois : un bouton transparent par mois, de la largeur de son pas et de t
 
 La ligne de lecture, au-dessus du graphique et annoncée par `aria-live`, existe vide tant qu'aucun mois n'est touché ; elle dit le mois avec son année, le total et la part de la personne regardée au centime, ou « aucune dépense », puis le lien « Ses N dépenses ». Le nom d'un mois que coupe la période reste entier, l'étiquette de dates de la liste ouverte disant ses jours.
 
+La ligne de lecture d'un mois a au moins la hauteur de son lien, présent ou non ; quand le texte du mois et le lien ne tiennent pas sur une ligne, le lien passe dessous et la ligne grandit.
+
 Qui a payé : chaque ligne est un bouton, nommé par le membre et ses deux montants au centime. Touchée, elle est encadrée, le cadre débordant de la liste de son propre retrait pour que son contenu ne bouge pas, les autres pâlissent, ses montants passent au centime (la place réservée aux montants de tout le bloc s'élargit à ceux-ci, pour que les barres gardent une même échelle) et le lien vers les dépenses que le membre a payées vient sous elle.
 
 Avec qui je partage : chaque ligne est un bouton comme celles de « Qui a payé », nommé par la personne, ses dépenses en commun et ses deux montants au centime, et touchée de même ; son lien ouvre les dépenses où la personne regardée et la personne touchée ont toutes deux une part, « Voir nos N dépenses en commun » quand l'une des deux est moi, « Voir leurs N dépenses en commun » sinon.
@@ -102,7 +104,7 @@ Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balance
 
 Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les graphiques »).
 
-La ligne de lecture garde la hauteur du lien (1,5 rem), qu'il soit là ou non et avant le premier toucher : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations. La ligne de lecture de « Mois par mois » a la même hauteur, avec ou sans son lien.
+La ligne de lecture garde la hauteur du lien (1,5 rem), qu'il soit là ou non et avant le premier toucher, et tient sur une ligne à toute largeur (`oneLine`), le texte du jour coupé par des points de suspension plutôt que le lien passé dessous : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations.
 
 Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
@@ -204,7 +206,7 @@ Graphiques touchés : un mois lu au centime contre la référence, puis son lien
 
 Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
 
-Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
+Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, sur un téléphone de 360 px, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 
 Soldes semaine par semaine (`tools/e2e/tests/soldes-semaine-par-semaine.spec.ts`) : sous « 12 mois », les cinq lignes et le tableau des 53 semaines pour les 14 membres égaux à la référence (`balanceOn`, `balanceOf` pour la semaine en cours), les montants de la dernière semaine égaux à l'écran Soldes ; le curseur sur la semaine du 22 au 28 juin et ses cinq soldes, puis son lien, l'en-tête de la liste ouverte égal à la référence ; sous « 30 jours », ses cinq lignes et ses semaines.
 

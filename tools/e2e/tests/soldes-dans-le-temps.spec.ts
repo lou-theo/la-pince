@@ -153,6 +153,8 @@ test('an expense dated ahead counts in the balance of today on the curve, as on 
 test('the curves stay in place while the finger slides, over days with operations and without, and from before the first touch', async ({
   page,
 }, info) => {
+  // A narrow phone: « Voir ce jour » beside the longest days of the corpus, those of November, would not fit on the line.
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.clock.setFixedTime(`${TODAY}T12:00:00`);
   await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
   await openTab(page, 'Stats');
