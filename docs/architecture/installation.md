@@ -88,9 +88,11 @@ Le navigateur cherche une nouvelle version au lancement de l'app, et la page la 
 
 Chaque réponse de l'API nomme la version de l'app que sert l'instance (en-tête `App-Version`) : les 16 premiers octets du SHA-256 du `sw.js` de la construction, en base64url, que le script de déploiement donne au Worker (`APP_VERSION`). Un Worker publié sans elle (développement, tests du serveur, `wrangler deploy` lancé seul) n'envoie pas l'en-tête.
 
-L'app retient la première version lue après son chargement, sur les réponses que reçoit son client de l'API (`watchAppVersion`) ; quand une réponse en nomme une autre, la page cherche une nouvelle version, une fois par version lue, et une nouvelle fois à la réponse suivante si le serveur n'a pas répondu. Une page restée affichée la trouve ainsi à la relecture du groupe qui suit le déploiement, au plus tard 30 secondes après.
+L'app retient la première version lue après son chargement, sur les réponses que reçoit son client de l'API (`watchAppVersion`) ; quand une réponse en nomme une autre, la page cherche une nouvelle version, une fois par version lue. Une page restée affichée la trouve ainsi à la relecture du groupe qui suit le déploiement, au plus tard 30 secondes après.
 
-Une recherche qui ne trouve rien (instance qui sert encore l'ancien `sw.js` juste après un déploiement) ne se refait pas pour la même version : la page la trouve au retour au premier plan suivant.
+La recherche se refait à la réponse suivante quand le serveur n'a pas répondu, ou quand elle n'a rien trouvé alors qu'aucune nouvelle version n'est en route (instance qui sert encore l'ancien `sw.js` juste après un déploiement) ; une nouvelle version déjà trouvée, qui attend la fin d'une saisie, n'en relance aucune. Une installation qui échoue ne se retente qu'au lancement ou au retour au premier plan suivants, comme le veut la décision de l'écran de mise à jour.
+
+Une app lancée hors ligne, dont la première réponse arrive après un déploiement, retient la nouvelle version comme la sienne : elle ne la trouve qu'au retour au premier plan suivant.
 
 Dès qu'un nouveau service worker s'installe alors que la page est déjà contrôlée par l'ancien (`updatefound`, ou un service worker déjà en cours d'installation ou installé quand la page démarre), l'écran « La Pince se met à jour » couvre toute l'app jusqu'au rechargement ; passé 5 secondes (`SLOW_UPDATE_MS`), il dit que la connexion est lente.
 
