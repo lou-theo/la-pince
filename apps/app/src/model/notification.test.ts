@@ -85,11 +85,11 @@ describe('notificationOf', () => {
       pushMessageSchema.parse({ type: 'refund_request', groupId: 'week-end', creditor, creditorName: 'Gaspard', amount });
     expect(notificationOf(request('gaspard', 9131), group)).toStrictEqual({
       title: 'Week-end',
-      body: `Gaspard demande ses 91,31${'\u00a0'}€`,
+      body: `Gaspard demande ses 91,31\u00a0€`,
       path: `/g/${group.token}`,
       tag: 'refund-request-week-end-gaspard',
     });
-    expect(notificationOf(request('gaspard', 1_234_567), group).body).toBe(`Gaspard demande ses 12${'\u202f'}345,67${'\u00a0'}€`);
+    expect(notificationOf(request('gaspard', 1_234_567), group).body).toBe(`Gaspard demande ses 12\u202f345,67\u00a0€`);
     expect(notificationOf(request('eulalie', 1), group).tag).toBe('refund-request-week-end-eulalie');
     expect(notificationOf(request('gaspard', 1), undefined).tag).toBe('refund-request-week-end-gaspard');
   });
