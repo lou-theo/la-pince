@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, wake } from './app.ts';
+import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, typeTab, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
@@ -29,7 +29,7 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
   // A receipt fills an expense: the title stays, the band of the captures in the place of the card.
-  await expect(page.getByRole('heading', { level: 1, name: 'Nouvelle dépense, changer de type' })).toBeVisible();
+  await expect(typeTab(page, 'Dépense')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: /^Remplir depuis un ticket/ })).toHaveCount(0);
   await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
