@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { appVersionOf } from '@la-pince/core';
 import { importTricount } from '@la-pince/import-tricount';
 import { build } from 'vite';
 import { createTestHarness } from 'wrangler';
@@ -41,15 +42,33 @@ async function vapidKeys(): Promise<{ VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KE
 
 /**
  * Builds the app as it ships (service worker included, which the dev server leaves out), starts the Worker in workerd on a fresh local D1, imports
- * each demo group by the import tool, then serves the build with `/api` passed to the Worker.
+ * each demo group by the import tool, then serves the build with `/api` passed to the Worker. The Worker is given the version of the build, as a
+ * deployment does (`apps/server/scripts/deploy.ts`), and given it again before the next answer of the API once a test changes the service worker.
  */
 export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
   const appRoot = join(root, 'apps/app');
   const dist = await mkdtemp(join(tmpdir(), 'la-pince-e2e-'));
   const adminToken = `e2e-${crypto.randomUUID()}`;
-  const server = createTestHarness({
-    workers: [{ configPath: join(root, 'apps/server/wrangler.jsonc'), secrets: { ADMIN_TOKEN: adminToken, ...(await vapidKeys()) } }],
-  });
+  const secrets = { ADMIN_TOKEN: adminToken, ...(await vapidKeys()) };
+  const server = createTestHarness();
+  // Published again, the Worker keeps its local D1 and its address.
+  const publish = (version: string) =>
+    server.update({ workers: [{ configPath: join(root, 'apps/server/wrangler.jsonc'), vars: { APP_VERSION: version }, secrets }] });
+  const builtVersion = async () => appVersionOf(await readFile(join(dist, 'sw.js')));
+  let published = '';
+  let publishing = Promise.resolve();
+  // One at a time, the answers of the API waiting for it.
+  const publishBuilt = () => {
+    const next = publishing.then(async () => {
+      const version = await builtVersion();
+      if (version !== published) {
+        published = version;
+        await publish(version);
+      }
+    });
+    publishing = next.catch(() => undefined);
+    return next;
+  };
   let app: Awaited<ReturnType<typeof serveApp>> | undefined;
   let restore: Awaited<ReturnType<typeof serveRestore>> | undefined;
   const close = async () => {
@@ -72,6 +91,7 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
     } finally {
       process.chdir(cwd);
     }
+    await publishBuilt();
     const serverUrl = (await server.listen()).url.href;
     await server.getWorker().applyD1Migrations('DB');
     for (const group of groups) {
@@ -80,8 +100,9 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
       }
       await importTricount({ data: demoGroup(group.token, group.copies), serverUrl, adminToken, token: group.token });
     }
-    restore = await serveRestore((await server.getWorker<{ DB: Database }>().getEnv()).DB);
-    app = await serveApp(dist, serverUrl);
+    // Read again at each use: a binding of a Worker published since no longer answers.
+    restore = await serveRestore(async () => (await server.getWorker<{ DB: Database }>().getEnv()).DB);
+    app = await serveApp(dist, serverUrl, publishBuilt);
     return { appUrl: app.url, dist, restoreUrl: restore.url, close };
   } catch (error) {
     // The error that stopped the start is the one to tell, not one of the cleanup.
