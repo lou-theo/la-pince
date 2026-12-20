@@ -24,7 +24,9 @@ Mois par mois (`monthlySpending`) : chaque mois de ces dates, à zéro sans dép
 
 Graphique en SVG dessiné à la largeur mesurée de la carte, 24 mois au plus à la fois, au-delà défilement horizontal calé sur le dernier, échelle et pic en euros entiers (`chartTicks`, `formatWholeEuros`), caché aux lecteurs d'écran, qui lisent un tableau masqué au centime, celui que relit aussi le test de bout en bout.
 
-Sous les barres, la lettre de chaque mois, ou son nom court à six mois ou moins, et son année sous le premier mois et sous chaque janvier (`monthLabels`), aucune quand tous les mois sont de l'année en cours. L'année du premier mois finit sur le centre de sa barre plus 12 px (une demi-année) quand la place le permet, plus à gauche sinon, sur le pied vide de l'échelle, pour finir 5 px avant celle d'un janvier qui le suit.
+Sous les barres, la lettre de chaque mois, ou son nom court à six mois ou moins, et son année sous le premier mois, sous le premier en vue d'un graphique qui défile (sauf derrière un janvier, dont l'année est à côté) et sous chaque janvier (`monthLabels`), aucune quand tous les mois sont de l'année en cours.
+
+Une année suivie de celle d'un janvier finit sur le centre de sa barre plus 12 px (une demi-année, mesurée sur une capture) quand la place le permet, plus à gauche sinon, pour finir 5 px avant elle ; dès 12 mois sur la largeur d'un téléphone, celle du premier mois passe ainsi sur le pied vide de l'échelle.
 
 La barre d'un mois donne à la part de 0 au total du mois (`chartShare`) : une part que des remises mettent en dessous de zéro n'en a pas, une part au-dessus du total (les remises des autres) prend toute la barre ; le tableau masqué garde la part au centime.
 
