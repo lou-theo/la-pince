@@ -132,8 +132,9 @@ export type OperationBatchResponse = z.infer<typeof operationBatchResponseSchema
  * Error of a whole request. `invalid_request`: a body or a query the server cannot read, a bug of the client; `group_not_found`: no group behind the
  * link; `unknown_cursor`: the group no longer has the revision named at the cursor (the database was restored to an earlier point), so the phone
  * drops its copy of the group and reads again from 0; `unauthorized`: missing or wrong admin token; `token_in_use`: the admin route was given the
- * link token of another group; `notifications_disabled`: the instance has no push keys or no queue; `too_many_subscriptions`: the group holds the most subscriptions the server keeps for it; `member_not_found`: the
- * group has no member with that id; `too_many_members`: the group already holds `MAX_GROUP_MEMBERS`;
+ * link token of another group; `notifications_disabled`: the instance has no push keys or no queue; `too_many_subscriptions`: the group holds the
+ * most subscriptions the server keeps for it; `member_not_found`: the group has no member with that id; `too_many_members`: the group already
+ * holds `MAX_GROUP_MEMBERS`;
  * `member_name_taken`: another member of the group has the same name (`memberNameKey`); `photos_disabled`: the instance keeps no photos;
  * `photo_not_found`: no photo stored under that version; `photo_changed`: the photo an undo names was changed in between by someone else;
  * `photos_unavailable`: the store of the photos refused to write (daily quota spent, or an outage), to try again later; the emoji of the group,

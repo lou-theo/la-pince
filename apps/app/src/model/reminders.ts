@@ -8,7 +8,7 @@ export interface NamedMissing {
   readonly count: number;
 }
 
-// Said of those a reminder cannot reach: without notifications, or, once one of them turned the reminders off, without reminders, which is true of both.
+// Texts for those a reminder cannot reach. Once one of them turned the reminders off, they are all said without reminders, true of both cases.
 const unreachableTexts = {
   notifications: {
     unreachable: m.remind_unreachable,

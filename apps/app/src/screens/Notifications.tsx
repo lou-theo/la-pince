@@ -55,8 +55,8 @@ interface NotificationsProps {
 
 /**
  * The screen of the notifications of the group on this phone: the switch « Recevoir les notifications », then, once on, what they tell, each box
- * saved at its touch. Blocked in the browser, or on an iPhone outside the app of its home screen, a text says why in place of the switch, the iPhone's
- * guide one touch away. Nothing below the bar where the instance or the browser offers no notifications.
+ * saved at its touch. Blocked in the browser, or on an iPhone outside the app of its home screen, a text says why in place of the switch, the
+ * iPhone's guide one touch away. Nothing below the bar where the instance or the browser offers no notifications.
  */
 export function Notifications({ title, notifications }: NotificationsProps): ReactNode {
   const { status, message } = notifications;
