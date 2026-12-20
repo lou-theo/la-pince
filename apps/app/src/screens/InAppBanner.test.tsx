@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,8 +47,11 @@ describe('banner of a browser built into an app', () => {
     await user.click(screen.getByRole('button', { name: 'Copier le lien' }));
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Copie ce lien et colle-le dans ton navigateur :' });
     expect(input.value).toBe(`${location.origin}/g/${token}`);
-    // In place of the button that had it, for a screen reader to reach the link.
-    expect(document.activeElement).toBe(input);
+    // In place of the button that had it, for a screen reader to reach the link. Waited for: the field takes it in an effect that React may run
+    // in a later task than the one that shows it, on a busy runner.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
     // Taken once: a render of the screen around leaves the focus where the person put it.
     const elsewhere = screen.getByRole('button', { name: 'Masquer ce message' });
     elsewhere.focus();
