@@ -164,6 +164,8 @@ Firefox sur Android ignore `badge`, et le toucher d'une notification y ouvre Fir
 
 Abonnement aux notifications puis message reçu par le service worker, affiché titré du groupe (Chromium seul : l'abonnement est celui qu'un téléphone donnerait, aucun service de notifications n'étant joignable sans écran, un rappel y remplace le précédent sans toucher à l'autre notification, et le message arrive par le protocole DevTools, non chiffré, comme le navigateur le passe au service worker une fois déchiffré ; le mode sans écran récent de Chromium, le mode par défaut refusant toute notification).
 
+Chaque message attend que DevTools enregistre l'affichage de sa notification (service `notifications` du domaine `BackgroundService`) avant toute lecture : dans Chromium, `getNotifications` supprime pour de bon les notifications créées avant elle que le navigateur n'affiche pas encore.
+
 Installation annoncée depuis un onglet, puis fenêtre de l'app installée (mode d'affichage simulé) notée par le service worker sous son identifiant de client, un onglet du navigateur non (même projet).
 
 Étape de l'arrivée sur un téléphone Android (même projet, agent utilisateur d'un Pixel) : « Plus tard » sur la proposition d'installation, choix du membre, « Plus tard » sur son profil vierge, « Activer », abonnement enregistré comme ce membre, puis un second groupe qui repose la question ; à la création, l'étape sans points puis « Invite les autres ». Sur ordinateur, l'arrivée s'arrête au choix du membre.

@@ -61,7 +61,21 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
     notices: [{ kind: 'added', operationId: 'e2e-pizza', title: 'Pizza', author: 'someone', authorName: 'Basile' }],
   };
   const registrationId = await registrations;
-  const deliver = (data: object) => cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId, data: JSON.stringify(data) });
+  // Chromium's `getNotifications` also deletes for good the notifications that the browser does not display yet: a read that falls while a push
+  // is being shown loses its notification. Each push waits until the browser has displayed its notification, as DevTools record it.
+  let displayed = 0;
+  cdp.on('BackgroundService.backgroundServiceEventReceived', ({ backgroundServiceEvent }: { backgroundServiceEvent: { eventName: string } }) => {
+    if (backgroundServiceEvent.eventName === 'Notification displayed') {
+      displayed += 1;
+    }
+  });
+  await cdp.send('BackgroundService.startObserving', { service: 'notifications' });
+  await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service: 'notifications' });
+  const deliver = async (data: object) => {
+    const shown = displayed + 1;
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId, data: JSON.stringify(data) });
+    await expect.poll(() => displayed).toBe(shown);
+  };
   await deliver(message);
 
   await expect
