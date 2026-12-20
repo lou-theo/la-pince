@@ -5,8 +5,9 @@ import { m } from '../i18n/paraglide/messages.js';
 import styles from './BottomNav.module.css';
 
 /**
- * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the statistics, the two tabs of my
- * page (who I am and the group, its emoji and tags included), a member's sheet, or a form.
+ * Part of the group a screen belongs to: the expenses (list and detail), the balances (the transfers included), the statistics, my page (`me`, the
+ * tab « Moi » alone, which shows what is set on this phone below it) and the screens it opens (`members`: the tab of the group, its emoji and tags,
+ * and the notifications), a member's sheet, or a form.
  */
 export type Section = 'operations' | 'balances' | 'stats' | 'me' | 'members' | 'sheet' | 'form';
 
@@ -36,6 +37,7 @@ export function chromeOf(location: string): Chrome {
   const emojiOpened = /^\/moi\/groupe\/emoji\/[^/]+$/.test(path) && path !== '/moi/groupe/emoji/nouveau';
   if (
     path === '/moi' ||
+    path === '/moi/notifications' ||
     path === '/moi/groupe' ||
     path === '/moi/groupe/emoji' ||
     emojiOpened ||

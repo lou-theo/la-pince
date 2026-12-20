@@ -133,12 +133,45 @@ const openSheet = async (page: Page, demo: Demo, which: 'first' | 'last'): Promi
   await page.locator('main a[href*="/nouveau-remboursement?"]').first().waitFor();
 };
 
-/** Opens my page by the avatar of the band, ready once the notifications know what to show (mounted but hidden elsewhere, empty while checking). */
+/**
+ * Opens my page by the avatar of the band, ready once the notifications know what to show: their line, or their block before it (mounted but hidden
+ * elsewhere, empty while checking).
+ */
 const openMe = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
   await page.locator('header a[href$="/moi"]').click();
-  await page.locator('main [aria-live="polite"]').locator('..').waitFor();
+  await page.locator('main a[href$="/moi/notifications"]').or(page.locator('main [aria-live="polite"]').locator('..')).first().waitFor();
 };
+
+// The address a phone gives the server for its notifications in these shots. Its key is no point of P-256: the Worker stops at the encryption of
+// what it would send, and no request ever leaves for a push service.
+const pushEndpoint = 'https://fcm.googleapis.com/fcm/send/captures-phone';
+
+/** The push service of the browser, which a headless browser cannot reach, played before the app starts: a subscription as a phone would give it. */
+const fakePushService = async (page: Page): Promise<void> => {
+  await page.addInitScript((endpoint) => {
+    const subscription = {
+      endpoint,
+      toJSON: () => ({ endpoint, keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) } }),
+      unsubscribe: () => Promise.resolve(true),
+    };
+    let current: typeof subscription | null = null;
+    PushManager.prototype.subscribe = () => Promise.resolve((current = subscription) as unknown as PushSubscription);
+    PushManager.prototype.getSubscription = () => Promise.resolve(current as unknown as PushSubscription | null);
+  }, pushEndpoint);
+};
+
+/** Opens the screen of the notifications from the line of my page, ready once it shows its switch, or what it says in its place (`ready`). */
+const openNotifications =
+  (ready = 'main input[role="switch"]') =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await openMe(page, demo);
+    await page.locator('main a[href$="/moi/notifications"]').click();
+    // Its line of messages, empty and hidden but always there, which my page does not have.
+    await page.locator('main p[aria-live="polite"]').waitFor({ state: 'attached' });
+    await page.locator(ready).first().waitFor();
+    await settle(page);
+  };
 
 /** My page scrolled to its end, where « Sur ce téléphone » closes on the removal of the group from the phone. */
 const openMeEnd = async (page: Page, demo: Demo): Promise<void> => {
@@ -3242,6 +3275,52 @@ export const screens: readonly Screen[] = [
       await page.locator('dialog[open] section').nth(3).waitFor();
       await settle(page);
     }),
+  },
+  {
+    name: 'notifications-desactivees',
+    label: 'Notifications désactivées : l’interrupteur seul',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await fakePushService(page);
+      await openNotifications()(page, demo);
+    },
+  },
+  {
+    name: 'notifications-activees',
+    label: 'Notifications activées : l’interrupteur et les réglages',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await fakePushService(page);
+      await openNotifications()(page, demo);
+      await page.locator('main input[role="switch"]').click();
+      await page.locator('main input[type="checkbox"]:not([role])').first().waitFor();
+      await settle(page);
+    },
+    // The subscription the shot saved, taken back from the demo group.
+    leave: async (demo: Demo): Promise<void> => {
+      await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpoint }) });
+    },
+  },
+  {
+    name: 'notifications-bloquees',
+    label: 'Notifications bloquées dans le navigateur',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
+      });
+      await openNotifications('main p')(page, demo);
+    },
+  },
+  {
+    name: 'notifications-iphone',
+    label: 'Notifications sur iPhone hors de l’écran d’accueil',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      // The offer to install made already, so that it does not cover my page; Safari offers no Push API outside the app of the home screen.
+      await page.addInitScript(() => {
+        localStorage.setItem('la-pince:install-offered', new Date().toISOString());
+        Reflect.deleteProperty(window, 'PushManager');
+      });
+      await asIphone(page, 'safari18');
+      await openNotifications('main p')(page, demo);
+    },
   },
   {
     name: 'moi-groupe-sombre',

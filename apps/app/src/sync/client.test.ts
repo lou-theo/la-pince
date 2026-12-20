@@ -229,12 +229,6 @@ describe('notifications', () => {
     const stopping = recording(new Response(null, { status: 204 }));
     expect(await stopping.client.unsubscribe(token, subscription.endpoint)).toStrictEqual({ ok: true, value: undefined });
     expect(stopping.sent).toStrictEqual([{ url: `/api/groups/${token}/subscription`, method: 'DELETE', body: { endpoint: subscription.endpoint } }]);
-
-    const testing = recording(new Response(null, { status: 202 }));
-    expect(await testing.client.sendTest(token, subscription.endpoint)).toStrictEqual({ ok: true, value: undefined });
-    expect(testing.sent).toStrictEqual([
-      { url: `/api/groups/${token}/subscription/test`, method: 'POST', body: { endpoint: subscription.endpoint } },
-    ]);
   });
 
   it('passes on the errors of the notification routes, and refuses an answer outside the contract', async () => {
@@ -242,7 +236,6 @@ describe('notifications', () => {
       ['notifications_disabled', 404],
       ['too_many_subscriptions', 409],
       ['invalid_request', 400],
-      ['subscription_not_found', 404],
       ['group_not_found', 404],
     ] as const) {
       expect(await answering(json({ error } satisfies ApiError, status)).subscribe(token, request)).toStrictEqual({
@@ -250,7 +243,7 @@ describe('notifications', () => {
         error,
       });
     }
-    expect(await answering(json({ error: 'unknown_cursor' } satisfies ApiError, 409)).sendTest(token, 'x')).toStrictEqual({
+    expect(await answering(json({ error: 'unknown_cursor' } satisfies ApiError, 409)).unsubscribe(token, 'x')).toStrictEqual({
       ok: false,
       error: 'unexpected',
     });

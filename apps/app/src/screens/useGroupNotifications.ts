@@ -1,8 +1,9 @@
-import type { MemberId } from '@la-pince/core';
+import { DEFAULT_NOTIFICATION_PREFERENCES, type MemberId } from '@la-pince/core';
 import { useEffect, useState } from 'react';
 
 import { notificationErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { type ChosenPreferences, chosenPreferences } from '../model/notificationSettings.ts';
 import { openNotificationDb } from '../storage/notificationDb.ts';
 import type { ApiClient, NotificationError } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
@@ -34,53 +35,82 @@ const otherKeys = (subscription: PushSubscription, publicKey: string) => {
   return key !== undefined && key !== publicKey;
 };
 
+interface Checked {
+  readonly status: NotificationStatus;
+  readonly preferences: ChosenPreferences;
+  readonly error?: NotificationError;
+}
+
+const off: Checked = { status: 'off', preferences: DEFAULT_NOTIFICATION_PREFERENCES };
+
 /**
- * Where the phone stands for this group, brought in line with the browser and the server: an entry whose subscription the browser dropped, or made
- * with other keys, is forgotten; otherwise the subscription is saved again at each opening, as the current member and address, which also restores
- * it on a server restored from a backup. A failed save keeps the entry and is told, the next opening trying again. Before who I am is known (an
- * arrival), nothing is saved: the entry kept says the group is on.
+ * Where the phone stands for this group, brought in line with the browser and the server: blocked in the browser whatever the entry says; an entry
+ * whose subscription the browser dropped, or made with other keys, is forgotten; otherwise the subscription is saved again at each opening, as the
+ * current member and address and with the preferences of the entry, which also restores it on a server restored from a backup and sends a setting
+ * whose save failed. A failed save keeps the entry and is told, the next opening trying again. Before who I am is known (an arrival), nothing is
+ * saved: the entry kept says the group is on. Without the instance's key (no network), the entry alone tells, as the phone last knew it.
  */
 async function reconcile(
   client: ApiClient,
   platform: PushPlatform,
   token: string,
   as: NotifiedAs | undefined,
-  publicKey: string,
+  publicKey: string | undefined,
   wanted: () => boolean,
-): Promise<{ status: NotificationStatus; error?: NotificationError }> {
+): Promise<Checked> {
   const db = await openNotificationDb();
   const entry = await entryOf(db, token);
+  if (platform.permission() === 'denied') {
+    return { ...off, status: 'denied' };
+  }
   if (entry === undefined) {
-    return { status: platform.permission() === 'denied' ? 'denied' : 'off' };
+    return off;
+  }
+  const preferences = chosenPreferences(entry.preferences);
+  if (publicKey === undefined) {
+    return { status: 'on', preferences };
   }
   const subscription = await platform.getSubscription();
   if (subscription === null || otherKeys(subscription, publicKey)) {
     await db.remove(entry.groupId);
-    return { status: 'off' };
+    return off;
   }
   if (as === undefined) {
-    return { status: 'on' };
+    return { status: 'on', preferences };
   }
   const saved = await saveSubscription(client, { token, ...as }, subscription, { wanted, renewal: true });
+  if (!saved.ok) {
+    return { status: 'on', preferences, error: saved.error };
+  }
   // Skipped: the group stopped or removed meanwhile in another window.
-  return saved.ok ? { status: saved.value === 'saved' ? 'on' : 'off' } : { status: 'on', error: saved.error };
+  return saved.value === 'saved' ? { status: 'on', preferences } : off;
 }
+
+// Failures a setting is sent again after, at the next opening: the server out of reach or failing.
+const keptOnPhone = (error: NotificationError) => error === 'network' || error === 'unexpected';
 
 export interface GroupNotifications {
   readonly status: NotificationStatus;
-  /** What the last action or check has to tell: a failure, the test sent. */
+  /** The instance's key could not be read for want of network: the status is the one the phone last knew. */
+  readonly offline: boolean;
+  /** What this phone wants to be told of the group: those its entry keeps, the defaults while off. */
+  readonly preferences: ChosenPreferences;
+  /** What the last action or check has to tell: a failure. */
   readonly message: string | undefined;
-  /** An action on its way: the others wait. */
+  /** An activation or a stop on its way: the others wait. */
   readonly busy: boolean;
   /**
-   * Activates the notifications as `as`: the browser's permission is asked at the first activation only, then this browser subscribed and the
-   * subscription saved, unless no longer `wanted` once its turn comes (a member chosen meanwhile). Gives the status it ends in: `off` with a message
-   * when the subscription failed, `off` too when the prompt was dismissed.
+   * Activates the notifications as `as`, by default the one the hook was given: the browser's permission is asked at the first activation only, then this browser subscribed and the
+   * subscription saved with the default preferences, unless no longer `wanted` once its turn comes (a member chosen meanwhile). Gives the status it
+   * ends in: `off` with a message when the subscription failed, `off` too when the prompt was dismissed.
    */
-  readonly enable: (as: NotifiedAs, wanted?: () => boolean) => Promise<NotificationStatus>;
+  readonly enable: (as?: NotifiedAs, wanted?: () => boolean) => Promise<NotificationStatus>;
   readonly disable: () => Promise<void>;
-  /** Asks the server for a test notification to this phone. */
-  readonly test: () => Promise<void>;
+  /**
+   * Changes the preferences: kept on the phone at once, then sent with the subscription, in turn with the other writes. A send that fails on the
+   * network or the server says the setting is kept on the phone, sent again at the next opening.
+   */
+  readonly choose: (preferences: ChosenPreferences) => Promise<void>;
 }
 
 interface Options {
@@ -95,12 +125,14 @@ interface Options {
 
 /**
  * The notifications of a group on this phone: checked at once, without network for what the phone knows and with it for the instance's key, then
- * activated, tested or stopped. Shared by the entry of my page and by the step of an arrival.
+ * activated, set or stopped. One for my page, its line and its screen, and one for the step of an arrival.
  */
 export function useGroupNotifications({ token, as, platform: given, active = true }: Options): GroupNotifications {
   const client = useApiClient();
   const platform = pushPlatform(given);
   const [status, setStatus] = useState<NotificationStatus>('checking');
+  const [offline, setOffline] = useState(false);
+  const [preferences, setPreferences] = useState<ChosenPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [publicKey, setPublicKey] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -119,20 +151,22 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       if (!isLive()) {
         return;
       }
-      if (!key.ok) {
-        // An instance without notifications, or out of reach: nothing to offer until the next opening.
+      if (!key.ok && key.error !== 'network') {
+        // An instance without notifications, or failing: nothing to offer until the next opening.
         setStatus('hidden');
         return;
       }
-      setPublicKey(key.value);
+      setOffline(!key.ok);
+      setPublicKey(key.ok ? key.value : undefined);
       if (platform.support === 'home_screen') {
         setStatus('home_screen');
         return;
       }
       const saved = title === undefined || member === undefined ? undefined : { title, member };
-      const next = await reconcile(client, platform, token, saved, key.value, isLive);
+      const next = await reconcile(client, platform, token, saved, key.ok ? key.value : undefined, isLive);
       if (isLive()) {
         setStatus(next.status);
+        setPreferences(next.preferences);
         setMessage(next.error === undefined ? undefined : notificationErrorMessage(next.error));
       }
     })().catch(() => {
@@ -159,9 +193,15 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
     }
   }
 
-  const enable = (who: NotifiedAs, wanted?: () => boolean) =>
+  const enable = (chosenAs?: NotifiedAs, wanted?: () => boolean) =>
     act(async (): Promise<NotificationStatus> => {
+      const who = chosenAs ?? (title === undefined || member === undefined ? undefined : { title, member });
+      if (who === undefined) {
+        return status;
+      }
       if (publicKey === undefined) {
+        // Read without network at the opening: subscribing needs it.
+        setMessage(notificationErrorMessage('network'));
         return status;
       }
       const permission = await platform.requestPermission();
@@ -185,7 +225,12 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
         setMessage(m.notifications_subscribe_failed());
         return 'off';
       }
-      const result = await saveSubscription(client, { token, ...who }, subscription, wanted === undefined ? {} : { wanted });
+      // Activated again after a stop, a group starts from the defaults.
+      const chosen = DEFAULT_NOTIFICATION_PREFERENCES;
+      const result = await saveSubscription(client, { token, ...who }, subscription, {
+        preferences: chosen,
+        ...(wanted === undefined ? {} : { wanted }),
+      });
       if (!result.ok) {
         setMessage(notificationErrorMessage(result.error));
         return 'off';
@@ -194,6 +239,7 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
         setStatus('off');
         return 'off';
       }
+      setPreferences(chosen);
       setStatus('on');
       return 'on';
     });
@@ -208,23 +254,31 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       }
     });
 
-  const test = () =>
-    act(async () => {
-      const db = await openNotificationDb();
-      const entry = await entryOf(db, token);
-      const result = entry === undefined ? ({ ok: false, error: 'subscription_not_found' } as const) : await client.sendTest(token, entry.endpoint);
-      if (result.ok) {
-        setMessage(m.notifications_test_sent());
+  const choose = async (chosen: ChosenPreferences) => {
+    if (title === undefined || member === undefined) {
+      return;
+    }
+    setPreferences(chosen);
+    setMessage(undefined);
+    // A new version of the app waits: a reload would drop a setting on its way to the phone's base.
+    const release = holdUpdate();
+    try {
+      const subscription = await platform.getSubscription().catch(() => null);
+      if (subscription === null) {
+        setMessage(m.notifications_subscribe_failed());
         return;
       }
-      if (result.error === 'subscription_not_found') {
-        if (entry !== undefined) {
-          await db.remove(entry.groupId);
-        }
+      const result = await saveSubscription(client, { token, title, member }, subscription, { renewal: true, preferences: chosen });
+      if (!result.ok) {
+        setMessage(keptOnPhone(result.error) ? m.notifications_kept() : notificationErrorMessage(result.error));
+      } else if (result.value === 'skipped') {
+        // Stopped meanwhile in another window.
         setStatus('off');
       }
-      setMessage(notificationErrorMessage(result.error));
-    });
+    } finally {
+      release();
+    }
+  };
 
-  return { status, message, busy, enable, disable, test };
+  return { status, offline, preferences, message, busy, enable, disable, choose };
 }

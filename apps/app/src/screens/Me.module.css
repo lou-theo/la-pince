@@ -156,14 +156,6 @@ li:first-child > .member {
 }
 
 /* On this phone: the notifications, then who I am. */
-.notifications {
-  padding: var(--space-3) var(--space-4);
-}
-
-.notifications:empty {
-  display: none;
-}
-
 .rowButton {
   display: flex;
   align-items: center;

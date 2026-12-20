@@ -1,4 +1,4 @@
-import { type ApiError, groupIdSchema, groupResponseSchema, memberIdSchema } from '@la-pince/core';
+import { type ApiError, DEFAULT_NOTIFICATION_PREFERENCES, groupIdSchema, groupResponseSchema, memberIdSchema } from '@la-pince/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -155,7 +155,9 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     expect(state.asked).toBe(1);
     // Saved again by the entry of my page once the group shows, as at every opening.
     expect(served.writes()).toContain(subscriptionUrl);
-    expect(await saved()).toStrictEqual([{ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint, member: 'm1' }]);
+    expect(await saved()).toStrictEqual([
+      { groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint, member: 'm1', preferences: DEFAULT_NOTIFICATION_PREFERENCES },
+    ]);
   });
 
   it('opens the group on « Plus tard », nothing asked nor subscribed, and never comes when who I am is asked again from my page', async () => {
@@ -257,6 +259,13 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     ).put({ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint, member: memberIdSchema.parse('m2') });
     await arriveAsAlice(server());
     expect(await screen.findByText('Je suis Alice')).toBeDefined();
+  });
+
+  it('is skipped without network, the key of the instance out of reach', async () => {
+    phone();
+    await arriveAsAlice(server({ key: () => Promise.reject(new TypeError('Failed to fetch')) }));
+    expect(await screen.findByText('Je suis Alice')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
   });
 
   it('keeps the grid while the phone still checks, then comes, its point counted all along', async () => {

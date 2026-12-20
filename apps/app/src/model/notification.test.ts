@@ -59,7 +59,6 @@ describe('notificationOf', () => {
       expect(notificationOf(operations(1, [notice(kind, 'Pizzas')]), group)).not.toHaveProperty('tag');
     }
     expect(notificationOf(operations(2, [notice('added', 'Bar'), reminder]), group)).not.toHaveProperty('tag');
-    expect(notificationOf(pushMessageSchema.parse({ type: 'test', groupId: 'week-end' }), group)).not.toHaveProperty('tag');
   });
 
   it('lists the changes of a batch one per line, says how many more there were, and opens the group', () => {
@@ -70,14 +69,6 @@ describe('notificationOf', () => {
       path: `/g/${group.token}`,
     });
     expect(notificationOf(operations(9, notices), group).body).toBe('Bruno a ajouté « Pizza »\nBruno a supprimé « Taxi »\nEt 7 de plus');
-  });
-
-  it('confirms a test notification in the group', () => {
-    expect(notificationOf(pushMessageSchema.parse({ type: 'test', groupId: 'week-end' }), group)).toStrictEqual({
-      title: 'Week-end',
-      body: 'Les notifications marchent sur cet appareil.',
-      path: `/g/${group.token}`,
-    });
   });
 
   it('still shows a notification that opens the app for a message it cannot read or a group it no longer knows', () => {

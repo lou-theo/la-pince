@@ -60,9 +60,6 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
     return { ...fallback(), ...replaces };
   }
   const home = `/g/${group.token}`;
-  if (message.type === 'test') {
-    return { title: group.title, body: m.notification_test(), path: home };
-  }
   if (reminds && message.count > 1) {
     return { title: group.title, body: m.notification_reminders({ count: message.count }), path: home, ...replaces };
   }

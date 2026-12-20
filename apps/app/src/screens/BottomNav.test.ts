@@ -24,6 +24,7 @@ describe('chromeOf', () => {
       [
         '/moi',
         '/moi/',
+        '/moi/notifications',
         '/moi/groupe',
         '/moi/groupe/emoji',
         '/moi/groupe/emoji/nouveau',
@@ -45,6 +46,7 @@ describe('chromeOf', () => {
     ).toStrictEqual([
       ['me', 'no menu', 'own bar'],
       ['me', 'no menu', 'own bar'],
+      ['members', 'no menu', 'own bar'],
       ['members', 'no menu', 'own bar'],
       ['members', 'no menu', 'own bar'],
       ['form', 'no menu', 'own bar'],

@@ -1,6 +1,80 @@
-.notifications {
+/* Said in place of the switch: blocked in the browser, or an iPhone outside the app of its home screen. */
+.panel {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.panel p {
+  margin: 0;
+}
+
+/* A setting on or off, its switch or box at the end of a line of 60 px. */
+.setting {
+  display: flex;
   align-items: center;
-  gap: 0 var(--space-3);
+  gap: var(--space-3);
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+li:first-child > .setting {
+  border-top: none;
+}
+
+.receive {
+  font-weight: 600;
+}
+
+.hint {
+  padding: 0 var(--space-1);
+}
+
+.message {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.message:empty {
+  display: none;
+}
+
+/* A line of expenses: its title, then its two boxes side by side. */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+
+.choice + .choice {
+  border-top: 1px solid var(--color-border);
+}
+
+.choiceTitle {
+  font-size: 1rem;
+}
+
+.pair {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.pairItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.greyed {
+  opacity: 0.45;
+  cursor: default;
 }

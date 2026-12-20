@@ -51,7 +51,7 @@ import { useListFilter } from './listFilterMemory.ts';
 import { ListFilterBar } from './ListFilters.tsx';
 import { GroupMembers, InstallEntry, OnThisPhone, You } from './Me.tsx';
 import { MemberBalance } from './MemberBalance.tsx';
-import { Notifications } from './Notifications.tsx';
+import { Notifications, NotificationsLine } from './Notifications.tsx';
 import { type ArrivalNotifications, NotificationsStep } from './NotificationsStep.tsx';
 import { OperationDetail } from './OperationDetail.tsx';
 import { OperationHistory } from './OperationHistory.tsx';
@@ -62,6 +62,7 @@ import type { Restored } from './RestoreSheet.tsx';
 import { ShareLink } from './ShareLink.tsx';
 import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
+import { useGroupNotifications } from './useGroupNotifications.ts';
 import { useOnline } from './useOnline.ts';
 import { type GroupEdit, type GroupReminders, type GroupView, isMember } from './view.ts';
 
@@ -174,6 +175,13 @@ export function GroupHome({
     onKeepAnswersOf(onDetail);
   }, [onDetail, onKeepAnswersOf]);
   const online = useOnline();
+  // The notifications of the group on this phone, for the line of my page and its screen: checked once the group shows (an arrival's step has its
+  // own), the subscription saved again at each opening as who I am.
+  const phoneNotifications = useGroupNotifications({
+    token,
+    as: currentMember === undefined ? undefined : { title: group.title, member: currentMember.id },
+    active: currentMember !== undefined && screen === undefined,
+  });
   // Kept while the group's screens change, an operation opened from the list included (docs/decisions/filtres-de-la-liste.md).
   const [savedFilter, setFilter] = useListFilter(token);
   const toCompletePill = useRef<HTMLButtonElement>(null);
@@ -456,6 +464,9 @@ export function GroupHome({
         <Route path="/moi">
           <You view={view} />
         </Route>
+        <Route path="/moi/notifications">
+          <Notifications title={group.title} notifications={phoneNotifications} />
+        </Route>
         <Route path="/moi/groupe">
           <GroupMembers view={view} />
         </Route>
@@ -483,11 +494,11 @@ export function GroupHome({
           <p className={layout.muted}>{m.not_found()}</p>
         </Route>
       </Switch>
-      {/* Below my sheet on the tab “Moi”; mounted on every screen of the group, at the same place, so that each opening saves the subscription again. */}
+      {/* Below my sheet on the tab “Moi”; mounted on every screen of the group, at the same place. */}
       <div hidden={chrome.section !== 'me'}>
         <OnThisPhone
           install={<InstallEntry title={group.title} />}
-          notifications={<Notifications token={token} title={group.title} member={currentMember.id} />}
+          notifications={<NotificationsLine notifications={phoneNotifications} />}
           onChangeMember={() => {
             setAgain(true);
             setScreen('grid');

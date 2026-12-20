@@ -79,8 +79,8 @@ function GroupLoader({ token }: { readonly token: string }) {
   const notifications = useGroupNotifications({ token, active: mayAsk });
   const [asks, setAsks] = useState<boolean | undefined>(mayAsk ? undefined : false);
   if (asks === undefined && notifications.status !== 'checking') {
-    // Off: not subscribed yet. On, an instance without notifications or a permission refused: nothing to ask.
-    setAsks(notifications.status === 'off');
+    // Off: not subscribed yet. On, an instance without notifications or out of reach, or a permission refused: nothing to ask.
+    setAsks(notifications.status === 'off' && !notifications.offline);
   }
   if (creation === 'notifications' && asks === false) {
     setCreation('inviting');

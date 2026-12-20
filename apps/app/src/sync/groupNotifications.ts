@@ -1,5 +1,6 @@
 import { type MemberId, pushSubscriptionSchema } from '@la-pince/core';
 
+import { type ChosenPreferences, chosenPreferences } from '../model/notificationSettings.ts';
 import { withLock } from '../storage/locks.ts';
 import { type NotificationDb, type NotifiedGroup, openNotificationDb } from '../storage/notificationDb.ts';
 import { listPhoneGroups } from '../storage/phoneGroups.ts';
@@ -64,35 +65,47 @@ interface SaveOptions {
   readonly wanted?: () => boolean;
   /** Saved again at an opening, from the phone's entry read before its turn: skipped if the entry went meanwhile (stopped in another window). */
   readonly renewal?: boolean;
+  /**
+   * What the phone wants to be told of the group, just chosen: kept in its entry before the server is asked, so that a failed save sends them
+   * again at the next opening. Without them, those of the entry, read once its turn comes, the defaults for a new entry.
+   */
+  readonly preferences?: ChosenPreferences;
 }
 
 /**
- * Saves the subscription of this browser on the server as the member, then on the phone under the group's id, which push messages carry; skipped,
- * and told so, when, its turn come, it is no longer `wanted`, the group is no longer on this phone, or a renewal's entry is gone. The stop of the same group
- * removed earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
+ * Saves the subscription of this browser on the server as the member, with its preferences, then on the phone under the group's id, which push
+ * messages carry; skipped, and told so, when, its turn come, it is no longer `wanted`, the group is no longer on this phone, or a renewal's entry is
+ * gone. The stop of the same group removed earlier goes first, else it would stop the subscription saved here: a failed stop fails the save.
  */
 export function saveSubscription(
   client: ApiClient,
   group: GroupAs,
   subscription: PushSubscription,
-  { wanted = () => true, renewal = false }: SaveOptions = {},
+  { wanted = () => true, renewal = false, preferences: chosen }: SaveOptions = {},
 ): Promise<ApiResult<'saved' | 'skipped', NotificationError>> {
   return serialized(async () => {
-    if (!wanted() || !onPhone(group.token) || (renewal && (await entryOf(await openNotificationDb(), group.token)) === undefined)) {
+    const db = await openNotificationDb();
+    const entry = await entryOf(db, group.token);
+    if (!wanted() || !onPhone(group.token) || (renewal && entry === undefined)) {
       return { ok: true, value: 'skipped' } as const;
     }
     const json = pushSubscriptionSchema.safeParse(subscription.toJSON());
     if (!json.success) {
       return { ok: false, error: 'invalid_request' } as const;
     }
+    if (chosen !== undefined && entry !== undefined) {
+      await db.put({ ...entry, preferences: chosen });
+    }
+    const preferences = chosen ?? chosenPreferences(entry?.preferences);
     if (!(await stopLeft(client, group.token))) {
       return { ok: false, error: 'network' } as const;
     }
-    const result = await client.subscribe(group.token, { member: group.member, subscription: json.data });
+    const result = await client.subscribe(group.token, { member: group.member, subscription: json.data, preferences });
     if (!result.ok) {
       return result;
     }
-    await (await openNotificationDb()).put({ groupId: result.value, ...group, endpoint: json.data.endpoint });
+    // Opened again after the network: a base held open meanwhile may have been closed for a newer version of the app.
+    await (await openNotificationDb()).put({ groupId: result.value, ...group, endpoint: json.data.endpoint, preferences });
     return { ok: true, value: 'saved' } as const;
   });
 }

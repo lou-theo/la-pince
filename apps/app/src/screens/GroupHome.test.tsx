@@ -20,7 +20,7 @@ const group = groupResponseSchema.parse({
 const keyUrl = '/api/notifications/key';
 
 describe('frame of a group', () => {
-  it('checks the notifications at every opening, on the list too, shows them with who I am only, and closes their guide when left', async () => {
+  it('checks the notifications at every opening, on the list too, shows their line with who I am only, and closes their guide when left', async () => {
     // An iPhone, whose browser has no Push API in a tab: the notifications ask for the home screen, after reading the instance's key.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',
@@ -38,19 +38,26 @@ describe('frame of a group', () => {
     await waitFor(() => {
       expect(server.calls).toContain(keyUrl);
     });
-    const homeScreen = /ajoute d'abord La Pince à l'écran d'accueil/;
-    expect((await screen.findByText(homeScreen)).closest('[hidden]')).not.toBeNull();
+    const line = () => screen.getByRole('link', { name: 'Notifications', hidden: true });
+    await waitFor(() => {
+      expect(line().textContent).toContain('désactivées');
+    });
+    expect(line().closest('[hidden]')).not.toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Je suis Bruno' }));
-    expect(screen.getByText(homeScreen).closest('[hidden]')).toBeNull();
+    expect(line().closest('[hidden]')).toBeNull();
+    await user.click(line());
+    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeDefined();
+    expect(screen.getByText(/ajoute d'abord La Pince à l'écran d'accueil/)).toBeDefined();
+    // Their screen opened from my page shows nothing of my page below it.
+    expect(line().closest('[hidden]')).not.toBeNull();
 
-    // Left for the list, as by the back gesture, the guide open: the notifications stay mounted, hidden, and their guide must not stay modal over the list.
+    // Left for the list, as by the back gesture, the guide open: its screen gone, the guide must not stay modal over the list.
     await user.click(screen.getByRole('button', { name: 'Voir comment faire' }));
     expect(screen.getByRole('dialog', { name: "Installer l'app" })).toBeDefined();
     act(() => {
       location.navigate(`/g/${token}`);
     });
-    expect(screen.getByText(homeScreen).closest('[hidden]')).not.toBeNull();
     await waitFor(() => {
       expect(document.querySelector('dialog[open]')).toBeNull();
     });

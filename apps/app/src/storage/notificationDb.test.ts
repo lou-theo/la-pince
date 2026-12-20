@@ -26,6 +26,13 @@ describe('openNotificationDb', () => {
     expect((await again.all()).map((group) => group.groupId)).toStrictEqual(['b']);
   });
 
+  it('keeps the preferences of a group, and reads an entry saved before them without any', async () => {
+    const db = await openNotificationDb();
+    await db.put(entry('a'));
+    await db.put({ ...entry('b'), preferences: { others: 'added', reminders: false } });
+    expect(await db.all()).toStrictEqual([entry('a'), { ...entry('b'), preferences: { others: 'added', reminders: false } }]);
+  });
+
   it('skips an entry that no longer matches its schema', async () => {
     const db = await openNotificationDb();
     await db.put(entry('a'));
