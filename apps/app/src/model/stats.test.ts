@@ -181,12 +181,13 @@ describe('monthLabels', () => {
     ]);
     expect(monthLabels(['2026-09', '2026-10', '2026-11'], '2026-11-29')).toStrictEqual([{ text: 'sept.' }, { text: 'oct.' }, { text: 'nov.' }]);
     expect(monthLabels(['2025-09'], '2026-11-29')).toStrictEqual([{ text: 'sept.', year: '2025' }]);
-    // A first December before a January: its year would run into the next.
+    // A first December before a January says its year too, the chart setting it apart from the next.
     expect(monthLabels(['2025-12', '2026-01', '2026-02'], '2026-11-29')).toStrictEqual([
-      { text: 'déc.' },
+      { text: 'déc.', year: '2025' },
       { text: 'janv.', year: '2026' },
       { text: 'févr.' },
     ]);
+    expect(monthLabels(['2026-02', '2026-03'], '2026-11-29')).toStrictEqual([{ text: 'févr.' }, { text: 'mars' }]);
   });
 });
 

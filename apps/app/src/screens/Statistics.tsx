@@ -180,6 +180,9 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
+// Half the width of a year in its font; the first month's year ends that far before the next one's when a January follows it.
+const YEAR_HALF = 11;
+const YEAR_SPACE = 3;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
 const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
@@ -249,7 +252,17 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
               <text className={styles.axis} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
                 {label?.text}
               </text>
-              {label?.year === undefined ? null : (
+              {label?.year === undefined ? null : index === 0 ? (
+                // Centered when there is room, otherwise moved left, over the empty foot of the scale, off the year of a January after it.
+                <text
+                  className={`${styles.axis ?? ''} ${styles.year ?? ''}`}
+                  x={round(x + bar / 2 + Math.min(YEAR_HALF, step - YEAR_HALF - YEAR_SPACE))}
+                  y={YEAR_Y}
+                  textAnchor="end"
+                >
+                  {label.year}
+                </text>
+              ) : (
                 <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={YEAR_Y} textAnchor="middle">
                   {label.year}
                 </text>

@@ -254,6 +254,23 @@ describe('statistics tab', () => {
     expect(screen.getByRole('button', { name: "Modifier les filtres : Tout l'historique" })).toBeDefined();
   });
 
+  it('writes the year under the first month of the chart, a December before a January included, apart from the year of the January', async () => {
+    await open('/statistiques', [
+      change({ id: 'op-dec', date: '2025-12-06', title: 'Bières', payer: 'm1', lines: [['m2', 1_000]] }),
+      ...['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07'].map((month) =>
+        change({ id: `op-${month}`, date: `${month}-10`, title: 'Courses', payer: 'm1', lines: [['m2', 1_000]] }),
+      ),
+    ]);
+    const years = [...document.querySelectorAll('svg text')].filter((text) => /^\d{4}$/.test(text.textContent));
+    expect(years.map((text) => [text.textContent, text.getAttribute('text-anchor')])).toStrictEqual([
+      ['2025', 'end'],
+      ['2026', 'middle'],
+    ]);
+    // The year of December ends before that of January starts, 11 px being half a year's width.
+    const [december, january] = years.map((text) => Number(text.getAttribute('x')));
+    expect((december ?? 0) + 3).toBeLessThanOrEqual((january ?? 0) - 11);
+  });
+
   it('draws a month per column beyond two years, the latest in view once the card is measured', async () => {
     // A train every month from October 2024 to November 2026: 26 months.
     const trains = Array.from({ length: 26 }, (_, index) => {
