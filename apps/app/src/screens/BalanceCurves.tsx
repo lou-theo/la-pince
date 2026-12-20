@@ -13,7 +13,7 @@ import { Avatar } from './Avatar.tsx';
 import { BalanceAmount } from './BalanceAmount.tsx';
 import styles from './BalanceCurves.module.css';
 import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
-import { keepTouch, StatsLink, useChartSelection, useStatsLink } from './chartTouch.tsx';
+import { keepTouch, StatsLink, type StatsLinkTarget, useChartSelection, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import chart from './Statistics.module.css';
@@ -118,7 +118,7 @@ export function BalanceCurves({ view, history, axis, person, today, note, curves
 const colorClass = (color: number | undefined) => (color === undefined ? styles.person : styles[`added${String(color + 1)}`]) ?? '';
 
 /** The day touched, in bold, and the link to every operation of that day, which the balances count whatever the filters. */
-function TouchedReading({ day, link }: { readonly day: string; readonly link: ReturnType<ReturnType<typeof useStatsLink>> }) {
+function TouchedReading({ day, link }: { readonly day: string; readonly link: StatsLinkTarget }) {
   const text = fullDay(day);
   const [before = '', after = ''] = m.stats_curves_touched({ day: text }).split(text);
   return (
