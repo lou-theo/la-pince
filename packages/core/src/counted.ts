@@ -43,7 +43,7 @@ export function balanceStandings(current: Iterable<CurrentVersion>): (version: C
 
 /**
  * The effects of the operations that count in the balances, from the current version of every operation of the group: what `computeBalances` and the
- * suggested transfers read, the same on a phone and on the server.
+ * suggested transfers read. The phone reaches the same ones through `balanceStandings`, which also sorts what does not count for its screens.
  */
 export function countedEffects(current: Iterable<CurrentVersion>): Effect[] {
   const versions = [...current];
