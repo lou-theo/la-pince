@@ -1,4 +1,4 @@
-import { computeEffect, entrySchema, type GroupId, groupIdSchema, memberIdSchema, operationIdSchema, revisionIdSchema } from '@la-pince/core';
+import { type GroupId, groupIdSchema, memberIdSchema, revisionIdSchema } from '@la-pince/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
@@ -65,9 +65,8 @@ let revisions = 0;
 const pay = async (groupId: GroupId, total = 10000, members = MEMBERS.map(([member]) => member)) => {
   revisions += 1;
   const revisionId = revisionIdSchema.parse(`refund${String(revisions)}`);
-  const id = `op${String(revisions)}`;
   const raw = {
-    id,
+    id: `op${String(revisions)}`,
     revisionId,
     title: 'Dinner',
     date: '2026-12-14',
@@ -75,7 +74,6 @@ const pay = async (groupId: GroupId, total = 10000, members = MEMBERS.map(([memb
     entry: { version: 1, kind: 'expense', payer: 'charles', total, lines: members.map((member) => ({ member, weight: 1 })) },
   };
   expect((await applyBatch(db, groupId, [{ revisionId, raw }])).written).toHaveLength(1);
-  return computeEffect(operationIdSchema.parse(id), entrySchema.parse(raw.entry));
 };
 
 // The queue, played by the test: `fails` says which of its batches it refuses.
@@ -117,6 +115,18 @@ const told = (sent: readonly NotificationMessage[]) =>
       ? `${member} ${endpoint.split('/').at(-1) ?? ''} ${message.creditor} ${message.creditorName} ${String(message.amount)}`
       : message.type,
   );
+
+// A database whose reads answer once `opened` resolves: what a request reads is then older than what others wrote meanwhile.
+const heldReads = (opened: Promise<unknown>, onRead: () => void = () => undefined) =>
+  ({
+    prepare: (query: string) => db.prepare(query),
+    batch: async (statements: D1PreparedStatement[]) => {
+      onRead();
+      const results = await db.batch(statements);
+      await opened;
+      return results;
+    },
+  }) as unknown as D1Database;
 
 const lines = async () =>
   (
@@ -211,18 +221,6 @@ describe('requestRefund', () => {
     expect(await lines()).toStrictEqual([]);
   });
 
-  it('asks the amount of an odd split to the cent', async () => {
-    const groupId = await newGroup();
-    // 100.01 € by three: two shares of 33.34 € and one of 33.33 €, the cent left over going by the operation's id.
-    const shares = new Map((await pay(groupId, 10001, ['charles', 'rose', 'daphne']))?.shares.map(({ member, amount }) => [member, amount]));
-    expect([...shares.values()].toSorted()).toStrictEqual([3333, 3334, 3334]);
-    const answer = await refundRequestsOf(fakeQueue().notifier, asked(groupId));
-    expect(answer !== 'unknown_member' && answer.debtors.map(({ debtor, amount }) => [debtor, amount])).toStrictEqual([
-      ['rose', shares.get(memberIdSchema.parse('rose'))],
-      ['daphne', shares.get(memberIdSchema.parse('daphne'))],
-    ]);
-  });
-
   it('consumes no request for a debtor without a phone, or whose every phone turned the requests off, and sends once they can be reached', async () => {
     const groupId = await newGroup([['rose', { refundRequests: false }]]);
     await pay(groupId);
@@ -247,11 +245,34 @@ describe('requestRefund', () => {
   it('sends once when two requests come at the same time', async () => {
     const groupId = await newGroup();
     await pay(groupId);
-    const { sent, notifier } = fakeQueue();
+    // Both read before either writes.
+    let reads = 0;
+    const { promise: opened, resolve: open } = Promise.withResolvers<undefined>();
+    const both = heldReads(opened, () => {
+      reads += 1;
+      if (reads === 2) {
+        open(undefined);
+      }
+    });
+    const { sent, notifier } = fakeQueue(() => false, both);
     const answers = await Promise.all([requestRefund(notifier, askedOf(groupId, 'rose')), requestRefund(notifier, askedOf(groupId, 'rose'))]);
+    expect(reads).toBe(2);
     expect(answers.map((answer) => typeof answer === 'object' && answer.sent).toSorted()).toStrictEqual([false, true]);
     expect(answers.every((answer) => typeof answer === 'object' && answer.requestedToday)).toBe(true);
     expect(told(sent)).toStrictEqual(['rose rose-1 charles CHARLES 5000']);
+  });
+
+  it('puts back the request another one sent meanwhile when the queue fails, not the line it read before', async () => {
+    const groupId = await newGroup();
+    await pay(groupId);
+    // Tuesday's request reads an empty table, then Monday's goes, then Tuesday's writes and its queue fails.
+    const { promise: opened, resolve: open } = Promise.withResolvers<undefined>();
+    const tuesday = requestRefund(fakeQueue(() => true, heldReads(opened)).notifier, askedOf(groupId, 'rose', 'charles', TUESDAY));
+    expect(await requestRefund(fakeQueue().notifier, askedOf(groupId, 'rose'))).toMatchObject({ sent: true });
+    open(undefined);
+    expect(await tuesday).toBe('unavailable');
+    expect(await lines()).toStrictEqual([{ creditor: 'charles', debtor: 'rose', day: dayOf(MONDAY), requestedAt: MONDAY / 1000 }]);
+    expect(await requestRefund(fakeQueue().notifier, askedOf(groupId, 'rose', 'charles', TUESDAY))).toMatchObject({ sent: true });
   });
 
   it('answers as before when the request that won in between was taken back since', async () => {

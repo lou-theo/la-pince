@@ -4,18 +4,15 @@ import {
   type GroupId,
   type MemberId,
   memberIdSchema,
-  type Operation,
   type RefundRequestedResponse,
   type RefundRequestsResponse,
   requestedRefunds,
 } from '@la-pince/core';
 
-import { log, messageTo, type Notifier, preferencesOf, sendBatches, type SubscriptionRow } from './notifications.ts';
+import { dayOf, log, messageTo, type Notifier, operationOf, type Phone, preferencesOf, sendBatches } from './notifications.ts';
 
-// Refund requests (docs/architecture/demande-de-remboursement.md): raw statements and JSON lists, as in `notifications.ts`. A creditor asks each debtor
-// once a day at most, the amount computed here from the server's copy of the group, whatever the phone shows.
-
-const SECONDS_PER_DAY = 86_400;
+// Refund requests (docs/architecture/demande-de-remboursement.md): raw statements, as in `notifications.ts`. A creditor asks each debtor once a day at
+// most, the amount computed here from the server's copy of the group, whatever the phone shows.
 
 /** A member who asks, at an instant in milliseconds, about the members who owe them. */
 export interface AskedRefunds {
@@ -26,8 +23,6 @@ export interface AskedRefunds {
   readonly now: number;
 }
 
-type Phone = SubscriptionRow & { readonly subject: string };
-
 interface LastRequest {
   readonly day: number;
   readonly requestedAt: number;
@@ -35,16 +30,12 @@ interface LastRequest {
 
 /** What the requests of a creditor are decided from, read at a single instant. */
 interface CreditorRefunds {
-  /** The name of each member of the group, by id. */
   readonly names: ReadonlyMap<string, string>;
   readonly owed: ReadonlyMap<MemberId, number>;
   /** The phones of each member whose preferences let a refund request through. */
   readonly phones: ReadonlyMap<string, Phone[]>;
   readonly last: ReadonlyMap<string, LastRequest>;
 }
-
-// Content the server wrote after `operationSchema`, read back as is, as the read of the changes sends it to the phones.
-const operationOf = (content: string): Operation => JSON.parse(content) as Operation;
 
 async function readRefunds(db: D1Database, { groupId, creditor, origin }: AskedRefunds): Promise<CreditorRefunds> {
   const [operations, members, phones, last] = (await db.batch([
@@ -78,7 +69,6 @@ async function readRefunds(db: D1Database, { groupId, creditor, origin }: AskedR
   };
 }
 
-const dayOf = (seconds: number): number => Math.floor(seconds / SECONDS_PER_DAY);
 const instantOf = (seconds: number): string => new Date(seconds * 1000).toISOString();
 
 function stateOf(refunds: CreditorRefunds, debtor: MemberId, amount: number, today: number): DebtorRequest {
@@ -98,7 +88,7 @@ export async function refundRequestsOf({ db }: Notifier, asked: AskedRefunds): P
   if (!refunds.names.has(asked.creditor)) {
     return 'unknown_member';
   }
-  const today = dayOf(Math.floor(asked.now / 1000));
+  const today = dayOf(asked.now);
   return { debtors: [...refunds.owed].map(([debtor, amount]) => stateOf(refunds, debtor, amount, today)) };
 }
 
@@ -123,17 +113,19 @@ export async function requestRefund(
     return 'refund_not_owed';
   }
   const requestedAt = Math.floor(now / 1000);
-  const today = dayOf(requestedAt);
+  const today = dayOf(now);
   const state = stateOf(refunds, debtor, amount, today);
   const phones = refunds.phones.get(debtor);
   if (phones === undefined || state.requestedToday) {
     return { ...state, sent: false };
   }
   const key = [groupId, creditor, debtor] as const;
+  // The line keeps the request it replaces, which a failed queue puts back: the one read before may be out of date, another request having replaced it since.
   const won = await db
     .prepare(
       `INSERT INTO refund_requests (group_id, creditor_id, debtor_id, day, requested_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT DO UPDATE SET day = excluded.day, requested_at = excluded.requested_at WHERE refund_requests.day < excluded.day RETURNING 1`,
+       ON CONFLICT DO UPDATE SET previous_day = day, previous_requested_at = requested_at, day = excluded.day, requested_at = excluded.requested_at
+       WHERE refund_requests.day < excluded.day RETURNING 1`,
     )
     .bind(...key, today, requestedAt)
     .first();
@@ -160,17 +152,23 @@ export async function requestRefund(
     // Before the line is set back, which may fail too: the request of the day is then lost, not silently.
     log({ refundRequest: 'not_queued', queued, error: String(error) });
     if (queued === 0) {
-      const previous = refunds.last.get(debtor);
-      const ours = 'group_id = ? AND creditor_id = ? AND debtor_id = ? AND day = ? AND requested_at = ?';
-      await (
-        previous === undefined
-          ? db.prepare(`DELETE FROM refund_requests WHERE ${ours}`).bind(...key, today, requestedAt)
-          : db
-              .prepare(`UPDATE refund_requests SET day = ?, requested_at = ? WHERE ${ours}`)
-              .bind(previous.day, previous.requestedAt, ...key, today, requestedAt)
-      ).run();
+      await takeBack(db, [...key, today, requestedAt]);
       return 'unavailable';
     }
   }
   return { ...state, requestedToday: true, lastRequestedAt: instantOf(requestedAt), sent: true };
+}
+
+// Puts back the request the line held before this one, or removes the line when there was none; nothing when another request has replaced this one.
+async function takeBack(db: D1Database, ours: readonly [GroupId, MemberId, MemberId, number, number]): Promise<void> {
+  const where = 'group_id = ? AND creditor_id = ? AND debtor_id = ? AND day = ? AND requested_at = ?';
+  await db.batch([
+    db.prepare(`DELETE FROM refund_requests WHERE ${where} AND previous_day IS NULL`).bind(...ours),
+    db
+      .prepare(
+        `UPDATE refund_requests SET day = previous_day, requested_at = previous_requested_at, previous_day = NULL, previous_requested_at = NULL
+         WHERE ${where}`,
+      )
+      .bind(...ours),
+  ]);
 }

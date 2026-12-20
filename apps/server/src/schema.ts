@@ -210,6 +210,9 @@ export const refundRequests = sqliteTable(
     day: integer('day').notNull(),
     // When it was asked, in seconds since the epoch, by the clock of the server.
     requestedAt: integer('requested_at').notNull(),
+    // The request this one replaced, put back when the queue takes none of its messages; null when there was none.
+    previousDay: integer('previous_day'),
+    previousRequestedAt: integer('previous_requested_at'),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.creditorId, table.debtorId] })],
 );

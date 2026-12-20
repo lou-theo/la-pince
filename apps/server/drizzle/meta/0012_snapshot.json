@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "91064e14-f580-4798-83d8-a89b1abe880f",
+  "id": "197417af-c944-40f0-8702-402e5b7539a3",
   "prevId": "ab27e1ab-7399-4d54-96f9-dea0b9b3123d",
   "tables": {
     "group_emoji": {
@@ -357,6 +357,20 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "previous_day": {
+          "name": "previous_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "previous_requested_at": {
+          "name": "previous_requested_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },
