@@ -3,10 +3,11 @@ import { ZodError } from 'zod';
 
 import corpus from '../fixtures/tricount-demo.json' with { type: 'json' };
 import catalogData from '../generated/emoji-catalog.json' with { type: 'json' };
-import { computeBalances } from './balances.ts';
+import { balanceHistory, balancesOn, computeBalances } from './balances.ts';
 import { computeEffect } from './effect.ts';
 import { emojiCatalogSchema } from './emojiSuggestion.ts';
 import { groupResponseSchema } from './group.ts';
+import type { MemberId } from './ids.ts';
 import { operationSchema, unknownMembers } from './operation.ts';
 import { suggestTransfers } from './transfers.ts';
 import { convertTricount, importedEmoji } from './tricount.ts';
@@ -234,26 +235,40 @@ describe('demo corpus', () => {
     expect(actual).toStrictEqual(expected);
   });
 
+  const byName = (computed: ReadonlyMap<MemberId, number>) =>
+    Object.fromEntries([...computed].map(([id, balance]) => [names.get(id) ?? id, balance]));
+  // From a Python script over the same corpus, without this code: the owner of each operation credited its amount, each allocated member debited
+  // their allocation.
+  const expectedBalances = {
+    Agathe: -9910,
+    Basile: 4576,
+    Capucine: -5541,
+    Désiré: -4690,
+    Eulalie: 6680,
+    Firmin: -300,
+    Gaspard: 13923,
+    Honorine: -2499,
+    Isidore: -384,
+    Joséphine: 3548,
+    Léandre: -4092,
+    Mélusine: -1,
+    Octave: 0,
+    Philibert: -1310,
+  };
+
   it('finds the balances computed from the export outside this code', () => {
-    // From a Python script over the same corpus, without this code: the owner of each operation credited its amount, each allocated member
-    // debited their allocation.
-    const byName = Object.fromEntries([...balances].map(([id, balance]) => [names.get(id) ?? id, balance]));
-    expect(byName).toStrictEqual({
-      Agathe: -9910,
-      Basile: 4576,
-      Capucine: -5541,
-      Désiré: -4690,
-      Eulalie: 6680,
-      Firmin: -300,
-      Gaspard: 13923,
-      Honorine: -2499,
-      Isidore: -384,
-      Joséphine: 3548,
-      Léandre: -4092,
-      Mélusine: -1,
-      Octave: 0,
-      Philibert: -1310,
-    });
+    expect(byName(balances)).toStrictEqual(expectedBalances);
+  });
+
+  it('ends the history of the balances, each operation at its date, on those same balances', () => {
+    const dated = group.operations.map((operation) => ({ date: operation.date, effect: computeEffect(operation.id, operation.entry) }));
+    const history = balanceHistory(dated);
+    expect(history.at(-1)?.day).toBe('2026-11-25');
+    expect(byName(balancesOn(history, '2026-11-25'))).toStrictEqual(expectedBalances);
+    // A window of the last 30 days starts from what the months before left, not from zero.
+    const before = computeBalances(dated.filter(({ date }) => date <= '2026-10-26').map(({ effect }) => effect));
+    expect(balancesOn(history, '2026-10-26')).toStrictEqual(before);
+    expect([...before.values()].some((balance) => balance !== 0)).toBe(true);
   });
 
   it('suggests transfers that settle every balance', () => {
