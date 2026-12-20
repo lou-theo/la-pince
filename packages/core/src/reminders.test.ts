@@ -140,6 +140,7 @@ describe('the schemas of the reminders', () => {
     const state = { reachable: 2, remindedToday: 1, withoutNotifications: 1 };
     expect(remindersResponseSchema.safeParse(state).success).toBe(true);
     expect(remindersResponseSchema.safeParse({ ...state, members: ['isidore'] }).success).toBe(false);
+    expect(remindersResponseSchema.parse({ ...state, remindersOff: 1 })).toStrictEqual({ ...state, remindersOff: 1 });
     expect(remindedResponseSchema.parse({ ...state, sent: 1 })).toStrictEqual({ ...state, sent: 1 });
   });
 });

@@ -1,4 +1,5 @@
 import {
+  allows,
   automaticReminders,
   type GroupId,
   LAST_REMINDER_DAY,
@@ -11,7 +12,7 @@ import {
   type RemindersResponse,
 } from '@la-pince/core';
 
-import { log, messageTo, type Notifier, sendBatches, type SubscriptionRow } from './notifications.ts';
+import { log, messageTo, type Notifier, preferencesOf, sendBatches, type SubscriptionRow } from './notifications.ts';
 
 // Reminders of the expenses to complete (docs/architecture/notifications.md): raw statements and JSON lists, as in `notifications.ts`. A member receives one a
 // day at most, whoever asks, which counts every expense of the group waiting for them.
@@ -38,6 +39,8 @@ interface GroupWaiting {
   /** The expenses waiting for each member, in the order last written. */
   readonly waitingFor: ReadonlyMap<MemberId, LiveRevision[]>;
   readonly phones: Map<string, Phone[]>;
+  /** The members whose every phone has its preferences turn the reminders off. */
+  readonly remindersOff: ReadonlySet<string>;
   /** A phone was left out, no address of the instance being known. */
   readonly withoutAddress: boolean;
   readonly sent: { readonly member: string; readonly day: number; readonly operations: ReadonlySet<string> }[];
@@ -57,7 +60,7 @@ async function readWaiting(db: D1Database, groupIds: readonly GroupId[], since: 
       .bind(groups),
     db
       .prepare(
-        `SELECT group_id AS groupId, endpoint, member_id AS member, p256dh, auth,
+        `SELECT group_id AS groupId, endpoint, member_id AS member, p256dh, auth, preferences,
            COALESCE(origin, ?2, (SELECT origin FROM subscriptions WHERE origin IS NOT NULL LIMIT 1)) AS subject
          FROM subscriptions WHERE group_id IN (SELECT value FROM json_each(?1))`,
       )
@@ -70,13 +73,15 @@ async function readWaiting(db: D1Database, groupIds: readonly GroupId[], since: 
       .bind(groups, KIND, since),
   ])) as unknown as [
     D1Result<{ groupId: string; content: string }>,
-    D1Result<SubscriptionRow & { groupId: string; subject: string | null }>,
+    D1Result<SubscriptionRow & { groupId: string; subject: string | null; preferences: string | null }>,
     D1Result<{ groupId: string; member: string; day: number; operations: string }>,
   ];
   return new Map(
     groupIds.map((groupId) => {
       const ofGroup = (row: { readonly groupId: string }) => row.groupId === groupId;
-      const subscribed = phones.results.filter(ofGroup);
+      const phonesOfGroup = phones.results.filter(ofGroup);
+      const subscribed = phonesOfGroup.filter((row) => allows(preferencesOf(row.preferences), 'reminders'));
+      const remindersOff = new Set(phonesOfGroup.map((row) => row.member).filter((member) => !subscribed.some((row) => row.member === member)));
       const reachable = subscribed.flatMap(({ subject, ...row }) => (subject === null ? [] : [{ ...row, subject }]));
       // A version 3 always carries an entry.
       const ofExpenses = expenses.results.filter(ofGroup).map(({ content }) => operationOf(content) as LiveRevision);
@@ -86,6 +91,7 @@ async function readWaiting(db: D1Database, groupIds: readonly GroupId[], since: 
           expenses: ofExpenses,
           waitingFor: byWaitedMember(ofExpenses),
           phones: Map.groupBy(reachable, (row) => row.member),
+          remindersOff,
           withoutAddress: reachable.length < subscribed.length,
           sent: sent.results
             .filter(ofGroup)
@@ -199,10 +205,13 @@ async function readAsked({ db }: Notifier, { groupId, operationId, member, origi
   const asked = missing.filter((other) => other !== member);
   const reachable = asked.filter((other) => group.phones.has(other));
   const already = new Set(group.sent.map((reminder) => reminder.member));
+  const off = asked.filter((other) => group.remindersOff.has(other)).length;
+  // Left out when nobody turned the reminders off: an app from before the field refuses an answer that has it.
   const state = {
     reachable: reachable.length,
     remindedToday: reachable.filter((other) => already.has(other)).length,
-    withoutNotifications: asked.length - reachable.length,
+    withoutNotifications: asked.length - reachable.length - off,
+    ...(off > 0 && { remindersOff: off }),
   };
   return { today, group, state, toRemind: reachable.filter((other) => !already.has(other)) };
 }

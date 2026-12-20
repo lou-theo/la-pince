@@ -116,7 +116,9 @@ export {
 export { canonicalJson } from './json.ts';
 export { type Merge, mergeRevision } from './mergeRevision.ts';
 export {
+  allows,
   type AuthoredNotice,
+  DEFAULT_NOTIFICATION_PREFERENCES,
   type EndpointRequest,
   endpointRequestSchema,
   isReminder,
@@ -124,6 +126,9 @@ export {
   type Notice,
   noticesByMember,
   noticeSchema,
+  type NoticeSetting,
+  type NotificationPreferences,
+  notificationPreferencesSchema,
   pendingOf,
   type PushKeyResponse,
   pushKeyResponseSchema,
@@ -131,6 +136,7 @@ export {
   pushMessageSchema,
   type PushSubscriptionJson,
   pushSubscriptionSchema,
+  type SetNotice,
   type SubscribeRequest,
   subscribeRequestSchema,
   type SubscribeResponse,

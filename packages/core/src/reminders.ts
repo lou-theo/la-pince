@@ -57,9 +57,15 @@ const countSchema = z.int().nonnegative();
 
 /**
  * Where the members who miss something in an expense stand, the one who asks left out, in numbers and never by name: how many have notifications on, how
- * many of those already had a reminder today, from anyone and about any expense, and how many have none.
+ * many of those already had a reminder today, from anyone and about any expense, how many have none, and how many have notifications but turned the
+ * reminders off on every phone (`remindersOff`, left out when none, so that an app from before it still reads the answer).
  */
-export const remindersResponseSchema = z.strictObject({ reachable: countSchema, remindedToday: countSchema, withoutNotifications: countSchema });
+export const remindersResponseSchema = z.strictObject({
+  reachable: countSchema,
+  remindedToday: countSchema,
+  withoutNotifications: countSchema,
+  remindersOff: countSchema.optional(),
+});
 export type RemindersResponse = z.infer<typeof remindersResponseSchema>;
 
 /** The same once the reminder is sent, `sent` telling how many of `remindedToday` this request reminded: none when all already were. */

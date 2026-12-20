@@ -91,6 +91,18 @@ describe('PUT and DELETE /api/groups/:token/subscription', () => {
     expect(await storedSubscriptions(id)).toStrictEqual([]);
   });
 
+  it('keeps the preferences a phone gives, and those it had when it sends none, as a phone from before the settings does', async () => {
+    const { id, token } = await newGroup();
+    const preferences = { others: 'added', toComplete: false };
+    expect((await call(token, '', 'PUT', { member: 'alice', subscription: subscription('p1'), preferences })).status).toBe(200);
+    expect((await call(token, '', 'PUT', { member: 'bob', subscription: subscription('p1') })).status).toBe(200);
+    const { DB } = await server.getWorker<Env>().getEnv();
+    const row = await DB.prepare('SELECT member_id AS member, preferences FROM subscriptions WHERE group_id = ?').bind(id).first();
+    expect(row).toStrictEqual({ member: 'bob', preferences: JSON.stringify(preferences) });
+    const unknown = { member: 'bob', subscription: subscription('p1'), preferences: { others: 'all' } };
+    expect(await errorOf(await call(token, '', 'PUT', unknown))).toStrictEqual([400, 'invalid_request']);
+  });
+
   it('refuses a body it cannot read, a member the group does not have, a push service it does not know, and an unknown link', async () => {
     const { id, token } = await newGroup();
     expect(await errorOf(await call(token, '', 'PUT', { member: 'alice' }))).toStrictEqual([400, 'invalid_request']);

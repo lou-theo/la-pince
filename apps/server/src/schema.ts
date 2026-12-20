@@ -169,6 +169,8 @@ export const subscriptions = sqliteTable(
     auth: text('auth').notNull(),
     // Address of the instance the phone subscribed at, for a message no request asks for; null until a phone from before this column opens the group again.
     origin: text('origin'),
+    // What the phone wants to be told (`notificationPreferencesSchema`), in JSON, a missing key taking its default; null for a phone that never gave any.
+    preferences: text('preferences'),
   },
   (table) => [
     primaryKey({ columns: [table.groupId, table.endpoint] }),

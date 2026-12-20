@@ -246,7 +246,7 @@ Un doublon reste possible hors de cette table, rare : la file a pris les message
 
 Un rappel prend la place du précédent du même groupe, en attente d'envoi comme affiché ([notifications.md](notifications.md), Rappel remplacé par le suivant).
 
-Un membre sans téléphone abonné n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne, si l'échéance court encore.
+Un membre sans téléphone abonné, ou dont chaque téléphone a coupé les rappels, n'a pas de ligne : il reçoit le rappel dès qu'il s'abonne ou les rallume, si l'échéance court encore.
 
 La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
 
@@ -254,7 +254,7 @@ La journée change à 00:00 UTC, soit 1 h ou 2 h à Paris.
 
 `GET` et `POST /api/groups/:token/operations/:id/reminders` (`?member=`, ou `{ member }` en corps : qui demande, jamais relancé lui-même). S'adresse à ceux à qui il manque quelque chose (`missing`), calculés sur la version du serveur.
 
-Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications`. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
+Les deux répondent par des nombres, jamais un nom (une seule personne manquante, le nombre la désigne pourtant) : `reachable` (ont les notifications et les rappels sur au moins un téléphone), `remindedToday` (parmi eux, déjà relancés aujourd'hui, par n'importe qui et pour n'importe quelle dépense), `withoutNotifications` (aucun téléphone abonné), et `remindersOff` (abonnés, mais rappels coupés sur chacun de leurs téléphones), absent quand il vaut zéro : une app d'avant ce champ refuse une réponse qui le porte. `POST` ajoute `sent`, ceux que cette demande vient de relancer : zéro quand tous l'étaient déjà, ce qui n'est pas une erreur.
 
 `operation_not_waiting` (409) : complète, supprimée, inconnue, ou plus personne n'y manque même s'il reste de l'argent. `notifications_unavailable` (503) : la file a refusé, à redemander ; ceux dont le message était parti restent relancés. Si la base échoue aussi au moment de retirer les autres, la route répond 500 et ils passent pour relancés jusqu'au lendemain.
 
