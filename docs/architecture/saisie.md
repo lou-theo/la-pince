@@ -20,21 +20,35 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 ## Type de la dépense
 
-À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
+À l'ajout seulement, le bandeau d'une nouvelle dépense, d'un nouveau revenu et d'un nouveau remboursement porte, après la croix et à la place du titre, les onglets Dépense, Remboursement et Revenu (`TypeTabs.tsx`, passés à `FormBar` par `type`) ; « Modifier » garde son titre, sans onglets, et l'étape de la répartition garde sa flèche et « Répartition ».
 
-Le type en cours y est coché ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) et « Revenu » à son formulaire (section Revenu).
+Les onglets sont un `nav` nommé « Type », fait de boutons et non de liens (un passage peut demander d'abord et porte la saisie dans l'historique), l'onglet en cours marqué `aria-current="page"` ; le titre (« Nouvelle dépense », « Nouveau revenu », « Nouveau remboursement ») reste dans un `h1` caché pour les lecteurs d'écran.
+
+L'onglet en cours ne fait rien quand on le touche : le second toucher d'un double appui retombe au même endroit du formulaire suivant, sur son onglet en cours. Les onglets sont désactivés pendant l'enregistrement, comme la croix.
+
+Atteint par un onglet, le formulaire suivant met le focus sur son onglet en cours (`FROM_TAB`, écrit dans l'état de l'entrée de l'historique), au lieu de le laisser tomber sur la page.
+
+Les onglets s'écrivent à 15 px, 14 px sous 380 px de large ; trop larges à côté de la croix (320 px), ils passent sur une ligne à eux sous elle, par le retour à la ligne du bandeau (`flex-wrap`), sans être tronqués.
 
 Le ticket n'est pas un type : il remplit une dépense depuis la carte « Remplir depuis un ticket », en tête de l'étape d'une nouvelle dépense ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense).
 
-« Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
+Depuis une dépense, « Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
 
 Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ChangeTypeSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
 
 D'une dépense à un revenu, ou l'inverse, le titre, le montant, le jour, les payeurs et les membres cochés passent à l'autre formulaire (`carriedFields`), par l'état de l'entrée de l'historique, qu'un rechargement garde, sauf à l'étape de la répartition ; une question n'est posée que si autre chose se perdrait (`losesByCarrying`) : emoji, étiquettes, captures, répartition précisée, dépense d'origine.
 
-La page de remboursement, comme le formulaire de l'autre type, remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
+La feuille de la question ignore le second toucher d'un double appui sur un onglet, qui tombe sur son fond (`question` de `ConfirmSheet`), et met le focus sur son titre.
 
-Ouverte puis fermée, ou fermée par le type en cours, la feuille laisse la saisie telle quelle.
+Depuis un nouveau remboursement, « Dépense » et « Revenu » ne reprennent que le montant, s'il se lit (`amountCarried`) : les autres champs sont ceux d'une dépense neuve de qui je suis.
+
+Une question (« Passer en dépense ? », « Passer en revenu ? ») ne se pose que si qui donne, qui reçoit ou le jour ont changé depuis l'ouverture de la page, ou si le montant tapé est illisible : « Seul le montant sera gardé. » ou « Rien de ce remboursement ne sera gardé. », « Garder le remboursement » pour rester.
+
+Le formulaire de l'autre type remplace le formulaire quitté dans l'historique : le retour du téléphone mène à l'écran d'avant, pas à un formulaire vidé.
+
+La croix du formulaire atteint ramène à l'écran d'où le premier formulaire s'est ouvert : la liste pour une dépense, la fiche du membre ou les virements pour un remboursement ouvert de là. Ce retour passe par `?retour=` vers la page de remboursement et, vers une dépense ou un revenu, par `retour` dans l'état de l'entrée de l'historique, relu par `carriedBack` (`back.ts`) avec les mêmes écrans admis que `?retour=`.
+
+Tests : `OperationForm.test.tsx`, `IncomeForm.test.tsx` et `ReimbursementForm.test.tsx` (onglets à l'ajout et absents à la modification, passages, questions, focus, croix vers l'écran de départ), `back.test.ts` et `incomeForm.test.ts` (`carriedBack`, `amountCarried`) ; bout en bout dans `type-de-depense.spec.ts` (groupes `expense-type`, `expense-to-reimbursement`, `reimbursement-to-expense`) : passages hors ligne puis soldes au centime, double appui, retour du navigateur, et onglets entiers et touchables à 360 et 320 px.
 
 ## Montants à part et parts à virgule
 
