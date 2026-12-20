@@ -581,6 +581,7 @@ const PAID_BLOCK = 'Qui a payé, pour quelle part';
 // « Avec qui je partage le plus », or « Avec qui Gaspard partage le plus » for another member.
 const PARTNERS_BLOCK = /^Avec qui /;
 const BALANCES_BLOCK = 'Les soldes dans le temps';
+const SIZES_BLOCK = 'La taille des dépenses';
 // The button of the person shown, first in the band of the statistics.
 const statsPerson = 'header button[aria-haspopup="dialog"]';
 
@@ -3372,6 +3373,25 @@ export const screens: readonly Screen[] = [
       await scrollToBlock(page, PAID_BLOCK);
     },
   },
+  {
+    name: 'stats-touche-partage',
+    label: 'Statistiques : une ligne de « Avec qui je partage le plus » touchée, ses montants au centime et le lien vers nos dépenses en commun',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await statsBlock(page, PARTNERS_BLOCK).locator('button[aria-pressed]').first().click({ timeout: 2000 });
+      await scrollToBlock(page, PARTNERS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-touche-tailles',
+    label: 'Statistiques : une taille des dépenses touchée, sa ligne et son segment de la bande, et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      // « Moins de 10 € »: the last block of the tab without tags, whose lower lines stay under the menu.
+      await statsBlock(page, SIZES_BLOCK).locator('button[aria-pressed]').first().click({ timeout: 2000 });
+      await scrollToBlock(page, SIZES_BLOCK);
+    },
+  },
   { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
   { name: 'stats-autre', label: "Statistiques d'un autre membre", reach: openStatsOfOther },
   {
@@ -3420,6 +3440,13 @@ export const screens: readonly Screen[] = [
     ...openTagRing({}, async (page) => {
       await tagRing(page).locator('button[aria-expanded]').click();
       await tagRing(page).locator('button[aria-expanded="true"]').scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: 'stats-touche-etiquette',
+    label: 'Statistiques : par étiquette, une ligne touchée, sa tranche de l’anneau en avant et le lien vers ses dépenses',
+    ...openTagRing({}, async (page) => {
+      await tagRing(page).locator('button[aria-pressed]').first().click({ timeout: 2000 });
     }),
   },
   {

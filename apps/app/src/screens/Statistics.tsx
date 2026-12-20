@@ -24,7 +24,7 @@ import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model
 import { Avatar } from './Avatar.tsx';
 import { BalanceCurves } from './BalanceCurves.tsx';
 import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
-import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
+import { ChartTouchProvider, keepTouch, StatsLink, type StatsLinkTarget, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
@@ -125,15 +125,15 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
             <dd className={styles.note}>{spanText(figures.count, filter.period.kind === DEFAULT_PERIOD.kind ? 'last12' : span)}</dd>
           </dl>
           <dl className={styles.pair}>
-            <div>
-              <dt className={styles.label}>{isMe ? m.stats_share_mine() : m.stats_share_other()}</dt>
+            <div className={styles.keyFigure}>
+              <KeyLabel text={isMe ? m.stats_share_mine() : m.stats_share_other()} link={link({ kind: 'involved', members: [person] })} />
               <dd className={styles.figure}>{formatCents(figures.share)}</dd>
               <dd className={styles.note}>
                 {percent === 'under1' ? m.stats_share_under_one() : m.stats_share_percent({ percent: String(percent) })}
               </dd>
             </div>
-            <div>
-              <dt className={styles.label}>{isMe ? m.stats_paid_mine() : m.stats_paid_other({ name })}</dt>
+            <div className={styles.keyFigure}>
+              <KeyLabel text={isMe ? m.stats_paid_mine() : m.stats_paid_other({ name })} link={link({ kind: 'payer', member: person })} />
               <dd className={styles.figure}>{formatCents(figures.paid)}</dd>
               <dd className={styles.note}>
                 {figures.paidCount === 0
@@ -170,6 +170,14 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
       </div>
     </ChartTouchProvider>
   );
+}
+
+/**
+ * The label of a key figure, which opens the list on the expenses it adds up (`link`): the whole figure answers a touch, a chevron at its end;
+ * a plain label for no expense.
+ */
+function KeyLabel({ text, link }: { readonly text: string; readonly link: StatsLinkTarget }) {
+  return <dt className={styles.label}>{link.count === 0 ? text : <StatsLink className={styles.keyLink} link={link} text={() => text} />}</dt>;
 }
 
 /** Why no statistics show: no operation at all, no expense within « 12 mois » without a filter, none within the filters, or no expense among them. */
