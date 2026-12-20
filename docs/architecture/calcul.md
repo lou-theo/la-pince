@@ -88,7 +88,7 @@ Chaque invité à solde non nul a un seul remboursement suggéré, marqué par s
 
 Par défense, `suggestTransfers` ignore aussi un « Règle avec » vers un membre qui en a lui-même un, soi compris : une map passée brute ne forme jamais de chaîne.
 
-Un remboursement entre un invité et son membre, entier, partiel ou en trop, laisse les virements du glouton inchangés, seul celui de l'invité changeant ; testé au centime sur le corpus en enregistrant chaque remboursement suggéré un par un dans quatre ordres, et par propriétés.
+Un remboursement entre un invité et son membre, entier, partiel ou en trop, laisse les remboursements suggérés du glouton inchangés, seul celui de l'invité changeant ; testé au centime sur le corpus en enregistrant chaque remboursement suggéré un par un dans quatre ordres, et par propriétés.
 
 ### Centime restant et plafonds
 
