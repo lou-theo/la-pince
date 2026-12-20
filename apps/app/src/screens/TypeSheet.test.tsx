@@ -14,7 +14,7 @@ const checked = () =>
     .map((button) => button.getAttribute('aria-label'));
 
 describe('sheet of the types of a new expense', () => {
-  it('opens from the title, « Dépense » checked, « Dépense avec ticket », « Remboursement » and « Revenu » to choose, touching nothing of what was typed', async () => {
+  it('opens from the title, « Dépense » checked, « Remboursement » and « Revenu » to choose, touching nothing of what was typed', async () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
     // The title holds the button of the sheet, nothing more to touch for an expense. Its name, which browsers give the heading too, is asserted on
     // the button: the testing library leaves a button's label out of the name of what holds it.
@@ -31,7 +31,6 @@ describe('sheet of the types of a new expense', () => {
       .filter((button) => button.getAttribute('aria-label') !== 'Fermer');
     expect(rows.map((row) => [row.textContent, row.getAttribute('aria-current'), (row as HTMLButtonElement).disabled])).toStrictEqual([
       ['Dépense', 'true', false],
-      ['Dépense avec ticketDétails importés du ticket', null, false],
       ['Remboursement', null, false],
       ['Revenu', null, false],
     ]);

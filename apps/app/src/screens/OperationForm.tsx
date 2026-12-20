@@ -34,7 +34,7 @@ import { RestQuestionSheet } from './RestQuestionSheet.tsx';
 import { SplitField } from './SplitField.tsx';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
-import { ExpenseBand, KeptBand } from './TicketBand.tsx';
+import { ExpenseBand, KeptBand, ReceiptCard } from './TicketBand.tsx';
 import { type ChosenType, TypeSheet } from './TypeSheet.tsx';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
@@ -169,7 +169,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
       setLostQuestion(addition.lost);
     }
   };
-  // Back to a plain expense, from the sheet of the types or from a reading stopped: asked first when read lines would go.
+  // Back to a plain expense, from the band of the captures: asked first when read lines would go.
   const [leaving, setLeaving] = useState(false);
   const plain = () => {
     ticket.clear();
@@ -277,7 +277,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
       }
     },
   };
-  // The gallery of the phone, from « Dépense avec ticket » or « + Ajouter »: a gallery closed without a capture leaves the expense as it was.
+  // The gallery of the phone, from « Remplir depuis un ticket » or « + Ajouter »: a gallery closed without a capture leaves the expense as it was.
   const galleryInput = (
     <input
       ref={gallery}
@@ -445,7 +445,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
         row={rowOf(state.title, state.emoji)}
         tags={tags}
         catalogLoad={catalogLoad}
-        heading={editing ? m.form_edit_expense() : importing ? m.form_type_receipt() : m.form_new_expense()}
+        heading={editing ? m.form_edit_expense() : m.form_new_expense()}
         chooseType={!editing}
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={split.start}
@@ -612,7 +612,7 @@ interface ExpenseStepProps {
   readonly tags: TagForm;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
-  /** Whether the title opens the sheet of the types, on a new expense only. */
+  /** Whether the title opens the sheet of the types and the expense can be filled from a receipt: on a new expense only. */
   readonly chooseType: boolean;
   /** The label of the button that saves the expense. */
   readonly submit: string;
@@ -696,7 +696,11 @@ function ExpenseStep({
         noValidate
         inert={frame.sending}
       >
-        {shown ? <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} /> : null}
+        {shown ? (
+          <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} />
+        ) : chooseType ? (
+          <ReceiptCard onOpen={receipt.openGallery} />
+        ) : null}
         {kept === undefined ? null : (
           <KeptBand
             captures={kept.captures}
@@ -786,17 +790,12 @@ function ExpenseStep({
       />
       {types ? (
         <TypeSheet
-          type={importing ? 'receipt' : 'expense'}
+          type="expense"
           onChoose={(type: ChosenType) => {
-            if (type === 'receipt') {
-              // In the gesture that touched the type: a browser opens the gallery only then.
-              receipt.openGallery();
-            } else if (type === 'reimbursement') {
+            if (type === 'reimbursement') {
               onReimbursement();
             } else if (type === 'income') {
               onIncome();
-            } else {
-              receipt.leave();
             }
           }}
           onClosed={() => {

@@ -27,6 +27,34 @@ type OnView = (capture: number) => void;
 /** Captures nothing was recognized on, taken out: « 1 capture non valide, pas gardée. ». */
 const invalidNote = (count: number) => (count === 1 ? m.ticket_invalid_some_one() : m.ticket_invalid_some({ count: String(count) }));
 
+/**
+ * « Remplir depuis un ticket », at the top of a new expense before any capture is chosen (decision of the import, point 1): it opens the gallery, in
+ * the touch itself, without which Safari does not open it. The band of the captures takes its place.
+ */
+export function ReceiptCard({ onOpen }: { readonly onOpen: () => void }): ReactNode {
+  return (
+    <button className={styles.card} type="button" onClick={onOpen}>
+      <svg
+        className={styles.cardIcon}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+        <path d="M9 8h6M9 12h6" />
+      </svg>
+      <span className={styles.text}>
+        <span className={styles.title}>{m.ticket_card()}</span>
+        <span className={styles.hint}>{m.ticket_card_hint()}</span>
+      </span>
+    </button>
+  );
+}
+
 interface ExpenseBandProps extends Pictures {
   readonly state: FormState;
   /** Opens the gallery for one more capture. */
@@ -180,9 +208,21 @@ function ExpenseHint({
       </>
     );
   }
+  // The receipt is no type to leave: an import is let go from its band, whatever the reading has come to (decision of the import, point 29).
+  const without =
+    captures.kept === undefined ? (
+      <button className={`${layout.link ?? ''} ${styles.without ?? ''}`} type="button" onClick={onWithout}>
+        {m.ticket_without()}
+      </button>
+    ) : null;
   if (band.kind === 'preparing' || band.kind === 'reading') {
     const done = band.kind === 'reading' ? (band.current - 1) / band.total : 0;
-    return <progress className={styles.progress} max={1} value={done} aria-hidden="true" />;
+    return (
+      <>
+        <progress className={styles.progress} max={1} value={done} aria-hidden="true" />
+        {without}
+      </>
+    );
   }
   const notes = [
     ...(captures.invalid === 0 ? [] : [invalidNote(captures.invalid)]),
@@ -204,6 +244,7 @@ function ExpenseHint({
       ))}
       <KeptNotes captures={captures} photos={photos} state={state} />
       <AmountDiffers state={state} onTakeAmount={onTakeAmount} />
+      {without}
     </>
   );
 }
