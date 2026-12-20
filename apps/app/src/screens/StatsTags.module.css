@@ -57,6 +57,8 @@
 .slice {
   fill: none;
   stroke: var(--shade);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .ringTotal {
@@ -79,8 +81,18 @@
 }
 
 .rows li {
+  --in-row: calc(0.625rem + var(--space-2));
+
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+
+/* A line touchable as a whole, as the rows of the other blocks. */
+.row {
+  composes: row from './StatsBlocks.module.css';
+
   gap: var(--space-2);
   min-height: 2.25rem;
 }

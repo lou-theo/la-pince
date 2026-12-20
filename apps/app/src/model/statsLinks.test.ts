@@ -1,10 +1,10 @@
-import { memberIdSchema } from '@la-pince/core';
+import { memberIdSchema, tagIdSchema, tagTypeIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { liveOperations } from './group.ts';
-import { filterOperations, type ListFilter, NO_FILTER } from './listFilter.ts';
-import { linkCount, linkFilter } from './statsLinks.ts';
+import { amountBound, filterOperations, type ListFilter, NO_FILTER } from './listFilter.ts';
+import { linkCount, linkFilter, sizeTarget } from './statsLinks.ts';
 
 const m1 = memberIdSchema.parse('m1');
 const me = memberIdSchema.parse('m2');
@@ -87,6 +87,12 @@ describe('the filter of a link of the statistics', () => {
       period: { kind: 'days', from: today },
     });
     expect(linkFilter(set, { kind: 'payer', member: m3 }, today, 'all')).toStrictEqual({ ...NO_FILTER, payers: [m3] });
+    // Nothing of the filter set joins the element's criterion.
+    expect(linkFilter({ ...set, involved: [m1] }, { kind: 'involved', members: [m3] }, today, 'all')).toStrictEqual({
+      ...NO_FILTER,
+      involved: [m3],
+      involvedMode: 'all',
+    });
     expect(linkFilter(set, { kind: 'month', month: '2026-06' }, today, 'all')).toStrictEqual({
       ...NO_FILTER,
       period: { kind: 'days', from: '2026-06-01', to: '2026-06-30' },
@@ -116,5 +122,86 @@ describe('the filter of a link of the statistics', () => {
     // Every kind: the reimbursement of June too.
     const june = linkFilter(NO_FILTER, { kind: 'days', from: '2026-06-01', to: '2026-06-30' }, today, 'all');
     expect(linkCount(operations, june, me, today, 'all')).toBe(3);
+  });
+});
+
+describe('the filter of a link of the blocks under the months', () => {
+  const category = tagTypeIdSchema.parse('category');
+  const place = tagTypeIdSchema.parse('place');
+  const groceries = tagIdSchema.parse('t-groceries');
+  const cinema = tagIdSchema.parse('t-cinema');
+  const mountain = tagIdSchema.parse('t-mountain');
+
+  it('opens the expenses members all have a share of, joining those set when all of them are asked for', () => {
+    expect(linkFilter(NO_FILTER, { kind: 'involved', members: [me, m3] }, today)).toStrictEqual({
+      ...NO_FILTER,
+      kind: 'expense',
+      involved: [me, m3],
+      involvedMode: 'all',
+    });
+    expect(linkFilter({ ...NO_FILTER, involved: [m1, me] }, { kind: 'involved', members: [me, m3] }, today).involved).toStrictEqual([m1, me, m3]);
+    // A single member set « at least one » is the same as « all ».
+    expect(linkFilter({ ...NO_FILTER, involved: [m1], involvedMode: 'any' }, { kind: 'involved', members: [me] }, today)).toMatchObject({
+      involved: [m1, me],
+      involvedMode: 'all',
+    });
+    // Two « at least one » and the person shown with another: no filter says both at once, the link's members alone.
+    expect(linkFilter({ ...NO_FILTER, involved: [m1, m3], involvedMode: 'any' }, { kind: 'involved', members: [me, m3] }, today)).toMatchObject({
+      involved: [me, m3],
+      involvedMode: 'all',
+    });
+  });
+
+  it('opens a size as amounts both included, the higher minimum and the lower maximum against those set', () => {
+    expect(sizeTarget(0)).toStrictEqual({ kind: 'amounts', min: undefined, max: 999 });
+    expect(sizeTarget(2)).toStrictEqual({ kind: 'amounts', min: 2_500, max: 4_999 });
+    expect(sizeTarget(4)).toStrictEqual({ kind: 'amounts', min: 10_000, max: undefined });
+    expect(linkFilter(NO_FILTER, sizeTarget(2), today)).toStrictEqual({ ...NO_FILTER, kind: 'expense', minAmount: '25,00', maxAmount: '49,99' });
+    // A bound set that narrows more stays as typed; one that narrows less, or cannot be read, gives way.
+    expect(linkFilter({ ...NO_FILTER, minAmount: '30 €', maxAmount: '60' }, sizeTarget(2), today)).toMatchObject({
+      minAmount: '30 €',
+      maxAmount: '49,99',
+    });
+    expect(linkFilter({ ...NO_FILTER, minAmount: '12,5', maxAmount: '40' }, sizeTarget(2), today)).toMatchObject({
+      minAmount: '25,00',
+      maxAmount: '40',
+    });
+    expect(linkFilter({ ...NO_FILTER, minAmount: 'abc', maxAmount: '5' }, sizeTarget(4), today)).toMatchObject({
+      minAmount: '100,00',
+      maxAmount: '5',
+    });
+    expect(linkFilter({ ...NO_FILTER, maxAmount: '8' }, sizeTarget(0), today)).toMatchObject({ minAmount: '', maxAmount: '8' });
+  });
+
+  it('reads the bounds of a size back to the cent: 49,99 € in « 25 à 50 € », 50,00 € out of it', () => {
+    const edges = liveOperations([
+      change({ id: 'below', date: '2026-06-03', payer: 'm1', lines: [['m2', 2_499]] }),
+      change({ id: 'low', date: '2026-06-03', payer: 'm1', lines: [['m2', 2_500]] }),
+      change({ id: 'high', date: '2026-06-02', payer: 'm1', lines: [['m2', 4_999]] }),
+      change({ id: 'above', date: '2026-06-01', payer: 'm1', lines: [['m2', 5_000]] }),
+    ]);
+    expect(amountBound('49,99')).toBe(4_999);
+    const filter = linkFilter(NO_FILTER, sizeTarget(2), today);
+    expect(filterOperations(edges, filter, me, today).map((operation) => operation.id)).toStrictEqual(['low', 'high']);
+    expect(linkCount(edges, filter, me, today)).toBe(2);
+  });
+
+  it('opens tags of a type in place of those chosen of it, « Sans <type> » included, the other types kept', () => {
+    const chosen: ListFilter = {
+      ...NO_FILTER,
+      tags: [
+        { type: category, tag: groceries },
+        { type: place, tag: mountain },
+      ],
+    };
+    expect(linkFilter(chosen, { kind: 'tags', type: category, tags: [cinema, null] }, today)).toStrictEqual({
+      ...NO_FILTER,
+      kind: 'expense',
+      tags: [
+        { type: place, tag: mountain },
+        { type: category, tag: cinema },
+        { type: category, tag: null },
+      ],
+    });
   });
 });

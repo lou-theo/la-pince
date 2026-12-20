@@ -42,7 +42,15 @@ On lâche l'élément par un `click` hors de tout ce qui porte `data-chart-touch
 
 Le lien (`StatsLink`, `useStatsLink`) pose son filtre par `setFilter` de `GroupHome` puis ouvre la liste par un `Link` de wouter, une entrée d'historique ajoutée ; masqué quand son nombre vaut 0.
 
-Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimées compris, avec Type : Dépenses, « seules » des supprimées remis à « masquées », et le critère de la cible : des jours ou un mois croisés avec les bornes de la période posée (`periodBounds`), ou un payeur à la place des payeurs posés. Sous `all` (les soldes), `NO_FILTER` (aucun critère, « 12 mois », supprimées masquées) avec le seul critère de la cible, des jours qui atteignent aujourd'hui s'ouvrant sans fin.
+Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimées compris, avec Type : Dépenses, « seules » des supprimées remis à « masquées », et le critère de la cible : des jours ou un mois croisés avec les bornes de la période posée (`periodBounds`), ou un payeur à la place des payeurs posés. Sous `all` (les soldes), tout part de `NO_FILTER` (aucun critère, « 12 mois », supprimées masquées) au lieu du filtre posé, avec le seul critère de la cible, des jours qui atteignent aujourd'hui s'ouvrant sans fin.
+
+Des membres concernés (`involved`), en mode « tous », s'ajoutent à ceux posés en mode « tous » ou à un seul posé, et remplacent sinon ceux posés en mode « au moins un ».
+
+Des bornes de montant (`amounts`), en centimes et comprises, gardent le plus grand des minimums et le plus petit des maximums contre les bornes posées ; une borne posée qui borne autant ou plus reste telle que saisie, sinon celle du lien s'écrit comme la feuille la lit (`centsToInput`).
+
+Des étiquettes d'un type (`tags`), `null` pour « Sans <type> », remplacent celles choisies de ce type, les autres types restant posés.
+
+Une taille de dépense devient des bornes (`sizeTarget`) : sa borne basse et la suivante moins un centime (« 25 à 50 € » de 25,00 à 49,99 €), sans minimum pour la première, sans maximum pour la dernière ; la liste compare son montant payé, égal au total d'une dépense que compte la taille.
 
 Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, ou toutes ses opérations sous `all`, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
 
@@ -51,6 +59,20 @@ Mois par mois : un bouton transparent par mois, de la largeur de son pas et de t
 La ligne de lecture, au-dessus du graphique et annoncée par `aria-live`, existe vide tant qu'aucun mois n'est touché ; elle dit le mois avec son année, le total et la part de la personne regardée au centime, ou « aucune dépense », puis le lien « Ses N dépenses ». Le nom d'un mois que coupe la période reste entier, l'étiquette de dates de la liste ouverte disant ses jours.
 
 Qui a payé : chaque ligne est un bouton, nommé par le membre et ses deux montants au centime. Touchée, elle est encadrée, le cadre débordant de la liste de son propre retrait pour que son contenu ne bouge pas, les autres pâlissent, ses montants passent au centime (la place réservée aux montants de tout le bloc s'élargit à ceux-ci, pour que les barres gardent une même échelle) et le lien vers les dépenses que le membre a payées vient sous elle.
+
+Avec qui je partage : chaque ligne est un bouton comme celles de « Qui a payé », nommé par la personne, ses dépenses en commun et ses deux montants au centime, et touchée de même ; son lien ouvre les dépenses où la personne regardée et la personne touchée ont toutes deux une part, « Voir nos N dépenses en commun » quand l'une des deux est moi, « Voir leurs N dépenses en commun » sinon.
+
+La taille des dépenses : chaque ligne est un bouton nommé par sa taille, son nombre et son pourcentage ; touchée, elle est encadrée comme les lignes de personnes, son texte en gras, et « Voir ces N dépenses » vient sous elle.
+
+Le segment de la bande des tailles touche sa taille au clic, sans bouton ni arrêt de tabulation, la bande restant cachée aux lecteurs d'écran ; il est alors encadré, les autres segments pâlis.
+
+Par étiquette : chaque ligne est un bouton nommé par l'étiquette (« archivée » dite), son nombre, son montant et son pourcentage, touchée comme celles des tailles, son lien ouvrant ses étiquettes ; la ligne « N autres étiquettes » ouvre toutes celles qu'elle regroupe.
+
+La tranche de l'anneau touche sa ligne au clic, sans arrêt de tabulation ; touchée, sa bande s'élargit de 6 px, les autres pâlissent.
+
+L'anneau garde la tranche des étiquettes repliées quand la liste est dépliée : une de ses étiquettes touchée dans la liste l'élargit, et la toucher replie la liste en touchant la ligne « N autres étiquettes ».
+
+« Ma part » et « J'ai payé » ouvrent la liste sans étape de lecture : leur intitulé est le lien (concernés, ou payeur, réduits à la personne regardée), étiré sur tout le chiffre par un pseudo-élément posé au-dessus des montants pour qu'ils répondent aussi, un chevron à son bout, le chiffre teinté pendant l'appui ; un chiffre sans dépense garde un intitulé simple.
 
 ## Les soldes dans le temps
 
@@ -149,6 +171,8 @@ En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris
 Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sous « 12 mois » (`since` de la référence, qui laisse de côté la première dépense du corpus) puis avec « Me concerne », moi comme payeur, les deux, une recherche, « Tout » et sa croix, des dates, « 30 jours » et une combinaison avec « Tout », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée au 29/11/2026, le corpus finissant le 25/11/2026.
 
 Graphiques touchés : un mois lu au centime contre la référence, puis son lien et celui d'une ligne de « Qui a payé », l'en-tête de la liste ouverte égal à la référence (`payer` de `ReferenceFilter`, un payeur quelconque), les étiquettes du filtre comprises.
+
+Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
 
 Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 
