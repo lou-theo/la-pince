@@ -62,6 +62,11 @@
   --chart-size-2: #3f805f;
   --chart-size-3: #2a6447;
   --chart-size-4: #17432f;
+  /* Curves of the balances added beside the person shown, in the order they take: apart for every pair, colorblind readers included. */
+  --chart-member-1: #00a88a;
+  --chart-member-2: #6a4ce2;
+  --chart-member-3: #e0a000;
+  --chart-member-4: #c2185b;
   --radius: 0.75rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -119,6 +124,11 @@
   --chart-size-2: #5f9d7d;
   --chart-size-3: #8cbfa2;
   --chart-size-4: #c3e3cf;
+  /* The same hues, lighter, apart and clear on the dark surface. */
+  --chart-member-1: #2db397;
+  --chart-member-2: #796ae5;
+  --chart-member-3: #c4912d;
+  --chart-member-4: #c6527c;
 
   color-scheme: dark;
 }
