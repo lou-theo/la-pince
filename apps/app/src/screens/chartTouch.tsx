@@ -38,7 +38,7 @@ const ChartTouchContext = createContext<ChartTouch | undefined>(undefined);
 
 /**
  * The touch of the charts of the statistics (docs/decisions/statistiques.md): a single element of a single chart touched at a time, let go by a
- * touch anywhere else in the page or by Escape, and forgotten when the filter or the person shown changes.
+ * touch anywhere else in the page (opening a sheet included) or by Escape, and forgotten when the filter or the person shown changes.
  */
 export function ChartTouchProvider({
   filter,
@@ -66,9 +66,8 @@ export function ChartTouchProvider({
         setHeld(undefined);
       }
     };
-    // Escape within a sheet closes the sheet alone.
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !(event.target instanceof Element && event.target.closest('dialog') !== null)) {
+      if (event.key === 'Escape') {
         setHeld(undefined);
       }
     };

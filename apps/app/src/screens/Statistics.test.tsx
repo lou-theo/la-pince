@@ -611,6 +611,17 @@ describe('touching the charts', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('octobre 2026');
   });
 
+  it('forgets the month touched under another filter', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    // Touched while the sheet is open, as a keyboard can, then the filter changes.
+    await user.click(screen.getByRole('button', { name: 'octobre 2026' }));
+    expect(screen.getByRole('button', { name: 'octobre 2026' }).getAttribute('aria-pressed')).toBe('true');
+    await user.type(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('searchbox'), 'Train');
+    // The train alone is left, in October: the same month, another filter.
+    expect(screen.getByRole('button', { name: 'octobre 2026' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('makes each chart a single stop of the tab key, its arrows moving from one element to the next and touching it', async () => {
     const { user } = await open();
     const months = screen.getAllByRole('button', { name: /2026$/ });

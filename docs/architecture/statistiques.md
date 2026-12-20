@@ -38,7 +38,7 @@ Un seul état pour l'onglet (`ChartTouchProvider`, dans `Statistics`) : le graph
 
 `useChartTouch` donne à un graphique l'élément touché et les props du bouton de chaque élément : `aria-pressed`, un seul arrêt de tabulation par graphique (l'élément touché, sinon le premier), les flèches de son sens qui passent au suivant en le touchant ; `useChartSelection` donne l'accès nu (élément touché, toucher une clé) à un graphique qui choisit sans un bouton par élément.
 
-On lâche l'élément par un `click` hors de tout ce qui porte `data-chart-touch` (boutons, ligne touchée, ligne de lecture, lien), écouté sur le document tant qu'un élément est touché : un défilement, qui ne fait pas de `click`, ne lâche rien ; par Échap aussi, sauf dans une feuille, qu'Échap ferme seule.
+On lâche l'élément par un `click` hors de tout ce qui porte `data-chart-touch` (boutons, ligne touchée, ligne de lecture, lien), écouté sur le document tant qu'un élément est touché : un défilement, qui ne fait pas de `click`, ne lâche rien ; par Échap aussi.
 
 Le lien (`StatsLink`, `useStatsLink`) pose son filtre par `setFilter` de `GroupHome` puis ouvre la liste par un `Link` de wouter, une entrée d'historique ajoutée ; masqué quand son nombre vaut 0.
 
@@ -46,11 +46,11 @@ Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimée
 
 Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
 
-Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre, les autres à 35 % d'opacité, sa lettre en gras ; le montant du pic cède la place à la ligne de lecture.
+Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre (moins quand les barres sont plus serrées, pour que le cadre et son trait restent dans son mois), les autres à 35 % d'opacité, sa lettre en gras ; le montant du pic cède la place à la ligne de lecture.
 
 La ligne de lecture, au-dessus du graphique et annoncée par `aria-live`, existe vide tant qu'aucun mois n'est touché ; elle dit le mois avec son année, le total et la part de la personne regardée au centime, ou « aucune dépense », puis le lien « Ses N dépenses ». Le nom d'un mois que coupe la période reste entier, l'étiquette de dates de la liste ouverte disant ses jours.
 
-Qui a payé : chaque ligne est un bouton, nommé par le membre et ses deux montants au centime. Touchée, elle est encadrée, le cadre débordant de la liste de son propre retrait pour que son contenu ne bouge pas, les autres pâlissent, ses montants passent au centime (place réservée selon ses propres montants) et le lien vers les dépenses que le membre a payées vient sous elle.
+Qui a payé : chaque ligne est un bouton, nommé par le membre et ses deux montants au centime. Touchée, elle est encadrée, le cadre débordant de la liste de son propre retrait pour que son contenu ne bouge pas, les autres pâlissent, ses montants passent au centime (la place réservée aux montants de tout le bloc s'élargit à ceux-ci, pour que les barres gardent une même échelle) et le lien vers les dépenses que le membre a payées vient sous elle.
 
 ## Trois blocs
 
@@ -68,7 +68,7 @@ Ce que P a payé pour tous les autres égale ainsi le « payé pour les autres �
 
 Une ligne s'affiche dès qu'un de ses chiffres est non nul, la personne regardée toujours dans le premier bloc ; tri par montant payé, puis part, puis ordre du groupe, et par dépenses en commun, puis somme des deux montants, puis ordre du groupe ; huit puis cinq lignes, la personne regardée remplaçant la dernière si elle vient plus loin (`firstRows`), puis un bouton « Voir les N membres » qui déplie sur place.
 
-Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), au moins 2 px au-dessus de zéro, aucune à zéro ni en dessous, montants affichés en euros entiers, « moins de 1 € » sous 50 centimes à côté d'une barre, la place des montants réservée selon le plus long du bloc ; tableau masqué au centime par bloc (`StatsTable`), les barres cachées aux lecteurs d'écran.
+Barres en CSS, une échelle par bloc (le plus grand des deux montants du bloc), au moins 2 px au-dessus de zéro, aucune à zéro ni en dessous, montants affichés en euros entiers (au centime sur la ligne touchée), « moins de 1 € » sous 50 centimes à côté d'une barre, la place des montants réservée selon le plus long du bloc ; tableau masqué au centime par bloc (`StatsTable`), les barres cachées aux lecteurs d'écran.
 
 ## Par étiquette
 

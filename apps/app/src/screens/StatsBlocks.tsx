@@ -35,7 +35,12 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
   );
   const link = useStatsLink();
   const scale = Math.max(...figures.members.map((row) => Math.max(row.paid, row.share)));
-  const room = longestAmount(figures.members.flatMap((row) => [row.paid, row.share]));
+  const touchedRow = rows.find((row) => row.member === touched);
+  // The room of the row touched, to the cent, for every row: the bars of the block keep one scale.
+  const room = Math.max(
+    longestAmount(figures.members.flatMap((row) => [row.paid, row.share])),
+    ...(touchedRow === undefined ? [] : [formatCents(touchedRow.paid).length, formatCents(touchedRow.share).length]),
+  );
   const title = m.stats_paid_title();
   return (
     <StatsCard
@@ -64,7 +69,7 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
                 <span className={styles.name}>{name}</span>
                 <Bars
                   scale={scale}
-                  room={on ? Math.max(formatCents(row.paid).length, formatCents(row.share).length) : room}
+                  room={room}
                   cents={on}
                   bars={[
                     ['paid', row.paid],

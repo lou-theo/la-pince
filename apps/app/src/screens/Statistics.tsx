@@ -206,8 +206,10 @@ const MONTHS_IN_VIEW = 24;
 // Width of the card on a phone of 390 px, until the card is measured.
 const FALLBACK_WIDTH = 334;
 
-// Space between a bar touched and its frame.
+// Space between a bar touched and its frame, less where the bars stand closer, so that the frame and its stroke stay within its month.
 const FRAME = 4;
+// Width of the frame's line, as `.frame` draws it.
+const FRAME_STROKE = 1.5;
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
@@ -243,6 +245,7 @@ function MonthlyChart({ months, today, isMe }: { readonly months: readonly Month
     today,
   );
   const highest = months.findIndex((month) => month.total === peak);
+  const frame = Math.max(1, Math.min(FRAME, (step - bar) / 2 - FRAME_STROKE / 2));
   useLayoutEffect(() => {
     // Beyond the months in view, the latest ones show first, again once the card is measured: the chart then widens.
     box.current?.scrollTo({ left: box.current.scrollWidth });
@@ -287,10 +290,10 @@ function MonthlyChart({ months, today, isMe }: { readonly months: readonly Month
                   {on ? (
                     <rect
                       className={styles.frame}
-                      x={round(x - FRAME)}
-                      y={round(top - FRAME)}
-                      width={round(bar + 2 * FRAME)}
-                      height={round(BASE - top + 2 * FRAME)}
+                      x={round(x - frame)}
+                      y={round(top - frame)}
+                      width={round(bar + 2 * frame)}
+                      height={round(BASE - top + 2 * frame)}
                       rx={RADIUS + 2}
                     />
                   ) : null}
