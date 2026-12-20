@@ -387,6 +387,9 @@ export function GroupHome({
               // The banner touched leaves: the focus goes to the pill that brings it back.
               toCompletePill.current?.focus();
             }}
+            onShowAll={() => {
+              setFilter({ ...filter, period: { kind: 'all' } });
+            }}
           />
         </Route>
         <Route path="/nouvelle-depense">

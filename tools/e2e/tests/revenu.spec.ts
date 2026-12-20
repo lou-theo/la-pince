@@ -1,9 +1,9 @@
 import { convertTricount } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, openAs, openTab, synced, test, wake } from './app.ts';
 
 test('an income lightens the balances to the cent in two browsers, goes with its expense deleted, and comes back with it', async ({
   page,

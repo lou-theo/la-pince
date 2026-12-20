@@ -1,9 +1,9 @@
 import { operationIdSchema } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { balanceOf, reference, type ReferenceOperation, type TagRules, tagStats } from '../src/reference.ts';
-import { balances, finishExpense, openAs, openTab, startExpense, synced, wake } from './app.ts';
+import { balances, finishExpense, openAs, openTab, startExpense, synced, test, wake } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
 const TITLE = 'Raclette au chalet';

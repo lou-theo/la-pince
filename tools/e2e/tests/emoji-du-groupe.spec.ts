@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { createGroupEmoji, drawnPng, twoImageGif } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, fillField, openAs } from './app.ts';
+import { appUrl, fillField, openAs, test } from './app.ts';
 
 // Images drawn by the tests (flat colors), never a real picture: the repo is public.
 const RED = [210, 40, 40, 255] as const;

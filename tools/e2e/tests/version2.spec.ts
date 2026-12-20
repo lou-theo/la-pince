@@ -1,10 +1,10 @@
 import { changesResponseSchema, convertTricount, operationBatchResponseSchema, operationSchema } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, fillTitle, openAs, openTab, synced } from './app.ts';
+import { appUrl, balances, cents, fillTitle, openAs, openTab, synced, test } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -77,12 +77,12 @@ test('an expense in version 2 written through the API shows its separate amounts
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}/modifier`);
   await expect(page.getByRole('button', { name: 'Payé par Basile et Capucine' })).toBeVisible();
   await fillTitle(page, 'Dîner à trois du vendredi');
-  // The browser's clock, the same machine's as the test's.
-  const before = new Date().toISOString();
+  // The page's clock, set on the demo day.
+  const before = await page.evaluate(() => new Date().toISOString());
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dîner à trois du vendredi' })).toBeVisible();
   await synced(page);
-  const after = new Date().toISOString();
+  const after = await page.evaluate(() => new Date().toISOString());
   const changes = await fetch(`${appUrl()}/api/groups/${token}/changes`);
   const revisions = changesResponseSchema.parse(await changes.json()).changes.filter((change) => change.id === operation.id);
   const saved = revisions.at(-1);

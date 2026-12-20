@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, openAs, test } from './app.ts';
 
 /** Fills « Nouveau groupe »: the name, my first name, the others as tags, the last one typed without « + ». */
 async function fill(page: Page, title: string, others: readonly string[]) {

@@ -1,10 +1,10 @@
 import { changesResponseSchema, convertTricount, type Operation } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, openTab, synced } from './app.ts';
+import { appUrl, balances, fillTitle, openAs, openTab, synced, test } from './app.ts';
 
 /** The current revision of the operation of that title, read from the server's API as a phone does. */
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {

@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, cents, openAs, openTab, synced, wake, withoutMark } from './app.ts';
+import { balances, cents, openAs, openTab, synced, test, wake, withoutMark } from './app.ts';
 
 /** Opens the suggested transfers from the balances tab. */
 async function openTransfers(page: Page): Promise<void> {

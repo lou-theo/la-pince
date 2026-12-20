@@ -1,7 +1,7 @@
-import { devices, expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, chooseMember, openTab } from './app.ts';
+import { appUrl, chooseMember, openTab, test } from './app.ts';
 
 // A phone's Chrome; `beforeinstallprompt` is Chromium's alone.
 const phone = devices['Pixel 7'];

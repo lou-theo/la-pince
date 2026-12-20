@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno, testTaggedGroup } from '../testing/group.ts';
@@ -24,6 +24,16 @@ const more = [
   change({ id: 'op-pizza', date: '2026-11-03', title: 'Pizzas', payer: 'm3', lines: [['m1', 2_000]] }),
   change({ id: 'op-back', date: '2026-11-02', title: 'Remboursement cinéma', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] }),
 ];
+
+// The statistics start from « 12 mois »: a fixed day keeps every operation of these tests in them, from 30 November 2025 on.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 29, 12));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const open = (path = '/statistiques', operations = more, withoutShopping = false) => openAsBruno(token, path, { more: operations, withoutShopping });
 
@@ -78,7 +88,7 @@ describe('statistics tab', () => {
     expect(keyFigures()).toStrictEqual([
       'Dépensé par le groupe',
       '107,00 €',
-      '4 dépenses depuis le 20 octobre 2026',
+      '4 dépenses sur les 12 derniers mois',
       'Ma part',
       '30,00 €',
       '28 % du total',
@@ -109,7 +119,7 @@ describe('statistics tab', () => {
     expect(keyFigures()).toStrictEqual([
       'Dépensé par le groupe',
       '107,00 €',
-      '4 dépenses depuis le 20 octobre 2026',
+      '4 dépenses sur les 12 derniers mois',
       'Sa part',
       '37,00 €',
       '35 % du total',
@@ -150,7 +160,7 @@ describe('statistics tab', () => {
     expect(keyFigures().slice(0, 6)).toStrictEqual([
       'Dépensé par le groupe',
       '75,00 €',
-      '2 dépenses depuis le 20 octobre 2026',
+      '2 dépenses sur les 12 derniers mois',
       'Ma part',
       '30,00 €',
       '40 % du total',
@@ -159,7 +169,7 @@ describe('statistics tab', () => {
     await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
     // Still the expenses that concern me; her share of them.
-    expect(keyFigures().slice(1, 6)).toStrictEqual(['75,00 €', '2 dépenses depuis le 20 octobre 2026', 'Sa part', '25,00 €', '33 % du total']);
+    expect(keyFigures().slice(1, 6)).toStrictEqual(['75,00 €', '2 dépenses sur les 12 derniers mois', 'Sa part', '25,00 €', '33 % du total']);
     expect(keyFigures().slice(6)).toStrictEqual(['Chloé a payé', '0,00 €', '0 dépense']);
 
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : Me concerne' }));
@@ -210,7 +220,7 @@ describe('statistics tab', () => {
       true,
     );
     await user.click(screen.getByRole('link', { name: 'Stats' }));
-    expect(keyFigures().slice(1, 3)).toStrictEqual(['20,00 €', '1 dépense depuis le 3 novembre 2026']);
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['20,00 €', '1 dépense sur les 12 derniers mois']);
     // Pizzas Chloé paid for Alice, and Chloé paying Alice back: nothing that concerns me.
     await user.click(screen.getByRole('link', { name: 'Dépenses' }));
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
@@ -218,13 +228,48 @@ describe('statistics tab', () => {
     expect(screen.getByText('Aucune dépense ne correspond à ces filtres.')).toBeDefined();
   });
 
-  it('says there is no expense yet in a group of reimbursements alone', async () => {
+  it('says there is no expense in the 12 months in a group of reimbursements alone, or of expenses older than them', async () => {
     await open(
       '/statistiques',
       [change({ id: 'op-back', date: '2026-11-02', title: 'Remboursement cinéma', kind: 'reimbursement', payer: 'm3', lines: [['m2', 1_200]] })],
       true,
     );
-    expect(screen.getByText("Aucune dépense pour l'instant.")).toBeDefined();
+    expect(screen.getByText('Aucune dépense sur les 12 derniers mois.')).toBeDefined();
+  });
+
+  it('counts only the 12 months by default, the day after the same day a year before included, and every day under « Tout »', async () => {
+    const { user } = await open(
+      '/statistiques',
+      [
+        change({ id: 'op-first', date: '2025-11-30', title: 'Premier jour', payer: 'm1', lines: [['m2', 1_000]] }),
+        change({ id: 'op-before', date: '2025-11-29', title: 'Un an pile', payer: 'm1', lines: [['m2', 500]] }),
+      ],
+      true,
+    );
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['10,00 €', '1 dépense sur les 12 derniers mois']);
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(within(screen.getByRole('region', { name: 'Période' })).getByRole('button', { name: 'Tout' }));
+    await user.keyboard('{Escape}');
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['15,00 €', '2 dépenses depuis le 29 novembre 2025']);
+    expect(screen.getByRole('button', { name: "Modifier les filtres : Tout l'historique" })).toBeDefined();
+  });
+
+  it('writes the year under the first month of the chart, a December before a January included, apart from the year of the January', async () => {
+    await open('/statistiques', [
+      change({ id: 'op-dec', date: '2025-12-06', title: 'Bières', payer: 'm1', lines: [['m2', 1_000]] }),
+      // Twelve months on the phone's width: no room to center the year of December.
+      ...['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map((month) =>
+        change({ id: `op-${month}`, date: `${month}-10`, title: 'Courses', payer: 'm1', lines: [['m2', 1_000]] }),
+      ),
+    ]);
+    const years = [...document.querySelectorAll('svg text')].filter((text) => /^\d{4}$/.test(text.textContent));
+    expect(years.map((text) => [text.textContent, text.getAttribute('text-anchor')])).toStrictEqual([
+      ['2025', 'end'],
+      ['2026', 'middle'],
+    ]);
+    // The year of December ends 5 px before that of January starts, 12 px being half a year's width.
+    const [december, january] = years.map((text) => Number(text.getAttribute('x')));
+    expect((december ?? 0) + 5).toBeLessThanOrEqual((january ?? 0) - 12);
   });
 
   it('draws a month per column beyond two years, the latest in view once the card is measured', async () => {
@@ -240,7 +285,11 @@ describe('statistics tab', () => {
       drawnWhenScrolled.push(this.querySelector('svg')?.getAttribute('width') ?? null);
     });
     try {
-      await open('/statistiques', trains);
+      const { user } = await open('/statistiques', trains);
+      // Beyond the 12 months the statistics start from: « Tout ».
+      await user.click(screen.getByRole('button', { name: 'Filtres' }));
+      await user.click(within(screen.getByRole('region', { name: 'Période' })).getByRole('button', { name: 'Tout' }));
+      await user.keyboard('{Escape}');
       await act(async () => {
         await Promise.resolve();
       });
@@ -414,7 +463,7 @@ describe('the block « Par étiquette »', () => {
   it('splits the expenses by the first type to the cent, its total that of the key figures, an archived tag shown, a deleted one in « Sans »', async () => {
     await openTagged();
     // 45,00 + 30,00 + 24,00 + 12,00 + 8,00, the reimbursement left out.
-    expect(keyFigures().slice(1, 3)).toStrictEqual(['119,00 €', '5 dépenses depuis le 5 novembre 2026']);
+    expect(keyFigures().slice(1, 3)).toStrictEqual(['119,00 €', '5 dépenses sur les 12 derniers mois']);
     const block = ring();
     expect([...(block?.querySelectorAll('svg text') ?? [])].map((text) => plain(text.textContent))).toStrictEqual(['119,00 €', '5 dépenses']);
     expect(block?.querySelector('p')?.textContent).toBe('Dépenses du groupe, hors remboursements et revenus.');

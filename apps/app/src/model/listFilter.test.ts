@@ -7,6 +7,7 @@ import { liveOperations, splitOperations } from './group.ts';
 import { deletedOperations } from './history.ts';
 import {
   amountBound,
+  commonKind,
   filterOperations,
   hasAdvanced,
   headlineFocus,
@@ -157,20 +158,25 @@ describe('filterOperations', () => {
     expect(ids({ period: { kind: 'days', from: '2026-11-03', to: '2026-11-03' } })).toStrictEqual(['coffee']);
   });
 
-  it('counts « 30 jours » back from the day of the phone, today included, and « Cette année » on its calendar year', () => {
+  it('counts « 30 jours » back from the day of the phone, today included, « 12 mois » from the day after the same day a year before, « Tout » every day', () => {
     // The 1st is the 30th day before the 30th, the 31st of October the 31st.
     expect(ids({ period: { kind: 'last30' } }, '2026-11-30')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
     expect(ids({ period: { kind: 'last30' } }, '2026-12-01')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza']);
     // Past midnight, the same choice keeps other days.
     expect(ids({ period: { kind: 'last30' } }, '2026-12-04')).toStrictEqual(['shopping']);
-    expect(ids({ period: { kind: 'thisYear' } }, '2026-01-01')).toStrictEqual(ids({}));
-    expect(ids({ period: { kind: 'thisYear' } }, '2027-11-05')).toStrictEqual([]);
+    // « 12 mois » by default: the 5th a year later still keeps the day after the 5th, not the 5th itself.
+    expect(ids({}, '2027-11-01')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza']);
+    expect(ids({}, '2027-11-04')).toStrictEqual(['shopping']);
+    expect(ids({}, '2027-11-05')).toStrictEqual([]);
+    expect(ids({ period: { kind: 'all' } }, '2030-01-01')).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
   });
 });
 
 describe('the pills and the sheet', () => {
   it('tells a criterion of the sheet from the pills', () => {
+    // « 12 mois » is where the filters start, not a filter set.
     expect(isActive(NO_FILTER)).toBe(false);
+    expect(NO_FILTER.period).toStrictEqual({ kind: 'last12' });
     expect(hasAdvanced({ ...NO_FILTER, involvesMe: true, toComplete: true })).toBe(false);
     expect(isActive({ ...NO_FILTER, involvesMe: true })).toBe(true);
     expect(isActive({ ...NO_FILTER, toComplete: true })).toBe(true);
@@ -184,7 +190,7 @@ describe('the pills and the sheet', () => {
       { minAmount: '1' },
       { maxAmount: '0' },
       { period: { kind: 'last30' } },
-      { period: { kind: 'thisYear' } },
+      { period: { kind: 'all' } },
       { period: { kind: 'days', from: '2026-01-01' } },
       { tags: [{ type: tagTypeIdSchema.parse('category'), tag: null }] },
     ];
@@ -221,7 +227,7 @@ describe('headlineFocus', () => {
 
   it('puts first my share for « Me concerne » or the involved reduced to me, in either mode, without payers', () => {
     expect(headlineFocus({ ...NO_FILTER, involvesMe: true }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, period: { kind: 'thisYear' }, search: 'café' }, me)).toBe('share');
+    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, period: { kind: 'all' }, search: 'café' }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involved: [me] }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involved: [me], involvedMode: 'any' }, me)).toBe('share');
     expect(headlineFocus({ ...NO_FILTER, involvesMe: true, involved: [me] }, me)).toBe('share');
@@ -612,9 +618,9 @@ describe('an expense to complete in the list', () => {
   it('keeps its place by day, counted apart in the heading, its amount never among those that count', () => {
     expect(kept({})).toStrictEqual(['bar', 'refund', 'pizzas', 'bread']);
     expect(shown({}).live.map(({ id }) => id)).toStrictEqual(['bread']);
-    const dated = shown({ period: { kind: 'thisYear' } });
+    const dated = shown({ period: { kind: 'last30' } });
     expect(dated.lines).toHaveLength(4);
-    expect(listHeading({ ...NO_FILTER, period: { kind: 'thisYear' } }, dated, me, 0)).toStrictEqual({
+    expect(listHeading({ ...NO_FILTER, period: { kind: 'last30' } }, dated, me, 0)).toStrictEqual({
       kind: 'total',
       total: 300,
       count: 1,
@@ -622,6 +628,15 @@ describe('an expense to complete in the list', () => {
       deletedAside: false,
       toComplete: 2,
     });
+  });
+
+  it('shows an expense to complete however old under « À compléter » and « 12 mois », not under a period chosen', () => {
+    const later = (filter: Partial<ListFilter>) =>
+      listing(alive, [], { ...NO_FILTER, ...filter }, me, '2030-01-01').lines.map(({ operation }) => operation.id);
+    expect(later({ toComplete: true })).toStrictEqual(['bar', 'pizzas']);
+    expect(listing(alive, [], { ...NO_FILTER, toComplete: true }, me, '2030-01-01').older).toBeUndefined();
+    expect(later({ toComplete: true, period: { kind: 'last30' } })).toStrictEqual([]);
+    expect(later({})).toStrictEqual([]);
   });
 
   it('adds up what was paid when it is alone, and how many expect who I am', () => {
@@ -728,5 +743,53 @@ describe('an expense to complete in the list', () => {
     expect(lines({ deleted: 'only' })).toStrictEqual(['gone']);
     expect(lines({ deleted: 'only', toComplete: true })).toStrictEqual([]);
     expect(lines({ deleted: 'with', toComplete: true })).toStrictEqual(['bar', 'pizzas']);
+  });
+});
+
+describe('commonKind', () => {
+  it('gives the kind every operation has, « mixed » when they differ, none for no operation', () => {
+    expect(commonKind([{ kind: 'expense' }, { kind: 'expense' }])).toBe('expense');
+    expect(commonKind([{ kind: 'reimbursement' }])).toBe('reimbursement');
+    expect(commonKind([{ kind: 'income' }, { kind: 'income' }])).toBe('income');
+    expect(commonKind([{ kind: 'expense' }, { kind: 'income' }])).toBe('mixed');
+    expect(commonKind([])).toBeUndefined();
+  });
+});
+
+describe('« 12 mois » and the older lines', () => {
+  // A year after, the 12 months start on the 4th: the shopping and the cinema are in them, the other three before.
+  const later = '2027-11-03';
+  const shown = (filter: Partial<ListFilter>) => listing(operations, [], { ...NO_FILTER, ...filter }, me, later);
+
+  it('counts apart the lines before the 12 months, with the first day of the 12 months', () => {
+    const list = shown({});
+    expect(list.lines.map(({ operation }) => operation.id)).toStrictEqual(['shopping', 'cinema']);
+    expect(list.live.map(({ id }) => id)).toStrictEqual(['shopping', 'cinema']);
+    expect(list.older).toStrictEqual({ count: 3, kind: 'mixed', before: '2026-11-04' });
+    // The first day of the 12 months is in them.
+    expect(listing(operations, [], NO_FILTER, me, '2027-11-04').older).toStrictEqual({ count: 4, kind: 'mixed', before: '2026-11-05' });
+  });
+
+  it('counts the older lines the other filters keep, pills and criteria of the sheet alike', () => {
+    // Of the three, my coffee and Chloé paying me back concern me; the pizza does not.
+    expect(shown({ involvesMe: true }).older).toStrictEqual({ count: 2, kind: 'mixed', before: '2026-11-04' });
+    expect(shown({ search: 'pizza' }).older).toStrictEqual({ count: 1, kind: 'expense', before: '2026-11-04' });
+    expect(shown({ search: 'cinéma' }).older).toBeUndefined();
+  });
+
+  it('counts none under another period, nor when every line is in the 12 months', () => {
+    expect(shown({ period: { kind: 'all' } }).older).toBeUndefined();
+    expect(shown({ period: { kind: 'all' } }).lines).toHaveLength(5);
+    expect(shown({ period: { kind: 'last30' } }).older).toBeUndefined();
+    expect(listing(operations, [], NO_FILTER, me, today).older).toBeUndefined();
+  });
+
+  it('keeps my balance over a list without a filter whose lines are all older, nothing once filtered', () => {
+    const empty = listing(operations, [], NO_FILTER, me, '2030-01-01');
+    expect(empty.lines).toStrictEqual([]);
+    expect(empty.older).toStrictEqual({ count: 5, kind: 'mixed', before: '2029-01-02' });
+    expect(listHeading(NO_FILTER, empty, me, -1)).toStrictEqual({ kind: 'balance', balance: -1, standing: 'owes' });
+    const filter = { ...NO_FILTER, involvesMe: true };
+    expect(listHeading(filter, listing(operations, [], filter, me, '2030-01-01'), me, -1)).toStrictEqual({ kind: 'none' });
   });
 });

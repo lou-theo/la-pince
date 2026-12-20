@@ -1,11 +1,11 @@
 import { type Change, changesResponseSchema, convertTricount, type Effect } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, stats } from '../src/reference.ts';
-import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
 import { readHeading, readStats } from './figures.ts';
 
 /** Every revision of the operations of that title, oldest first, read from the server's API as a phone does. */

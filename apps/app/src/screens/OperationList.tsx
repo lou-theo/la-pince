@@ -1,17 +1,18 @@
 import type { Emoji, MemberId } from '@la-pince/core';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { compactDay, dayHeading, formatRecordedDay } from '../model/dates.ts';
+import { compactDay, dayHeading, formatRecordedDay, fullDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
-import { hasAdvanced, isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
+import { hasAdvanced, isActive, type ListFilter, listHeading, type Listing, listing } from '../model/listFilter.ts';
 import { byDay, byRole, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
+import { Chevron } from './Chevron.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
 import { ListHeading } from './ListHeading.tsx';
@@ -30,14 +31,17 @@ interface OperationListProps {
   readonly deleted: readonly DeletedOperation[];
   /** Shows the expenses I have to complete, by the filters « Me concerne » and « À compléter ». */
   readonly onComplete: () => void;
+  /** Sets the period to « Tout », from the end of a list under « 12 mois ». */
+  readonly onShowAll: () => void;
 }
 
 /**
  * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
  * does not count, deleted ones struck among them when the filter shows them, and the button to add an expense; above it, my balance, or what a
- * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days.
+ * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days;
+ * under « 12 mois », a last line that counts the older ones and shows them.
  */
-export function OperationList({ view, filter, deleted, onComplete }: OperationListProps): ReactNode {
+export function OperationList({ view, filter, deleted, onComplete, onShowAll }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
   const active = isActive(filter);
@@ -46,6 +50,16 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
   const icon = iconOf(view.icon, view.groupEmoji);
   const toComplete = useMemo(() => view.waiting.filter(isToComplete), [view.waiting]);
   const groups = byRole(shown.toComplete, view.me);
+  // The button « Afficher » goes with the lines it shows: the focus moves to the first of them, which follow those already in the list.
+  const days = useRef<HTMLDivElement>(null);
+  const revealedFrom = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const index = revealedFrom.current;
+    if (index !== undefined && shown.older === undefined) {
+      revealedFrom.current = undefined;
+      days.current?.querySelectorAll<HTMLElement>('li > a')[index]?.focus();
+    }
+  }, [shown]);
   return (
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
@@ -53,7 +67,7 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
       {filter.toComplete || hasAdvanced(filter) ? null : (
         <ToCompleteBanner expenses={byRole(toComplete, view.me).mine} view={view} icon={icon} onClick={onComplete} />
       )}
-      {shown.lines.length === 0 ? (
+      {shown.lines.length === 0 && shown.older === undefined ? (
         active ? (
           <p className={layout.muted}>{filter.toComplete && toComplete.length === 0 ? m.filters_empty_to_complete() : m.filters_empty()}</p>
         ) : (
@@ -83,7 +97,7 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
           )}
         </div>
       ) : (
-        <div className={styles.days}>
+        <div ref={days} className={styles.days}>
           {byDay(shown.lines).map(({ day, operations }) => (
             <section key={day} className={styles.day}>
               <h2 className={styles.dayHeading}>{dayHeading(day, today)}</h2>
@@ -100,6 +114,15 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
               </ul>
             </section>
           ))}
+          {shown.older === undefined ? null : (
+            <Older
+              older={shown.older}
+              onShow={() => {
+                revealedFrom.current = shown.lines.length;
+                onShowAll();
+              }}
+            />
+          )}
         </div>
       )}
       <Link className={styles.add} href="/nouvelle-depense" aria-label={m.operations_add_expense()}>
@@ -109,6 +132,46 @@ export function OperationList({ view, filter, deleted, onComplete }: OperationLi
       </Link>
     </>
   );
+}
+
+/**
+ * Under the heading « Plus d’un an », a line of the list that counts the lines before the 12 months, named by their kind as the button of the sheet
+ * of filters names its own, and sets the period to « Tout ».
+ */
+function Older({ older, onShow }: { readonly older: NonNullable<Listing['older']>; readonly onShow: () => void }) {
+  return (
+    <section className={styles.day}>
+      <h2 className={styles.dayHeading}>{m.list_older_heading()}</h2>
+      <button className={`${styles.row ?? ''} ${styles.older ?? ''}`} type="button" onClick={onShow}>
+        <span className={styles.olderIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>
+        </span>
+        <span className={styles.main}>
+          <span className={styles.title}>{olderLabel(older)}</span>
+          <span className={styles.sub}>{m.list_older_before({ day: fullDay(older.before) })}</span>
+        </span>
+        <span className={styles.olderShow}>
+          {m.list_older_show()}
+          <Chevron />
+        </span>
+      </button>
+    </section>
+  );
+}
+
+function olderLabel({ count, kind }: NonNullable<Listing['older']>): string {
+  if (kind === 'mixed') {
+    return m.list_older_mixed({ count: String(count) });
+  }
+  const words = {
+    expense: { one: m.list_older_one, many: m.list_older },
+    reimbursement: { one: m.list_older_reimbursements_one, many: m.list_older_reimbursements },
+    income: { one: m.list_older_incomes_one, many: m.list_older_incomes },
+  }[kind];
+  return count === 1 ? words.one() : words.many({ count: String(count) });
 }
 
 interface LineProps {

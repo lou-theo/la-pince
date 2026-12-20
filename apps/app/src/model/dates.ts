@@ -70,14 +70,24 @@ export function addDays(day: string, count: number): string {
 }
 
 /**
- * The days a filter keeps, said by what was chosen rather than by fixed days, so that « 30 jours » and « Cette année » keep their meaning past
- * midnight: the last 30 days, today included; the calendar year of the phone; or days from the calendar, the last one left out for « since ».
+ * The days a filter keeps, said by what was chosen rather than by fixed days, so that « 30 jours » and « 12 mois » keep their meaning past
+ * midnight: every day; the last 30 days, today included; the last 12 months, from the day after the same day a year before, on the phone's
+ * calendar; or days from the calendar, the last one left out for « since ».
  */
 export type Period =
   | { readonly kind: 'all' }
   | { readonly kind: 'last30' }
-  | { readonly kind: 'thisYear' }
+  | { readonly kind: 'last12' }
   | { readonly kind: 'days'; readonly from: string; readonly to?: string };
+
+/** The period the list and the statistics start from, « 12 mois », which is not a filter set. */
+export const DEFAULT_PERIOD: Period = { kind: 'last12' };
+
+// The same day a year before; 29 February, which that year lacks, becomes the 28th, so that the 12 months start on 1 March.
+function yearBefore(day: string): string {
+  const rest = day.slice(5);
+  return `${String(Number(day.slice(0, 4)) - 1).padStart(4, '0')}-${rest === '02-29' ? '02-28' : rest}`;
+}
 
 /** First and last days of a period, both included, `YYYY-MM-DD`, on the phone whose day is `today`; none for a side without a bound. */
 export function periodBounds(period: Period, today: string): { readonly from?: string; readonly to?: string } {
@@ -86,8 +96,9 @@ export function periodBounds(period: Period, today: string): { readonly from?: s
       return {};
     case 'last30':
       return { from: addDays(today, -29), to: today };
-    case 'thisYear':
-      return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };
+    case 'last12':
+      // No end: an expense dated ahead stays in the list it starts from.
+      return { from: addDays(yearBefore(today), 1) };
     case 'days':
       return period.to === undefined ? { from: period.from } : { from: period.from, to: period.to };
   }
@@ -116,15 +127,15 @@ export function daysChoice(from: string, to: string | undefined, today: string):
   return m.period_arrow({ from: sameMonth(from, to) ? dayOfMonth(from) : compactDay(from, today), to: compactDay(to, today) });
 }
 
-/** What the summary of the filters says of a period: `30 jours`, `Cette année`, `Du 1 sept. au 29 nov.`; nothing without one. */
+/** What the summary of the filters says of a period: `Tout l’historique`, `30 jours`, `Du 1 sept. au 29 nov.`; nothing for « 12 mois », not a filter set. */
 export function periodTag(period: Period, today: string): string | undefined {
   switch (period.kind) {
     case 'all':
-      return undefined;
+      return m.filters_period_all_tag();
     case 'last30':
       return m.filters_period_last30();
-    case 'thisYear':
-      return m.filters_period_year();
+    case 'last12':
+      return undefined;
     case 'days':
       return daysText(period.from, period.to, today, 'short');
   }

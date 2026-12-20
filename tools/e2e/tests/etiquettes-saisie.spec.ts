@@ -1,9 +1,9 @@
 import { changesResponseSchema } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { seedTags } from '../src/tags.ts';
-import { appUrl, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
 
 const row = (page: Page) => page.getByRole('group', { name: 'Étiquettes', exact: true });
 

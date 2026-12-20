@@ -1,8 +1,8 @@
 import { jpegSize } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openAs, wake } from './app.ts';
+import { appUrl, openAs, test, wake } from './app.ts';
 
 // Four quadrants of flat colors in a square, between two black bands that a centered square leaves out (decision « Édition du groupe et avatar »,
 // point o: generated pictures, never a photo of a person).

@@ -79,5 +79,15 @@ describe('the reference figures of the demo corpus', () => {
     expect(keeps(operation, { search: ' CREPE ' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { from: '2026-10-15', to: '2026-10-15' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { from: '2026-10-16' }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { since: '2026-10-15' }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { since: '2026-10-16' }, 'Agathe')).toBe(false);
+  });
+
+  it('counts « 12 mois » without a filter set: the heading stays my balance, the expense of the first day before them left out', () => {
+    // On the last day of the corpus, the 12 months start the day after its first: one expense before them, the next on 6 December.
+    const last12 = stats({ since: '2025-11-26' }, 'Agathe', 'Agathe', '2026-11-25');
+    expect([last12.figures.total, last12.figures.count]).toStrictEqual([1_020_699, 249]);
+    expect(last12.span).toStrictEqual({ from: '2025-12-06' });
+    expect(heading({ since: '2025-11-26' }, 'Agathe')).toStrictEqual({ kind: 'balance', balance: balanceOf('Agathe') });
   });
 });

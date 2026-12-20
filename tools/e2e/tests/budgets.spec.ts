@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { computeBalances, computeEffect, convertTricount, suggestTransfers } from '@la-pince/core';
+// The test of Playwright, not that of `./app.ts`: its clock would fake `performance.now`, which the budgets measure by; the real day is kept.
 import { expect, type Locator, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';

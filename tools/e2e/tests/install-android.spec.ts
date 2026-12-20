@@ -1,7 +1,7 @@
-import { devices, expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, chooseMember } from './app.ts';
+import { appUrl, chooseMember, test } from './app.ts';
 
 // User agents of Android browsers other than Chrome, played by Chromium: Firefox installs from its own menu, Samsung Internet hands no install
 // window to the app and is taken for a browser that cannot install.

@@ -1,6 +1,8 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+// The test of Playwright, not that of `./app.ts`: its clock leaves the page without the paint timing one test reads; no list of the demo group is
+// read here, the real day is kept.
 import { expect, type Page, test, type TestInfo } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
