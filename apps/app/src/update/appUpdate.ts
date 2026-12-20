@@ -30,7 +30,7 @@ export const ASK_AGAIN_MS = 1_000;
  * Brings a new version of the app into the open page: the new service worker takes over as soon as it is installed (`src/sw/sw.ts`), and the page
  * then reloads to run its code, at once or as soon as no entry is held. The browser looks for a new version on its own only when the app starts:
  * the page asks again each time it comes back to the foreground, an installed app being left in the background for days, and as soon as an answer
- * of the API names a version other than the one the instance served when the page started, a page left open on the screen never coming back.
+ * of the API names a version other than the first one it read, a page left open on screen possibly never coming back to the foreground.
  */
 export function startAppUpdate(host: UpdateHost): AppUpdate {
   let holds = 0;
