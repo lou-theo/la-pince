@@ -1,6 +1,6 @@
 import { type Balance, balancesOn, type BalanceStep, type MemberId } from '@la-pince/core';
 
-import { addDays, DEFAULT_PERIOD, monthName, type Period, periodBounds } from './dates.ts';
+import { addDays, daysBetween, DEFAULT_PERIOD, monthName, type Period, periodBounds } from './dates.ts';
 import { isActive, type ListFilter, withoutDeleted } from './listFilter.ts';
 import { monthLabels } from './stats.ts';
 
@@ -14,9 +14,10 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
 const later = (a: string, b: string) => (a > b ? a : b);
 
 /**
- * The days the cards of the balances show under `period`, from the history of the operations that count: until today, or the end of days from the
- * calendar already past; from the first operation under « Tout », and under « 12 mois » when it comes later, so that a young group sees no empty
- * months, never after today, where an operation dated ahead is read. None for a group without an operation that counts, or days that start ahead.
+ * The days the cards of the balances show under `period`, from the history of the operations that count. They end today, or on the last of days
+ * from the calendar already past. They start with the period, but on the first operation under « Tout », and under « 12 mois » when it comes later,
+ * so that a young group sees no empty months; never after today, which reads an operation dated ahead. None for a group without an operation that
+ * counts, or for days that start ahead.
  */
 export function balanceAxis(period: Period, today: string, history: readonly BalanceStep[]): BalanceAxis | undefined {
   const first = history[0]?.day;
@@ -54,11 +55,6 @@ export function curveDays(history: readonly BalanceStep[], { from, to }: Balance
  */
 export function showsBalancesNote(filter: ListFilter): boolean {
   return isActive({ ...withoutDeleted(filter), period: DEFAULT_PERIOD });
-}
-
-/** Days from `from` to `day`, counted from midnight UTC. */
-export function daysBetween(from: string, day: string): number {
-  return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 /** A mark of the axis of the days of a curve: where its line falls and where its label centers, in days from the first of the axis. */
@@ -109,5 +105,5 @@ export function curveMarks({ from, to }: BalanceAxis, today: string): CurveMark[
     today,
   );
   // As many labels as marks: each takes the text and the year of the label at its place.
-  return marks.map((mark, index) => Object.assign(mark, labels[index]));
+  return marks.map((mark, index) => ({ ...mark, ...labels[index] }));
 }

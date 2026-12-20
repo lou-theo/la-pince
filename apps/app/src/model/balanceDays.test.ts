@@ -1,7 +1,7 @@
 import { type BalanceStep, memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { balanceAxis, curveDays, curveMarks, daysBetween, shownBalances, showsBalancesNote } from './balanceDays.ts';
+import { balanceAxis, curveDays, curveMarks, shownBalances, showsBalancesNote } from './balanceDays.ts';
 import { NO_FILTER } from './listFilter.ts';
 
 const alice = memberIdSchema.parse('m1');
@@ -99,14 +99,6 @@ describe('showsBalancesNote', () => {
     expect(showsBalancesNote({ ...NO_FILTER, involvesMe: true })).toBe(true);
     expect(showsBalancesNote({ ...NO_FILTER, kind: 'reimbursement', period: { kind: 'all' } })).toBe(true);
     expect(showsBalancesNote({ ...NO_FILTER, search: 'pizza' })).toBe(true);
-  });
-});
-
-describe('daysBetween', () => {
-  it('counts days across a change of hour and a leap day', () => {
-    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
-    expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2);
-    expect(daysBetween(TODAY, TODAY)).toBe(0);
   });
 });
 

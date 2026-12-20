@@ -138,7 +138,7 @@ export function signedTicks(lowest: number, highest: number): number[] {
   return Array.from({ length: high - low + 1 }, (_, index) => (low + index) * step);
 }
 
-/** What a chart writes under the bar of a month:its letter, or its short name for six months or fewer; and its year, under the first and each January. */
+/** What a chart writes under the bar of a month: its letter, or its short name for six months or fewer; and its year, under the first and each January. */
 export interface MonthLabel {
   readonly text: string;
   readonly year?: string;

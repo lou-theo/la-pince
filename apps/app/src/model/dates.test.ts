@@ -4,6 +4,7 @@ import {
   addDays,
   compactDay,
   dayHeading,
+  daysBetween,
   daysChoice,
   daysText,
   formatDay,
@@ -206,5 +207,13 @@ describe('the words of a period', () => {
     expect(periodTag({ kind: 'all' }, today)).toBe("Tout l'historique");
     expect(periodTag({ kind: 'last30' }, today)).toBe('30 jours');
     expect(periodTag({ kind: 'days', from: '2026-09-01', to: '2026-11-29' }, today)).toBe('Du 1 sept. au 29 nov.');
+  });
+});
+
+describe('daysBetween', () => {
+  it('counts days across a change of hour and a leap day', () => {
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
+    expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2);
+    expect(daysBetween('2026-11-29', '2026-11-29')).toBe(0);
   });
 });

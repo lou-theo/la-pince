@@ -64,6 +64,11 @@ export function monthName(month: string, length: 'letter' | 'short' | 'withYear'
   return (length === 'letter' ? monthLetters : length === 'short' ? monthsShort : monthsWithYear).format(midnight(`${month}-01`));
 }
 
+/** Days from `from` to `day`, below zero when `day` comes first, counted from midnight UTC so that no change of hour moves them. */
+export function daysBetween(from: string, day: string): number {
+  return Math.round((midnight(day).getTime() - midnight(from).getTime()) / 86_400_000);
+}
+
 /** The day `count` days after `day`, before it when negative, counted from midnight UTC so that no change of hour moves it. */
 export function addDays(day: string, count: number): string {
   return new Date(midnight(day).getTime() + count * 86_400_000).toISOString().slice(0, 10);
