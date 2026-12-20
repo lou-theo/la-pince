@@ -46,6 +46,7 @@ Mécanismes communs, que plusieurs fonctions appellent, et ce qui vaut pour tout
 Chaque fichier réunit le contrat, le serveur, l'écran et les tests d'une fonction.
 
 - [apercu-des-liens.md](architecture/apercu-des-liens.md) : aperçu d'un lien de groupe dans Discord et les messageries, balises écrites par le Worker.
+- [demande-de-remboursement.md](architecture/demande-de-remboursement.md) : demande d'un créancier à un débiteur, règle de ce qui compte dans les soldes, montant demandé.
 - [depense-a-completer.md](architecture/depense-a-completer.md) : saisie version 3, ce qui manque à une dépense, opérations en attente, hors des soldes.
 - [detail.md](architecture/detail.md) : détail d'une opération, ligne « Ajoutée par » ou « Modifiée par », suppression.
 - [emoji.md](architecture/emoji.md) : emoji des dépenses, suggestion d'emoji, emoji du groupe.
