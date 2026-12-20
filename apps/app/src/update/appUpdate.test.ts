@@ -200,6 +200,8 @@ describe('startAppUpdate', () => {
       expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS);
       update.served('v3');
       await settle();
+      update.served('v2');
+      await settle();
       expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS + 1);
     });
 

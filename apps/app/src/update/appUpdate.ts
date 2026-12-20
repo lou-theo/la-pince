@@ -24,8 +24,8 @@ export interface AppUpdate {
 }
 
 /**
- * How many times a page looks for the version an answer of the API names: two minutes of syncs, about how long a deployment may take to reach every
- * request (seen right after deployments, not measured).
+ * How many times a page looks for each version answers of the API name: four syncs of a page left open, a minute and a half apart from the first,
+ * about how long a deployment may take to reach every request (seen right after deployments, not measured).
  */
 export const MAX_LOOKS = 4;
 
@@ -156,8 +156,7 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
   // `MAX_LOOKS` times: a first answer read from a Worker not yet deployed, the page running the new version, would otherwise never stop them.
   let startVersion: string | undefined;
   let lookedFor: string | undefined;
-  let tried: string | undefined;
-  let looks = 0;
+  const looks = new Map<string, number>();
   const served = (version: string | null) => {
     if (version === null) {
       return;
@@ -169,14 +168,11 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
     if (version === startVersion || version === lookedFor) {
       return;
     }
-    if (version !== tried) {
-      tried = version;
-      looks = 0;
-    }
-    if (looks === MAX_LOOKS) {
+    const done = looks.get(version) ?? 0;
+    if (done === MAX_LOOKS) {
       return;
     }
-    looks += 1;
+    looks.set(version, done + 1);
     lookedFor = version;
     const lookAgain = () => {
       if (lookedFor === version) {
