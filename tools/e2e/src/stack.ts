@@ -62,8 +62,8 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
     const next = publishing.then(async () => {
       const version = await builtVersion();
       if (version !== published) {
-        published = version;
         await publish(version);
+        published = version;
       }
     });
     publishing = next.catch(() => undefined);
