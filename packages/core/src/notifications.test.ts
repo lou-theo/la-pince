@@ -594,6 +594,13 @@ describe('pushMessageSchema', () => {
     expect(pushMessageSchema.parse(message)).toStrictEqual(message);
   });
 
+  it('reads a refund request, of a whole positive number of cents, which reminds nothing', () => {
+    const request = { type: 'refund_request', groupId: 'g1', creditor: 'max', creditorName: 'Max', amount: 9131 };
+    expect(pushMessageSchema.parse(request)).toStrictEqual(request);
+    expect(isReminder(pushMessageSchema.parse(request))).toBe(false);
+    expect([0, 12.5, -1].map((amount) => pushMessageSchema.safeParse({ ...request, amount }).success)).toStrictEqual([false, false, false]);
+  });
+
   it('reads that an expense is to complete, complete, or still waiting, the last one without author', () => {
     const notices = [
       { ...notice, kind: 'to_complete' },
