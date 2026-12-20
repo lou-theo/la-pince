@@ -72,7 +72,11 @@ describe('the card « Les soldes dans le temps »', () => {
     expect(card().querySelector(':scope > p')).toBeNull();
     // The curve is drawn, hidden from screen readers.
     expect(card().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(card().querySelector('path')?.getAttribute('d')).toMatch(/^M44 [\d.]+(H[\d.]+V[\d.]+){5}$/);
+    // In steps from −10,00 € down to −30,00 €, on a scale from −30 € at the bottom (164) to 0 € at the top (10), where zero is marked.
+    const d = card().querySelector('path')?.getAttribute('d') ?? '';
+    expect(d).toMatch(/^M44 61\.3(H[\d.]+V[\d.]+){5}$/);
+    expect(d.endsWith('V164')).toBe(true);
+    expect(card().querySelector('line[y1="10"]')?.getAttribute('class')).toMatch(/zero/);
   });
 
   it('counts an expense dated ahead today, not the day before', async () => {
