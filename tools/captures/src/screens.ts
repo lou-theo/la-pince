@@ -1,5 +1,5 @@
 import { captureVersion, encodeStoredCapture, readReceiptOrder } from '@la-pince/core';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 
 import {
   keptCapture,
@@ -576,6 +576,11 @@ const chosenDays = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 const statsTab = 'nav a[href$="/statistiques"]';
+const MONTHS_BLOCK = 'Mois par mois';
+const PAID_BLOCK = 'Qui a payé, pour quelle part';
+// « Avec qui je partage le plus », or « Avec qui Gaspard partage le plus » for another member.
+const PARTNERS_BLOCK = /^Avec qui /;
+const BALANCES_BLOCK = 'Les soldes dans le temps';
 // The button of the person shown, first in the band of the statistics.
 const statsPerson = 'header button[aria-haspopup="dialog"]';
 
@@ -598,9 +603,13 @@ const openStatsPerson = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] ul button').first().waitFor();
 };
 
-/** Scrolls the block of the statistics at `index` (0 for the key figures) just under the band of the screen; throws in a version without it. */
-const scrollToBlock = async (page: Page, index: number): Promise<void> => {
-  const block = page.locator('main section').nth(index);
+/** A block of the statistics found by its title, whatever the blocks before it, which a version adds or takes away. */
+const statsBlock = (page: Page, title: string | RegExp): Locator =>
+  page.locator('main section').filter({ has: page.locator('h2', { hasText: title }) });
+
+/** Scrolls the block of the statistics titled `title` just under the band of the screen; throws in a version without it. */
+const scrollToBlock = async (page: Page, title: string | RegExp): Promise<void> => {
+  const block = statsBlock(page, title);
   await block.waitFor({ timeout: 2000 });
   await block.evaluate((element) => {
     element.scrollIntoView({ block: 'start' });
@@ -2466,9 +2475,8 @@ const STATS_TAGGED: Tagged = [
   ['Glaces', ['Lac d’Annecy'], 1_150],
 ];
 
-// The block « Par étiquette », sixth of the screen.
-const TAG_BLOCK = 5;
-const tagRing = `main section:nth-of-type(${String(TAG_BLOCK + 1)})`;
+const TAG_BLOCK = 'Par étiquette';
+const tagRing = (page: Page): Locator => statsBlock(page, TAG_BLOCK);
 
 /**
  * The statistics of the first member with the expenses of `STATS_TAGGED`, the block « Par étiquette » under the band, in the dark theme with
@@ -2485,7 +2493,7 @@ const openTagRing = (
     await openStats(page, demo, async () => {
       if (days) {
         await page.locator(filterPills).last().click();
-        await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+        await page.locator(periodChoices).last().click({ timeout: 2000 });
         await page.locator(calendarDays).nth(25).click();
         await page.locator(calendarDays).nth(28).click();
         await page.locator(applyGrid).click();
@@ -3295,11 +3303,28 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'stats-soldes',
+    label: 'Statistiques : les soldes dans le temps, ma courbe seule',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-soldes-sombre',
+    label: 'Statistiques : les soldes dans le temps, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openStats(page, demo);
+      await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
     name: 'stats-blocs',
     label: 'Statistiques : qui a payé, pour quelle part, et avec qui je partage le plus',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
-      await scrollToBlock(page, 2);
+      await scrollToBlock(page, PAID_BLOCK);
     },
   },
   {
@@ -3307,7 +3332,7 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques : avec qui je partage le plus et la taille des dépenses',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
-      await scrollToBlock(page, 3);
+      await scrollToBlock(page, PARTNERS_BLOCK);
     },
   },
   {
@@ -3315,8 +3340,8 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques : « Voir les N membres » déplié',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
-      await page.locator('main section').nth(2).locator('button[aria-expanded]').click({ timeout: 2000 });
-      await scrollToBlock(page, 2);
+      await statsBlock(page, PAID_BLOCK).locator('button[aria-expanded]').click({ timeout: 2000 });
+      await scrollToBlock(page, PAID_BLOCK);
     },
   },
   {
@@ -3325,7 +3350,7 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await openStats(page, demo);
-      await scrollToBlock(page, 3);
+      await scrollToBlock(page, PARTNERS_BLOCK);
     },
   },
   {
@@ -3334,8 +3359,8 @@ export const screens: readonly Screen[] = [
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
       // June 2026, the seventh month from the first expense of the 12 months, in December 2025.
-      await page.locator('main section').nth(1).locator('button[aria-pressed]').nth(6).click({ timeout: 2000 });
-      await scrollToBlock(page, 1);
+      await statsBlock(page, MONTHS_BLOCK).locator('button[aria-pressed]').nth(6).click({ timeout: 2000 });
+      await scrollToBlock(page, MONTHS_BLOCK);
     },
   },
   {
@@ -3343,8 +3368,8 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques : une ligne de « Qui a payé » touchée, ses montants au centime et le lien vers ses dépenses',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo);
-      await page.locator('main section').nth(2).locator('button[aria-pressed]').nth(1).click({ timeout: 2000 });
-      await scrollToBlock(page, 2);
+      await statsBlock(page, PAID_BLOCK).locator('button[aria-pressed]').nth(1).click({ timeout: 2000 });
+      await scrollToBlock(page, PAID_BLOCK);
     },
   },
   { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
@@ -3354,7 +3379,7 @@ export const screens: readonly Screen[] = [
     label: "Statistiques d'un autre membre : ses blocs, à la troisième personne",
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStatsOfOther(page, demo);
-      await scrollToBlock(page, 2);
+      await scrollToBlock(page, PAID_BLOCK);
     },
   },
   { name: 'stats-filtre', label: 'Statistiques sous « Me concerne » posé dans la liste : étiquettes', reach: openStatsFiltered },
@@ -3363,7 +3388,7 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques sous « Me concerne » : blocs du bas',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStatsFiltered(page, demo);
-      await scrollToBlock(page, 3);
+      await scrollToBlock(page, PARTNERS_BLOCK);
     },
   },
   { name: 'stats-etiquettes', label: 'Statistiques : par étiquette, dépenses du 26 au 29 novembre', ...openTagRing({}) },
@@ -3376,7 +3401,7 @@ export const screens: readonly Screen[] = [
     name: 'stats-etiquettes-feuille',
     label: 'Statistiques : par étiquette, la feuille « Répartir par »',
     ...openTagRing({}, async (page) => {
-      await page.locator(`${tagRing} button[aria-haspopup="dialog"]`).click();
+      await tagRing(page).locator('button[aria-haspopup="dialog"]').click();
       await page.locator('dialog[open] ul button').first().waitFor();
     }),
   },
@@ -3384,7 +3409,7 @@ export const screens: readonly Screen[] = [
     name: 'stats-etiquettes-lieu',
     label: 'Statistiques : par étiquette, le type Lieu choisi',
     ...openTagRing({}, async (page) => {
-      await page.locator(`${tagRing} button[aria-haspopup="dialog"]`).click();
+      await tagRing(page).locator('button[aria-haspopup="dialog"]').click();
       await page.locator('dialog[open] ul button').nth(2).click();
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
     }),
@@ -3393,8 +3418,8 @@ export const screens: readonly Screen[] = [
     name: 'stats-etiquettes-beaucoup',
     label: 'Statistiques : par étiquette, plus de six étiquettes dépliées',
     ...openTagRing({}, async (page) => {
-      await page.locator(`${tagRing} button[aria-expanded]`).click();
-      await page.locator(`${tagRing} button[aria-expanded="true"]`).scrollIntoViewIfNeeded();
+      await tagRing(page).locator('button[aria-expanded]').click();
+      await tagRing(page).locator('button[aria-expanded="true"]').scrollIntoViewIfNeeded();
     }),
   },
   {

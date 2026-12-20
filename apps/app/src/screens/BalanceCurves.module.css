@@ -1,0 +1,61 @@
+/* The day the pills read, under the title. */
+.reading {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A member's balance on the day read: their face, their name and the amount, framed in the color of their curve. */
+.pill {
+  --avatar-size: 1.5rem;
+
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 2rem;
+  padding: 0 10px 0 3px;
+  border: 2px solid var(--color-text);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* As wide as the card, whatever the number of days: the curve never scrolls. */
+.chart {
+  margin-top: 0.375rem;
+}
+
+.chart svg {
+  display: block;
+  font-family: inherit;
+  overflow: visible;
+}
+
+.zero {
+  stroke: var(--color-text);
+  stroke-width: 1.2;
+}
+
+/* The curve of the person shown, in the color of the text. */
+.curve {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--color-text);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}

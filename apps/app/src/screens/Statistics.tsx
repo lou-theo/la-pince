@@ -1,7 +1,8 @@
-import type { MemberId, TagTypeId } from '@la-pince/core';
+import { balanceHistory, type MemberId, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { balanceAxis, showsBalancesNote } from '../model/balanceDays.ts';
 import { DEFAULT_PERIOD, fullDay, monthDay, monthName } from '../model/dates.ts';
 import { spendingFigures } from '../model/figures.ts';
 import { filterOperations, isActive, type ListFilter, withoutDeleted } from '../model/listFilter.ts';
@@ -21,6 +22,8 @@ import {
 } from '../model/stats.ts';
 import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
+import { BalanceCurves } from './BalanceCurves.tsx';
+import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
 import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
@@ -49,8 +52,9 @@ interface StatisticsProps {
 }
 
 /**
- * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
- * paid for what share, who `person` shares the most with, the sizes of the expenses and their tags.
+ * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; the
+ * balance of `person` day by day, over the period alone; who paid for what share, who `person` shares the most with, the sizes of the expenses and
+ * their tags.
  */
 export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete, onLink }: StatisticsProps): ReactNode {
   const today = useToday();
@@ -81,6 +85,9 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
     () => view.tagTypes.map((type) => ({ type, spending: tagSpending(kept, type.id, view.tags) })),
     [kept, view.tagTypes, view.tags],
   );
+  // The balances count every operation, whatever the filters but the period, which only chooses the days shown.
+  const history = useMemo(() => balanceHistory(view.operations), [view.operations]);
+  const axis = useMemo(() => balanceAxis(filter.period, today, history), [filter.period, today, history]);
   if (filter.toComplete) {
     return (
       <>
@@ -91,8 +98,18 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
       </>
     );
   }
+  const balances =
+    axis === undefined ? null : (
+      <BalanceCurves view={view} history={history} axis={axis} person={person} today={today} note={showsBalancesNote(filter)} />
+    );
   if (span === undefined) {
-    return <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>;
+    // The cards of the balances stay under the message: the filters that keep no expense do not change them.
+    return (
+      <div className={styles.blocks}>
+        <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
+        {balances}
+      </div>
+    );
   }
   const isMe = person === view.me;
   const name = memberOf(view, person).name;
@@ -145,6 +162,7 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
             }))}
           />
         </StatsCard>
+        {balances}
         <PaidAndShares view={view} person={person} figures={blocks} />
         <Partners view={view} person={person} figures={blocks} />
         <ExpenseSizes figures={blocks} />
@@ -196,22 +214,15 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
-// Half the width of a year in its font, measured on a capture, and the space a year keeps before that of a January after it.
-const YEAR_HALF = 12;
-const YEAR_SPACE = 5;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
 const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
 const MONTHS_IN_VIEW = 24;
-// Width of the card on a phone of 390 px, until the card is measured.
-const FALLBACK_WIDTH = 334;
 
 // Space between a bar touched and its frame, less where the bars stand closer, so that the frame and its stroke stay within its month.
 const FRAME = 4;
 // Width of the frame's line, as `.frame` draws it.
 const FRAME_STROKE = 1.5;
-
-const round = (value: number) => Math.round(value * 10) / 10;
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr-FR') + text.slice(1);
 

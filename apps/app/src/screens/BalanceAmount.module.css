@@ -1,0 +1,17 @@
+.amount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ahead {
+  color: var(--color-positive);
+}
+
+.owes {
+  color: var(--color-danger);
+}
+
+.settled {
+  color: var(--color-muted);
+  font-weight: 600;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { balanceOf, centsOf, heading, keeps, reference, stats, tagStats } from './reference.ts';
+import { balanceOf, balanceOn, centsOf, heading, keeps, reference, stats, tagStats } from './reference.ts';
 
 // Anchors of the reference itself. The balances and the totals of the expenses and of the reimbursements are known outside this code (checked
 // against Tricount, and by the import's test), so that a mistake in the reading of the corpus fails here rather than lining up with the same
@@ -30,6 +30,19 @@ describe('the reference figures of the demo corpus', () => {
     expect(balanceOf('Agathe')).toBe(-9_910);
     expect(balanceOf('Gaspard')).toBe(13_923);
     expect(reference.members.reduce((total, member) => total + balanceOf(member), 0)).toBe(0);
+  });
+
+  it('gives the balance at the end of a day, from the beginning of the group, its last day that of the screen of the balances', () => {
+    for (const member of reference.members) {
+      expect(balanceOn(member, '2026-11-25')).toBe(balanceOf(member));
+    }
+    // The figures of the mockups: the first day of « 12 mois » seen from 29 November 2026 keeps the beers of the 25th, and my lowest point.
+    expect(['Agathe', 'Eulalie', 'Basile'].map((member) => balanceOn(member, '2025-11-30'))).toStrictEqual([0, 1_394, -797]);
+    expect(balanceOn('Agathe', '2026-06-27')).toBe(-33_057);
+    expect(balanceOn('Agathe', '2025-11-24')).toBe(0);
+    // An operation a scenario adds counts from its day on.
+    const added = [{ title: 'Ski', day: '2027-01-15', spending: true, total: 12_000, payer: 'Gaspard', shares: new Map([['Agathe', 12_000]]) }];
+    expect([balanceOn('Agathe', '2026-11-29', added), balanceOn('Agathe', '2027-01-15', added)]).toStrictEqual([-9_910, -9_910 - 12_000]);
   });
 
   it('gives the group total, Agathe’s share and what she paid', () => {
