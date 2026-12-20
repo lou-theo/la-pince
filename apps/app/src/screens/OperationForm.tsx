@@ -16,7 +16,7 @@ import {
 import { localDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
 import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
-import { selectionOrder } from '../model/members.ts';
+import { probableMembers, selectionOrder } from '../model/members.ts';
 import { formatCents } from '../model/money.ts';
 import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
 import { restQuestion } from '../model/restQuestion.ts';
@@ -675,6 +675,11 @@ function ExpenseStep({
     setViewing(undefined);
   }
   const paid = shown || kept !== undefined ? paidLine(state) : undefined;
+  // Read again at each change of the day or the tags, the form's day while it is being typed being none yet.
+  const probable = probableMembers(view.members, view.me, view.operations, {
+    day: /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today,
+    tags: tags.saved(state),
+  });
   return (
     <>
       <FormBar frame={frame} heading={heading} {...(chooseType ? { type: { current: 'expense', onChoose: onType } } : {})} />
@@ -736,7 +741,16 @@ function ExpenseStep({
           <p className={styles.note}>{refundedText(refunded, 1, { one: m.form_refunds_kept_one, many: m.form_refunds_kept })}</p>
         )}
         <ExpenseTags form={tags} state={state} dispatch={dispatch} />
-        <SplitField view={view} members={members} state={state} errors={errors} shortName={shortName} dispatch={dispatch} splitId={ids.split} />
+        <SplitField
+          view={view}
+          members={members}
+          state={state}
+          errors={errors}
+          shortName={shortName}
+          dispatch={dispatch}
+          splitId={ids.split}
+          {...(probable === undefined ? {} : { probable })}
+        />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
         {importing ? null : <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />}
         <QueueErrorLine error={frame.queueError} />

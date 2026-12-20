@@ -1,3 +1,4 @@
+import { groupResponseSchema } from '@la-pince/core';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -1191,5 +1192,58 @@ describe('modifying or deleting what is gone', () => {
       expect(posted).toMatchObject([{ id: 'op-shopping', deleted: true }]);
     });
     expect(screen.getByText("Aucune dépense pour l'instant.")).toBeDefined();
+  });
+});
+
+describe('probable participants', () => {
+  const names = ['Alice', 'Bruno', 'Chloé', 'Denis', 'Emma', 'Félix', 'Gaspard', 'Hugo', 'Inès', 'Jules', 'Karim', 'Léa'];
+  const group = groupResponseSchema.parse({ title: 'Coloc', members: names.map((name, index) => ({ id: `m${String(index + 1)}`, name })) });
+  const section = (title: string) =>
+    within(screen.getByRole('list', { name: title }))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'));
+
+  it('shows first who shares the most expenses with me up to the day, read again with the day until the grid is touched', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense', {
+      group,
+      withoutShopping: true,
+      more: [
+        change({
+          id: 'a',
+          date: '2026-11-05',
+          payer: 'm2',
+          lines: [
+            ['m2', 100],
+            ['m3', 100],
+          ],
+        }),
+        change({
+          id: 'b',
+          date: '2026-11-08',
+          payer: 'm2',
+          lines: [
+            ['m2', 100],
+            ['m4', 100],
+          ],
+        }),
+      ],
+    });
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
+    // Denis on the same day before Chloé, nobody else shared anything with me.
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Denis', 'Chloé']);
+    expect(section('Les autres')).toStrictEqual(['Alice', 'Emma', 'Félix', 'Gaspard', 'Hugo', 'Inès', 'Jules', 'Karim', 'Léa']);
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-06' } });
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
+
+    // Touched, the grid stays as it is whatever the day.
+    await user.click(member('Chloé'));
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
+    expect(screen.getByText('Pour qui · 2 sur 12')).toBeDefined();
+  });
+
+  it('keeps a single grid for a group that holds in the section', async () => {
+    await openAsBruno('/nouvelle-depense');
+    expect(screen.queryByText('Participants probables')).toBeNull();
   });
 });

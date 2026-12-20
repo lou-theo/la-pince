@@ -1,4 +1,4 @@
-import type { Member, MemberId } from '@la-pince/core';
+import type { Member, MemberId, RevisionTags, TagTypeId } from '@la-pince/core';
 
 import type { OperationView } from './group.ts';
 
@@ -34,10 +34,76 @@ export function selectionOrder(members: readonly Member[], me: MemberId, operati
     .map(({ member }) => member);
 }
 
+/** Most members shown as probable besides who I am: two rows of five avatars on a phone (docs/decisions/ordre-des-membres.md). */
+export const PROBABLE_MEMBERS = 9;
+const SAME_DAY_WEIGHT = 4;
+const COMMON_TAG_WEIGHT = 2;
+
+/** The members of an expense being entered: those probable first, then the others, each part in its order. */
+export interface ProbableMembers {
+  readonly probable: readonly Member[];
+  readonly others: readonly Member[];
+}
+
+/**
+ * Who probably shares the expense being entered (docs/decisions/ordre-des-membres.md): who I am, then the members with whom I shared the most
+ * expenses over the 90 days up to its day, an expense of the same day or with a tag in common weighing more; at most `PROBABLE_MEMBERS`, none
+ * who shared nothing. The others follow in `selectionOrder`. None for a group that holds in the section, which would then say nothing.
+ */
+export function probableMembers(
+  members: readonly Member[],
+  me: MemberId,
+  operations: readonly OperationView[],
+  expense: { readonly day: string; readonly tags: RevisionTags },
+): ProbableMembers | undefined {
+  if (members.length <= PROBABLE_MEMBERS + 1) {
+    return undefined;
+  }
+  const from = new Date(Date.parse(`${expense.day}T00:00:00Z`) - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const scores = new Map<MemberId, number>();
+  for (const operation of operations) {
+    const shares = operation.effect.shares.map((share) => share.member);
+    const mine = shares.includes(me) || operation.effect.payments.some((payment) => payment.member === me);
+    if (operation.kind !== 'expense' || !mine || operation.date <= from || operation.date > expense.day) {
+      continue;
+    }
+    const commonTag = Object.entries(expense.tags).some(([type, tag]) => operation.tags[type as TagTypeId] === tag);
+    const weight = 1 + (operation.date === expense.day ? SAME_DAY_WEIGHT : 0) + (commonTag ? COMMON_TAG_WEIGHT : 0);
+    for (const member of new Set(shares)) {
+      scores.set(member, (scores.get(member) ?? 0) + weight);
+    }
+  }
+  const order = selectionOrder(members, me, operations);
+  const score = (member: Member) => scores.get(member.id) ?? 0;
+  const probable = order
+    .filter((member) => member.id !== me && score(member) > 0)
+    .map((member, position) => ({ member, position }))
+    .sort((a, b) => (score(a.member) === score(b.member) ? a.position - b.position : score(b.member) - score(a.member)))
+    .slice(0, PROBABLE_MEMBERS)
+    .map(({ member }) => member);
+  const chosen = new Set([me, ...probable.map((member) => member.id)]);
+  return {
+    probable: [...order.filter((member) => member.id === me), ...probable],
+    others: order.filter((member) => !chosen.has(member.id)),
+  };
+}
+
 /**
  * Whether a member's profile is blank, neither a photo nor a means of reimbursement: who chooses that member at their arrival is offered to fill it
  * (decision `docs/decisions/plusieurs-groupes.md`, point l).
  */
 export function isBlankProfile(member: Member): boolean {
   return member.photo === undefined && (member.paymentMethods ?? []).length === 0;
+}
+
+/**
+ * The sections kept as they were at the first touch of the grid, so that nobody moves under the finger: the probable members in their order then,
+ * among those the group still has; a member added since goes with the others, in `order`.
+ */
+export function keptSections(order: readonly Member[], probable: readonly MemberId[]): ProbableMembers {
+  const kept = new Set(probable);
+  return {
+    probable: probable.flatMap((id) => order.filter((member) => member.id === id)),
+    others: order.filter((member) => !kept.has(member.id)),
+  };
 }

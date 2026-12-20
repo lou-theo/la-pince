@@ -2,8 +2,9 @@ import { memberIdSchema, memberSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
+import { testTaggedGroup } from '../testing/group.ts';
 import { liveOperations } from './group.ts';
-import { isBlankProfile, selectionOrder } from './members.ts';
+import { isBlankProfile, keptSections, PROBABLE_MEMBERS, probableMembers, selectionOrder } from './members.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis', 'Emma'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const names = (order: readonly { name: string }[]) => order.map((member) => member.name);
@@ -66,5 +67,88 @@ describe('isBlankProfile', () => {
     expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', paymentMethods: [] }))).toBe(true);
     expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', photo: 'AAAAAAAAAAAAAAAAAAAAAA' }))).toBe(false);
     expect(isBlankProfile(memberSchema.parse({ id: 'm1', name: 'Alice', paymentMethods: [{ type: 'wero', phone: '06 12 34 56 78' }] }))).toBe(false);
+  });
+});
+
+describe('probableMembers', () => {
+  // Twelve members, one more than who I am and the probable ones can be: m1 is who I am.
+  const group = Array.from({ length: 12 }, (_, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name: `M${String(index + 1)}` }));
+  const me = memberIdSchema.parse('m1');
+  const ids = (list: readonly { id: string }[] | undefined) => list?.map(({ id }) => id);
+  const expense = (id: string, date: string, payer: string, shared: readonly string[], fields: Partial<Parameters<typeof change>[0]> = {}) =>
+    change({ id, date, payer, lines: shared.map((member) => [member, 100] as const), ...fields });
+  const probable = (changes: Parameters<typeof liveOperations>[0], day = '2026-03-10', tags = {}) =>
+    probableMembers(group, me, liveOperations(changes, new Set(), testTaggedGroup), { day, tags });
+
+  it('gives no sections to a group that holds in them', () => {
+    expect(probableMembers(group.slice(0, PROBABLE_MEMBERS + 1), me, [], { day: '2026-03-10', tags: {} })).toBeUndefined();
+  });
+
+  it('puts who I am first, then those who shared the most expenses with me over the 90 days up to the day, the others after in their order', () => {
+    const result = probable([
+      expense('a', '2026-03-01', 'm1', ['m1', 'm3', 'm4']),
+      expense('b', '2026-02-01', 'm4', ['m1', 'm4']),
+      // As payer only, I shared it too.
+      expense('c', '2026-01-15', 'm1', ['m5']),
+      // Without me, after the day, at 90 days, or a reimbursement: none counts.
+      expense('d', '2026-03-01', 'm2', ['m2', 'm6']),
+      expense('e', '2026-03-11', 'm1', ['m1', 'm7']),
+      expense('f', '2025-12-10', 'm1', ['m1', 'm8']),
+      expense('g', '2026-03-01', 'm1', ['m9'], { kind: 'reimbursement' }),
+    ]);
+    // m4 2, then m3 and m5 1 each in the order of `selectionOrder`; nobody else shared anything with me.
+    expect(ids(result?.probable)).toStrictEqual(['m1', 'm4', 'm3', 'm5']);
+    expect(ids(result?.others)).toStrictEqual(['m2', 'm6', 'm7', 'm9', 'm8', 'm10', 'm11', 'm12']);
+  });
+
+  it('weighs an expense of the same day and one with a tag in common more', () => {
+    const shared = ['m2', 'm3', 'm4'].flatMap((member) =>
+      [0, 1, 2].map((n) => expense(`${member}-${String(n)}`, `2026-02-0${String(n + 1)}`, 'm1', ['m1', member])),
+    );
+    const sameDay = expense('day', '2026-03-10', 'm1', ['m1', 'm5']);
+    const tagged = expense('tag', '2026-02-20', 'm1', ['m1', 'm6'], { tags: { category: 't-groceries' } });
+    // Three expenses weigh 3, the same day 1 + 4, a tag in common 1 + 2: m5, then m6 level with the three, after them in their order.
+    expect(ids(probable([...shared, sameDay, tagged], '2026-03-10', { category: 't-groceries' })?.probable)).toStrictEqual([
+      'm1',
+      'm5',
+      'm2',
+      'm3',
+      'm4',
+      'm6',
+    ]);
+    // Another tag of the same type is no tag in common.
+    expect(ids(probable([...shared, sameDay, tagged], '2026-03-10', { category: 't-restaurant' })?.probable)).toStrictEqual([
+      'm1',
+      'm5',
+      'm2',
+      'm3',
+      'm4',
+      'm6',
+    ]);
+  });
+
+  it(`keeps ${String(PROBABLE_MEMBERS)} probable members at most`, () => {
+    const result = probable([
+      expense(
+        'a',
+        '2026-03-01',
+        'm1',
+        group.map(({ id }) => id),
+      ),
+    ]);
+    expect(result?.probable).toHaveLength(PROBABLE_MEMBERS + 1);
+    expect(ids(result?.others)).toStrictEqual(['m11', 'm12']);
+  });
+});
+
+describe('keptSections', () => {
+  it('keeps the probable members in their order among those the group still has, a member added since with the others', () => {
+    const order = ['m3', 'm1', 'm5', 'm2', 'm4'].map((id) => memberSchema.parse({ id, name: id }));
+    const sections = keptSections(
+      order,
+      ['m1', 'm2', 'gone', 'm3'].map((id) => memberIdSchema.parse(id)),
+    );
+    expect(sections.probable.map(({ id }) => id)).toStrictEqual(['m1', 'm2', 'm3']);
+    expect(sections.others.map(({ id }) => id)).toStrictEqual(['m5', 'm4']);
   });
 });
