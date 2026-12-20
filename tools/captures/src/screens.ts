@@ -147,7 +147,10 @@ const openMe = async (page: Page, demo: Demo): Promise<void> => {
 // what it would send, and no request ever leaves for a push service.
 const pushEndpoint = 'https://fcm.googleapis.com/fcm/send/captures-phone';
 
-/** The push service of the browser, which a headless browser cannot reach, played before the app starts: a subscription as a phone would give it. */
+/**
+ * The push service of the browser, which a headless browser cannot reach, played before the app starts: a subscription as a phone would give it, from
+ * a registration of the service worker that the dev server of the shots does not have.
+ */
 const fakePushService = async (page: Page): Promise<void> => {
   await page.addInitScript((endpoint) => {
     const subscription = {
@@ -156,8 +159,14 @@ const fakePushService = async (page: Page): Promise<void> => {
       unsubscribe: () => Promise.resolve(true),
     };
     let current: typeof subscription | null = null;
-    PushManager.prototype.subscribe = () => Promise.resolve((current = subscription) as unknown as PushSubscription);
-    PushManager.prototype.getSubscription = () => Promise.resolve(current as unknown as PushSubscription | null);
+    const registration = {
+      pushManager: {
+        subscribe: () => Promise.resolve((current = subscription)),
+        getSubscription: () => Promise.resolve(current),
+      },
+    } as unknown as ServiceWorkerRegistration;
+    ServiceWorkerContainer.prototype.getRegistration = () => Promise.resolve(registration);
+    Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve(registration) });
   }, pushEndpoint);
 };
 
@@ -3288,6 +3297,7 @@ export const screens: readonly Screen[] = [
     name: 'notifications-activees',
     label: 'Notifications activées : l’interrupteur et les réglages',
     reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.context().grantPermissions(['notifications'], { origin: demo.appUrl });
       await fakePushService(page);
       await openNotifications()(page, demo);
       await page.locator('main input[role="switch"]').click();
