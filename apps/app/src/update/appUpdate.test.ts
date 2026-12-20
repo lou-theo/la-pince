@@ -200,4 +200,80 @@ describe('startAppUpdate', () => {
       expect(waiting.posted).toHaveBeenCalledOnce();
     });
   });
+
+  describe('the screen saying that a new version installs', () => {
+    /** Lets the page read the registration, as it does once its service worker is ready. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('shows from the moment a new version is found until the page reloads, and says when it changes', async () => {
+      const { update, found, newVersion, reload } = fakeHost();
+      const told = vi.fn();
+      update.subscribe(told);
+      await settle();
+      expect(update.installing()).toBe(false);
+      const next = found();
+      expect(update.installing()).toBe(true);
+      expect(told).toHaveBeenCalledOnce();
+      reach(next, 'installed');
+      newVersion();
+      expect(reload).toHaveBeenCalledOnce();
+      expect(update.installing()).toBe(true);
+      expect(told).toHaveBeenCalledOnce();
+    });
+
+    it('does not show while the page installs the first service worker', async () => {
+      const { update, found } = fakeHost({ controlled: false });
+      await settle();
+      found();
+      expect(update.installing()).toBe(false);
+    });
+
+    it('shows when the page starts while the new version installs, or once it is installed', async () => {
+      const starting = fakeHost({ installing: worker('installing') });
+      const installed = fakeHost({ waiting: worker('installed') });
+      await settle();
+      expect(starting.update.installing()).toBe(true);
+      expect(installed.update.installing()).toBe(true);
+    });
+
+    it('waits while something typed holds the reload, and shows once it is let go if the new version still installs', async () => {
+      const { update, found } = fakeHost();
+      const release = update.hold();
+      await settle();
+      found();
+      expect(update.installing()).toBe(false);
+      release();
+      expect(update.installing()).toBe(true);
+      update.hold();
+      expect(update.installing()).toBe(false);
+    });
+
+    it('goes away when the new version fails to install, and shows again for the next one', async () => {
+      const { update, found } = fakeHost();
+      await settle();
+      const failed = found();
+      reach(failed, 'redundant');
+      expect(update.installing()).toBe(false);
+      found();
+      expect(update.installing()).toBe(true);
+    });
+
+    it('stays while the next version installs, once the version it replaces is let go', async () => {
+      const waiting = worker('installed');
+      const { update, found } = fakeHost({ waiting });
+      await settle();
+      found();
+      reach(waiting, 'redundant');
+      expect(update.installing()).toBe(true);
+    });
+
+    it('stops telling a listener that unsubscribed', async () => {
+      const { update, found } = fakeHost();
+      const told = vi.fn();
+      update.subscribe(told)();
+      await settle();
+      found();
+      expect(told).not.toHaveBeenCalled();
+    });
+  });
 });
