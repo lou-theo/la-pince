@@ -36,7 +36,7 @@ export function weekRows(operations: readonly Pick<OperationView, 'effect'>[], m
     if (!effect.countsAsSpending) {
       continue;
     }
-    // A share a member at most, as `myShare` reads it.
+    // A member has one share at most in an operation, as `myShare` reads it, so a total counts once for them.
     for (const { member, amount } of effect.shares) {
       if (amount !== 0) {
         weights.set(member, (weights.get(member) ?? 0) + effect.total);

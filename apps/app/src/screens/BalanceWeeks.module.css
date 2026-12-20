@@ -13,11 +13,13 @@
 }
 
 .names {
-  width: 4.375rem;
+  /* NAMES_ROOM of BalanceWeeks.tsx, which bounds the date of the cursor. */
+  width: 70px;
 }
 
 .amounts {
-  width: 5rem;
+  /* AMOUNTS_ROOM of BalanceWeeks.tsx. */
+  width: 80px;
 }
 
 .head {
@@ -44,8 +46,7 @@
   padding-left: 0.375rem;
 }
 
-/* The person shown, in bold, apart from the others by a trait across the three columns. */
-/* Its trait added to the height of the row in every column, whatever the row holds. */
+/* The person shown, in bold, apart from the others by a trait across the three columns, added to the height of the row in each of them. */
 .person {
   box-sizing: content-box;
   margin-bottom: 3px;

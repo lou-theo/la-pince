@@ -4,7 +4,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 import { m } from '../i18n/paraglide/messages.js';
 import { type BalanceAxis, shownBalances } from '../model/balanceDays.ts';
 import { balanceWords, signedBalance } from '../model/balances.ts';
-import { type BalanceWeek, balanceWeeks, heatLevel, weekRows } from '../model/balanceWeeks.ts';
+import { type BalanceWeek, balanceWeeks, type HeatLevel, heatLevel, weekRows } from '../model/balanceWeeks.ts';
 import { addDays, compactDay, fullDay, monthDay, monthName, type Period } from '../model/dates.ts';
 import { filterOperations, NO_FILTER } from '../model/listFilter.ts';
 import { BalanceAmount } from './BalanceAmount.tsx';
@@ -37,9 +37,9 @@ const ROWS = 5;
 const WEEKS_IN_VIEW = 53;
 // The widest a week may be, its gap included, so that a few weeks do not make blocks.
 const MAX_STEP = 13;
-// Width of the cursor's knob, as `.cursor` draws it.
+// Width of the cursor's knob, as `.knob` draws it.
 const KNOB = 18;
-// Room of the names on the left of the weeks and of the amounts on their right, padding included, as `.names` and `.amounts` lay them out.
+// Room of the names on the left of the weeks and of the amounts on their right, padding included: the widths of `.names` and `.amounts`.
 const NAMES_ROOM = 70;
 const AMOUNTS_ROOM = 80;
 // The box of the weeks on a phone of 390 px, until it is measured: the card less the names and the amounts.
@@ -148,7 +148,7 @@ function WeekGrid({
   readonly weeks: readonly BalanceWeek[];
   readonly index: number;
   readonly touched: boolean;
-  readonly cells: readonly { readonly member: MemberId; readonly levels: readonly string[] }[];
+  readonly cells: readonly { readonly member: MemberId; readonly levels: readonly HeatLevel[] }[];
   readonly person: MemberId;
   readonly today: string;
   readonly onTouch: (index: number | undefined) => void;
