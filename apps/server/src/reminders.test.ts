@@ -212,6 +212,21 @@ describe('remindMissing', () => {
     ]);
   });
 
+  it('leaves out a phone whose preferences turn the reminders off, and counts apart a member whose every phone does', async () => {
+    const groupId = await newGroup('g', ['agathe', 'basile', 'firmin', 'firmin']);
+    await db
+      .prepare(`UPDATE subscriptions SET preferences = '{"reminders":false}' WHERE endpoint LIKE '%-basile-1' OR endpoint LIKE '%-firmin-2'`)
+      .run();
+    await write(groupId, 'pizzas', ['basile', 'firmin', 'isidore']);
+    const { sent, notifier } = fakeQueue();
+    const state = { reachable: 1, remindedToday: 0, withoutNotifications: 1, remindersOff: 1 };
+    expect(await remindersOf(notifier, asked(groupId, 'pizzas', 'agathe'))).toStrictEqual(state);
+    expect(await remindMissing(notifier, asked(groupId, 'pizzas', 'agathe'))).toStrictEqual({ ...state, remindedToday: 1, sent: 1 });
+    expect(sent.map(({ endpoint }) => endpoint.split('/').at(-1))).toStrictEqual(['g-firmin-3']);
+    await remindAutomatically(notifier, passOn(2));
+    expect(sent.map(({ endpoint }) => endpoint.split('/').at(-1))).toStrictEqual(['g-firmin-3', 'g-firmin-3']);
+  });
+
   it('sends one message counting every expense waiting for a member, however many are asked about, and never refuses who asks', async () => {
     const groupId = await newGroup('g');
     await write(groupId, 'pizzas', ['firmin']);
