@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import type { MemberId, OperationId } from './ids.ts';
 import {
+  allows,
+  DEFAULT_NOTIFICATION_PREFERENCES,
   endpointRequestSchema,
   isReminder,
   MAX_PUSH_NOTICES,
   type Notice,
   noticesByMember,
   noticeSchema,
+  type NoticeSetting,
+  notificationPreferencesSchema,
   pushKeyResponseSchema,
   pushMessageSchema,
   pushSubscriptionSchema,
@@ -47,7 +51,7 @@ const revision = ({
 };
 
 const previousOf = (...operations: Operation[]): Map<OperationId, Operation> => new Map(operations.map((operation) => [operation.id, operation]));
-const notified = (notices: Map<MemberId, Notice[]>) =>
+const notified = (notices: ReadonlyMap<MemberId, readonly Notice[]>) =>
   Object.fromEntries([...notices].map(([member, list]) => [member, list.map((notice) => `${notice.kind} ${notice.operationId} ${notice.title}`)]));
 
 describe('noticesByMember', () => {
@@ -62,7 +66,7 @@ describe('noticesByMember', () => {
     });
     expect(notified(noticesByMember(new Map(), [pizza]))).toStrictEqual({ tom: ['added op1 Pizza'], lea: ['added op1 Pizza'] });
     expect(noticesByMember(new Map(), [pizza]).get('lea' as MemberId)).toStrictEqual([
-      { kind: 'added', operationId: 'op1', title: 'Pizza', author: 'max' },
+      { kind: 'added', operationId: 'op1', title: 'Pizza', author: 'max', setting: 'concerning_added' },
     ]);
   });
 
@@ -210,6 +214,123 @@ describe('noticesByMember', () => {
   });
 });
 
+describe('noticesByMember to the other members of the group', () => {
+  const group = ['lea', 'max', 'tom', 'zoe'] as MemberId[];
+  // Each notice as its kind and the setting it depends on.
+  const settings = (notices: ReadonlyMap<MemberId, readonly { kind: string; setting: NoticeSetting }[]>) =>
+    Object.fromEntries([...notices].map(([member, list]) => [member, list.map(({ kind, setting }) => `${kind} ${setting}`)]));
+
+  it('tells each member an operation does not concern, but its author, that it was added, changed or deleted', () => {
+    const added = revision({ author: 'max' });
+    expect(settings(noticesByMember(new Map(), [added], group))).toStrictEqual({
+      lea: ['added concerning_added'],
+      tom: ['added others_added'],
+      zoe: ['added others_added'],
+    });
+    const changed = revision({ title: 'Pizzas', author: 'max' });
+    expect(settings(noticesByMember(previousOf(added), [changed], group))).toStrictEqual({
+      lea: ['changed concerning_changed'],
+      tom: ['changed others_changed'],
+      zoe: ['changed others_changed'],
+    });
+    const deleted = revision({ deleted: true, author: 'max' });
+    expect(settings(noticesByMember(previousOf(added), [deleted], group))).toStrictEqual({
+      lea: ['deleted concerning_changed'],
+      tom: ['deleted others_changed'],
+      zoe: ['deleted others_changed'],
+    });
+  });
+
+  it('counts a restoration as a change, for those it concerns as for the others', () => {
+    const restored = noticesByMember(previousOf(revision({ deleted: true })), [revision({ author: 'max' })], group);
+    expect(settings(restored)).toStrictEqual({ lea: ['added concerning_changed'], tom: ['added others_changed'], zoe: ['added others_changed'] });
+  });
+
+  it('tells a member the operation no longer concerns as one it concerned, and one it never concerned as one of the others', () => {
+    const forLea = revision({ lines: [{ member: 'lea', weight: 1 }], author: 'max' });
+    const forTom = revision({ lines: [{ member: 'tom', weight: 1 }], author: 'max' });
+    expect(settings(noticesByMember(previousOf(forLea), [forTom], group))).toStrictEqual({
+      lea: ['changed concerning_changed'],
+      tom: ['changed concerning_changed'],
+      zoe: ['changed others_changed'],
+    });
+  });
+
+  it('tells the others nothing about an operation deleted before the batch, nor about one added then deleted in it', () => {
+    const deletion = revision({ deleted: true, author: 'max' });
+    expect(settings(noticesByMember(previousOf(revision({ deleted: true })), [deletion], group))).toStrictEqual({});
+    expect(settings(noticesByMember(new Map(), [revision({ author: 'max' }), revision({ deleted: true, author: 'max' })], group))).toStrictEqual({});
+    // Zoé deleted it herself before Max deleted it again: nothing new to her.
+    const forTom = revision({ lines: [{ member: 'tom', weight: 1 }], author: 'max' });
+    const twice = [revision({ deleted: true, author: 'zoe' }), revision({ deleted: true, author: 'max' })];
+    expect(settings(noticesByMember(previousOf(forTom), twice, group)).zoe).toBeUndefined();
+  });
+
+  it('tells the others nothing about a revision without an author', () => {
+    expect(settings(noticesByMember(new Map(), [revision({})], group))).toStrictEqual({});
+  });
+
+  it('tells a member who is asked nothing more as one of the others while the others answer an expense to complete', () => {
+    const bar = (amounts: Record<string, number>) =>
+      operationSchema.parse({
+        id: 'bar',
+        revisionId: `bar${String(Object.keys(amounts).length)}`,
+        title: 'Bar',
+        date: '2026-11-19',
+        author: 'max',
+        entry: {
+          version: 3,
+          kind: 'expense',
+          payer: 'max',
+          total: 2500,
+          participants: ['lea', 'max'],
+          lines: Object.entries(amounts).map(([member, amount]) => ({ member, amount })),
+        },
+      });
+    expect(settings(noticesByMember(previousOf(bar({})), [bar({ max: 1000 })], group))).toStrictEqual({
+      tom: ['changed others_changed'],
+      zoe: ['changed others_changed'],
+    });
+  });
+});
+
+describe('allows', () => {
+  const every: NoticeSetting[] = [
+    'concerning_added',
+    'concerning_changed',
+    'others_added',
+    'others_changed',
+    'toComplete',
+    'completed',
+    'reminders',
+  ];
+  const allowed = (preferences: object) =>
+    every.filter((setting) => allows(notificationPreferencesSchema.parse(preferences), setting));
+
+  it('lets through, without preferences, all but the expenses of the others, what was sent before there were settings', () => {
+    expect(allowed({})).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed', 'reminders']);
+    expect(allowed(DEFAULT_NOTIFICATION_PREFERENCES)).toStrictEqual(allowed({}));
+  });
+
+  it('lets through no expense, their additions, or their additions and changes', () => {
+    expect(allowed({ concerning: 'none' })).toStrictEqual(['toComplete', 'completed', 'reminders']);
+    expect(allowed({ concerning: 'added', others: 'added' })).toStrictEqual(['concerning_added', 'others_added', 'toComplete', 'completed', 'reminders']);
+    expect(allowed({ concerning: 'none', others: 'added_and_changed' })).toStrictEqual([
+      'others_added',
+      'others_changed',
+      'toComplete',
+      'completed',
+      'reminders',
+    ]);
+  });
+
+  it('turns off each setting of the expenses to complete alone', () => {
+    expect(allowed({ toComplete: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'completed', 'reminders']);
+    expect(allowed({ completed: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'reminders']);
+    expect(allowed({ reminders: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed']);
+  });
+});
+
 const keys = { p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) };
 
 describe('noticesByMember about an expense to complete', () => {
@@ -250,7 +371,7 @@ describe('noticesByMember about an expense to complete', () => {
     expect(told(undefined, expense({}))).toStrictEqual({ lea: 'to_complete', tom: 'to_complete' });
     expect(told(undefined, expense({ lea: 500 }))).toStrictEqual({ tom: 'to_complete' });
     expect(noticesByMember(new Map(), [maxAnswered]).get('lea' as MemberId)).toStrictEqual([
-      { kind: 'to_complete', operationId: 'bar', title: 'Bar', author: 'max' },
+      { kind: 'to_complete', operationId: 'bar', title: 'Bar', author: 'max', setting: 'toComplete' },
     ]);
   });
 
@@ -410,6 +531,15 @@ describe('request and response schemas', () => {
     expect(subscribeRequestSchema.parse({ member: 'lea', subscription })).toStrictEqual({ member: 'lea', subscription });
     expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, all: true }).success).toBe(false);
     expect(subscribeRequestSchema.safeParse({ member: 'l e a', subscription }).success).toBe(false);
+  });
+
+  it('reads a subscription with preferences, any of them missing, and refuses an unknown one or value', () => {
+    const preferences = { concerning: 'added', others: 'none', reminders: false };
+    expect(subscribeRequestSchema.parse({ member: 'lea', subscription, preferences })).toStrictEqual({ member: 'lea', subscription, preferences });
+    expect(subscribeRequestSchema.parse({ member: 'lea', subscription, preferences: {} })).toStrictEqual({ member: 'lea', subscription, preferences: {} });
+    expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { everything: true } }).success).toBe(false);
+    expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { concerning: 'changed' } }).success).toBe(false);
+    expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { reminders: 'yes' } }).success).toBe(false);
   });
 
   it('reads an endpoint, from any host so that a subscription kept from before can still be stopped', () => {

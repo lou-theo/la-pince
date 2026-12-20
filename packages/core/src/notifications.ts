@@ -63,11 +63,11 @@ function isAsked(member: MemberId, before: Pending | undefined, after: Pending):
   return after.participants.includes(member) && !before.participants.includes(member);
 }
 
-// What happened to an operation from one version to another, for one member; nothing when it does not concern them.
+// What happened to an operation from one version to another, for one member it concerns; nothing when they need not know.
 function kindOf(member: MemberId, before: Operation | undefined, after: Operation): AuthoredNotice['kind'] | undefined {
   const affectedBefore = affectedMembers(before).includes(member);
   if ('deleted' in after) {
-    return affectedBefore ? 'deleted' : undefined;
+    return 'deleted';
   }
   const wasPending = pendingOf(before);
   const pending = pendingOf(after);
@@ -81,50 +81,125 @@ function kindOf(member: MemberId, before: Operation | undefined, after: Operatio
     // Named rather than affected: a participant whose discount takes all their share away was waited for too.
     return namedMembers(after.entry).includes(member) ? 'completed' : undefined;
   }
-  if (!affectedBefore && !affectedMembers(after).includes(member)) {
-    return undefined;
+  return lives(before) ? 'changed' : 'added';
+}
+
+// What a member the operation does not concern is told, should they want the other expenses of the group too: that it came, changed or went.
+function plainKindOf(before: Operation | undefined, after: Operation): AuthoredNotice['kind'] | undefined {
+  if ('deleted' in after) {
+    return lives(before) ? 'deleted' : undefined;
   }
   return lives(before) ? 'changed' : 'added';
 }
 
+// The setting a notice depends on. A restoration, told as an addition, counts as a change (docs/decisions/notifications.md).
+function settingOf(kind: AuthoredNotice['kind'], concerned: boolean, before: Operation | undefined): NoticeSetting {
+  if (kind === 'to_complete' || kind === 'completed') {
+    return kind === 'to_complete' ? 'toComplete' : 'completed';
+  }
+  const change = kind === 'added' && before === undefined ? 'added' : 'changed';
+  return `${concerned ? 'concerning' : 'others'}_${change}`;
+}
+
 // What one member is told about an operation the batch wrote: the revisions entered by others than them, from the version just before the first of
 // them to the last of them.
-function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]]): AuthoredNotice | undefined {
+function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]], other: boolean): SetNotice | undefined {
   const byOthers = (version: Operation | undefined, index: number) => index > 0 && version?.author !== undefined && version.author !== member;
   const first = versions.findIndex(byOthers);
   const after = versions[versions.findLastIndex(byOthers)];
   if (first === -1 || after?.author === undefined) {
     return undefined;
   }
-  const kind = kindOf(member, versions[first - 1], after);
+  const before = versions[first - 1];
+  const concerned = affectedMembers(before).includes(member) || affectedMembers(after).includes(member);
+  if (!concerned && !other) {
+    return undefined;
+  }
+  const kind = concerned ? kindOf(member, before, after) : plainKindOf(before, after);
   // Their own later revision in the batch may have given what the others left them to complete.
   const settled = kind === 'to_complete' && pendingOf(versions.at(-1))?.waitingFor.includes(member) !== true;
-  return kind === undefined || settled ? undefined : { kind, operationId: after.id, title: after.title, author: after.author };
+  return kind === undefined || settled
+    ? undefined
+    : { kind, operationId: after.id, title: after.title, author: after.author, setting: settingOf(kind, concerned, before) };
 }
 
 /**
- * Notices of each member about the revisions written by one batch, one per operation, in the order first written: a member is told about an
- * operation when it affects them (a payer, a non-zero share, or a part to complete) before or after the revisions others entered in the batch, which
- * `kindOf` details. `previous` holds the version of each operation just before `written`. A revision without an author, which only an import writes, tells no one, so
- * that importing a group again does not notify every member of its whole history.
+ * Notices of each member about the revisions written by one batch, one per operation, in the order first written, each with the setting that lets it
+ * through (`allows`). A member is told as concerned about an operation that affects them (a payer, a non-zero share, or a part to complete) before or
+ * after the revisions others entered in the batch, which `kindOf` details; each of `members` it does not concern, as one of the others, that it was
+ * added, changed or deleted (`members` left out, only those it concerns are told). `previous` holds the version of each operation just before `written`. A revision without an author, which only an import
+ * writes, tells no one, so that importing a group again does not notify every member of its whole history.
  */
-export function noticesByMember(previous: ReadonlyMap<OperationId, Operation>, written: readonly Operation[]): Map<MemberId, AuthoredNotice[]> {
+export function noticesByMember(
+  previous: ReadonlyMap<OperationId, Operation>,
+  written: readonly Operation[],
+  members: readonly MemberId[] = [],
+): Map<MemberId, SetNotice[]> {
   const revisions = Map.groupBy(written, (operation) => operation.id);
-  const byMember = new Map<MemberId, AuthoredNotice[]>();
+  const byMember = new Map<MemberId, SetNotice[]>();
+  const others = new Set(members);
   for (const [id, ofOperation] of revisions) {
     const versions = [previous.get(id), ...ofOperation] as const;
     // Added then deleted by the batch: whoever entered which revision, they came from one phone and nobody else saw any of them.
     if (!lives(versions[0]) && !lives(ofOperation.at(-1))) {
       continue;
     }
-    for (const member of new Set(versions.flatMap((version) => (version !== undefined && 'entry' in version ? namedMembers(version.entry) : [])))) {
-      const notice = noticeFor(member, versions);
+    const named = versions.flatMap((version) => (version !== undefined && 'entry' in version ? namedMembers(version.entry) : []));
+    for (const member of new Set([...named, ...members])) {
+      const notice = noticeFor(member, versions, others.has(member));
       if (notice !== undefined) {
         byMember.set(member, [...(byMember.get(member) ?? []), notice]);
       }
     }
   }
   return byMember;
+}
+
+const expenseNoticesSchema = z.enum(['none', 'added', 'added_and_changed']);
+
+/**
+ * What a phone wants to be told of a group, kept with its subscription. Expenses that concern the member (`concerning`) and the others of the group
+ * (`others`): none, their additions, or their additions and changes (a change, a deletion or a restoration); expenses to complete: when one waits for
+ * the member (`toComplete`), when one is complete (`completed`), and the reminders (`reminders`). A missing key takes its default
+ * (`DEFAULT_NOTIFICATION_PREFERENCES`), so that a setting added later starts at its default for the phones that never saw it.
+ */
+export const notificationPreferencesSchema = z.strictObject({
+  concerning: expenseNoticesSchema.optional(),
+  others: expenseNoticesSchema.optional(),
+  toComplete: z.boolean().optional(),
+  completed: z.boolean().optional(),
+  reminders: z.boolean().optional(),
+});
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+
+/** What a phone without preferences receives: everything but the expenses of the others, what the group received before there were settings. */
+export const DEFAULT_NOTIFICATION_PREFERENCES: Required<NotificationPreferences> = {
+  concerning: 'added_and_changed',
+  others: 'none',
+  toComplete: true,
+  completed: true,
+  reminders: true,
+};
+
+/** The setting a notice depends on: the expenses concerning the member or the others, added or changed, or one of the settings of the expenses to complete. */
+export type NoticeSetting = `${'concerning' | 'others'}_${'added' | 'changed'}` | 'toComplete' | 'completed' | 'reminders';
+
+/** A notice to a member, with the setting a phone must allow for it to be sent there. */
+export type SetNotice = AuthoredNotice & { readonly setting: NoticeSetting };
+
+/** Whether preferences let through a notice that depends on the setting; a missing preference takes its default. */
+export function allows(preferences: NotificationPreferences, setting: NoticeSetting): boolean {
+  const chosen = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...preferences };
+  switch (setting) {
+    case 'concerning_added':
+    case 'others_added':
+      return chosen[setting === 'concerning_added' ? 'concerning' : 'others'] !== 'none';
+    case 'concerning_changed':
+    case 'others_changed':
+      return chosen[setting === 'concerning_changed' ? 'concerning' : 'others'] === 'added_and_changed';
+    default:
+      return chosen[setting];
+  }
 }
 
 /** Most notices one push message carries, the server dropping more to fit its push size; `count` tells how many there were. */
@@ -181,8 +256,15 @@ export const pushSubscriptionSchema = z.object({
 });
 export type PushSubscriptionJson = z.infer<typeof pushSubscriptionSchema>;
 
-/** Body of the subscription of a phone to a group's notifications, as the member it says it is; sent again when that member changes. */
-export const subscribeRequestSchema = z.strictObject({ member: memberIdSchema, subscription: pushSubscriptionSchema });
+/**
+ * Body of the subscription of a phone to a group's notifications, as the member it says it is, with what it wants to be told; sent again when that
+ * member changes. Without preferences, the server keeps those it has, a phone from before the settings having none to give.
+ */
+export const subscribeRequestSchema = z.strictObject({
+  member: memberIdSchema,
+  subscription: pushSubscriptionSchema,
+  preferences: notificationPreferencesSchema.optional(),
+});
 export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
 
 /** Answer to a subscription: the id of the group, which the push messages carry, so that the phone finds the group's link when one arrives. */
