@@ -56,6 +56,9 @@ describe('the filter of a link of the statistics', () => {
       from: '2026-10-31',
       to: '2026-10-31',
     });
+    expect(
+      linkFilter({ ...NO_FILTER, period: { kind: 'days', from: '2026-05-20', to: '2026-06-15' } }, { kind: 'month', month: '2026-06' }, today).period,
+    ).toStrictEqual({ kind: 'days', from: '2026-06-01', to: '2026-06-15' });
     // The last day of a February, in a leap year.
     expect(linkFilter({ ...NO_FILTER, period: { kind: 'all' } }, { kind: 'month', month: '2028-02' }, today).period).toStrictEqual({
       kind: 'days',
