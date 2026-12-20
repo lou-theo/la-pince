@@ -1,4 +1,4 @@
-import type { TagType, TagTypeId } from '@la-pince/core';
+import type { TagId, TagType, TagTypeId } from '@la-pince/core';
 import { type CSSProperties, type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -6,8 +6,10 @@ import { formatCents } from '../model/money.ts';
 import { countPercents, type Spent, type TagSpending } from '../model/stats.ts';
 import { SHADES, tagShades } from '../model/tagColors.ts';
 import { lowerFirst } from '../model/tags.ts';
+import { keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import sheet from './Statistics.module.css';
-import { expenses, percentText } from './StatsBlocks.tsx';
+import blocksStyles from './StatsBlocks.module.css';
+import { expenses, percentText, theseExpenses } from './StatsBlocks.tsx';
 import { StatsCard, StatsTable } from './StatsCard.tsx';
 import styles from './StatsTags.module.css';
 import { ArchiveIcon, tagColors, tagStyle } from './TagChip.tsx';
@@ -46,6 +48,8 @@ export function TagRing({
 interface Part extends Spent {
   readonly key: string;
   readonly name: string;
+  /** The tags its link opens, `null` for « Sans <type> ». */
+  readonly tags: readonly (TagId | null)[];
   readonly archived?: boolean;
   /** The shades of both themes, or the grey of the rest. */
   readonly shade: CSSProperties | 'rest';
@@ -75,6 +79,7 @@ function TypeBlock({
     // Apart from the keys of « others » and « without », which a tag may take as its id.
     key: `tag:${tag.id}`,
     name: tag.name,
+    tags: [tag.id],
     archived: tag.archived,
     total,
     count,
@@ -85,7 +90,7 @@ function TypeBlock({
   const without: Part[] =
     spending.without.count === 0
       ? []
-      : [{ key: 'without', name: m.stats_tags_without({ type: lowerFirst(type.name) }), ...spending.without, shade: 'rest' }];
+      : [{ key: 'without', name: m.stats_tags_without({ type: lowerFirst(type.name) }), tags: [null], ...spending.without, shade: 'rest' }];
   const every = [...tags, ...without];
   // Computed once over every line, so that a tag shows the same percent folded, unfolded and in the table; the folded line adds those it holds.
   const percentOf = new Map(countPercents(every.map((part) => part.total)).map((percent, index) => [every[index]?.key, percent]));
@@ -98,6 +103,7 @@ function TypeBlock({
           {
             key: 'others',
             name: others.length === 1 ? m.stats_tags_others_one() : m.stats_tags_others({ count: String(others.length) }),
+            tags: others.flatMap((part) => part.tags),
             total: others.reduce((sum, part) => sum + part.total, 0),
             count: others.reduce((sum, part) => sum + part.count, 0),
             shade: shadeOf(SHADES),
@@ -105,34 +111,67 @@ function TypeBlock({
         ];
   const percentOfPart = (part: Part) => (part.key === 'others' ? (percentOfOthers === 0 ? 'under1' : percentOfOthers) : percentOf.get(part.key));
   const shown = [...(open ? tags : folded), ...without];
+  const { touched, buttonProps } = useChartTouch(
+    'tags',
+    shown.map((part) => part.key),
+    'vertical',
+  );
+  const link = useStatsLink();
+  // The ring keeps the folded slice when the list unfolds: a tag touched among those it holds lights it up, and a touch on it folds the list back.
+  const ringParts = [...folded, ...without];
+  const lit = others.some((part) => part.key === touched) ? 'others' : touched;
+  const onSlice = (key: string) => {
+    if (key === 'others' && open) {
+      setOpenFor(undefined);
+    }
+    buttonProps(key).onClick();
+  };
   return (
     <StatsCard title={title} note={m.stats_tags_note()} action={<TypeChoice blocks={blocks} type={type} onChoose={onChoose} />}>
-      {/* The ring keeps the folded slice when the list unfolds. */}
-      <Ring parts={[...folded, ...without]} spent={spending} />
-      <ul className={styles.rows}>
-        {shown.map((part) => (
-          <li key={part.key}>
-            <span
-              className={`${styles.swatch ?? ''} ${shadeClass(part)}`}
-              style={part.shade === 'rest' ? undefined : part.shade}
-              aria-hidden="true"
-            />
-            <span className={styles.label}>
-              <span className={styles.name}>{part.name}</span>
-              <span className={styles.count}>
-                {expenses(part.count)}
-                {part.archived === true ? (
-                  <>
-                    <ArchiveIcon className={styles.archive} />
-                    {m.group_tags_archived_mark()}
-                  </>
-                ) : null}
-              </span>
-            </span>
-            <span className={styles.amount}>{formatCents(part.total)}</span>
-            <span className={styles.percent}>{percentText(percentOfPart(part))}</span>
-          </li>
-        ))}
+      <Ring parts={ringParts} spent={spending} lit={lit} onSlice={onSlice} />
+      <ul className={`${styles.rows ?? ''} ${touched === undefined ? '' : (blocksStyles.dimmed ?? '')}`} {...touchGroup('tags')}>
+        {shown.map((part) => {
+          const on = part.key === touched;
+          return (
+            <li key={part.key} className={`${blocksStyles.touchable ?? ''} ${on ? (blocksStyles.touched ?? '') : ''}`} {...(on ? keepTouch : {})}>
+              <button
+                className={styles.row}
+                aria-label={m.stats_tags_row({
+                  name: part.archived === true ? m.tag_chip_archived({ name: part.name }) : part.name,
+                  count: expenses(part.count),
+                  amount: formatCents(part.total),
+                  percent: percentText(percentOfPart(part)),
+                })}
+                {...buttonProps(part.key)}
+              >
+                <span
+                  className={`${styles.swatch ?? ''} ${shadeClass(part)}`}
+                  style={part.shade === 'rest' ? undefined : part.shade}
+                  aria-hidden="true"
+                />
+                <span className={styles.label}>
+                  <span className={styles.name}>{part.name}</span>
+                  <span className={styles.count}>
+                    {expenses(part.count)}
+                    {part.archived === true ? (
+                      <>
+                        <ArchiveIcon className={styles.archive} />
+                        {m.group_tags_archived_mark()}
+                      </>
+                    ) : null}
+                  </span>
+                </span>
+                <span className={styles.amount}>{formatCents(part.total)}</span>
+                <span className={styles.percent}>{percentText(percentOfPart(part))}</span>
+              </button>
+              {on ? (
+                <span className={blocksStyles.inRow}>
+                  <StatsLink link={link({ kind: 'tags', type: type.id, tags: part.tags })} text={theseExpenses} />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {others.length === 0 ? null : (
         <button
@@ -171,6 +210,8 @@ const shadeClass = (part: Part) => (part.shade === 'rest' ? (styles.rest ?? '') 
 const SIZE = 160;
 const RADIUS = 65;
 const BAND = 22;
+// What the band of a slice touched gains, within the box.
+const LIT = 6;
 const LENGTH = 2 * Math.PI * RADIUS;
 // Along the middle of the band: the space between two slices, and the shortest slice, so that a tag of a few cents still shows.
 const GAP = 1.5;
@@ -180,9 +221,20 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * The parts as slices of a ring, clockwise from the top, the total and the number of expenses in its middle; drawn as dashes of a circle, so that a
- * single part makes a whole one. Hidden from screen readers, which read the table of the block.
+ * single part makes a whole one. A slice touched at the finger (`onSlice`) touches its line; the slice `lit` stands out in a wider band, the
+ * others dimmed. Hidden from screen readers and the tab key: the lines are their way in.
  */
-function Ring({ parts, spent }: { readonly parts: readonly Part[]; readonly spent: Spent }) {
+function Ring({
+  parts,
+  spent,
+  lit,
+  onSlice,
+}: {
+  readonly parts: readonly Part[];
+  readonly spent: Spent;
+  readonly lit: string | undefined;
+  readonly onSlice: (key: string) => void;
+}) {
   const gap = parts.length > 1 ? GAP : 0;
   const room = LENGTH - gap * parts.length;
   // A slice too short to see takes the shortest, the others sharing what is left in proportion.
@@ -200,12 +252,16 @@ function Ring({ parts, spent }: { readonly parts: readonly Part[]; readonly spen
           return (
             <circle
               key={part.key}
-              className={`${styles.slice ?? ''} ${shadeClass(part)}`}
+              className={`${styles.slice ?? ''} ${shadeClass(part)} ${lit !== undefined && part.key !== lit ? (sheet.dim ?? '') : ''}`}
               style={part.shade === 'rest' ? undefined : part.shade}
               cx={center}
               cy={center}
               r={RADIUS}
-              strokeWidth={BAND}
+              strokeWidth={part.key === lit ? BAND + LIT : BAND}
+              onClick={() => {
+                onSlice(part.key);
+              }}
+              {...keepTouch}
               strokeDasharray={`${String(round(length))} ${String(round(LENGTH))}`}
               strokeDashoffset={round(-start)}
               transform={`rotate(-90 ${String(center)} ${String(center)})`}
