@@ -5,6 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatCents, formatWholeEuros } from '../model/money.ts';
 import { type BlockFigures, countPercents, firstRows, SIZE_BOUNDS } from '../model/stats.ts';
 import { Avatar } from './Avatar.tsx';
+import { keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import styles from './StatsBlocks.module.css';
 import { type ChartColor, StatsCard, StatsTable } from './StatsCard.tsx';
 import { type GroupView, memberOf, shortName } from './view.ts';
@@ -20,12 +21,26 @@ interface BlockProps {
 const PAID_ROWS = 8;
 const PARTNER_ROWS = 5;
 
-/** What each member paid and their share, two bars a member, on one scale for the block. */
+/**
+ * What each member paid and their share, two bars a member, on one scale for the block; a row touched shows its amounts to the cent and the link
+ * to the expenses the member paid.
+ */
 export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode {
   const [open, setOpen] = useState(false);
   const rows = open ? figures.members : firstRows(figures.members, PAID_ROWS, (row) => row.member === person);
+  const { touched, buttonProps } = useChartTouch(
+    'paid',
+    rows.map((row) => row.member),
+    'vertical',
+  );
+  const link = useStatsLink();
   const scale = Math.max(...figures.members.map((row) => Math.max(row.paid, row.share)));
-  const room = longestAmount(figures.members.flatMap((row) => [row.paid, row.share]));
+  const touchedRow = rows.find((row) => row.member === touched);
+  // The room of the row touched, to the cent, for every row: the bars of the block keep one scale.
+  const room = Math.max(
+    longestAmount(figures.members.flatMap((row) => [row.paid, row.share])),
+    ...(touchedRow === undefined ? [] : [formatCents(touchedRow.paid).length, formatCents(touchedRow.share).length]),
+  );
   const title = m.stats_paid_title();
   return (
     <StatsCard
@@ -35,21 +50,52 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
         { color: 'share', label: m.stats_legend_their_share() },
       ]}
     >
-      <ul className={styles.people}>
-        {rows.map((row) => (
-          <li key={row.member} className={row.member === person ? styles.chosen : undefined}>
-            <Avatar member={memberOf(view, row.member)} view={view} />
-            <span className={styles.name}>{shortName(view, row.member)}</span>
-            <Bars
-              scale={scale}
-              room={room}
-              bars={[
-                ['paid', row.paid],
-                ['share', row.share],
-              ]}
-            />
-          </li>
-        ))}
+      <ul className={`${styles.people ?? ''} ${touched === undefined ? '' : (styles.dimmed ?? '')}`} {...touchGroup('paid')}>
+        {rows.map((row) => {
+          const on = row.member === touched;
+          const name = shortName(view, row.member);
+          return (
+            <li
+              key={row.member}
+              className={`${styles.touchable ?? ''} ${row.member === person ? (styles.chosen ?? '') : ''} ${on ? (styles.touched ?? '') : ''}`}
+              {...(on ? keepTouch : {})}
+            >
+              <button
+                className={styles.row}
+                aria-label={m.stats_paid_row({ name, paid: formatCents(row.paid), share: formatCents(row.share) })}
+                {...buttonProps(row.member)}
+              >
+                <Avatar member={memberOf(view, row.member)} view={view} />
+                <span className={styles.name}>{name}</span>
+                <Bars
+                  scale={scale}
+                  room={room}
+                  cents={on}
+                  bars={[
+                    ['paid', row.paid],
+                    ['share', row.share],
+                  ]}
+                />
+              </button>
+              {on ? (
+                <span className={styles.inRow}>
+                  <StatsLink
+                    link={link({ kind: 'payer', member: row.member })}
+                    text={(count) =>
+                      row.member === view.me
+                        ? count === 1
+                          ? m.stats_paid_link_mine_one()
+                          : m.stats_paid_link_mine({ count: String(count) })
+                        : count === 1
+                          ? m.stats_paid_link_other_one({ name })
+                          : m.stats_paid_link_other({ count: String(count), name })
+                    }
+                  />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <More count={figures.members.length} limit={PAID_ROWS} open={open} onToggle={setOpen} />
       <StatsTable
@@ -197,17 +243,27 @@ function amountText(cents: number): string {
   return cents > 0 && cents < 50 ? m.stats_under_one_euro() : formatWholeEuros(cents);
 }
 
-/** Characters of the longest amount of a block, which every bar of the block leaves room for. */
+/** Characters of the longest amount of a block in whole euros, which every bar of the block leaves room for. */
 function longestAmount(amounts: readonly number[]): number {
   return Math.max(...amounts.map((amount) => amountText(amount).length));
 }
 
 /**
- * Amounts in whole euros, each after a bar as long as its share of `scale`, out of the room the longest amount of the block (`room`, in characters)
- * leaves; a bar above zero at least 2 px, none at zero or below (a share that discounts outweigh). The bars are hidden from screen readers, which
- * read the block's table.
+ * Amounts in whole euros, or to the cent (`cents`) for a row touched, each after a bar as long as its share of `scale`, out of the room the longest
+ * amount (`room`, in characters) leaves; a bar above zero at least 2 px, none at zero or below (a share that discounts outweigh). The bars are hidden
+ * from screen readers, which read the block's table.
  */
-function Bars({ bars, scale, room }: { readonly bars: readonly (readonly [ChartColor, number])[]; readonly scale: number; readonly room: number }) {
+function Bars({
+  bars,
+  scale,
+  room,
+  cents = false,
+}: {
+  readonly bars: readonly (readonly [ChartColor, number])[];
+  readonly scale: number;
+  readonly room: number;
+  readonly cents?: boolean;
+}) {
   return (
     <span className={styles.bars}>
       {bars.map(([color, amount]) => (
@@ -219,15 +275,15 @@ function Bars({ bars, scale, room }: { readonly bars: readonly (readonly [ChartC
               aria-hidden="true"
             />
           )}
-          <span className={styles.amount}>{amountText(amount)}</span>
+          <span className={styles.amount}>{cents ? formatCents(amount) : amountText(amount)}</span>
         </span>
       ))}
     </span>
   );
 }
 
-/** Unfolds a list cut to `limit` rows in place, and folds it back. */
-function More({
+/** Unfolds a list cut to `limit` rows in place, and folds it back: « Voir les N membres », « Voir moins ». */
+export function More({
   count,
   limit,
   open,
@@ -237,7 +293,7 @@ function More({
   readonly limit: number;
   readonly open: boolean;
   readonly onToggle: (open: boolean) => void;
-}) {
+}): ReactNode {
   if (count <= limit) {
     return null;
   }

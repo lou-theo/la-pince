@@ -1,5 +1,5 @@
 import { balanceHistory, type MemberId, type TagTypeId } from '@la-pince/core';
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceAxis, showsBalancesNote } from '../model/balanceDays.ts';
@@ -20,8 +20,10 @@ import {
   statsSpan,
   tagSpending,
 } from '../model/stats.ts';
+import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
 import { BalanceCurves } from './BalanceCurves.tsx';
+import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
@@ -44,6 +46,8 @@ interface StatisticsProps {
   readonly onTagType: (type: TagTypeId) => void;
   /** Takes « À compléter » out of the filters, the others staying. */
   readonly onWithoutToComplete: () => void;
+  /** Sets the filter of a link to the expenses of an element touched, before the list opens. */
+  readonly onLink: (filter: ListFilter) => void;
 }
 
 /**
@@ -51,7 +55,7 @@ interface StatisticsProps {
  * balance of `person` day by day, over the period alone; who paid for what share, who `person` shares the most with, the sizes of the expenses and
  * their tags.
  */
-export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete }: StatisticsProps): ReactNode {
+export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete, onLink }: StatisticsProps): ReactNode {
   const today = useToday();
   // Deleted operations never count, whatever the list shows (decision `docs/decisions/detail-et-historique.md`, point 10).
   const filter = useMemo(() => withoutDeleted(listFilter), [listFilter]);
@@ -67,6 +71,14 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
         view.members.map((member) => member.id),
       ),
     [kept, person, view.members],
+  );
+  // The list filter itself, deletions included: a link keeps how the list shows them.
+  const link = useCallback(
+    (target: LinkTarget, kinds?: LinkKinds) => {
+      const opened = linkFilter(listFilter, target, today, kinds);
+      return { filter: opened, count: linkCount(view.operations, opened, view.me, today, kinds) };
+    },
+    [listFilter, today, view.operations, view.me],
   );
   const tagBlocks = useMemo(
     () => view.tagTypes.map((type) => ({ type, spending: tagSpending(kept, type.id, view.tags) })),
@@ -103,55 +115,59 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
   const percent = sharePercent(figures.share, figures.total);
   const shareLegend = isMe ? m.stats_legend_share_mine() : m.stats_legend_share_other({ name });
   return (
-    <div className={styles.blocks}>
-      <StatsCard label={m.stats_key_figures()}>
-        <dl className={styles.total}>
-          <dt className={styles.label}>{m.stats_spent()}</dt>
-          <dd className={styles.big}>{formatCents(figures.total)}</dd>
-          <dd className={styles.note}>{spanText(figures.count, filter.period.kind === DEFAULT_PERIOD.kind ? 'last12' : span)}</dd>
-        </dl>
-        <dl className={styles.pair}>
-          <div>
-            <dt className={styles.label}>{isMe ? m.stats_share_mine() : m.stats_share_other()}</dt>
-            <dd className={styles.figure}>{formatCents(figures.share)}</dd>
-            <dd className={styles.note}>{percent === 'under1' ? m.stats_share_under_one() : m.stats_share_percent({ percent: String(percent) })}</dd>
-          </div>
-          <div>
-            <dt className={styles.label}>{isMe ? m.stats_paid_mine() : m.stats_paid_other({ name })}</dt>
-            <dd className={styles.figure}>{formatCents(figures.paid)}</dd>
-            <dd className={styles.note}>
-              {figures.paidCount === 0
-                ? m.stats_paid_none()
-                : figures.paidCount === 1
-                  ? m.list_figure_expenses_one()
-                  : m.list_figure_expenses({ count: String(figures.paidCount) })}
-            </dd>
-          </div>
-        </dl>
-      </StatsCard>
-      <StatsCard
-        title={m.stats_months_title()}
-        legend={[
-          { color: 'share', label: shareLegend },
-          { color: 'rest', label: m.stats_legend_rest() },
-        ]}
-      >
-        <MonthlyChart months={months} today={today} />
-        <StatsTable
-          caption={m.stats_months_title()}
-          head={[m.stats_month(), m.stats_spent(), shareLegend]}
-          rows={months.map((month) => ({
-            key: month.month,
-            cells: [monthName(month.month, 'withYear'), formatCents(month.total), formatCents(month.share)],
-          }))}
-        />
-      </StatsCard>
-      {balances}
-      <PaidAndShares view={view} person={person} figures={blocks} />
-      <Partners view={view} person={person} figures={blocks} />
-      <ExpenseSizes figures={blocks} />
-      <TagRing blocks={tagBlocks} chosen={tagType} onChoose={onTagType} />
-    </div>
+    <ChartTouchProvider filter={listFilter} person={person} link={link} follow={onLink}>
+      <div className={styles.blocks}>
+        <StatsCard label={m.stats_key_figures()}>
+          <dl className={styles.total}>
+            <dt className={styles.label}>{m.stats_spent()}</dt>
+            <dd className={styles.big}>{formatCents(figures.total)}</dd>
+            <dd className={styles.note}>{spanText(figures.count, filter.period.kind === DEFAULT_PERIOD.kind ? 'last12' : span)}</dd>
+          </dl>
+          <dl className={styles.pair}>
+            <div>
+              <dt className={styles.label}>{isMe ? m.stats_share_mine() : m.stats_share_other()}</dt>
+              <dd className={styles.figure}>{formatCents(figures.share)}</dd>
+              <dd className={styles.note}>
+                {percent === 'under1' ? m.stats_share_under_one() : m.stats_share_percent({ percent: String(percent) })}
+              </dd>
+            </div>
+            <div>
+              <dt className={styles.label}>{isMe ? m.stats_paid_mine() : m.stats_paid_other({ name })}</dt>
+              <dd className={styles.figure}>{formatCents(figures.paid)}</dd>
+              <dd className={styles.note}>
+                {figures.paidCount === 0
+                  ? m.stats_paid_none()
+                  : figures.paidCount === 1
+                    ? m.list_figure_expenses_one()
+                    : m.list_figure_expenses({ count: String(figures.paidCount) })}
+              </dd>
+            </div>
+          </dl>
+        </StatsCard>
+        <StatsCard
+          title={m.stats_months_title()}
+          legend={[
+            { color: 'share', label: shareLegend },
+            { color: 'rest', label: m.stats_legend_rest() },
+          ]}
+        >
+          <MonthlyChart months={months} today={today} isMe={isMe} />
+          <StatsTable
+            caption={m.stats_months_title()}
+            head={[m.stats_month(), m.stats_spent(), shareLegend]}
+            rows={months.map((month) => ({
+              key: month.month,
+              cells: [monthName(month.month, 'withYear'), formatCents(month.total), formatCents(month.share)],
+            }))}
+          />
+        </StatsCard>
+        {balances}
+        <PaidAndShares view={view} person={person} figures={blocks} />
+        <Partners view={view} person={person} figures={blocks} />
+        <ExpenseSizes figures={blocks} />
+        <TagRing blocks={tagBlocks} chosen={tagType} onChoose={onTagType} />
+      </div>
+    </ChartTouchProvider>
   );
 }
 
@@ -207,7 +223,14 @@ const MONTHS_IN_VIEW = 24;
 // Width of the card on a phone of 390 px, until the card is measured.
 const FALLBACK_WIDTH = 334;
 
+// Space between a bar touched and its frame, less where the bars stand closer, so that the frame and its stroke stay within its month.
+const FRAME = 4;
+// Width of the frame's line, as `.frame` draws it.
+const FRAME_STROKE = 1.5;
+
 const round = (value: number) => Math.round(value * 10) / 10;
+
+const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr-FR') + text.slice(1);
 
 /** A bar with rounded top corners, its bottom square on what it stands on. */
 function roundedTop(x: number, y: number, width: number, height: number): string {
@@ -217,9 +240,16 @@ function roundedTop(x: number, y: number, width: number, height: number): string
 
 /**
  * The months as stacked bars, drawn in SVG to the width of the card: the share of the person shown at the bottom, the rest of the group above it,
- * lines of a round scale, the amount of the highest month in whole euros. Hidden from screen readers, which read the table of the block.
+ * lines of a round scale, the amount of the highest month in whole euros. Hidden from screen readers, which read the table of the block; a
+ * transparent button over each month touches it, which frames it and dims the others, its figures to the cent in a reading line above the chart
+ * with the link to its expenses, in place of the highest amount.
  */
-function MonthlyChart({ months, today }: { readonly months: readonly MonthFigures[]; readonly today: string }) {
+function MonthlyChart({ months, today, isMe }: { readonly months: readonly MonthFigures[]; readonly today: string; readonly isMe: boolean }) {
+  const { touched, buttonProps } = useChartTouch(
+    'months',
+    months.map((month) => month.month),
+    'horizontal',
+  );
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box, FALLBACK_WIDTH);
   const step = (width - AXIS) / Math.min(months.length, MONTHS_IN_VIEW);
@@ -232,6 +262,7 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
     today,
   );
   const highest = months.findIndex((month) => month.total === peak);
+  const frame = Math.max(1, Math.min(FRAME, (step - bar) / 2 - FRAME_STROKE / 2));
   useLayoutEffect(() => {
     // Beyond the months in view, the latest ones show first, again once the card is measured: the chart then widens.
     box.current?.scrollTo({ left: box.current.scrollWidth });
@@ -239,65 +270,122 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
   const peakCenter = AXIS + step * (highest + 0.5);
   const peakAnchor = peakCenter + PEAK_HALF_LABEL > drawn ? 'end' : peakCenter - PEAK_HALF_LABEL < AXIS ? 'start' : 'middle';
   return (
-    <div ref={box} className={styles.chart}>
-      <svg width={round(drawn)} height={HEIGHT} viewBox={`0 0 ${String(round(drawn))} ${String(HEIGHT)}`} aria-hidden="true">
-        {chartTicks(peak).map((tick) => {
-          const y = round(BASE - height(tick));
-          return (
-            <g key={tick}>
-              <line className={styles.grid} x1={AXIS} x2={round(drawn)} y1={y} y2={y} />
-              <text className={styles.axis} x={AXIS - 6} y={y + 4} textAnchor="end">
-                {formatWholeEuros(tick, 'bare')}
+    <>
+      <MonthReading month={months.find((month) => month.month === touched)} isMe={isMe} />
+      <div ref={box} className={styles.chart}>
+        <div className={styles.plot} style={{ width: round(drawn) }} {...touchGroup('months')}>
+          <svg width={round(drawn)} height={HEIGHT} viewBox={`0 0 ${String(round(drawn))} ${String(HEIGHT)}`} aria-hidden="true">
+            {chartTicks(peak).map((tick) => {
+              const y = round(BASE - height(tick));
+              return (
+                <g key={tick}>
+                  <line className={styles.grid} x1={AXIS} x2={round(drawn)} y1={y} y2={y} />
+                  <text className={styles.axis} x={AXIS - 6} y={y + 4} textAnchor="end">
+                    {formatWholeEuros(tick, 'bare')}
+                  </text>
+                </g>
+              );
+            })}
+            {months.map((month, index) => {
+              const x = AXIS + step * index + (step - bar) / 2;
+              const mine = chartShare(month);
+              const share = mine === 0 ? 0 : Math.max(height(mine), 1);
+              const rest = month.total === mine ? 0 : Math.max(height(month.total - mine) - (share > 0 ? GAP : 0), 1);
+              const label = labels[index];
+              const on = month.month === touched;
+              const top = BASE - share - (share > 0 && rest > 0 ? GAP : 0) - rest;
+              return (
+                <g key={month.month}>
+                  <g className={touched !== undefined && !on ? styles.dim : undefined}>
+                    {share === 0 ? null : rest === 0 ? (
+                      <path className={styles.share} d={roundedTop(x, BASE - share, bar, share)} />
+                    ) : (
+                      <rect className={styles.share} x={round(x)} y={round(BASE - share)} width={round(bar)} height={round(share)} />
+                    )}
+                    {rest === 0 ? null : <path className={styles.rest} d={roundedTop(x, top, bar, rest)} />}
+                  </g>
+                  {on ? (
+                    <rect
+                      className={styles.frame}
+                      x={round(x - frame)}
+                      y={round(top - frame)}
+                      width={round(bar + 2 * frame)}
+                      height={round(BASE - top + 2 * frame)}
+                      rx={RADIUS + 2}
+                    />
+                  ) : null}
+                  <text className={`${styles.axis ?? ''} ${on ? (styles.axisOn ?? '') : ''}`} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
+                    {label?.text}
+                  </text>
+                  {label?.year === undefined ? null : labels[index + 1]?.year !== undefined ? (
+                    // Before the year of a January: centered when there is room, otherwise moved left, over what is before it, off that year.
+                    <text
+                      className={`${styles.axis ?? ''} ${styles.year ?? ''}`}
+                      x={round(x + bar / 2 + Math.min(YEAR_HALF, step - YEAR_HALF - YEAR_SPACE))}
+                      y={YEAR_Y}
+                      textAnchor="end"
+                    >
+                      {label.year}
+                    </text>
+                  ) : (
+                    <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={YEAR_Y} textAnchor="middle">
+                      {label.year}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {peak === 0 || touched !== undefined ? null : (
+              <text
+                className={styles.peak}
+                x={round(peakAnchor === 'end' ? drawn : peakAnchor === 'start' ? AXIS : peakCenter)}
+                y={round(PEAK - 5)}
+                textAnchor={peakAnchor}
+              >
+                {formatWholeEuros(peak)}
               </text>
-            </g>
-          );
-        })}
-        {months.map((month, index) => {
-          const x = AXIS + step * index + (step - bar) / 2;
-          const mine = chartShare(month);
-          const share = mine === 0 ? 0 : Math.max(height(mine), 1);
-          const rest = month.total === mine ? 0 : Math.max(height(month.total - mine) - (share > 0 ? GAP : 0), 1);
-          const label = labels[index];
-          return (
-            <g key={month.month}>
-              {share === 0 ? null : rest === 0 ? (
-                <path className={styles.share} d={roundedTop(x, BASE - share, bar, share)} />
-              ) : (
-                <rect className={styles.share} x={round(x)} y={round(BASE - share)} width={round(bar)} height={round(share)} />
-              )}
-              {rest === 0 ? null : <path className={styles.rest} d={roundedTop(x, BASE - share - (share > 0 ? GAP : 0) - rest, bar, rest)} />}
-              <text className={styles.axis} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
-                {label?.text}
-              </text>
-              {label?.year === undefined ? null : labels[index + 1]?.year !== undefined ? (
-                // Before the year of a January: centered when there is room, otherwise moved left, over what is before it, off that year.
-                <text
-                  className={`${styles.axis ?? ''} ${styles.year ?? ''}`}
-                  x={round(x + bar / 2 + Math.min(YEAR_HALF, step - YEAR_HALF - YEAR_SPACE))}
-                  y={YEAR_Y}
-                  textAnchor="end"
-                >
-                  {label.year}
-                </text>
-              ) : (
-                <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={YEAR_Y} textAnchor="middle">
-                  {label.year}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {peak === 0 ? null : (
-          <text
-            className={styles.peak}
-            x={round(peakAnchor === 'end' ? drawn : peakAnchor === 'start' ? AXIS : peakCenter)}
-            y={round(PEAK - 5)}
-            textAnchor={peakAnchor}
-          >
-            {formatWholeEuros(peak)}
-          </text>
-        )}
-      </svg>
+            )}
+          </svg>
+          {months.map((month, index) => (
+            <button
+              key={month.month}
+              className={styles.column}
+              style={{ left: round(AXIS + step * index), width: round(step) }}
+              aria-label={monthName(month.month, 'withYear')}
+              {...buttonProps(month.month)}
+            />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The figures of the month touched, to the cent, over the chart: its name, the total of the group and the share of the person shown, or « aucune
+ * dépense », and the link to its expenses; said by screen readers as it changes. The name of a month the period cuts stays whole, the filter of
+ * the list opened saying its days.
+ */
+function MonthReading({ month, isMe }: { readonly month: MonthFigures | undefined; readonly isMe: boolean }) {
+  const link = useStatsLink();
+  const opened = month === undefined ? undefined : link({ kind: 'month', month: month.month });
+  return (
+    <div className={styles.reading} aria-live="polite" {...keepTouch}>
+      {month === undefined || opened === undefined ? null : (
+        <>
+          <span>
+            <b>{capitalized(monthName(month.month, 'withYear'))}</b>
+            {' · '}
+            {opened.count === 0
+              ? m.stats_month_reading_none()
+              : (isMe ? m.stats_month_reading_mine : m.stats_month_reading_other)({
+                  total: formatCents(month.total),
+                  share: formatCents(month.share),
+                })}
+          </span>
+          <StatsLink link={opened} text={(count) => (count === 1 ? m.stats_month_link_one() : m.stats_month_link({ count: String(count) }))} />
+        </>
+      )}
     </div>
   );
 }

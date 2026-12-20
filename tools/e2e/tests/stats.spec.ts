@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, type ReferenceFilter, stats, tagOfTitle, type TagRules, tagStats } from '../src/reference.ts';
-import { appUrl, openAs, test } from './app.ts';
+import { appUrl, cents, openAs, test } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » on its last weeks, and « 12 mois », where the list and the statistics
@@ -224,6 +224,45 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await checkStats(page, last12({ paidByMe: true }), 'Gaspard', 'Agathe');
   await choosePerson(page, 'Agathe', 'Gaspard (moi)');
   await checkStats(page, last12({ paidByMe: true }), 'Gaspard', 'Gaspard');
+});
+
+test('a month and a row of « Qui a payé » touched read to the cent, and open the list on their expenses as the reference counts them', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
+  await tab(page, 'Stats');
+  const summary = (text: string) => page.getByRole('button', { name: `Modifier les filtres : ${text}`, exact: true });
+
+  // June 2026: the figures of its row in the reference, to the cent, over the chart.
+  const [, total = 0, share = 0] = expectedStats(last12(), 'Agathe', 'Agathe').months.find(([month]) => month === 'juin 2026') ?? [];
+  expect(total).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'juin 2026', exact: true }).click();
+  const amount = String.raw`(\d{1,3}(?:\s\d{3})*,\d{2}\s€)`;
+  await expect(async () => {
+    const text = (await page.getByRole('region', { name: 'Mois par mois' }).locator('[aria-live] > span').textContent()) ?? '';
+    const [, spent = '', mine = ''] = new RegExp(String.raw`^Juin 2026 · ${amount} · ma part ${amount}$`).exec(text) ?? [];
+    expect([cents(spent), cents(mine)]).toStrictEqual([total, share]);
+  }).toPass({ timeout: 10_000 });
+  const june = { from: '2026-06-01', to: '2026-06-30' };
+  const inJune = heading(june, 'Agathe');
+  if (!('count' in inJune)) {
+    throw new Error('a month without expenses');
+  }
+  await page.getByRole('link', { name: `Ses ${String(inJune.count)} dépenses`, exact: true }).click();
+  await expect(summary('Dépenses, Du 1 au 30 juin')).toBeVisible();
+  await checkHeading(page, june, 'Agathe');
+
+  // Back in the tab, the days of the link kept: Gaspard's row, to the cent, then the expenses he paid in June.
+  await tab(page, 'Stats');
+  await page.getByRole('button', { name: /^Gaspard : / }).click();
+  const byGaspard = heading({ ...june, payer: 'Gaspard' }, 'Agathe');
+  if (!('count' in byGaspard)) {
+    throw new Error('a payer without expenses');
+  }
+  await page.getByRole('link', { name: `Voir les ${String(byGaspard.count)} dépenses payées par Gaspard`, exact: true }).click();
+  await expect(summary('Dépenses, De Gaspard, Du 1 au 30 juin')).toBeVisible();
+  await checkHeading(page, { ...june, payer: 'Gaspard' }, 'Agathe');
 });
 
 /** Sends revisions to a group through the API, as a phone does; one the server does not write fails. */

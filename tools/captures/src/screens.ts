@@ -576,6 +576,7 @@ const chosenDays = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 const statsTab = 'nav a[href$="/statistiques"]';
+const MONTHS_BLOCK = 'Mois par mois';
 const PAID_BLOCK = 'Qui a payé, pour quelle part';
 // « Avec qui je partage le plus », or « Avec qui Gaspard partage le plus » for another member.
 const PARTNERS_BLOCK = /^Avec qui /;
@@ -770,13 +771,13 @@ const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => P
 };
 
 /**
- * The picker of emoji of a new expense titled « Bières », opened by the last button of the row under the title, which the form before had not:
- * absent there; `search` is typed in its field.
+ * The picker of emoji of a new expense titled « Bières », opened by its « Plus d'emoji » button, named because the tag row of the form also holds
+ * buttons that open a sheet. The form before had no row of emoji: absent there; `search` is typed in its field.
  */
 const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise<void> => {
   await openNewExpense(page, demo);
   await page.locator('form input[type="text"]').first().fill('Bières');
-  await page.locator('form [role="group"] button[aria-haspopup="dialog"]').click({ timeout: 2_000 });
+  await page.getByRole('button', { name: "Plus d'emoji", exact: true }).click({ timeout: 2_000 });
   const sheet = page.locator('dialog[open]');
   // The sections of Unicode, which wait for the catalog: the bar under the list has its last button.
   await sheet.locator('nav button').nth(5).waitFor();
@@ -3350,6 +3351,25 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await openStats(page, demo);
       await scrollToBlock(page, PARTNERS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-touche-mois',
+    label: 'Statistiques : un mois touché, sa ligne de lecture et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      // June 2026, the seventh month from the first expense of the 12 months, in December 2025.
+      await statsBlock(page, MONTHS_BLOCK).locator('button[aria-pressed]').nth(6).click({ timeout: 2000 });
+      await scrollToBlock(page, MONTHS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-touche-payeur',
+    label: 'Statistiques : une ligne de « Qui a payé » touchée, ses montants au centime et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await statsBlock(page, PAID_BLOCK).locator('button[aria-pressed]').nth(1).click({ timeout: 2000 });
+      await scrollToBlock(page, PAID_BLOCK);
     },
   },
   { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },

@@ -89,6 +89,8 @@ describe('the reference figures of the demo corpus', () => {
     expect(keeps(operation, { involvesMe: true }, 'Agathe')).toBe(true);
     expect(keeps(operation, { involvesMe: true, paidByMe: true }, 'Agathe')).toBe(false);
     expect(keeps(operation, { paidByMe: true }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { payer: 'Basile' }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { payer: 'Agathe' }, 'Agathe')).toBe(false);
     expect(keeps(operation, { search: ' CREPE ' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { from: '2026-10-15', to: '2026-10-15' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { from: '2026-10-16' }, 'Agathe')).toBe(false);

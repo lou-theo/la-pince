@@ -158,6 +158,87 @@
   fill: var(--chart-rest);
 }
 
+/* A touchable chart: the month touched framed, the others dimmed, a transparent button over each month, within the box that scrolls. */
+.plot {
+  position: relative;
+}
+
+.dim {
+  opacity: 0.35;
+}
+
+.frame {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+}
+
+.axisOn {
+  fill: var(--color-text);
+  font-weight: 700;
+}
+
+.column {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.column:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+/* The figures of the month touched over the chart, its link at the end of the line or under it; nothing takes room while none is touched. */
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-1);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.reading:empty {
+  margin: 0;
+}
+
+.reading .link {
+  margin-left: auto;
+}
+
+/* Over the room the highest amount keeps above the bars, which the reading replaces. */
+.reading:not(:empty) + .chart {
+  margin-top: -0.625rem;
+}
+
+/* The link of an element touched to its expenses: the accent of the app's links, bold, without the underline. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-height: 1.5rem;
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link svg {
+  width: 1rem;
+  height: 1rem;
+  color: inherit;
+}
+
 /* The person shown, in the band: a pill with a face, never wider than half the band so that the filters keep their room. */
 .person {
   --avatar-size: 1.75rem;

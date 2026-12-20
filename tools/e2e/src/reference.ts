@@ -79,10 +79,12 @@ const shareOf = (operation: ReferenceOperation, member: string) => operation.sha
 /** The first difference that is not zero, for an order on several keys. */
 const firstOf = (...differences: readonly number[]) => differences.find((difference) => difference !== 0) ?? 0;
 
-/** The criteria the scenarios set: « Me concerne », me as the payer, a search in the titles, days included at both ends. */
+/** The criteria the scenarios set: « Me concerne », me or another member as the payer, a search in the titles, days included at both ends. */
 export interface ReferenceFilter {
   readonly involvesMe?: boolean;
   readonly paidByMe?: boolean;
+  /** Another member as the payer alone, as a link of the statistics sets it. */
+  readonly payer?: string;
   readonly search?: string;
   readonly from?: string;
   readonly to?: string;
@@ -117,6 +119,7 @@ export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me
   return (
     (filter.involvesMe !== true || involved) &&
     (filter.paidByMe !== true || paid) &&
+    (filter.payer === undefined || operation.payer === filter.payer) &&
     (filter.search === undefined || folded(operation.title).includes(folded(filter.search))) &&
     (filter.from === undefined || operation.day >= filter.from) &&
     (filter.since === undefined || operation.day >= filter.since) &&
@@ -156,6 +159,7 @@ export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
   const active =
     filter.involvesMe === true ||
     filter.paidByMe === true ||
+    filter.payer !== undefined ||
     filter.search !== undefined ||
     filter.from !== undefined ||
     filter.to !== undefined ||
