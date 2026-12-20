@@ -601,6 +601,23 @@ describe('pushMessageSchema', () => {
     expect([0, 12.5, -1].map((amount) => pushMessageSchema.safeParse({ ...request, amount }).success)).toStrictEqual([false, false, false]);
   });
 
+  it('reads a relaunch of the refunds, crossing or weekly, with three creditors named at most, which reminds nothing', () => {
+    const relaunch = { type: 'refund_reminder', groupId: 'g1', kind: 'crossed', amount: 9910, creditorNames: ['Max', 'Léa'], creditorCount: 2 };
+    expect(pushMessageSchema.parse(relaunch)).toStrictEqual(relaunch);
+    expect(pushMessageSchema.parse({ ...relaunch, kind: 'weekly', creditorNames: ['A', 'B', 'C'], creditorCount: 5 }).type).toBe('refund_reminder');
+    expect(isReminder(pushMessageSchema.parse(relaunch))).toBe(false);
+    for (const refused of [
+      { kind: 'reminder' },
+      { amount: 0 },
+      { amount: 99.1 },
+      { creditorNames: [] },
+      { creditorNames: ['A', 'B', 'C', 'D'], creditorCount: 4 },
+      { creditorCount: 1 },
+    ]) {
+      expect(pushMessageSchema.safeParse({ ...relaunch, ...refused }).success).toBe(false);
+    }
+  });
+
   it('reads that an expense is to complete, complete, or still waiting, the last one without author', () => {
     const notices = [
       { ...notice, kind: 'to_complete' },

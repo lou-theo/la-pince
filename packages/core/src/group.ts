@@ -7,6 +7,7 @@ import { memberIdSchema } from './ids.ts';
 import { paymentMethodsSchema, readPaymentMethodsSchema } from './paymentMethod.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
 import { groupPreviewSchema } from './preview.ts';
+import { refundThresholdSchema } from './refundReminder.ts';
 import { readTagsSchema, readTagTypesSchema } from './tags.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
@@ -60,7 +61,8 @@ const membersOf = <T extends { id: string }>(member: z.ZodType<T>) =>
  * and deleted, given by an instance that keeps photos, whose KV holds their images too; absent when the group has none. `tagTypes` and `tags`: the
  * types of tag and the tags of the group alive, always sent by the server, empty lists included, yet optional to read a copy saved on the phone
  * before they existed. `preview`: the picture of the link's preview, given by an instance that keeps photos once a phone sent one; one this version
- * cannot read is left out, a phone then drawing it again.
+ * cannot read is left out, a phone then drawing it again. `refundThreshold`: the threshold of the relaunch of the refunds, in cents, always sent by the
+ * server, absent from a copy saved before it existed, which then reads `DEFAULT_REFUND_THRESHOLD`.
  */
 export const groupResponseSchema = z.object({
   title: groupTitleSchema,
@@ -77,6 +79,7 @@ export const groupResponseSchema = z.object({
   tagTypes: readTagTypesSchema.optional(),
   tags: readTagsSchema.optional(),
   preview: groupPreviewSchema.optional().catch(undefined),
+  refundThreshold: refundThresholdSchema.optional(),
 });
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 
@@ -112,9 +115,16 @@ export function drawGroupToken(fill: FillRandom = webRandom): string {
 export const adminGroupSchema = z.strictObject({ title: groupTitleSchema, token: groupTokenSchema, members: membersOf(memberInputSchema) });
 export type AdminGroup = z.infer<typeof adminGroupSchema>;
 
-/** Fields of the group changed from the app (`PATCH /api/groups/:token`), at least one; those left out stay as they are. `icon: null` removes the icon. */
+/**
+ * Fields of the group changed from the app (`PATCH /api/groups/:token`), at least one; those left out stay as they are. `icon: null` removes the icon.
+ * `refundThreshold` in cents, from one cent to `MAX_CENTS`.
+ */
 export const groupUpdateSchema = z
-  .strictObject({ title: enteredGroupTitleSchema.optional(), icon: emojiSchema.nullable().optional() })
+  .strictObject({
+    title: enteredGroupTitleSchema.optional(),
+    icon: emojiSchema.nullable().optional(),
+    refundThreshold: refundThresholdSchema.optional(),
+  })
   .refine((update) => Object.values(update).some((value) => value !== undefined), 'nothing_to_update');
 export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
 

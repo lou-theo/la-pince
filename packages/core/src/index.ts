@@ -245,6 +245,7 @@ export type {
 export { followsRefund, incomeEntry, type RefundedExpense, refundMembers, refundReceiver, refundShares } from './refund.ts';
 export {
   type DebtorRequest,
+  type RefundingGroup,
   type RefundRequest,
   type RefundRequestedResponse,
   refundRequestedResponseSchema,
@@ -253,7 +254,18 @@ export {
   type RefundRequestsResponse,
   refundRequestsResponseSchema,
   requestedRefunds,
+  suggestedTransfersOf,
 } from './refundRequest.ts';
+export {
+  type Debt,
+  debtsOf,
+  DEFAULT_REFUND_THRESHOLD,
+  MAX_NAMED_CREDITORS,
+  REFUND_REMINDER_DAYS,
+  type RefundReminderState,
+  refundReminderStep,
+  refundThresholdSchema,
+} from './refundReminder.ts';
 export { MAX_REFUND_SUGGESTIONS, refundSuggester } from './refundSuggestion.ts';
 export {
   type AutomaticReminder,

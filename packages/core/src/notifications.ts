@@ -5,6 +5,7 @@ import { type EntryV3, namedMembers } from './entry.ts';
 import { memberNameSchema } from './group.ts';
 import { groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { type Operation, operationEffect, operationTitleSchema } from './operation.ts';
+import { MAX_NAMED_CREDITORS } from './refundReminder.ts';
 
 const noticeFields = { operationId: operationIdSchema, title: operationTitleSchema };
 
@@ -236,6 +237,8 @@ export const MAX_PUSH_NOTICES = 5;
  * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent. A reminder
  * carries a single notice, the first expense waiting for the member, `count` telling how many do. `refund_request` when a member asks the one the
  * phone is subscribed as to pay them back, with the creditor's name at the time it was sent and the amount of the suggested transfer, in cents.
+ * `refund_reminder` when the member comes to owe more than the group's threshold (`crossed`) or still does a week after (`weekly`), with what they owe
+ * in all, in cents, the names of their first creditors at the time it was sent, the largest first, and how many creditors they have.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('test'), groupId: groupIdSchema }),
@@ -257,6 +260,16 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
     creditorName: memberNameSchema,
     amount: z.int().positive(),
   }),
+  z
+    .strictObject({
+      type: z.literal('refund_reminder'),
+      groupId: groupIdSchema,
+      kind: z.enum(['crossed', 'weekly']),
+      amount: z.int().positive(),
+      creditorNames: z.array(memberNameSchema).min(1).max(MAX_NAMED_CREDITORS),
+      creditorCount: z.int().positive(),
+    })
+    .refine((message) => message.creditorCount >= message.creditorNames.length, { message: 'count_below_names', path: ['creditorCount'] }),
 ]);
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 

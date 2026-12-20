@@ -4,20 +4,26 @@ import { computeBalances } from './balances.ts';
 import { countedEffects, type CurrentVersion } from './counted.ts';
 import { honouredReferents, type SettlingMember } from './guests.ts';
 import { type MemberId, memberIdSchema } from './ids.ts';
-import { suggestTransfers } from './transfers.ts';
+import { type SuggestedTransfer, suggestTransfers } from './transfers.ts';
+
+/** What the suggested transfers of a group are computed from: its members, read for the guests, and the current version of each operation. */
+export interface RefundingGroup {
+  readonly members: readonly SettlingMember[];
+  readonly operations: Iterable<CurrentVersion>;
+}
+
+/** The suggested transfers of a group, from what counts in the balances (`countedEffects`), guests settling with their member (`honouredReferents`). */
+export const suggestedTransfersOf = (group: RefundingGroup): SuggestedTransfer[] =>
+  suggestTransfers(computeBalances(countedEffects(group.operations)), honouredReferents(group.members));
 
 /**
  * What a refund request of `creditor` asks of each member who owes them by the suggested transfers (guests settling with their member, as
  * `honouredReferents` reads the members): the amount of the transfer from that member to the creditor, in cents, the members owing them nothing left
  * out. In the order of the suggested transfers.
  */
-export function requestedRefunds(
-  group: { readonly members: readonly SettlingMember[]; readonly operations: Iterable<CurrentVersion> },
-  creditor: MemberId,
-): ReadonlyMap<MemberId, number> {
-  const transfers = suggestTransfers(computeBalances(countedEffects(group.operations)), honouredReferents(group.members));
+export function requestedRefunds(group: RefundingGroup, creditor: MemberId): ReadonlyMap<MemberId, number> {
   const owed = new Map<MemberId, number>();
-  for (const { from, to, amount } of transfers) {
+  for (const { from, to, amount } of suggestedTransfersOf(group)) {
     // Summed rather than found: the suggestions hold one transfer at most between two members, which a change of `suggestTransfers` could break.
     if (to === creditor) {
       owed.set(from, (owed.get(from) ?? 0) + amount);
