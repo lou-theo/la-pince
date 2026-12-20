@@ -30,6 +30,28 @@ Une année suivie de celle d'un janvier finit sur le centre de sa barre plus 12 
 
 La barre d'un mois donne à la part de 0 au total du mois (`chartShare`) : une part que des remises mettent en dessous de zéro n'en a pas, une part au-dessus du total (les remises des autres) prend toute la barre ; le tableau masqué garde la part au centime.
 
+## Toucher les graphiques
+
+Repères : `src/screens/chartTouch.tsx`, `src/model/statsLinks.ts`, décision [Statistiques](../decisions/statistiques.md), point 17.
+
+Un seul état pour l'onglet (`ChartTouchProvider`, dans `Statistics`) : le graphique (`ChartId`) et la clé de l'élément touché, avec le filtre et la personne sous lesquels il l'a été ; un autre filtre ou une autre personne l'oublie sans effet, et un graphique ne lit sa clé que si elle est parmi ses éléments affichés.
+
+`useChartTouch` donne à un graphique l'élément touché et les props du bouton de chaque élément : `aria-pressed`, un seul arrêt de tabulation par graphique (l'élément touché, sinon le premier), les flèches de son sens qui passent au suivant en le touchant ; `useChartSelection` donne l'accès nu (élément touché, toucher une clé) à un graphique qui choisit sans un bouton par élément.
+
+On lâche l'élément par un `click` hors de tout ce qui porte `data-chart-touch` (boutons, ligne touchée, ligne de lecture, lien), écouté sur le document tant qu'un élément est touché : un défilement, qui ne fait pas de `click`, ne lâche rien ; par Échap aussi, sauf dans une feuille, qu'Échap ferme seule.
+
+Le lien (`StatsLink`, `useStatsLink`) pose son filtre par `setFilter` de `GroupHome` puis ouvre la liste par un `Link` de wouter, une entrée d'historique ajoutée ; masqué quand son nombre vaut 0.
+
+Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimées compris, avec Type : Dépenses (sauf `asSet`, qui garde le type posé), « seules » des supprimées remis à « masquées », et le critère de la cible : des jours ou un mois croisés avec les bornes de la période posée (`periodBounds`), ou un payeur à la place des payeurs posés.
+
+Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
+
+Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre, les autres à 35 % d'opacité, sa lettre en gras ; le montant du pic cède la place à la ligne de lecture.
+
+La ligne de lecture, au-dessus du graphique et annoncée par `aria-live`, existe vide tant qu'aucun mois n'est touché ; elle dit le mois avec son année, le total et la part de la personne regardée au centime, ou « aucune dépense », puis le lien « Ses N dépenses ». Le nom d'un mois que coupe la période reste entier, l'étiquette de dates de la liste ouverte disant ses jours.
+
+Qui a payé : chaque ligne est un bouton, nommé par le membre et ses deux montants au centime. Touchée, elle est encadrée, le cadre débordant de la liste de son propre retrait pour que son contenu ne bouge pas, les autres pâlissent, ses montants passent au centime (place réservée selon ses propres montants) et le lien vers les dépenses que le membre a payées vient sous elle.
+
 ## Trois blocs
 
 Trois blocs ensuite (`src/screens/StatsBlocks.tsx`), calculés en une passe par `blockFigures`, qui ne garde que `countsAsSpending` : « Qui a payé, pour quelle part », par membre ce qu'il a payé (son paiement, co-payeurs compris) et sa part, la somme des payés et celle des parts égales au total.
@@ -91,6 +113,8 @@ Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`, `tools
 En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
 
 Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sous « 12 mois » (`since` de la référence, qui laisse de côté la première dépense du corpus) puis avec « Me concerne », moi comme payeur, les deux, une recherche, « Tout » et sa croix, des dates, « 30 jours » et une combinaison avec « Tout », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée au 29/11/2026, le corpus finissant le 25/11/2026.
+
+Graphiques touchés : un mois lu au centime contre la référence, puis son lien et celui d'une ligne de « Qui a payé », l'en-tête de la liste ouverte égal à la référence (`payer` de `ReferenceFilter`, un payeur quelconque), les étiquettes du filtre comprises.
 
 Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 
