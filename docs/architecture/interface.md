@@ -52,6 +52,8 @@ Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des 
 
 CSS modules et variables CSS, sans bibliothèque ; une colonne à la largeur d'un téléphone, centrée sur ordinateur.
 
+`Layout` colle le bandeau du haut et isole l'écran en dessous (`isolation: isolate` sur `.page`) : ce qu'un écran met au premier plan (case de la semaine du curseur, ligne touchée) ne vaut que dans l'écran, sous le bandeau, ses barres fixes du bas comprises, et ce qui doit couvrir le bandeau passe par un `dialog` modal ; `soldes-semaine-par-semaine.spec.ts` le vérifie dans Chromium et WebKit.
+
 Thème du téléphone, ou clair ou sombre au choix dans le bloc « Sur ce téléphone » de l'onglet Moi, retenu par navigateur pour tous ses groupes (`localStorage`) : `src/screens/theme.ts` pose `data-theme` sur la racine, que lisent les styles, et suit le système tant que « Auto » est choisi ; un script de `index.html` le pose avant le premier affichage, sans quoi le thème sombre passerait par un écran clair.
 
 ## Textes
