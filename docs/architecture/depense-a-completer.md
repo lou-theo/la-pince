@@ -282,6 +282,8 @@ Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu 
 
 `remindAutomatically`, appelé par le gestionnaire `scheduled` du Worker. Cloudflare l'appelle chaque jour à 17:00 UTC, soit 18 h à Paris en hiver et 19 h en été, par `triggers` dans la config de l'instance ; une instance qui ne l'a jamais déployée n'envoie aucun rappel seul, et le bouton y marche.
 
+La même tâche dépose ensuite la passe de la relance des remboursements ([relance-remboursements.md](relance-remboursements.md)).
+
 Ni `wrangler dev` ni les tests ne déclenchent la tâche d'eux-mêmes (vérifié avec une planification à chaque minute) : en local, elle se lance par `curl "http://localhost:8787/cdn-cgi/local/scheduled"`.
 
 Les jours se comptent par personne, en jours UTC, depuis celui où le serveur a reçu la version depuis laquelle la dépense l'attend sans interruption (`automaticReminders`). Premier rappel du 2e au 6e jour, second du 7e au 9e, puis plus rien : un passage manqué se rattrape le lendemain.

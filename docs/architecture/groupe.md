@@ -14,7 +14,7 @@ La création (`apps/server/src/groups.ts`) écrit le groupe et ses membres en un
 
 La route d'administration (`PUT /api/admin/groups/:id`, `adminGroupSchema`, sous le secret `ADMIN_TOKEN`) reste pour l'import : elle crée ou met à jour le titre, le jeton du lien et les membres, sans jamais toucher à l'icône ; un membre absent du corps est gardé, et un jeton déjà pris par un autre groupe est refusé.
 
-L'app édite le groupe sous le jeton du lien, chaque route répondant le groupe entier : titre ou icône (`PATCH /api/groups/:token`, `groupUpdateSchema`, au moins un champ, `icon: null` retirant l'icône), ajout d'un membre en fin de liste (`POST /api/groups/:token/members`, `newMemberSchema`, 201, plafonné à `MAX_GROUP_MEMBERS`), dont l'identifiant tiré par le téléphone rend la requête rejouable (200, membre inchangé), et champs d'un membre (`PATCH /api/groups/:token/members/:id`, `memberUpdateSchema`).
+L'app édite le groupe sous le jeton du lien, chaque route répondant le groupe entier : titre, icône ou seuil de relance (`PATCH /api/groups/:token`, `groupUpdateSchema`, au moins un champ, `icon: null` retirant l'icône ; seuil : [relance-remboursements.md](relance-remboursements.md)), ajout d'un membre en fin de liste (`POST /api/groups/:token/members`, `newMemberSchema`, 201, plafonné à `MAX_GROUP_MEMBERS`), dont l'identifiant tiré par le téléphone rend la requête rejouable (200, membre inchangé), et champs d'un membre (`PATCH /api/groups/:token/members/:id`, `memberUpdateSchema`).
 
 Les textes saisis perdent leurs espaces de bord et refusent les caractères de contrôle et exigent un caractère visible ; un nom déjà porté par un autre membre du groupe, comparé par `memberNameKey`, est refusé, ce que ni la route d'administration ni la lecture ne font.
 
