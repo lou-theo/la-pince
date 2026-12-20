@@ -882,10 +882,16 @@ app.get('/g/:token/*', async (context) => {
   if (!token.success || !page.ok) {
     return page;
   }
-  const [group] = await drizzle(context.env.DB)
+  // The app first: a failed read of D1 only costs the preview.
+  const group = await drizzle(context.env.DB)
     .select({ title: groups.title })
     .from(groups)
-    .where(eq(groups.tokenHash, await sha256(token.data)));
+    .where(eq(groups.tokenHash, await sha256(token.data)))
+    .get()
+    .catch((error: unknown) => {
+      console.error(error);
+      return undefined;
+    });
   if (group === undefined) {
     return page;
   }

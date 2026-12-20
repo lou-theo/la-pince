@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
 
+import type { Env } from './index.ts';
+
 // An instance that serves the app, as a deployed one: `assets` as in `wrangler.production.example.jsonc`, over a page standing for the built app.
 const ADMIN_TOKEN = 'admin-token-of-the-tests-0123456789';
 const PAGE = '<!doctype html><html lang="fr"><head><title>La Pince</title></head><body><div id="root"></div></body></html>';
@@ -62,5 +64,12 @@ describe('the page of a group link', () => {
 
   it.each([`/g/unknown-token-${'y'.repeat(32)}`, '/g/short', '/'])('is the page of the app untouched at %s', async (path) => {
     expect(await head(path)).not.toContain('og:title');
+  });
+
+  // Last of the file: the table stays out of reach.
+  it('is the page of the app untouched when D1 cannot be read', async () => {
+    const { DB } = await server.getWorker<Env>().getEnv();
+    await DB.exec('ALTER TABLE groups RENAME TO groups_out_of_reach');
+    expect(await head(`/g/${token}`)).not.toContain('og:title');
   });
 });
