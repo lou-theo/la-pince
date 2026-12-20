@@ -19,6 +19,8 @@ Repères : `tools/e2e`, Playwright, Chromium et WebKit.
 
 L'app construite comme à la livraison, service worker compris, servie depuis le disque à chaque requête avec `/api` passé au Worker dans workerd sur une D1 locale ; un groupe de démo par scénario et par navigateur, tiré du corpus sous d'autres identifiants et importé par l'outil d'import.
 
+Le Worker reçoit la version de l'app construite (`APP_VERSION`), comme au déploiement, et la reçoit de nouveau, republié avec sa D1, avant la réponse suivante de l'API quand un test réécrit le service worker (`publishBuilt` de `src/stack.ts`).
+
 Le serveur de l'app attend avant de répondre le nombre de millisecondes que donne `e2e-delay` dans la requête (`delayFor` de `src/serve.ts`) : seul moyen de ralentir une requête du service worker, que les routes de Playwright ne voient pas, même avec `PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS`.
 
 Trois tests à la fois, un runner de repo public ayant 4 cœurs : les groupes par scénario et par navigateur les isolent.

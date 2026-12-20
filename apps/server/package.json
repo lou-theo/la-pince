@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "pnpm --filter @la-pince/app build && wrangler d1 migrations apply la-pince --remote --config wrangler.production.jsonc && wrangler deploy --config wrangler.production.jsonc",
+    "deploy": "pnpm --filter @la-pince/app build && wrangler d1 migrations apply la-pince --remote --config wrangler.production.jsonc && node scripts/deploy.ts",
     "migrations:generate": "drizzle-kit generate",
     "migrations:check": "drizzle-kit generate --name schema-drift | grep 'No schema changes'",
     "typecheck": "tsc --project tsconfig.json",
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@la-pince/config": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-kit": "catalog:",
     "fast-check": "catalog:",

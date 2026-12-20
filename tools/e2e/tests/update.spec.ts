@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, type Page, test, type TestInfo } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { fillTitle, openAs } from './app.ts';
+import { fillTitle, openAs, wake } from './app.ts';
 
 /** A new deployment: the service worker changes, as with any new build. */
 async function deploy(info: TestInfo, label: string): Promise<void> {
@@ -144,6 +144,23 @@ test('a new version found when the app comes back to the foreground reloads the 
   const firstPaint = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity);
   process.stdout.write(`[${info.project.name}] first paint after a new version: ${firstPaint.toFixed(0)} ms\n`);
   expect(firstPaint).toBeLessThan(500);
+});
+
+test('a new version is found by a page left open, never coming back to the foreground, at the next read of the group', async ({
+  page,
+  browserName,
+}, info) => {
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
+  await watch(page);
+
+  const reloaded = page.waitForEvent('load');
+  await deploy(info, 'on a page left open');
+  // The read of the group the page sends every 30 s while it is shown, brought forward by `online`, which sends the same one: the answer names
+  // another version of the app.
+  await wake(page);
+  await reloaded;
+  await expect(page.getByRole('link', { name: 'Ajouter une dépense' })).toBeVisible();
+  expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
 });
 
 test('a new version that takes time to install shows the update screen until the page reloads', async ({ page, browserName }, info) => {
