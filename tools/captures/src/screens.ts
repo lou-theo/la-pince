@@ -582,6 +582,7 @@ const PAID_BLOCK = 'Qui a payé, pour quelle part';
 const PARTNERS_BLOCK = /^Avec qui /;
 const BALANCES_BLOCK = 'Les soldes dans le temps';
 const SIZES_BLOCK = 'La taille des dépenses';
+const WEEKS_BLOCK = 'Les soldes, semaine par semaine';
 // The button of the person shown, first in the band of the statistics.
 const statsPerson = 'header button[aria-haspopup="dialog"]';
 
@@ -3349,6 +3350,61 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await openStats(page, demo);
       await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-semaines',
+    label: 'Statistiques : les soldes semaine par semaine, le curseur sur la dernière semaine',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await scrollToBlock(page, WEEKS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-semaines-curseur',
+    label: 'Statistiques : les soldes semaine par semaine, le curseur sur la semaine du 22 au 28 juin et son lien',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      // The 31st of the 53 weeks from Monday 24 November 2025.
+      await statsBlock(page, WEEKS_BLOCK).locator('input[type="range"]').fill('30', { timeout: 2000 });
+      await scrollToBlock(page, WEEKS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-semaines-30-jours',
+    label: 'Statistiques : les soldes semaine par semaine sous « 30 jours »',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo, async () => {
+        await page.locator(filterPills).last().click();
+        await page.locator(periodChoices).first().click({ timeout: 2000 });
+        await page.locator('dialog[open] > div > button:last-child').click();
+        await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      });
+      await scrollToBlock(page, WEEKS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-semaines-tout',
+    label: 'Statistiques : les soldes semaine par semaine sous « Tout », plus de 53 semaines qui défilent, la dernière en vue',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo, async () => {
+        // Seen from 1 March 2027: 67 weeks since the first operation of the demo group.
+        await page.clock.setFixedTime(new Date('2027-03-01T12:00:00'));
+        await page.locator(filterPills).last().click();
+        await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+        await page.locator('dialog[open] > div > button:last-child').click();
+        await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      });
+      await scrollToBlock(page, WEEKS_BLOCK);
+    },
+  },
+  {
+    name: 'stats-semaines-sombre',
+    label: 'Statistiques : les soldes semaine par semaine, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openStats(page, demo);
+      await scrollToBlock(page, WEEKS_BLOCK);
     },
   },
   {

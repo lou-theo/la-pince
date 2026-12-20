@@ -104,6 +104,32 @@ Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les gra
 
 Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
+## Les soldes, semaine par semaine
+
+Repères : `src/screens/BalanceWeeks.tsx`, `src/model/balanceWeeks.ts`, décision [Statistiques](../decisions/statistiques.md), points 10 et 17.
+
+La carte suit « Les soldes dans le temps », sous les mêmes conditions (onglet sans dépense, mais pas « À compléter »), avec le même historique, les mêmes jours affichés (`balanceAxis`) et la même phrase sur les filtres.
+
+Semaines (`balanceWeeks`) : du lundi au dimanche, en UTC, toute semaine qui a un jour dans l'axe, la première et la dernière coupées aux jours de l'axe ; une case vaut le solde à la fin de son dernier jour affiché (`shownBalances`), soit le dimanche, ou aujourd'hui pour la semaine en cours, opérations datées dans le futur comprises, ou la fin d'une période « Dates » passée.
+
+Lignes (`weekRows`) : la personne regardée, en gras et séparée par un trait, puis les autres par le total des dépenses où leur part est non nulle, sur la seule période (`filterOperations` de `NO_FILTER` et de la période), égalités dans l'ordre du groupe ; les membres sont ceux de l'écran Soldes, ceux du groupe puis ceux qu'une opération nomme hors de sa liste. Cinq lignes, puis `More` (« Voir les N membres »), qui déplie sur place.
+
+Couleur d'une case (`heatLevel`) : paliers fixes en euros, gris sous 5 €, puis rouge (doit) ou bleu (en positif) plus foncé à partir de 5, 50, 100, 150 et 200 €, pour qu'une couleur dise le même montant d'une période ou d'un groupe à l'autre ; ni légende ni phrase d'aide, le montant exact se lisant en bout de ligne.
+
+Au-dessus des cases, la lettre d'un mois sur la semaine de son premier jour.
+
+Jusqu'à 53 semaines, elles tiennent dans la largeur, chacune large de 13 px au plus, espace compris, calées à gauche ; au-delà, chaque semaine garde la largeur d'une sur 53 et les cases défilent de côté, la dernière en vue, noms et montants fixes.
+
+La semaine lue revient en vue quand elle bouge (clavier, retour à la dernière semaine) ; une colonne touchée se lit sur la case sous le doigt, que le navigateur peut décaler du pas calculé sur beaucoup de semaines, l'abscisse ne servant qu'entre deux cases ; un toucher à droite des semaines, dans la place que « 30 jours » laisse libre, lâche la semaine comme un toucher ailleurs.
+
+Curseur : un `<input type="range">` sous les cases, une valeur par semaine, son bouton centré sur la semaine lue (la boîte qui défile s'élargit d'un demi-bouton de chaque côté pour qu'il ne la fasse pas défiler) ; la colonne lue cerclée dans chaque ligne, plus épais une fois touchée ; en bout de ligne, le solde de cette semaine (`BalanceAmount`). Au repos, la dernière semaine.
+
+Glisser le curseur ou toucher une colonne (un `click` sur les cases) touche la semaine (`useChartSelection('weeks')`) : retoucher la colonne touchée, Échap ou toucher un autre graphique la lâche et ramène le curseur à la dernière semaine.
+
+Sous le bouton, centrée et gardée dans la carte, hors de la boîte qui défile pour pouvoir passer sous les noms et les montants, la date de la semaine lue (« 28 juin »), suivie, une fois touchée, du lien « Voir cette semaine » (`linkFilter(…, 'all')`, section « Toucher les graphiques »), absent pour une semaine sans opération.
+
+Lecteurs d'écran : cases et noms cachés ; les montants disent le sens en mots (`balanceWords`) ; le curseur est nommé « Semaine lue », sa valeur dite « Semaine du 22 au 28 juin 2026 » ; la date et le lien dans une zone `aria-live` ; un tableau masqué, une ligne par semaine et une colonne par membre, tous même repliés, montants signés au centime.
+
 ## Trois blocs
 
 Trois blocs ensuite (`src/screens/StatsBlocks.tsx`), calculés en une passe par `blockFigures`, qui ne garde que `countsAsSpending` : « Qui a payé, pour quelle part », par membre ce qu'il a payé (son paiement, co-payeurs compris) et sa part, la somme des payés et celle des parts égales au total.
@@ -158,6 +184,8 @@ Couleurs des graphiques en variables (`--chart-paid` bleu, ce qu'un membre a pay
 
 Courbe de la personne regardée et ligne du zéro en `--color-text`, soldes en `--color-positive` et `--color-danger`, déjà variés par thème.
 
+Cases des soldes semaine par semaine : `--balance-heat-zero`, puis `--balance-heat-owes-1` à `-5` et `--balance-heat-ahead-1` à `-5`, du plus proche de zéro au plus loin ; en clair, plus foncées en s'éloignant de zéro ; en sombre, plus claires, le gris de zéro se fondant dans la carte, chaque bras passé au validateur des rampes ordonnées (une teinte, clarté monotone, écart d'au moins 0,06 entre voisines, premier pas à 2:1 de la carte).
+
 Courbes ajoutées : `--chart-member-1` à `--chart-member-4` (vert d'eau, violet, ambre, framboise), distinctes deux à deux y compris pour un daltonien, une variante sombre plus claire passée au validateur de palette sur la surface sombre ; l'ambre, sous 3:1 sur blanc, est toujours nommé par sa pastille et le tableau masqué.
 
 ## Tests
@@ -175,6 +203,8 @@ Graphiques touchés : un mois lu au centime contre la référence, puis son lien
 Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
 
 Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
+
+Soldes semaine par semaine (`tools/e2e/tests/soldes-semaine-par-semaine.spec.ts`) : sous « 12 mois », les cinq lignes et le tableau des 53 semaines pour les 14 membres égaux à la référence (`balanceOn`, `balanceOf` pour la semaine en cours), les montants de la dernière semaine égaux à l'écran Soldes ; le curseur sur la semaine du 22 au 28 juin et ses cinq soldes, puis son lien, l'en-tête de la liste ouverte égal à la référence ; sous « 30 jours », ses cinq lignes et ses semaines.
 
 Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 

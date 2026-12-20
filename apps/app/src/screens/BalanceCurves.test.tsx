@@ -56,7 +56,7 @@ describe('the card « Les soldes dans le temps »', () => {
     expect([...document.querySelectorAll('main section > div > h2')].map((title) => title.textContent).slice(0, 3)).toStrictEqual([
       'Mois par mois',
       'Les soldes dans le temps',
-      'Qui a payé, pour quelle part',
+      'Les soldes, semaine par semaine',
     ]);
     expect(reading()).toStrictEqual(["Aujourd'hui :", 'Moi', '−30,00 €', 'Moi, doit, 30,00 €']);
     // A young group: from its first operation, the reimbursement and the pizzas, which leave me as I was, included.

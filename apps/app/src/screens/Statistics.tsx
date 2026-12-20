@@ -24,6 +24,7 @@ import {
 import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
 import { BalanceCurves } from './BalanceCurves.tsx';
+import { BalanceWeeks } from './BalanceWeeks.tsx';
 import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
 import { ChartTouchProvider, keepTouch, StatsLink, type StatsLinkTarget, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
@@ -114,16 +115,27 @@ export function Statistics({
   }
   const balances =
     axis === undefined ? null : (
-      <BalanceCurves
-        view={view}
-        history={history}
-        axis={axis}
-        person={person}
-        today={today}
-        note={showsBalancesNote(filter)}
-        curves={curves}
-        onCurves={onCurves}
-      />
+      <>
+        <BalanceCurves
+          view={view}
+          history={history}
+          axis={axis}
+          person={person}
+          today={today}
+          note={showsBalancesNote(filter)}
+          curves={curves}
+          onCurves={onCurves}
+        />
+        <BalanceWeeks
+          view={view}
+          history={history}
+          axis={axis}
+          period={filter.period}
+          person={person}
+          today={today}
+          note={showsBalancesNote(filter)}
+        />
+      </>
     );
   if (span === undefined) {
     // The cards of the balances stay under the message: the filters that keep no expense do not change them.
