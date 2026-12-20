@@ -617,6 +617,29 @@ const scrollToBlock = async (page: Page, title: string | RegExp): Promise<void> 
   });
 };
 
+/** Touches 27 June 2026 on the curves of the balances, by the keys: 155 days before today, the low point of the first member. */
+const touchBalanceDay = async (page: Page): Promise<void> => {
+  const slider = statsBlock(page, BALANCES_BLOCK).locator('[role="slider"]');
+  await slider.focus({ timeout: 2000 });
+  await page.keyboard.press('End');
+  for (let back = 0; back < 155; back += 1) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  await page.locator('[role="slider"][aria-valuetext="27 juin 2026"]').waitFor();
+};
+
+/** Adds `names` to the curves of the balances by the grid of « Ajouter », left open with `keepOpen`. */
+const addCurves = async (page: Page, names: readonly string[], { keepOpen = false } = {}): Promise<void> => {
+  await statsBlock(page, BALANCES_BLOCK).locator('button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+  for (const name of names) {
+    await page.locator(`dialog[open] ul button[aria-label="${name}"]`).click();
+  }
+  if (!keepOpen) {
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  }
+};
+
 /** The statistics of Gaspard, a member of the demo group, the member of the mock-up. */
 const openStatsOfOther = async (page: Page, demo: Demo): Promise<void> => {
   await openStatsPerson(page, demo);
@@ -3317,6 +3340,43 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await openStats(page, demo);
       await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-soldes-touche',
+    label: 'Statistiques : un jour touché sur la courbe, le 27 juin, ses soldes et le lien vers ses opérations',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await touchBalanceDay(page);
+      await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-soldes-ajoutees',
+    label: 'Statistiques : quatre courbes ajoutées à la mienne, le 27 juin touché',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await addCurves(page, ['Gaspard', 'Honorine', 'Firmin', 'Eulalie']);
+      await touchBalanceDay(page);
+      await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-soldes-ajoutees-sombre',
+    label: 'Statistiques : quatre courbes ajoutées, thème sombre',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await openStats(page, demo);
+      await addCurves(page, ['Gaspard', 'Honorine', 'Firmin', 'Eulalie']);
+      await scrollToBlock(page, BALANCES_BLOCK);
+    },
+  },
+  {
+    name: 'stats-soldes-grille',
+    label: 'Statistiques : la grille « Ajouter » des courbes, quatre membres cochés, les autres indisponibles',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await addCurves(page, ['Gaspard', 'Honorine', 'Firmin', 'Eulalie'], { keepOpen: true });
     },
   },
   {
