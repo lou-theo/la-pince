@@ -82,9 +82,15 @@ Sous Chromium et WebKit (`tools/e2e/tests/lecteur.spec.ts`), depuis la page de b
 
 ## Mise à jour de l'app
 
-Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`.
+Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`, `src/screens/UpdateScreen.tsx` ; décision [Écran de mise à jour](../decisions/ecran-de-mise-a-jour.md).
 
 Le navigateur cherche une nouvelle version au lancement de l'app, et la page la redemande à chaque retour au premier plan, une app installée pouvant rester ouverte en arrière-plan des jours.
+
+Dès qu'un nouveau service worker s'installe sous une page qu'un autre contrôle (`updatefound`, ou un service worker déjà en cours d'installation ou installé quand la page démarre), l'écran « La Pince se met à jour » couvre toute l'app jusqu'au rechargement, dialogue modal pour couvrir aussi une feuille restée ouverte, que la touche Échap ne ferme pas ; passé 5 secondes (`SLOW_UPDATE_MS`), il dit que la connexion est lente.
+
+Il ne s'affiche pas tant qu'une saisie retient le rechargement (ci-dessous), et apparaît si elle finit avant l'installation ; le premier service worker, installé par une page sans contrôleur, n'en montre aucun.
+
+Un nouveau service worker qui tombe à `redundant` (fichier de la coquille introuvable, réseau coupé pendant l'installation) retire l'écran, la page restant sur sa version.
 
 Une fois le nouveau service worker activé, la page se recharge ; avant, les requêtes de la page attendent la fin de son activation, une page blanche d'environ une seconde sous Chromium (mesuré à la main ; les tests de bout en bout imposent un premier affichage sous 500 ms une fois le service worker activé).
 
@@ -98,7 +104,7 @@ Sous Chromium, une requête de la page envoyée à l'instant où l'ancien servic
 
 ### Test de bout en bout
 
-Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
+Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours sans écran de mise à jour puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; nouvelle version dont un fichier répond en 1,5 s (`e2e-delay`, [tests.md](tests.md)), qui montre l'écran de mise à jour puis recharge la page, ou le retire sans recharger quand ce fichier manque ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
 
 ## Icônes
 
