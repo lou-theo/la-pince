@@ -249,7 +249,7 @@ function CurveChart({
   readonly curves: readonly Curve[];
   readonly touched: CurveDay | undefined;
   readonly today: string;
-  readonly onTouch: (day: string) => void;
+  readonly onTouch: (day: string | undefined) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box, FALLBACK_WIDTH);
@@ -276,6 +276,8 @@ function CurveChart({
   // The person shown drawn last, over the curves added.
   const drawn = [...curves].reverse();
   const read = touched?.day ?? axis.to;
+  // The day touched before a press, given back when the press turns into a scroll of the page.
+  const before = useRef<string | undefined>(undefined);
   const choose = (event: PointerEvent<HTMLDivElement>) => {
     const { left, width: wide } = event.currentTarget.getBoundingClientRect();
     onTouch(dayAt(axis, wide > 0 ? (event.clientX - left) / wide : 1));
@@ -344,7 +346,18 @@ function CurveChart({
         aria-valuenow={daysBetween(axis.from, read)}
         aria-valuetext={fullDay(read)}
         {...keepTouch}
-        onPointerDown={choose}
+        onPointerDown={(event) => {
+          // A finger, a pen or the main button: another button of a mouse chooses nothing.
+          if (event.button === 0) {
+            before.current = touched?.day;
+            // A mouse released past the edge still clicks here, which lets nothing go.
+            event.currentTarget.setPointerCapture(event.pointerId);
+            choose(event);
+          }
+        }}
+        onPointerCancel={() => {
+          onTouch(before.current);
+        }}
         onPointerMove={(event) => {
           // A finger or a button pressed: a mouse passing over chooses nothing.
           if (event.buttons !== 0) {

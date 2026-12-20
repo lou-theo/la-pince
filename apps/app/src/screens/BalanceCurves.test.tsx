@@ -176,7 +176,8 @@ describe('touching the curves', () => {
     expect(reading()[0]).toBe('Au 20 octobre 2026, le jour touché :Voir ce jour');
     expect(card().querySelector('[aria-live] > p b')?.textContent).toBe('20 octobre 2026');
     expect(read()).toStrictEqual(['20 octobre 2026', '−10,00 €']);
-    expect(card().querySelectorAll('svg line[stroke-dasharray], svg circle[r="4.5"]')).toHaveLength(1);
+    expect(card().querySelectorAll('svg line[class*="cursor"]')).toHaveLength(1);
+    expect(card().querySelectorAll('svg circle[r="4.5"]')).toHaveLength(1);
     // Day by day: the balance holds between two operations.
     await user.keyboard('{ArrowRight}{ArrowRight}');
     expect(read()).toStrictEqual(['22 octobre 2026', '−10,00 €']);
@@ -200,6 +201,11 @@ describe('touching the curves', () => {
     expect(read()).toStrictEqual(['3 novembre 2026', '−22,00 €']);
     // A mouse passing over, no button pressed.
     fireEvent.pointerMove(slider(), { clientX: 500, buttons: 0 });
+    expect(read()[0]).toBe('3 novembre 2026');
+    // A press that turns into a scroll of the page gives back the day touched before it.
+    fireEvent.pointerDown(slider(), { clientX: 500 });
+    expect(read()[0]).toBe('29 novembre 2026');
+    fireEvent.pointerCancel(slider());
     expect(read()[0]).toBe('3 novembre 2026');
     await user.click(slider());
     expect(reading()[0]).toMatch(/le jour touché/);

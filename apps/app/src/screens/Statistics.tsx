@@ -48,7 +48,7 @@ interface StatisticsProps {
   readonly onTagType: (type: TagTypeId) => void;
   /** Takes « À compléter » out of the filters, the others staying. */
   readonly onWithoutToComplete: () => void;
-  /** Sets the filter of a link to the expenses of an element touched, before the list opens. */
+  /** Sets the filter of a link to the operations of an element touched, before the list opens. */
   readonly onLink: (filter: ListFilter) => void;
   /** The members added to the curves of the balances, and the change of them. */
   readonly curves: CurveSlots;
