@@ -116,19 +116,19 @@ export {
 export { canonicalJson } from './json.ts';
 export { type Merge, mergeRevision } from './mergeRevision.ts';
 export {
-  type AuthoredNotice,
   allows,
+  type AuthoredNotice,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type EndpointRequest,
   endpointRequestSchema,
   isReminder,
   MAX_PUSH_NOTICES,
   type Notice,
-  type NoticeSetting,
   noticesByMember,
+  noticeSchema,
+  type NoticeSetting,
   type NotificationPreferences,
   notificationPreferencesSchema,
-  noticeSchema,
   pendingOf,
   type PushKeyResponse,
   pushKeyResponseSchema,

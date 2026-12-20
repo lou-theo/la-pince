@@ -303,31 +303,49 @@ describe('allows', () => {
     'toComplete',
     'completed',
     'reminders',
+    'belowThreshold',
+    'weeklyBelowThreshold',
+    'refundRequests',
   ];
-  const allowed = (preferences: object) =>
-    every.filter((setting) => allows(notificationPreferencesSchema.parse(preferences), setting));
+  const refunds = ['belowThreshold', 'weeklyBelowThreshold', 'refundRequests'];
+  const allowed = (preferences: object) => every.filter((setting) => allows(notificationPreferencesSchema.parse(preferences), setting));
 
   it('lets through, without preferences, all but the expenses of the others, what was sent before there were settings', () => {
-    expect(allowed({})).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed', 'reminders']);
+    expect(allowed({})).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed', 'reminders', ...refunds]);
     expect(allowed(DEFAULT_NOTIFICATION_PREFERENCES)).toStrictEqual(allowed({}));
   });
 
   it('lets through no expense, their additions, or their additions and changes', () => {
-    expect(allowed({ concerning: 'none' })).toStrictEqual(['toComplete', 'completed', 'reminders']);
-    expect(allowed({ concerning: 'added', others: 'added' })).toStrictEqual(['concerning_added', 'others_added', 'toComplete', 'completed', 'reminders']);
+    expect(allowed({ concerning: 'none' })).toStrictEqual(['toComplete', 'completed', 'reminders', ...refunds]);
+    expect(allowed({ concerning: 'added', others: 'added' })).toStrictEqual([
+      'concerning_added',
+      'others_added',
+      'toComplete',
+      'completed',
+      'reminders',
+      ...refunds,
+    ]);
     expect(allowed({ concerning: 'none', others: 'added_and_changed' })).toStrictEqual([
       'others_added',
       'others_changed',
       'toComplete',
       'completed',
       'reminders',
+      ...refunds,
     ]);
   });
 
   it('turns off each setting of the expenses to complete alone', () => {
-    expect(allowed({ toComplete: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'completed', 'reminders']);
-    expect(allowed({ completed: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'reminders']);
-    expect(allowed({ reminders: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed']);
+    expect(allowed({ toComplete: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'completed', 'reminders', ...refunds]);
+    expect(allowed({ completed: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'reminders', ...refunds]);
+    expect(allowed({ reminders: false })).toStrictEqual(['concerning_added', 'concerning_changed', 'toComplete', 'completed', ...refunds]);
+  });
+
+  it('turns off each setting of the refunds alone', () => {
+    const others = ['concerning_added', 'concerning_changed', 'toComplete', 'completed', 'reminders'];
+    expect(allowed({ belowThreshold: false })).toStrictEqual([...others, 'weeklyBelowThreshold', 'refundRequests']);
+    expect(allowed({ weeklyBelowThreshold: false })).toStrictEqual([...others, 'belowThreshold', 'refundRequests']);
+    expect(allowed({ refundRequests: false })).toStrictEqual([...others, 'belowThreshold', 'weeklyBelowThreshold']);
   });
 });
 
@@ -534,9 +552,13 @@ describe('request and response schemas', () => {
   });
 
   it('reads a subscription with preferences, any of them missing, and refuses an unknown one or value', () => {
-    const preferences = { concerning: 'added', others: 'none', reminders: false };
+    const preferences = { concerning: 'added', others: 'none', reminders: false, refundRequests: false };
     expect(subscribeRequestSchema.parse({ member: 'lea', subscription, preferences })).toStrictEqual({ member: 'lea', subscription, preferences });
-    expect(subscribeRequestSchema.parse({ member: 'lea', subscription, preferences: {} })).toStrictEqual({ member: 'lea', subscription, preferences: {} });
+    expect(subscribeRequestSchema.parse({ member: 'lea', subscription, preferences: {} })).toStrictEqual({
+      member: 'lea',
+      subscription,
+      preferences: {},
+    });
     expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { everything: true } }).success).toBe(false);
     expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { concerning: 'changed' } }).success).toBe(false);
     expect(subscribeRequestSchema.safeParse({ member: 'lea', subscription, preferences: { reminders: 'yes' } }).success).toBe(false);

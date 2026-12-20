@@ -94,8 +94,11 @@ function plainKindOf(before: Operation | undefined, after: Operation): AuthoredN
 
 // The setting a notice depends on. A restoration, told as an addition, counts as a change (docs/decisions/notifications.md).
 function settingOf(kind: AuthoredNotice['kind'], concerned: boolean, before: Operation | undefined): NoticeSetting {
-  if (kind === 'to_complete' || kind === 'completed') {
-    return kind === 'to_complete' ? 'toComplete' : 'completed';
+  if (kind === 'to_complete') {
+    return 'toComplete';
+  }
+  if (kind === 'completed') {
+    return 'completed';
   }
   const change = kind === 'added' && before === undefined ? 'added' : 'changed';
   return `${concerned ? 'concerning' : 'others'}_${change}`;
@@ -103,7 +106,7 @@ function settingOf(kind: AuthoredNotice['kind'], concerned: boolean, before: Ope
 
 // What one member is told about an operation the batch wrote: the revisions entered by others than them, from the version just before the first of
 // them to the last of them.
-function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]], other: boolean): SetNotice | undefined {
+function noticeFor(member: MemberId, versions: readonly [Operation | undefined, ...Operation[]], asOther: boolean): SetNotice | undefined {
   const byOthers = (version: Operation | undefined, index: number) => index > 0 && version?.author !== undefined && version.author !== member;
   const first = versions.findIndex(byOthers);
   const after = versions[versions.findLastIndex(byOthers)];
@@ -112,7 +115,7 @@ function noticeFor(member: MemberId, versions: readonly [Operation | undefined, 
   }
   const before = versions[first - 1];
   const concerned = affectedMembers(before).includes(member) || affectedMembers(after).includes(member);
-  if (!concerned && !other) {
+  if (!concerned && !asOther) {
     return undefined;
   }
   const kind = concerned ? kindOf(member, before, after) : plainKindOf(before, after);
@@ -127,8 +130,9 @@ function noticeFor(member: MemberId, versions: readonly [Operation | undefined, 
  * Notices of each member about the revisions written by one batch, one per operation, in the order first written, each with the setting that lets it
  * through (`allows`). A member is told as concerned about an operation that affects them (a payer, a non-zero share, or a part to complete) before or
  * after the revisions others entered in the batch, which `kindOf` details; each of `members` it does not concern, as one of the others, that it was
- * added, changed or deleted (`members` left out, only those it concerns are told). `previous` holds the version of each operation just before `written`. A revision without an author, which only an import
- * writes, tells no one, so that importing a group again does not notify every member of its whole history.
+ * added, changed or deleted (`members` left out, only those it concerns are told). `previous` holds the version of each operation just before
+ * `written`. A revision without an author, which only an import writes, tells no one, so that importing a group again does not notify every member
+ * of its whole history.
  */
 export function noticesByMember(
   previous: ReadonlyMap<OperationId, Operation>,
@@ -160,8 +164,10 @@ const expenseNoticesSchema = z.enum(['none', 'added', 'added_and_changed']);
 /**
  * What a phone wants to be told of a group, kept with its subscription. Expenses that concern the member (`concerning`) and the others of the group
  * (`others`): none, their additions, or their additions and changes (a change, a deletion or a restoration); expenses to complete: when one waits for
- * the member (`toComplete`), when one is complete (`completed`), and the reminders (`reminders`). A missing key takes its default
- * (`DEFAULT_NOTIFICATION_PREFERENCES`), so that a setting added later starts at its default for the phones that never saw it.
+ * the member (`toComplete`), when one is complete (`completed`), and the reminders (`reminders`); refunds: when the member comes to owe more than the
+ * group's threshold (`belowThreshold`), every week while they do (`weeklyBelowThreshold`), and the refund requests they receive (`refundRequests`).
+ * A missing key takes its default (`DEFAULT_NOTIFICATION_PREFERENCES`), so that a setting added later starts at its default for the phones that never
+ * saw it.
  */
 export const notificationPreferencesSchema = z.strictObject({
   concerning: expenseNoticesSchema.optional(),
@@ -169,36 +175,56 @@ export const notificationPreferencesSchema = z.strictObject({
   toComplete: z.boolean().optional(),
   completed: z.boolean().optional(),
   reminders: z.boolean().optional(),
+  belowThreshold: z.boolean().optional(),
+  weeklyBelowThreshold: z.boolean().optional(),
+  refundRequests: z.boolean().optional(),
 });
 export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
 /** What a phone without preferences receives: everything but the expenses of the others, what the group received before there were settings. */
-export const DEFAULT_NOTIFICATION_PREFERENCES: Required<NotificationPreferences> = {
+export const DEFAULT_NOTIFICATION_PREFERENCES: { readonly [Key in keyof NotificationPreferences]-?: NonNullable<NotificationPreferences[Key]> } = {
   concerning: 'added_and_changed',
   others: 'none',
   toComplete: true,
   completed: true,
   reminders: true,
+  belowThreshold: true,
+  weeklyBelowThreshold: true,
+  refundRequests: true,
 };
 
-/** The setting a notice depends on: the expenses concerning the member or the others, added or changed, or one of the settings of the expenses to complete. */
-export type NoticeSetting = `${'concerning' | 'others'}_${'added' | 'changed'}` | 'toComplete' | 'completed' | 'reminders';
+/** The setting a notice depends on: the expenses concerning the member or the others, added or changed, or one of the other settings, each on or off. */
+export type NoticeSetting =
+  | `${'concerning' | 'others'}_${'added' | 'changed'}`
+  | 'toComplete'
+  | 'completed'
+  | 'reminders'
+  | 'belowThreshold'
+  | 'weeklyBelowThreshold'
+  | 'refundRequests';
 
 /** A notice to a member, with the setting a phone must allow for it to be sent there. */
 export type SetNotice = AuthoredNotice & { readonly setting: NoticeSetting };
 
 /** Whether preferences let through a notice that depends on the setting; a missing preference takes its default. */
 export function allows(preferences: NotificationPreferences, setting: NoticeSetting): boolean {
-  const chosen = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...preferences };
+  const chosen = <K extends keyof NotificationPreferences>(key: K) => preferences[key] ?? DEFAULT_NOTIFICATION_PREFERENCES[key];
   switch (setting) {
     case 'concerning_added':
-    case 'others_added':
-      return chosen[setting === 'concerning_added' ? 'concerning' : 'others'] !== 'none';
+      return chosen('concerning') !== 'none';
     case 'concerning_changed':
+      return chosen('concerning') === 'added_and_changed';
+    case 'others_added':
+      return chosen('others') !== 'none';
     case 'others_changed':
-      return chosen[setting === 'concerning_changed' ? 'concerning' : 'others'] === 'added_and_changed';
-    default:
-      return chosen[setting];
+      return chosen('others') === 'added_and_changed';
+    case 'toComplete':
+    case 'completed':
+    case 'reminders':
+    case 'belowThreshold':
+    case 'weeklyBelowThreshold':
+    case 'refundRequests':
+      return chosen(setting);
   }
 }
 
