@@ -626,6 +626,8 @@ const touchBalanceDay = async (page: Page): Promise<void> => {
     await page.keyboard.press('ArrowLeft');
   }
   await page.locator('[role="slider"][aria-valuetext="27 juin 2026"]').waitFor();
+  // The day stays touched; the ring of the keys' focus, which a finger never shows, goes.
+  await slider.blur();
 };
 
 /** Adds `names` to the curves of the balances by the grid of « Ajouter », left open with `keepOpen`. */
@@ -637,6 +639,12 @@ const addCurves = async (page: Page, names: readonly string[], { keepOpen = fals
   if (!keepOpen) {
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    // The focus given back to « Ajouter » by the keys, which a finger never shows.
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
   }
 };
 
