@@ -258,6 +258,15 @@ describe('startAppUpdate', () => {
       expect(update.installing()).toBe(true);
     });
 
+    it('stays while the next version installs, once the version it replaces is let go', async () => {
+      const waiting = worker('installed');
+      const { update, found } = fakeHost({ waiting });
+      await settle();
+      found();
+      reach(waiting, 'redundant');
+      expect(update.installing()).toBe(true);
+    });
+
     it('stops telling a listener that unsubscribed', async () => {
       const { update, found } = fakeHost();
       const told = vi.fn();
