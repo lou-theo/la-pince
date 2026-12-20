@@ -762,13 +762,13 @@ const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => P
 };
 
 /**
- * The picker of emoji of a new expense titled « Bières », opened by the last button of the row under the title, which the form before had not:
- * absent there; `search` is typed in its field.
+ * The picker of emoji of a new expense titled « Bières », opened by its « Plus d'emoji » button, named because the tag row of the form also holds
+ * buttons that open a sheet. The form before had no row of emoji: absent there; `search` is typed in its field.
  */
 const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise<void> => {
   await openNewExpense(page, demo);
   await page.locator('form input[type="text"]').first().fill('Bières');
-  await page.locator('form [role="group"] button[aria-haspopup="dialog"]').click({ timeout: 2_000 });
+  await page.getByRole('button', { name: "Plus d'emoji", exact: true }).click({ timeout: 2_000 });
   const sheet = page.locator('dialog[open]');
   // The sections of Unicode, which wait for the catalog: the bar under the list has its last button.
   await sheet.locator('nav button').nth(5).waitFor();
