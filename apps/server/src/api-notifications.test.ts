@@ -1,4 +1,11 @@
-import { apiErrorSchema, pushKeyResponseSchema, remindedResponseSchema, remindersResponseSchema } from '@la-pince/core';
+import {
+  apiErrorSchema,
+  pushKeyResponseSchema,
+  refundRequestedResponseSchema,
+  refundRequestsResponseSchema,
+  remindedResponseSchema,
+  remindersResponseSchema,
+} from '@la-pince/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, unstable_readConfig } from 'wrangler';
 
@@ -274,6 +281,74 @@ describe('GET and POST /api/groups/:token/operations/:id/reminders', () => {
       expect(await errorOf(refused)).toStrictEqual([400, 'invalid_request']);
     }
     expect(await errorOf(await ask('z'.repeat(32), 'ask3'))).toStrictEqual([404, 'group_not_found']);
+  });
+});
+
+describe('GET and POST /api/groups/:token/refund-requests', () => {
+  const read = (token: string, query = '?member=alice') => server.fetch(`/api/groups/${token}/refund-requests${query}`);
+  const ask = (token: string, body: unknown) => server.fetch(`/api/groups/${token}/refund-requests`, { method: 'POST', body: JSON.stringify(body) });
+  // Alice pays 90.01 € shared by the three of them: Bob and Carol owe her their shares, 30.00 € each, the cent left over falling to her by the id.
+  const dinner = {
+    id: 'dinner',
+    revisionId: 'dinner-r1',
+    title: 'Dinner',
+    date: '2026-12-14',
+    author: 'alice',
+    entry: { version: 1, kind: 'expense', payer: 'alice', total: 9001, lines: ['alice', 'bob', 'carol'].map((member) => ({ member, weight: 1 })) },
+  };
+
+  it('tells the debtors of a member with their amounts, asks one once a day, and says it was asked today', async () => {
+    const { token } = await newGroup();
+    await send(token, dinner);
+    await call(token, '', 'PUT', { member: 'bob', subscription: subscription('refund-bob') });
+    const before = await read(token);
+    expect(before.headers.get('Cache-Control')).toBe('no-store');
+    const { debtors } = refundRequestsResponseSchema.parse(await before.json());
+    expect(debtors.map(({ debtor, reachable, requestedToday }) => [debtor, reachable, requestedToday])).toStrictEqual([
+      ['carol', false, false],
+      ['bob', true, false],
+    ]);
+    expect(debtors.map(({ amount }) => amount)).toStrictEqual([3000, 3000]);
+    const first = await ask(token, { creditor: 'alice', debtor: 'bob' });
+    expect(first.status).toBe(200);
+    expect(refundRequestedResponseSchema.parse(await first.json())).toMatchObject({ debtor: 'bob', requestedToday: true, sent: true });
+    expect(refundRequestedResponseSchema.parse(await (await ask(token, { creditor: 'alice', debtor: 'bob' })).json())).toMatchObject({ sent: false });
+    expect(refundRequestedResponseSchema.parse(await (await ask(token, { creditor: 'alice', debtor: 'carol' })).json())).toMatchObject({
+      reachable: false,
+      sent: false,
+    });
+    const after = refundRequestsResponseSchema.parse(await (await read(token)).json());
+    expect(after.debtors.map(({ debtor, requestedToday, lastRequestedAt }) => [debtor, requestedToday, lastRequestedAt !== undefined])).toStrictEqual(
+      [
+        ['carol', false, false],
+        ['bob', true, true],
+      ],
+    );
+  });
+
+  it('answers refund_not_owed for a member who owes the creditor nothing', async () => {
+    const { token } = await newGroup();
+    await send(token, dinner);
+    expect(await errorOf(await ask(token, { creditor: 'bob', debtor: 'carol' }))).toStrictEqual([409, 'refund_not_owed']);
+    expect(await errorOf(await ask(token, { creditor: 'bob', debtor: 'alice' }))).toStrictEqual([409, 'refund_not_owed']);
+  });
+
+  it('refuses a request it cannot read, to oneself, a member the group does not have, and an unknown link', async () => {
+    const { token } = await newGroup();
+    await send(token, dinner);
+    for (const refused of [
+      await read(token, ''),
+      await read(token, '?member=zoe'),
+      await ask(token, {}),
+      await ask(token, { creditor: 'alice', debtor: 'alice' }),
+      await ask(token, { creditor: 'alice', debtor: 'bob', amount: 1 }),
+      await ask(token, { creditor: 'alice', debtor: 'zoe' }),
+      await ask(token, { creditor: 'zoe', debtor: 'bob' }),
+    ]) {
+      expect(await errorOf(refused)).toStrictEqual([400, 'invalid_request']);
+    }
+    expect(await errorOf(await read('z'.repeat(32)))).toStrictEqual([404, 'group_not_found']);
+    expect(await errorOf(await ask('z'.repeat(32), { creditor: 'alice', debtor: 'bob' }))).toStrictEqual([404, 'group_not_found']);
   });
 });
 

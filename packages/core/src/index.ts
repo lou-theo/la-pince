@@ -3,6 +3,7 @@ export { APP_VERSION_HEADER, appVersionOf } from './appVersion.ts';
 export { type Balance, balanceHistory, balancesOn, type BalanceStep, computeBalances, type DatedEffect } from './balances.ts';
 export { completedEntry, type Completion, completionOf, fullEntry } from './completion.ts';
 export { type Conflict, conflictSchema } from './conflict.ts';
+export { balanceStandings, countedEffects, type CurrentVersion, type Standing } from './counted.ts';
 export { computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';
 export { type Emoji, emojiKey, emojiSchema, readEmojiSchema, type StandardEmoji, standardEmojiSchema } from './emoji.ts';
 export {
@@ -242,6 +243,17 @@ export type {
   TotalCheck,
 } from './receiptReading.ts';
 export { followsRefund, incomeEntry, type RefundedExpense, refundMembers, refundReceiver, refundShares } from './refund.ts';
+export {
+  type DebtorRequest,
+  type RefundRequest,
+  type RefundRequestedResponse,
+  refundRequestedResponseSchema,
+  refundRequestSchema,
+  refundRequestsQuerySchema,
+  type RefundRequestsResponse,
+  refundRequestsResponseSchema,
+  requestedRefunds,
+} from './refundRequest.ts';
 export { MAX_REFUND_SUGGESTIONS, refundSuggester } from './refundSuggestion.ts';
 export {
   type AutomaticReminder,
