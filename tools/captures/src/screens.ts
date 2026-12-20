@@ -2485,7 +2485,7 @@ const openTagRing = (
     await openStats(page, demo, async () => {
       if (days) {
         await page.locator(filterPills).last().click();
-        await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+        await page.locator(periodChoices).last().click({ timeout: 2000 });
         await page.locator(calendarDays).nth(25).click();
         await page.locator(calendarDays).nth(28).click();
         await page.locator(applyGrid).click();
