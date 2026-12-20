@@ -1,10 +1,10 @@
 import { convertTricount } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, type ReferenceFilter, stats, tagOfTitle, type TagRules, tagStats } from '../src/reference.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, openAs, test } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » on its last weeks, and « 12 mois », where the list and the statistics

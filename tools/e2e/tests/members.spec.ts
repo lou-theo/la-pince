@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { balances, enterExpense, openAs, openTab, synced, wake } from './app.ts';
+import { balances, enterExpense, openAs, openTab, synced, test, wake } from './app.ts';
 
 test('a member added, another renamed and the group renamed in one browser reach another, an expense on the new member going through at once', async ({
   page,

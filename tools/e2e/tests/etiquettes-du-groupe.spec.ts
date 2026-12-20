@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { seedTags } from '../src/tags.ts';
-import { appUrl, fillField, openAs } from './app.ts';
+import { appUrl, fillField, openAs, test } from './app.ts';
 
 /** Opens the screen of the group's tags from my page, as a person does. */
 async function openTags(page: Page, member: string): Promise<void> {

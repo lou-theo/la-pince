@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { appUrl } from './app.ts';
+import { appUrl, test } from './app.ts';
 
 const READER_CACHE = 'la-pince-lecteur';
 

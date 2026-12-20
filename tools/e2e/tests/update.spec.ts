@@ -1,10 +1,10 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect, type Page, test, type TestInfo } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { fillTitle, openAs } from './app.ts';
+import { fillTitle, openAs, test } from './app.ts';
 
 /** A new deployment: the service worker changes, as with any new build. */
 async function deploy(info: TestInfo, label: string): Promise<void> {

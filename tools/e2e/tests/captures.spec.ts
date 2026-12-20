@@ -9,11 +9,11 @@ import {
   readReceiptOrder,
   receiptCaptureReadSchema,
 } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openAs, wake } from './app.ts';
+import { appUrl, openAs, test, wake } from './app.ts';
 import { keptCapture, pauletteBottom, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture added for real (Tesseract.js), its download included.

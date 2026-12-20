@@ -1,9 +1,9 @@
 import { convertTricount } from '@la-pince/core';
-import { devices, expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, openAs, test } from './app.ts';
 
 const memberId = (token: string, name: string) => convertTricount(demoGroup(token)).members.find((member) => member.name === name)?.id;
 

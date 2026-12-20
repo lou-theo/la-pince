@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { seedTags } from '../src/tags.ts';
-import { appUrl, openAs } from './app.ts';
+import { appUrl, openAs, test } from './app.ts';
 
 test('the tags of an expense under its day, a version that added one in its history, restored without it, and gone with their type', async ({
   page,

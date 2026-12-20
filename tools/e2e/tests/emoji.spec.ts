@@ -1,8 +1,8 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 
 import { createGroupEmoji } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, enterExpense, fillTitle, openAs, openTab, searchEmoji, synced, wake } from './app.ts';
+import { appUrl, enterExpense, fillTitle, openAs, openTab, searchEmoji, synced, test, wake } from './app.ts';
 
 test('the image of an emoji of the group, loaded after the group is read, shows offline in the picker without having been shown before', async ({
   page,

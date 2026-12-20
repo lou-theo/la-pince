@@ -1,8 +1,8 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { createGroupEmoji, drawnPng, type Rgba } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, enterExpense, fillField, openAs, searchEmoji, synced } from './app.ts';
+import { appUrl, enterExpense, fillField, openAs, searchEmoji, synced, test } from './app.ts';
 
 // Images drawn by the tests (flat colors), never a real picture: the repo is public.
 const RED: Rgba = [210, 40, 40, 255];

@@ -1,9 +1,9 @@
 import { computeEffect, convertTricount, type Effect } from '@la-pince/core';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, keepWholeCorpus, openAs, openTab } from './app.ts';
+import { appUrl, balances, cents, openAs, openTab, test } from './app.ts';
 
 const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
@@ -59,7 +59,6 @@ const lines = (page: Page) => page.getByRole('main').locator('a[href*="/operatio
 
 test('the filters narrow the demo group to the cent, from the pills then the sheet, and stay while an expense is open', async ({ page }, info) => {
   const token = tokenFor(info.project.name, 'filters');
-  await keepWholeCorpus(page);
   await openAs(page, token, 'Agathe');
 
   // Without a filter, my balance, the one of the balances tab, leading to it.

@@ -1,9 +1,9 @@
 import { operationIdSchema } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { balanceOf, reference, type ReferenceOperation, type TagRules, tagStats } from '../src/reference.ts';
-import { balances, finishExpense, keepWholeCorpus, openAs, openTab, startExpense, synced, wake } from './app.ts';
+import { balances, finishExpense, openAs, openTab, startExpense, synced, test, wake } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
 const TITLE = 'Raclette au chalet';
@@ -48,7 +48,6 @@ test('a tag created from the entry, preselected offline, seen on another phone w
     expense(3_150, ['Agathe', 'Basile']),
     expense(2_700, ['Agathe', 'Basile', 'Capucine']),
   ];
-  await keepWholeCorpus(page);
   await openAs(page, token, 'Agathe');
 
   // The group has « Catégorie » alone, empty: the first expense, saved without a tag, gets « Montagne » created from the sheet of its change.
@@ -78,7 +77,6 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   // The other phone opens the group now, so that the expense entered offline reaches it by its sync.
   const other = await browser.newContext();
   const second = await other.newPage();
-  await keepWholeCorpus(second);
   await openAs(second, token, 'Basile');
 
   // Offline, two of two: the app chooses it, saved without a touch and sent when the network comes back.

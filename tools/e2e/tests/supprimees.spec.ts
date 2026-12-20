@@ -1,10 +1,10 @@
 import { type Change, changesResponseSchema, convertTricount, operationIdSchema } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, openAs, openTab, synced, test, wake } from './app.ts';
 
 /** Every revision of that operation, oldest first, read from the server's API as a phone does. */
 const revisionsOf = async (token: string, id: string): Promise<Change[]> => {

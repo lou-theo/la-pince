@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { enterExpense, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
 
 // When the phone recorded a revision, on its clock: « sam. 5 déc. à 14:05 ».
 const recorded = String.raw`\S+ \d+ \S+ à \d\d:\d\d`;

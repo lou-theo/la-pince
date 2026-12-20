@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl } from './app.ts';
+import { appUrl, test } from './app.ts';
 
 /** A picture of flat color drawn by the page's canvas (generated, never a photo of a person), as PNG. */
 async function picture(page: Page): Promise<Buffer> {

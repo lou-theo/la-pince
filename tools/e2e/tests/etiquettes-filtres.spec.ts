@@ -1,10 +1,10 @@
 import { convertTricount } from '@la-pince/core';
 import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'json' };
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { seedTags } from '../src/tags.ts';
-import { appUrl, keepWholeCorpus, openAs, openTab } from './app.ts';
+import { appUrl, openAs, openTab, test } from './app.ts';
 
 // The expenses of the demo group, none of which carries a tag: all of them « Sans catégorie », its reimbursements never.
 const demoExpenses = convertTricount(corpus).operations.filter((operation) => operation.entry.kind === 'expense').length;
@@ -14,7 +14,6 @@ test('the tags narrow the list and the statistics: one of a type, an archived on
 }, info) => {
   const token = tokenFor(info.project.name, 'tags-filters');
   await seedTags(appUrl(), token);
-  await keepWholeCorpus(page);
   await openAs(page, token, 'Agathe');
   const lines = page.getByRole('main').locator('a[href*="/operations/"]');
 

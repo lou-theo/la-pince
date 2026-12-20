@@ -1,10 +1,10 @@
 import { changesResponseSchema, convertTricount, receiptCaptureReadSchema } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, typeTab, wake } from './app.ts';
+import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.

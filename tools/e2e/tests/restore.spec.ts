@@ -1,8 +1,8 @@
 import { changesResponseSchema } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, openAs, openTab, restoreUrl, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, openAs, openTab, restoreUrl, synced, test, wake } from './app.ts';
 
 const restoreAction = async (action: 'snapshot' | 'restore') => {
   const response = await fetch(`${restoreUrl()}/${action}`, { method: 'POST' });

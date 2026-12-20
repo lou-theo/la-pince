@@ -1,10 +1,10 @@
 import { centsSchema, convertTricount, type Entry, entrySchema, type OperationId, operationIdSchema, refundShares } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, fillField, openAs, openTab, synced, typeTab, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillField, openAs, openTab, synced, test, typeTab, wake } from './app.ts';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const title = (page: Page) => page.getByLabel('Quoi', { exact: true });
