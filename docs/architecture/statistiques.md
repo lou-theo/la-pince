@@ -106,7 +106,7 @@ Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`ba
 
 ## Les soldes, semaine par semaine
 
-Repères : `src/screens/BalanceWeeks.tsx`, `src/model/balanceWeeks.ts`, décision [Statistiques](../decisions/statistiques.md), points 8 et 17.
+Repères : `src/screens/BalanceWeeks.tsx`, `src/model/balanceWeeks.ts`, décision [Statistiques](../decisions/statistiques.md), points 10 et 17.
 
 La carte suit « Les soldes dans le temps », sous les mêmes conditions (onglet sans dépense, mais pas « À compléter »), avec le même historique, les mêmes jours affichés (`balanceAxis`) et la même phrase sur les filtres.
 
@@ -120,7 +120,7 @@ Au-dessus des cases, la lettre d'un mois sur la semaine de son premier jour.
 
 Jusqu'à 53 semaines, elles tiennent dans la largeur, chacune large de 13 px au plus, espace compris, calées à gauche ; au-delà, chaque semaine garde la largeur d'une sur 53 et les cases défilent de côté, la dernière en vue, noms et montants fixes.
 
-La semaine lue revient en vue quand elle bouge (clavier, retour à la dernière semaine) ; une colonne touchée se lit sur la case sous le doigt, que le navigateur peut décaler du pas calculé sur beaucoup de semaines, l'abscisse ne servant qu'entre deux cases.
+La semaine lue revient en vue quand elle bouge (clavier, retour à la dernière semaine) ; une colonne touchée se lit sur la case sous le doigt, que le navigateur peut décaler du pas calculé sur beaucoup de semaines, l'abscisse ne servant qu'entre deux cases ; un toucher à droite des semaines, dans la place que « 30 jours » laisse libre, lâche la semaine comme un toucher ailleurs.
 
 Curseur : un `<input type="range">` sous les cases, une valeur par semaine, son bouton centré sur la semaine lue (la boîte qui défile s'élargit d'un demi-bouton de chaque côté pour qu'il ne la fasse pas défiler) ; la colonne lue cerclée dans chaque ligne, plus épais une fois touchée ; en bout de ligne, le solde de cette semaine (`BalanceAmount`). Au repos, la dernière semaine.
 

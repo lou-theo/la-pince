@@ -110,7 +110,7 @@ describe('the card « Les soldes, semaine par semaine »', () => {
     expect(amounts()[0]).toBe('Moi, doit, 80,00 €');
     expect(rows().at(-2)?.[1]).toBe('−30,00 €');
     // The last column: touched, the same week.
-    fireEvent.click(grid(), { clientX: 10_000 });
+    fireEvent.click(grid().querySelectorAll('i')[Number(cursor().getAttribute('max'))] ?? grid());
     expect(reading()).toBe('29 nov. · Voir cette semaine');
     await user.click(within(card()).getByRole('link', { name: 'Voir cette semaine' }));
     expect(filters()).toBe('Modifier les filtres : Depuis le 23 nov.');
@@ -134,6 +134,11 @@ describe('the card « Les soldes, semaine par semaine »', () => {
     await user.click(screen.getByRole('button', { name: 'novembre 2026' }));
     expect(reading()).toBe('29 nov.');
     expect(cursor()).toHaveProperty('value', '5');
+    // Between cells, the abscissa: 2.5 weeks of 13 px; beyond the weeks, a touch elsewhere.
+    fireEvent.click(grid(), { clientX: 32 });
+    expect(reading()).toBe('8 nov. · Voir cette semaine');
+    fireEvent.click(grid(), { clientX: 10_000 });
+    expect(reading()).toBe('29 nov.');
     // A cell touched gives its own column, wherever the browser drew it.
     const third = grid().querySelectorAll('i')[2];
     fireEvent.click(third ?? grid(), { clientX: 0 });

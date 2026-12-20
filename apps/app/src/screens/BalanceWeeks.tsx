@@ -161,10 +161,7 @@ function WeekGrid({
   const step = count > WEEKS_IN_VIEW ? width / WEEKS_IN_VIEW : Math.min(width / count, MAX_STEP);
   const drawn = step * count;
   const week = weeks[index];
-  useLayoutEffect(() => {
-    box.current?.scrollTo({ left: box.current.scrollWidth });
-  }, [count, width]);
-  // The week read kept in view when it moves (keyboard, back to the last week), the weeks scrolled by hand staying as they are otherwise.
+  // The week read kept in view, the last one at first, and when it moves (keyboard, back to the last week); weeks scrolled by hand stay otherwise.
   useLayoutEffect(() => {
     const scroller = box.current;
     if (scroller === null) {
@@ -196,11 +193,13 @@ function WeekGrid({
             // The cell under the finger, whose place the browser may round away from `step` over many weeks; between cells, the abscissa.
             const { target, currentTarget } = event;
             const row = target instanceof Element ? target.parentElement : null;
+            const x = event.clientX - currentTarget.getBoundingClientRect().left;
             const column =
               target instanceof Element && row !== null && row.parentElement === currentTarget
                 ? [...row.children].indexOf(target)
-                : Math.min(count - 1, Math.max(0, Math.floor((event.clientX - currentTarget.getBoundingClientRect().left) / step)));
-            onTouch(touched && column === index ? undefined : column);
+                : Math.max(0, Math.floor(x / step));
+            // Beyond the weeks, the box left free on their right under « 30 jours »: a touch elsewhere, letting go.
+            onTouch((touched && column === index) || column >= count ? undefined : column);
           }}
         >
           <div className={`${styles.cells ?? ''} ${styles.head ?? ''}`} style={columns}>
