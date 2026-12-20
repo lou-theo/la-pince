@@ -66,6 +66,12 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse(newer)).toStrictEqual(group);
   });
 
+  it('keeps the picture of the preview, and reads one it cannot read as none', () => {
+    const preview = { drawing: 1, source: 's'.repeat(22), version: 'v'.repeat(22) };
+    expect(groupResponseSchema.parse({ ...group, preview })).toStrictEqual({ ...group, preview });
+    expect(groupResponseSchema.parse({ ...group, preview: { ...preview, drawing: 0 } })).toStrictEqual({ ...group, preview: undefined });
+  });
+
   it('keeps the payment methods of a member and who it settles with', () => {
     const member = { id: 'gus', name: 'Gus', paymentMethods: [{ type: 'wero', phone: '0612345678' }], settlesWith: 'alice' };
     const withGuest = { ...group, members: [...group.members, member] };

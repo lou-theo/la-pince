@@ -31,6 +31,7 @@ import {
   photoChangeResponseSchema,
   type PhotoUndo,
   type PhotoVersion,
+  type PreviewSource,
   pushKeyResponseSchema,
   type RemindedResponse,
   remindedResponseSchema,
@@ -98,6 +99,12 @@ export type PhotoError = LoadError | 'photos_disabled' | 'photo_changed' | 'phot
  * quota, outage); `invalid_request`, it refused the value or its version.
  */
 export type CaptureError = LoadError | 'photos_disabled' | 'photos_unavailable' | 'invalid_request';
+
+/**
+ * Why the picture of the group's preview was not kept: `photos_disabled`, the instance keeps no images; `photos_unavailable`, it could not store it
+ * (daily quota, outage), to try again later; `invalid_request`, the server refused it.
+ */
+export type PreviewError = LoadError | 'photos_disabled' | 'photos_unavailable' | 'invalid_request';
 
 /**
  * Why a change of an emoji of the group failed: `photos_disabled`, the instance keeps no images; `photos_unavailable`, it could not store the image
@@ -176,6 +183,8 @@ export interface ApiClient {
     version: CaptureVersion,
     value: Uint8Array<ArrayBuffer>,
   ) => Promise<ApiResult<undefined, CaptureError>>;
+  /** Sends the picture of the group's link preview, a PNG drawn by the phone, with what it was drawn from; gives the whole group. */
+  readonly sendPreview: (token: string, image: Blob, source: PreviewSource) => Promise<ApiResult<GroupResponse, PreviewError>>;
   /** Whether the server answers, whatever it answers. */
   readonly reachable: () => Promise<boolean>;
   /** The instance's public push key, which the phone gives its push service when it subscribes. */
@@ -261,6 +270,8 @@ const EDIT_ERRORS = [
 const PHOTO_ERRORS = ['group_not_found', 'photos_disabled', 'photo_changed', 'photos_unavailable', 'invalid_request', 'member_not_found'] as const;
 
 const CAPTURE_ERRORS = ['group_not_found', 'photos_disabled', 'photos_unavailable', 'invalid_request'] as const;
+
+const PREVIEW_ERRORS = ['group_not_found', 'photos_disabled', 'photos_unavailable', 'invalid_request'] as const;
 
 const EMOJI_ERRORS = [
   'group_not_found',
@@ -397,6 +408,14 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
         method: 'PUT',
         headers: { 'Content-Type': 'application/octet-stream' },
         body: value,
+      });
+    },
+    async sendPreview(token, image, { drawing, source }) {
+      const query = new URLSearchParams({ drawing: String(drawing), source }).toString();
+      return read(`${groupUrl(token)}/preview?${query}`, groupResponseSchema, PREVIEW_ERRORS, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/png' },
+        body: image,
       });
     },
     async reachable() {

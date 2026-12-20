@@ -6,6 +6,7 @@ import { groupEmojiSchema } from './groupEmoji.ts';
 import { memberIdSchema } from './ids.ts';
 import { paymentMethodsSchema, readPaymentMethodsSchema } from './paymentMethod.ts';
 import { photoUndoSchema, photoVersionSchema } from './photo.ts';
+import { groupPreviewSchema } from './preview.ts';
 import { readTagsSchema, readTagTypesSchema } from './tags.ts';
 import { enteredTextSchema, textSchema, withoutAccents, withoutInvisible } from './text.ts';
 
@@ -58,7 +59,8 @@ const membersOf = <T extends { id: string }>(member: z.ZodType<T>) =>
  * app offers none and no member has one. `icon`: the icon of the group, absent until someone chooses one. `emoji`: the emoji of the group, alive
  * and deleted, given by an instance that keeps photos, whose KV holds their images too; absent when the group has none. `tagTypes` and `tags`: the
  * types of tag and the tags of the group alive, always sent by the server, empty lists included, yet optional to read a copy saved on the phone
- * before they existed.
+ * before they existed. `preview`: the picture of the link's preview, given by an instance that keeps photos once a phone sent one; one this version
+ * cannot read is left out, a phone then drawing it again.
  */
 export const groupResponseSchema = z.object({
   title: groupTitleSchema,
@@ -74,6 +76,7 @@ export const groupResponseSchema = z.object({
     .optional(),
   tagTypes: readTagTypesSchema.optional(),
   tags: readTagsSchema.optional(),
+  preview: groupPreviewSchema.optional().catch(undefined),
 });
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 

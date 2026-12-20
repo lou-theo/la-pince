@@ -8,6 +8,8 @@ export const groups = sqliteTable('groups', {
   title: text('title').notNull(),
   // Icon of the group, the emoji (`emojiSchema`) in JSON; null until someone chooses one.
   icon: text('icon'),
+  // Picture of the link's preview, drawn by a phone (`groupPreviewSchema`), in JSON; null until a phone sends one. Its bytes live in KV (`previews.ts`).
+  preview: text('preview'),
 });
 
 export const members = sqliteTable(
