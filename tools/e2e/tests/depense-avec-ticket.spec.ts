@@ -23,16 +23,14 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
 
-  // The type chosen from the title opens the gallery of the phone in the same touch.
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
+  // « Remplir depuis un ticket », at the top of a new expense, opens the gallery of the phone in the same touch.
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('dialog', { name: 'Type' })
-    .getByRole('button', { name: /^Dépense avec ticket/ })
-    .click();
+  await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
-  await expect(page.getByRole('heading', { level: 1, name: 'Dépense avec ticket, changer de type' })).toBeVisible();
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
+  // A receipt fills an expense: the title stays, the band of the captures in the place of the card.
+  await expect(page.getByRole('heading', { level: 1, name: 'Nouvelle dépense, changer de type' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Remplir depuis un ticket/ })).toHaveCount(0);
   await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
@@ -148,12 +146,8 @@ test('the viewer of the captures: two invented captures read as one order, slid 
   await openAs(page, token, 'Agathe');
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('dialog', { name: 'Type' })
-    .getByRole('button', { name: /^Dépense avec ticket/ })
-    .click();
+  await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles(captures.map((buffer, index) => ({ name: `commande-${String(index + 1)}.png`, mimeType: 'image/png', buffer })));
   await expect(page.getByText('2 captures lues', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
   // The wrap on both captures counted once: the lines land on the total.
@@ -214,12 +208,8 @@ test('an expense with a receipt being saved: its lines cannot be touched, so tha
   await openAs(page, token, 'Agathe');
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('dialog', { name: 'Type' })
-    .getByRole('button', { name: /^Dépense avec ticket/ })
-    .click();
+  await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
   await page.getByRole('button', { name: 'Passer à la répartition' }).click();
@@ -274,12 +264,8 @@ test('an expense with a receipt saved with dishes left, completed from another p
   await openAs(page, token, 'Agathe');
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('dialog', { name: 'Type' })
-    .getByRole('button', { name: /^Dépense avec ticket/ })
-    .click();
+  await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
   await page.getByRole('button', { name: 'Personne', exact: true }).click();

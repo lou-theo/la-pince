@@ -10,6 +10,29 @@
   background: var(--color-surface);
 }
 
+/* « Remplir depuis un ticket », in the place of the band before any capture: a way to fill the expense rather than a field of it. */
+.card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1.5px dashed var(--color-accent);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardIcon {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
 .band[data-invalid='true'] {
   border-color: var(--color-danger);
 }

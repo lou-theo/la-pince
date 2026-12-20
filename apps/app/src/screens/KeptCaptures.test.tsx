@@ -378,6 +378,11 @@ describe('a capture added to an expense saved with its captures', () => {
     expect(within(viewer()).queryByRole('button', { name: 'Retirer la capture 1' })).toBeNull();
     await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
     await user.click(screen.getByRole('button', { name: /^Le partager à/ }));
+    // Back on the expense's step, the captures added read: no import to go on without, the expense keeping its captures.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    expect(await screen.findByText('2 captures lues')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Continuer sans le ticket' })).toBeNull();
+    expect(screen.queryByRole('button', { name: "Annuler l'ajout" })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
