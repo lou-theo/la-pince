@@ -1,5 +1,5 @@
 import { DEFAULT_NOTIFICATION_PREFERENCES, type MemberId } from '@la-pince/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { notificationErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
@@ -79,11 +79,13 @@ async function reconcile(
     return { status: 'on', preferences };
   }
   const saved = await saveSubscription(client, { token, ...as }, subscription, { wanted, renewal: true });
-  if (!saved.ok) {
-    return { status: 'on', preferences, error: saved.error };
+  if (saved.ok && saved.value === 'skipped') {
+    // The group stopped or removed meanwhile in another window.
+    return off;
   }
-  // Skipped: the group stopped or removed meanwhile in another window.
-  return saved.value === 'saved' ? { status: 'on', preferences } : off;
+  // Read again: settings chosen before the save took its turn in the queue went first, and the entry read above is older than them.
+  const sent = chosenPreferences((await entryOf(await openNotificationDb(), token))?.preferences ?? entry.preferences);
+  return saved.ok ? { status: 'on', preferences: sent } : { status: 'on', preferences: sent, error: saved.error };
 }
 
 // Failures a setting is sent again after, at the next opening: the server out of reach or failing.
@@ -100,9 +102,9 @@ export interface GroupNotifications {
   /** An activation or a stop on its way: the others wait. */
   readonly busy: boolean;
   /**
-   * Activates the notifications as `as`, by default the one the hook was given: the browser's permission is asked at the first activation only, then this browser subscribed and the
-   * subscription saved with the default preferences, unless no longer `wanted` once its turn comes (a member chosen meanwhile). Gives the status it
-   * ends in: `off` with a message when the subscription failed, `off` too when the prompt was dismissed.
+   * Activates the notifications as `as`, by default the one the hook was given: the browser's permission is asked at the first activation only,
+   * then this browser subscribed and the subscription saved with the default preferences, unless no longer `wanted` once its turn comes (a member
+   * chosen meanwhile). Gives the status it ends in: `off` with a message when the subscription failed, `off` too when the prompt was dismissed.
    */
   readonly enable: (as?: NotifiedAs, wanted?: () => boolean) => Promise<NotificationStatus>;
   readonly disable: () => Promise<void>;
@@ -136,6 +138,8 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
   const [publicKey, setPublicKey] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Settings chosen since the mount: a check that started before the last of them does not show the preferences it read, older than the screen's.
+  const choices = useRef(0);
   const title = as?.title;
   const member = as?.member;
 
@@ -163,11 +167,14 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
         return;
       }
       const saved = title === undefined || member === undefined ? undefined : { title, member };
+      const chosenBefore = choices.current;
       const next = await reconcile(client, platform, token, saved, key.ok ? key.value : undefined, isLive);
       if (isLive()) {
         setStatus(next.status);
-        setPreferences(next.preferences);
-        setMessage(next.error === undefined ? undefined : notificationErrorMessage(next.error));
+        if (choices.current === chosenBefore) {
+          setPreferences(next.preferences);
+          setMessage(next.error === undefined ? undefined : notificationErrorMessage(next.error));
+        }
       }
     })().catch(() => {
       // The phone's base or the browser failing to answer: nothing to offer, rather than a check that never ends and holds an arrival.
@@ -199,10 +206,17 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       if (who === undefined) {
         return status;
       }
-      if (publicKey === undefined) {
-        // Read without network at the opening: subscribing needs it.
-        setMessage(notificationErrorMessage('network'));
-        return status;
+      let publicKeyNow = publicKey;
+      if (publicKeyNow === undefined) {
+        // Read without network at the opening: asked again, since subscribing needs it.
+        const key = await client.fetchPushKey();
+        if (!key.ok) {
+          setMessage(notificationErrorMessage(key.error));
+          return status;
+        }
+        publicKeyNow = key.value;
+        setPublicKey(publicKeyNow);
+        setOffline(false);
       }
       const permission = await platform.requestPermission();
       if (permission !== 'granted') {
@@ -214,12 +228,12 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
       let subscription: PushSubscription;
       try {
         const current = await platform.getSubscription();
-        if (current !== null && !otherKeys(current, publicKey)) {
+        if (current !== null && !otherKeys(current, publicKeyNow)) {
           subscription = current;
         } else {
           // The other groups on old keys get the new subscription at their next opening.
           await current?.unsubscribe();
-          subscription = await platform.subscribe(publicKey);
+          subscription = await platform.subscribe(publicKeyNow);
         }
       } catch {
         setMessage(m.notifications_subscribe_failed());
@@ -258,6 +272,14 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
     if (title === undefined || member === undefined) {
       return;
     }
+    choices.current += 1;
+    const choice = choices.current;
+    // Only the last choice speaks: it carries all the earlier ones, so an earlier one failing says nothing once it is saved.
+    const say = (said: string | undefined) => {
+      if (choices.current === choice) {
+        setMessage(said);
+      }
+    };
     setPreferences(chosen);
     setMessage(undefined);
     // A new version of the app waits: a reload would drop a setting on its way to the phone's base.
@@ -265,12 +287,12 @@ export function useGroupNotifications({ token, as, platform: given, active = tru
     try {
       const subscription = await platform.getSubscription().catch(() => null);
       if (subscription === null) {
-        setMessage(m.notifications_subscribe_failed());
+        say(m.notifications_subscribe_failed());
         return;
       }
       const result = await saveSubscription(client, { token, title, member }, subscription, { renewal: true, preferences: chosen });
       if (!result.ok) {
-        setMessage(keptOnPhone(result.error) ? m.notifications_kept() : notificationErrorMessage(result.error));
+        say(keptOnPhone(result.error) ? m.notifications_kept() : notificationErrorMessage(result.error));
       } else if (result.value === 'skipped') {
         // Stopped meanwhile in another window.
         setStatus('off');

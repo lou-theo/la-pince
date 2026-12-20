@@ -127,15 +127,19 @@ function Shown({ as, title = 'Week-end', platform }: { readonly as: string; read
 }
 
 function show(client: ReturnType<typeof server>['client'], platform: PushPlatform, as = 'm1', title = 'Week-end') {
-  const element = (id: string) => (
+  const element = (id: string, named: string) => (
     <ApiClientContext value={client}>
-      <Shown as={id} title={title} platform={platform} />
+      <Shown as={id} title={named} platform={platform} />
     </ApiClientContext>
   );
-  const { rerender } = render(element(as));
+  const { rerender } = render(element(as, title));
   return {
     become: (id: string) => {
-      rerender(element(id));
+      rerender(element(id, title));
+    },
+    // The group renamed by a synchronization: the check starts again.
+    rename: (named: string) => {
+      rerender(element(as, named));
     },
   };
 }
@@ -267,7 +271,8 @@ describe('notifications of a group', () => {
   });
 
   it('reads the line and the settings from the phone without network, and asks for it to turn them on', async () => {
-    const offline = server({ unreached: ['GET /api/notifications/key'] });
+    const cut = ['GET /api/notifications/key'];
+    const offline = server({ unreached: cut });
     await remember('phone', 'm1', { preferences: { others: 'added' } });
     show(offline.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
     await expectReceiving(true);
@@ -281,6 +286,76 @@ describe('notifications of a group', () => {
     fireEvent.click(receive());
     expect(await screen.findByText('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.')).toBeDefined();
     expect(receive().checked).toBe(false);
+
+    // The network back, the key is asked again at the next touch.
+    cut.length = 0;
+    fireEvent.click(receive());
+    await expectReceiving(true);
+  });
+
+  it('says nothing of a failed setting once a later one, which carries it, is saved', async () => {
+    await remember('phone');
+    let gate: Promise<undefined> | undefined;
+    const api = server({
+      hold: () => {
+        const held = gate;
+        gate = undefined;
+        return held;
+      },
+    });
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+    const lost = Promise.withResolvers<undefined>();
+    gate = lost.promise;
+    fireEvent.click(box('Les autres', 'Ajouts'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(box('Les autres', 'Modifications'));
+    lost.reject(new TypeError('Failed to fetch'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(3);
+    });
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, others: 'added_and_changed' });
+    });
+    expect(screen.queryByText(/Réglage gardé/)).toBeNull();
+  });
+
+  it('keeps on the screen the settings chosen while a check reads older ones', async () => {
+    await remember('phone');
+    let gate: Promise<undefined> | undefined;
+    const api = server({
+      hold: () => {
+        const held = gate;
+        gate = undefined;
+        return held;
+      },
+    });
+    const shown = show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+    const lost = Promise.withResolvers<undefined>();
+    gate = lost.promise;
+    fireEvent.click(box('Les autres', 'Ajouts'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(box('Les autres', 'Modifications'));
+    // A check that reads the phone's entry before the second choice reaches it, then waits for its turn behind both.
+    shown.rename('Week-end à la mer');
+    lost.reject(new TypeError('Failed to fetch'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(4);
+    });
+    expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, others: 'added_and_changed' });
+    expect([box('Les autres', 'Ajouts').checked, box('Les autres', 'Modifications').checked]).toStrictEqual([true, true]);
+    expect(screen.queryByText(/Réglage gardé/)).toBeNull();
   });
 
   it('keeps the subscription of the browser while another group is subscribed, even under an older address of it', async () => {

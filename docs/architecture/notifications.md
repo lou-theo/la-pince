@@ -122,7 +122,9 @@ Un réglage changé est gardé dans l'entrée avant que le serveur soit appelé,
 
 Arrêter puis réactiver les notifications repart des valeurs par défaut, l'activation les envoyant telles quelles ; « Activer » de l'arrivée aussi.
 
-Sans réseau, la clé publique de l'instance ne se lit pas : la ligne et l'écran disent ce que le téléphone sait (son entrée et ses préférences), rien n'est renvoyé, et activer dit que le serveur ne répond pas ; l'étape de l'arrivée, elle, ne vient pas.
+Sans réseau, la clé publique de l'instance ne se lit pas : la ligne et l'écran disent ce que le téléphone sait (son entrée et ses préférences), rien n'est renvoyé, et activer redemande la clé, puis dit que le serveur ne répond pas tant qu'elle manque ; l'étape de l'arrivée, elle, ne vient pas.
+
+Une vérification relancée pendant que des réglages attendent leur tour (groupe renommé par une synchronisation) montre les préférences de l'entrée relue après son renvoi, pas celles lues avant, et un réglage choisi après son départ garde l'écran ; seul le dernier réglage choisi dit son échec, chacun portant tous les précédents.
 
 « Recevoir les notifications ? » (`NotificationsStep`) est la dernière étape de l'arrivée dans un groupe, et la première après sa création, avant « Invite les autres » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point m) : une cloche, « Quand quelqu'un ajoute, modifie ou supprime une dépense qui me concerne dans ce groupe. », « Activer », « Plus tard » et « Tu pourras changer d'avis dans Moi. ». Son déroulé dans l'arrivée et ses points de progression : `groupe.md`, sections Arrivée et Création.
 
