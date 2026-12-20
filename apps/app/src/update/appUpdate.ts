@@ -23,6 +23,12 @@ export interface AppUpdate {
   readonly served: (version: string | null) => void;
 }
 
+/**
+ * How many times a page looks for the version an answer of the API names: two minutes of syncs, about how long a deployment may take to reach every
+ * request (seen right after deployments, not measured).
+ */
+export const MAX_LOOKS = 4;
+
 /** How long a new service worker may stay installed before the page asks it again to take over: it is activated within milliseconds otherwise. */
 export const ASK_AGAIN_MS = 1_000;
 
@@ -146,9 +152,12 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
 
   // Looked for once per version named, rather than at each answer while it differs: a sync every 30 s would otherwise fetch the service worker
   // again each time while an entry holds the reload of the version already found. A look that fails, or finds nothing new while no new version is
-  // on its way (an instance still serving its former service worker right after a deployment), is tried again at the next answer.
+  // on its way (an instance still serving its former service worker right after a deployment), is tried again at the next answer, up to
+  // `MAX_LOOKS` times: a first answer read from a Worker not yet deployed, the page running the new version, would otherwise never stop them.
   let startVersion: string | undefined;
   let lookedFor: string | undefined;
+  let tried: string | undefined;
+  let looks = 0;
   const served = (version: string | null) => {
     if (version === null) {
       return;
@@ -160,6 +169,14 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
     if (version === startVersion || version === lookedFor) {
       return;
     }
+    if (version !== tried) {
+      tried = version;
+      looks = 0;
+    }
+    if (looks === MAX_LOOKS) {
+      return;
+    }
+    looks += 1;
     lookedFor = version;
     const lookAgain = () => {
       if (lookedFor === version) {

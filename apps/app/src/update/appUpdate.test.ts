@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
-import { ASK_AGAIN_MS, followAppUpdates, startAppUpdate, watchAppVersion } from './appUpdate.ts';
+import { ASK_AGAIN_MS, followAppUpdates, MAX_LOOKS, startAppUpdate, watchAppVersion } from './appUpdate.ts';
 
 interface FakeHostOptions {
   readonly controlled?: boolean;
@@ -64,6 +64,7 @@ function fakeHost({ controlled = true, visibility = 'visible', update = vi.fn(()
       page.dispatchEvent(new Event('visibilitychange'));
     },
     updateCalls: update,
+    registration,
     /** The browser finds a new service worker, which starts installing. */
     found: (next = worker('installing')) => {
       registration.installing = next;
@@ -187,6 +188,32 @@ describe('startAppUpdate', () => {
       appUpdate.served('v2');
       await settle();
       expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops looking for a version that never brings a new service worker, and looks for the next one', async () => {
+      const { update, updateCalls } = fakeHost();
+      update.served('v1');
+      for (let i = 0; i < MAX_LOOKS + 2; i += 1) {
+        update.served('v2');
+        await settle();
+      }
+      expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS);
+      update.served('v3');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS + 1);
+    });
+
+    it('does not look again while the new service worker found earlier is on its way, out of the registration', async () => {
+      const { update, updateCalls, found, registration } = fakeHost();
+      await settle();
+      update.served('v1');
+      found();
+      registration.installing = null;
+      update.served('v2');
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
     });
 
     it('does not look again while the version found waits for an entry to be done', async () => {
