@@ -70,6 +70,8 @@ L'historique additionne les effets comme `computeBalances`, par la même fonctio
 
 Une opération datée après le jour lu n'y compte pas, alors que l'écran Soldes la compte : avec une dépense datée dans le futur, les soldes lus à aujourd'hui diffèrent du dernier point.
 
+Les cartes des soldes des Stats lisent donc le dernier point pour aujourd'hui, pas `balancesOn` ([statistiques.md](statistiques.md)).
+
 Il ne garde qu'un point par jour qui a des opérations, pas un par jour du calendrier : un historique de plusieurs années se calcule en un tri et un passage sur les opérations, chaque point gardant une copie des soldes de tous les membres apparus. `balancesOn` lit les soldes d'un jour quelconque par recherche dichotomique, ceux du dernier point à cette date ou avant, aucun avant la première opération ; une courbe jour par jour ou des soldes de fin de semaine sont autant de lectures, sans recalcul. Un membre manque des points antérieurs à sa première opération : son solde y vaut 0, comme pour `computeBalances`.
 
 **Argent rendu sur une dépense** (`refundShares`, `src/refund.ts`) : un revenu se partage en proportion de ce qui reste à rendre à chacun, sa part de la dépense moins ce que les autres revenus lui ont rendu ; au-delà du reste, en proportion des parts de la dépense. Les centimes restants vont aux plus grands restes, puis par la rotation de l'identifiant du revenu.
