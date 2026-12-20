@@ -191,12 +191,6 @@
   font-size: 10px;
 }
 
-.peak {
-  fill: var(--color-text);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .chart .share {
   fill: var(--chart-share);
 }
@@ -265,7 +259,7 @@
   margin-left: auto;
 }
 
-/* Over the room the highest amount keeps above the bars, which the reading replaces. */
+/* Over the room kept above the highest bar. */
 .reading:not(:empty) + .chart {
   margin-top: -0.625rem;
 }

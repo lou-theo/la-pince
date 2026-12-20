@@ -249,7 +249,7 @@ function spanText(count: number, span: StatsSpan | 'last12'): string {
 // Geometry of the chart of the months, in pixels: the scale's labels on the left, the bars over a base line, the months and the years under it.
 const AXIS = 40;
 const BASE = 166;
-// The highest bar stops here, its amount above it.
+// The highest bar stops here, below the reading of a month touched.
 const PEAK = 22.5;
 const HEIGHT = 198;
 const BAR = 14;
@@ -259,8 +259,6 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
-// Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
-const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
 const MONTHS_IN_VIEW = 24;
 
@@ -279,9 +277,8 @@ function roundedTop(x: number, y: number, width: number, height: number): string
 
 /**
  * The months as stacked bars, drawn in SVG to the width of the card: the share of the person shown at the bottom, the rest of the group above it,
- * lines of a round scale, the amount of the highest month in whole euros. Hidden from screen readers, which read the table of the block; a
- * transparent button over each month touches it, which frames it and dims the others, its figures to the cent in a reading line above the chart
- * with the link to its expenses, in place of the highest amount.
+ * lines of a round scale. Hidden from screen readers, which read the table of the block; a transparent button over each month touches it,
+ * which frames it and dims the others, its figures to the cent in a reading line above the chart with the link to its expenses.
  */
 function MonthlyChart({ months, today, isMe }: { readonly months: readonly MonthFigures[]; readonly today: string; readonly isMe: boolean }) {
   const { touched, buttonProps } = useChartTouch(
@@ -300,14 +297,11 @@ function MonthlyChart({ months, today, isMe }: { readonly months: readonly Month
     months.map((month) => month.month),
     today,
   );
-  const highest = months.findIndex((month) => month.total === peak);
   const frame = Math.max(1, Math.min(FRAME, (step - bar) / 2 - FRAME_STROKE / 2));
   useLayoutEffect(() => {
     // Beyond the months in view, the latest ones show first, again once the card is measured: the chart then widens.
     box.current?.scrollTo({ left: box.current.scrollWidth });
   }, [months.length, width]);
-  const peakCenter = AXIS + step * (highest + 0.5);
-  const peakAnchor = peakCenter + PEAK_HALF_LABEL > drawn ? 'end' : peakCenter - PEAK_HALF_LABEL < AXIS ? 'start' : 'middle';
   return (
     <>
       <MonthReading month={months.find((month) => month.month === touched)} isMe={isMe} />
@@ -374,16 +368,6 @@ function MonthlyChart({ months, today, isMe }: { readonly months: readonly Month
                 </g>
               );
             })}
-            {peak === 0 || touched !== undefined ? null : (
-              <text
-                className={styles.peak}
-                x={round(peakAnchor === 'end' ? drawn : peakAnchor === 'start' ? AXIS : peakCenter)}
-                y={round(PEAK - 5)}
-                textAnchor={peakAnchor}
-              >
-                {formatWholeEuros(peak)}
-              </text>
-            )}
           </svg>
           {months.map((month, index) => (
             <button
