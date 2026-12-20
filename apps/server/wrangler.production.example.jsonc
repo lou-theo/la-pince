@@ -14,7 +14,9 @@
     "directory": "../app/dist",
     // Any other path is a route of the app (`/g/:token`), answered by its index.html.
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"],
+    // The pages of a group as well: the Worker adds to them the tags of the link previews that name the group (`src/preview.ts`).
+    "run_worker_first": ["/api/*", "/g/*"],
+    "binding": "ASSETS",
   },
   // One message per phone to notify, sent by the request that wrote the revisions and read one at a time, so that the encryption of each
   // stays within the CPU time of one invocation whatever the size of the group.
@@ -35,7 +37,8 @@
   // `wrangler kv namespace create la-pince-photos`. The id is required: without it, `wrangler deploy` creates a namespace by itself.
   "kv_namespaces": [{ "binding": "PHOTOS", "id": "<kv namespace id>" }],
   // Workers Logs: keeps a line per API request and per queue message, the `console` output and the unhandled errors, readable afterwards in the
-  // dashboard instead of only live through `wrangler tail`; app pages, served by the assets, do not invoke the Worker. Request lines carry the
-  // token of the group link, as every group route does.
+  // dashboard instead of only live through `wrangler tail`; app pages, served by the assets, do not invoke the Worker, except the pages of a
+  // group fetched from the network (first visit, robots of link previews). Request lines carry the token of the group link, as every group route
+  // does.
   "observability": { "enabled": true },
 }

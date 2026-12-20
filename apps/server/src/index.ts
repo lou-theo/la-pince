@@ -75,6 +75,7 @@ import {
   saveSubscription,
 } from './notifications.ts';
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
+import { previewTags } from './preview.ts';
 import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
@@ -87,6 +88,8 @@ export interface Env extends NotificationEnv {
   readonly APP_VERSION?: string;
   /** KV namespace of the members' photos; without it the instance keeps no photos (`photos_disabled`) and the group shows none. */
   readonly PHOTOS?: KVNamespace;
+  /** The built app (`assets` of the config); absent from local runs, where Vite serves the app. */
+  readonly ASSETS?: Fetcher;
 }
 
 type AppContext = Context<{ Bindings: Env }>;
@@ -865,6 +868,45 @@ app.put('/api/admin/groups/:id', async (context) => {
     ),
   ]);
   return context.json(await readGroup(context.env, id));
+});
+
+// A page of a group (`run_worker_first` of the config): the app's page, which a phone that already opened the app takes from its service worker
+// instead, with the tags of the link previews naming the group. Any token that names no group gets the page as the assets serve it.
+app.get('/g/*', async (context) => {
+  const assets = context.env.ASSETS;
+  if (assets === undefined) {
+    return context.notFound();
+  }
+  const page = await assets.fetch(new URL('/', context.req.url));
+  // `/g/<token>/<route of the app>`; `/g/` alone, which names no token, gets the page too.
+  const token = groupTokenSchema.safeParse(context.req.path.split('/')[2]);
+  if (!token.success || !page.ok) {
+    return page;
+  }
+  // The app first: a failed read of D1 only costs the preview.
+  const group = await drizzle(context.env.DB)
+    .select({ title: groups.title })
+    .from(groups)
+    .where(eq(groups.tokenHash, await sha256(token.data)))
+    .get()
+    .catch((error: unknown) => {
+      log({ preview: 'not_read', error: String(error) });
+      return undefined;
+    });
+  if (group === undefined) {
+    return page;
+  }
+  const tags = previewTags(group.title, new URL(context.req.url).origin);
+  const named = new HTMLRewriter()
+    .on('head', {
+      element: (head) => {
+        head.append(tags, { html: true });
+      },
+    })
+    .transform(page);
+  // The tag of the assets' page would also name this page, whose tags change with the group's title.
+  named.headers.delete('ETag');
+  return named;
 });
 
 export default {

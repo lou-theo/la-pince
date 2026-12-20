@@ -156,6 +156,12 @@ describe('PUT /api/admin/groups/:id', () => {
   });
 });
 
+describe('GET /g/:token', () => {
+  it('answers 404 where no assets are bound, as in local runs where Vite serves the app', async () => {
+    expect((await server.fetch(`/g/${'t'.repeat(40)}`)).status).toBe(404);
+  });
+});
+
 describe('GET /api/groups/:token', () => {
   it('gives the title and the members of the group behind the link', async () => {
     const { token } = await newGroup(['alice', 'bob']);
