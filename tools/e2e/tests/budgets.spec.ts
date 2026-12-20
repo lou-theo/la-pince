@@ -7,7 +7,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
-import { appUrl, fillTitle, keepWholeCorpus, openAs } from './app.ts';
+import { appUrl, fillTitle, openAs } from './app.ts';
 
 // Recording a trace would slow the page these budgets time, set on CI runs without one.
 test.use({ trace: 'off' });
@@ -163,8 +163,6 @@ async function shownAt(locator: Locator, timeout?: number): Promise<number> {
 
 test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {
   await page.addInitScript(stampPaints);
-  // The list measured holds the whole corpus, as many lines as before the 12 months it starts from.
-  await keepWholeCorpus(page);
   // From the link to « who am I », shown once the whole group is read.
   await page.goto(`${appUrl()}/g/${budgetGroup.token}`);
   report('rattrapage depuis 0', await shownAt(page.getByRole('button', { name: 'Agathe', exact: true }), 20_000), 'ms', budgets.catchUpMs);
