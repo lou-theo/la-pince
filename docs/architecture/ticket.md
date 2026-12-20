@@ -504,8 +504,6 @@ En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée,
 
 « Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
-À l'étape de la répartition, une capture ajoutée pendant un import se lit sous ce même bandeau, lien compris, jusqu'à ce que la commande soit relue : il retire alors tout le ticket, pas la seule capture ajoutée.
-
 Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend.
 
 En dépense avec ticket, la répartition n'a pas d'onglets (point 6 de la décision) : les montants à part, sous un bandeau qui compare leur somme au montant (`SplitBand` sur `totalBanner` : « total contrôlé », « X de trop », « il manque X », « total non contrôlé »).
@@ -540,7 +538,7 @@ La tuile « + » ouvre la galerie : la capture ajoutée se lit sur la répartiti
 
 Pendant cette lecture, la liste est inerte (champ de formulaire désactivé), une lecture changeant les rangs des lignes que la feuille désigne, et rien ne s'enregistre, sur aucune des deux étapes (`waiting` de `useOperationForm`).
 
-« Continuer sans le ticket » et sa confirmation valent sur les deux étapes ; sur la répartition, le retour en dépense ordinaire rend les onglets.
+« Continuer sans le ticket » et sa confirmation valent sur les deux étapes, et y retirent tout le ticket, pas la seule capture ajoutée ; sur la répartition, le retour en dépense ordinaire rend les onglets.
 
 La feuille d'une ligne lue dit où elle a été lue, « Lu sur la capture 2 » (« Lu sur les captures 1 et 2 »), et montre sa rangée découpée de la capture en mémoire, toute la largeur, ses options comprises (`readPlace` : la capture de plus petit rang, la boîte de la rangée lue, le nombre d'options, la taille de l'image lue) ; « Voir la capture » y ouvre la visionneuse (section suivante).
 
