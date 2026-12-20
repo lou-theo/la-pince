@@ -1,12 +1,12 @@
 # Aperçu des liens
 
-Repères : balises d'aperçu, `apps/server/src/preview.ts` ; route des pages d'un groupe, `/g/:token/*` de `apps/server/src/index.ts` ; image commune, `apps/app/public/apercu.png` ; tests, `apps/server/src/api-preview.test.ts` et `preview.test.ts`.
+Repères : balises d'aperçu, `apps/server/src/preview.ts` ; route des pages d'un groupe, `/g/*` de `apps/server/src/index.ts` ; image commune, `apps/app/public/apercu.png` ; tests, `apps/server/src/api-preview.test.ts` et `preview.test.ts`.
 
 ## Serveur
 
 Le lien d'un groupe collé dans Discord ou une messagerie montre un aperçu qui nomme le groupe : les robots qui le dessinent n'exécutent pas l'app, ils lisent les balises Open Graph du HTML servi pour l'adresse.
 
-Les pages `/g/*` passent par le Worker (`run_worker_first` de `wrangler.production.example.jsonc`, avec le binding `ASSETS` de l'app construite) : il demande aux assets la page de l'app, lit le titre du groupe du jeton et ajoute dans son `<head>` titre (`og:title`), phrase d'invitation (`og:description` et `description`), nom du site, type, image et format `summary_large_image`.
+Les pages `/g/*` (`/g/` seul compris) passent par le Worker (`run_worker_first` de `wrangler.production.example.jsonc`, avec le binding `ASSETS` de l'app construite) : il demande aux assets la page de l'app, lit le titre du groupe du jeton et ajoute dans son `<head>` titre (`og:title`), phrase d'invitation (`og:description` et `description`), nom du site, type, image et format `summary_large_image`.
 
 Un jeton mal formé, qui ne nomme aucun groupe, une lecture D1 en échec (écrite dans la console) ou une page que les assets refusent laissent la page de l'app telle quelle ; sans binding `ASSETS` (exécution locale, où Vite sert l'app), la route répond 404.
 
