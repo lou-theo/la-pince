@@ -21,6 +21,13 @@ export function fileFor(dist: string, path: string): string {
   return join(dist, extname(relative) === '' ? 'index.html' : relative);
 }
 
+/** How long to wait before answering: `e2e-delay=<ms>` in the query, for a test to slow down a request the service worker sends, which routes miss. */
+export function delayFor(path: string): number {
+  const asked = new URLSearchParams(path.split('?', 2)[1] ?? '').get('e2e-delay');
+  const ms = asked === null ? 0 : Number(asked);
+  return Number.isInteger(ms) && ms > 0 ? ms : 0;
+}
+
 /**
  * Serves the built app as the host will, files read from disk at each request (a test changes the service worker under a running server), and
  * passes `/api` to the Worker. Gives the address it listens on.
@@ -51,6 +58,10 @@ export async function serveApp(dist: string, apiUrl: string): Promise<{ readonly
         return;
       }
       const file = fileFor(dist, path);
+      const delay = delayFor(path);
+      if (delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
       if (
         !(await stat(file).then(
           (info) => info.isFile(),
