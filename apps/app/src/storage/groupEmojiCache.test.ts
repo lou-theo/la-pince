@@ -72,7 +72,7 @@ describe('serveGroupEmoji', () => {
 
   it('drops the oldest images past the most it keeps', async () => {
     const cache = memoryCache();
-    // Filled directly rather than through `serveGroupEmoji`: each call lists the whole cache, and a thousand of them overran the test's delay in CI.
+    // Filled directly rather than through `serveGroupEmoji`: each call lists the whole cache, and a thousand of them overran the test timeout in CI.
     for (let index = 0; index < MAX_GROUP_EMOJI_IMAGES; index += 1) {
       await cache.put(address(`v${String(index)}`), png());
     }
