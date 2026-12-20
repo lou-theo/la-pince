@@ -277,9 +277,14 @@ test("« J'ai payé », a partner and a size open the list on their expenses as 
     return String(expected.count);
   };
 
-  // A key figure: the expenses I paid.
+  // A key figure, touched on its amount, the link of its label stretched over it: the expenses I paid.
   const paid = last12({ paidByMe: true });
-  await page.getByRole('link', { name: "J'ai payé", exact: true }).click();
+  await expect(page.getByRole('link', { name: "J'ai payé", exact: true })).toBeVisible();
+  const amount = await page.locator('section[aria-label="Chiffres clés"] dl > div').nth(1).locator('dd').first().boundingBox();
+  if (amount === null) {
+    throw new Error("no amount of « J'ai payé »");
+  }
+  await page.mouse.click(amount.x + amount.width / 2, amount.y + amount.height / 2);
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Dépenses, De moi', exact: true })).toBeVisible();
   await checkHeading(page, paid, 'Agathe');
 
