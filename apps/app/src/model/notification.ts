@@ -45,13 +45,30 @@ export function pathOf(data: unknown): string {
 
 const fallback = (): ShownNotification => ({ title: m.app_name(), body: m.notification_fallback_body(), path: '/' });
 
-// The tag of a notification the next one of the same tag replaces: a reminder of the group, whose count is out of date, or a request of the same
-// creditor in the group, whose amount may be. In JSON, so that ids holding dashes never make two groups or creditors share a tag.
+// The tag of a notification the next one of the same tag replaces: a reminder of the group, whose count is out of date, a request of the same
+// creditor in the group, whose amount may be, or a relaunch of the refunds of the group, crossing or weekly, whose amount may be too. In JSON, so that
+// ids holding dashes never make two groups or creditors share a tag.
 function tagOf(message: PushMessage): string | undefined {
   if (isReminder(message)) {
     return `reminder-${message.groupId}`;
   }
+  if (message.type === 'refund_reminder') {
+    return JSON.stringify(['refund-reminder', message.groupId]);
+  }
   return message.type === 'refund_request' ? JSON.stringify(['refund-request', message.groupId, message.creditor]) : undefined;
+}
+
+const creditorList = new Intl.ListFormat('fr', { type: 'conjunction' });
+
+type RefundReminder = Extract<PushMessage, { type: 'refund_reminder' }>;
+
+// The creditors of a relaunch, all of them up to three, else the first two and how many others: never more than three items in the list.
+function creditorsOf({ creditorNames, creditorCount }: RefundReminder): string {
+  const shown =
+    creditorCount > creditorNames.length
+      ? [...creditorNames.slice(0, 2), m.notification_other_creditors({ count: creditorCount - 2 })]
+      : creditorNames;
+  return creditorList.format(shown);
 }
 
 /**
@@ -59,7 +76,8 @@ function tagOf(message: PushMessage): string | undefined {
  * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
  * group otherwise. A message it cannot read, or from a group this phone no longer knows, still shows a notification, which browsers require of every
  * push, and opens the app. A reminder takes the place of the last one of its group, whose count is out of date. A refund request says who asks and how
- * much, and opens the group.
+ * much, and opens the group. A relaunch of the refunds says what the member owes and to whom, opens Moi, where their suggested refunds are, and takes the
+ * place of the last relaunch of the group.
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
   if (message === undefined) {
@@ -80,6 +98,15 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
       title: group.title,
       body: m.notification_refund_request({ creditor: message.creditorName, amount: formatCents(message.amount) }),
       path: home,
+      ...replaces,
+    };
+  }
+  if (message.type === 'refund_reminder') {
+    const owed = { amount: formatCents(message.amount), creditors: creditorsOf(message) };
+    return {
+      title: group.title,
+      body: message.kind === 'crossed' ? m.notification_refund_crossed(owed) : m.notification_refund_weekly(owed),
+      path: `${home}/moi`,
       ...replaces,
     };
   }

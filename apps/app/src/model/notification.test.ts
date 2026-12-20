@@ -98,6 +98,27 @@ describe('notificationOf', () => {
     expect(of('a-b', 'c')).not.toBe(of('a', 'b-c'));
   });
 
+  it('says what the member owes and to whom when they cross the threshold, then each week, in place of the last relaunch of the group', () => {
+    const relaunch = (kind: string, creditorNames: readonly string[], creditorCount = creditorNames.length, amount = 9910) =>
+      pushMessageSchema.parse({ type: 'refund_reminder', groupId: 'week-end', kind, amount, creditorNames, creditorCount });
+    expect(notificationOf(relaunch('crossed', ['Gaspard', 'Eulalie']), group)).toStrictEqual({
+      title: 'Week-end',
+      body: `Je dois 99,10\u00a0€ à Gaspard et Eulalie`,
+      path: `/g/${group.token}/moi`,
+      tag: '["refund-reminder","week-end"]',
+    });
+    expect(notificationOf(relaunch('weekly', ['Gaspard', 'Eulalie']), group).body).toBe(`Toujours 99,10\u00a0€ à rembourser à Gaspard et Eulalie`);
+    expect(notificationOf(relaunch('weekly', ['Gaspard']), group).tag).toBe(notificationOf(relaunch('crossed', ['Eulalie']), group).tag);
+    expect(notificationOf(relaunch('crossed', ['Gaspard'], 1, 5001), group).body).toBe(`Je dois 50,01\u00a0€ à Gaspard`);
+    expect(notificationOf(relaunch('crossed', ['Gaspard', 'Eulalie', 'Firmin']), group).body).toBe(
+      `Je dois 99,10\u00a0€ à Gaspard, Eulalie et Firmin`,
+    );
+    expect(notificationOf(relaunch('crossed', ['Gaspard', 'Eulalie', 'Firmin'], 5), group).body).toBe(
+      `Je dois 99,10\u00a0€ à Gaspard, Eulalie et 3 autres`,
+    );
+    expect(notificationOf(relaunch('crossed', ['Gaspard', 'Eulalie', 'Firmin'], 4), undefined).tag).toBe('["refund-reminder","week-end"]');
+  });
+
   it('still shows a notification that opens the app for a message it cannot read or a group it no longer knows', () => {
     const fallback = { title: 'La Pince', body: 'Du nouveau dans un de mes groupes.', path: '/' };
     expect(notificationOf(undefined, group)).toStrictEqual(fallback);
