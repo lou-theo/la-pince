@@ -164,8 +164,21 @@ function WeekGrid({
   useLayoutEffect(() => {
     box.current?.scrollTo({ left: box.current.scrollWidth });
   }, [count, width]);
+  // The week read kept in view when it moves (keyboard, back to the last week), the weeks scrolled by hand staying as they are otherwise.
+  useLayoutEffect(() => {
+    const scroller = box.current;
+    if (scroller === null) {
+      return;
+    }
+    const left = step * index;
+    if (left < scroller.scrollLeft) {
+      scroller.scrollTo({ left });
+    } else if (left + step > scroller.scrollLeft + width) {
+      scroller.scrollTo({ left: left + step - width });
+    }
+  }, [index, step, width]);
   // Weeks of a fixed width, gaps of 1 px aside: the row of the person shown runs its trait under the whole box.
-  const columns = { gridTemplateColumns: `repeat(${String(count)}, ${String(round((drawn - count + 1) / count))}px)`, width: round(drawn) };
+  const columns = { gridTemplateColumns: `repeat(${String(count)}, ${String((drawn - count + 1) / count)}px)`, width: drawn };
   return (
     <div className={styles.weeks}>
       <div
@@ -180,8 +193,13 @@ function WeekGrid({
           aria-hidden="true"
           {...keepTouch}
           onClick={(event) => {
-            const left = event.currentTarget.getBoundingClientRect().left;
-            const column = Math.min(count - 1, Math.max(0, Math.floor((event.clientX - left) / step)));
+            // The cell under the finger, whose place the browser may round away from `step` over many weeks; between cells, the abscissa.
+            const { target, currentTarget } = event;
+            const row = target instanceof Element ? target.parentElement : null;
+            const column =
+              target instanceof Element && row !== null && row.parentElement === currentTarget
+                ? [...row.children].indexOf(target)
+                : Math.min(count - 1, Math.max(0, Math.floor((event.clientX - currentTarget.getBoundingClientRect().left) / step)));
             onTouch(touched && column === index ? undefined : column);
           }}
         >

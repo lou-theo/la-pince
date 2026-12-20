@@ -134,6 +134,10 @@ describe('the card « Les soldes, semaine par semaine »', () => {
     await user.click(screen.getByRole('button', { name: 'novembre 2026' }));
     expect(reading()).toBe('29 nov.');
     expect(cursor()).toHaveProperty('value', '5');
+    // A cell touched gives its own column, wherever the browser drew it.
+    const third = grid().querySelectorAll('i')[2];
+    fireEvent.click(third ?? grid(), { clientX: 0 });
+    expect(reading()).toBe('8 nov. · Voir cette semaine');
   });
 
   it('shows every week « 30 jours » touches, narrow, and more than 53 weeks sideways', async () => {
@@ -146,6 +150,15 @@ describe('the card « Les soldes, semaine par semaine »', () => {
     // From Monday 1 January 2024: 152 weeks, 53 of them on the width of the box.
     expect(rows()).toHaveLength(153);
     expect(Number((row()?.style.width ?? '').replace('px', ''))).toBeGreaterThan(400);
+    // The week read brought back into view once it moves out of it.
+    fireEvent.change(cursor(), { target: { value: '0' } });
+    const scrollTo = vi.spyOn(Element.prototype, 'scrollTo');
+    fireEvent.change(cursor(), { target: { value: '151' } });
+    expect(scrollTo.mock.calls.at(-1)?.[0]).toStrictEqual({ left: expect.any(Number) as number });
+    // The box scrolled by the 99 weeks before the last 53.
+    const drawn = Number((row()?.style.width ?? '').replace('px', ''));
+    expect((scrollTo.mock.calls.at(-1)?.[0] as ScrollToOptions).left).toBeCloseTo((drawn * 99) / 152);
+    scrollTo.mockRestore();
 
     await user.click(screen.getByRole('button', { name: /^Modifier les filtres : / }));
     await user.click(
