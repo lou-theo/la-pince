@@ -68,4 +68,6 @@ Vitest, happy-dom, Testing Library.
 
 Le jour du téléphone est fixé au 20/12/2026 avant chaque test, l'heure avançant de là (`src/test-setup.ts`, seule `Date` simulée) : la liste et les statistiques partant des 12 derniers mois, les opérations datées des tests y restent quel que soit le jour où ils tournent ; un test qui dépend d'un autre jour fixe le sien.
 
+Cette heure simulée avance d'une milliseconde à la fois, comme l'horloge réelle : au pas de 20 ms de Vitest, deux événements qui se suivent liraient le même `Date.now()`, et une comparaison stricte de deux instants les croirait simultanés (photo d'un membre ressayée après une lecture du groupe).
+
 Deux projets Vitest (`apps/app/vitest.config.ts`) : la plupart des fichiers partagent les modules de leur worker (`isolate: false`), ce qui évite de recharger React, Testing Library et happy-dom pour chacun ; un fichier qui remplace un module ou un global du navigateur (`vi.mock`, `vi.stubGlobal`, `Object.defineProperty`, `vi.spyOn` sur `navigator`, `window`, `document`) est reconnu à la lecture de sa source et garde les siens ; un global remplacé par une aide de `src/testing/` est remis après chaque test (`unstubGlobals`). Un test ne dépend pas de l'ordre des autres : un module qui garde un état pour la vie de la page est remis entre deux tests, rechargé (`vi.resetModules`) ou ramené à son état de départ.
