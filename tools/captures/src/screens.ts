@@ -640,8 +640,8 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 /**
- * A new expense with a receipt: the second type of the sheet opened from the title, which the form before offered greyed (absent there), chooses
- * these invented captures, or a drawn picture where nothing is to read, in the gallery it opens.
+ * A new expense filled from a receipt: « Remplir depuis un ticket », the button at the top of its form (in the version before, the second type of
+ * the sheet opened from the title), chooses these invented captures, or a drawn picture where nothing is to read, in the gallery it opens.
  */
 const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[] | 'picture')[]): Promise<void> => {
   await openNewExpense(page, demo);
@@ -654,17 +654,22 @@ const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readon
     files.push(capture === 'picture' ? await drawnPicture(page) : await receiptCapture(browser, capture, `capture-${String(index + 1)}.png`));
   }
   const chooser = page.waitForEvent('filechooser');
-  // Awaited below: a version without the type fails at its click first.
+  // Awaited below: a version without a way to a receipt fails at its click first.
   chooser.catch(() => undefined);
-  await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
-  await page.locator('dialog[open] ul button').nth(1).click({ timeout: 2000 });
+  const card = page.locator('form > button:first-child');
+  if ((await card.count()) > 0) {
+    await card.click({ timeout: 2000 });
+  } else {
+    await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
+    await page.locator('dialog[open] ul button').nth(1).click({ timeout: 2000 });
+  }
   await (await chooser).setFiles(files);
 };
 
-/** Touches « Remboursement » in the sheet of the types of a new expense; the version before has it disabled, the screen then absent there. */
+/** Touches « Remboursement », the type before « Revenu », in the sheet of the types of a new expense. */
 const chooseReimbursementType = async (page: Page): Promise<void> => {
   await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
-  await page.locator('dialog[open] ul button').nth(2).click({ timeout: 2000 });
+  await page.locator('dialog[open] ul li:nth-last-child(2) button').click({ timeout: 2000 });
 };
 
 // The band of the captures once their reading is over: no bar left.
