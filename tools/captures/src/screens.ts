@@ -762,9 +762,8 @@ const openViewer = async (page: Page, demo: Demo, rank: number, before?: () => P
 };
 
 /**
- * The picker of emoji of a new expense titled « Bières », opened by the « Plus d'emoji » button at the end of the row under the title, named
- * because the form's other rows (tags) also hold a button that opens a sheet; the form before had no such row: absent there; `search` is typed
- * in its field.
+ * The picker of emoji of a new expense titled « Bières », opened by its « Plus d'emoji » button, named because the tag row of the form also holds
+ * buttons that open a sheet. The form before had no row of emoji: absent there; `search` is typed in its field.
  */
 const openEmojiPicker = async (page: Page, demo: Demo, search?: string): Promise<void> => {
   await openNewExpense(page, demo);
