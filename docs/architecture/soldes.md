@@ -2,7 +2,7 @@
 
 Routes sous `/g/:token` : `/soldes` avec `/soldes/virements`, et `/nouveau-remboursement` (page libre : `?de=` ou `?a=` y mettent un membre d'un côté, `?a=` seul laissant à choisir qui donne, et `?retour=` l'écran des soldes ou la fiche où la croix ramène).
 
-Ouverte depuis l'onglet Remboursement d'une nouvelle dépense ou d'un nouveau revenu ([saisie.md](saisie.md), Type de la dépense), la page reçoit aussi `?montant=`, le montant déjà tapé, et `?retour=` l'écran d'où ce formulaire s'est ouvert.
+Ouverte depuis l'onglet Remboursement d'une nouvelle dépense ou d'un nouveau revenu ([saisie.md](saisie.md), Type de la dépense), la page reçoit aussi `?montant=`, le montant déjà tapé, et `?retour=` l'écran où sa croix ramenait.
 
 Neuve, la page porte les onglets du type dans son bandeau, à la place du titre ; modifiée, elle garde le titre « Remboursement ». Son bouton est en bas du formulaire, comme ceux de la dépense et du revenu : « Ajouter le remboursement » à l'ajout, « Enregistrer » à la modification.
 
