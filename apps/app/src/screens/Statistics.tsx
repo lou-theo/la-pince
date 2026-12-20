@@ -23,6 +23,7 @@ import {
 import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
 import { BalanceCurves } from './BalanceCurves.tsx';
+import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
 import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
@@ -213,22 +214,15 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
-// Half the width of a year in its font, measured on a capture, and the space a year keeps before that of a January after it.
-const YEAR_HALF = 12;
-const YEAR_SPACE = 5;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
 const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
 const MONTHS_IN_VIEW = 24;
-// Width of the card on a phone of 390 px, until the card is measured.
-const FALLBACK_WIDTH = 334;
 
 // Space between a bar touched and its frame, less where the bars stand closer, so that the frame and its stroke stay within its month.
 const FRAME = 4;
 // Width of the frame's line, as `.frame` draws it.
 const FRAME_STROKE = 1.5;
-
-const round = (value: number) => Math.round(value * 10) / 10;
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr-FR') + text.slice(1);
 

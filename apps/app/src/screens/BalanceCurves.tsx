@@ -2,14 +2,15 @@ import type { BalanceStep, MemberId } from '@la-pince/core';
 import { type ReactNode, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { type BalanceAxis, curveDays, type CurveMark, curveMarks, daysBetween, shownBalances } from '../model/balanceDays.ts';
+import { type BalanceAxis, curveDays, type CurveMark, curveMarks, shownBalances } from '../model/balanceDays.ts';
 import { balanceWords, signedBalance } from '../model/balances.ts';
-import { fullDay } from '../model/dates.ts';
+import { daysBetween, fullDay } from '../model/dates.ts';
 import { formatWholeEuros } from '../model/money.ts';
 import { signedTicks } from '../model/stats.ts';
 import { Avatar } from './Avatar.tsx';
 import { BalanceAmount } from './BalanceAmount.tsx';
 import styles from './BalanceCurves.module.css';
+import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
 import layout from './Layout.module.css';
 import chart from './Statistics.module.css';
 import { StatsCard, StatsTable } from './StatsCard.tsx';
@@ -74,13 +75,6 @@ const MARK = 4;
 const MARK_Y = 180;
 const YEAR_Y = 193;
 const HEIGHT = 197;
-// Half the width of a year in its font, measured on a capture, and the space a year keeps before the next one, as on the chart of the months.
-const YEAR_HALF = 12;
-const YEAR_SPACE = 5;
-// Width of the card on a phone of 390 px, until the card is measured.
-const FALLBACK_WIDTH = 334;
-
-const round = (value: number) => Math.round(value * 10) / 10;
 
 /**
  * The balance as a curve in steps, drawn in SVG to the width of the card, whatever the number of days: it changes on the day of an operation and
