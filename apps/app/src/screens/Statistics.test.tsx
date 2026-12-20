@@ -451,7 +451,8 @@ describe('the block « Par étiquette »', () => {
   it('is left out of a group without tags, and of expenses that carry none', async () => {
     await open();
     expect(ring()).toBeNull();
-    expect(screen.getAllByRole('region')).toHaveLength(5);
+    // The key figures, the months, the balances in time and the three blocks under them.
+    expect(screen.getAllByRole('region')).toHaveLength(6);
   });
 
   it('is left out while no expense kept carries a tag', async () => {

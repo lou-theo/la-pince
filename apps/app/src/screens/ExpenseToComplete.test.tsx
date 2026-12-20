@@ -315,6 +315,8 @@ describe('the filter « À compléter »', () => {
       'Les dépenses à compléter ne comptent pas encore dans les statistiques : elles y entreront une fois complètes.Retirer « À compléter »',
     );
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Me concerne, À compléter' })).toBeDefined();
+    // Not even the card of the balances, which other filters that keep no expense leave under their message.
+    expect(screen.queryByRole('region', { name: 'Les soldes dans le temps' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Retirer « À compléter »' }));
     expect(page()).toBe(alone);
     expect(page()).toContain('20,00 €');

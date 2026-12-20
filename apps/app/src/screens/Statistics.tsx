@@ -1,7 +1,8 @@
-import type { MemberId, TagTypeId } from '@la-pince/core';
+import { balanceHistory, type MemberId, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { balanceAxis, showsBalancesNote } from '../model/balanceDays.ts';
 import { DEFAULT_PERIOD, fullDay, monthDay, monthName } from '../model/dates.ts';
 import { spendingFigures } from '../model/figures.ts';
 import { filterOperations, isActive, type ListFilter, withoutDeleted } from '../model/listFilter.ts';
@@ -20,6 +21,7 @@ import {
   tagSpending,
 } from '../model/stats.ts';
 import { Avatar } from './Avatar.tsx';
+import { BalanceCurves } from './BalanceCurves.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
@@ -45,8 +47,9 @@ interface StatisticsProps {
 }
 
 /**
- * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; who
- * paid for what share, who `person` shares the most with, the sizes of the expenses and their tags.
+ * The statistics tab: what the group spent over the operations my filters keep and the share of `person`, in key figures and month by month; the
+ * balance of `person` day by day, over the period alone; who paid for what share, who `person` shares the most with, the sizes of the expenses and
+ * their tags.
  */
 export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete }: StatisticsProps): ReactNode {
   const today = useToday();
@@ -69,6 +72,9 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
     () => view.tagTypes.map((type) => ({ type, spending: tagSpending(kept, type.id, view.tags) })),
     [kept, view.tagTypes, view.tags],
   );
+  // The balances count every operation, whatever the filters but the period, which only chooses the days shown.
+  const history = useMemo(() => balanceHistory(view.operations), [view.operations]);
+  const axis = useMemo(() => balanceAxis(filter.period, today, history), [filter.period, today, history]);
   if (filter.toComplete) {
     return (
       <>
@@ -79,8 +85,18 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
       </>
     );
   }
+  const balances =
+    axis === undefined ? null : (
+      <BalanceCurves view={view} history={history} axis={axis} person={person} today={today} note={showsBalancesNote(filter)} />
+    );
   if (span === undefined) {
-    return <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>;
+    // The cards of the balances stay under the message: the filters that keep no expense do not change them.
+    return (
+      <div className={styles.blocks}>
+        <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
+        {balances}
+      </div>
+    );
   }
   const isMe = person === view.me;
   const name = memberOf(view, person).name;
@@ -130,6 +146,7 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
           }))}
         />
       </StatsCard>
+      {balances}
       <PaidAndShares view={view} person={person} figures={blocks} />
       <Partners view={view} person={person} figures={blocks} />
       <ExpenseSizes figures={blocks} />
