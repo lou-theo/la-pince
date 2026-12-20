@@ -74,6 +74,30 @@ L'anneau garde la tranche des étiquettes repliées quand la liste est dépliée
 
 « Ma part » et « J'ai payé » ouvrent la liste sans étape de lecture : leur intitulé est le lien (concernés, ou payeur, réduits à la personne regardée), étiré sur tout le chiffre par un pseudo-élément posé au-dessus des montants pour qu'ils répondent aussi, un chevron à son bout, le chiffre teinté pendant l'appui ; un chiffre sans dépense garde un intitulé simple.
 
+## Les soldes dans le temps
+
+Repères : `src/screens/BalanceCurves.tsx`, `src/model/balanceDays.ts`, `balanceHistory` du cœur ([calcul.md](calcul.md)), décision [Statistiques](../decisions/statistiques.md), point 8.
+
+L'historique des soldes se calcule une fois dans `Statistics`, sur `view.operations` (les opérations qui comptent dans les soldes : ni dépense à compléter, ni revenu qui l'attend, ni supprimée), mémorisé sur elles et passé aux cartes des soldes ; il est pris avant `filterOperations`, aucun filtre autre que la période ne s'y appliquant.
+
+Jours affichés (`balanceAxis`) : jusqu'à aujourd'hui, ou jusqu'à la fin d'une période « Dates » déjà passée ; depuis le premier jour de « 30 jours » ou de « Dates », depuis la première opération sous « Tout », et sous « 12 mois » quand elle vient après son début ; jamais après aujourd'hui. Aucun jour, donc aucune carte, pour un groupe sans opération qui compte ou des dates qui commencent après aujourd'hui.
+
+Jour lu (`shownBalances`) : à partir d'aujourd'hui, le dernier point de l'historique, opérations datées dans le futur comprises, pour égaler l'écran Soldes ; avant aujourd'hui, les soldes à la fin du jour, strictement (`balancesOn`). Le premier jour affiché compte ainsi tout ce qui le précède.
+
+La carte « Les soldes dans le temps » vient juste après « Mois par mois », et aussi sous le message d'un onglet dont les filtres ne gardent aucune dépense, mais pas sous « À compléter ». Sous son titre, « Les filtres ne changent pas les soldes, sauf la période. » dès qu'un filtre autre que la période est posé (`showsBalancesNote` : `isActive` du filtre ramené à « 12 mois », sans le réglage des supprimées).
+
+Courbe de la personne regardée : un sommet au premier jour, à chaque jour d'opération entre les deux et au dernier jour (`curveDays`), en escalier, le solde changeant le jour de l'opération et tenant jusqu'à la suivante ; dessinée en SVG à la largeur mesurée de la carte quel que soit le nombre de jours, sans défilement, un rond au dernier jour.
+
+Échelle (`signedTicks`) : zéro toujours parmi les lignes, sa ligne appuyée ; un pas de 1, 2 ou 5 fois une puissance de dix euros, le plus petit qui tient en huit pas, les bouts arrondis vers l'extérieur ; une ligne de chaque côté de zéro quand tous les soldes sont nuls ; libellés en euros entiers.
+
+Axe des jours (`curveMarks`), choisi par le nombre de jours affichés quelle que soit la période : chaque lundi jusqu'à 63 jours (« 2 nov. », puis « 9 », le mois redit quand il change), le libellé d'un lundi au bord droit finissant sur ce bord ; chaque premier du mois jusqu'à 24 mois, sa lettre ou son nom court centrés sur ce qui se voit du mois, l'année sous le premier et sous janvier (`monthLabels`) ; chaque premier janvier au-delà, l'année pour libellé, celle du premier jour aussi, sans trait, quand au moins une demi-année s'en voit. Une année suivie d'une autre se décale comme celles de « Mois par mois ».
+
+Un groupe jeune sous « 12 mois » ou « Tout » a donc des lundis plutôt qu'un ou deux mois ; les repères se construisent mois par mois ou année par année, jamais jour par jour, une date saisie des siècles trop tôt ne coûtant qu'un repère par année.
+
+Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; dessous, la pastille de la personne regardée (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro).
+
+Lecteurs d'écran : le SVG est caché ; la pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; un tableau masqué (`StatsTable`) donne une ligne par sommet, montant signé au centime, celui que relit le test de bout en bout.
+
 ## Trois blocs
 
 Trois blocs ensuite (`src/screens/StatsBlocks.tsx`), calculés en une passe par `blockFigures`, qui ne garde que `countsAsSpending` : « Qui a payé, pour quelle part », par membre ce qu'il a payé (son paiement, co-payeurs compris) et sa part, la somme des payés et celle des parts égales au total.
@@ -126,6 +150,8 @@ Les nuances ne portent aucun texte : les tests leur demandent de s'éloigner de 
 
 Couleurs des graphiques en variables (`--chart-paid` bleu, ce qu'un membre a payé ; `--chart-share` orange, une part ; `--chart-rest` gris, le reste du groupe, fond qui s'efface plutôt que série ; `--chart-size-0` à `--chart-size-4`, rampe du vert de la marque des petites aux grosses dépenses, foncée vers la fin en clair, claire vers la fin en sombre), une variante par thème.
 
+Courbe de la personne regardée et ligne du zéro en `--color-text`, soldes en `--color-positive` et `--color-danger`, déjà variés par thème.
+
 ## Tests
 
 ### Bout en bout
@@ -139,6 +165,8 @@ Cas joués : deux membres « moi » et d'autres membres regardés (dont une part
 Graphiques touchés : un mois lu au centime contre la référence, puis son lien et celui d'une ligne de « Qui a payé », l'en-tête de la liste ouverte égal à la référence (`payer` de `ReferenceFilter`, un payeur quelconque), les étiquettes du filtre comprises.
 
 Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
+
+Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 
 Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 

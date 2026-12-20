@@ -1,7 +1,7 @@
 import { type Member, memberIdSchema, memberSchema, type SuggestedTransfer, suggestTransfers } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { balanceOf, decorScale, decorSize, memberSheet, standing, transfersByDebtor } from './balances.ts';
+import { balanceOf, balanceWords, decorScale, decorSize, memberSheet, signedBalance, standing, transfersByDebtor } from './balances.ts';
 import type { BalanceLine } from './group.ts';
 
 const membersOf = (count: number): Member[] =>
@@ -20,6 +20,17 @@ const demoTransfers = suggestTransfers(new Map(demoLines.map((line) => [line.mem
 describe('standing', () => {
   it('tells who the group owes, who owes the group, and who is settled, from the cent', () => {
     expect([1, -1, 0].map(standing)).toStrictEqual(['ahead', 'owes', 'settled']);
+  });
+});
+
+describe('signedBalance and balanceWords', () => {
+  const plain = (text: string) => text.replace(/\s/g, ' ');
+
+  it('writes a balance with its sign, and says its side in words', () => {
+    expect([13_923, -33_057, 0].map((balance) => plain(signedBalance(balance)))).toStrictEqual(['+139,23 €', '−330,57 €', '0,00 €']);
+    expect(plain(balanceWords('Moi', -33_057))).toBe('Moi, doit, 330,57 €');
+    expect(plain(balanceWords('Gaspard', 13_923))).toBe('Gaspard, en positif, 139,23 €');
+    expect(balanceWords('Octave', 0)).toBe('Octave, à jour');
   });
 });
 

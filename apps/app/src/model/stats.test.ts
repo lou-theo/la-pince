@@ -18,6 +18,7 @@ import {
   monthLabels,
   monthlySpending,
   sharePercent,
+  signedTicks,
   SIZE_BOUNDS,
   statsSpan,
   tagSpending,
@@ -165,6 +166,21 @@ describe('chartTicks', () => {
     expect(chartTicks(60_000)).toStrictEqual([0, 20_000, 40_000, 60_000]);
     expect(chartTicks(150)).toStrictEqual([0, 100]);
     expect(chartTicks(0)).toStrictEqual([0]);
+  });
+});
+
+describe('signedTicks', () => {
+  it('draws zero among lines a round step apart, the ends rounded out to it, eight steps at most', () => {
+    // My balance over the 12 months of the demo group: from −330,57 € to +314,66 €.
+    expect(signedTicks(-33_057, 31_466)).toStrictEqual([-40_000, -30_000, -20_000, -10_000, 0, 10_000, 20_000, 30_000, 40_000]);
+    expect(signedTicks(-99, 150)).toStrictEqual([-100, 0, 100, 200]);
+    expect(signedTicks(-1, 0)).toStrictEqual([-100, 0]);
+    expect(signedTicks(-123_400, -2_000)).toStrictEqual([-140_000, -120_000, -100_000, -80_000, -60_000, -40_000, -20_000, 0]);
+  });
+
+  it('keeps zero for balances all of one side, and one step on each side when every balance is zero', () => {
+    expect(signedTicks(1_394, 1_394)).toStrictEqual([0, 200, 400, 600, 800, 1_000, 1_200, 1_400]);
+    expect(signedTicks(0, 0)).toStrictEqual([-100, 0, 100]);
   });
 });
 

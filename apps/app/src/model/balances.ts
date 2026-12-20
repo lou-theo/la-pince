@@ -1,12 +1,28 @@
 import type { Member, MemberId, SuggestedTransfer } from '@la-pince/core';
 
+import { m } from '../i18n/paraglide/messages.js';
 import type { BalanceLine } from './group.ts';
+import { formatCents } from './money.ts';
 
 /** Where a member stands: the group owes them (`ahead`), they owe the group (`owes`), or neither. */
 export type Standing = 'ahead' | 'owes' | 'settled';
 
 export function standing(balance: number): Standing {
   return balance > 0 ? 'ahead' : balance < 0 ? 'owes' : 'settled';
+}
+
+/** A balance with its sign, as a chart of the balances writes it: `+139,23 €`, `−330,57 €` (`formatCents`), `0,00 €`. */
+export function signedBalance(balance: number): string {
+  return balance > 0 ? `+${formatCents(balance)}` : formatCents(balance);
+}
+
+/** What a screen reader says of a member's balance, its side in words, as the screen of the balances: « Moi, doit, 330,57 € », « Gaspard, à jour ». */
+export function balanceWords(name: string, balance: number): string {
+  const where = standing(balance);
+  if (where === 'settled') {
+    return m.balances_line_settled({ name });
+  }
+  return m.balances_line({ name, standing: where === 'ahead' ? m.balances_ahead() : m.balances_owes(), amount: formatCents(Math.abs(balance)) });
 }
 
 /** A member's balance, 0 for one the balances do not know. */

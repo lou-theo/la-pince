@@ -117,6 +117,27 @@ export function chartTicks(peak: number): number[] {
   return ticks;
 }
 
+// Steps between the lowest and the highest line of a chart of balances, at most.
+const SIGNED_STEPS = 8;
+
+/**
+ * Lines of the scale of a chart of balances from `lowest` to `highest` cents: zero always among them, a step of 1, 2 or 5 times a power of ten
+ * euros, the smallest that keeps eight steps at most, the ends rounded out to it; one step on each side of zero when every balance is zero.
+ */
+export function signedTicks(lowest: number, highest: number): number[] {
+  // Zero among the lines: the steps are counted from it.
+  const bottom = Math.min(lowest, 0);
+  const top = Math.max(highest, 0);
+  let step = 100;
+  for (let factor = 0; Math.ceil(top / step) - Math.floor(bottom / step) > SIGNED_STEPS; factor = (factor + 1) % 3) {
+    step = factor === 1 ? (step * 5) / 2 : step * 2;
+  }
+  const first = Math.floor(bottom / step);
+  const last = Math.ceil(top / step);
+  const [low, high] = first === last ? [-1, 1] : [first, last];
+  return Array.from({ length: high - low + 1 }, (_, index) => (low + index) * step);
+}
+
 /** What a chart writes under the bar of a month: its letter, or its short name for six months or fewer; and its year, under the first and each January. */
 export interface MonthLabel {
   readonly text: string;
