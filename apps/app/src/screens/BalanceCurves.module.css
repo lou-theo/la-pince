@@ -1,5 +1,8 @@
-/* The day the pills read, under the title, until a day is touched. */
+/* The day the pills read, under the title, until a day is touched: as high as the reading of the day touched, which replaces it. */
 .reading {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
   margin: 4px 0 0;
   color: var(--color-muted);
   font-size: 0.75rem;
