@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, fillTitle, openAs, openTab, synced, typeTab, wake } from './app.ts';
+import { balances, fillTitle, openAs, openTab, synced, test, typeTab, wake } from './app.ts';
 
 const types = (page: Page) => page.getByRole('navigation', { name: 'Type' });
 

@@ -1,6 +1,6 @@
 import type { Effect, MemberId, RevisionTags, Tag, TagId, TagTypeId } from '@la-pince/core';
 
-import { monthName, type Period, periodBounds } from './dates.ts';
+import { DEFAULT_PERIOD, monthName, type Period, periodBounds } from './dates.ts';
 import { myShare } from './group.ts';
 import { byName } from './tags.ts';
 
@@ -17,8 +17,9 @@ export interface StatsSpan {
 }
 
 /**
- * Days covered by `operations`, those the filters keep: the bounds of the period where it has them, the first expense kept otherwise; an end past
- * `today` stops on it, or on the last expense kept past it. None without an expense.
+ * Days covered by `operations`, those the filters keep: the bounds of the period where it has them, the first expense kept otherwise, or under
+ * « 12 mois », not chosen, when it comes later, so that a young group sees no empty months; an end past `today` stops on it, or on the last expense
+ * kept past it. None without an expense.
  */
 export function statsSpan(operations: readonly Dated[], period: Period, today: string): StatsSpan | undefined {
   const days = operations.filter(({ effect }) => effect.countsAsSpending).map(({ date }) => date);
@@ -28,7 +29,9 @@ export function statsSpan(operations: readonly Dated[], period: Period, today: s
   // ISO days compare as strings.
   const first = days.reduce((earliest, day) => (day < earliest ? day : earliest));
   const last = days.reduce((latest, day) => (day > latest ? day : latest));
-  const { from = first, to } = periodBounds(period, today);
+  const bounds = periodBounds(period, today);
+  const from = bounds.from === undefined || (period.kind === DEFAULT_PERIOD.kind && first > bounds.from) ? first : bounds.from;
+  const { to } = bounds;
   if (to === undefined) {
     return { from };
   }
@@ -121,16 +124,14 @@ export interface MonthLabel {
 }
 
 /**
- * Labels of the months of a chart, in order; the years left out when every month is in the year of `today`, and under a first December followed by
- * a January, whose year would run into the next.
+ * Labels of the months of a chart, in order; the years under the first month and each January, none when every month is in the year of `today`.
  */
 export function monthLabels(months: readonly string[], today: string): MonthLabel[] {
   const length = months.length <= 6 ? 'short' : 'letter';
   const years = months.some((month) => month.slice(0, 4) !== today.slice(0, 4));
   return months.map((month, index) => {
     const text = monthName(month, length);
-    const first = index === 0 && !(months[1]?.endsWith('-01') ?? false);
-    return years && (first || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
+    return years && (index === 0 || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
   });
 }
 

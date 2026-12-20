@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { enterExpense, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
 
 test('an earlier version of an expense modified in another browser shows offline, its former title and amount', async ({
   page,

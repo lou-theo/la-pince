@@ -162,8 +162,15 @@ describe('periodBounds', () => {
     expect(periodBounds({ kind: 'last30' }, '2028-03-29')).toStrictEqual({ from: '2028-02-29', to: '2028-03-29' });
   });
 
-  it('takes « Cette année » as the calendar year of the phone', () => {
-    expect(periodBounds({ kind: 'thisYear' }, '2026-01-01')).toStrictEqual({ from: '2026-01-01', to: '2026-12-31' });
+  it('counts « 12 mois » from the day after the same day a year before, without an end, across a year and the 29th of February', () => {
+    expect(periodBounds({ kind: 'last12' }, '2026-11-25')).toStrictEqual({ from: '2025-11-26' });
+    expect(periodBounds({ kind: 'last12' }, '2027-01-01')).toStrictEqual({ from: '2026-01-02' });
+    expect(periodBounds({ kind: 'last12' }, '2026-12-31')).toStrictEqual({ from: '2026-01-01' });
+    // The year before has no 29th of February: the 12 months start on the 1st of March.
+    expect(periodBounds({ kind: 'last12' }, '2028-02-29')).toStrictEqual({ from: '2027-03-01' });
+    expect(periodBounds({ kind: 'last12' }, '2028-02-28')).toStrictEqual({ from: '2027-03-01' });
+    expect(periodBounds({ kind: 'last12' }, '2029-03-01')).toStrictEqual({ from: '2028-03-02' });
+    expect(periodBounds({ kind: 'last12' }, '2029-02-28')).toStrictEqual({ from: '2028-02-29' });
   });
 
   it('gives the days of the calendar, a first one alone meaning since then', () => {
@@ -194,10 +201,10 @@ describe('the words of a period', () => {
     expect(daysChoice('2026-11-03', '2026-11-03', today)).toBe('3 nov.');
   });
 
-  it('tags a period in the summary of the filters, nothing without one', () => {
-    expect(periodTag({ kind: 'all' }, today)).toBeUndefined();
+  it('tags a period in the summary of the filters, nothing for « 12 mois », which is not a filter set', () => {
+    expect(periodTag({ kind: 'last12' }, today)).toBeUndefined();
+    expect(periodTag({ kind: 'all' }, today)).toBe("Tout l'historique");
     expect(periodTag({ kind: 'last30' }, today)).toBe('30 jours');
-    expect(periodTag({ kind: 'thisYear' }, today)).toBe('Cette année');
     expect(periodTag({ kind: 'days', from: '2026-09-01', to: '2026-11-29' }, today)).toBe('Du 1 sept. au 29 nov.');
   });
 });

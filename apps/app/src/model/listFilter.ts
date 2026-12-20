@@ -1,7 +1,7 @@
 import { type Kind, type MemberId, type Tag, type TagId, type TagType, type TagTypeId, withoutAccents } from '@la-pince/core';
 
 import { type Standing, standing } from './balances.ts';
-import { type Period, periodBounds } from './dates.ts';
+import { DEFAULT_PERIOD, type Period, periodBounds } from './dates.ts';
 import { apartFigures, spendingFigures, type Tally } from './figures.ts';
 import {
   isPayer,
@@ -38,7 +38,7 @@ export interface ListFilter {
   /** Bounds on the operation's total, included, as typed in euros. */
   readonly minAmount: string;
   readonly maxAmount: string;
-  /** The days kept, bounds included. */
+  /** The days kept, bounds included: « 12 mois » unless another period was chosen. */
   readonly period: Period;
   /**
    * Operations a member deleted: hidden, shown among the others, or shown alone (decision `docs/decisions/detail-et-historique.md`, point 10); those
@@ -68,7 +68,7 @@ export const NO_FILTER: ListFilter = {
   involvedMode: 'all',
   minAmount: '',
   maxAmount: '',
-  period: { kind: 'all' },
+  period: DEFAULT_PERIOD,
   deleted: 'hidden',
   tags: [],
 };
@@ -83,7 +83,10 @@ export function amountBound(typed: string): number | undefined {
   return typedCents(typed.replace('€', '').trim());
 }
 
-/** Whether a criterion of the sheet is set, beyond the two pills: the list then shows the summary instead of the pills. */
+/**
+ * Whether a criterion of the sheet is set, beyond the two pills: the list then shows the summary instead of the pills. « 12 mois », the period the
+ * list starts from, is none: only another period is set.
+ */
 export function hasAdvanced(filter: ListFilter): boolean {
   return (
     normalized(filter.search) !== '' ||
@@ -92,7 +95,7 @@ export function hasAdvanced(filter: ListFilter): boolean {
     filter.involved.length > 0 ||
     amountBound(filter.minAmount) !== undefined ||
     amountBound(filter.maxAmount) !== undefined ||
-    filter.period.kind !== 'all' ||
+    filter.period.kind !== DEFAULT_PERIOD.kind ||
     filter.deleted !== 'hidden' ||
     filter.tags.length > 0
   );
@@ -145,7 +148,7 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Sho
   const search = normalized(filter.search);
   const min = amountBound(filter.minAmount);
   const max = amountBound(filter.maxAmount);
-  const { from, to } = periodBounds(filter.period, today);
+  const { from, to } = periodBounds(effectivePeriod(filter), today);
   // Concerned: a share other than 0, below zero too when a discount outweighs it; an expense to complete has no shares yet, only participants.
   const involves = (operation: ShownOperation, member: MemberId) =>
     isToComplete(operation) ? operation.entry.participants.includes(member) : myShare(operation.effect, member) !== 0;
@@ -190,6 +193,14 @@ function keeps(filter: ListFilter, me: MemberId, today: string): (operation: Sho
   };
 }
 
+/**
+ * The period a filter keeps: its own, but every day for « À compléter » under « 12 mois », not chosen: an expense to complete waits for someone
+ * however old, as the banner and the pill that count them say.
+ */
+function effectivePeriod(filter: ListFilter): Period {
+  return filter.toComplete && filter.period.kind === DEFAULT_PERIOD.kind ? { kind: 'all' } : filter.period;
+}
+
 /** What the list shows: its lines, and among them the live operations that count, and apart from them the expenses to complete: never added together. */
 export interface Listing {
   /** Live operations, those that do not count yet included, and deleted ones together, in the order of the list. */
@@ -198,11 +209,25 @@ export interface Listing {
   readonly toComplete: readonly WaitingExpense[];
   /** Whether a deleted operation is among the lines. */
   readonly withDeleted: boolean;
+  /**
+   * Under « 12 mois », the lines the other filters keep before it, which the end of the list counts and offers to show: how many, of which kind, and
+   * the first day of the 12 months, which they all come before; none when there is no such line.
+   */
+  readonly older: { readonly count: number; readonly kind: Kind | 'mixed'; readonly before: string } | undefined;
+}
+
+/** The kind the operations all have, to name them by it, « mixed » when they differ; none for no operation. */
+export function commonKind(operations: readonly { readonly kind: Kind }[]): Kind | 'mixed' | undefined {
+  const [first] = operations;
+  if (first === undefined) {
+    return undefined;
+  }
+  return operations.some((operation) => operation.kind !== first.kind) ? 'mixed' : first.kind;
 }
 
 /**
  * The lines the filter keeps, `alive` and `deleted` each in the order of the list: the live operations unless the filter shows the deleted ones
- * alone, and the deleted ones it shows, merged by day and then by order of entry.
+ * alone, and the deleted ones it shows, merged by day and then by order of entry; under « 12 mois », those before it counted apart.
  */
 export function listing(
   alive: readonly ShownOperation[],
@@ -211,14 +236,36 @@ export function listing(
   me: MemberId,
   today: string,
 ): Listing {
-  if (!isActive(filter)) {
-    return {
-      lines: alive.map((operation) => ({ operation, deletion: undefined })),
-      live: alive.filter(counts),
-      toComplete: alive.filter(isToComplete),
-      withDeleted: false,
-    };
+  const period = effectivePeriod(filter);
+  if (period.kind !== DEFAULT_PERIOD.kind) {
+    return described(keptLines(alive, deleted, filter, me, today), undefined);
   }
+  // The list is in order of days, the latest first: the lines of the 12 months come before the others.
+  const { from = '' } = periodBounds(period, today);
+  const lines = keptLines(alive, deleted, { ...filter, period: { kind: 'all' } }, me, today);
+  const recent = lines.filter((line) => line.operation.date >= from);
+  const kind = commonKind(lines.slice(recent.length).map((line) => line.operation));
+  return described(recent, kind === undefined ? undefined : { count: lines.length - recent.length, kind, before: from });
+}
+
+function described(lines: ListLine[], older: Listing['older']): Listing {
+  const live = lines.filter((line) => line.deletion === undefined).map((line) => line.operation);
+  return {
+    lines,
+    live: live.filter(counts),
+    toComplete: live.filter(isToComplete),
+    withDeleted: lines.some((line) => line.deletion !== undefined),
+    older,
+  };
+}
+
+function keptLines(
+  alive: readonly ShownOperation[],
+  deleted: readonly DeletedOperation[],
+  filter: ListFilter,
+  me: MemberId,
+  today: string,
+): ListLine[] {
   const keep = keeps(filter, me, today);
   const kept = filter.deleted === 'only' ? [] : alive.filter(keep);
   // A revision of the outbox already on the server keeps an operation alive while the server's history says another phone deleted it since.
@@ -237,7 +284,7 @@ export function listing(
     lines.push({ operation, deletion: undefined });
   }
   lines.push(...gone.slice(next));
-  return { lines, live: kept.filter(counts), toComplete: kept.filter(isToComplete), withDeleted: gone.length > 0 };
+  return lines;
 }
 
 const counts = (operation: ShownOperation): operation is OperationView => !isWaiting(operation);
@@ -265,7 +312,8 @@ export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
  * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
  * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none, or over expenses
  * to complete alone, what was paid of them (`waiting`), `mine` of them expecting me; said « hors supprimées » (`deletedAside`) when deleted operations
- * are shown too, which it never counts; nothing over an empty list, nor over a filtered one of deleted operations or waiting incomes alone.
+ * are shown too, which it never counts; nothing over an empty list, unless older lines follow it without a filter, nor over a filtered one of
+ * deleted operations or waiting incomes alone.
  * `toComplete` counts the expenses to complete shown among operations that count, which its amounts leave out.
  */
 export type ListHeading =
@@ -282,11 +330,11 @@ export type ListHeading =
 /** The heading over what the filter keeps (`listing`), never counting a deleted operation; `balance` is mine. */
 export function listHeading(filter: ListFilter, shown: Listing, me: MemberId, balance: number): ListHeading {
   const { lines, live, withDeleted: deletedAside } = shown;
+  if (!isActive(filter) && (lines.length > 0 || shown.older !== undefined)) {
+    return { kind: 'balance', balance, standing: standing(balance) };
+  }
   if (lines.length === 0) {
     return { kind: 'none' };
-  }
-  if (!isActive(filter)) {
-    return { kind: 'balance', balance, standing: standing(balance) };
   }
   const toComplete = shown.toComplete.length;
   if (live.length === 0) {

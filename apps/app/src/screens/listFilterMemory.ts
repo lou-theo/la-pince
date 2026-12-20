@@ -4,7 +4,8 @@ import { type ListFilter, NO_FILTER } from '../model/listFilter.ts';
 
 /**
  * Filters of each group's list by its link's token, for as long as the app is open: kept when a group's screens unmount (another group opened,
- * then this one again), never written on the phone, so that a new opening of the app shows the whole list (docs/decisions/filtres-de-la-liste.md).
+ * then this one again), never written on the phone, so that a new opening of the app starts again from the last 12 months, without a filter set
+ * (docs/decisions/filtres-de-la-liste.md).
  */
 export type ListFilterMemory = Map<string, ListFilter>;
 

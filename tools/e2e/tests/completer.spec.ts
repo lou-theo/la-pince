@@ -1,9 +1,9 @@
 import { convertTricount } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, expectVersions, fillField, fillTitle, openAs, openTab, shownId, startExpense, synced, wake } from './app.ts';
+import { appUrl, balances, expectVersions, fillField, fillTitle, openAs, openTab, shownId, startExpense, synced, test, wake } from './app.ts';
 import { readStats, type StatsRead } from './figures.ts';
 
 /**

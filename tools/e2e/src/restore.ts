@@ -38,18 +38,19 @@ export function databaseRestore(db: Database): { readonly snapshot: () => Promis
 /**
  * Serves the snapshot and the restore to the tests, which run in other processes than the stack: `POST /snapshot`, `POST /restore`.
  */
-export async function serveRestore(db: Database): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
-  const { snapshot, restore } = databaseRestore(db);
+export async function serveRestore(database: () => Promise<Database>): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
   const server = createServer((request, response) => {
-    const action = request.method === 'POST' ? { '/snapshot': snapshot, '/restore': restore }[request.url ?? ''] : undefined;
+    const action = request.method === 'POST' ? ({ '/snapshot': 'snapshot', '/restore': 'restore' } as const)[request.url ?? ''] : undefined;
     if (action === undefined) {
       response.writeHead(404).end();
       return;
     }
-    action().then(
-      () => response.writeHead(204).end(),
-      (error: unknown) => response.writeHead(500).end(String(error)),
-    );
+    database()
+      .then((db) => databaseRestore(db)[action]())
+      .then(
+        () => response.writeHead(204).end(),
+        (error: unknown) => response.writeHead(500).end(String(error)),
+      );
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;

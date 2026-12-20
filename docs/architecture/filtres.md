@@ -18,7 +18,17 @@ Un revenu n'est jamais gardé par qui a payé, même pour qui l'a reçu (`direct
 
 Concernés (part non nulle) : tous ou au moins un ; titre comparé sans casse ni accents ; montant sur le montant payé de l'opération (le total de son effet, remises retirées), bornes incluses, lues en centimes par `enteredAmountSchema` comme la saisie, une borne illisible ignorée et signalée.
 
-Période gardée sous la forme choisie (`Period` de `src/model/dates.ts` : tout, « 30 jours », « Cette année », jours du calendrier dont le dernier facultatif), changée en jours par `periodBounds` contre le jour du téléphone (`localDay`, relu à minuit et au retour de l'app au premier plan par `src/screens/useToday.ts`), pour que « 30 jours » reste les 30 derniers jours passé minuit, puis comparée aux jours des opérations (`YYYY-MM-DD`) comme chaînes, bornes incluses.
+Période gardée sous la forme choisie (`Period` de `src/model/dates.ts` : tout, « 30 jours », « 12 mois », jours du calendrier dont le dernier facultatif), changée en jours par `periodBounds` contre le jour du téléphone (`localDay`, relu à minuit et au retour de l'app au premier plan par `src/screens/useToday.ts`), pour que « 30 jours » reste les 30 derniers jours passé minuit, puis comparée aux jours des opérations (`YYYY-MM-DD`) comme chaînes, bornes incluses.
+
+« 12 mois » (`DEFAULT_PERIOD`) est la période de `NO_FILTER`, d'où partent la liste et les Stats, et n'est pas un filtre posé (`hasAdvanced`, `isActive`) : du lendemain du même jour un an plus tôt (le 28 février pour un 29 février), sans fin, pour qu'une dépense datée plus tard reste dans la liste ; le 25/11/2026, du 26/11/2025.
+
+Sous « À compléter », « 12 mois » ne réduit rien (`effectivePeriod`) : une dépense à compléter attend quelqu'un quel que soit son âge, comme le disent le bandeau et la pastille qui les comptent ; une autre période choisie s'applique.
+
+Sous « 12 mois », `listing` met à part les lignes plus anciennes que gardent les autres filtres (`older` : leur nombre, leur type commun et le premier jour des 12 mois) ; la liste finit alors par l'intitulé « Plus d'un an » et une ligne « N dépenses plus anciennes, avant le <jour> », dont « Afficher » passe la période à « Tout » (`onShowAll`). Sur des 12 mois vides que suivent des lignes plus anciennes, ni liste vide ni message : la ligne de solde, puis cette ligne seule.
+
+La ligne du bas nomme les opérations plus anciennes comme le bouton de la feuille nomme les siennes, par le même `commonKind` : « dépenses », « remboursements » ou « revenus » quand elles sont toutes de ce type, « résultats » sinon.
+
+Après « Afficher », le focus passe à la première ligne montrée, qui suit les lignes des 12 mois, le bouton disparaissant avec la ligne du bas.
 
 Le calendrier (`DatesSheet.tsx`) tient son choix en brouillon (`src/model/calendar.ts`, grille du mois depuis le lundi, réducteur des appuis), appliqué par son bouton du bas seulement.
 
@@ -62,7 +72,7 @@ Le résumé la dit par une étiquette « Avec les supprimées » ou « Seules le
 
 ## Chiffre au-dessus de la liste
 
-Au-dessus de la liste, `listHeading` donne, sans filtre, mon solde sur tout le groupe (file d'envoi comprise, comme l'écran Soldes, vers lequel la ligne mène), masqué sur un groupe sans opération ; filtrée, un gros chiffre que seuls les critères de personnes choisissent (`headlineFocus` : « J'ai payé », « Ma part » ou « Total »), les autres critères ne faisant que réduire l'ensemble compté, ou les remboursements et les revenus quand rien d'affiché ne compte comme dépense ; rien sur une liste vide (décision [Statistiques](../decisions/statistiques.md)).
+Au-dessus de la liste, `listHeading` donne, sans filtre, mon solde sur tout le groupe (file d'envoi comprise, comme l'écran Soldes, vers lequel la ligne mène), masqué sur un groupe sans opération, mais gardé sur des 12 mois vides que suivent des opérations plus anciennes ; filtrée, un gros chiffre que seuls les critères de personnes choisissent (`headlineFocus` : « J'ai payé », « Ma part » ou « Total »), les autres critères ne faisant que réduire l'ensemble compté, ou les remboursements et les revenus quand rien d'affiché ne compte comme dépense ; rien sur une liste vide (décision [Statistiques](../decisions/statistiques.md)).
 
 Sans dépense affichée, remboursements et revenus ont chacun leur ligne, leur nombre et leur total (`apartFigures`), jamais additionnés.
 
@@ -78,7 +88,9 @@ Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée
 
 ## Mémoire et écran
 
-Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts`, une `Map` fournie par `App`) : gardés tant que l'app est ouverte, d'un écran ou d'un groupe à l'autre, jamais écrits sur le téléphone.
+Les filtres vivent en mémoire de l'app, par jeton du lien (`listFilterMemory.ts`, une `Map` fournie par `App`) : gardés tant que l'app est ouverte, d'un écran ou d'un groupe à l'autre, jamais écrits sur le téléphone, une réouverture repartant de « 12 mois » ; aucune période retenue n'est donc à reprendre d'une version à l'autre.
+
+Dans la feuille, « 12 mois » est encadré sans croix tant qu'aucune autre période n'est choisie ; la croix d'une autre, un second toucher sur elle, « Effacer » puis « Revenir aux 12 mois » dans le calendrier, « Tout effacer » et la croix du résumé y ramènent. « Tout » se nomme « Tout l'historique » dans le résumé (`periodTag`), « 12 mois » n'y a pas d'étiquette.
 
 Les pastilles « Me concerne » et « À compléter » se pressent et se relâchent chacune seule.
 
@@ -94,6 +106,12 @@ Modèle : `listFilter.test.ts` (réglage, supprimées gardées à leur dernière
 
 Écran (`ListFilters.test.tsx`) : réglage de la feuille, ligne barrée et son détail, étiquette du résumé, « Tout effacer » ; ligne « Étiquettes » absente sans étiquette, choix, recherche, résumé, Stats sous le même filtre, type supprimé ailleurs retiré du filtre, feuille des étiquettes gardée ouverte quand son dernier choix part dans un groupe resté sans étiquette ; soldes, résumé de Mes groupes et Stats inchangés avec « Avec », réglage gardé au retour des Stats. Bout en bout (`stats.spec.ts`) : en-tête « Total, hors supprimées » et Stats égaux au calcul de référence avec une supprimée par un membre et une par l'import ajoutées au groupe de démo.
 
+« 12 mois », modèle : `dates.test.ts` (bornes : passage d'année, 29 février, sans fin), `listFilter.test.ts` (départ sans être posé, lignes plus anciennes comptées sous les autres filtres, aucune sous une autre période, solde gardé sur des 12 mois vides, dépense à compléter ancienne gardée sous « À compléter »).
+
+« 12 mois », écran (`ListFilters.test.tsx`) : encadré sans croix, « 30 jours » et « Tout » ramenés à lui par leur croix ou un second toucher, calendrier vidé qui y ramène ; bas de liste « Plus d'un an » (nombre et jour, pastilles et solde gardés, « Afficher » qui pose « Tout l'historique », croix du résumé qui y revient, focus sur la première ligne montrée, nombre qui suit « Me concerne », mot qui suit le type, aucune ligne sous une recherche qui n'en garde pas). Bout en bout (`filters.spec.ts`) : lignes des 12 mois et plus anciennes égales au corpus, « Afficher » puis la croix.
+
+Les specs de bout en bout prennent le `test` de `tests/app.ts`, qui met chaque contexte du navigateur, celui du test et ceux qu'il ouvre pour un second téléphone, au 24/11/2026, l'heure avançant de là : « 12 mois » garde le corpus entier quel que soit le jour où elles tournent. Les budgets de performance gardent le `test` de Playwright et l'heure réelle : son horloge simule aussi `performance.now`, qui fausse leurs mesures (ouverture hors ligne lue à 1 200 ms au lieu de moins de 550). De même `update.spec.ts`, qui ne lit aucune liste du groupe : sous cette horloge, la page n'a plus l'entrée de première peinture que l'un de ses tests mesure. Un instant comparé à ce qu'écrit l'app se lit dans la page (`page.evaluate`), pas dans le processus du test.
+
 Bout en bout (`etiquettes-filtres.spec.ts`, groupe `tags-filters`, étiquettes de `seedTags`) : Rallye dans la liste, le résumé et les Stats, l'archivée Livraison, « Sans catégorie » sur toutes les dépenses du groupe de démo, aucun résultat parmi les remboursements.
 
-Captures : `filtres-supprimees-feuille`, `liste-avec-supprimees`, `liste-seules-supprimees`, `liste-avec-supprimees-sombre` ; `filtres-etiquettes-ligne`, `filtres-etiquettes-choix`, `filtres-etiquettes-choix-sombre`, `filtres-etiquettes-resume` (sur les étiquettes de `withTags`).
+Captures : `liste-plus-d-un-an` ; `filtres-supprimees-feuille`, `liste-avec-supprimees`, `liste-seules-supprimees`, `liste-avec-supprimees-sombre` ; `filtres-etiquettes-ligne`, `filtres-etiquettes-choix`, `filtres-etiquettes-choix-sombre`, `filtres-etiquettes-resume` (sur les étiquettes de `withTags`).

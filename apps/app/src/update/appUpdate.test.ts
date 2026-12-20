@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
-import { ASK_AGAIN_MS, startAppUpdate } from './appUpdate.ts';
+import { ASK_AGAIN_MS, followAppUpdates, MAX_LOOKS, startAppUpdate, watchAppVersion } from './appUpdate.ts';
 
 interface FakeHostOptions {
   readonly controlled?: boolean;
@@ -64,6 +64,7 @@ function fakeHost({ controlled = true, visibility = 'visible', update = vi.fn(()
       page.dispatchEvent(new Event('visibilitychange'));
     },
     updateCalls: update,
+    registration,
     /** The browser finds a new service worker, which starts installing. */
     found: (next = worker('installing')) => {
       registration.installing = next;
@@ -128,6 +129,106 @@ describe('startAppUpdate', () => {
     show('visible');
     await vi.waitFor(() => {
       expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the version of the app the API names', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('keeps the first one, and looks for a new version once for each other one that brings one', async () => {
+      const { update, updateCalls, found } = fakeHost();
+      update.served('v1');
+      update.served('v1');
+      update.served('v2');
+      found();
+      await settle();
+      update.served('v2');
+      update.served('v1');
+      update.served('v3');
+      await vi.waitFor(() => {
+        expect(updateCalls).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('looks again at the next answer when the browser found nothing new, the instance still serving its former service worker', async () => {
+      const { update, updateCalls, found } = fakeHost();
+      update.served('v1');
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
+      update.served('v2');
+      found();
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing for answers that name none, before or after the first one', async () => {
+      const { update, getRegistration } = fakeHost();
+      update.served(null);
+      update.served('v1');
+      update.served(null);
+      await settle();
+      expect(getRegistration).not.toHaveBeenCalled();
+    });
+
+    it('looks again at the next answer when the server could not be reached', async () => {
+      const update = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(undefined);
+      const { update: appUpdate, updateCalls, found } = fakeHost({ update });
+      appUpdate.served('v1');
+      appUpdate.served('v2');
+      await vi.waitFor(() => {
+        expect(updateCalls).toHaveBeenCalledOnce();
+      });
+      await settle();
+      appUpdate.served('v2');
+      found();
+      await settle();
+      appUpdate.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops looking for a version that never brings a new service worker, and looks for the next one', async () => {
+      const { update, updateCalls } = fakeHost();
+      update.served('v1');
+      for (let i = 0; i < MAX_LOOKS + 2; i += 1) {
+        update.served('v2');
+        await settle();
+      }
+      expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS);
+      update.served('v3');
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(MAX_LOOKS + 1);
+    });
+
+    it('does not look again while the new service worker found earlier is on its way, out of the registration', async () => {
+      const { update, updateCalls, found, registration } = fakeHost();
+      await settle();
+      update.served('v1');
+      found();
+      registration.installing = null;
+      update.served('v2');
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
+    });
+
+    it('does not look again while the version found waits for an entry to be done', async () => {
+      const { update, updateCalls, newVersion, reload } = fakeHost();
+      update.served('v1');
+      update.hold();
+      newVersion();
+      update.served('v2');
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
     });
   });
 
@@ -274,6 +375,37 @@ describe('startAppUpdate', () => {
       await settle();
       found();
       expect(told).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('watchAppVersion', () => {
+  it('hands the answer over as it came, without a page that follows new versions', async () => {
+    const answer = new Response('{}', { headers: { 'App-Version': 'v1' } });
+    const fetchFn = vi.fn(() => Promise.resolve(answer));
+    expect(await watchAppVersion(fetchFn)('/api/groups/t', { method: 'GET' })).toBe(answer);
+    expect(fetchFn).toHaveBeenCalledExactlyOnceWith('/api/groups/t', { method: 'GET' });
+  });
+
+  it('tells the page that follows new versions the version each answer names', async () => {
+    const update = vi.fn(() => Promise.resolve());
+    const registration = Object.assign(new EventTarget(), { update, waiting: null, installing: null });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: Object.assign(new EventTarget(), {
+        controller: null,
+        getRegistration: () => Promise.resolve(registration),
+        ready: Promise.resolve(registration),
+      }),
+    });
+    followAppUpdates();
+    const answering = (version: string) => () => Promise.resolve(new Response('{}', { headers: { 'App-Version': version } }));
+    await watchAppVersion(answering('v1'))('/api/groups/t');
+    await watchAppVersion(answering('v1'))('/api/groups/t');
+    expect(update).not.toHaveBeenCalled();
+    await watchAppVersion(answering('v2'))('/api/groups/t');
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledOnce();
     });
   });
 });

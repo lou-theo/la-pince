@@ -1,9 +1,9 @@
 import { convertTricount } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
 
 test('a revision the server refuses leaves the outbox without notice, the others going through', async ({ page, context, browser }, info) => {
   const token = tokenFor(info.project.name, 'refusal');

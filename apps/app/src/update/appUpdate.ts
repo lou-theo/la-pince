@@ -1,6 +1,8 @@
+import { APP_VERSION_HEADER } from '@la-pince/core';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
+import type { Fetch } from '../sync/client.ts';
 
 /** The browser's APIs that bring a new version of the app into the open page, so that tests hand it fake ones. */
 export interface UpdateHost {
@@ -17,7 +19,15 @@ export interface AppUpdate {
   readonly hold: () => () => void;
   readonly installing: () => boolean;
   readonly subscribe: (listener: () => void) => () => void;
+  /** Hears the version of the app an answer of the API names (`APP_VERSION_HEADER`), `null` when it names none. */
+  readonly served: (version: string | null) => void;
 }
+
+/**
+ * How many times a page looks for each version answers of the API name: four syncs of a page left open, a minute and a half apart from the first,
+ * about how long a deployment may take to reach every request (seen right after deployments, not measured).
+ */
+export const MAX_LOOKS = 4;
 
 /** How long a new service worker may stay installed before the page asks it again to take over: it is activated within milliseconds otherwise. */
 export const ASK_AGAIN_MS = 1_000;
@@ -25,7 +35,8 @@ export const ASK_AGAIN_MS = 1_000;
 /**
  * Brings a new version of the app into the open page: the new service worker takes over as soon as it is installed (`src/sw/sw.ts`), and the page
  * then reloads to run its code, at once or as soon as no entry is held. The browser looks for a new version on its own only when the app starts:
- * the page asks again each time it comes back to the foreground, an installed app being left in the background for days.
+ * the page asks again each time it comes back to the foreground, an installed app being left in the background for days, and as soon as an answer
+ * of the API names a version other than the first one it read, a page left open on screen possibly never coming back to the foreground.
  */
 export function startAppUpdate(host: UpdateHost): AppUpdate {
   let holds = 0;
@@ -126,15 +137,55 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
       askAgain(registration.installing);
     });
   });
+  // Gives the registration once the browser has looked: a new service worker it found is installing by then.
+  const lookForUpdate = () =>
+    host.serviceWorker.getRegistration().then(async (registration) => {
+      await registration?.update();
+      return registration;
+    });
   host.document.addEventListener('visibilitychange', () => {
     if (host.document.visibilityState === 'visible') {
       // Offline, or the server unreachable: the next return tries again.
-      void host.serviceWorker
-        .getRegistration()
-        .then((registration) => registration?.update())
-        .catch(() => undefined);
+      void lookForUpdate().catch(() => undefined);
     }
   });
+
+  // Looked for once per version named, rather than at each answer while it differs: a sync every 30 s would otherwise fetch the service worker
+  // again each time while an entry holds the reload of the version already found. A look that fails, or finds nothing new while no new version is
+  // on its way (an instance still serving its former service worker right after a deployment), is tried again at the next answer, up to
+  // `MAX_LOOKS` times: a first answer read from a Worker not yet deployed, the page running the new version, would otherwise never stop them.
+  let startVersion: string | undefined;
+  let lookedFor: string | undefined;
+  const looks = new Map<string, number>();
+  const served = (version: string | null) => {
+    if (version === null) {
+      return;
+    }
+    if (startVersion === undefined) {
+      startVersion = version;
+      return;
+    }
+    if (version === startVersion || version === lookedFor) {
+      return;
+    }
+    const done = looks.get(version) ?? 0;
+    if (done === MAX_LOOKS) {
+      return;
+    }
+    looks.set(version, done + 1);
+    lookedFor = version;
+    const lookAgain = () => {
+      if (lookedFor === version) {
+        lookedFor = undefined;
+      }
+    };
+    void lookForUpdate().then((registration) => {
+      const found = (registration?.installing ?? registration?.waiting ?? null) !== null;
+      if (!found && coming === null && !ready) {
+        lookAgain();
+      }
+    }, lookAgain);
+  };
 
   return {
     hold: () => {
@@ -157,6 +208,7 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
         listeners.delete(listener);
       };
     },
+    served,
   };
 }
 
@@ -173,6 +225,15 @@ export function followAppUpdates(): void {
       },
     });
   }
+}
+
+/** The fetch of the API client, telling the page which version of the app each answer names; without `followAppUpdates`, a plain fetch. */
+export function watchAppVersion(fetchFn: Fetch): Fetch {
+  return async (url, init) => {
+    const response = await fetchFn(url, init);
+    current?.served(response.headers.get(APP_VERSION_HEADER));
+    return response;
+  };
 }
 
 /** Keeps a new version from reloading the page until the returned function is called: a request that must outlive its screen. */

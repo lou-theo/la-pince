@@ -1,10 +1,10 @@
 import { convertTricount, entrySchema, operationIdSchema } from '@la-pince/core';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, enterExpense, openAs, synced, wake } from './app.ts';
+import { balances, enterExpense, openAs, synced, test, wake } from './app.ts';
 
 test('an expense entered offline, after a restart without network, reaches another browser with balances equal to the cent', async ({
   page,

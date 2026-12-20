@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, enterExpense, openAs, synced, wake } from './app.ts';
+import { appUrl, balances, cents, enterExpense, openAs, synced, test, wake } from './app.ts';
 
 const stored = (page: Page, key: string) => page.evaluate((name) => localStorage.getItem(name), key);
 

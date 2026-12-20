@@ -2,7 +2,7 @@ import type { MemberId, TagTypeId } from '@la-pince/core';
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { fullDay, monthDay, monthName } from '../model/dates.ts';
+import { DEFAULT_PERIOD, fullDay, monthDay, monthName } from '../model/dates.ts';
 import { spendingFigures } from '../model/figures.ts';
 import { filterOperations, isActive, type ListFilter, withoutDeleted } from '../model/listFilter.ts';
 import { selectionOrder } from '../model/members.ts';
@@ -80,8 +80,7 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
     );
   }
   if (span === undefined) {
-    const empty = view.operations.length === 0 || !isActive(filter);
-    return <p className={layout.muted}>{empty ? m.operations_empty() : kept.length === 0 ? m.filters_empty() : m.stats_only_reimbursements()}</p>;
+    return <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>;
   }
   const isMe = person === view.me;
   const name = memberOf(view, person).name;
@@ -93,7 +92,7 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
         <dl className={styles.total}>
           <dt className={styles.label}>{m.stats_spent()}</dt>
           <dd className={styles.big}>{formatCents(figures.total)}</dd>
-          <dd className={styles.note}>{spanText(figures.count, span)}</dd>
+          <dd className={styles.note}>{spanText(figures.count, filter.period.kind === DEFAULT_PERIOD.kind ? 'last12' : span)}</dd>
         </dl>
         <dl className={styles.pair}>
           <div>
@@ -139,8 +138,23 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
   );
 }
 
-/** « 250 dépenses depuis le 25 novembre 2025 », « 119 dépenses du 1 septembre au 29 novembre 2026 »: the year once, on the last day. */
-function spanText(count: number, { from, to }: StatsSpan): string {
+/** Why no statistics show: no operation at all, no expense within « 12 mois » without a filter, none within the filters, or no expense among them. */
+function emptyText(noOperation: boolean, filtered: boolean, noneKept: boolean): string {
+  if (noOperation) {
+    return m.operations_empty();
+  }
+  if (!filtered) {
+    return m.stats_empty_last12();
+  }
+  return noneKept ? m.filters_empty() : m.stats_only_reimbursements();
+}
+
+/** The number of expenses and the days they cover: « sur les 12 derniers mois » under the period the list starts from, otherwise « 250 dépenses depuis le 25 novembre 2025 », « 119 dépenses du 1 septembre au 29 novembre 2026 »: the year once, on the last day. */
+function spanText(count: number, span: StatsSpan | 'last12'): string {
+  if (span === 'last12') {
+    return count === 1 ? m.stats_count_last12_one() : m.stats_count_last12({ count: String(count) });
+  }
+  const { from, to } = span;
   if (to === undefined) {
     const day = fullDay(from);
     return count === 1 ? m.stats_count_since_one({ day }) : m.stats_count_since({ count: String(count), day });
@@ -166,6 +180,9 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
+// Half the width of a year in its font, measured on a capture, and the space a year keeps before that of a January after it.
+const YEAR_HALF = 12;
+const YEAR_SPACE = 5;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
 const PEAK_HALF_LABEL = 25;
 // Months shown on the width of the card; more scroll sideways, the last month in view.
@@ -235,7 +252,17 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
               <text className={styles.axis} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
                 {label?.text}
               </text>
-              {label?.year === undefined ? null : (
+              {label?.year === undefined ? null : labels[index + 1]?.year !== undefined ? (
+                // Before the year of a January: centered when there is room, otherwise moved left, over what is before it, off that year.
+                <text
+                  className={`${styles.axis ?? ''} ${styles.year ?? ''}`}
+                  x={round(x + bar / 2 + Math.min(YEAR_HALF, step - YEAR_HALF - YEAR_SPACE))}
+                  y={YEAR_Y}
+                  textAnchor="end"
+                >
+                  {label.year}
+                </text>
+              ) : (
                 <text className={`${styles.axis ?? ''} ${styles.year ?? ''}`} x={round(x + bar / 2)} y={YEAR_Y} textAnchor="middle">
                   {label.year}
                 </text>

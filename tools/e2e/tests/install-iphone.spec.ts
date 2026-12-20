@@ -1,7 +1,7 @@
-import { devices, expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, chooseMember } from './app.ts';
+import { appUrl, chooseMember, test } from './app.ts';
 
 // User agents of real iPhones: under iOS 26, Safari keeps saying `OS 18_6` and tells its generation by `Version/26` alone.
 const safari18 =

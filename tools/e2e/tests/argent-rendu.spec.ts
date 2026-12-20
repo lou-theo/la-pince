@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, fillField, openAs, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillField, openAs, synced, test, wake } from './app.ts';
 
 // A phone, whose sheet lays its buttons over the links that open it.
 test.use({ viewport: { width: 390, height: 664 } });

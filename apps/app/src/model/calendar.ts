@@ -1,4 +1,4 @@
-import type { Period } from './dates.ts';
+import { DEFAULT_PERIOD, type Period } from './dates.ts';
 
 // Months are `YYYY-MM`, days `YYYY-MM-DD`: both compare as strings.
 
@@ -60,10 +60,10 @@ export function draftOf(period: Period): DaysDraft {
   return period.to === undefined ? { from: period.from, editing: 'from' } : { from: period.from, to: period.to, editing: 'from' };
 }
 
-/** The period a draft applies: the days picked, or no period once cleared. */
+/** The period a draft applies: the days picked, or back to « 12 mois » once cleared. */
 export function periodOf(draft: DaysDraft): Period {
   if (draft.from === undefined) {
-    return { kind: 'all' };
+    return DEFAULT_PERIOD;
   }
   return draft.to === undefined ? { kind: 'days', from: draft.from } : { kind: 'days', from: draft.from, to: draft.to };
 }

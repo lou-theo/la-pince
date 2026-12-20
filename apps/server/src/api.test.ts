@@ -1,5 +1,6 @@
 import {
   apiErrorSchema,
+  APP_VERSION_HEADER,
   changesQuerySchema,
   type ChangesResponse,
   changesResponseSchema,
@@ -174,6 +175,11 @@ describe('GET /api/groups/:token', () => {
 
   it('answers group_not_found for an unknown link', async () => {
     expect(await errorOf(await server.fetch(`/api/groups/${'z'.repeat(32)}`))).toStrictEqual([404, 'group_not_found']);
+  });
+
+  it('names no version of the app when the Worker was published without one, as in development', async () => {
+    const { token } = await newGroup();
+    expect((await server.fetch(`/api/groups/${token}`)).headers.get(APP_VERSION_HEADER)).toBeNull();
   });
 });
 

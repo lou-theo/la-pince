@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, cents, openAs, openTab, synced, wake } from './app.ts';
+import { balances, cents, openAs, openTab, synced, test, wake } from './app.ts';
 
 /** Opens the sheet of a member from the grid of the group, from my page. */
 async function openSheetOf(page: Page, me: string, member: string): Promise<void> {

@@ -1,9 +1,9 @@
 import { computeBalances, computeEffect, convertTricount, honouredReferents, suggestTransfers } from '@la-pince/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, cents, openAs, withoutMark } from './app.ts';
+import { appUrl, cents, openAs, test, withoutMark } from './app.ts';
 
 /** Opens the sheet of a member from the grid of the group, from my page. */
 async function openSheetOf(page: Page, me: string, member: string): Promise<void> {

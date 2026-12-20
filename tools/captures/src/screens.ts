@@ -551,7 +551,7 @@ const deletedList =
     }
   };
 
-// The choices of the period in the sheet, « 30 jours », « Cette année » then « Dates », absent before them; the days of the calendar over it.
+// The choices of the period in the sheet, « Dates » last, absent before them; the days of the calendar over it.
 const periodChoices = 'dialog[open] section > div > span > button[aria-pressed]';
 const calendarDays = `${memberGrid} button[data-place]`;
 
@@ -562,7 +562,7 @@ const calendarDays = `${memberGrid} button[data-place]`;
 const pickDays = async (page: Page, demo: Demo): Promise<void> => {
   await page.clock.setFixedTime(new Date('2026-11-29T12:00:00'));
   await openFilterSheet(page, demo);
-  await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
+  await page.locator(periodChoices).last().click({ timeout: 2000 });
   await page.locator(calendarDays).nth(2).click();
   await page.locator(calendarDays).nth(15).click();
 };
@@ -572,7 +572,7 @@ const chosenDays = async (page: Page, demo: Demo): Promise<void> => {
   await pickDays(page, demo);
   await page.locator(`${memberGrid} > div > button:last-child`).click();
   await page.locator(memberGrid).waitFor({ state: 'detached' });
-  await page.locator(periodChoices).nth(2).scrollIntoViewIfNeeded();
+  await page.locator(periodChoices).last().scrollIntoViewIfNeeded();
 };
 
 const statsTab = 'nav a[href$="/statistiques"]';
@@ -2985,6 +2985,19 @@ export const screens: readonly Screen[] = [
       await page.locator(periodChoices).first().click({ timeout: 2000 });
       await page.locator('dialog[open] > div > button:last-child').click();
       await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+    },
+  },
+  {
+    name: 'liste-plus-d-un-an',
+    label: 'Bas de la liste : les dépenses de plus d’un an',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      // The 12 months start on 30 November 2025: the corpus's first expense is older.
+      await page.clock.setFixedTime(new Date('2026-11-29T12:00:00'));
+      await chooseFirstMember(page, demo);
+      await page.locator('main a[href*="/operations/"]').first().waitFor();
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
     },
   },
   { name: 'filtres-resume', label: 'Liste filtrée : résumé et en-tête', reach: filteredList },

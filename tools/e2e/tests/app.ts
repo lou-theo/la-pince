@@ -1,5 +1,5 @@
 import { changesResponseSchema } from '@la-pince/core';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, test as base } from '@playwright/test';
 
 export const appUrl = (): string => {
   const url = process.env.E2E_APP_URL;
@@ -32,6 +32,35 @@ export async function chooseMember(page: Page, member: string): Promise<void> {
   }
   await expect(chosen).toBeVisible();
 }
+
+// The last day of the demo corpus but one: « 12 mois », where the list and the statistics start, then keeps the whole corpus (25 November 2025 to
+// 25 November 2026), whatever the day of the run.
+const DEMO_DAY = '2026-11-24T12:00:00';
+
+/**
+ * The test of the specs that read the demo group: every browser context, the test's and those it opens, starts on `DEMO_DAY`, its time running on
+ * from there. Never for a budget: Playwright's clock fakes `performance.now` too, which skews the times measured.
+ */
+export const test = base.extend<{ demoDay: undefined }>({
+  demoDay: [
+    async ({ context, browser }, use) => {
+      await context.clock.setSystemTime(DEMO_DAY);
+      const newContext = browser.newContext.bind(browser);
+      // The contexts a test opens itself, as a second phone, set on the same day: `newContext` wrapped for the time of the test.
+      browser.newContext = async (options) => {
+        const opened = await newContext(options);
+        await opened.clock.setSystemTime(DEMO_DAY);
+        return opened;
+      };
+      try {
+        await use(undefined);
+      } finally {
+        browser.newContext = newContext;
+      }
+    },
+    { auto: true },
+  ],
+});
 
 /** Opens the group of a link as one of its members, and waits for the service worker to control the page, so that it can reload offline. */
 export async function openAs(page: Page, token: string, member: string): Promise<void> {

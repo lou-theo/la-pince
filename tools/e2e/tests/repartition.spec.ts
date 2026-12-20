@@ -1,8 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, fillTitle, openAs, openTab, synced } from './app.ts';
+import { balances, fillTitle, openAs, openTab, synced, test } from './app.ts';
 
 /** The balances once an expense paid by `payer` charges each member their share, in cents. */
 function after(before: ReadonlyMap<string, number>, payer: string, shares: Readonly<Record<string, number>>): Map<string, number> {
