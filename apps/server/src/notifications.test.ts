@@ -302,7 +302,9 @@ describe('queueNotifications', () => {
       .flat()
       .map(({ endpoint, message }) => [
         phonesOf.findIndex((request) => request.subscription.endpoint === endpoint),
-        `${String(message.count)} ${message.notices.map((notice) => `${notice.kind} ${notice.title}`).join(', ')}`,
+        message.type === 'operations'
+          ? `${String(message.count)} ${message.notices.map((notice) => `${notice.kind} ${notice.title}`).join(', ')}`
+          : '',
       ]);
     expect(byPhone).toStrictEqual([
       [0, '1 added Pizza'],
@@ -387,7 +389,12 @@ describe('queueNotifications', () => {
       lines: Object.entries(amounts).map(([member, amount]) => ({ member, amount })),
     });
     const kinds = (batches: readonly NotificationMessage[][]) =>
-      batches.flat().map(({ member, message }) => [member, message.notices.map((notice) => [notice.kind, notice.operationId])]);
+      batches
+        .flat()
+        .map(({ member, message }) => [
+          member,
+          message.type === 'operations' ? message.notices.map((notice) => [notice.kind, notice.operationId]) : [],
+        ]);
 
     it('asks those it waits for, then tells everyone but the last to answer that it is complete', async () => {
       const groupId = await newGroup();
@@ -519,7 +526,7 @@ describe('queueNotifications', () => {
     );
     expect(await queueNotifications(notifier, groupId, written, 'https://pince.example')).toBe(1);
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect([message.count, message.notices.map((notice) => notice.operationId)]).toStrictEqual([
+    expect(message.type === 'operations' ? [message.count, message.notices.map((notice) => notice.operationId)] : []).toStrictEqual([
       7,
       ['n3-op0', 'n3-op1', 'n3-op2', 'n3-op3', 'n3-op4'],
     ]);
@@ -538,7 +545,7 @@ describe('queueNotifications', () => {
     }));
     expect(await queueNotifications(notifier, groupId, await write(groupId, ops), 'https://pince.example')).toBe(1);
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect([message.count, message.notices.length < 5]).toStrictEqual([5, true]);
+    expect(message.type === 'operations' ? [message.count, message.notices.length < 5] : []).toStrictEqual([5, true]);
     expect(new TextEncoder().encode(JSON.stringify(message)).byteLength).toBeLessThanOrEqual(MAX_PUSH_BYTES);
   });
 
@@ -566,7 +573,7 @@ describe('queueNotifications', () => {
     const { batches, notifier } = fakeQueue();
     await queueNotifications(notifier, groupId, written, 'https://pince.example');
     const message = pushMessageSchema.parse(batches[0]?.[0]?.message);
-    expect(message.notices[0]).toMatchObject({ authorName: 'tom' });
+    expect(message.type === 'operations' ? message.notices[0] : undefined).toMatchObject({ authorName: 'tom' });
   });
 
   // docs/decisions/notifications.md (g): past the 13 members of the largest group seen, and past one `sendBatch`.
