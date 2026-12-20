@@ -46,10 +46,6 @@ case "$*" in
     answer "$(jq_of "$@")" '{"jobs":[{"id":1,"name":"e2e (webkit)","conclusion":"failure"},{"id":3,"name":"controles","conclusion":"failure"}]}' ;;
   *attempts/6/jobs*)
     answer "$(jq_of "$@")" '{"jobs":[{"id":11,"name":"e2e (webkit)","conclusion":"success"},{"id":13,"name":"controles","conclusion":"failure"}]}' ;;
-  "label create"*) ;;
-  "issue edit"*)
-    [ "${FAKE_FAIL-}" != issue-edit ] || exit 1
-    echo "edit $* with $GH_TOKEN" >> "$GH_LOG" ;;
   "project view"*)
     [ "${GH_TOKEN-}" = kanban-token ] || { echo 'HTTP 401: Bad credentials' >&2; exit 1; }
     answer "$(jq_of "$@")" '{"id":"project-1"}' ;;
@@ -63,7 +59,7 @@ case "$*" in
   "project item-edit"*)
     [ "${FAKE_FAIL-}" != item-edit ] || exit 1
     echo "move $* with $GH_TOKEN" >> "$GH_LOG" ;;
-  "issue list"*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
+  "issue list --type Instable "*) echo '[{"number":7,"title":"Test instable : tests/b.spec.ts › an expense deleted"}]' ;;
   "issue create"*)
     echo "create $* with $GH_TOKEN" >> "$GH_LOG"
     echo "https://github.com/o/r/issues/9" ;;
@@ -86,14 +82,13 @@ fail() {
 # a unit test failed is read in the log of its job; other jobs are ignored.
 run 1 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 6 ] || fail 'six writes expected'
-grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --label instable --body Contexte : Échec sur main, job `e2e (webkit)` : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
+grep -q '^create issue create --title Test instable : tests/a.spec.ts › a tag renamed --type Instable --body Contexte : Échec sur main, job `e2e (webkit)` : https://github.com/o/r/actions/runs/5 (tentative 1)' "$dir/log" || fail 'issue of a.spec.ts not created'
 grep -q '^comment issue comment 9 --body Échec sur main, job `e2e (chromium)` : .* `e2e-chromium`' "$dir/log" || fail 'second engine not commented on the issue just created'
 grep -q '^comment issue comment 7 --body Échec sur main, job `e2e (webkit)`' "$dir/log" || fail 'open issue of b.spec.ts not commented'
-grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --label instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
+grep -q '^create issue create --title Test instable : apps/app/src/screens/E.test.tsx › the deletion > deletes it, found in the picker --type Instable --body Contexte : Échec sur main, job `controles` : https://github.com/o/r/actions/runs/5 (tentative 1).$' "$dir/log" || fail 'issue of the unit test not created'
 grep -q '^create issue create --title Test instable : packages/core/src/a.test.ts › splits 100% to the cent ' "$dir/log" || fail 'issue of a test of a package without projects not created'
 grep -q '^create issue create --title Test instable : apps/app/src/a.browser.test.ts › reads a capture ' "$dir/log" || fail 'issue of a test of the app in a browser not created'
-# With the kanban's token, each issue opened has the type Run and goes to « À cadrer »; without it, or with one refused, the type only.
-[ "$(grep -c '^edit issue edit https://github.com/o/r/issues/9 --type Run' "$dir/log")" -eq 4 ] || fail 'type Run expected on each issue opened'
+# With the kanban's token, each issue opened goes to « À cadrer »; without it, or with one refused, it stays out of the kanban.
 grep -q '^add ' "$dir/log" && fail 'kanban written without its token'
 grep -q '^::warning::No KANBAN_TOKEN' "$dir/out" || fail 'warning expected without the kanban token'
 KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
@@ -104,7 +99,7 @@ grep ' with kanban-token$' "$dir/log" | grep -qvE '^(add|move) ' && fail 'kanban
 KANBAN_TOKEN=expired KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
 [ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" || fail 'issues expected without the kanban when its token is refused'
 grep -q '^::warning::Project 2 of o, or its column « À cadrer », not read' "$dir/out" || fail 'warning expected for a refused token'
-# A column it no longer has, a card or a type refused: the issues are still filed, each failure told.
+# A column it no longer has, or a card refused: the issues are still filed, each failure told.
 FAKE_FAIL=status KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
 [ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && ! grep -q '^add ' "$dir/log" && grep -q '^::warning::Project 2' "$dir/out" ||
   fail 'issues expected out of the kanban without « À cadrer »'
@@ -112,15 +107,13 @@ FAKE_FAIL=item-add KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run
 [ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'not added to the kanban' "$dir/out")" -eq 4 ] || fail 'a card refused told for each issue'
 FAKE_FAIL=item-edit KANBAN_TOKEN=kanban-token KANBAN_OWNER=o KANBAN_PROJECT=2 run 1 'Échec sur main'
 [ "$(grep -c '^add ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'not put in « À cadrer »' "$dir/out")" -eq 4 ] || fail 'a column refused told for each card'
-FAKE_FAIL=issue-edit run 1 'Échec sur main'
-[ "$(grep -c '^create ' "$dir/log")" -eq 4 ] && [ "$(grep -c 'type Run not set' "$dir/out")" -eq 4 ] || fail 'a type refused told for each issue'
 # An attempt without a failed test job writes nothing.
 run 2 'Réussi à la relance'
 [ ! -s "$dir/log" ] || fail 'nothing expected'
 # A job cut by its time limit, no test named, gets an issue of its own; one cancelled by a newer push gets none.
 run 3 'Échec sur main'
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 1 ] || fail 'one write expected'
-grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --label instable' "$dir/log" || fail 'issue of the job not created'
+grep -q '^create issue create --title Test instable : job e2e (webkit), sans test nommé --type Instable' "$dir/log" || fail 'issue of the job not created'
 # On a PR, a job failing again at the re-run says nothing of its tests: only the one that passed is read.
 run 5 'Échec sur une PR, réussi à la relance' 6
 [ "$(grep -cE '^(create|comment) ' "$dir/log")" -eq 3 ] || fail 'three writes expected, the end-to-end job only'

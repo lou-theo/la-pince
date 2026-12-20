@@ -127,7 +127,7 @@ jobs:
           # A job re-run that fails again replaces the trace of the attempt before it; one that passes uploads nothing and leaves it.
           overwrite: true
 
-  # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is taken as unstable: it gets its issue, labelled `instable`.
+  # A test that fails on main, where its PR passed, or whose job passes once re-run on a PR, is taken as unstable: it gets its issue, of type `Instable`.
   instables:
     name: instables
     needs: [controles, e2e]
