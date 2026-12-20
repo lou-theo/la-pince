@@ -3347,6 +3347,25 @@ export const screens: readonly Screen[] = [
       await scrollToBlock(page, 2);
     },
   },
+  {
+    name: 'stats-touche-partage',
+    label: 'Statistiques : une ligne de « Avec qui je partage le plus » touchée, ses montants au centime et le lien vers nos dépenses en commun',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await page.locator('main section').nth(3).locator('button[aria-pressed]').first().click({ timeout: 2000 });
+      await scrollToBlock(page, 3);
+    },
+  },
+  {
+    name: 'stats-touche-tailles',
+    label: 'Statistiques : une taille des dépenses touchée, sa ligne et son segment de la bande, et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      // « 25 à 50 € ».
+      await page.locator('main section').nth(4).locator('button[aria-pressed]').nth(2).click({ timeout: 2000 });
+      await scrollToBlock(page, 4);
+    },
+  },
   { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
   { name: 'stats-autre', label: "Statistiques d'un autre membre", reach: openStatsOfOther },
   {
@@ -3395,6 +3414,13 @@ export const screens: readonly Screen[] = [
     ...openTagRing({}, async (page) => {
       await page.locator(`${tagRing} button[aria-expanded]`).click();
       await page.locator(`${tagRing} button[aria-expanded="true"]`).scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: 'stats-touche-etiquette',
+    label: 'Statistiques : par étiquette, une ligne touchée, sa tranche de l’anneau en avant et le lien vers ses dépenses',
+    ...openTagRing({}, async (page) => {
+      await page.locator(`${tagRing} button[aria-pressed]`).first().click({ timeout: 2000 });
     }),
   },
   {
