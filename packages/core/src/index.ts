@@ -1,5 +1,5 @@
 export { type Cents, centsSchema, enteredAmountSchema, MAX_CENTS, type SignedCents } from './amount.ts';
-export { type Balance, computeBalances } from './balances.ts';
+export { type Balance, balanceHistory, balancesOn, type BalanceStep, computeBalances, type DatedEffect } from './balances.ts';
 export { completedEntry, type Completion, completionOf, fullEntry } from './completion.ts';
 export { type Conflict, conflictSchema } from './conflict.ts';
 export { computeEffect, type Effect, type Payment, paymentsOf, type Share } from './effect.ts';

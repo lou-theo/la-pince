@@ -64,6 +64,14 @@ Repères : `operationEffect`.
 
 Un revenu compte en sens inverse (`computeBalances`) : qui l'a reçu doit aux autres ce qui leur revient. Une dépense suivie d'un revenu de même payeur et de mêmes parts ramène donc les soldes à ceux d'avant, au centime, remises, parts négatives et co-payeurs compris ; la propriété est testée sur les deux versions de saisie.
 
+**Historique des soldes** (`balanceHistory`) : les soldes à la fin de chaque jour qui a des opérations, du plus ancien au plus récent, chaque opération à sa date de dépense (`date`), jamais à son heure d'enregistrement (`recordedAt`), absente de bien des versions. Le solde d'un jour cumule toutes les opérations jusqu'à ce jour inclus, depuis le début du groupe : une période ne choisit que les jours lus, jamais les opérations comptées.
+
+L'historique additionne les effets comme `computeBalances`, par la même fonction : son dernier point est, au centime et par construction, le solde de l'écran Soldes, à condition de recevoir les mêmes opérations que lui, les opérations qui comptent de l'app (`operations` de `groupTotals`, sans dépense à compléter, revenu qui l'attend ni opération supprimée).
+
+Une opération datée après le jour lu n'y compte pas, alors que l'écran Soldes la compte : avec une dépense datée dans le futur, les soldes lus à aujourd'hui diffèrent du dernier point.
+
+Il ne garde qu'un point par jour qui a des opérations, pas un par jour du calendrier : un historique de plusieurs années se calcule en un tri et un passage sur les opérations, chaque point gardant une copie des soldes de tous les membres apparus. `balancesOn` lit les soldes d'un jour quelconque par recherche dichotomique, ceux du dernier point à cette date ou avant, aucun avant la première opération ; une courbe jour par jour ou des soldes de fin de semaine sont autant de lectures, sans recalcul. Un membre manque des points antérieurs à sa première opération : son solde y vaut 0, comme pour `computeBalances`.
+
 **Argent rendu sur une dépense** (`refundShares`, `src/refund.ts`) : un revenu se partage en proportion de ce qui reste à rendre à chacun, sa part de la dépense moins ce que les autres revenus lui ont rendu ; au-delà du reste, en proportion des parts de la dépense. Les centimes restants vont aux plus grands restes, puis par la rotation de l'identifiant du revenu.
 
 Tout ce qui reste une fois rendu, en une ou plusieurs fois, les soldes reviennent donc à ceux d'avant la dépense, au centime, si chaque revenu est reçu par qui a payé (testé par propriété, remises et parts négatives comprises).
@@ -97,3 +105,5 @@ Tests du cœur, sous Vitest.
 Cas cités d'une autre app sous licence MIT, tests de propriétés (fast-check), couverture 100 %.
 
 Corpus réel anonymisé du groupe (`packages/core/fixtures/tricount-demo.json` : prénoms et titres inventés, identifiants remplacés, dates, montants et répartitions gardés), chaque effet comparé aux allocations de Tricount et les soldes à un calcul fait hors de ce code.
+
+Historique des soldes : son dernier point sur le corpus égal aux mêmes soldes, un point au milieu de l'historique non nul ; par propriétés, les soldes de tout jour égaux à `computeBalances` des opérations datées jusqu'à lui ; côté app (`group.test.ts`), une dépense à compléter, son revenu et une opération supprimée hors de l'historique.
