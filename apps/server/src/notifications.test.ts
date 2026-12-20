@@ -3,6 +3,7 @@ import {
   groupIdSchema,
   MAX_PUSH_NOTICES,
   memberIdSchema,
+  type NotificationPreferences,
   pushMessageSchema,
   type RevisionId,
   revisionIdSchema,
@@ -20,6 +21,7 @@ import {
   type NotificationMessage,
   type Notifier,
   notifierOf,
+  preferencesOf,
   queueNotifications,
   queueTest,
   saveSubscription,
@@ -233,6 +235,32 @@ describe('saveSubscription and deleteSubscription', () => {
   });
 });
 
+describe('preferences of a subscription', () => {
+  const stored = async (groupId: GroupId) =>
+    (await db.prepare('SELECT preferences FROM subscriptions WHERE group_id = ?').bind(groupId).first<{ preferences: string | null }>())?.preferences;
+
+  it('keeps those a phone gives, replaces them with the next ones, and keeps them when a phone from before the settings sends none', async () => {
+    const groupId = await newGroup();
+    const request = await phone('lea');
+    expect(await saveSubscription(db, groupId, request, 'https://pince.example')).toBe('saved');
+    expect(await stored(groupId)).toBeNull();
+    await saveSubscription(db, groupId, { ...request, preferences: { concerning: 'added', reminders: false } }, 'https://pince.example');
+    expect(await stored(groupId)).toBe('{"concerning":"added","reminders":false}');
+    await saveSubscription(db, groupId, { ...request, member: memberIdSchema.parse('tom') }, 'https://pince.example');
+    expect(await stored(groupId)).toBe('{"concerning":"added","reminders":false}');
+    await saveSubscription(db, groupId, { ...request, preferences: {} }, 'https://pince.example');
+    expect(await stored(groupId)).toBe('{}');
+  });
+
+  it('reads none, every one at its default, when the column is empty or unreadable, and leaves out a key this version does not know', () => {
+    expect(preferencesOf(null)).toStrictEqual({});
+    expect(preferencesOf('{"others":"added"}')).toStrictEqual({ others: 'added' });
+    expect(preferencesOf('{"later":true,"reminders":false}')).toStrictEqual({ reminders: false });
+    expect(preferencesOf('{"reminders":"no"}')).toStrictEqual({});
+    expect(preferencesOf('not json')).toStrictEqual({});
+  });
+});
+
 describe('queueTest', () => {
   it('queues a test message to the phone named, and nothing for a phone the group does not have', async () => {
     const groupId = await newGroup();
@@ -262,6 +290,44 @@ describe('queueNotifications', () => {
       notices: [{ kind: 'added', operationId: 'n1-pizza', title: 'Pizza', author: 'max', authorName: 'MAX' }],
     });
     expect(batches[0]?.[0]?.subject).toBe('https://pince.example');
+  });
+
+  it('sends each phone the notices its preferences let through, the others of the group included, counting only those', async () => {
+    const groupId = await newGroup(['lea', 'max', 'tom', 'zoe']);
+    const phonesOf = await subscribe(groupId, 'lea', 'lea', 'lea', 'tom');
+    const [, leaNone, leaAdded, tom] = phonesOf;
+    const set = async (request: SubscribeRequest | undefined, preferences: NotificationPreferences) => {
+      expect(request === undefined ? 'none' : await saveSubscription(db, groupId, { ...request, preferences }, 'https://pince.example')).toBe(
+        'saved',
+      );
+    };
+    await set(leaNone, { concerning: 'none' });
+    await set(leaAdded, { concerning: 'added', others: 'added_and_changed' });
+    await set(tom, { others: 'added' });
+    const { batches, notifier } = fakeQueue();
+    const added = await write(groupId, [{ id: 'n-pizza', members: ['lea', 'max'], author: 'max' }]);
+    expect(await queueNotifications(notifier, groupId, added, 'https://pince.example')).toBe(3);
+    const changed = await write(groupId, [
+      { id: 'n-pizza', title: 'Pizzas', members: ['lea', 'max'], author: 'max' },
+      { id: 'n-train', title: 'Train', members: ['lea', 'max'], author: 'max' },
+    ]);
+    expect(await queueNotifications(notifier, groupId, changed, 'https://pince.example')).toBe(3);
+    const byPhone = batches
+      .flat()
+      .map(({ endpoint, message }) => [
+        phonesOf.findIndex((request) => request.subscription.endpoint === endpoint),
+        message.type === 'operations'
+          ? `${String(message.count)} ${message.notices.map((notice) => `${notice.kind} ${notice.title}`).join(', ')}`
+          : '',
+      ]);
+    expect(byPhone).toStrictEqual([
+      [0, '1 added Pizza'],
+      [2, '1 added Pizza'],
+      [3, '1 added Pizza'],
+      [0, '2 changed Pizzas, added Train'],
+      [2, '1 added Train'],
+      [3, '1 added Train'],
+    ]);
   });
 
   it('notifies a member who has a part only in a separate amount of a version 2', async () => {
@@ -497,7 +563,7 @@ describe('queueNotifications', () => {
     expect(new TextEncoder().encode(JSON.stringify(message)).byteLength).toBeLessThanOrEqual(MAX_PUSH_BYTES);
   });
 
-  it('queues nothing for revisions without an author, nor for revisions it cannot find', async () => {
+  it('queues nothing for revisions without an author, for revisions it cannot find, nor in a group without phones', async () => {
     const groupId = await newGroup();
     await subscribe(groupId, 'lea');
     const { batches, notifier } = fakeQueue();
@@ -505,6 +571,10 @@ describe('queueNotifications', () => {
     expect(await queueNotifications(notifier, groupId, [revisionIdSchema.parse('nowhere')], 'https://pince.example')).toBe(0);
     expect(
       await queueNotifications(notifier, groupId, await write(groupId, [{ id: 'n4-own', members: ['max'], author: 'max' }]), 'https://pince.example'),
+    ).toBe(0);
+    const withoutPhones = await newGroup();
+    expect(
+      await queueNotifications(notifier, withoutPhones, await write(withoutPhones, [{ id: 'n4-alone', author: 'max' }]), 'https://pince.example'),
     ).toBe(0);
     expect(batches).toStrictEqual([]);
   });

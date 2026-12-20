@@ -1,5 +1,6 @@
 import { encryptNotification, vapidHeaders } from '@block65/webcrypto-web-push';
 import {
+  allows,
   type GroupId,
   groupIdSchema,
   isReminder,
@@ -7,6 +8,8 @@ import {
   type MemberId,
   memberIdSchema,
   noticesByMember,
+  type NotificationPreferences,
+  notificationPreferencesSchema,
   type Operation,
   type OperationId,
   operationSchema,
@@ -17,6 +20,7 @@ import {
 } from '@la-pince/core';
 import { z } from 'zod';
 
+import { readJson } from './json.ts';
 import { toBase64Url } from './vapid.ts';
 
 // Raw statements throughout, so that one style serves the guarded insert and the lists, passed as one JSON parameter (`json_each`) since D1
@@ -67,7 +71,8 @@ export const MAX_GROUP_SUBSCRIPTIONS = 200;
 
 /**
  * Saves the subscription of a phone as the member it says it is, or moves it to that member; refused when the group already holds the most. `origin`
- * is the instance's address it was asked at, kept for the messages no request asks for.
+ * is the instance's address it was asked at, kept for the messages no request asks for. Preferences replace those kept, which a request without
+ * them leaves as they are.
  */
 export async function saveSubscription(
   db: D1Database,
@@ -79,15 +84,17 @@ export async function saveSubscription(
     return 'unknown_member';
   }
   const { endpoint, keys } = request.subscription;
+  const preferences = request.preferences === undefined ? null : JSON.stringify(request.preferences);
   // The count lives in the statement, so that concurrent subscriptions cannot go past the limit together.
   const result = await db
     .prepare(
-      `INSERT INTO subscriptions (group_id, endpoint, member_id, p256dh, auth, origin)
-       SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM subscriptions WHERE group_id = ? AND endpoint <> ?) < ?
+      `INSERT INTO subscriptions (group_id, endpoint, member_id, p256dh, auth, origin, preferences)
+       SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM subscriptions WHERE group_id = ? AND endpoint <> ?) < ?
        ON CONFLICT (group_id, endpoint) DO UPDATE
-       SET member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth, origin = excluded.origin`,
+       SET member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth, origin = excluded.origin,
+         preferences = COALESCE(excluded.preferences, preferences)`,
     )
-    .bind(groupId, endpoint, request.member, keys.p256dh, keys.auth, origin, groupId, endpoint, MAX_GROUP_SUBSCRIPTIONS)
+    .bind(groupId, endpoint, request.member, keys.p256dh, keys.auth, origin, preferences, groupId, endpoint, MAX_GROUP_SUBSCRIPTIONS)
     .run();
   return result.meta.changes === 1 ? 'saved' : 'full';
 }
@@ -103,6 +110,21 @@ export interface SubscriptionRow {
   readonly member: string;
   readonly p256dh: string;
   readonly auth: string;
+}
+
+// Read key by key: a key written by a later version, then rolled back, leaves the others as they were chosen.
+const keptPreferencesSchema = z.object(notificationPreferencesSchema.shape);
+
+/**
+ * The preferences kept with a subscription, a key this version does not know left out; none, every one at its default, for a phone that never gave any,
+ * or for a column it cannot read: a notification is never worth a failed send.
+ */
+export function preferencesOf(column: string | null): NotificationPreferences {
+  if (column === null) {
+    return {};
+  }
+  const parsed = keptPreferencesSchema.safeParse(readJson(column));
+  return parsed.success ? parsed.data : {};
 }
 
 export function messageTo(row: SubscriptionRow, groupId: GroupId, subject: string, message: NotificationMessage['message']): NotificationMessage {
@@ -174,8 +196,9 @@ function fitted(notices: readonly PushNotice[]): PushNotice[] {
 const parseOperation = (content: string): Operation => operationSchema.parse(JSON.parse(content));
 
 /**
- * Queues one message to each phone of each member the revisions just written concern (`noticesByMember`), and returns how many. Reads the
- * revisions back from the database, with the version of each operation before them, so that the request that wrote them answers first.
+ * Queues one message to each phone of each member the revisions just written concern (`noticesByMember`), with the notices its preferences let through,
+ * and returns how many. Reads the revisions back from the database, with the version of each operation before them, so that the request that wrote
+ * them answers first.
  * Called once per request, with every revision it wrote. When another request wrote a revision of an operation in between, what this one wrote before
  * it is left out, so that a completion the other request told is not told twice.
  */
@@ -222,33 +245,44 @@ export async function queueNotifications(notifier: Notifier, groupId: GroupId, r
       }
     }
   }
-  const notices = noticesByMember(previous, written);
-  if (notices.size === 0) {
-    return 0;
-  }
   const [{ results: subscriptionRows }, { results: memberRows }] = await Promise.all([
     db
-      .prepare(
-        'SELECT endpoint, member_id AS member, p256dh, auth FROM subscriptions WHERE group_id = ? AND member_id IN (SELECT value FROM json_each(?))',
-      )
-      .bind(groupId, JSON.stringify([...notices.keys()]))
-      .all<SubscriptionRow>(),
+      .prepare('SELECT endpoint, member_id AS member, p256dh, auth, preferences FROM subscriptions WHERE group_id = ?')
+      .bind(groupId)
+      .all<SubscriptionRow & { preferences: string | null }>(),
     db.prepare('SELECT id, name FROM members WHERE group_id = ?').bind(groupId).all<{ id: string; name: string }>(),
   ]);
-  const names = new Map(memberRows.map((row) => [row.id, row.name]));
+  if (subscriptionRows.length === 0) {
+    return 0;
+  }
   const phones = Map.groupBy(subscriptionRows, (row) => row.member);
+  // Every subscribed member, so that a phone that wants the other expenses of the group is told about them.
+  const notices = noticesByMember(
+    previous,
+    written,
+    [...phones.keys()].map((member) => memberIdSchema.parse(member)),
+  );
+  const names = new Map(memberRows.map((row) => [row.id, row.name]));
   const messages = [...notices].flatMap(([member, memberNotices]) =>
-    (phones.get(member) ?? []).map((row) =>
-      messageTo(row, groupId, subject, {
-        type: 'operations',
-        groupId,
-        count: memberNotices.length,
-        // The id stands in for a name the group no longer has, which the server never lets happen: an author is checked against the members.
-        notices: fitted(
-          memberNotices.slice(0, MAX_PUSH_NOTICES).map((notice) => ({ ...notice, authorName: names.get(notice.author) ?? notice.author })),
-        ),
-      }),
-    ),
+    (phones.get(member) ?? []).flatMap(({ preferences, ...row }) => {
+      const chosen = preferencesOf(preferences);
+      const allowed = memberNotices.filter((notice) => allows(chosen, notice.setting));
+      return allowed.length === 0
+        ? []
+        : [
+            messageTo(row, groupId, subject, {
+              type: 'operations',
+              groupId,
+              count: allowed.length,
+              // The id stands in for a name the group no longer has, which the server never lets happen: an author is checked against the members.
+              notices: fitted(
+                allowed
+                  .slice(0, MAX_PUSH_NOTICES)
+                  .map(({ kind, operationId, title, author }) => ({ kind, operationId, title, author, authorName: names.get(author) ?? author })),
+              ),
+            }),
+          ];
+    }),
   );
   for (const batch of sendBatches(messages)) {
     await notifier.queue.sendBatch(batch.map((body) => ({ body })));
