@@ -45,7 +45,9 @@ Un job en échec sans test nommé (délai dépassé, ou échec hors d'un test : 
 
 L'issue ouverte prend le type `Run`, posé avec le jeton de la CI, et va dans la colonne « À cadrer » du kanban « La Pince » (projet 2 du propriétaire du repo), par le secret `KANBAN_TOKEN` : le jeton de la CI n'a pas accès aux projets GitHub.
 
-`KANBAN_TOKEN` est un secret du repo (Settings, Secrets and variables, Actions), pas de l'environnement `production` : un jeton « classic » du compte propriétaire du kanban, au seul droit `project`, à renouveler avant son expiration.
+`KANBAN_TOKEN` est un secret du repo (Settings, Secrets and variables, Actions), pas de l'environnement `production` : un jeton « classic » du compte propriétaire du kanban, aux seuls droits `project` et `read:org`, à renouveler avant son expiration.
+
+`read:org` sert à `gh project` : pour savoir si le propriétaire est un compte ou une organisation, il interroge les deux, et sans ce droit la question sur l'organisation est refusée au lieu de répondre « introuvable », ce qui l'arrête sur « unknown owner type ».
 
 Chaque raté laisse l'issue ouverte, avec un avertissement dans le job `instables` : secret absent, refusé ou expiré (issue hors du kanban), ajout ou colonne refusés, type non posé ; la carte se range alors à la main.
 
