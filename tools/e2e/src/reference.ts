@@ -124,9 +124,21 @@ export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me
   );
 }
 
+/** What an operation moves a member's balance by: what they paid less their share. */
+const balanceChange = (operation: ReferenceOperation, member: string) =>
+  (operation.payer === member ? operation.total : 0) - shareOf(operation, member);
+
 /** A member's balance over every operation, reimbursements included, and the operations a scenario `added`: what they paid less their shares. */
 export function balanceOf(member: string, added: readonly ReferenceOperation[] = []): number {
-  return sum([...reference.operations, ...added].map((operation) => (operation.payer === member ? operation.total : 0) - shareOf(operation, member)));
+  return sum([...reference.operations, ...added].map((operation) => balanceChange(operation, member)));
+}
+
+/**
+ * A member's balance at the end of `day` (`YYYY-MM-DD`): the operations dated on it or before, those a scenario `added` included, from the beginning
+ * of the group, whatever the days a chart shows.
+ */
+export function balanceOn(member: string, day: string, added: readonly ReferenceOperation[] = []): number {
+  return sum([...reference.operations, ...added].filter((operation) => operation.day <= day).map((operation) => balanceChange(operation, member)));
 }
 
 /** What the list says above its lines. */

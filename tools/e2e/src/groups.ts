@@ -13,6 +13,7 @@ export const scenarios = [
   'members',
   'filters',
   'stats',
+  'balances-future',
   'photos',
   'captures',
   'captures-edit',
