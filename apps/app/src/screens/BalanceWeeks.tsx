@@ -39,8 +39,11 @@ const WEEKS_IN_VIEW = 53;
 const MAX_STEP = 13;
 // Width of the cursor's knob, as `.cursor` draws it.
 const KNOB = 18;
+// Room of the names on the left of the weeks and of the amounts on their right, padding included, as `.names` and `.amounts` lay them out.
+const NAMES_ROOM = 70;
+const AMOUNTS_ROOM = 80;
 // The box of the weeks on a phone of 390 px, until it is measured: the card less the names and the amounts.
-const FALLBACK_WEEKS = FALLBACK_WIDTH - 64 - 74;
+const FALLBACK_WEEKS = FALLBACK_WIDTH - NAMES_ROOM - AMOUNTS_ROOM;
 
 /**
  * The card « Les soldes, semaine par semaine »: a row a member, a cell a week (Monday to Sunday) colored by the balance at the end of its Sunday,
@@ -118,7 +121,7 @@ export function BalanceWeeks({ view, history, axis, period, person, today, note 
 }
 
 /** « Semaine du 22 au 28 juin 2026 », « Semaine du 29 décembre 2025 au 4 janvier 2026 », or « Le 30 novembre 2025 » for a week cut to a day. */
-export function weekText({ from, to }: Pick<BalanceWeek, 'from' | 'to'>): string {
+function weekText({ from, to }: Pick<BalanceWeek, 'from' | 'to'>): string {
   if (from === to) {
     return m.stats_weeks_day({ day: fullDay(to) });
   }
@@ -130,7 +133,8 @@ export function weekText({ from, to }: Pick<BalanceWeek, 'from' | 'to'>): string
 /**
  * The cells of the weeks, hidden from screen readers (they read the table of the card and the amounts), with the letter of a month over the week of
  * its first day; the column of the cursor ringed, more so touched; the cursor under them, a range the keyboard and screen readers move too, and the
- * date it reads with, touched, the link to the operations of its week. Beyond 53 weeks, they scroll sideways, the latest in view first.
+ * date it reads under its knob. Beyond 53 weeks, the cells and the cursor scroll sideways, the latest in view first; the date stays out of the
+ * scroll, so that it may run under the names or the amounts.
  */
 function WeekGrid({
   weeks,
@@ -150,44 +154,75 @@ function WeekGrid({
   readonly onTouch: (index: number | undefined) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const width = useWidth(box, FALLBACK_WEEKS);
+  // Less the room the knob keeps on each side (`.scroller`).
+  const width = useWidth(box, FALLBACK_WEEKS + KNOB) - KNOB;
+  const [scrolled, setScrolled] = useState(0);
   const count = weeks.length;
   const step = count > WEEKS_IN_VIEW ? width / WEEKS_IN_VIEW : Math.min(width / count, MAX_STEP);
   const drawn = step * count;
+  const week = weeks[index];
   useLayoutEffect(() => {
     box.current?.scrollTo({ left: box.current.scrollWidth });
   }, [count, width]);
-  const columns = { gridTemplateColumns: `repeat(${String(count)}, 1fr)`, width: round(drawn) };
+  // Weeks of a fixed width, gaps of 1 px aside: the row of the person shown runs its trait under the whole box.
+  const columns = { gridTemplateColumns: `repeat(${String(count)}, ${String(round((drawn - count + 1) / count))}px)`, width: round(drawn) };
   return (
-    <div ref={box} className={styles.weeks}>
+    <div className={styles.weeks}>
       <div
-        className={styles.grid}
-        aria-hidden="true"
-        {...keepTouch}
-        onClick={(event) => {
-          const left = event.currentTarget.getBoundingClientRect().left;
-          const column = Math.min(count - 1, Math.max(0, Math.floor((event.clientX - left) / step)));
-          onTouch(touched && column === index ? undefined : column);
+        ref={box}
+        className={styles.scroller}
+        onScroll={(event) => {
+          setScrolled(event.currentTarget.scrollLeft);
         }}
       >
-        <div className={`${styles.cells ?? ''} ${styles.head ?? ''}`} style={columns}>
-          {weeks.map((week) => {
-            const month = monthStarting(week);
-            return <span key={week.monday}>{month === undefined ? null : monthName(month, 'letter')}</span>;
-          })}
-        </div>
-        {cells.map(({ member, levels }) => (
-          <div key={member} className={`${styles.cells ?? ''} ${styles.row ?? ''} ${member === person ? (styles.person ?? '') : ''}`} style={columns}>
-            {levels.map((level, column) => (
-              <i
-                key={weeks[column]?.monday}
-                className={`${styles[level] ?? ''} ${column === index ? ((touched ? styles.touched : styles.cursor) ?? '') : ''}`}
-              />
-            ))}
+        <div
+          className={styles.grid}
+          aria-hidden="true"
+          {...keepTouch}
+          onClick={(event) => {
+            const left = event.currentTarget.getBoundingClientRect().left;
+            const column = Math.min(count - 1, Math.max(0, Math.floor((event.clientX - left) / step)));
+            onTouch(touched && column === index ? undefined : column);
+          }}
+        >
+          <div className={`${styles.cells ?? ''} ${styles.head ?? ''}`} style={columns}>
+            {weeks.map((each) => {
+              const month = monthStarting(each);
+              return <span key={each.monday}>{month === undefined ? null : monthName(month, 'letter')}</span>;
+            })}
           </div>
-        ))}
+          {cells.map(({ member, levels }) => (
+            <div
+              key={member}
+              className={`${styles.cells ?? ''} ${styles.row ?? ''} ${member === person ? (styles.person ?? '') : ''}`}
+              style={columns}
+            >
+              {levels.map((level, column) => (
+                <i
+                  key={weeks[column]?.monday}
+                  className={`${styles[level] ?? ''} ${column === index ? ((touched ? styles.touched : styles.cursor) ?? '') : ''}`}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+        <input
+          className={styles.knob}
+          type="range"
+          min={0}
+          max={count - 1}
+          step={1}
+          value={index}
+          aria-label={m.stats_weeks_cursor()}
+          aria-valuetext={week === undefined ? undefined : weekText(week)}
+          style={{ width: round(step * (count - 1) + KNOB), marginLeft: round(step / 2 - KNOB / 2) }}
+          {...keepTouch}
+          onChange={(event) => {
+            onTouch(Number(event.currentTarget.value));
+          }}
+        />
       </div>
-      <Cursor weeks={weeks} index={index} touched={touched} step={step} width={Math.max(width, drawn)} today={today} onTouch={onTouch} />
+      {week === undefined ? null : <WeekDate week={week} touched={touched} center={step * (index + 0.5) - scrolled} width={width} today={today} />}
     </div>
   );
 }
@@ -199,68 +234,42 @@ function monthStarting({ monday }: BalanceWeek): string | undefined {
 }
 
 /**
- * The range under the cells, its knob on the center of the week read, and the date of the week under it, kept within the box; touched, the link to
- * every operation of the week beside it, said by screen readers as it changes.
+ * The date the cursor reads, centered under its knob (`center`, from the left of the box of the weeks) and kept within the card; touched, the link
+ * to every operation of the week beside it; said by screen readers as it changes.
  */
-function Cursor({
-  weeks,
-  index,
+function WeekDate({
+  week,
   touched,
-  step,
+  center,
   width,
   today,
-  onTouch,
 }: {
-  readonly weeks: readonly BalanceWeek[];
-  readonly index: number;
+  readonly week: BalanceWeek;
   readonly touched: boolean;
-  readonly step: number;
+  readonly center: number;
   readonly width: number;
   readonly today: string;
-  readonly onTouch: (index: number) => void;
 }) {
   const link = useStatsLink();
-  const week = weeks[index];
   const label = useRef<HTMLParagraphElement>(null);
   const [labelWidth, setLabelWidth] = useState(0);
-  const opened =
-    week === undefined || !touched ? undefined : link({ kind: 'balanceDays', from: week.from, ...(week.current ? {} : { to: week.to }) }, 'asSet');
+  const opened = touched ? link({ kind: 'balanceDays', from: week.from, ...(week.current ? {} : { to: week.to }) }, 'asSet') : undefined;
   const count = opened?.count;
   useLayoutEffect(() => {
     setLabelWidth(label.current?.offsetWidth ?? 0);
-  }, [index, count]);
-  if (week === undefined) {
-    return null;
-  }
-  const center = step * (index + 0.5);
-  const left = Math.max(0, Math.min(width - labelWidth, center - labelWidth / 2));
+  }, [week, count]);
+  const left = Math.max(-NAMES_ROOM, Math.min(width + AMOUNTS_ROOM - labelWidth, center - labelWidth / 2));
   return (
-    <div className={styles.slide} {...keepTouch}>
-      <input
-        className={styles.knob}
-        type="range"
-        min={0}
-        max={weeks.length - 1}
-        step={1}
-        value={index}
-        aria-label={m.stats_weeks_cursor()}
-        aria-valuetext={weekText(week)}
-        style={{ width: round(step * (weeks.length - 1) + KNOB), marginLeft: round(step / 2 - KNOB / 2) }}
-        onChange={(event) => {
-          onTouch(Number(event.currentTarget.value));
-        }}
-      />
-      <div className={styles.date} aria-live="polite">
-        <p ref={label} style={{ left: round(left) }}>
-          <b>{compactDay(week.to, today)}</b>
-          {opened === undefined || opened.count === 0 ? null : (
-            <>
-              {' · '}
-              <StatsLink link={opened} text={() => m.stats_weeks_link()} />
-            </>
-          )}
-        </p>
-      </div>
+    <div className={styles.date} aria-live="polite" {...keepTouch}>
+      <p ref={label} style={{ left: round(left) }}>
+        <b>{compactDay(week.to, today)}</b>
+        {opened === undefined || opened.count === 0 ? null : (
+          <>
+            {' · '}
+            <StatsLink link={opened} text={() => m.stats_weeks_link()} />
+          </>
+        )}
+      </p>
     </div>
   );
 }
