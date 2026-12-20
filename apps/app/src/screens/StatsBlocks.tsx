@@ -200,16 +200,8 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
                 <span className={styles.inRow}>
                   <StatsLink
                     link={link({ kind: 'involved', members: [person, row.member] })}
-                    text={(inCommon) =>
-                      // Mine with anyone, or another's with me: ours.
-                      isMe || row.member === view.me
-                        ? inCommon === 1
-                          ? m.stats_partners_link_ours_one()
-                          : m.stats_partners_link_ours({ count: String(inCommon) })
-                        : inCommon === 1
-                          ? m.stats_partners_link_theirs_one()
-                          : m.stats_partners_link_theirs({ count: String(inCommon) })
-                    }
+                    // Mine with anyone, or another's with me: ours.
+                    text={(shared) => inCommon(isMe || row.member === view.me, shared)}
                   />
                 </span>
               ) : null}
@@ -252,7 +244,7 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
   const dimmed = touched === undefined ? '' : (styles.dimmed ?? '');
   return (
     <StatsCard title={title} note={m.stats_sizes_note({ median: formatCents(figures.median), mean: formatCents(figures.mean) })}>
-      {/* Hidden from screen readers and out of the keyboard's way, the lines touching the same sizes. */}
+      {/* Hidden from screen readers and the tab key: the lines are their way in. */}
       <div className={`${styles.band ?? ''} ${dimmed}`} aria-hidden="true">
         {sizes.map(({ key, count }, index) =>
           count === 0 ? null : (
@@ -298,6 +290,14 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
 /** « 0 dépense », « 1 dépense », « 12 dépenses ». */
 export function expenses(count: number): string {
   return count === 0 ? m.stats_paid_none() : count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) });
+}
+
+/** The link of a partner touched: « Voir nos 3 dépenses en commun » when one of both is me, « Voir leurs 3 dépenses en commun » otherwise. */
+function inCommon(ours: boolean, count: number): string {
+  if (ours) {
+    return count === 1 ? m.stats_partners_link_ours_one() : m.stats_partners_link_ours({ count: String(count) });
+  }
+  return count === 1 ? m.stats_partners_link_theirs_one() : m.stats_partners_link_theirs({ count: String(count) });
 }
 
 /** The link of a size or a tag touched: « Voir cette dépense », « Voir ces 12 dépenses ». */

@@ -26,8 +26,8 @@ export type LinkKinds = 'expenses' | 'asSet';
  * The statistics count the expenses alone, so the link sets the type to them, unless `kinds` keeps the type set (a chart that counts every kind);
  * the deleted operations alone, which the statistics never count, go back to hidden. Days and a month keep the days of the period they share with
  * it; a payer replaces the payers set, which narrows them when it was among them and otherwise says exactly what the list shows, the filter having
- * no way to ask for two payers at once. Members join those involved set when all of these are asked for, or a single one, and otherwise replace
- * them, for the same reason; bounds of amounts keep the higher minimum and the lower maximum; tags replace those chosen of their type, the other
+ * no way to ask for two payers at once. Members join those involved already set when these are asked for all at once or are one at most, and
+ * otherwise replace them, for the same reason; bounds of amounts keep the higher minimum and the lower maximum; tags replace those chosen of their type, the other
  * types staying.
  */
 export function linkFilter(filter: ListFilter, target: LinkTarget, today: string, kinds: LinkKinds = 'expenses'): ListFilter {

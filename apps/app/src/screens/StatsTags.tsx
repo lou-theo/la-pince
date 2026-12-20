@@ -222,7 +222,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /**
  * The parts as slices of a ring, clockwise from the top, the total and the number of expenses in its middle; drawn as dashes of a circle, so that a
  * single part makes a whole one. A slice touched at the finger (`onSlice`) touches its line; the slice `lit` stands out in a wider band, the
- * others dimmed. Hidden from screen readers and out of the keyboard's way, which read and touch the lines.
+ * others dimmed. Hidden from screen readers and the tab key: the lines are their way in.
  */
 function Ring({
   parts,

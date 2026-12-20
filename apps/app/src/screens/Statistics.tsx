@@ -21,7 +21,7 @@ import {
 } from '../model/stats.ts';
 import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
-import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
+import { ChartTouchProvider, keepTouch, StatsLink, type StatsLinkTarget, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
@@ -158,7 +158,7 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
  * The label of a key figure, which opens the list on the expenses it adds up (`link`): the whole figure answers a touch, a chevron at its end;
  * a plain label for no expense.
  */
-function KeyLabel({ text, link }: { readonly text: string; readonly link: { readonly filter: ListFilter; readonly count: number } }) {
+function KeyLabel({ text, link }: { readonly text: string; readonly link: StatsLinkTarget }) {
   return <dt className={styles.label}>{link.count === 0 ? text : <StatsLink className={styles.keyLink} link={link} text={() => text} />}</dt>;
 }
 

@@ -168,6 +168,9 @@ export function useChartTouch(
 /** The props of the element that holds the buttons of a chart, which the arrows move within. */
 export const touchGroup = (chart: ChartId) => ({ 'data-touch-chart': chart }) as const;
 
+/** What a link opens: the filter of the list and how many expenses it counts. */
+export type StatsLinkTarget = ReturnType<ChartTouch['link']>;
+
 /** The filter of the list and the number of expenses a link opens, for an element touched. */
 export function useStatsLink(): ChartTouch['link'] {
   return useTouchContext().link;
@@ -182,7 +185,7 @@ export function StatsLink({
   text,
   className = styles.link,
 }: {
-  readonly link: ReturnType<ChartTouch['link']>;
+  readonly link: StatsLinkTarget;
   readonly text: (count: number) => string;
   readonly className?: string | undefined;
 }): ReactNode {
