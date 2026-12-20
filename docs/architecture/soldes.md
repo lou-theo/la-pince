@@ -1,6 +1,6 @@
 # Soldes et remboursements
 
-Routes sous `/g/:token` : `/soldes` avec `/soldes/virements`, et `/nouveau-remboursement` (page libre : `?de=` ou `?a=` y mettent un membre d'un côté, `?a=` seul laissant à choisir qui donne, et `?retour=` l'écran des soldes ou la fiche où la croix ramène).
+Routes sous `/g/:token` : `/soldes` avec `/soldes/remboursements` (l'ancienne adresse `/soldes/virements` y redirige), et `/nouveau-remboursement` (page libre : `?de=` ou `?a=` y mettent un membre d'un côté, `?a=` seul laissant à choisir qui donne, et `?retour=` l'écran des soldes ou la fiche où la croix ramène).
 
 Ouverte depuis l'onglet Remboursement d'une nouvelle dépense ou d'un nouveau revenu ([saisie.md](saisie.md), Type de la dépense), la page reçoit aussi `?montant=`, le montant déjà tapé, et `?retour=` l'écran où sa croix ramenait.
 
@@ -16,7 +16,7 @@ Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcu
 
 ## Modèle
 
-« C'est payé » (`settle.ts` : remboursement d'un virement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
+« C'est payé » (`settle.ts` : enregistrement d'un remboursement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
 
 Les remboursements suggérés de l'app tiennent compte des invités : `transfers` (`group.ts`) passe au cœur le « Règle avec » de chaque membre tel que `honouredReferents` le retient (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md), section Invités).
 
@@ -34,7 +34,7 @@ L'étiquette accessible de ma carte dit « au groupe » seulement quand toutes m
 
 « C'est payé » hors ligne, puis soldes d'un second navigateur égaux au centime, « Annuler » d'un paiement déjà envoyé qui les ramène, et remboursement saisi par la page libre.
 
-`invites.spec.ts` : Isidore règle avec Agathe, posé depuis sa fiche ; remboursements suggérés égaux à ceux du cœur au centime, carte d'Agathe à 102,94 €, carte d'Isidore ensuite ; son remboursement payé, les autres virements inchangés.
+`invites.spec.ts` : Isidore règle avec Agathe, posé depuis sa fiche ; remboursements suggérés égaux à ceux du cœur au centime, carte d'Agathe à 102,94 €, carte d'Isidore ensuite ; son remboursement payé, les autres remboursements suggérés inchangés.
 
 ### Écrans
 

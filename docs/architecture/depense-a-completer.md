@@ -54,7 +54,7 @@ Une dépense à compléter n'a pas d'effet : `paidSide` dit qui a payé et combi
 
 La suppression l'emporte : une dépense à compléter supprimée quitte `waiting`, son revenu avec elle.
 
-La ligne « Ces soldes comptent N saisies non envoyées » (`syncLine`, `pendingInBalances`) compte les opérations dont la file d'envoi change les soldes, donc aussi celle qu'elle en sort en la rendant à compléter ; une opération en attente sur le téléphone comme sur le serveur n'en est pas.
+La ligne « Ces soldes comptent N saisies non envoyées » (`PendingLine`, `pendingInBalances`) compte les opérations dont la file d'envoi change les soldes, donc aussi celle qu'elle en sort en la rendant à compléter ; une opération en attente sur le téléphone comme sur le serveur n'en est pas.
 
 ## Écrans
 

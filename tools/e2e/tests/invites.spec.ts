@@ -67,7 +67,7 @@ test("Isidore settles with Agathe from his sheet: the suggested transfers are th
 
   const expected = transfersByName(demoGroup(token), 'Isidore', 'Agathe');
   expect(expected).toContain('Isidore>Agathe:384');
-  await page.goto(`${appUrl()}/g/${token}/soldes/virements`);
+  await page.goto(`${appUrl()}/g/${token}/soldes/remboursements`);
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
   // The page opens on the copy this phone saved, possibly from before the choice, then catches up with the server.
   await expect.poll(() => dueTransfers(page, 'Agathe')).toStrictEqual(expected.toSorted());

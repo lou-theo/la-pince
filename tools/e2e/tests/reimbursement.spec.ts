@@ -84,8 +84,10 @@ test('“Annuler” takes back a payment already sent: the balances come back to
   await openTransfers(page);
   const { button, from, to, amount } = await firstTransfer(page, 'Agathe');
   await button.click();
+  // The band shows once the reimbursement is in the outbox, so that the line below cannot be read before it is.
+  await expect(page.getByRole('status')).toContainText('Remboursement enregistré');
   // Sent before it is undone, so that the other browser sees it come and go.
-  await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^Ces soldes comptent/)).toHaveCount(0, { timeout: 20_000 });
   await seenElsewhere(second, afterReimbursement(before, from, to, amount));
   await page.getByRole('button', { name: 'Annuler ce remboursement' }).click();
   await expect(page.getByRole('status')).toHaveCount(0);

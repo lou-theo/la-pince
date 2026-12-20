@@ -14,7 +14,7 @@ describe('sheetHref', () => {
 
 describe('reimbursementHref', () => {
   it('links the page of a reimbursement with the member it opens from, on their side, and its way back', () => {
-    expect(reimbursementHref({ back: '/soldes/virements' })).toBe('/nouveau-remboursement?retour=%2Fsoldes%2Fvirements');
+    expect(reimbursementHref({ back: '/soldes/remboursements' })).toBe('/nouveau-remboursement?retour=%2Fsoldes%2Fremboursements');
     expect(reimbursementHref({ from: alice, back: '/moi' })).toBe('/nouveau-remboursement?de=m1&retour=%2Fmoi');
     expect(reimbursementHref({ to: alice, back: '/soldes' })).toBe('/nouveau-remboursement?a=m1&retour=%2Fsoldes');
   });
@@ -39,9 +39,9 @@ describe('linkedAmount', () => {
 
 describe('backOf', () => {
   it('leads a sheet back to the screen it opened from, the balances by default', () => {
-    expect(['/soldes', '/soldes/virements', '/moi', '/moi/groupe'].map((retour) => backOf('sheet', retour))).toStrictEqual([
+    expect(['/soldes', '/soldes/remboursements', '/moi', '/moi/groupe'].map((retour) => backOf('sheet', retour))).toStrictEqual([
       '/soldes',
-      '/soldes/virements',
+      '/soldes/remboursements',
       '/moi',
       '/moi/groupe',
     ]);
@@ -49,7 +49,7 @@ describe('backOf', () => {
   });
 
   it('leads the reimbursement page back to a sheet with its own way back, nested', () => {
-    expect(backOf('reimbursement', '/soldes/virements')).toBe('/soldes/virements');
+    expect(backOf('reimbursement', '/soldes/remboursements')).toBe('/soldes/remboursements');
     expect(backOf('reimbursement', '/moi')).toBe('/moi');
     expect(backOf('reimbursement', '/')).toBe('/');
     expect(backOf('reimbursement', sheetHref(alice, '/moi/groupe'))).toBe('/membres/m1?retour=%2Fmoi%2Fgroupe');
@@ -79,7 +79,7 @@ describe('backOf', () => {
 describe('carriedBack', () => {
   it('reads the screen a change of type passed, as the way back of a reimbursement reads it', () => {
     expect(carriedBack({ carried: {}, retour: '/membres/m1?retour=/soldes' })).toBe('/membres/m1?retour=%2Fsoldes');
-    expect(carriedBack({ retour: '/soldes/virements' })).toBe('/soldes/virements');
+    expect(carriedBack({ retour: '/soldes/remboursements' })).toBe('/soldes/remboursements');
     expect(carriedBack({ retour: 'https://example.com' })).toBe('/soldes');
   });
 

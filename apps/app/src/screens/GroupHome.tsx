@@ -17,7 +17,6 @@ import { flushSync } from 'react-dom';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
-import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { type CurveSlots, NO_CURVES, withoutCurve } from '../model/balanceCurves.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
@@ -366,7 +365,7 @@ export function GroupHome({
       {readError === 'network' ? (
         // Without network the app keeps working: the outbox leaves on its own once the server answers.
         <div className={styles.offline} role="status">
-          <p>{(totals.pendingCount > 0 ? m.group_offline_pending : m.group_offline)({ when: formatMoment(readAt) })}</p>
+          <p>{totals.pendingCount > 0 ? m.group_offline_pending() : m.group_offline()}</p>
           <button className={layout.link} type="button" onClick={onRetry}>
             {m.group_retry()}
           </button>
@@ -445,10 +444,13 @@ export function GroupHome({
             onCurves={setStatsCurves}
           />
         </Route>
-        <Route path="/soldes/virements">
+        <Route path="/soldes/remboursements">
           <Transfers view={view} />
         </Route>
-        {/* The sheet's former address, which older links may still name. */}
+        {/* Former addresses, which older links may still name. */}
+        <Route path="/soldes/virements">
+          <Redirect to="/soldes/remboursements" replace />
+        </Route>
         <Route path="/soldes/membres/:id">{({ id }) => <Redirect to={`/membres/${encodeURIComponent(id)}`} replace />}</Route>
         <Route path="/membres/:id">{({ id }) => <MemberBalance view={view} id={id} />}</Route>
         <Route path="/moi">

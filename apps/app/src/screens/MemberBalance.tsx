@@ -16,18 +16,19 @@ import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
 import { MemberMethods, MethodsBand } from './MemberMethods.tsx';
 import { PhotoBadge, PhotoBand, type PhotoEdit, usePhotoEdit } from './MemberPhoto.tsx';
+import { PendingLine } from './PendingLine.tsx';
 import { RenameField } from './RenameField.tsx';
 import { SettlesWith } from './SettlesWith.tsx';
 import { GuestTag, PlusIcon, rowKey, TransferLine } from './Transfers.tsx';
 import { UndoBanner } from './UndoBanner.tsx';
 import { type MethodsEdit, useMethodsEdit } from './useMethodsEdit.ts';
 import { type Settle, useSettle } from './useSettle.ts';
-import { type GroupView, isMember, memberOf, shortName, syncLine } from './view.ts';
+import { type GroupView, isMember, memberOf, shortName } from './view.ts';
 
 /** Label of a sheet's arrow, after the screen it leads back to. */
 function backLabel(back: string): string {
   switch (back) {
-    case '/soldes/virements':
+    case '/soldes/remboursements':
       return m.sheet_back_transfers();
     case '/moi':
       return m.sheet_back_me();
@@ -215,7 +216,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
           <SettlesWith view={view} id={id} />
         </>
       ) : null}
-      <p className={layout.muted}>{syncLine(view)}</p>
+      <PendingLine view={view} />
       {front === 'photo' ? <PhotoBand edit={photo} mine={mine} /> : null}
       {front === 'methods' ? <MethodsBand edit={methods} /> : null}
       {front === 'settle' ? <UndoBanner view={view} settle={settle} nav={false} /> : null}

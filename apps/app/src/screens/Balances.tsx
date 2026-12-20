@@ -10,7 +10,8 @@ import styles from './Balances.module.css';
 import { Chevron } from './Chevron.tsx';
 import { Bag, Ball } from './Decor.tsx';
 import layout from './Layout.module.css';
-import { type GroupView, shortName, syncLine } from './view.ts';
+import { PendingLine } from './PendingLine.tsx';
+import { type GroupView, shortName } from './view.ts';
 
 /**
  * The ranking of the balances, the group owing the most to the first and the last owing the group the most, who I am at my place; each line opens
@@ -50,13 +51,13 @@ export function Balances({ view }: { readonly view: GroupView }): ReactNode {
         <p className={styles.settleAll}>{m.balances_all_settled()}</p>
       ) : (
         // Named in full: a screen reader would join the two spans into one word.
-        <Link className={styles.settleAll} href="/soldes/virements" aria-label={`${m.balances_settle_all()} · ${countText}`}>
+        <Link className={styles.settleAll} href="/soldes/remboursements" aria-label={`${m.balances_settle_all()} · ${countText}`}>
           <span className={styles.settleAllTitle}>{m.balances_settle_all()}</span>
           <span className={styles.settleAllCount}>{countText}</span>
           <Chevron />
         </Link>
       )}
-      <p className={layout.muted}>{syncLine(view)}</p>
+      <PendingLine view={view} />
     </>
   );
 }

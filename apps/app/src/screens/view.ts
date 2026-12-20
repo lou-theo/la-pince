@@ -26,10 +26,9 @@ import type {
   TagUpdate,
 } from '@la-pince/core';
 
-import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { CaptureAddress } from '../model/capturesOnPhone.ts';
-import { type BalanceLine, type OperationView, paidSide, pendingInBalances, type ShownOperation, type WaitingView } from '../model/group.ts';
+import { type BalanceLine, type OperationView, paidSide, type ShownOperation, type WaitingView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import type { CaptureState } from '../sync/captureLoader.ts';
 import type { ApiResult, EmojiError, GroupEditError, PhotoError, ReminderError, TagError } from '../sync/client.ts';
@@ -235,14 +234,4 @@ export function refundedText(
   const amount = formatCents(total);
   const times = total < 200 ? words.oneTimes : words.manyTimes;
   return count > 1 && times !== undefined ? times({ amount, count: String(count) }) : (total < 200 ? words.one : words.many)({ amount });
-}
-
-/** What the balances say beyond the server's copy, and how fresh that copy is; said under each screen of the balances. */
-export function syncLine(view: GroupView): string {
-  const when = formatMoment(view.readAt);
-  const counted = pendingInBalances(view);
-  if (counted === 0) {
-    return m.balances_sync({ when });
-  }
-  return counted === 1 ? m.balances_sync_pending_one({ when }) : m.balances_sync_pending({ count: String(counted), when });
 }

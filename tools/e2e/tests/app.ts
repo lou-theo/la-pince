@@ -155,12 +155,13 @@ export async function wake(page: Page): Promise<void> {
 }
 
 /**
- * Waits until nothing the balances count waits to be sent and a sync succeeded, from the line under the balances: an expense to complete still in the
- * outbox does not show there (`expectVersions`).
+ * Waits until nothing the balances count waits to be sent, from the line under the balances that leaves once all is sent: an expense to complete still in
+ * the outbox does not show there (`expectVersions`).
  */
 export async function synced(page: Page): Promise<void> {
   await openTab(page, 'Soldes');
-  await expect(page.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Soldes', exact: true })).toBeAttached();
+  await expect(page.getByText(/^Ces soldes comptent/)).toHaveCount(0, { timeout: 20_000 });
 }
 
 /** Waits until the server holds this many versions of an operation, its deletion included. */

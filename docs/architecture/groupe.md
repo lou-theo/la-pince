@@ -120,7 +120,7 @@ La ligne est alors un bouton sur le nom, les pastilles et le montant, au nom « 
 
 Toucher la ligne ouvre la feuille « Rembourser Gaspard » (`PaySheet`, sans entrée d'historique comme les autres feuilles) : « Je dois 91,31 € », un bouton qui copie « 91,31 » (`centsToInput`, sans « € », comme une app bancaire le prend), la vue du payeur de la fiche au montant de la ligne, puis « C'est payé », qui ferme la feuille et enregistre le remboursement comme la ligne, bandeau « Annuler » compris.
 
-La feuille lit la copie du groupe sur le téléphone et marche hors ligne ; elle garde le montant de son ouverture, peut-être déjà payé dehors, et c'est lui que « C'est payé » enregistre si une synchronisation change le virement suggéré entre-temps, le reste s'affichant ensuite sur la ligne.
+La feuille lit la copie du groupe sur le téléphone et marche hors ligne ; elle garde le montant de son ouverture, peut-être déjà payé dehors, et c'est lui que « C'est payé » enregistre si une synchronisation change le remboursement suggéré entre-temps, le reste s'affichant ensuite sur la ligne.
 
 La feuille retient la mise à jour de l'app tant qu'elle est ouverte, pour qu'une nouvelle version ne recharge pas la page au retour de l'app du paiement ; elle se ferme si le créancier n'a plus de moyen et ne se rouvre pas seule.
 
