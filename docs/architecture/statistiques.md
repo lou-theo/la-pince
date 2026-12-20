@@ -8,7 +8,7 @@ Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés su
 
 Sous « À compléter », rien de ce que garde le filtre ne compte : l'onglet le dit à la place de ses blocs, avec un bouton qui retire ce filtre seul et rend le focus à celui qui ouvre les filtres.
 
-Sans pastilles, tout filtre posé s'y montre en étiquettes (`isActive`).
+Sans pastilles, tout filtre posé s'y montre en étiquettes (`isActive`) ; « 12 mois », période de départ commune avec la liste ([filtres.md](filtres.md)), n'en est pas un.
 
 Les Stats ignorent le réglage des supprimées ([filtres.md](filtres.md)) : elles lisent le filtre sans lui (`withoutDeleted`), n'en montrent ni l'étiquette ni la ligne de la feuille, et le gardent pour le retour à la liste, « Tout effacer » et la croix compris.
 
@@ -16,7 +16,9 @@ La personne, tenue par `GroupHome` (gardée d'un onglet à l'autre et en ouvrant
 
 ## Chiffres clés et mois par mois
 
-Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro, borné de 0 à 100 quand des remises mettent la part en dessous de zéro ou au-delà du total). Dates dites : bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
+Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro, borné de 0 à 100 quand des remises mettent la part en dessous de zéro ou au-delà du total). Dates dites : sous « 12 mois », « N dépenses sur les 12 derniers mois » ; sinon bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
+
+Sous « 12 mois », les dates couvertes partent de la première dépense gardée quand elle vient après le début des 12 mois, pour qu'un groupe jeune n'ait pas de mois vides devant les siens ; sans fin, comme la période. Sans dépense dans les 12 mois ni autre filtre, l'onglet dit « Aucune dépense sur les 12 derniers mois. ».
 
 Mois par mois (`monthlySpending`) : chaque mois de ces dates, à zéro sans dépense, la somme des mois égale au total et à la part, au centime.
 
@@ -84,7 +86,7 @@ Repères : `tools/e2e/tests/stats.spec.ts`, `tools/e2e/src/reference.ts`, `tools
 
 En-tête de la liste et onglet Stats : chaque chiffre, tableaux masqués compris, égal au centime à un calcul de référence fait sur l'export du corpus lui-même, sans le cœur ni le modèle de l'app, ancré par quelques chiffres connus du groupe (`reference.test.ts`) ; textes des chiffres compris (première ou troisième personne, dates couvertes).
 
-Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sans filtre puis avec « Me concerne », moi comme payeur, les deux, une recherche, des dates, « 30 jours » et une combinaison avec « Cette année », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée, le corpus finissant le 25/11/2026.
+Cas joués : deux membres « moi » et d'autres membres regardés (dont une part sous 1 % et un membre sans aucune dépense dans la période), sous « 12 mois » (`since` de la référence, qui laisse de côté la première dépense du corpus) puis avec « Me concerne », moi comme payeur, les deux, une recherche, « Tout » et sa croix, des dates, « 30 jours » et une combinaison avec « Tout », chaque filtre sur l'un des deux membres ; le filtre posé dans un onglet relu dans l'autre ; horloge figée au 29/11/2026, le corpus finissant le 25/11/2026.
 
 Par étiquette (`tagStats` de la référence) : le corpus étiqueté par ses titres (un mot d'un titre donne son étiquette, dans deux types, une archivée), comparé au tableau masqué au centime sur les deux types, pour deux personnes, sous « 30 jours » et « Me concerne », puis après la suppression d'une étiquette, dont les dépenses passent dans « Sans catégorie ».
 
