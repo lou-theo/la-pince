@@ -22,7 +22,7 @@ Sous « 12 mois », les dates couvertes partent de la première dépense gardée
 
 Mois par mois (`monthlySpending`) : chaque mois de ces dates, à zéro sans dépense, la somme des mois égale au total et à la part, au centime.
 
-Graphique en SVG dessiné à la largeur mesurée de la carte, 24 mois au plus à la fois, au-delà défilement horizontal calé sur le dernier, échelle et pic en euros entiers (`chartTicks`, `formatWholeEuros`), caché aux lecteurs d'écran, qui lisent un tableau masqué au centime, celui que relit aussi le test de bout en bout.
+Graphique en SVG dessiné à la largeur mesurée de la carte, 24 mois au plus à la fois, au-delà défilement horizontal calé sur le dernier, échelle en euros entiers (`chartTicks`, `formatWholeEuros`), caché aux lecteurs d'écran, qui lisent un tableau masqué au centime, celui que relit aussi le test de bout en bout.
 
 Sous les barres, la lettre de chaque mois, ou son nom court à six mois ou moins, et son année sous le premier mois et sous chaque janvier (`monthLabels`), aucune quand tous les mois sont de l'année en cours.
 
@@ -54,7 +54,7 @@ Une taille de dépense devient des bornes (`sizeTarget`) : sa borne basse et la 
 
 Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, ou toutes ses opérations sous `all`, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
 
-Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre (moins quand les barres sont plus serrées, pour que le cadre et son trait restent dans son mois), les autres à 35 % d'opacité, sa lettre en gras ; le montant du pic cède la place à la ligne de lecture.
+Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre (moins quand les barres sont plus serrées, pour que le cadre et son trait restent dans son mois), les autres à 35 % d'opacité, sa lettre en gras ; aucun montant n'est écrit au-dessus des barres, la place gardée au-dessus de la plus haute recevant la ligne de lecture.
 
 La ligne de lecture, au-dessus du graphique et annoncée par `aria-live`, existe vide tant qu'aucun mois n'est touché ; elle dit le mois avec son année, le total et la part de la personne regardée au centime, ou « aucune dépense », puis le lien « Ses N dépenses ». Le nom d'un mois que coupe la période reste entier, l'étiquette de dates de la liste ouverte disant ses jours.
 
@@ -101,6 +101,8 @@ Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » p
 Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balances')` du geste commun, `keepTouch`) ; un appui ou un glissé choisit le jour sous le doigt (`dayAt`, au jour entier le plus proche), une souris qui passe sans bouton ne choisit rien, `touch-action: pan-y` laissant le défilement vertical à la page, un appui devenu défilement (`pointercancel`) rendant le jour touché d'avant ; flèches d'un jour, Début et Fin, bornés aux jours affichés ; Échap et un toucher ailleurs relâchent. Jour touché : trait vertical pointillé, rond par courbe, ligne de lecture « Au <date en gras>, le jour touché : », pastilles aux soldes de ce jour, et « Voir ce jour » à droite, absent quand le jour n'a aucune opération.
 
 Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les graphiques »).
+
+La ligne de lecture garde la hauteur du lien (1,5 rem), qu'il soit là ou non et avant le premier toucher : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations. La ligne de lecture de « Mois par mois » a la même hauteur, avec ou sans son lien.
 
 Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
@@ -202,7 +204,7 @@ Graphiques touchés : un mois lu au centime contre la référence, puis son lien
 
 Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
 
-Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
+Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 
 Soldes semaine par semaine (`tools/e2e/tests/soldes-semaine-par-semaine.spec.ts`) : sous « 12 mois », les cinq lignes et le tableau des 53 semaines pour les 14 membres égaux à la référence (`balanceOn`, `balanceOf` pour la semaine en cours), les montants de la dernière semaine égaux à l'écran Soldes ; le curseur sur la semaine du 22 au 28 juin et ses cinq soldes, puis son lien, l'en-tête de la liste ouverte égal à la référence ; sous « 30 jours », ses cinq lignes et ses semaines.
 
