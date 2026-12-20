@@ -131,7 +131,12 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
       askAgain(registration.installing);
     });
   });
-  const lookForUpdate = () => host.serviceWorker.getRegistration().then((registration) => registration?.update());
+  // Gives the registration once the browser has looked: a new service worker it found is installing by then.
+  const lookForUpdate = () =>
+    host.serviceWorker.getRegistration().then(async (registration) => {
+      await registration?.update();
+      return registration;
+    });
   host.document.addEventListener('visibilitychange', () => {
     if (host.document.visibilityState === 'visible') {
       // Offline, or the server unreachable: the next return tries again.
@@ -140,7 +145,8 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
   });
 
   // Looked for once per version named, rather than at each answer while it differs: a sync every 30 s would otherwise fetch the service worker
-  // again each time while an entry holds the reload of the version already found. A failed look is tried again at the next answer.
+  // again each time while an entry holds the reload of the version already found. A look that fails, or finds nothing new while no new version is
+  // on its way (an instance still serving its former service worker right after a deployment), is tried again at the next answer.
   let startVersion: string | undefined;
   let lookedFor: string | undefined;
   const served = (version: string | null) => {
@@ -155,11 +161,17 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
       return;
     }
     lookedFor = version;
-    void lookForUpdate().catch(() => {
+    const lookAgain = () => {
       if (lookedFor === version) {
         lookedFor = undefined;
       }
-    });
+    };
+    void lookForUpdate().then((registration) => {
+      const found = (registration?.installing ?? registration?.waiting ?? null) !== null;
+      if (!found && coming === null && !ready) {
+        lookAgain();
+      }
+    }, lookAgain);
   };
 
   return {

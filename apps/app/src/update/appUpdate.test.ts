@@ -134,17 +134,33 @@ describe('startAppUpdate', () => {
   describe('the version of the app the API names', () => {
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    it('keeps the first one, and looks for a new version once for each other one', async () => {
-      const { update, updateCalls } = fakeHost();
+    it('keeps the first one, and looks for a new version once for each other one that brings one', async () => {
+      const { update, updateCalls, found } = fakeHost();
       update.served('v1');
       update.served('v1');
       update.served('v2');
+      found();
+      await settle();
       update.served('v2');
       update.served('v1');
       update.served('v3');
       await vi.waitFor(() => {
         expect(updateCalls).toHaveBeenCalledTimes(2);
       });
+    });
+
+    it('looks again at the next answer when the browser found nothing new, the instance still serving its former service worker', async () => {
+      const { update, updateCalls, found } = fakeHost();
+      update.served('v1');
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
+      update.served('v2');
+      found();
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(2);
     });
 
     it('does nothing for answers that name none, before or after the first one', async () => {
@@ -158,7 +174,7 @@ describe('startAppUpdate', () => {
 
     it('looks again at the next answer when the server could not be reached', async () => {
       const update = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(undefined);
-      const { update: appUpdate, updateCalls } = fakeHost({ update });
+      const { update: appUpdate, updateCalls, found } = fakeHost({ update });
       appUpdate.served('v1');
       appUpdate.served('v2');
       await vi.waitFor(() => {
@@ -166,10 +182,24 @@ describe('startAppUpdate', () => {
       });
       await settle();
       appUpdate.served('v2');
+      found();
+      await settle();
       appUpdate.served('v2');
-      await vi.waitFor(() => {
-        expect(updateCalls).toHaveBeenCalledTimes(2);
-      });
+      await settle();
+      expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not look again while the version found waits for an entry to be done', async () => {
+      const { update, updateCalls, newVersion, reload } = fakeHost();
+      update.served('v1');
+      update.hold();
+      newVersion();
+      update.served('v2');
+      await settle();
+      update.served('v2');
+      await settle();
+      expect(updateCalls).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
     });
   });
 
