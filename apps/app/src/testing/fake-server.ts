@@ -22,6 +22,7 @@ import {
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
+  isAcceptedPreview,
   type Kind,
   MAX_GROUP_EMOJI,
   MAX_GROUP_MEMBERS,
@@ -45,6 +46,8 @@ import {
   photoUndoSchema,
   type PhotoVersion,
   photoVersionSchema,
+  previewSourceSchema,
+  previewVersionSchema,
   type RemindedResponse,
   reminderRequestSchema,
   remindersResponseSchema,
@@ -413,6 +416,20 @@ export function fakeServer({
     );
     return answerGroup();
   };
+  // As the server: the picture checked, kept under a version drawn at random, the group answered naming it.
+  const previewRoute = async (url: string, init: RequestInit | undefined): Promise<Response> => {
+    if (served.photos !== true) {
+      return json({ error: 'photos_disabled' } satisfies ApiError, 404);
+    }
+    const source = previewSourceSchema.safeParse(Object.fromEntries(new URL(url, 'http://localhost').searchParams));
+    const picture = new Uint8Array(init?.body instanceof Blob ? await init.body.arrayBuffer() : new ArrayBuffer(0));
+    if (init?.method !== 'PUT' || new Headers(init.headers).get('Content-Type') !== 'image/png' || !source.success || !isAcceptedPreview(picture)) {
+      return json({ error: 'invalid_request' } satisfies ApiError, 400);
+    }
+    const version = previewVersionSchema.parse(crypto.randomUUID().replaceAll('-', '').slice(0, 22));
+    served = { ...served, preview: { ...source.data, version } };
+    return answerGroup();
+  };
   const keptCaptures = new Map<string, Uint8Array>();
   // As the server: the value checked and its version drawn again, kept once under the operation, which may not exist yet; a replay answers the same.
   // Read back, the image or the reading cut out of the value.
@@ -565,6 +582,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/(tag-types|tags)(\/|$)/.test(url.slice(base.length))) {
         return tagRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/preview(\?|$)/.test(url.slice(base.length))) {
+        return previewRoute(url, init);
       }
       if (url.startsWith(base) && /^\/operations\/[^/]+\/captures\//.test(url.slice(base.length))) {
         return captureRoute(url, init);

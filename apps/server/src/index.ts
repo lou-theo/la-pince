@@ -21,9 +21,11 @@ import {
   groupUpdateSchema,
   isAcceptedEmojiImage,
   isAcceptedPhoto,
+  isAcceptedPreview,
   MAX_BATCH_REVISIONS,
   MAX_EMOJI_IMAGE_BYTES,
   MAX_PHOTO_BYTES,
+  MAX_PREVIEW_BYTES,
   MAX_STORED_CAPTURE_BYTES,
   type MemberId,
   memberIdSchema,
@@ -38,6 +40,8 @@ import {
   type PhotoChangeResponse,
   photoUndoSchema,
   photoVersionSchema,
+  previewSourceSchema,
+  previewVersionSchema,
   type PushKeyResponse,
   readEmojiSchema,
   readPaymentMethodsSchema,
@@ -76,6 +80,7 @@ import {
 } from './notifications.ts';
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
 import { previewTags } from './preview.ts';
+import { dropPreview, readPreview, readPreviewImage, setPreview } from './previews.ts';
 import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
@@ -120,7 +125,7 @@ async function findGroup(context: AppContext): Promise<GroupId | undefined> {
 
 async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const db = drizzle(env.DB);
-  const [group] = await db.select({ title: groups.title, icon: groups.icon }).from(groups).where(eq(groups.id, groupId));
+  const [group] = await db.select({ title: groups.title, icon: groups.icon, preview: groups.preview }).from(groups).where(eq(groups.id, groupId));
   const rows = await db
     .select({ id: members.id, name: members.name, photo: members.photo, paymentMethods: members.paymentMethods, settlesWith: members.settlesWith })
     .from(members)
@@ -134,6 +139,7 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const photos = env.PHOTOS !== undefined;
   const emoji = photos ? await readGroupEmoji(env.DB, groupId) : [];
   const { tagTypes, tags } = await readTags(env.DB, groupId);
+  const preview = photos ? readPreview(group?.preview ?? null) : undefined;
   return {
     title: group?.title ?? '',
     ...(icon === undefined ? {} : { icon }),
@@ -156,6 +162,8 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
     // Always given, empty lists included, unlike the emoji: an app reading them can tell a group without tags from a server that does not know them.
     tagTypes,
     tags,
+    // Left out until a phone sends one, and on an instance without photos, whose KV would hold it.
+    ...(preview === undefined ? {} : { preview }),
   };
 }
 
@@ -506,6 +514,56 @@ app.get('/api/groups/:token/emoji/:id/images/:version', async (context) => {
   return context.body(bytes, 200, {
     'Content-Type': 'image/png',
     'Cache-Control': 'private, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+});
+
+// Picture of the link's preview, drawn by a phone (`previews.ts`), under the same rules as the photos' routes. The phone sends it with what it drew
+// it from, as the query, only when the group's picture is missing or out of date: each picture sent costs a write of KV.
+app.use('/api/groups/:token/preview', photoRoutes);
+app.use('/api/previews/*', photoRoutes);
+
+app.put('/api/groups/:token/preview', bodyLimit({ maxSize: MAX_PREVIEW_BYTES, ...invalidBody }), async (context) => {
+  const source = previewSourceSchema.safeParse(context.req.query());
+  const type = context.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (!source.success || type !== 'image/png') {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const bytes = new Uint8Array(await context.req.arrayBuffer());
+  if (!isAcceptedPreview(bytes)) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const changed = await setPreview(context.env.DB, photosOf(context.env), groupId, bytes, source.data);
+  if (changed.outcome === 'photos_unavailable') {
+    return apiError(context, 'photos_unavailable', 503);
+  }
+  if (changed.outcome === 'set' && changed.replaced !== undefined) {
+    context.executionCtx.waitUntil(dropPreview(photosOf(context.env), groupId, changed.replaced));
+  }
+  return context.json(await readGroup(context.env, groupId));
+});
+
+// Read by the robots of link previews. Its address names the random version alone, never the link's token, which gives write access and would follow
+// the picture into the robots' proxies and logs; no read of D1 is spent. `public`, unlike a photo: the robots' proxies keep it rather than asking the
+// Worker again.
+app.get('/api/previews/:version', async (context) => {
+  const version = previewVersionSchema.safeParse(context.req.param('version'));
+  const bytes = version.success ? await readPreviewImage(photosOf(context.env), version.data) : null;
+  if (bytes === null) {
+    // KV shows a write elsewhere only up to a minute later, and a picture replaced is deleted: a robot gets the picture of every group, which no
+    // cache keeps, rather than a preview without a picture. The assets answer the app's page to a file they lack: only a PNG is passed on.
+    const common = await context.env.ASSETS?.fetch(new URL('/apercu.png', context.req.url));
+    return common?.ok === true && common.headers.get('Content-Type') === 'image/png'
+      ? new Response(common.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+      : apiError(context, 'preview_not_found', 404);
+  }
+  return context.body(bytes, 200, {
+    'Content-Type': 'image/png',
+    'Cache-Control': 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
   });
 });
@@ -885,7 +943,7 @@ app.get('/g/*', async (context) => {
   }
   // The app first: a failed read of D1 only costs the preview.
   const group = await drizzle(context.env.DB)
-    .select({ title: groups.title })
+    .select({ title: groups.title, preview: groups.preview })
     .from(groups)
     .where(eq(groups.tokenHash, await sha256(token.data)))
     .get()
@@ -896,7 +954,9 @@ app.get('/g/*', async (context) => {
   if (group === undefined) {
     return page;
   }
-  const tags = previewTags(group.title, new URL(context.req.url).origin);
+  // The group's picture where the instance keeps one, else the picture of every group.
+  const picture = context.env.PHOTOS === undefined ? undefined : readPreview(group.preview)?.version;
+  const tags = previewTags(group.title, new URL(context.req.url).origin, picture === undefined ? undefined : `/api/previews/${picture}`);
   const named = new HTMLRewriter()
     .on('head', {
       element: (head) => {

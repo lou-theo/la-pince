@@ -19,6 +19,8 @@ import {
   operationIdSchema,
   operationSchema,
   photoVersionSchema,
+  PREVIEW_HEIGHT,
+  PREVIEW_WIDTH,
   revisionIdSchema,
   subscribeRequestSchema,
   tagIdSchema,
@@ -459,6 +461,31 @@ describe('captures of a receipt', () => {
     });
     expect(await send(answering(json({ error: 'group_not_found' } satisfies ApiError, 404)))).toStrictEqual({ ok: false, error: 'group_not_found' });
     expect(await send(answering(new TypeError('Failed to fetch')))).toStrictEqual({ ok: false, error: 'network' });
+  });
+});
+
+describe('picture of the preview', () => {
+  const source = { drawing: 1, source: 's'.repeat(22) };
+  const picture = new Blob([syntheticPng(PREVIEW_WIDTH, PREVIEW_HEIGHT)], { type: 'image/png' });
+
+  it('sends the PNG with what it was drawn from, and gives the group naming it', async () => {
+    const server = fakeServer({ token, group: { ...group, photos: true } });
+    const result = await createApiClient(server.fetch).sendPreview(token, picture, source);
+    expect(result.ok && result.value.preview).toMatchObject(source);
+    expect(server.calls).toStrictEqual([`/api/groups/${token}/preview?drawing=1&source=${source.source}`]);
+  });
+
+  it('passes on the errors of the route', async () => {
+    const send = (client: ReturnType<typeof createApiClient>, image = picture) => client.sendPreview(token, image, source);
+    expect(await send(createApiClient(fakeServer({ token, group }).fetch))).toStrictEqual({ ok: false, error: 'photos_disabled' });
+    expect(await send(createApiClient(fakeServer({ token, group: { ...group, photos: true } }).fetch), new Blob([syntheticPng()]))).toStrictEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+    expect(await send(answering(json({ error: 'photos_unavailable' } satisfies ApiError, 503)))).toStrictEqual({
+      ok: false,
+      error: 'photos_unavailable',
+    });
   });
 });
 

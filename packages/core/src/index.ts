@@ -185,6 +185,18 @@ export {
   photoVersionSchema,
 } from './photo.ts';
 export {
+  type GroupPreview,
+  groupPreviewSchema,
+  isAcceptedPreview,
+  MAX_PREVIEW_BYTES,
+  PREVIEW_HEIGHT,
+  PREVIEW_WIDTH,
+  type PreviewSource,
+  previewSourceSchema,
+  type PreviewVersion,
+  previewVersionSchema,
+} from './preview.ts';
+export {
   MAX_RECEIPT_TEXT_LENGTH,
   readReceiptCapture,
   type ReceiptCaptureRead,
