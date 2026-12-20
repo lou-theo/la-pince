@@ -282,7 +282,10 @@ describe('statistics tab', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(580);
     const drawnWhenScrolled: (string | null)[] = [];
     vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(function (this: Element) {
-      drawnWhenScrolled.push(this.querySelector('svg')?.getAttribute('width') ?? null);
+      // The chart of the months alone, the weeks of the balances scrolling too.
+      if (this.closest('section')?.querySelector('h2')?.textContent === 'Mois par mois') {
+        drawnWhenScrolled.push(this.querySelector('svg')?.getAttribute('width') ?? null);
+      }
     });
     try {
       const { user } = await open('/statistiques', trains);
@@ -377,7 +380,7 @@ describe('statistics tab', () => {
     expect(rows).toHaveLength(8);
     expect(rows?.[0]).toMatch(/^Mm12/);
     expect(rows?.at(-1)).toMatch(/Moi/);
-    const toggle = screen.getByRole('button', { name: 'Voir les 12 membres' });
+    const toggle = within(screen.getByRole('region', { name: 'Qui a payé, pour quelle part' })).getByRole('button', { name: 'Voir les 12 membres' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await user.click(toggle);
     expect(listRows('Qui a payé, pour quelle part')).toHaveLength(12);
@@ -456,8 +459,8 @@ describe('the block « Par étiquette »', () => {
   it('is left out of a group without tags, and of expenses that carry none', async () => {
     await open();
     expect(ring()).toBeNull();
-    // The key figures, the months, the balances in time and the three blocks under them.
-    expect(screen.getAllByRole('region')).toHaveLength(6);
+    // The key figures, the months, the two cards of the balances and the three blocks under them.
+    expect(screen.getAllByRole('region')).toHaveLength(7);
   });
 
   it('is left out while no expense kept carries a tag', async () => {

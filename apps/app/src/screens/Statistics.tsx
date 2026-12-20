@@ -23,6 +23,7 @@ import {
 import { linkCount, linkFilter, type LinkKinds, type LinkTarget } from '../model/statsLinks.ts';
 import { Avatar } from './Avatar.tsx';
 import { BalanceCurves } from './BalanceCurves.tsx';
+import { BalanceWeeks } from './BalanceWeeks.tsx';
 import { FALLBACK_WIDTH, round, YEAR_HALF, YEAR_SPACE } from './chartGeometry.ts';
 import { ChartTouchProvider, keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import layout from './Layout.module.css';
@@ -100,15 +101,28 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
   }
   const balances =
     axis === undefined ? null : (
-      <BalanceCurves view={view} history={history} axis={axis} person={person} today={today} note={showsBalancesNote(filter)} />
+      <>
+        <BalanceCurves view={view} history={history} axis={axis} person={person} today={today} note={showsBalancesNote(filter)} />
+        <BalanceWeeks
+          view={view}
+          history={history}
+          axis={axis}
+          period={filter.period}
+          person={person}
+          today={today}
+          note={showsBalancesNote(filter)}
+        />
+      </>
     );
   if (span === undefined) {
     // The cards of the balances stay under the message: the filters that keep no expense do not change them.
     return (
-      <div className={styles.blocks}>
-        <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
-        {balances}
-      </div>
+      <ChartTouchProvider filter={listFilter} person={person} link={link} follow={onLink}>
+        <div className={styles.blocks}>
+          <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
+          {balances}
+        </div>
+      </ChartTouchProvider>
     );
   }
   const isMe = person === view.me;

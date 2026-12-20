@@ -62,6 +62,18 @@
   --chart-size-2: #3f805f;
   --chart-size-3: #2a6447;
   --chart-size-4: #17432f;
+  /* Balances week by week: grey under 5 €, then red (owes) or blue (ahead), darker from 50, 100, 150 and 200 €. */
+  --balance-heat-zero: #ece7e0;
+  --balance-heat-owes-1: #f6d2d2;
+  --balance-heat-owes-2: #eba8a8;
+  --balance-heat-owes-3: #dc7474;
+  --balance-heat-owes-4: #c74141;
+  --balance-heat-owes-5: #9f1c1c;
+  --balance-heat-ahead-1: #d6e2fb;
+  --balance-heat-ahead-2: #aac3f5;
+  --balance-heat-ahead-3: #7598ea;
+  --balance-heat-ahead-4: #4569d9;
+  --balance-heat-ahead-5: #1d43b0;
   --radius: 0.75rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -119,6 +131,18 @@
   --chart-size-2: #5f9d7d;
   --chart-size-3: #8cbfa2;
   --chart-size-4: #c3e3cf;
+  /* Brighter as they move away from zero, the grey near zero receding into the surface. */
+  --balance-heat-zero: #4a4541;
+  --balance-heat-owes-1: #8a3b3b;
+  --balance-heat-owes-2: #b04848;
+  --balance-heat-owes-3: #d95b5b;
+  --balance-heat-owes-4: #f08585;
+  --balance-heat-owes-5: #fbbcbc;
+  --balance-heat-ahead-1: #36559a;
+  --balance-heat-ahead-2: #4669c4;
+  --balance-heat-ahead-3: #5f88e2;
+  --balance-heat-ahead-4: #8aabf1;
+  --balance-heat-ahead-5: #bcd0fa;
 
   color-scheme: dark;
 }

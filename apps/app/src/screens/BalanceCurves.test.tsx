@@ -52,10 +52,9 @@ const reading = () => [
 describe('the card « Les soldes dans le temps »', () => {
   it('follows « Mois par mois », my balance on each day of an operation since the first, today’s that of the screen of the balances', async () => {
     await open();
-    expect([...document.querySelectorAll('main section h2')].map((title) => title.textContent).slice(0, 3)).toStrictEqual([
+    expect([...document.querySelectorAll('main section h2')].map((title) => title.textContent).slice(0, 2)).toStrictEqual([
       'Mois par mois',
       'Les soldes dans le temps',
-      'Qui a payé, pour quelle part',
     ]);
     expect(reading()).toStrictEqual(["Aujourd'hui :", 'Moi', '−30,00 €', 'Moi, doit, 30,00 €']);
     // A young group: from its first operation, the reimbursement and the pizzas, which leave me as I was, included.
