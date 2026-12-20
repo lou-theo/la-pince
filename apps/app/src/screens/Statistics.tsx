@@ -138,7 +138,6 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
   );
 }
 
-/** « 250 dépenses depuis le 25 novembre 2025 », « 119 dépenses du 1 septembre au 29 novembre 2026 »: the year once, on the last day. */
 /** Why no statistics show: no operation at all, no expense within « 12 mois » without a filter, none within the filters, or no expense among them. */
 function emptyText(noOperation: boolean, filtered: boolean, noneKept: boolean): string {
   if (noOperation) {
@@ -150,7 +149,7 @@ function emptyText(noOperation: boolean, filtered: boolean, noneKept: boolean): 
   return noneKept ? m.filters_empty() : m.stats_only_reimbursements();
 }
 
-/** The number of expenses and the days they cover: « sur les 12 derniers mois » under the period the list starts from, the days otherwise. */
+/** The number of expenses and the days they cover: « sur les 12 derniers mois » under the period the list starts from, otherwise « 250 dépenses depuis le 25 novembre 2025 », « 119 dépenses du 1 septembre au 29 novembre 2026 »: the year once, on the last day. */
 function spanText(count: number, span: StatsSpan | 'last12'): string {
   if (span === 'last12') {
     return count === 1 ? m.stats_count_last12_one() : m.stats_count_last12({ count: String(count) });
