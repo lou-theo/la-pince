@@ -55,3 +55,12 @@ export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null)
   }
   return sheetHref(id.data, backOf('sheet', new URLSearchParams(sheet[2] ?? '').get('retour')));
 }
+
+/**
+ * Where a new expense or income closes back to, read from its place in the history: the screen its first form opened from, written there by a change of
+ * type (`retour`) and read as the way back of a reimbursement's page (`backOf`); the expenses, where a new one opens from, when none was written.
+ */
+export function carriedBack(state: unknown): string {
+  const retour = typeof state === 'object' && state !== null && 'retour' in state ? state.retour : undefined;
+  return typeof retour === 'string' ? backOf('reimbursement', retour) : EXPENSES;
+}

@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, enterExpense, fillField, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillField, openAs, openTab, synced, typeTab, wake } from './app.ts';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const title = (page: Page) => page.getByLabel('Quoi', { exact: true });
@@ -16,13 +16,12 @@ const openedId = async (page: Page): Promise<OperationId> => {
   return operationIdSchema.parse(new URL(page.url()).pathname.split('/').at(-1));
 };
 
-/** Opens the form of an income from the add button, by the sheet of the types. */
+/** Opens the form of an income from the add button, by the tabs of the types. */
 const startIncome = async (page: Page) => {
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
-  await page.getByRole('dialog', { name: 'Type' }).getByRole('button', { name: 'Revenu', exact: true }).click();
-  await expect(heading(page, 'Nouveau revenu, changer de type')).toBeVisible();
+  await typeTab(page, 'Revenu').click();
+  await expect(typeTab(page, 'Revenu')).toHaveAttribute('aria-current', 'page');
 };
 
 test('an income is entered offline on its expense, modified, and another without one, the balances equal to the cent on two phones', async ({
@@ -125,12 +124,10 @@ test('an income is entered offline on its expense, modified, and another without
   await fillField(title(page), 'Consigne');
   await fillField(amount(page), '5,01');
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
-  await page.getByRole('button', { name: 'Nouveau revenu, changer de type' }).click();
-  await page.getByRole('dialog', { name: 'Type' }).getByRole('button', { name: 'Dépense', exact: true }).click();
-  await expect(heading(page, 'Nouvelle dépense, changer de type')).toBeVisible();
+  await typeTab(page, 'Dépense').click();
+  await expect(typeTab(page, 'Dépense')).toHaveAttribute('aria-current', 'page');
   await expect(title(page)).toHaveValue('Consigne');
-  await page.getByRole('button', { name: 'Nouvelle dépense, changer de type' }).click();
-  await page.getByRole('dialog', { name: 'Type' }).getByRole('button', { name: 'Revenu', exact: true }).click();
+  await typeTab(page, 'Revenu').click();
   await expect(title(page)).toHaveValue('Consigne');
   await expect(amount(page)).toHaveValue('5,01');
   await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();

@@ -61,7 +61,7 @@ export function Layout({ children, title, icon, actions, below, nav, onTitle, sc
 }
 
 /** A title that opens a sheet, a chevron after it, cut in its heading as the title is (`name` and `nameButton` on the heading). */
-export function TitleButton({ title, label, onClick }: { readonly title: string; readonly label: string; readonly onClick: () => void }): ReactNode {
+function TitleButton({ title, label, onClick }: { readonly title: string; readonly label: string; readonly onClick: () => void }): ReactNode {
   return (
     <button className={styles.titleButton} type="button" aria-haspopup="dialog" aria-label={label} onClick={onClick}>
       <span className={styles.titleText}>{title}</span>

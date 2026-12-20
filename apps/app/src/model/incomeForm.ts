@@ -124,6 +124,12 @@ export function carriedFields(state: FormState): CarriedFields {
   };
 }
 
+/** What a reimbursement passes to the form of an expense or an income: its amount alone when it reads, every other field that of a new expense. */
+export function amountCarried(state: FormState, { me, today }: { me: MemberId; today: string }): CarriedFields {
+  const amount = typedTotal(state);
+  return carriedFields({ ...newExpense({ id: state.id, me, today }), amount: amount === undefined ? '' : centsToInput(amount) });
+}
+
 /** The fields passed by the form left, read from the history of the browser, which any page of the site may have written: none unless they read. */
 export function readCarried(value: unknown): CarriedFields | undefined {
   const parsed = z.object({ carried: carriedSchema }).safeParse(value);
