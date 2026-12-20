@@ -1,7 +1,7 @@
 import { centsSchema, memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { backOf, linkedAmount, reimbursementHref, sheetHref } from './back.ts';
+import { backOf, carriedBack, linkedAmount, reimbursementHref, sheetHref } from './back.ts';
 
 const alice = memberIdSchema.parse('m1');
 
@@ -73,5 +73,19 @@ describe('backOf', () => {
     expect(hostile.map((retour) => backOf('reimbursement', retour))).toStrictEqual(hostile.map(() => '/soldes'));
     expect(backOf('sheet', '/membres/m1?retour=%2Fmoi')).toBe('/soldes');
     expect(backOf('sheet', '/')).toBe('/soldes');
+  });
+});
+
+describe('carriedBack', () => {
+  it('reads the screen a change of type passed, as the way back of a reimbursement reads it', () => {
+    expect(carriedBack({ carried: {}, retour: '/membres/m1?retour=/soldes' })).toBe('/membres/m1?retour=%2Fsoldes');
+    expect(carriedBack({ retour: '/soldes/virements' })).toBe('/soldes/virements');
+    expect(carriedBack({ retour: 'https://example.com' })).toBe('/soldes');
+  });
+
+  it('leads to the expenses when nothing was passed', () => {
+    for (const state of [null, undefined, 'retour', {}, { retour: 3 }]) {
+      expect(carriedBack(state)).toBe('/');
+    }
   });
 });

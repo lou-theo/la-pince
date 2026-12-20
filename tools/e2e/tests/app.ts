@@ -84,6 +84,10 @@ export async function openTab(page: Page, name: 'Dépenses' | 'Soldes' | 'Stats'
   await tab.click();
 }
 
+/** A tab of the types of a new operation, in the band of its form. */
+export const typeTab = (page: Page, name: 'Dépense' | 'Remboursement' | 'Revenu'): Locator =>
+  page.getByRole('navigation', { name: 'Type' }).getByRole('button', { name, exact: true });
+
 /** A member's name without the « (moi) » mark that names who I am. */
 export function withoutMark(name: string): string {
   return name.replace(' (moi)', '');

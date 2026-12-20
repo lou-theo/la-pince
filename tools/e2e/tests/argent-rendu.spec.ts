@@ -144,7 +144,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
 
   // What the sheet holds passes to the form, kept by a reload; going back leads to the expense.
   await sheet.getByRole('button', { name: 'Répartir autrement' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Nouveau revenu, changer de type' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nouveau revenu' })).toBeAttached();
   await page.reload();
   await expect(page.getByText(/^Pour « Luge », reste 40,00\s€$/)).toBeVisible();
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('40,00');

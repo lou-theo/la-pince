@@ -640,8 +640,8 @@ const openNewExpense = async (page: Page, demo: Demo): Promise<void> => {
 };
 
 /**
- * A new expense filled from a receipt: « Remplir depuis un ticket », the button at the top of its form (in the version before, the second type of
- * the sheet opened from the title), chooses these invented captures, or a drawn picture where nothing is to read, in the gallery it opens.
+ * A new expense filled from a receipt: « Remplir depuis un ticket », the button at the top of its form, chooses these invented captures, or a drawn
+ * picture where nothing is to read, in the gallery it opens.
  */
 const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readonly ReceiptLine[] | 'picture')[]): Promise<void> => {
   await openNewExpense(page, demo);
@@ -656,18 +656,20 @@ const chooseCaptures = async (page: Page, demo: Demo, captures: readonly (readon
   const chooser = page.waitForEvent('filechooser');
   // Awaited below: a version without a way to a receipt fails at its click first.
   chooser.catch(() => undefined);
-  const card = page.locator('form > button:first-child');
-  if ((await card.count()) > 0) {
-    await card.click({ timeout: 2000 });
-  } else {
-    await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
-    await page.locator('dialog[open] ul button').nth(1).click({ timeout: 2000 });
-  }
+  await page.locator('form > button:first-child').click({ timeout: 2000 });
   await (await chooser).setFiles(files);
 };
 
-/** Touches « Remboursement », the type before « Revenu », in the sheet of the types of a new expense. */
+// The tabs of the types, in the band of a new operation: expense, reimbursement, income.
+const typeTabs = 'header nav button';
+
+/** Touches « Remboursement », the second tab of the types of a new expense; in the version before, the type before « Revenu » of the sheet of its title. */
 const chooseReimbursementType = async (page: Page): Promise<void> => {
+  const tabs = page.locator(typeTabs);
+  if ((await tabs.count()) > 0) {
+    await tabs.nth(1).click({ timeout: 2000 });
+    return;
+  }
   await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
   await page.locator('dialog[open] ul li:nth-last-child(2) button').click({ timeout: 2000 });
 };
@@ -3485,26 +3487,15 @@ export const screens: readonly Screen[] = [
       await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
     },
   },
-  {
-    name: 'type-feuille',
-    label: 'Nouvelle dépense : feuille des types, ouverte du titre',
+  ...[360, 320].map((width): Screen => ({
+    name: `nouvelle-depense-${String(width)}`,
+    label: `Nouvelle dépense, téléphone de ${String(width)} px`,
     reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.setViewportSize({ width, height: 640 });
       await openNewExpense(page, demo);
-      // The title that opens the sheet, which the form before did not have: absent there.
-      await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
-      await page.locator('dialog[open] ul button').first().waitFor();
+      await page.locator('form input[type="text"]').first().fill('Pizzas');
     },
-  },
-  {
-    name: 'type-feuille-sombre',
-    label: 'Nouvelle dépense : feuille des types, thème sombre',
-    reach: async (page: Page, demo: Demo): Promise<void> => {
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await openNewExpense(page, demo);
-      await page.locator('h1 button[aria-haspopup="dialog"]').click({ timeout: 2000 });
-      await page.locator('dialog[open] ul button').first().waitFor();
-    },
-  },
+  })),
   {
     name: 'type-remboursement-question',
     label: 'Nouvelle dépense : « Remboursement » touché, un titre et un montant déjà tapés',
@@ -3518,7 +3509,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'type-remboursement',
-    label: 'Remboursement depuis la feuille des types, le montant repris',
+    label: 'Remboursement depuis son onglet, le montant repris',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openNewExpense(page, demo);
       await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
@@ -4106,6 +4097,28 @@ export const screens: readonly Screen[] = [
       await page.emulateMedia({ colorScheme: 'dark' });
       await openTransfers(page, demo);
       await openReimbursement(page);
+    },
+  },
+  {
+    name: 'nouveau-remboursement-320',
+    label: 'Remboursement depuis les virements, téléphone de 320 px',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await openTransfers(page, demo);
+      await openReimbursement(page);
+    },
+  },
+  {
+    name: 'remboursement-vers-depense-question',
+    label: 'Remboursement : « Dépense » touché, qui reçoit déjà choisi',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openTransfers(page, demo);
+      await openReimbursement(page);
+      await page.locator('form section button').first().click({ timeout: 2000 });
+      await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
+      // The tabs, which the page before did not have: absent there.
+      await page.locator(typeTabs).first().click({ timeout: 2000 });
+      await page.locator('dialog[open] > div > button').first().waitFor();
     },
   },
   {

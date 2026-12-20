@@ -65,7 +65,7 @@ describe('frame of a group', () => {
       // The band of a form holds its own bar, the way out first.
       await screen.findByRole('button', { name: 'Fermer' });
       expect(screen.queryByText('Je suis Bruno')).toBeNull();
-      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(screen.queryByRole('navigation', { name: 'Sections du groupe' })).toBeNull();
       cleanup();
     }
     // An operation opened: its own bar leads back to the list, which keeps the menu.

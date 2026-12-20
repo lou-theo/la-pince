@@ -15,6 +15,7 @@ const plain = (element: Element) => spokenText(element).replace(/\s/g, ' ');
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const dialog = () => within(screen.getByRole('dialog'));
+const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Type' })).getByRole('button', { name });
 const checked = () =>
   within(screen.getByRole('group', { name: 'Pour qui' }))
     .getAllByRole('button', { pressed: true })
@@ -45,11 +46,13 @@ const hotelRefund = (entry: readonly (readonly [string, number])[], fields: Part
   change({ id: 'op-back', date: '2026-12-02', title: 'Geste', kind: 'income', payer: 'm1', refundOf: 'op-hotel', lines: entry, ...fields });
 
 describe('a new income', () => {
-  it('is entered from the sheet of the types without an expense, received by me, and saved shared equally', async () => {
+  it('is entered from the tabs of the types without an expense, received by me, and saved shared equally', async () => {
     const { user, posted, location } = await openAsBruno('/nouvelle-depense');
-    await user.click(button('Nouvelle dépense, changer de type'));
-    await user.click(dialog().getByRole('button', { name: 'Revenu' }));
+    await user.click(tab('Revenu'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouveau revenu');
+    expect(tab('Revenu').getAttribute('aria-current')).toBe('page');
+    // Reached from a tab, the focus stays on the tabs.
+    expect(document.activeElement).toBe(tab('Revenu'));
     expect(location.history.at(-1)).toMatch(/\/nouveau-revenu$/);
     // Nothing of an expense it has not.
     expect(screen.queryByRole('group', { name: 'Emoji de la dépense' })).toBeNull();
@@ -208,8 +211,8 @@ describe('a new income', () => {
 
 describe('the type changed between an expense and an income', () => {
   const choose = async (user: Awaited<ReturnType<typeof openAsBruno>>['user'], from: string, type: string) => {
-    await user.click(button(`${from}, changer de type`));
-    await user.click(dialog().getByRole('button', { name: type }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(from);
+    await user.click(tab(type));
   };
 
   it('carries what both have both ways without a question, and asks before closing on it', async () => {
@@ -250,7 +253,7 @@ describe('the type changed between an expense and an income', () => {
     await user.click(button('Préciser la répartition'));
     await user.type(field('Montant de Alice'), '2');
     await user.click(button('Revenir à la dépense'));
-    await screen.findByRole('button', { name: 'Nouvelle dépense, changer de type' });
+    await screen.findByRole('navigation', { name: 'Type' });
     await choose(user, 'Nouvelle dépense', 'Revenu');
     await user.click(dialog().getByRole('button', { name: 'Passer en revenu' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouveau revenu');
@@ -273,6 +276,7 @@ describe('an income modified', () => {
     const { user, posted } = await openAsBruno(path, { more });
     const heading = screen.getByRole('heading', { level: 1, name: 'Modifier le revenu' });
     expect(within(heading).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Type' })).toBeNull();
     // Its own money back not counted in what is left.
     expect(chosen()).toBe('Pour « Hôtel », reste 100,00 €');
     expect(screen.getByRole('region', { name: 'Comme « Hôtel »' })).toBeDefined();

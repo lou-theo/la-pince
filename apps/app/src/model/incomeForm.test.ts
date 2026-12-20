@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { change } from '../testing/fake-server.ts';
 import { liveOperations, type OperationView } from './group.ts';
 import {
+  amountCarried,
   carriedFields,
   chosenExpense,
   editIncome,
@@ -27,7 +28,7 @@ import {
   resolveRefund,
   withCarried,
 } from './incomeForm.ts';
-import { eachShare, type FormState, hasChanged, isCustomized, newExpense, readForm } from './operationForm.ts';
+import { eachShare, type FormState, hasChanged, isCustomized, newExpense, newReimbursement, readForm } from './operationForm.ts';
 
 const [alice, bruno, chloe] = ['m1', 'm2', 'm3'].map((member) => memberIdSchema.parse(member)) as [MemberId, MemberId, MemberId];
 const id = operationIdSchema.parse('op-income');
@@ -567,6 +568,16 @@ describe('changing the type', () => {
     const carried = carriedFields(typed);
     expect(carried.amount).toBe('12,50');
     expect(withCarried(blank(), readCarried({ carried })).payer).toBeUndefined();
+  });
+
+  it('passes from a reimbursement its amount alone, the other fields those of a new expense of who I am', () => {
+    const reimbursement = newReimbursement({ id, title: 'Remboursement', today: '2026-12-01', from: alice, to: chloe, amount: 1_840 });
+    const expense = { title: '', date: today, payer: bruno, coPayers: [], checked: [bruno] };
+    expect(amountCarried(reimbursement, { me: bruno, today })).toStrictEqual({ ...expense, amount: '18,40' });
+    expect(amountCarried({ ...reimbursement, amount: '18,4' }, { me: bruno, today }).amount).toBe('18,40');
+    for (const typed of ['', 'abc', '0']) {
+      expect(amountCarried({ ...reimbursement, amount: typed }, { me: bruno, today })).toStrictEqual({ ...expense, amount: '' });
+    }
   });
 
   it('reads nothing from an entry of the history that is not its own', () => {

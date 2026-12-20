@@ -1,17 +1,21 @@
 import type { Member, MemberId } from '@la-pince/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
+import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { standing } from '../model/balances.ts';
 import { localDay } from '../model/dates.ts';
+import { amountCarried } from '../model/incomeForm.ts';
 import { formatCents } from '../model/money.ts';
-import type { FormErrors, FormState } from '../model/operationForm.ts';
+import { type FormErrors, type FormState, hasChanged, typedTotal } from '../model/operationForm.ts';
 import { balanceContext, candidates } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
+import { ChangeTypeSheet, fromReimbursementQuestion } from './ChangeTypeSheet.tsx';
 import { amountError, Box, DayCase, FormBar, invalid, labelled, QueueErrorLine, splitError, useOperationForm } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import formStyles from './OperationForm.module.css';
 import styles from './ReimbursementForm.module.css';
+import { FROM_TAB, type OperationType } from './TypeTabs.tsx';
 import { type GroupView, memberOf, shortName } from './view.ts';
 
 type Side = 'from' | 'to';
@@ -19,7 +23,7 @@ type Side = 'from' | 'to';
 interface ReimbursementFormProps {
   readonly view: GroupView;
   readonly initial: FormState;
-  /** The form before anything was typed, when `initial` holds an amount typed before the page opened. */
+  /** The form before anything was typed, when `initial` holds an amount typed before the page opened. Absent, the reimbursement is saved. */
   readonly opened?: FormState;
   /** Where closing the page leads: the screen it opened from. */
   readonly back: string;
@@ -27,7 +31,8 @@ interface ReimbursementFormProps {
 
 /**
  * The page of a reimbursement, new or to modify: who gives it and who receives it, each changed by touching its box, which opens the grid of the
- * members below; the amount and the day. Its title is not shown: “Remboursement” for a new one, kept as it was for one modified.
+ * members below; the amount and the day. The title of the operation is not shown: “Remboursement” for a new one, kept as it was for one modified. A
+ * new one changes to an expense or an income from the tabs of its band, the amount alone passing.
  */
 export function ReimbursementForm({ view, initial, opened, back }: ReimbursementFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
@@ -40,6 +45,26 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
   );
   const [today] = useState(() => localDay(new Date()));
   const ids = { amount: useId(), date: useId(), sides: useId() };
+  const [, navigate] = useLocation();
+  const [asked, setAsked] = useState<'expense' | 'income'>();
+  const amount = typedTotal(state);
+  // The other form takes this page's place in the history, as on any change of type: going back does not open an emptied one, and closing it leads
+  // where closing this page does.
+  const toType = (type: 'expense' | 'income') => {
+    const carried = amountCarried(state, { me: view.me, today });
+    navigate(type === 'expense' ? '/nouvelle-depense' : '/nouveau-revenu', { replace: true, state: { carried, retour: back, ...FROM_TAB } });
+  };
+  // Asked first when anything but the amount was touched: who gives it, who receives it and the day are lost, those the page opened with included.
+  const changeType = (type: OperationType) => {
+    if (frame.sending || opened === undefined || type === 'reimbursement') {
+      return;
+    }
+    if (hasChanged(opened, amount === undefined ? state : { ...state, amount: opened.amount })) {
+      setAsked(type);
+    } else {
+      toType(type);
+    }
+  };
 
   const pick = (side: Side, member: MemberId) => {
     dispatch(side === 'from' ? { type: 'payer', member } : { type: 'receiver', member });
@@ -51,8 +76,19 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
 
   return (
     <>
-      <FormBar frame={frame} heading={m.operation_reimbursement()} action={m.form_save()} />
-      <form id={frame.formId} ref={formRef} className={formStyles.form} onSubmit={frame.save} noValidate inert={frame.sending}>
+      <FormBar
+        frame={frame}
+        heading={opened === undefined ? m.operation_reimbursement() : m.form_new_reimbursement()}
+        {...(opened === undefined ? {} : { type: { current: 'reimbursement', onChoose: changeType } })}
+      />
+      <form
+        id={frame.formId}
+        ref={formRef}
+        className={`${formStyles.form ?? ''} ${formStyles.withActions ?? ''}`}
+        onSubmit={frame.save}
+        noValidate
+        inert={frame.sending}
+      >
         <div className={styles.sides} data-invalid={sideError !== undefined}>
           <SideBox
             view={view}
@@ -131,7 +167,24 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
           </section>
         )}
         <QueueErrorLine error={frame.queueError} />
+        <div className={formStyles.actions}>
+          <button className={formStyles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
+            {frame.sending ? m.form_saving() : opened === undefined ? m.form_save() : m.form_add_reimbursement()}
+          </button>
+        </div>
       </form>
+      {asked === undefined ? null : (
+        <ChangeTypeSheet
+          question={fromReimbursementQuestion(asked, amount !== undefined)}
+          sending={frame.sending}
+          onConfirm={() => {
+            toType(asked);
+          }}
+          onClosed={() => {
+            setAsked(undefined);
+          }}
+        />
+      )}
     </>
   );
 }

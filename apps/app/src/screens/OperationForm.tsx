@@ -35,7 +35,7 @@ import { SplitField } from './SplitField.tsx';
 import { SplitCard, SplitStep } from './SplitStep.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand, ReceiptCard } from './TicketBand.tsx';
-import { type ChosenType, TypeSheet } from './TypeSheet.tsx';
+import { FROM_TAB, type OperationType } from './TypeTabs.tsx';
 import { type EmojiCatalogLoad, useEmojiCatalog } from './useEmojiCatalog.ts';
 import { type KeptCaptures, type MissingCapture, useKeptCaptures } from './useKeptCaptures.ts';
 import { useOnline } from './useOnline.ts';
@@ -52,13 +52,15 @@ interface OperationFormProps {
   readonly refunded?: number;
   /** Whether the expense is already saved: the title, the button and the way back change. */
   readonly editing: boolean;
+  /** Where closing a new expense leads: the screen its first form opened from, which a change of type passes on (`carriedBack`). */
+  readonly back?: string;
 }
 
 /**
  * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, saved at once in equal shares; then, if
  * asked, the split in amounts or in shares. Saved, it opens the expense's detail.
  */
-export function OperationForm({ view, initial, opened = initial, refunded = 0, editing }: OperationFormProps): ReactNode {
+export function OperationForm({ view, initial, opened = initial, refunded = 0, editing, back = '/' }: OperationFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
   const [, navigate] = useLocation();
   const split = useSplitStep();
@@ -122,7 +124,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
         }
       : undefined;
   const tags = useTagForm({ view, initial, editing, receipt: importing, emojiOf: (current) => rowOf(current.title, current.emoji).selected });
-  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : '/', formRef, {
+  const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : back, formRef, {
     opened,
     steps: split.steps,
     asks: {
@@ -175,13 +177,14 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
     ticket.clear();
     dispatch({ type: 'plain' });
   };
-  // « Remboursement », from the sheet of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
-  // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form.
+  // « Remboursement », from the tabs of the types: its page takes the amount typed and nothing else, so that anything else typed is asked first. It
+  // takes the place of the form in the history, as the detail of a saved expense does: going back from it does not open an emptied form. Each type
+  // closes back to the screen the first one opened from.
   const carried = typedTotal(state);
   const [asked, setAsked] = useState<'reimbursement' | 'income'>();
   const captured = ticket.state.captures.length > 0;
   const toReimbursement = () => {
-    navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back: '/' }), { replace: true });
+    navigate(reimbursementHref({ ...(carried === undefined ? {} : { amount: carried }), back }), { replace: true, state: FROM_TAB });
   };
   const askReimbursement = () => {
     if (frame.sending) {
@@ -196,7 +199,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   };
   // « Revenu »: its form takes every field both have, so that only what it has not is asked first.
   const toIncome = () => {
-    navigate('/nouveau-revenu', { replace: true, state: { carried: carriedFields(state) } });
+    navigate('/nouveau-revenu', { replace: true, state: { carried: carriedFields(state), retour: back, ...FROM_TAB } });
   };
   const askIncome = () => {
     if (frame.sending) {
@@ -449,8 +452,13 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
         chooseType={!editing}
         submit={customized || editing ? action : m.form_add_equal()}
         onSplit={split.start}
-        onReimbursement={askReimbursement}
-        onIncome={askIncome}
+        onType={(type) => {
+          if (type === 'reimbursement') {
+            askReimbursement();
+          } else if (type === 'income') {
+            askIncome();
+          }
+        }}
         refunded={refunded}
         receipt={receipt}
         {...(kept === undefined || adding
@@ -612,16 +620,14 @@ interface ExpenseStepProps {
   readonly tags: TagForm;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
-  /** Whether the title opens the sheet of the types and the expense can be filled from a receipt: on a new expense only. */
+  /** Whether the band shows the tabs of the types and the expense can be filled from a receipt: on a new expense only. */
   readonly chooseType: boolean;
   /** The label of the button that saves the expense. */
   readonly submit: string;
   /** Opens the split's step. */
   readonly onSplit: () => void;
-  /** Leaves for the page of a reimbursement. */
-  readonly onReimbursement: () => void;
-  /** Leaves for the form of an income. */
-  readonly onIncome: () => void;
+  /** Leaves for the form of another type, from its tab. */
+  readonly onType: (type: OperationType) => void;
   readonly refunded: number;
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
@@ -649,8 +655,7 @@ function ExpenseStep({
   chooseType,
   submit,
   onSplit,
-  onReimbursement,
-  onIncome,
+  onType,
   refunded,
   receipt,
   kept,
@@ -663,7 +668,6 @@ function ExpenseStep({
   const payerOpener = useRef<HTMLButtonElement>(null);
   // Several payers are chosen in the sheet's second mode, which it opens on while there are co-payers.
   const [multiple, setMultiple] = useState(false);
-  const [types, setTypes] = useState(false);
   const { importing, shown } = receipt;
   const [viewing, setViewing] = useState<number>();
   // Back to a plain expense, the viewer has nothing left to show: a new import opens without it.
@@ -673,20 +677,7 @@ function ExpenseStep({
   const paid = shown || kept !== undefined ? paidLine(state) : undefined;
   return (
     <>
-      <FormBar
-        frame={frame}
-        heading={heading}
-        {...(chooseType
-          ? {
-              onHeading: {
-                label: m.form_type_open({ title: heading }),
-                onClick: () => {
-                  setTypes(true);
-                },
-              },
-            }
-          : {})}
-      />
+      <FormBar frame={frame} heading={heading} {...(chooseType ? { type: { current: 'expense', onChoose: onType } } : {})} />
       {question}
       <form
         id={frame.formId}
@@ -788,21 +779,6 @@ function ExpenseStep({
           setMultiple(true);
         }}
       />
-      {types ? (
-        <TypeSheet
-          type="expense"
-          onChoose={(type: ChosenType) => {
-            if (type === 'reimbursement') {
-              onReimbursement();
-            } else if (type === 'income') {
-              onIncome();
-            }
-          }}
-          onClosed={() => {
-            setTypes(false);
-          }}
-        />
-      ) : null}
       {viewing === undefined ? null : (
         <CaptureViewing
           view={view}

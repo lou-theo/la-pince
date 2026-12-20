@@ -27,7 +27,7 @@ import { PayerCase, PayerSheet } from './PayerSheet.tsx';
 import { RefundLink } from './RefundLink.tsx';
 import { SplitField } from './SplitField.tsx';
 import { SharesCard, SplitCard, SplitStep } from './SplitStep.tsx';
-import { TypeSheet } from './TypeSheet.tsx';
+import { FROM_TAB } from './TypeTabs.tsx';
 import { useSplitStep } from './useSplitStep.ts';
 import type { GroupView } from './view.ts';
 
@@ -38,6 +38,8 @@ interface IncomeFormProps {
   readonly opened?: FormState;
   /** Where closing the form leads. */
   readonly back: string;
+  /** On a new income, where the form of another type it changes to closes back to: the screen its first form opened from. */
+  readonly origin?: string;
 }
 
 /**
@@ -45,7 +47,7 @@ interface IncomeFormProps {
  * gives money back on, chosen under its title, fills what is left untouched, and gives its split until that is touched too
  * (decision `docs/decisions/revenus.md`).
  */
-export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): ReactNode {
+export function IncomeForm({ view, initial, opened, back, origin = '/' }: IncomeFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
   const [, navigate] = useLocation();
   const split = useSplitStep();
@@ -75,7 +77,6 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
   const [multiple, setMultiple] = useState(false);
-  const [types, setTypes] = useState(false);
   const [asked, setAsked] = useState<'reimbursement' | 'expense'>();
   // The browser's forward to the split's step takes the sheet away without closing it: it would open again on the way back.
   if (split.open && asked !== undefined) {
@@ -84,10 +85,10 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
 
   const amount = typedTotal({ ...state, amount: receivedAmount(state) });
   const toReimbursement = () => {
-    navigate(reimbursementHref({ ...(amount === undefined ? {} : { amount }), back: '/' }), { replace: true });
+    navigate(reimbursementHref({ ...(amount === undefined ? {} : { amount }), back: origin }), { replace: true, state: FROM_TAB });
   };
   const toExpense = () => {
-    navigate('/nouvelle-depense', { replace: true, state: { carried: carriedFields(state) } });
+    navigate('/nouvelle-depense', { replace: true, state: { carried: carriedFields(state), retour: origin, ...FROM_TAB } });
   };
   const changeType = (type: 'reimbursement' | 'expense') => {
     if (frame.sending || opened === undefined) {
@@ -144,10 +145,10 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
         {...(opened === undefined
           ? {}
           : {
-              onHeading: {
-                label: m.form_type_open({ title: heading }),
-                onClick: () => {
-                  setTypes(true);
+              type: {
+                current: 'income',
+                onChoose: (type) => {
+                  changeType(type === 'reimbursement' ? 'reimbursement' : 'expense');
                 },
               },
             })}
@@ -241,17 +242,6 @@ export function IncomeForm({ view, initial, opened, back }: IncomeFormProps): Re
           setMultiple(true);
         }}
       />
-      {types ? (
-        <TypeSheet
-          type="income"
-          onChoose={(type) => {
-            changeType(type === 'reimbursement' ? 'reimbursement' : 'expense');
-          }}
-          onClosed={() => {
-            setTypes(false);
-          }}
-        />
-      ) : null}
       {asked === undefined ? null : (
         <ChangeTypeSheet
           question={asked === 'expense' ? expenseQuestion() : reimbursementQuestion('income', amount !== undefined)}

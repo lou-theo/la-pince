@@ -24,7 +24,18 @@ export const reimbursementQuestion = (from: 'expense' | 'income', keepsAmount: b
   cancel: from === 'income' ? m.form_keep_income() : m.form_to_reimbursement_cancel(),
 });
 
-/** Asks before the form of a new operation is left for that of another type which keeps only a part of it, opened as it mounts. */
+/** « Passer en dépense ? » or « Passer en revenu ? » from a reimbursement, whose amount alone passes. */
+export const fromReimbursementQuestion = (to: 'expense' | 'income', keepsAmount: boolean): TypeQuestion => ({
+  title: to === 'expense' ? m.form_to_expense_title() : m.form_to_income_title(),
+  text: keepsAmount ? m.form_to_reimbursement_amount_kept() : m.form_reimbursement_nothing_kept(),
+  submit: to === 'expense' ? m.form_to_expense_submit() : m.form_to_income_submit(),
+  cancel: m.form_keep_reimbursement(),
+});
+
+/**
+ * Asks before the form of a new operation is left for that of another type which keeps only a part of it. Opened as it mounts, a `question` of
+ * `ConfirmSheet`: the second touch of a double touch on a tab lands on its backdrop and must not close it.
+ */
 export function ChangeTypeSheet({
   question,
   sending,
@@ -42,7 +53,7 @@ export function ChangeTypeSheet({
     dialog.current?.showModal();
   }, []);
   return (
-    <ConfirmSheet dialog={dialog} title={question.title} busy={sending} onClosed={onClosed}>
+    <ConfirmSheet dialog={dialog} title={question.title} question busy={sending} onClosed={onClosed}>
       <p className={confirm.text}>{question.text}</p>
       <ConfirmButtons
         submit={question.submit}
