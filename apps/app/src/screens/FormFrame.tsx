@@ -13,8 +13,9 @@ import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import layout from './Layout.module.css';
-import { ScreenBar, TitleButton } from './Layout.tsx';
+import { ScreenBar } from './Layout.tsx';
 import styles from './OperationForm.module.css';
+import { type OperationType, TypeTabs } from './TypeTabs.tsx';
 import { useMounted } from './useMounted.ts';
 import type { GroupView } from './view.ts';
 
@@ -229,19 +230,19 @@ export function useOperationForm(
 }
 
 /**
- * The band of a form: the cross that closes it, or an arrow back to its previous step; its title, a button that opens a sheet when given
- * `onHeading`; and the button that saves it, if any, out of the form and tied to it by `form`.
+ * The band of a form: the cross that closes it, or an arrow back to its previous step; its title, or on a new operation the tabs of its type, the
+ * title then kept for screen readers; and the button that saves it, if any, out of the form and tied to it by `form`.
  */
 export function FormBar({
   frame,
   heading,
-  onHeading,
+  type,
   action,
   back,
 }: {
   readonly frame: OperationFormFrame;
   readonly heading: string;
-  readonly onHeading?: { readonly label: string; readonly onClick: () => void };
+  readonly type?: { readonly current: OperationType; readonly onChoose: (type: OperationType) => void };
   readonly action?: string;
   readonly back?: { readonly label: string; readonly onClick: () => void };
 }): ReactNode {
@@ -257,14 +258,15 @@ export function FormBar({
             <BackIcon />
           </button>
         )}
-        {onHeading === undefined ? (
+        {type === undefined ? (
           <h1 className={`${layout.name ?? ''} ${styles.heading ?? ''}`} title={heading}>
             {heading}
           </h1>
         ) : (
-          <h1 className={`${layout.name ?? ''} ${layout.nameButton ?? ''} ${styles.heading ?? ''}`} title={heading}>
-            <TitleButton title={heading} label={onHeading.label} onClick={onHeading.onClick} />
-          </h1>
+          <>
+            <h1 className={layout.visuallyHidden}>{heading}</h1>
+            <TypeTabs current={type.current} disabled={frame.sending} onChoose={type.onChoose} />
+          </>
         )}
         {action === undefined ? null : (
           <button className={styles.save} type="submit" form={frame.formId} aria-disabled={!frame.valid} disabled={frame.sending}>

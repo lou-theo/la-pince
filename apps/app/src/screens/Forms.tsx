@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { backOf, linkedAmount } from '../model/back.ts';
+import { backOf, carriedBack, linkedAmount } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
 import type { ShownOperation } from '../model/group.ts';
 import { editIncome, newIncome, readCarried, withCarried } from '../model/incomeForm.ts';
@@ -24,19 +24,23 @@ const newId = () => operationIdSchema.parse(crypto.randomUUID());
 export function NewExpense({ view }: { readonly view: GroupView }): ReactNode {
   const [opened] = useState(() => newExpense({ id: newId(), me: view.me, today: localDay(new Date()) }));
   const [initial] = useState(() => withCarried(opened, carried()));
-  return <OperationForm view={view} initial={initial} opened={opened} editing={false} />;
+  const [back] = useState(typeBack);
+  return <OperationForm view={view} initial={initial} opened={opened} editing={false} back={back} />;
 }
 
 /** What the form of another type passed with its place in the history (`carriedFields`), kept by a reload. */
 const carried = () => readCarried(window.history.state);
+/** The screen the form of another type opened from, passed the same way. */
+const typeBack = () => carriedBack(window.history.state);
 
 export function NewIncome({ view }: { readonly view: GroupView }): ReactNode {
   const [fields] = useState(() => ({ id: newId(), me: view.me, today: localDay(new Date()) }));
   const [from] = useState(carried);
   const [initial] = useState(() => newIncome(fields, from, view.operations));
+  const [origin] = useState(typeBack);
   // Opened from the sheet of an expense, it closes back to it.
-  const back = from?.refund === undefined ? '/' : `/operations/${from.refund.expense}`;
-  return <IncomeForm view={view} initial={initial} opened={newIncome(fields)} back={back} />;
+  const back = from?.refund === undefined ? origin : `/operations/${from.refund.expense}`;
+  return <IncomeForm view={view} initial={initial} opened={newIncome(fields)} back={back} origin={origin} />;
 }
 
 /**

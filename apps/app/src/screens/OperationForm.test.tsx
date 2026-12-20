@@ -23,6 +23,15 @@ describe('adding an expense', () => {
     const { user, location, posted } = await openAsBruno();
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
     expect(screen.getByRole('heading', { name: 'Nouvelle dépense' })).toBeDefined();
+    // The types in the band in place of the title, the current one touched doing nothing.
+    const types = within(screen.getByRole('navigation', { name: 'Type' }));
+    expect(types.getAllByRole('button').map((type) => [type.textContent, type.getAttribute('aria-current')])).toStrictEqual([
+      ['Dépense', 'page'],
+      ['Remboursement', null],
+      ['Revenu', null],
+    ]);
+    await user.click(types.getByRole('button', { name: 'Dépense' }));
+    expect(at(location)).toBe('/nouvelle-depense');
     // Who I am first, as payer and in the grid, short.
     expect(screen.getByRole('button', { name: 'Payé par Moi' })).toBeDefined();
     expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.getAttribute('aria-label'))).toStrictEqual(['Bruno (moi)']);
@@ -473,6 +482,7 @@ describe('modifying and deleting', () => {
     const { user, posted } = await openAsBruno('/operations/op-shopping');
     await user.click(screen.getByRole('link', { name: 'Modifier' }));
     expect(screen.getByRole('heading', { name: 'Modifier la dépense' })).toBeDefined();
+    expect(screen.queryByRole('navigation', { name: 'Type' })).toBeNull();
     expect(value('Montant')).toBe('45,00');
     const card = screen.getByRole('region', { name: 'Répartition précisée' });
     expect(within(card).getByText('En montants')).toBeDefined();

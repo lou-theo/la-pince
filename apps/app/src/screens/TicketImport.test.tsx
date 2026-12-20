@@ -203,6 +203,7 @@ const token = 'demo-token-of-the-ticket-import-tests-01';
 const nbsp = '\u00a0';
 const shown = (text: string) => text.replace(/\s+/g, ' ');
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Type' })).getByRole('button', { name });
 const picture = (name: string) => new File([new Uint8Array([1])], name, { type: 'image/png' });
 const gallery = () => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]');
@@ -391,10 +392,9 @@ describe('an expense with a receipt, on the expense’s step', () => {
   it('asks before going back to a plain expense with read lines, from the band, then keeps what was typed', async () => {
     const { user } = await importing('haut.png', 'bas.png');
     await screen.findByText('2 captures lues');
-    // The sheet of the types offers no receipt to leave.
-    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
-    expect(within(screen.getByRole('dialog', { name: 'Type' })).queryByRole('button', { name: /ticket/ })).toBeNull();
-    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Fermer' }));
+    // The expense's tab, the current one, does not leave the receipt: the band does.
+    await user.click(tab('Dépense'));
+    expect(screen.getByText('2 captures lues')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
     expect(screen.getByText('Retirer les 2 captures et les 6 lignes lues ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Garder le ticket' }));
@@ -480,8 +480,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
   it('asks before leaving a capture still being read for a reimbursement, nothing yet in the form', async () => {
     reader.held.set('paulette.png', () => undefined);
     const { user } = await importing('paulette.png');
-    await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
+    await user.click(tab('Remboursement'));
     expect(within(screen.getByRole('dialog', { name: 'Passer en remboursement ?' })).getByText('Rien de cette dépense ne sera gardé.')).toBeDefined();
   });
 
@@ -489,8 +488,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     const { user } = await importing('paulette.png');
     await screen.findByText('1 capture lue');
     const choose = async () => {
-      await user.click(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' }));
-      await user.click(within(screen.getByRole('dialog', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
+      await user.click(tab('Remboursement'));
     };
     await choose();
     expect(within(screen.getByRole('dialog', { name: 'Passer en remboursement ?' })).getByText('Seul le montant sera gardé.')).toBeDefined();
@@ -498,7 +496,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.getByText('1 capture lue')).toBeDefined();
     await choose();
     await user.click(screen.getByRole('button', { name: 'Passer en remboursement' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Remboursement' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Nouveau remboursement' })).toBeDefined();
     expect(field('Montant').value).toBe('65,18');
   });
 });
@@ -902,7 +900,7 @@ describe('the viewer of the captures of an import', () => {
     expect(within(removal).getByText("C'est la seule capture : la dépense redevient une dépense sans ticket.")).toBeDefined();
     await user.click(within(removal).getByRole('button', { name: 'Retirer la capture' }));
     expect(screen.queryByRole('dialog', { name: /^Capture/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Nouvelle dépense, changer de type' })).toBeDefined();
+    expect(tab('Dépense').getAttribute('aria-current')).toBe('page');
     expect(field('Quoi').value).toBe('Chez Paulette Burgers');
   });
 });
