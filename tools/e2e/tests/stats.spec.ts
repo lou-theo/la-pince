@@ -7,8 +7,12 @@ import { heading, type ReferenceFilter, stats, tagOfTitle, type TagRules, tagSta
 import { appUrl, openAs } from './app.ts';
 import { readHeading, readStats, readTags } from './figures.ts';
 
-// The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » and « Cette année » on its last weeks.
+// The corpus ends on 25 November 2026: a fixed clock keeps « 30 jours » on its last weeks, and « 12 mois », where the list and the statistics
+// start, from 30 November 2025, which leaves out the first expense of the corpus.
 const TODAY = '2026-11-29';
+
+/** `filter` under « 12 mois », not chosen: no filter set by it, but the days before it left out. */
+const last12 = (filter: ReferenceFilter = {}): ReferenceFilter => ({ ...filter, since: '2025-11-30' });
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 /** `2026-09-14` as « 14 septembre 2026 », or without its year. */
@@ -24,11 +28,13 @@ function expectedStats(filter: ReferenceFilter, me: string, person: string) {
   const isMe = person === me;
   const expenses = (count: number) => `${String(count)} dépense${count > 1 ? 's' : ''}`;
   const span =
-    days.to === undefined
-      ? `${expenses(figures.figures.count)} depuis le ${longDay(days.from)}`
-      : days.to === days.from
-        ? `${expenses(figures.figures.count)} le ${longDay(days.from)}`
-        : `${expenses(figures.figures.count)} du ${longDay(days.from, days.from.slice(0, 4) !== days.to.slice(0, 4))} au ${longDay(days.to)}`;
+    filter.since !== undefined
+      ? `${expenses(figures.figures.count)} sur les 12 derniers mois`
+      : days.to === undefined
+        ? `${expenses(figures.figures.count)} depuis le ${longDay(days.from)}`
+        : days.to === days.from
+          ? `${expenses(figures.figures.count)} le ${longDay(days.from)}`
+          : `${expenses(figures.figures.count)} du ${longDay(days.from, days.from.slice(0, 4) !== days.to.slice(0, 4))} au ${longDay(days.to)}`;
   const mine = isMe ? 'mes' : 'ses';
   const partnersNote =
     figures.partners.length === 0
@@ -90,38 +96,46 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   const summary = (text: string) => page.getByRole('button', { name: `Modifier les filtres : ${text}`, exact: true });
 
   // Without a filter: my balance over the list, every expense in the tab, for me then for Gaspard.
-  await checkHeading(page, {}, 'Agathe');
+  await checkHeading(page, last12(), 'Agathe');
   await tab(page, 'Stats');
-  await checkStats(page, {}, 'Agathe', 'Agathe');
-  await expect(page.getByText('250 dépenses depuis le 25 novembre 2025', { exact: true })).toBeVisible();
+  await checkStats(page, last12(), 'Agathe', 'Agathe');
   await choosePerson(page, 'moi', 'Gaspard');
+  await checkStats(page, last12(), 'Agathe', 'Gaspard');
+  // « Tout »: every expense of the corpus, a filter set, whose cross goes back to « 12 mois ».
+  await page.getByRole('button', { name: 'Filtres' }).click();
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: 'Tout', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Voir / }).click();
+  await expect(summary("Tout l'historique")).toBeVisible();
+  await expect(page.getByText('250 dépenses depuis le 25 novembre 2025', { exact: true })).toBeVisible();
   await checkStats(page, {}, 'Agathe', 'Gaspard');
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await checkStats(page, last12(), 'Agathe', 'Gaspard');
 
   // « Me concerne » set in the list: my share first, then the tab under the same filter, still mine while Gaspard is shown.
   await tab(page, 'Dépenses');
   await page.getByRole('button', { name: 'Me concerne' }).click();
-  await checkHeading(page, { involvesMe: true }, 'Agathe');
+  await checkHeading(page, last12({ involvesMe: true }), 'Agathe');
   await tab(page, 'Stats');
   await expect(summary('Me concerne')).toBeVisible();
-  await checkStats(page, { involvesMe: true }, 'Agathe', 'Gaspard');
+  await checkStats(page, last12({ involvesMe: true }), 'Agathe', 'Gaspard');
   await choosePerson(page, 'Gaspard', 'Agathe (moi)');
-  await checkStats(page, { involvesMe: true }, 'Agathe', 'Agathe');
+  await checkStats(page, last12({ involvesMe: true }), 'Agathe', 'Agathe');
 
   // Back on the list, the pill still pressed; with me as the payer too, then me as the payer alone.
   await tab(page, 'Dépenses');
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'true');
-  await checkHeading(page, { involvesMe: true }, 'Agathe');
+  await checkHeading(page, last12({ involvesMe: true }), 'Agathe');
   await payerMe(page, 'Agathe');
-  await checkHeading(page, { involvesMe: true, paidByMe: true }, 'Agathe');
+  await checkHeading(page, last12({ involvesMe: true, paidByMe: true }), 'Agathe');
   await tab(page, 'Stats');
-  await checkStats(page, { involvesMe: true, paidByMe: true }, 'Agathe', 'Agathe');
+  await checkStats(page, last12({ involvesMe: true, paidByMe: true }), 'Agathe', 'Agathe');
   await tab(page, 'Dépenses');
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await payerMe(page, 'Agathe');
-  await checkHeading(page, { paidByMe: true }, 'Agathe');
+  await checkHeading(page, last12({ paidByMe: true }), 'Agathe');
   await tab(page, 'Stats');
   await expect(summary('De moi')).toBeVisible();
-  await checkStats(page, { paidByMe: true }, 'Agathe', 'Agathe');
+  await checkStats(page, last12({ paidByMe: true }), 'Agathe', 'Agathe');
 
   // A search, from the sheet of the list: the total first.
   await tab(page, 'Dépenses');
@@ -129,10 +143,10 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   await page.getByRole('button', { name: 'Filtres' }).click();
   await sheet.getByRole('searchbox').fill('courses');
   await sheet.getByRole('button', { name: /^Voir / }).click();
-  await checkHeading(page, { search: 'courses' }, 'Agathe');
+  await checkHeading(page, last12({ search: 'courses' }), 'Agathe');
   await tab(page, 'Stats');
   await expect(summary('« courses »')).toBeVisible();
-  await checkStats(page, { search: 'courses' }, 'Agathe', 'Agathe');
+  await checkStats(page, last12({ search: 'courses' }), 'Agathe', 'Agathe');
 
   // Days of the calendar over two months, set from the tab instead of the search: they follow back in the list.
   await summary('« courses »').click();
@@ -155,17 +169,17 @@ test('the list heading and the statistics of Agathe add up the demo group to the
   await expect(summary('Du 14 sept. au 20 oct.')).toBeVisible();
   await checkHeading(page, days, 'Agathe');
 
-  // All together: « Me concerne », this year and a search; my share first, the period and the search only narrowing it.
+  // All together: « Me concerne », « Tout » and a search; my share first, the period and the search only narrowing it.
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await page.getByRole('button', { name: 'Me concerne' }).click();
   await page.getByRole('button', { name: 'Filtres' }).click();
   await sheet.getByRole('searchbox').fill('Pizza');
-  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: 'Cette année' }).click();
+  await sheet.getByRole('region', { name: 'Période' }).getByRole('button', { name: 'Tout', exact: true }).click();
   await sheet.getByRole('button', { name: /^Voir / }).click();
-  const together = { involvesMe: true, search: 'Pizza', from: '2026-01-01', to: '2026-12-31' };
+  const together = { involvesMe: true, search: 'Pizza' };
   await checkHeading(page, together, 'Agathe');
   await tab(page, 'Stats');
-  await expect(summary('Me concerne, « Pizza », Cette année')).toBeVisible();
+  await expect(summary("Me concerne, « Pizza », Tout l'historique")).toBeVisible();
   await checkStats(page, together, 'Agathe', 'Gaspard');
   await choosePerson(page, 'Gaspard', 'Agathe (moi)');
   await checkStats(page, together, 'Agathe', 'Agathe');
@@ -178,14 +192,14 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   await openAs(page, tokenFor(info.project.name, 'stats'), 'Gaspard');
   const sheet = page.getByRole('dialog', { name: 'Filtres' });
 
-  await checkHeading(page, {}, 'Gaspard');
+  await checkHeading(page, last12(), 'Gaspard');
   await tab(page, 'Stats');
-  await checkStats(page, {}, 'Gaspard', 'Gaspard');
+  await checkStats(page, last12(), 'Gaspard', 'Gaspard');
   await choosePerson(page, 'moi', 'Agathe');
-  await checkStats(page, {}, 'Gaspard', 'Agathe');
+  await checkStats(page, last12(), 'Gaspard', 'Agathe');
   // A member with a share under 1 % of the total, in a single expense.
   await choosePerson(page, 'Agathe', 'Philibert');
-  await checkStats(page, {}, 'Gaspard', 'Philibert');
+  await checkStats(page, last12(), 'Gaspard', 'Philibert');
   await choosePerson(page, 'Philibert', 'Agathe');
 
   // « 30 jours » from the tab: today and the 29 days before, the total first back in the list.
@@ -205,11 +219,11 @@ test('the list heading and the statistics of Gaspard add up the demo group to th
   // Gaspard stays the payer while Agathe is shown.
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await payerMe(page, 'Gaspard');
-  await checkHeading(page, { paidByMe: true }, 'Gaspard');
+  await checkHeading(page, last12({ paidByMe: true }), 'Gaspard');
   await tab(page, 'Stats');
-  await checkStats(page, { paidByMe: true }, 'Gaspard', 'Agathe');
+  await checkStats(page, last12({ paidByMe: true }), 'Gaspard', 'Agathe');
   await choosePerson(page, 'Agathe', 'Gaspard (moi)');
-  await checkStats(page, { paidByMe: true }, 'Gaspard', 'Gaspard');
+  await checkStats(page, last12({ paidByMe: true }), 'Gaspard', 'Gaspard');
 });
 
 /** Sends revisions to a group through the API, as a phone does; one the server does not write fails. */
@@ -247,13 +261,13 @@ test('deleted expenses shown in the list leave the heading and the statistics of
   await expect(deletedLine).toContainText('Supprimée par Basile');
   await expect(page.getByRole('link', { name: /^Facture effacée/ })).toHaveCount(0);
   await sheet.getByRole('button', { name: /^Voir / }).click();
-  await checkHeading(page, { deletedShown: true }, 'Agathe');
+  await checkHeading(page, last12({ deletedShown: true }), 'Agathe');
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Avec les supprimées', exact: true })).toBeVisible();
 
   // The statistics ignore the setting, which they do not show: the whole group, as without it.
   await tab(page, 'Stats');
   await expect(page.getByRole('button', { name: 'Filtres', exact: true })).toBeVisible();
-  await checkStats(page, {}, 'Agathe', 'Agathe');
+  await checkStats(page, last12(), 'Agathe', 'Agathe');
 
   // Back on the list, the setting kept; « Seules », then « Cachées » again.
   await tab(page, 'Dépenses');
@@ -266,7 +280,7 @@ test('deleted expenses shown in the list leave the heading and the statistics of
   await setting('Cachées').click();
   await expect(deletedLine).toHaveCount(0);
   await sheet.getByRole('button', { name: /^Voir / }).click();
-  await checkHeading(page, {}, 'Agathe');
+  await checkHeading(page, last12(), 'Agathe');
 });
 
 // Tags invented for the test, set on the corpus by its titles: « Catégorie » with an archived tag, and a second type.
@@ -337,12 +351,12 @@ test('the block « Par étiquette » adds up the demo group tagged by its titles
 
   await openAs(page, token, 'Agathe');
   await tab(page, 'Stats');
-  await checkTags(page, 'Catégorie', tagStats({}, 'Agathe', CATEGORY, 'Sans catégorie'));
+  await checkTags(page, 'Catégorie', tagStats(last12(), 'Agathe', CATEGORY, 'Sans catégorie'));
   await chooseType(page, 'Catégorie', 'Moment');
-  await checkTags(page, 'Moment', tagStats({}, 'Agathe', MOMENT, 'Sans moment'));
+  await checkTags(page, 'Moment', tagStats(last12(), 'Agathe', MOMENT, 'Sans moment'));
   // Another member shown: the amounts of the group alike.
   await choosePerson(page, 'moi', 'Gaspard');
-  await checkTags(page, 'Moment', tagStats({}, 'Agathe', MOMENT, 'Sans moment'));
+  await checkTags(page, 'Moment', tagStats(last12(), 'Agathe', MOMENT, 'Sans moment'));
 
   // « 30 jours » from the tab, then « Me concerne » from the list: « Moment », chosen again, kept from tab to tab.
   await chooseType(page, 'Moment', 'Catégorie');
@@ -356,7 +370,7 @@ test('the block « Par étiquette » adds up the demo group tagged by its titles
   await tab(page, 'Dépenses');
   await page.getByRole('button', { name: 'Me concerne' }).click();
   await tab(page, 'Stats');
-  await checkTags(page, 'Moment', tagStats({ involvesMe: true }, 'Agathe', MOMENT, 'Sans moment'));
+  await checkTags(page, 'Moment', tagStats(last12({ involvesMe: true }), 'Agathe', MOMENT, 'Sans moment'));
 
   // A tag deleted, read again with the group at the reopening, which forgets the filter: its expenses go to « Sans catégorie ».
   await write('DELETE', '/tags/t-fuel');
@@ -365,7 +379,7 @@ test('the block « Par étiquette » adds up the demo group tagged by its titles
     page,
     'Catégorie',
     tagStats(
-      {},
+      last12(),
       'Agathe',
       CATEGORY.filter(([, tag]) => tag !== 'Transport'),
       'Sans catégorie',

@@ -33,6 +33,14 @@ export async function chooseMember(page: Page, member: string): Promise<void> {
   await expect(chosen).toBeVisible();
 }
 
+/**
+ * Sets the page's clock on 24 November 2026, the last day of the demo corpus but one: « 12 mois », where the list and the statistics start, then
+ * keeps the whole corpus (25 November 2025 to 25 November 2026), whatever the day of the run, for a test that reads it in full.
+ */
+export function keepWholeCorpus(page: Page): Promise<void> {
+  return page.clock.setFixedTime('2026-11-24T12:00:00');
+}
+
 /** Opens the group of a link as one of its members, and waits for the service worker to control the page, so that it can reload offline. */
 export async function openAs(page: Page, token: string, member: string): Promise<void> {
   await page.goto(`${appUrl()}/g/${token}`);

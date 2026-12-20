@@ -5,7 +5,7 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, stats } from '../src/reference.ts';
-import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillTitle, keepWholeCorpus, openAs, openTab, synced, wake } from './app.ts';
 import { readHeading, readStats } from './figures.ts';
 
 /** Every revision of the operations of that title, oldest first, read from the server's API as a phone does. */
@@ -197,6 +197,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   };
 
   // Phone A: Agathe adds the expense, paid by two, with a separate amount.
+  await keepWholeCorpus(page);
   await openAs(page, token, 'Agathe');
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
@@ -245,6 +246,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   // 1. The reference: both phones, the expense as added.
   const other = await browser.newContext();
   const second = await other.newPage();
+  await keepWholeCorpus(second);
   await openAs(second, token, 'Basile');
   await showDeleted(second);
   await showDeleted(page);

@@ -3,7 +3,7 @@ import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'js
 import { expect, type Page, test } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, openAs, openTab } from './app.ts';
+import { appUrl, balances, cents, keepWholeCorpus, openAs, openTab } from './app.ts';
 
 const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
@@ -59,6 +59,7 @@ const lines = (page: Page) => page.getByRole('main').locator('a[href*="/operatio
 
 test('the filters narrow the demo group to the cent, from the pills then the sheet, and stay while an expense is open', async ({ page }, info) => {
   const token = tokenFor(info.project.name, 'filters');
+  await keepWholeCorpus(page);
   await openAs(page, token, 'Agathe');
 
   // Without a filter, my balance, the one of the balances tab, leading to it.
@@ -167,6 +168,34 @@ test('the period narrows the demo group to the cent: « 30 jours », then days o
   await expect(period.getByRole('button', { name: 'Dates : 15 oct. → 10 nov.' })).toHaveText('15 oct. → 10 nov.');
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Du 15 oct. au 10 nov.' })).toBeVisible();
+});
+
+test('the list starts from the last 12 months of the demo group, the older expenses counted at its end and shown by « Tout », its cross back', async ({
+  page,
+}, info) => {
+  // The 12 months start on 30 November 2025.
+  await page.clock.setFixedTime('2026-11-29T12:00:00');
+  await openAs(page, tokenFor(info.project.name, 'filters'), 'Agathe');
+  const recent = expected((_, day) => day >= '2025-11-30');
+  const older = expected((_, day) => day < '2025-11-30');
+  expect(older.lines).toBeGreaterThan(0);
+  await expect(lines(page)).toHaveCount(recent.lines);
+  // Not a filter set: the pills and my balance stay.
+  await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await balanceLine(page)).toBe((await balances(page)).get('Agathe'));
+  await openTab(page, 'Dépenses');
+  const end = page.getByRole('button', { name: /plus ancienne/ });
+  await expect(end).toHaveText(
+    `${String(older.lines)} dépense${older.lines > 1 ? 's plus anciennes' : ' plus ancienne'}avant le 30 novembre 2025Afficher`,
+  );
+
+  await end.click();
+  await expect(lines(page)).toHaveCount(recent.lines + older.lines);
+  await expect(page.getByRole('button', { name: "Modifier les filtres : Tout l'historique", exact: true })).toBeVisible();
+  await expect(end).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retirer les filtres' }).click();
+  await expect(lines(page)).toHaveCount(recent.lines);
+  await expect(end).toBeVisible();
 });
 
 test('a tag wider than the summary ends with an ellipsis', async ({ page }, info) => {

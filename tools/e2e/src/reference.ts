@@ -87,6 +87,11 @@ export interface ReferenceFilter {
   readonly from?: string;
   readonly to?: string;
   /**
+   * The first day of « 12 mois », where the list and the statistics start without another period: it narrows what is kept like `from`, but is no
+   * filter set, the heading staying my balance, and the statistics say « sur les 12 derniers mois ».
+   */
+  readonly since?: string;
+  /**
    * A deleted operation shown among those the filter keeps, which the scenario adds to the demo group, the corpus having none a member deleted: the
    * heading counts none of them and says so.
    */
@@ -103,7 +108,7 @@ const folded = (text: string) =>
 
 /**
  * Whether `filter`, set by `me`, keeps an operation: « Me concerne » when I have a share; me as the payer when I paid; both together, what meets
- * both; the search a part of the title; the days, bounds included.
+ * both; the search a part of the title; the days, bounds included, from the first day of « 12 mois » without others.
  */
 export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me: string): boolean {
   // Concerned: a share other than 0, below zero when a discount outweighs it.
@@ -114,6 +119,7 @@ export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me
     (filter.paidByMe !== true || paid) &&
     (filter.search === undefined || folded(operation.title).includes(folded(filter.search))) &&
     (filter.from === undefined || operation.day >= filter.from) &&
+    (filter.since === undefined || operation.day >= filter.since) &&
     (filter.to === undefined || operation.day <= filter.to)
   );
 }
