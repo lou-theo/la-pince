@@ -124,7 +124,7 @@ La semaine lue revient en vue quand elle bouge (clavier, retour à la dernière 
 
 Curseur : un `<input type="range">` sous les cases, une valeur par semaine, son bouton centré sur la semaine lue (la boîte qui défile s'élargit d'un demi-bouton de chaque côté pour qu'il ne la fasse pas défiler) ; la colonne lue cerclée dans chaque ligne, plus épais une fois touchée ; en bout de ligne, le solde de cette semaine (`BalanceAmount`). Au repos, la dernière semaine.
 
-Glisser le curseur ou toucher une colonne (un `click` sur les cases, la colonne lue à l'abscisse) touche la semaine (`useChartSelection('weeks')`) : retoucher la colonne touchée, Échap ou toucher un autre graphique la lâche et ramène le curseur à la dernière semaine.
+Glisser le curseur ou toucher une colonne (un `click` sur les cases) touche la semaine (`useChartSelection('weeks')`) : retoucher la colonne touchée, Échap ou toucher un autre graphique la lâche et ramène le curseur à la dernière semaine.
 
 Sous le bouton, centrée et gardée dans la carte, hors de la boîte qui défile pour pouvoir passer sous les noms et les montants, la date de la semaine lue (« 28 juin »), suivie, une fois touchée, du lien « Voir cette semaine » (`linkFilter(…, 'all')`, section « Toucher les graphiques »), absent pour une semaine sans opération.
 
