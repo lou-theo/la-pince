@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Files each test that failed in an attempt of this run, end to end or unit, as an issue labelled `instable`, one per test, or comments on its open issue.
 # Usage: instables.sh <attempt> <reason> [<later attempt>]: with a later attempt, only the jobs that passed in it, the others failing still.
-# KANBAN_TOKEN, a token with the `project` scope, puts each issue opened in the column « À cadrer » of project KANBAN_PROJECT of KANBAN_OWNER: the
+# KANBAN_TOKEN, a token with the `project` and `read:org` scopes, puts each issue opened in the column « À cadrer » of project KANBAN_PROJECT of KANBAN_OWNER: the
 # workflow's own token cannot reach a project. INSTABLES_GH replaces gh, for instables.test.sh.
 set -euo pipefail
 attempt=$1
