@@ -122,7 +122,7 @@ function TouchedReading({ day, link }: { readonly day: string; readonly link: St
   const text = fullDay(day);
   const [before = '', after = ''] = m.stats_curves_touched({ day: text }).split(text);
   return (
-    <p className={chart.reading} {...keepTouch}>
+    <p className={chart.oneLine} {...keepTouch}>
       <span>
         {before}
         <b>{text}</b>
