@@ -5,7 +5,7 @@
 export const PREVIEW_DESCRIPTION = 'Rejoins le groupe pour partager les dépenses, sans compte à créer.';
 
 /** Picture of a preview without one of its own: the logo alone, served by the assets (`apps/app/public`). */
-export const PREVIEW_IMAGE_PATH = '/apercu.png';
+const PREVIEW_IMAGE_PATH = '/apercu.png';
 const PREVIEW_IMAGE_WIDTH = 1200;
 const PREVIEW_IMAGE_HEIGHT = 630;
 

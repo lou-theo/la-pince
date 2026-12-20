@@ -38,7 +38,7 @@
   "kv_namespaces": [{ "binding": "PHOTOS", "id": "<kv namespace id>" }],
   // Workers Logs: keeps a line per API request and per queue message, the `console` output and the unhandled errors, readable afterwards in the
   // dashboard instead of only live through `wrangler tail`; app pages, served by the assets, do not invoke the Worker, except the pages of a
-  // group fetched from the network (first visit, robots of link previews). Request lines carry the
-  // token of the group link, as every group route does.
+  // group fetched from the network (first visit, robots of link previews). Request lines carry the token of the group link, as every group route
+  // does.
   "observability": { "enabled": true },
 }
