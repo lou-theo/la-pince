@@ -1,6 +1,6 @@
 # Notifications
 
-Une version écrite notifie, sur chacun de leurs téléphones abonnés, les membres qu'elle concerne avant ou après elle, sauf son auteur ; une version sans auteur, qui ne vient que d'un import, ne notifie personne.
+Une version écrite notifie, sur chacun de leurs téléphones abonnés, les membres qu'elle concerne avant ou après elle, sauf son auteur, et les autres membres dont un téléphone le demande, chaque téléphone ne recevant que ce que ses préférences laissent passer (section Préférences) ; une version sans auteur, qui ne vient que d'un import, ne notifie personne.
 
 Un envoi de plusieurs versions fait une seule notification par téléphone, qui porte les premiers avis et leur nombre, un par opération : chaque membre est averti de ce qui a changé pour lui entre la version d'avant l'envoi et la dernière, pas des versions intermédiaires ; une opération ajoutée puis supprimée dans un même envoi (un remboursement enregistré par « C'est payé » puis annulé avant de quitter le téléphone) n'en donne aucun, alors qu'en deux envois elle donne « ajouté » puis « supprimé ».
 
@@ -11,6 +11,28 @@ Un envoi de plusieurs versions fait une seule notification par téléphone, qui 
 `noticesByMember` (`packages/core`) calcule les avis de chaque membre depuis l'effet de la version d'avant l'envoi et de la dernière, pure et couverte à 100 %.
 
 Une dépense à compléter a ses propres règles : `depense-a-completer.md`, section Serveur et avis.
+
+Chaque avis porte le réglage dont il dépend (`setting`) : les dépenses qui concernent le membre (`concerning_added`, `concerning_changed`) ou les autres (`others_added`, `others_changed`), puis `toComplete` et `completed`. Une suppression est une modification, et une restauration aussi, bien qu'elle s'annonce comme un ajout (`added`).
+
+Un membre que l'opération ne touche ni avant ni après l'envoi reçoit, s'il fait partie des membres passés à `noticesByMember` (le serveur y passe ceux qui ont un téléphone abonné), un avis d'autre membre : ajoutée, modifiée ou supprimée, sans les cas propres aux dépenses à compléter. Un membre qu'elle touche n'en reçoit jamais : quand `kindOf` le laisse sans avis (une réponse d'un autre à une dépense à compléter), il ne reçoit rien.
+
+### Préférences
+
+Colonne `subscriptions.preferences`, en JSON (`notificationPreferencesSchema`), vide pour un téléphone qui n'en a jamais donné. Une clé absente vaut sa valeur par défaut (`DEFAULT_NOTIFICATION_PREFERENCES`, lue par `allows`) : un réglage ajouté plus tard part à sa valeur par défaut chez tous, sans migration.
+
+Valeurs par défaut : `concerning` à `added_and_changed`, `others` à `none`, et `true` pour `toComplete`, `completed`, `reminders`, `belowThreshold`, `weeklyBelowThreshold` et `refundRequests`. C'est l'envoi d'avant les réglages, et un abonné reçoit sans rien cocher les avis ajoutés ensuite.
+
+Les trois réglages des remboursements (`belowThreshold`, `weeklyBelowThreshold`, `refundRequests`) sont dans le contrat avant leurs avis : aucun avis ne les lit encore.
+
+Une écriture lit tous les abonnements du groupe (200 au plus), avant de calculer les avis : les autres dépenses du groupe se décident par téléphone ; sans abonnement, rien n'est calculé.
+
+Un abonnement renvoyé avec des préférences remplace les précédentes, en entier ; renvoyé sans, il les garde, ce que fait un téléphone d'avant les réglages.
+
+`queueNotifications` filtre les avis téléphone par téléphone : deux téléphones d'un même membre reçoivent chacun ce qu'ils ont choisi, et `count` ne compte que les avis gardés ; un téléphone à qui il n'en reste aucun ne reçoit rien.
+
+Les préférences gardées se relisent clé par clé (`preferencesOf`) : une clé que la version du serveur ne connaît pas (écrite par une version plus récente, puis revenue en arrière) est ignorée, les autres gardant leur choix ; une colonne illisible, ou une valeur inconnue d'une clé connue, vaut les préférences par défaut, si bien qu'un envoi n'échoue jamais sur elles.
+
+Un téléphone qui a coupé `reminders` ne reçoit aucun rappel, ni du bouton « Relancer » ni de la tâche planifiée ([depense-a-completer.md](depense-a-completer.md), section Rappels).
 
 ### Versions d'une autre requête
 
@@ -71,7 +93,7 @@ Sans la file ou sans les clés, l'instance tourne comme avant, et la route de la
 Repères : `packages/core/src/notifications.ts`.
 
 - Clé publique de l'instance (`GET /api/notifications/key`, `pushKeyResponseSchema`), que le téléphone donne à son service de notifications.
-- Abonnement d'un téléphone sous un membre (`PUT /api/groups/:token/subscription`, `subscribeRequestSchema`, réponse `subscribeResponseSchema` qui donne l'identifiant du groupe, seul nom du groupe dans un message reçu), arrêt (`DELETE`, `endpointRequestSchema`, 204) et notification d'essai (`POST /api/groups/:token/subscription/test`, 202).
+- Abonnement d'un téléphone sous un membre, avec ses préférences (`preferences`, facultatives, chaque clé aussi) (`PUT /api/groups/:token/subscription`, `subscribeRequestSchema`, réponse `subscribeResponseSchema` qui donne l'identifiant du groupe, seul nom du groupe dans un message reçu), arrêt (`DELETE`, `endpointRequestSchema`, 204) et notification d'essai (`POST /api/groups/:token/subscription/test`, 202).
 - Message reçu par le téléphone (`pushMessageSchema`).
 
 Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`, `subscription_not_found`, `too_many_subscriptions`.
