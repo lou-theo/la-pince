@@ -24,7 +24,11 @@ Période gardée sous la forme choisie (`Period` de `src/model/dates.ts` : tout,
 
 Sous « À compléter », « 12 mois » ne réduit rien (`effectivePeriod`) : une dépense à compléter attend quelqu'un quel que soit son âge, comme le disent le bandeau et la pastille qui les comptent ; une autre période choisie s'applique.
 
-Sous « 12 mois », `listing` met à part les lignes plus anciennes que gardent les autres filtres (`older` : leur nombre et le premier jour des 12 mois) ; la liste finit alors par l'intitulé « Plus d'un an » et une ligne « N dépenses plus anciennes, avant le <jour> », dont « Afficher » passe la période à « Tout » (`onShowAll`). Sur des 12 mois vides que suivent des lignes plus anciennes, ni liste vide ni message : la ligne de solde, puis cette ligne seule.
+Sous « 12 mois », `listing` met à part les lignes plus anciennes que gardent les autres filtres (`older` : leur nombre, leur type commun et le premier jour des 12 mois) ; la liste finit alors par l'intitulé « Plus d'un an » et une ligne « N dépenses plus anciennes, avant le <jour> », dont « Afficher » passe la période à « Tout » (`onShowAll`). Sur des 12 mois vides que suivent des lignes plus anciennes, ni liste vide ni message : la ligne de solde, puis cette ligne seule.
+
+La ligne du bas nomme les opérations plus anciennes comme le bouton de la feuille nomme les siennes, par le même `commonKind` : « dépenses », « remboursements » ou « revenus » quand elles sont toutes de ce type, « résultats » sinon.
+
+Après « Afficher », le focus passe à la première ligne montrée, qui suit les lignes des 12 mois, le bouton disparaissant avec la ligne du bas.
 
 Le calendrier (`DatesSheet.tsx`) tient son choix en brouillon (`src/model/calendar.ts`, grille du mois depuis le lundi, réducteur des appuis), appliqué par son bouton du bas seulement.
 
@@ -104,9 +108,9 @@ Modèle : `listFilter.test.ts` (réglage, supprimées gardées à leur dernière
 
 « 12 mois », modèle : `dates.test.ts` (bornes : passage d'année, 29 février, sans fin), `listFilter.test.ts` (départ sans être posé, lignes plus anciennes comptées sous les autres filtres, aucune sous une autre période, solde gardé sur des 12 mois vides, dépense à compléter ancienne gardée sous « À compléter »).
 
-« 12 mois », écran (`ListFilters.test.tsx`) : encadré sans croix, « 30 jours » et « Tout » ramenés à lui par leur croix ou un second toucher, calendrier vidé qui y ramène ; bas de liste « Plus d'un an » (nombre et jour, pastilles et solde gardés, « Afficher » qui pose « Tout l'historique », croix du résumé qui y revient, nombre qui suit « Me concerne », aucune ligne sous une recherche qui n'en garde pas). Bout en bout (`filters.spec.ts`) : lignes des 12 mois et plus anciennes égales au corpus, « Afficher » puis la croix.
+« 12 mois », écran (`ListFilters.test.tsx`) : encadré sans croix, « 30 jours » et « Tout » ramenés à lui par leur croix ou un second toucher, calendrier vidé qui y ramène ; bas de liste « Plus d'un an » (nombre et jour, pastilles et solde gardés, « Afficher » qui pose « Tout l'historique », croix du résumé qui y revient, focus sur la première ligne montrée, nombre qui suit « Me concerne », mot qui suit le type, aucune ligne sous une recherche qui n'en garde pas). Bout en bout (`filters.spec.ts`) : lignes des 12 mois et plus anciennes égales au corpus, « Afficher » puis la croix.
 
-Les tests de bout en bout qui lisent tout le corpus fixent l'horloge de la page au 24/11/2026 (`keepWholeCorpus` de `tests/app.ts`), pour que « 12 mois » le garde entier quel que soit le jour où ils tournent. Les budgets de performance n'en usent jamais : l'horloge de Playwright simule aussi `performance.now`, qui fausse leurs mesures (ouverture hors ligne lue à 1 200 ms au lieu de moins de 550).
+Les specs de bout en bout prennent le `test` de `tests/app.ts`, qui met chaque contexte du navigateur, celui du test et ceux qu'il ouvre pour un second téléphone, au 24/11/2026, l'heure avançant de là : « 12 mois » garde le corpus entier quel que soit le jour où elles tournent. Les budgets de performance gardent le `test` de Playwright et l'heure réelle : son horloge simule aussi `performance.now`, qui fausse leurs mesures (ouverture hors ligne lue à 1 200 ms au lieu de moins de 550). Un instant comparé à ce qu'écrit l'app se lit dans la page (`page.evaluate`), pas dans le processus du test.
 
 Bout en bout (`etiquettes-filtres.spec.ts`, groupe `tags-filters`, étiquettes de `seedTags`) : Rallye dans la liste, le résumé et les Stats, l'archivée Livraison, « Sans catégorie » sur toutes les dépenses du groupe de démo, aucun résultat parmi les remboursements.
 
