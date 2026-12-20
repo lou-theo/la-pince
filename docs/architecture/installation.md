@@ -112,7 +112,9 @@ Sous Chromium, une requête de la page envoyée à l'instant où l'ancien servic
 
 ### Test de bout en bout
 
-Nouvelle version trouvée par une page restée affichée, sans retour au premier plan, à la relecture du groupe qui suit le déploiement, qui recharge la page ; nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours sans écran de mise à jour puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; nouvelle version dont un fichier répond en 1,5 s (`e2e-delay`, [tests.md](tests.md)), qui montre l'écran de mise à jour puis recharge la page, ou le retire sans recharger quand ce fichier manque ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
+Nouvelle version trouvée par une page restée affichée, sans retour au premier plan, à la relecture du groupe qui suit le déploiement, qui recharge la page.
+
+Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une saisie en cours sans écran de mise à jour puis recharge la page, et recharge aussitôt hors saisie, premier affichage sous 500 ms ; nouvelle version dont un fichier répond en 1,5 s (`e2e-delay`, [tests.md](tests.md)), qui montre l'écran de mise à jour puis recharge la page, ou le retire sans recharger quand ce fichier manque ; sous Chromium, nouvelle version trouvée pendant le préchargement du lecteur, ralenti à 100 ms par fichier, qui recharge la page en moins de 10 secondes, et nouvelle version trouvée pendant que la page envoie des requêtes à l'installation du nouveau service worker, qui recharge la page en moins de 10 secondes, trois fois de suite.
 
 ## Icônes
 
