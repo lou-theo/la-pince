@@ -79,6 +79,26 @@ describe('the filter of a link of the statistics', () => {
     expect(linkFilter(NO_FILTER, { kind: 'days', from: '2026-06-01', to: '2026-06-07' }, today, 'asSet').kind).toBe('all');
   });
 
+  it('opens every operation of days of the balances alone, the other filters replaced, and without an end for the days up to today', () => {
+    const set: ListFilter = {
+      ...NO_FILTER,
+      kind: 'expense',
+      payers: [m1],
+      involvesMe: true,
+      search: 'pizza',
+      deleted: 'only',
+      period: { kind: 'last30' },
+    };
+    const week = linkFilter(set, { kind: 'balanceDays', from: '2026-06-08', to: '2026-06-14' }, today, 'asSet');
+    expect(week).toStrictEqual({ ...NO_FILTER, period: { kind: 'days', from: '2026-06-08', to: '2026-06-14' } });
+    // The pizzas and Chloé's reimbursement, which a filter on the expenses or on Alice as the payer would leave out.
+    expect(linkCount(operations, week, me, today, 'asSet')).toBe(2);
+    expect(linkFilter(set, { kind: 'balanceDays', from: '2026-11-23' }, today, 'asSet')).toStrictEqual({
+      ...NO_FILTER,
+      period: { kind: 'days', from: '2026-11-23' },
+    });
+  });
+
   it('opens a payer alone, in place of the payers set, which no filter can ask for together', () => {
     expect(linkFilter(NO_FILTER, { kind: 'payer', member: m3 }, today)).toStrictEqual({ ...NO_FILTER, kind: 'expense', payers: [m3] });
     // Among the payers set, a narrowing; out of them, what the list shows instead of nothing.

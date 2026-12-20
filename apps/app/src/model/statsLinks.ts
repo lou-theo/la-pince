@@ -2,11 +2,15 @@ import type { MemberId } from '@la-pince/core';
 
 import { type Period, periodBounds } from './dates.ts';
 import type { OperationView } from './group.ts';
-import { filterOperations, type ListFilter, withoutDeleted } from './listFilter.ts';
+import { filterOperations, type ListFilter, NO_FILTER, withoutDeleted } from './listFilter.ts';
 
-/** An element of a chart of the statistics, touched, whose operations its link opens in the list: days, a month (`YYYY-MM`), or a member as a payer. */
+/**
+ * An element of a chart of the statistics, touched, whose operations its link opens in the list: days, a month (`YYYY-MM`), a member as a payer,
+ * or days of a card of the balances, from `from` and until `to` when it has one.
+ */
 export type LinkTarget =
   | { readonly kind: 'days'; readonly from: string; readonly to: string }
+  | { readonly kind: 'balanceDays'; readonly from: string; readonly to?: string }
   | { readonly kind: 'month'; readonly month: string }
   | { readonly kind: 'payer'; readonly member: MemberId };
 
@@ -18,7 +22,8 @@ export type LinkKinds = 'expenses' | 'asSet';
  * The statistics count the expenses alone, so the link sets the type to them, unless `kinds` keeps the type set (a chart that counts every kind);
  * the deleted operations alone, which the statistics never count, go back to hidden. Days and a month keep the days of the period they share with
  * it; a payer replaces the payers set, which narrows them when it was among them and otherwise says exactly what the list shows, the filter having
- * no way to ask for two payers at once.
+ * no way to ask for two payers at once. Days of a card of the balances, which ignore every filter but the period, open every operation of those days
+ * alone, the other filters replaced (count them `asSet`), so that the list shows what moved the balances.
  */
 export function linkFilter(filter: ListFilter, target: LinkTarget, today: string, kinds: LinkKinds = 'expenses'): ListFilter {
   const base: ListFilter = {
@@ -33,6 +38,11 @@ export function linkFilter(filter: ListFilter, target: LinkTarget, today: string
       return { ...base, period: daysWithin(`${target.month}-01`, lastDay(target.month), filter.period, today) };
     case 'payer':
       return { ...base, payers: [target.member] };
+    case 'balanceDays':
+      return {
+        ...NO_FILTER,
+        period: target.to === undefined ? { kind: 'days', from: target.from } : { kind: 'days', from: target.from, to: target.to },
+      };
   }
 }
 
