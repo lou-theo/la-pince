@@ -872,13 +872,14 @@ app.put('/api/admin/groups/:id', async (context) => {
 
 // A page of a group (`run_worker_first` of the config): the app's page, which a phone that already opened the app takes from its service worker
 // instead, with the tags of the link previews naming the group. Any token that names no group gets the page as the assets serve it.
-app.get('/g/:token/*', async (context) => {
+app.get('/g/*', async (context) => {
   const assets = context.env.ASSETS;
   if (assets === undefined) {
     return context.notFound();
   }
   const page = await assets.fetch(new URL('/', context.req.url));
-  const token = groupTokenSchema.safeParse(context.req.param('token'));
+  // `/g/<token>/<route of the app>`; `/g/` alone, which names no token, gets the page too.
+  const token = groupTokenSchema.safeParse(context.req.path.split('/')[2]);
   if (!token.success || !page.ok) {
     return page;
   }
@@ -896,13 +897,16 @@ app.get('/g/:token/*', async (context) => {
     return page;
   }
   const tags = previewTags(group.title, new URL(context.req.url).origin);
-  return new HTMLRewriter()
+  const named = new HTMLRewriter()
     .on('head', {
       element: (head) => {
         head.append(tags, { html: true });
       },
     })
     .transform(page);
+  // The tag of the assets' page would also name this page, whose tags change with the group's title.
+  named.headers.delete('ETag');
+  return named;
 });
 
 export default {

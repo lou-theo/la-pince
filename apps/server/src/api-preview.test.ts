@@ -57,12 +57,13 @@ const head = async (path: string): Promise<string> => {
 
 describe('the page of a group link', () => {
   it.each([`/g/${token}`, `/g/${token}/depenses/x`])('names the group for link previews at %s, its title escaped', async (path) => {
+    expect((await server.fetch(path)).headers.get('ETag')).toBeNull();
     const page = await head(path);
     expect(page).toContain('<meta property="og:title" content="Trip &lt;à&gt; &quot;Rome&quot;" />');
     expect(page).toMatch(/<meta property="og:image" content="http:\/\/[^"]+\/apercu\.png" \/>/);
   });
 
-  it.each([`/g/unknown-token-${'y'.repeat(32)}`, '/g/short', '/'])('is the page of the app untouched at %s', async (path) => {
+  it.each([`/g/unknown-token-${'y'.repeat(32)}`, '/g/short', '/g/', '/'])('is the page of the app untouched at %s', async (path) => {
     expect(await head(path)).not.toContain('og:title');
   });
 
