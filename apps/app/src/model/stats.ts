@@ -124,14 +124,16 @@ export interface MonthLabel {
 }
 
 /**
- * Labels of the months of a chart, in order; the years left out when every month is in the year of `today`.
+ * Labels of the months of a chart, in order; the years under the first month, under the first in view of a chart that scrolls (`firstInView`) unless
+ * it follows a January, whose year is beside it, and under each January; none when every month is in the year of `today`.
  */
-export function monthLabels(months: readonly string[], today: string): MonthLabel[] {
+export function monthLabels(months: readonly string[], today: string, firstInView = 0): MonthLabel[] {
   const length = months.length <= 6 ? 'short' : 'letter';
   const years = months.some((month) => month.slice(0, 4) !== today.slice(0, 4));
   return months.map((month, index) => {
     const text = monthName(month, length);
-    return years && (index === 0 || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
+    const inView = index === firstInView && !(months[index - 1]?.endsWith('-01') ?? false);
+    return years && (index === 0 || inView || month.endsWith('-01')) ? { text, year: month.slice(0, 4) } : { text };
   });
 }
 

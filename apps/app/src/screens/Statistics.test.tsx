@@ -257,7 +257,8 @@ describe('statistics tab', () => {
   it('writes the year under the first month of the chart, a December before a January included, apart from the year of the January', async () => {
     await open('/statistiques', [
       change({ id: 'op-dec', date: '2025-12-06', title: 'Bières', payer: 'm1', lines: [['m2', 1_000]] }),
-      ...['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07'].map((month) =>
+      // Twelve months on the phone's width: no room to center the year of December.
+      ...['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map((month) =>
         change({ id: `op-${month}`, date: `${month}-10`, title: 'Courses', payer: 'm1', lines: [['m2', 1_000]] }),
       ),
     ]);
@@ -294,6 +295,14 @@ describe('statistics tab', () => {
       });
       expect(monthRows()).toHaveLength(27);
       expect(monthRows()[1]).toStrictEqual(['octobre 2024', '10,00 €', '10,00 €']);
+      // The year under the first month, then under December 2024, the first in view, beside that of January.
+      const years = [...document.querySelectorAll('svg text')].filter((text) => /^\d{4}$/.test(text.textContent));
+      expect(years.map((text) => [text.textContent, text.getAttribute('text-anchor')])).toStrictEqual([
+        ['2024', 'middle'],
+        ['2024', 'end'],
+        ['2025', 'middle'],
+        ['2026', 'middle'],
+      ]);
       // (580 - 40) / 24 × 26 + 40
       expect(drawnWhenScrolled.at(-1)).toBe('625');
     } finally {

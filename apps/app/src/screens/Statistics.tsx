@@ -180,7 +180,7 @@ const RADIUS = 3;
 // Lines of the months' names and of their years, under the base line.
 const MONTH_Y = 181;
 const YEAR_Y = 194;
-// Half the width of a year in its font; the first month's year ends that far before the next one's when a January follows it.
+// Half the width of a year in its font, measured on a capture, and the space a year keeps before that of a January after it.
 const YEAR_HALF = 12;
 const YEAR_SPACE = 5;
 // Half the width of the peak's amount: closer to an end of the chart, it lines up on that end.
@@ -213,6 +213,7 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
   const labels = monthLabels(
     months.map((month) => month.month),
     today,
+    Math.max(0, months.length - MONTHS_IN_VIEW),
   );
   const highest = months.findIndex((month) => month.total === peak);
   useLayoutEffect(() => {
@@ -252,8 +253,8 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
               <text className={styles.axis} x={round(x + bar / 2)} y={MONTH_Y} textAnchor="middle">
                 {label?.text}
               </text>
-              {label?.year === undefined ? null : index === 0 ? (
-                // Centered when there is room, otherwise moved left, over the empty foot of the scale, off the year of a January after it.
+              {label?.year === undefined ? null : labels[index + 1]?.year !== undefined ? (
+                // Before the year of a January: centered when there is room, otherwise moved left, over what is before it, off that year.
                 <text
                   className={`${styles.axis ?? ''} ${styles.year ?? ''}`}
                   x={round(x + bar / 2 + Math.min(YEAR_HALF, step - YEAR_HALF - YEAR_SPACE))}
