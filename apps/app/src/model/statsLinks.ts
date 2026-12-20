@@ -19,9 +19,10 @@ export type LinkKinds = 'expenses' | 'all';
 /**
  * The filter of the list a link of the statistics opens: the filter set, narrowed to the operations of the element touched (docs/decisions/statistiques.md).
  * The statistics count the expenses alone, so the link sets the type to them; the deleted operations alone, which the statistics never count, go
- * back to hidden. Every operation (`kinds`) replaces the filter set by the element alone, days that reach today opened without an end so that the
- * operations dated ahead, which today's balance counts, show too. Otherwise days and a month keep the days of the period they share with it; a payer replaces the payers set, which narrows them
- * when it was among them and otherwise says exactly what the list shows, the filter having no way to ask for two payers at once.
+ * back to hidden. Days and a month keep the days of the period they share with it; a payer replaces the payers set, which narrows them when it was
+ * among them and otherwise says exactly what the list shows, the filter having no way to ask for two payers at once.
+ * Every operation (`kinds`) replaces the filter set by the element alone, days that reach today opened without an end so that the operations dated
+ * ahead, which today's balance counts, show too.
  */
 export function linkFilter(filter: ListFilter, target: LinkTarget, today: string, kinds: LinkKinds = 'expenses'): ListFilter {
   const base: ListFilter =
@@ -36,7 +37,7 @@ export function linkFilter(filter: ListFilter, target: LinkTarget, today: string
             : daysWithin(target.from, target.to, filter.period, today),
       };
     case 'month':
-      return { ...base, period: daysWithin(`${target.month}-01`, lastDay(target.month), filter.period, today) };
+      return linkFilter(filter, { kind: 'days', from: `${target.month}-01`, to: lastDay(target.month) }, today, kinds);
     case 'payer':
       return { ...base, payers: [target.member] };
   }

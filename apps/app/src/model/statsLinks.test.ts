@@ -87,6 +87,10 @@ describe('the filter of a link of the statistics', () => {
       period: { kind: 'days', from: today },
     });
     expect(linkFilter(set, { kind: 'payer', member: m3 }, today, 'all')).toStrictEqual({ ...NO_FILTER, payers: [m3] });
+    expect(linkFilter(set, { kind: 'month', month: '2026-06' }, today, 'all')).toStrictEqual({
+      ...NO_FILTER,
+      period: { kind: 'days', from: '2026-06-01', to: '2026-06-30' },
+    });
   });
 
   it('opens a payer alone, in place of the payers set, which no filter can ask for together', () => {
