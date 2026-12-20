@@ -18,6 +18,18 @@ Une question restée sans réponse (abandon de la saisie, retrait d'un ticket ou
 
 Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : `src/testing/render.tsx` lui en donne un.
 
+## Participants probables
+
+« Pour qui » de l'étape de la dépense, à l'ajout comme à la modification, coupe la grille en deux sections, « Participants probables » puis « Les autres », dans un groupe de plus de 10 membres (décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)) ; plus petit, le groupe garde une seule grille, la section n'y apprenant rien. Rien n'y est coché d'office.
+
+`probableMembers` (`apps/app/src/model/members.ts`) donne moi, puis au plus 9 membres (`PROBABLE_MEMBERS`, deux rangées de cinq avatars sur un téléphone) classés par les dépenses partagées avec moi (payeur ou part) sur les 90 jours jusqu'au jour de la dépense : chacune compte 1, plus 4 si elle est du même jour, plus 2 si elle porte une des étiquettes que la saisie enregistrerait (`tags.saved`, présélections comprises) ; à égalité, et pour « Les autres », l'ordre de `selectionOrder`. Un membre qui n'a rien partagé avec moi n'entre pas dans la section.
+
+Les sections se relisent à chaque changement du jour ou des étiquettes, jusqu'au premier toucher de « Pour qui » (avatar, « Tous », « Personne ») : `SplitField` garde alors les probables tels quels (`keptSections`), pour que rien ne bouge sous le doigt ; un membre ajouté depuis va dans « Les autres ».
+
+Le choix du payeur, le revenu et le remboursement gardent la grille unique.
+
+Tests : `members.test.ts` (fenêtre, poids, plafond, sections gardées), `OperationForm.test.tsx` (sections relues avec le jour, gardées après un toucher, grille unique d'un petit groupe).
+
 ## Type de la dépense
 
 À l'ajout seulement, le bandeau d'une nouvelle dépense, d'un nouveau revenu et d'un nouveau remboursement porte, après la croix et à la place du titre, les onglets Dépense, Remboursement et Revenu (`TypeTabs.tsx`, passés à `FormBar` par `type`) ; « Modifier » garde son titre, sans onglets, et l'étape de la répartition garde sa flèche et « Répartition ».
