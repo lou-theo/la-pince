@@ -3328,6 +3328,25 @@ export const screens: readonly Screen[] = [
       await scrollToBlock(page, 3);
     },
   },
+  {
+    name: 'stats-touche-mois',
+    label: 'Statistiques : un mois touché, sa ligne de lecture et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      // June 2026, the seventh month from the first expense of the 12 months, in December 2025.
+      await page.locator('main section').nth(1).locator('button[aria-pressed]').nth(6).click({ timeout: 2000 });
+      await scrollToBlock(page, 1);
+    },
+  },
+  {
+    name: 'stats-touche-payeur',
+    label: 'Statistiques : une ligne de « Qui a payé » touchée, ses montants au centime et le lien vers ses dépenses',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openStats(page, demo);
+      await page.locator('main section').nth(2).locator('button[aria-pressed]').nth(1).click({ timeout: 2000 });
+      await scrollToBlock(page, 2);
+    },
+  },
   { name: 'stats-personne', label: 'Statistiques : choix de la personne', reach: openStatsPerson },
   { name: 'stats-autre', label: "Statistiques d'un autre membre", reach: openStatsOfOther },
   {

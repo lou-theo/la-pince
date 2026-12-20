@@ -435,6 +435,7 @@ export function GroupHome({
               });
               filtersOpener.current?.focus();
             }}
+            onLink={setFilter}
           />
         </Route>
         <Route path="/soldes/virements">
