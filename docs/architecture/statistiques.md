@@ -42,9 +42,9 @@ On lâche l'élément par un `click` hors de tout ce qui porte `data-chart-touch
 
 Le lien (`StatsLink`, `useStatsLink`) pose son filtre par `setFilter` de `GroupHome` puis ouvre la liste par un `Link` de wouter, une entrée d'historique ajoutée ; masqué quand son nombre vaut 0.
 
-Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimées compris, avec Type : Dépenses (sauf `asSet`, qui garde le type posé), « seules » des supprimées remis à « masquées », et le critère de la cible : des jours ou un mois croisés avec les bornes de la période posée (`periodBounds`), ou un payeur à la place des payeurs posés.
+Filtre d'un lien (`linkFilter`) : le filtre de la liste, réglage des supprimées compris, avec Type : Dépenses, « seules » des supprimées remis à « masquées », et le critère de la cible : des jours ou un mois croisés avec les bornes de la période posée (`periodBounds`), ou un payeur à la place des payeurs posés. Sous `all` (les soldes), `NO_FILTER` (aucun critère, « 12 mois », supprimées masquées) avec le seul critère de la cible, des jours qui atteignent aujourd'hui s'ouvrant sans fin.
 
-Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
+Nombre d'un lien (`linkCount`) : les dépenses de `view.operations` que garde ce filtre, ou toutes ses opérations sous `all`, sans les supprimées, soit ce que compte l'en-tête de la liste ouverte, même quand le payeur remplacé élargit la liste.
 
 Mois par mois : un bouton transparent par mois, de la largeur de son pas et de toute la hauteur, posé sur le SVG dans la boîte qui défile, nommé par le mois et son année. Le mois touché est encadré à 4 px de sa barre (moins quand les barres sont plus serrées, pour que le cadre et son trait restent dans son mois), les autres à 35 % d'opacité, sa lettre en gras ; le montant du pic cède la place à la ligne de lecture.
 
@@ -74,11 +74,11 @@ Axe des jours (`curveMarks`), choisi par le nombre de jours affichés quelle que
 
 Un groupe jeune sous « 12 mois » ou « Tout » a donc des lundis plutôt qu'un ou deux mois ; les repères se construisent mois par mois ou année par année, jamais jour par jour, une date saisie des siècles trop tôt ne coûtant qu'un repère par année.
 
-Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; dessous, une pastille par courbe, cerclée de sa couleur, puis « + Ajouter » (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro).
+Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; dessous, une pastille par courbe, cerclée de sa couleur (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro), puis « + Ajouter ».
 
-Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balances')` du geste commun, `keepTouch`) ; un appui ou un glissé choisit le jour sous le doigt (`dayAt`, au jour entier le plus proche), une souris qui passe sans bouton ne choisit rien, `touch-action: pan-y` laissant le défilement vertical à la page ; flèches d'un jour, Début et Fin, bornés aux jours affichés ; Échap et un toucher ailleurs relâchent. Jour touché : trait vertical pointillé, rond par courbe, ligne de lecture « Au <date en gras>, le jour touché : », pastilles aux soldes de ce jour, et « Voir ce jour » à droite, absent quand le jour n'a aucune opération.
+Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balances')` du geste commun, `keepTouch`) ; un appui ou un glissé choisit le jour sous le doigt (`dayAt`, au jour entier le plus proche), une souris qui passe sans bouton ne choisit rien, `touch-action: pan-y` laissant le défilement vertical à la page, un appui devenu défilement (`pointercancel`) rendant le jour touché d'avant ; flèches d'un jour, Début et Fin, bornés aux jours affichés ; Échap et un toucher ailleurs relâchent. Jour touché : trait vertical pointillé, rond par courbe, ligne de lecture « Au <date en gras>, le jour touché : », pastilles aux soldes de ce jour, et « Voir ce jour » à droite, absent quand le jour n'a aucune opération.
 
-Le lien d'un jour passe par `linkFilter(…, 'all')` : le filtre de départ avec pour seule période ce jour, sans fin quand c'est aujourd'hui, et `linkCount(…, 'all')` compte toutes ses opérations.
+Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les graphiques »).
 
 Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
