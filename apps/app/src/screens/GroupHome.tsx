@@ -444,10 +444,13 @@ export function GroupHome({
             onCurves={setStatsCurves}
           />
         </Route>
-        <Route path="/soldes/virements">
+        <Route path="/soldes/remboursements">
           <Transfers view={view} />
         </Route>
-        {/* The sheet's former address, which older links may still name. */}
+        {/* Former addresses, which older links may still name. */}
+        <Route path="/soldes/virements">
+          <Redirect to="/soldes/remboursements" replace />
+        </Route>
         <Route path="/soldes/membres/:id">{({ id }) => <Redirect to={`/membres/${encodeURIComponent(id)}`} replace />}</Route>
         <Route path="/membres/:id">{({ id }) => <MemberBalance view={view} id={id} />}</Route>
         <Route path="/moi">

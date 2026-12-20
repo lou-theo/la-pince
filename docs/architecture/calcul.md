@@ -84,7 +84,7 @@ Le receveur proposé (`refundReceiver`) est une seule personne, celle qui a pay�
 
 **Invités** : le second paramètre de `suggestTransfers`, facultatif, dit avec qui chaque invité règle, tel que `honouredReferents` le donne ; chaque invité sort du glouton et son solde s'ajoute à celui de ce membre, un invité ou un membre absent des soldes comptant pour 0 (décision [Remboursements suggérés](../decisions/remboursements-suggeres.md)).
 
-Chaque invité à solde non nul a un seul remboursement suggéré, marqué par son identifiant (`guest`), de tout son solde : de l'invité vers son membre s'il doit, du membre vers l'invité s'il est créancier. Ces virements viennent en tête, par identifiant d'invité, puis ceux du glouton ; sans invité, le résultat est celui du glouton seul, sans champ `guest`.
+Chaque invité à solde non nul a un seul remboursement suggéré, marqué par son identifiant (`guest`), de tout son solde : de l'invité vers son membre s'il doit, du membre vers l'invité s'il est créancier. Ces remboursements viennent en tête, par identifiant d'invité, puis ceux du glouton ; sans invité, le résultat est celui du glouton seul, sans champ `guest`.
 
 Par défense, `suggestTransfers` ignore aussi un « Règle avec » vers un membre qui en a lui-même un, soi compris : une map passée brute ne forme jamais de chaîne.
 

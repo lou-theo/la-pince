@@ -9,7 +9,7 @@ const frame = (path: string) => {
 
 describe('chromeOf', () => {
   it('keeps the menu under its two tabs, the transfers with their own bar, with or without a trailing slash', () => {
-    expect(['/', '/soldesx', '/soldes', '/soldes/', '/soldes/virements', '/soldes/virements/'].map(frame)).toStrictEqual([
+    expect(['/', '/soldesx', '/soldes', '/soldes/', '/soldes/remboursements', '/soldes/remboursements/'].map(frame)).toStrictEqual([
       ['operations', 'menu', 'group band'],
       ['operations', 'menu', 'group band'],
       ['balances', 'menu', 'group band'],
@@ -66,7 +66,7 @@ describe('chromeOf', () => {
   });
 
   it('keeps the group band on an unknown path, nothing filling a screen bar', () => {
-    expect(['/soldes/xyz', '/soldes/membres/m1', '/membres', '/membres/m1/x', '/moi/x', '/soldes/virements//'].map(frame)).toStrictEqual([
+    expect(['/soldes/xyz', '/soldes/membres/m1', '/membres', '/membres/m1/x', '/moi/x', '/soldes/remboursements//'].map(frame)).toStrictEqual([
       ['balances', 'menu', 'group band'],
       ['balances', 'menu', 'group band'],
       ['operations', 'menu', 'group band'],

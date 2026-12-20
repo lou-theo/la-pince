@@ -32,7 +32,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
   return (
     <>
       <BackBar href="/soldes" label={m.transfers_back()} title={m.transfers_title()} />
-      <Link className={styles.declare} href={reimbursementHref({ back: '/soldes/virements' })}>
+      <Link className={styles.declare} href={reimbursementHref({ back: '/soldes/remboursements' })}>
         <PlusIcon />
         {m.transfers_declare_other()}
       </Link>

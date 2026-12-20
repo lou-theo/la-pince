@@ -1,7 +1,7 @@
 import { type Cents, centsSchema, type MemberId, memberIdSchema } from '@la-pince/core';
 
 // The screens a member's sheet opens from: the balances, the transfers, and the two tabs of my page.
-const SHEET_BACKS: readonly string[] = ['/soldes', '/soldes/virements', '/moi', '/moi/groupe'];
+const SHEET_BACKS: readonly string[] = ['/soldes', '/soldes/remboursements', '/moi', '/moi/groupe'];
 const DEFAULT_BACK = '/soldes';
 const EXPENSES = '/';
 

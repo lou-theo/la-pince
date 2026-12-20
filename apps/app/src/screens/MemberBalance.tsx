@@ -28,7 +28,7 @@ import { type GroupView, isMember, memberOf, shortName } from './view.ts';
 /** Label of a sheet's arrow, after the screen it leads back to. */
 function backLabel(back: string): string {
   switch (back) {
-    case '/soldes/virements':
+    case '/soldes/remboursements':
       return m.sheet_back_transfers();
     case '/moi':
       return m.sheet_back_me();

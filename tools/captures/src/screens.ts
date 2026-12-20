@@ -39,7 +39,7 @@ const detailBack = 'header a[href$="/"]';
 const newExpenseLink = 'main a[href$="/nouvelle-depense"]';
 // Lines of the ranking, each opening a member's sheet, the largest balance first: under the balances' address before, at their own since.
 const memberLine = 'main a[href*="membres/"]';
-const transfersLink = 'main a[href$="/soldes/virements"]';
+const transfersLink = 'main a[href$="/soldes/remboursements"]';
 
 // The button that saves a form: in the band since the full-screen form, in the form before.
 const saveButton = 'button[type="submit"]';
@@ -4292,7 +4292,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'nouveau-remboursement',
-    label: 'Remboursement depuis les virements',
+    label: 'Remboursement depuis les remboursements suggérés',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openTransfers(page, demo);
       await openReimbursement(page);
@@ -4309,7 +4309,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'nouveau-remboursement-320',
-    label: 'Remboursement depuis les virements, téléphone de 320 px',
+    label: 'Remboursement depuis les remboursements suggérés, téléphone de 320 px',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await page.setViewportSize({ width: 320, height: 640 });
       await openTransfers(page, demo);

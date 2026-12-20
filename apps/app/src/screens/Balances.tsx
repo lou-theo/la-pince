@@ -51,7 +51,7 @@ export function Balances({ view }: { readonly view: GroupView }): ReactNode {
         <p className={styles.settleAll}>{m.balances_all_settled()}</p>
       ) : (
         // Named in full: a screen reader would join the two spans into one word.
-        <Link className={styles.settleAll} href="/soldes/virements" aria-label={`${m.balances_settle_all()} · ${countText}`}>
+        <Link className={styles.settleAll} href="/soldes/remboursements" aria-label={`${m.balances_settle_all()} · ${countText}`}>
           <span className={styles.settleAllTitle}>{m.balances_settle_all()}</span>
           <span className={styles.settleAllCount}>{countText}</span>
           <Chevron />

@@ -478,7 +478,7 @@ describe('a group as one of its members', () => {
     expect(screen.getByText('Les rentiers')).toBeDefined();
     expect(screen.getByText('Au bagne')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Pour tout solder · 2 remboursements suggérés' }).getAttribute('href')).toBe(
-      `/g/${token}/soldes/virements`,
+      `/g/${token}/soldes/remboursements`,
     );
     cleanup();
     // The same screen with a trailing slash keeps its tab.
@@ -489,7 +489,7 @@ describe('a group as one of its members', () => {
   it('groups the transfers by who owes, the largest debt first, under the balances tab', async () => {
     const { user, location } = await openAsBruno(`/g/${token}/soldes`);
     await user.click(screen.getByRole('link', { name: /^Pour tout solder/ }));
-    expect(location.history.at(-1)).toBe(`/g/${token}/soldes/virements`);
+    expect(location.history.at(-1)).toBe(`/g/${token}/soldes/remboursements`);
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Soldes' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.getAttribute('aria-label'))).toStrictEqual([
@@ -506,7 +506,7 @@ describe('a group as one of its members', () => {
       "C'est payé : Chloé doit 10,00\u00a0€ à Alice",
     ]);
     expect(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }).getAttribute('href')).toBe(
-      `/g/${token}/nouveau-remboursement?retour=%2Fsoldes%2Fvirements`,
+      `/g/${token}/nouveau-remboursement?retour=%2Fsoldes%2Fremboursements`,
     );
     expect(screen.queryByText(/^Ces soldes comptent/)).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
@@ -596,6 +596,11 @@ describe('a group as one of its members', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Alice' })).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}/membres/m1`);
     expect(screen.getByRole('link', { name: 'Retour aux soldes' }).getAttribute('href')).toBe(`/g/${token}/soldes`);
+    cleanup();
+    // So does the former address of the suggested reimbursements.
+    const transfers = renderApp(`/g/${token}/soldes/virements`, fakeServer({ token, group, changes }).fetch);
+    expect(await screen.findByRole('heading', { name: 'Remboursements suggérés' })).toBeDefined();
+    expect(transfers.history.at(-1)).toBe(`/g/${token}/soldes/remboursements`);
   });
 
   it('tells an empty group, settled', async () => {
@@ -623,7 +628,7 @@ describe('a group as one of its members', () => {
       `/g/${token}/nouveau-remboursement?de=m3&retour=%2Fmembres%2Fm3%3Fretour%3D%252Fsoldes`,
     );
     cleanup();
-    renderApp(`/g/${token}/soldes/virements`);
+    renderApp(`/g/${token}/soldes/remboursements`);
     expect(await screen.findByText('Tout le monde est à jour : aucun remboursement à faire.')).toBeDefined();
   });
 });

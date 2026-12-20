@@ -12,7 +12,7 @@ const heads = () => screen.getAllByRole('heading', { level: 2 }).map((heading) =
 
 describe("“C'est payé” on the transfers", () => {
   it('records the transfer at once, keeps its line “Payé” and the order of the cards, and offers to undo it', async () => {
-    const { user, batches } = await openAsBruno(token, '/soldes/virements');
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements');
     expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, `Chloé, doit, ${euros('15,00')}`]);
     await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
 
@@ -39,7 +39,7 @@ describe("“C'est payé” on the transfers", () => {
   });
 
   it('undoes the payment: its line leaves, the transfer comes back, the deletion is sent', async () => {
-    const { user, batches } = await openAsBruno(token, '/soldes/virements');
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements');
     await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('button', { name: 'Annuler ce remboursement' }));
@@ -59,7 +59,7 @@ describe("“C'est payé” on the transfers", () => {
   });
 
   it('records one payment for two touches while the phone saves it', async () => {
-    const { user, batches } = await openAsBruno(token, '/soldes/virements');
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements');
     // Both touches land before the phone has stored the first.
     const mine = pay(`Je dois ${euros('20,00')} à Alice`);
     const chloe = pay(`Chloé doit ${euros('15,00')} à Alice`);
@@ -80,7 +80,7 @@ describe("“C'est payé” on the transfers", () => {
 
   it('works without network: paid then undone, both leave in one batch when the server answers', async () => {
     let offline = false;
-    const { user, batches } = await openAsBruno(token, '/soldes/virements', { down: () => offline });
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements', { down: () => offline });
     offline = true;
     await user.click(pay(`Chloé doit ${euros('15,00')} à Alice`));
     expect(heads()).toStrictEqual([`Je dois ${euros('20,00')} au groupe.`, 'Chloé, à jour']);
@@ -103,7 +103,7 @@ describe("“C'est payé” on the transfers", () => {
   });
 
   it('forgets the band and the struck line once the screen is left, the reimbursement staying in the list', async () => {
-    const { user } = await openAsBruno(token, '/soldes/virements');
+    const { user } = await openAsBruno(token, '/soldes/remboursements');
     await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await band();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
@@ -144,7 +144,7 @@ describe('transfers with guests', () => {
   const cards = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('li')?.textContent);
 
   it("heads my card at the sum of my lines, my guest's included, their card following mine, tagged, and no sentence", async () => {
-    const { user, batches } = await openAsBruno(token, '/soldes/virements', { group: withGuest('m3', 'm2') });
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements', { group: withGuest('m3', 'm2') });
     expect(heads()).toStrictEqual([`Je dois ${euros('35,00')} au groupe.`, `Chloé, invité, doit, ${euros('15,00')}`]);
     expect(cards()).toStrictEqual([
       `BJe dois${euros('35,00')}à Alice${euros('35,00')}C'est payé`,
@@ -161,19 +161,19 @@ describe('transfers with guests', () => {
   });
 
   it('tags a guest the group owes on the line of the member who reimburses them, the card at the sum of its lines', async () => {
-    await openAsBruno(token, '/soldes/virements', { group: withGuest('m1', 'm3') });
+    await openAsBruno(token, '/soldes/remboursements', { group: withGuest('m1', 'm3') });
     // Chloé owes 15,00 € by herself and Alice, ahead by 35,00 €, settles with her: her only line goes to Alice, the group (me) paying her 20,00 €.
     expect(heads()).toStrictEqual([`Chloé, doit, ${euros('35,00')}`, `Je dois ${euros('20,00')} au groupe.`]);
     expect(cards()[0]).toBe(`CChloédoit${euros('35,00')}à Aliceinvité${euros('35,00')}C'est payé`);
   });
 
   it('heads my card without « au groupe » when my line goes to my guest', async () => {
-    await openAsBruno(token, '/soldes/virements', { group: withGuest('m1', 'm2') });
+    await openAsBruno(token, '/soldes/remboursements', { group: withGuest('m1', 'm2') });
     expect(heads()).toStrictEqual([`Je dois ${euros('35,00')}.`, `Chloé, doit, ${euros('15,00')}`]);
   });
 
   it('heads my card without « au groupe » when I settle with a member, and leaves it untagged once paid', async () => {
-    const { user } = await openAsBruno(token, '/soldes/virements', { group: withGuest('m2', 'm1') });
+    const { user } = await openAsBruno(token, '/soldes/remboursements', { group: withGuest('m2', 'm1') });
     expect(heads()[0]).toBe(`Je dois ${euros('20,00')}.`);
     await user.click(pay(`Je dois ${euros('20,00')} à Alice`));
     await waitFor(() => {

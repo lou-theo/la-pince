@@ -151,9 +151,9 @@ describe('my page', () => {
   });
 
   it('opens a sheet from the transfers back to them, and any other way back to the balances', async () => {
-    const { user, location } = await open('/membres/m1?retour=%2Fsoldes%2Fvirements');
+    const { user, location } = await open('/membres/m1?retour=%2Fsoldes%2Fremboursements');
     await user.click(screen.getByRole('link', { name: 'Retour aux remboursements suggérés' }));
-    expect(at(location)).toBe('/soldes/virements');
+    expect(at(location)).toBe('/soldes/remboursements');
     cleanup();
     await open('/membres/m1?retour=%2F%2Fevil.example');
     expect(screen.getByRole('link', { name: 'Retour aux soldes' }).getAttribute('href')).toBe(`/g/${token}/soldes`);

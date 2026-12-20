@@ -30,7 +30,7 @@ const trimmed = (location: string) => location.replace(/(.)\/$/, '$1');
 export function chromeOf(location: string): Chrome {
   const path = trimmed(location);
   if (path === '/soldes' || path.startsWith('/soldes/')) {
-    return { section: 'balances', nav: true, screenBar: path === '/soldes/virements', filters: undefined };
+    return { section: 'balances', nav: true, screenBar: path === '/soldes/remboursements', filters: undefined };
   }
   // An emoji of the group opened under the list, the import aside.
   const emojiOpened = /^\/moi\/groupe\/emoji\/[^/]+$/.test(path) && path !== '/moi/groupe/emoji/nouveau';

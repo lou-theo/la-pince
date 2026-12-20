@@ -20,7 +20,7 @@ const add = () => screen.getByRole('button', { name: 'Ajouter le remboursement' 
 
 describe('the reimbursement page', () => {
   it('opens from the transfers given by me, asks who receives it in the order of the balances, and saves it', async () => {
-    const { user, location, batches } = await openAsBruno(token, '/soldes/virements');
+    const { user, location, batches } = await openAsBruno(token, '/soldes/remboursements');
     await user.click(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau remboursement' })).toBeDefined();
     expect(tab('Remboursement').getAttribute('aria-current')).toBe('page');
@@ -168,7 +168,7 @@ describe('the type changed from a new reimbursement', () => {
   });
 
   it('asks first when who gives it, who receives it or the day was touched, and says nothing passes without an amount', async () => {
-    const { user, location } = await openAsBruno(token, '/soldes/virements');
+    const { user, location } = await openAsBruno(token, '/soldes/remboursements');
     await user.click(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }));
     await user.click(grid().getByRole('button', { name: 'Alice' }));
     await user.type(amount(), '7');
@@ -189,7 +189,7 @@ describe('the type changed from a new reimbursement', () => {
     expect(amount().value).toBe('');
     // Nothing passed, nothing to ask before closing.
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(at(location)).toBe('/soldes/virements');
+    expect(at(location)).toBe('/soldes/remboursements');
   });
 });
 

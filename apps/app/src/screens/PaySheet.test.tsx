@@ -46,7 +46,7 @@ afterEach(() => {
 
 describe('my line to pay, on the transfers', () => {
   it("shows the creditor's badges under my line only, and opens « Rembourser Alice » from it", async () => {
-    const { user } = await openAsBruno(token, '/soldes/virements', { group: withMethods });
+    const { user } = await openAsBruno(token, '/soldes/remboursements', { group: withMethods });
     const line = openLine(myLine);
     // Three marks, hidden from a screen reader, which reads the methods in the line's name.
     expect(line.querySelectorAll('[aria-hidden="true"] > span')).toHaveLength(3);
@@ -73,7 +73,7 @@ describe('my line to pay, on the transfers', () => {
   });
 
   it('copies the amount as a bank app takes it, « 20,00 », the button saying « Copié »', async () => {
-    const { user } = await openAsBruno(token, '/soldes/virements', { group: withMethods });
+    const { user } = await openAsBruno(token, '/soldes/remboursements', { group: withMethods });
     // After user-event's setup, which puts a clipboard of its own.
     const writeText = vi.fn(() => Promise.resolve());
     clipboard(writeText);
@@ -84,7 +84,7 @@ describe('my line to pay, on the transfers', () => {
   });
 
   it('shows the amount to copy by hand when the clipboard refuses', async () => {
-    const { user } = await openAsBruno(token, '/soldes/virements', { group: withMethods });
+    const { user } = await openAsBruno(token, '/soldes/remboursements', { group: withMethods });
     clipboard(() => Promise.reject(new Error('denied')));
     await user.click(openLine(myLine));
     await user.click(within(sheet()).getByRole('button', { name: 'Copier le montant' }));
@@ -93,7 +93,7 @@ describe('my line to pay, on the transfers', () => {
   });
 
   it("records the transfer by « C'est payé » in the sheet, which closes: the line is paid, the band offers to undo it", async () => {
-    const { user, batches } = await openAsBruno(token, '/soldes/virements', { group: withMethods });
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements', { group: withMethods });
     await user.click(openLine(myLine));
     await user.click(within(sheet()).getByRole('button', { name: "C'est payé" }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -107,7 +107,7 @@ describe('my line to pay, on the transfers', () => {
 
   it('works offline, from the copy on the phone, the payment leaving once the server answers', async () => {
     let offline = false;
-    const { user, batches } = await openAsBruno(token, '/soldes/virements', { group: withMethods, down: () => offline });
+    const { user, batches } = await openAsBruno(token, '/soldes/remboursements', { group: withMethods, down: () => offline });
     offline = true;
     await user.click(openLine(myLine));
     expect(
@@ -143,7 +143,7 @@ describe('my line to pay, on the transfers', () => {
           : member,
       ),
     });
-    const { user } = await openAsBruno(token, '/soldes/virements', { group: five });
+    const { user } = await openAsBruno(token, '/soldes/remboursements', { group: five });
     const line = openLine(`Rembourser Alice, ${euros('20,00')}, Lydia, Wero, Revolut, PayPal, Chèque`);
     expect(line.textContent).toBe(`à Alice+2${euros('20,00')}`);
     await user.click(line);
@@ -151,7 +151,7 @@ describe('my line to pay, on the transfers', () => {
   });
 
   it('keeps the line as it was for a creditor without methods: neither badges nor sheet', async () => {
-    await openAsBruno(token, '/soldes/virements');
+    await openAsBruno(token, '/soldes/remboursements');
     expect(screen.queryByRole('button', { name: /^Rembourser/ })).toBeNull();
     expect(screen.getByRole('button', { name: `C'est payé : Je dois ${euros('20,00')} à Alice` })).toBeDefined();
   });
@@ -183,7 +183,7 @@ async function openChanging(...servers: [FakeServer, ...FakeServer[]]) {
     return server.fetch(url, init);
   };
   await rememberMember(token, 'm2');
-  renderApp(`/g/${token}/soldes/virements`, fetchFn);
+  renderApp(`/g/${token}/soldes/remboursements`, fetchFn);
   await screen.findByText('Remboursements suggérés');
   return {
     user: userEvent.setup(),
