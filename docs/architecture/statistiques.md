@@ -68,7 +68,9 @@ Courbe de la personne regardée : un sommet au premier jour, à chaque jour d'op
 
 Échelle (`signedTicks`) : zéro toujours parmi les lignes, sa ligne appuyée ; un pas de 1, 2 ou 5 fois une puissance de dix euros, le plus petit qui tient en huit pas, les bouts arrondis vers l'extérieur ; une ligne de chaque côté de zéro quand tous les soldes sont nuls ; libellés en euros entiers.
 
-Axe des jours (`curveMarks`) : chaque lundi jusqu'à 62 jours (« 2 nov. », puis « 9 », le mois redit quand il change) ; chaque premier du mois jusqu'à 24 mois, sa lettre ou son nom court centrés sur ce qui se voit du mois, l'année sous le premier et sous janvier (`monthLabels`) ; chaque premier janvier au-delà, l'année pour libellé. Une année suivie d'une autre se décale comme celles de « Mois par mois ».
+Axe des jours (`curveMarks`), choisi par le nombre de jours affichés quelle que soit la période : chaque lundi jusqu'à 63 jours (« 2 nov. », puis « 9 », le mois redit quand il change), le libellé d'un lundi au bord droit finissant sur ce bord ; chaque premier du mois jusqu'à 24 mois, sa lettre ou son nom court centrés sur ce qui se voit du mois, l'année sous le premier et sous janvier (`monthLabels`) ; chaque premier janvier au-delà, l'année pour libellé, celle du premier jour aussi, sans trait, quand au moins une demi-année s'en voit. Une année suivie d'une autre se décale comme celles de « Mois par mois ».
+
+Un groupe jeune sous « 12 mois » ou « Tout » a donc des lundis plutôt qu'un ou deux mois ; les repères se construisent mois par mois ou année par année, jamais jour par jour, une date saisie des siècles trop tôt ne coûtant qu'un repère par année.
 
 Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; dessous, la pastille de la personne regardée (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro).
 

@@ -69,6 +69,8 @@ export function BalanceCurves({ view, history, axis, person, today, note }: Bala
 const AXIS = 44;
 // Room on the right for the dot of the last day.
 const END = 8;
+// About half the width of the longest label of a day, « 30 nov. », in its font.
+const LABEL_HALF = 19;
 const TOP = 10;
 const BOTTOM = 164;
 const MARK = 4;
@@ -124,7 +126,7 @@ function CurveChart({
           );
         })}
         {marks.map((mark, index) => (
-          <Mark key={mark.at} mark={mark} next={marks[index + 1]} x={x} />
+          <Mark key={mark.at} mark={mark} next={marks[index + 1]} x={x} width={width} />
         ))}
         <path className={styles.curve} d={path} />
         {last === undefined ? null : (
@@ -136,13 +138,25 @@ function CurveChart({
 }
 
 /** A mark of the axis of the days: its line on the bottom of the scale, its label, and its year under it. */
-function Mark({ mark, next, x }: { readonly mark: CurveMark; readonly next: CurveMark | undefined; readonly x: (at: number) => number }) {
+function Mark({
+  mark,
+  next,
+  x,
+  width,
+}: {
+  readonly mark: CurveMark;
+  readonly next: CurveMark | undefined;
+  readonly x: (at: number) => number;
+  readonly width: number;
+}) {
   const at = round(x(mark.at));
   const center = round(x(mark.labelAt));
+  // A Monday on the last day or so would cross the edge of the card centered: it ends on that edge instead.
+  const atEnd = center + LABEL_HALF > width;
   return (
     <g>
       <line className={chart.grid} x1={at} x2={at} y1={BOTTOM} y2={BOTTOM + MARK} />
-      <text className={chart.axis} x={center} y={MARK_Y} textAnchor="middle">
+      <text className={chart.axis} x={atEnd ? width : center} y={MARK_Y} textAnchor={atEnd ? 'end' : 'middle'}>
         {mark.text}
       </text>
       {mark.year === undefined ? null : next?.year !== undefined ? (

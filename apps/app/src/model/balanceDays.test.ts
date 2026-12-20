@@ -148,9 +148,29 @@ describe('curveMarks', () => {
   });
 
   it('marks each first of January beyond 24 months, the year as its label', () => {
+    // From 10 June 2024, more than half of 2024 shows: it is labeled, without a mark of its own.
     expect(curveMarks({ from: '2024-06-10', to: TODAY }, TODAY)).toStrictEqual([
+      { at: 0, labelAt: 102.5, text: '2024' },
       { at: 205, labelAt: 387.5, text: '2025' },
       { at: 570, labelAt: 736, text: '2026' },
     ]);
+    // From 1 October 2023, too little of 2023 shows; from a first of January, that year has its mark.
+    expect(curveMarks({ from: '2023-10-01', to: TODAY }, TODAY).map((mark) => mark.text)).toStrictEqual(['2024', '2025', '2026']);
+    expect(curveMarks({ from: '2024-01-01', to: TODAY }, TODAY).map((mark) => [mark.at, mark.text])).toStrictEqual([
+      [0, '2024'],
+      [366, '2025'],
+      [731, '2026'],
+    ]);
+  });
+
+  it('builds the marks of a date typed centuries back year by year', () => {
+    const marks = curveMarks({ from: '0202-11-16', to: TODAY }, TODAY);
+    expect(marks).toHaveLength(2026 - 203 + 1);
+    expect(marks.at(-1)?.text).toBe('2026');
+  });
+
+  it('starts the months on the first of a month on the first day, or the first after it', () => {
+    expect(curveMarks({ from: '2025-12-01', to: TODAY }, TODAY)[0]?.at).toBe(0);
+    expect(curveMarks({ from: '2025-12-02', to: TODAY }, TODAY)[0]?.at).toBe(30);
   });
 });

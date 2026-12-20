@@ -69,6 +69,7 @@ export interface CurveMark {
 // Up to these many days, a mark each Monday; up to these many months, a mark each month; years beyond.
 const WEEKS_UNTIL = 62;
 const MONTHS_UNTIL = 24;
+const HALF_YEAR = 182;
 
 /**
  * The marks of the axis of the days of a curve: each Monday on about two months or fewer (« 2 nov. », then « 9 », the month again when it changes);
@@ -76,8 +77,8 @@ const MONTHS_UNTIL = 24;
  */
 export function curveMarks({ from, to }: BalanceAxis, today: string): CurveMark[] {
   const span = daysBetween(from, to);
-  const days = Array.from({ length: span + 1 }, (_, index) => addDays(from, index));
   if (span <= WEEKS_UNTIL) {
+    const days = Array.from({ length: span + 1 }, (_, index) => addDays(from, index));
     const years = from.slice(0, 4) !== today.slice(0, 4) || to.slice(0, 4) !== today.slice(0, 4);
     let shown: string | undefined;
     return days.flatMap((day, at) => {
@@ -94,11 +95,26 @@ export function curveMarks({ from, to }: BalanceAxis, today: string): CurveMark[
   }
   const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7));
   const byMonth = monthIndex(to) - monthIndex(from) + 1 <= MONTHS_UNTIL;
-  const firsts = days.flatMap((day, at) => (day.endsWith(byMonth ? '-01' : '-01-01') ? [{ day, at }] : []));
+  // Month by month (or year by year), never day by day: a date typed centuries back would otherwise build a day for each of them.
+  const step = byMonth ? 1 : 12;
+  const firsts: { day: string; at: number }[] = [];
+  // Months counted from January of year 0: the first mark is the first of a month (of a January) on `from` or after it.
+  const year = Number(from.slice(0, 4));
+  const start = byMonth ? year * 12 + Number(from.slice(5, 7)) - (from.endsWith('-01') ? 1 : 0) : (year + (from.endsWith('-01-01') ? 0 : 1)) * 12;
+  for (let index = start; ; index += step) {
+    const day = `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+    if (day > to) {
+      break;
+    }
+    firsts.push({ day, at: daysBetween(from, day) });
+  }
   // A label centers between its mark and the next one, or the end of the axis.
   const marks = firsts.map(({ day, at }, index) => ({ at, labelAt: (at + (firsts[index + 1]?.at ?? span)) / 2, text: day.slice(0, 4) }));
   if (!byMonth) {
-    return marks;
+    // The first year, cut, keeps its label when at least half of it shows, so that the axis says when the curve starts.
+    // Beyond 24 months, a first of January always shows: the first mark is that of the January after `from`.
+    const lead = from.endsWith('-01-01') ? 0 : daysBetween(from, `${String(year + 1).padStart(4, '0')}-01-01`);
+    return lead >= HALF_YEAR ? [{ at: 0, labelAt: lead / 2, text: from.slice(0, 4) }, ...marks] : marks;
   }
   const labels = monthLabels(
     firsts.map(({ day }) => day.slice(0, 7)),

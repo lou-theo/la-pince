@@ -102,6 +102,20 @@ describe('the card « Les soldes dans le temps »', () => {
     expect(reading()[3]).toBe('Moi, doit, 20,00 €');
   });
 
+  it('ends the label of a Monday on the last day on the edge of the card', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(within(screen.getByRole('region', { name: 'Période' })).getByRole('button', { name: 'Dates' }));
+    const calendar = screen.getByRole('dialog', { name: 'Choisir les dates' });
+    await user.click(within(calendar).getByRole('button', { name: 'lundi 2 novembre 2026' }));
+    await user.click(within(calendar).getByRole('button', { name: 'lundi 9 novembre 2026' }));
+    await user.click(within(calendar).getByRole('button', { name: 'Du 2 au 9 novembre' }));
+    await user.keyboard('{Escape}');
+    const labels = [...card().querySelectorAll('svg text')].map((text) => [text.textContent, text.getAttribute('text-anchor')]);
+    expect(labels).toContainEqual(['2 nov.', 'middle']);
+    expect(labels).toContainEqual(['9', 'end']);
+  });
+
   it('reads the last of days from the calendar already past, without a word on the period', async () => {
     const { user } = await open();
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
