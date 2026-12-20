@@ -630,12 +630,12 @@ describe('deliverBatch', () => {
       groupId,
       member: memberIdSchema.parse(member),
       subject: 'https://pince.example',
-      message: {
+      message: pushMessageSchema.parse({
         type: 'operations',
         groupId,
         count: 1,
         notices: [{ kind: 'added', operationId: 'op1', title: 'Bar', author: 'max', authorName: 'Max' }],
-      },
+      }),
     };
   };
 
