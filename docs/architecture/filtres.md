@@ -106,7 +106,7 @@ Modèle : `listFilter.test.ts` (réglage, supprimées gardées à leur dernière
 
 « 12 mois », écran (`ListFilters.test.tsx`) : encadré sans croix, « 30 jours » et « Tout » ramenés à lui par leur croix ou un second toucher, calendrier vidé qui y ramène ; bas de liste « Plus d'un an » (nombre et jour, pastilles et solde gardés, « Afficher » qui pose « Tout l'historique », croix du résumé qui y revient, nombre qui suit « Me concerne », aucune ligne sous une recherche qui n'en garde pas). Bout en bout (`filters.spec.ts`) : lignes des 12 mois et plus anciennes égales au corpus, « Afficher » puis la croix.
 
-Les tests de bout en bout qui lisent tout le corpus fixent l'horloge de la page au 24/11/2026 (`keepWholeCorpus` de `tests/app.ts`), pour que « 12 mois » le garde entier quel que soit le jour où ils tournent.
+Les tests de bout en bout qui lisent tout le corpus fixent l'horloge de la page au 24/11/2026 (`keepWholeCorpus` de `tests/app.ts`), pour que « 12 mois » le garde entier quel que soit le jour où ils tournent. Les budgets de performance n'en usent jamais : l'horloge de Playwright simule aussi `performance.now`, qui fausse leurs mesures (ouverture hors ligne lue à 1 200 ms au lieu de moins de 550).
 
 Bout en bout (`etiquettes-filtres.spec.ts`, groupe `tags-filters`, étiquettes de `seedTags`) : Rallye dans la liste, le résumé et les Stats, l'archivée Livraison, « Sans catégorie » sur toutes les dépenses du groupe de démo, aucun résultat parmi les remboursements.
 
