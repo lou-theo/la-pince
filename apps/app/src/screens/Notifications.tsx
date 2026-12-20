@@ -64,14 +64,18 @@ export function Notifications({ title, notifications }: NotificationsProps): Rea
     <>
       <BackBar href="/moi" label={m.notifications_back()} title={m.notifications_title()} />
       {status === 'home_screen' ? (
-        <div className={`${me.card ?? ''} ${styles.panel ?? ''}`}>
-          <p className={layout.muted}>{m.notifications_home_screen()}</p>
-          <InstallGuideLink title={title}>{m.notifications_home_screen_guide()}</InstallGuideLink>
+        <div className={me.card}>
+          <div className={styles.panel}>
+            <p className={layout.muted}>{m.notifications_home_screen()}</p>
+            <InstallGuideLink title={title}>{m.notifications_home_screen_guide()}</InstallGuideLink>
+          </div>
         </div>
       ) : null}
       {status === 'denied' ? (
-        <div className={`${me.card ?? ''} ${styles.panel ?? ''}`}>
-          <p className={layout.muted}>{m.notifications_denied()}</p>
+        <div className={me.card}>
+          <div className={styles.panel}>
+            <p className={layout.muted}>{m.notifications_denied()}</p>
+          </div>
         </div>
       ) : null}
       {status === 'on' || status === 'off' ? <Receive notifications={notifications} /> : null}

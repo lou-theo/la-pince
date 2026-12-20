@@ -1,4 +1,4 @@
-/* Said in place of the switch: blocked in the browser, or an iPhone outside the app of its home screen. */
+/* Said in place of the switch: blocked in the browser, or an iPhone outside the app of its home screen. Inside the card, whose padding is none. */
 .panel {
   display: flex;
   flex-direction: column;
