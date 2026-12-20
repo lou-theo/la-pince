@@ -188,38 +188,6 @@ describe('monthLabels', () => {
       { text: 'févr.' },
     ]);
     expect(monthLabels(['2026-02', '2026-03'], '2026-11-29')).toStrictEqual([{ text: 'févr.' }, { text: 'mars' }]);
-    // A chart that scrolls: the year under the first month in view too, unless a January before it has one.
-    const scrolled = ['2024-10', '2024-11', '2024-12', '2025-01', '2025-02', '2025-03', '2025-04', '2025-05'];
-    expect(monthLabels(scrolled, '2026-11-29', 2).map(({ year }) => year)).toStrictEqual([
-      '2024',
-      undefined,
-      '2024',
-      '2025',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    expect(monthLabels(scrolled, '2026-11-29', 4).map(({ year }) => year)).toStrictEqual([
-      '2024',
-      undefined,
-      undefined,
-      '2025',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    expect(monthLabels(scrolled, '2026-11-29', 5).map(({ year }) => year)).toStrictEqual([
-      '2024',
-      undefined,
-      undefined,
-      '2025',
-      undefined,
-      '2025',
-      undefined,
-      undefined,
-    ]);
   });
 });
 

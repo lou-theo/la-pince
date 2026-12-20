@@ -213,7 +213,6 @@ function MonthlyChart({ months, today }: { readonly months: readonly MonthFigure
   const labels = monthLabels(
     months.map((month) => month.month),
     today,
-    Math.max(0, months.length - MONTHS_IN_VIEW),
   );
   const highest = months.findIndex((month) => month.total === peak);
   useLayoutEffect(() => {

@@ -295,14 +295,6 @@ describe('statistics tab', () => {
       });
       expect(monthRows()).toHaveLength(27);
       expect(monthRows()[1]).toStrictEqual(['octobre 2024', '10,00 €', '10,00 €']);
-      // The year under the first month, then under December 2024, the first in view, beside that of January.
-      const years = [...document.querySelectorAll('svg text')].filter((text) => /^\d{4}$/.test(text.textContent));
-      expect(years.map((text) => [text.textContent, text.getAttribute('text-anchor')])).toStrictEqual([
-        ['2024', 'middle'],
-        ['2024', 'end'],
-        ['2025', 'middle'],
-        ['2026', 'middle'],
-      ]);
       // (580 - 40) / 24 × 26 + 40
       expect(drawnWhenScrolled.at(-1)).toBe('625');
     } finally {
