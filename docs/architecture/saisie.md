@@ -22,15 +22,15 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 À l'ajout seulement, le titre « Nouvelle dépense » de l'étape de la dépense est un bouton (`TitleButton`, le même que celui de « Mes groupes ») qui ouvre la feuille des types (`TypeSheet.tsx`, `<dialog>` modal rendu par un portail, hors du formulaire) ; « Modifier la dépense » reste un simple titre.
 
-Le type en cours y est coché ; « Dépense avec ticket » ouvre la galerie du téléphone ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense) ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) et « Revenu » à son formulaire (section Revenu).
+Le type en cours y est coché ; « Remboursement » mène à sa page ([soldes.md](soldes.md)) et « Revenu » à son formulaire (section Revenu).
+
+Le ticket n'est pas un type : il remplit une dépense depuis la carte « Remplir depuis un ticket », en tête de l'étape d'une nouvelle dépense ([ticket.md](ticket.md), App : lecture sur l'étape de la dépense).
 
 « Remboursement » reprend le montant tapé, s'il se lit et dépasse 0 (`typedTotal`), et rien d'autre : titre, date, emoji, étiquettes, payeurs, répartition et captures sont perdus.
 
 Dès qu'autre chose que le montant a changé (captures choisies comprises), ou que le montant tapé est illisible ou à 0, une feuille demande « Passer en remboursement ? » avant de quitter le formulaire (`ChangeTypeSheet.tsx`, sur `ConfirmSheet.tsx`, [interface.md](interface.md)), et dit « Seul le montant sera gardé. » ou « Rien de cette dépense ne sera gardé. ».
 
 D'une dépense à un revenu, ou l'inverse, le titre, le montant, le jour, les payeurs et les membres cochés passent à l'autre formulaire (`carriedFields`), par l'état de l'entrée de l'historique, qu'un rechargement garde, sauf à l'étape de la répartition ; une question n'est posée que si autre chose se perdrait (`losesByCarrying`) : emoji, étiquettes, captures, répartition précisée, dépense d'origine.
-
-La feuille ouverte depuis un nouveau revenu ne propose pas « Dépense avec ticket » : la galerie ne s'ouvre que dans le geste qui la demande, que le changement de page interrompt.
 
 La page de remboursement, comme le formulaire de l'autre type, remplace le formulaire dans l'historique : le retour du téléphone mène à la liste, pas à un formulaire vidé.
 

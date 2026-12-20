@@ -10,7 +10,7 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* A type, a line of 62 px: its icon, its name over what it does, and the check of the type chosen. */
+/* A type, a line of 62 px: its icon, its name, and the check of the type chosen. */
 .row {
   display: flex;
   align-items: center;
@@ -43,23 +43,10 @@
   height: 1.25rem;
 }
 
-.text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
-}
-
-.hint {
-  color: var(--color-muted);
-  font-size: 0.8125rem;
 }
 
 .check {

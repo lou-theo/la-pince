@@ -448,9 +448,11 @@ Tests : `ticketImport.test.ts` (couverture 100 %), sur une commande inventée de
 
 ## App : lecture sur l'étape de la dépense
 
-Repères : `src/model/ticketCaptures.ts` (`capturesReducer`, `nextToRead`, `ticketBand`, `orderNames`, `readyToSplit`), `src/screens/useTicketReading.ts`, `src/ocr/ticketReader.ts`, `src/screens/TicketBand.tsx` (`ExpenseBand`, `SplitBand`), `OperationForm.tsx`, `SplitStep.tsx`, `TypeSheet.tsx`.
+Repères : `src/model/ticketCaptures.ts` (`capturesReducer`, `nextToRead`, `ticketBand`, `orderNames`, `readyToSplit`), `src/screens/useTicketReading.ts`, `src/ocr/ticketReader.ts`, `src/screens/TicketBand.tsx` (`ReceiptCard`, `ExpenseBand`, `SplitBand`), `OperationForm.tsx`, `SplitStep.tsx`.
 
-« Dépense avec ticket » de la feuille des types ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée laisse « Nouvelle dépense ».
+La carte « Remplir depuis un ticket » (`ReceiptCard`), en tête de l'étape d'une nouvelle dépense, ouvre la galerie du téléphone (champ fichier caché, `accept="image/*"` et `multiple`) dans le toucher même, sans quoi Safari ne l'ouvre pas ; une galerie annulée ne change rien.
+
+Le bandeau des captures prend la place de la carte dès qu'une capture est choisie, et « Modifier la dépense » n'a pas de carte ; le titre reste « Nouvelle dépense » pendant tout l'import.
 
 Le lecteur de la page (`loadTicketReader`) s'importe à la première capture choisie, depuis le lecteur des tickets, hors de la coquille.
 
@@ -474,7 +476,7 @@ Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 
 
 À l'enregistrement, sur une instance qui garde les images seulement, les captures de `capturesToKeep` sont réduites par `keepCapture`, l'une après l'autre (chacune tient un canvas, que l'iPhone plafonne pour la page), chacune une fois, sa réduction gardée en mémoire pour un nouvel essai d'enregistrement, puis passées à `enqueue` ; les utiles au-delà de 10 et celles que le navigateur n'a pas pu réduire vont dans `unkept`.
 
-Pendant l'enregistrement, les captures restent ce qu'elles sont : le formulaire est inerte ([saisie.md](saisie.md), Deux étapes), et la feuille des types, que la barre laisse ouvrir, n'ouvre pas la galerie et ne revient pas en dépense ordinaire.
+Pendant l'enregistrement, les captures restent ce qu'elles sont : le formulaire, qui porte la carte et le bandeau, est inerte ([saisie.md](saisie.md), Deux étapes), et ni la galerie ni le retour en dépense ordinaire ne répondent.
 
 Sur une instance sans KV, aucune capture n'est réduite ni envoyée : le serveur refuserait chacune, ce que les bandeaux ont déjà dit.
 
@@ -490,7 +492,7 @@ Un lecteur en échec (`failed`), ou dont la lecture des captures ne se charge pa
 
 L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vaut ni pour les captures restantes ni pour un nouvel import : `trouble` et `prepare` portent la clé de leur capture.
 
-Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à « Nouvelle dépense » s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
+Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à une dépense ordinaire s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
 
 Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant, chaque capture ne se lisant qu'une fois la commande relue sur les précédentes : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
 
@@ -500,7 +502,7 @@ Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tap�
 
 En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée, les lignes lues se donnant à l'étape suivante, ni le bouton d'enregistrement : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
 
-Revenir à « Dépense » depuis la feuille des types ou par « Continuer sans le ticket » demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+« Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
 Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend.
 
@@ -536,7 +538,7 @@ La tuile « + » ouvre la galerie : la capture ajoutée se lit sur la répartiti
 
 Pendant cette lecture, la liste est inerte (champ de formulaire désactivé), une lecture changeant les rangs des lignes que la feuille désigne, et rien ne s'enregistre, sur aucune des deux étapes (`waiting` de `useOperationForm`).
 
-« Continuer sans le ticket » et sa confirmation valent sur les deux étapes ; sur la répartition, le retour en dépense ordinaire rend les onglets.
+« Continuer sans le ticket » et sa confirmation valent sur les deux étapes, et y retirent tout le ticket, pas la seule capture ajoutée ; sur la répartition, le retour en dépense ordinaire rend les onglets.
 
 La feuille d'une ligne lue dit où elle a été lue, « Lu sur la capture 2 » (« Lu sur les captures 1 et 2 »), et montre sa rangée découpée de la capture en mémoire, toute la largeur, ses options comprises (`readPlace` : la capture de plus petit rang, la boîte de la rangée lue, le nombre d'options, la taille de l'image lue) ; « Voir la capture » y ouvre la visionneuse (section suivante).
 

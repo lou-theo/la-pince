@@ -20,7 +20,8 @@ test('the sheet of the types opens from the title of a new expense and closes on
   const sheet = page.getByRole('dialog', { name: 'Type' });
   await title.click();
   await expect(sheet.getByRole('button', { name: 'Dépense', exact: true })).toHaveAttribute('aria-current', 'true');
-  await expect(sheet.getByRole('button', { name: /^Dépense avec ticket/ })).toBeEnabled();
+  // A receipt is no type: it fills an expense from the card at the top of the form.
+  await expect(sheet.getByRole('button', { name: /ticket/ })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Remboursement', exact: true })).toBeEnabled();
   await expect(sheet.getByRole('button', { name: 'Revenu', exact: true })).toBeEnabled();
   // Escape leaves the form as it was.
@@ -40,6 +41,7 @@ test('the sheet of the types opens from the title of a new expense and closes on
   await page.getByRole('link', { name: 'Modifier' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Modifier la dépense' })).toBeVisible();
   await expect(title).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Remplir depuis un ticket/ })).toHaveCount(0);
 });
 
 test('« Remboursement », from the sheet of the types, records offline the amount typed, then reaches the server with balances equal to the cent', async ({
