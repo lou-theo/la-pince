@@ -173,13 +173,18 @@ export function useStatsLink(): ChartTouch['link'] {
   return useTouchContext().link;
 }
 
-/** The link of an element touched to its expenses in the list (`useStatsLink`), named by their number; none for no expense. */
+/**
+ * The link of an element touched to its expenses in the list (`useStatsLink`), named by their number, or of a key figure in its own style
+ * (`className`); none for no expense.
+ */
 export function StatsLink({
   link: { filter, count },
   text,
+  className = styles.link,
 }: {
   readonly link: ReturnType<ChartTouch['link']>;
   readonly text: (count: number) => string;
+  readonly className?: string | undefined;
 }): ReactNode {
   const { follow } = useTouchContext();
   if (count === 0) {
@@ -187,7 +192,7 @@ export function StatsLink({
   }
   return (
     <Link
-      className={styles.link}
+      className={className}
       href="/"
       onClick={() => {
         follow(filter);

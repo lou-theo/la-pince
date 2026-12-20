@@ -513,6 +513,30 @@ describe('the block « Par étiquette »', () => {
     expect(tableRows('Par étiquette, Lieu')).toStrictEqual(place);
   });
 
+  it('touches a tag by its line or its slice, and opens the list on its expenses, « Sans <type> » included', async () => {
+    const { user } = await openTagged();
+    const block = ring();
+    if (block === null) {
+      throw new Error('no block « Par étiquette »');
+    }
+    await user.click(within(block).getByRole('button', { name: /^Courses : / }));
+    expect(listRows('Par étiquette')?.[0]).toBe('Courses1 dépense30,00 €25 %Voir cette dépense');
+    // The slice of « Sans catégorie », the fourth and last, in a wider band, the others dimmed.
+    const slice = block.querySelectorAll('circle').item(3);
+    await user.click(slice);
+    expect(plain(within(block).getByRole('button', { pressed: true }).getAttribute('aria-label'))).toBe('Sans catégorie : 2 dépenses, 53,00 €, 45 %');
+    expect(slice.getAttribute('stroke-width')).toBe('28');
+    await user.click(within(block).getByRole('link', { name: 'Voir ces 2 dépenses' }));
+    expect(plain(screen.getByRole('button', { name: /^Modifier les filtres : / }).getAttribute('aria-label'))).toBe(
+      'Modifier les filtres : Dépenses, Sans catégorie',
+    );
+    // Alice's shopping and the expense under a tag the group deleted.
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual([
+      'Lundi 9 novembre',
+      'Jeudi 5 novembre',
+    ]);
+  });
+
   it('follows the filter: « Me concerne » keeps the amounts of the group of my expenses alone', async () => {
     const { user } = await openAsBruno(token, '/', { more: tagged, group: testTaggedGroup });
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
@@ -641,5 +665,98 @@ describe('touching the charts', () => {
     rows[0]?.focus();
     await user.keyboard('{ArrowDown}');
     expect(pressed()).toStrictEqual(['Chloé : a payé 20,00 €, part des dépenses 37,00 €']);
+  });
+});
+
+describe('touching the blocks under the months and the key figures', () => {
+  const pressed = () =>
+    screen.queryAllByRole('button', { pressed: true }).map((button) => plain(button.getAttribute('aria-label') ?? button.textContent));
+  const summary = () => plain(screen.getByRole('button', { name: /^Modifier les filtres : / }).getAttribute('aria-label'));
+  const days = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+  const headline = () => screen.getByRole('group', { name: 'Chiffres de la liste' }).querySelector('span')?.textContent;
+  const showChloe = async (user: Awaited<ReturnType<typeof open>>['user']) => {
+    await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
+  };
+
+  it('shows a partner touched to the cent, and opens the list on our expenses in common', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: /^Chloé, / }));
+    expect(listRows('Avec qui je partage le plus')).toStrictEqual([
+      'AAlice2 dépenses0 €30 €',
+      'CChloé2 dépenses12,00 €0,00 €Voir nos 2 dépenses en commun',
+    ]);
+    await user.click(screen.getByRole('link', { name: 'Voir nos 2 dépenses en commun' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, Pour Chloé, moi');
+    // The shopping and the train; not the cinema I paid for her alone.
+    expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mardi 20 octobre']);
+  });
+
+  it('opens their expenses in common for another member shown, ours with me', async () => {
+    const { user } = await open();
+    await showChloe(user);
+    await user.click(screen.getByRole('button', { name: /^Alice, / }));
+    expect(screen.getByRole('link', { name: 'Voir leurs 2 dépenses en commun' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /^Moi, / }));
+    await user.click(screen.getByRole('link', { name: 'Voir nos 2 dépenses en commun' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, Pour Chloé, moi');
+  });
+
+  it('touches a size by its line or its segment of the band, and opens the list on its expenses, bounds included', async () => {
+    const { user } = await open();
+    const block = screen.getByRole('region', { name: 'La taille des dépenses' });
+    // An empty size reads, without a link.
+    await user.click(within(block).getByRole('button', { name: /^Moins de 10/ }));
+    expect(pressed()).toStrictEqual(['Moins de 10 € : 0 dépense, 0 %']);
+    expect(within(block).queryByRole('link')).toBeNull();
+    const segments = block.querySelectorAll<HTMLElement>('[aria-hidden="true"] > span');
+    await user.click(segments.item(1));
+    expect(pressed()).toStrictEqual(['25 à 50 € : 2 dépenses, 50 %']);
+    await user.click(within(block).getByRole('link', { name: 'Voir ces 2 dépenses' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, ≥ 25,00 €, ≤ 49,99 €');
+    // The shopping of 45,00 € and the train of 30,00 €.
+    expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mardi 20 octobre']);
+  });
+
+  it("opens the list from « Ma part » and « J'ai payé », the list then putting them first, without a link for no expense", async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('link', { name: 'Ma part' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, Pour moi');
+    expect(headline()).toBe('Ma part');
+    // The shopping and the train.
+    expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mardi 20 octobre']);
+    // Back in the tab under « Pour moi »: I paid none of my expenses, « J'ai payé » at 0,00 € opens nothing.
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    expect(keyFigures().slice(6, 9)).toStrictEqual(["J'ai payé", '0,00 €', '0 dépense']);
+    expect(screen.queryByRole('link', { name: "J'ai payé" })).toBeNull();
+  });
+
+  it("opens the list from « J'ai payé » on the expenses I paid", async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('link', { name: "J'ai payé" }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, De moi');
+    expect(headline()).toBe("J'ai payé");
+    // The cinema, not my reimbursement.
+    expect(days()).toStrictEqual(['Mercredi 4 novembre']);
+  });
+
+  it('opens the key figures of another member shown on that member', async () => {
+    const { user } = await open();
+    await showChloe(user);
+    await user.click(screen.getByRole('link', { name: 'Sa part' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, Pour Chloé');
+    // The heading puts first the total, a figure of mine alone taking its place.
+    expect(headline()).toBe('Total');
+    // The shopping, the cinema and the train.
+    expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mercredi 4 novembre', 'Mardi 20 octobre']);
+  });
+
+  it('opens « Chloé a payé » on what Chloé paid', async () => {
+    const { user } = await open();
+    await showChloe(user);
+    await user.click(screen.getByRole('link', { name: 'Chloé a payé' }));
+    expect(summary()).toBe('Modifier les filtres : Dépenses, De Chloé');
+    // The pizzas, not her reimbursement of me.
+    expect(days()).toStrictEqual(['Mardi 3 novembre']);
   });
 });

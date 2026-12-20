@@ -4,6 +4,8 @@ import { type ReactNode, useState } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { formatCents, formatWholeEuros } from '../model/money.ts';
 import { type BlockFigures, countPercents, firstRows, SIZE_BOUNDS } from '../model/stats.ts';
+import { sizeTarget } from '../model/statsLinks.ts';
+import { lowerFirst } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { keepTouch, StatsLink, touchGroup, useChartTouch, useStatsLink } from './chartTouch.tsx';
 import styles from './StatsBlocks.module.css';
@@ -36,10 +38,9 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
   const link = useStatsLink();
   const scale = Math.max(...figures.members.map((row) => Math.max(row.paid, row.share)));
   const touchedRow = rows.find((row) => row.member === touched);
-  // The room of the row touched, to the cent, for every row: the bars of the block keep one scale.
-  const room = Math.max(
-    longestAmount(figures.members.flatMap((row) => [row.paid, row.share])),
-    ...(touchedRow === undefined ? [] : [formatCents(touchedRow.paid).length, formatCents(touchedRow.share).length]),
+  const room = roomOf(
+    figures.members.flatMap((row) => [row.paid, row.share]),
+    touchedRow === undefined ? [] : [touchedRow.paid, touchedRow.share],
   );
   const title = m.stats_paid_title();
   return (
@@ -110,12 +111,22 @@ export function PaidAndShares({ view, person, figures }: BlockProps): ReactNode 
   );
 }
 
-/** The other members the person shown shares expenses with: how many, and what each advanced for the other. */
+/**
+ * The other members the person shown shares expenses with: how many, and what each advanced for the other; a row touched shows its amounts to the
+ * cent and the link to the expenses both have a share of.
+ */
 export function Partners({ view, person, figures }: BlockProps): ReactNode {
   const [open, setOpen] = useState(false);
   const isMe = person === view.me;
   const name = memberOf(view, person).name;
   const title = isMe ? m.stats_partners_title_mine() : m.stats_partners_title_other({ name });
+  const rows = open ? figures.partners : figures.partners.slice(0, PARTNER_ROWS);
+  const { touched, buttonProps } = useChartTouch(
+    'partners',
+    rows.map((row) => row.member),
+    'vertical',
+  );
+  const link = useStatsLink();
   if (figures.partners.length === 0) {
     return (
       <StatsCard title={title} note={m.stats_partners_none()}>
@@ -137,9 +148,12 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
           : m.stats_partners_note_other({ count });
   const paidFor = isMe ? m.stats_partners_paid_for_mine() : m.stats_partners_paid_for_other({ name });
   const paidBy = isMe ? m.stats_partners_paid_by_mine() : m.stats_partners_paid_by_other({ name });
-  const rows = open ? figures.partners : figures.partners.slice(0, PARTNER_ROWS);
   const scale = Math.max(...figures.partners.map((row) => Math.max(row.paidFor, row.paidBy)));
-  const room = longestAmount(figures.partners.flatMap((row) => [row.paidFor, row.paidBy]));
+  const touchedRow = rows.find((row) => row.member === touched);
+  const room = roomOf(
+    figures.partners.flatMap((row) => [row.paidFor, row.paidBy]),
+    touchedRow === undefined ? [] : [touchedRow.paidFor, touchedRow.paidBy],
+  );
   return (
     <StatsCard
       title={title}
@@ -149,24 +163,59 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
         { color: 'share', label: paidBy },
       ]}
     >
-      <ul className={styles.people}>
-        {rows.map((row) => (
-          <li key={row.member}>
-            <Avatar member={memberOf(view, row.member)} view={view} />
-            <span className={`${styles.name ?? ''} ${styles.twoLines ?? ''}`}>
-              {shortName(view, row.member)}
-              <span className={styles.count}>{expenses(row.common)}</span>
-            </span>
-            <Bars
-              scale={scale}
-              room={room}
-              bars={[
-                ['paid', row.paidFor],
-                ['share', row.paidBy],
-              ]}
-            />
-          </li>
-        ))}
+      <ul className={`${styles.people ?? ''} ${touched === undefined ? '' : (styles.dimmed ?? '')}`} {...touchGroup('partners')}>
+        {rows.map((row) => {
+          const on = row.member === touched;
+          const partner = shortName(view, row.member);
+          return (
+            <li key={row.member} className={`${styles.touchable ?? ''} ${on ? (styles.touched ?? '') : ''}`} {...(on ? keepTouch : {})}>
+              <button
+                className={styles.row}
+                aria-label={m.stats_partners_row({
+                  name: partner,
+                  common: expenses(row.common),
+                  paidFor: lowerFirst(paidFor),
+                  paidForAmount: formatCents(row.paidFor),
+                  paidBy: lowerFirst(paidBy),
+                  paidByAmount: formatCents(row.paidBy),
+                })}
+                {...buttonProps(row.member)}
+              >
+                <Avatar member={memberOf(view, row.member)} view={view} />
+                <span className={`${styles.name ?? ''} ${styles.twoLines ?? ''}`}>
+                  {partner}
+                  <span className={styles.count}>{expenses(row.common)}</span>
+                </span>
+                <Bars
+                  scale={scale}
+                  room={room}
+                  cents={on}
+                  bars={[
+                    ['paid', row.paidFor],
+                    ['share', row.paidBy],
+                  ]}
+                />
+              </button>
+              {on ? (
+                <span className={styles.inRow}>
+                  <StatsLink
+                    link={link({ kind: 'involved', members: [person, row.member] })}
+                    text={(inCommon) =>
+                      // Mine with anyone, or another's with me: ours.
+                      isMe || row.member === view.me
+                        ? inCommon === 1
+                          ? m.stats_partners_link_ours_one()
+                          : m.stats_partners_link_ours({ count: String(inCommon) })
+                        : inCommon === 1
+                          ? m.stats_partners_link_theirs_one()
+                          : m.stats_partners_link_theirs({ count: String(inCommon) })
+                    }
+                  />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <More count={figures.partners.length} limit={PARTNER_ROWS} open={open} onToggle={setOpen} />
       <StatsTable
@@ -181,31 +230,61 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
   );
 }
 
-/** How many expenses of each size, a band cut in proportion, then a line a size. */
+/**
+ * How many expenses of each size, a band cut in proportion, then a line a size; a line touched, or its segment of the band at the finger, shows
+ * the link to its expenses.
+ */
 export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): ReactNode {
   const title = m.stats_sizes_title();
   const percents = countPercents(figures.sizes);
   const sizes = figures.sizes.map((count, index) => ({
+    key: String(index),
     count,
     label: sizeLabel(index),
     percent: percentText(percents[index]),
   }));
+  const { touched, buttonProps } = useChartTouch(
+    'sizes',
+    sizes.map((size) => size.key),
+    'vertical',
+  );
+  const link = useStatsLink();
+  const dimmed = touched === undefined ? '' : (styles.dimmed ?? '');
   return (
     <StatsCard title={title} note={m.stats_sizes_note({ median: formatCents(figures.median), mean: formatCents(figures.mean) })}>
-      <div className={styles.band} aria-hidden="true">
-        {sizes.map(({ count, label }, index) =>
-          count === 0 ? null : <span key={label} className={styles[`size${String(index)}`]} style={{ flexGrow: count }} />,
+      {/* Hidden from screen readers and out of the keyboard's way, the lines touching the same sizes. */}
+      <div className={`${styles.band ?? ''} ${dimmed}`} aria-hidden="true">
+        {sizes.map(({ key, count }, index) =>
+          count === 0 ? null : (
+            <span
+              key={key}
+              className={`${styles[`size${String(index)}`] ?? ''} ${key === touched ? (styles.touched ?? '') : ''}`}
+              style={{ flexGrow: count }}
+              onClick={buttonProps(key).onClick}
+              {...keepTouch}
+            />
+          ),
         )}
       </div>
-      <ul className={styles.sizes}>
-        {sizes.map(({ count, label, percent }, index) => (
-          <li key={label}>
-            <span className={`${styles.swatch ?? ''} ${styles[`size${String(index)}`] ?? ''}`} aria-hidden="true" />
-            <span className={styles.size}>{label}</span>
-            <span className={styles.sizeCount}>{expenses(count)}</span>
-            <span className={styles.percent}>{percent}</span>
-          </li>
-        ))}
+      <ul className={`${styles.sizes ?? ''} ${dimmed}`} {...touchGroup('sizes')}>
+        {sizes.map(({ key, count, label, percent }, index) => {
+          const on = key === touched;
+          return (
+            <li key={key} className={`${styles.touchable ?? ''} ${on ? (styles.touched ?? '') : ''}`} {...(on ? keepTouch : {})}>
+              <button className={styles.row} aria-label={m.stats_size_row({ size: label, count: expenses(count), percent })} {...buttonProps(key)}>
+                <span className={`${styles.swatch ?? ''} ${styles[`size${String(index)}`] ?? ''}`} aria-hidden="true" />
+                <span className={styles.size}>{label}</span>
+                <span className={styles.sizeCount}>{expenses(count)}</span>
+                <span className={styles.percent}>{percent}</span>
+              </button>
+              {on ? (
+                <span className={styles.inRow}>
+                  <StatsLink link={link(sizeTarget(index))} text={theseExpenses} />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <StatsTable
         caption={title}
@@ -219,6 +298,11 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
 /** « 0 dépense », « 1 dépense », « 12 dépenses ». */
 export function expenses(count: number): string {
   return count === 0 ? m.stats_paid_none() : count === 1 ? m.list_figure_expenses_one() : m.list_figure_expenses({ count: String(count) });
+}
+
+/** The link of a size or a tag touched: « Voir cette dépense », « Voir ces 12 dépenses ». */
+export function theseExpenses(count: number): string {
+  return count === 1 ? m.stats_expenses_link_one() : m.stats_expenses_link({ count: String(count) });
 }
 
 /** « 25 % », or « moins de 1 % » for a share above zero that rounds to nothing. */
@@ -243,9 +327,12 @@ function amountText(cents: number): string {
   return cents > 0 && cents < 50 ? m.stats_under_one_euro() : formatWholeEuros(cents);
 }
 
-/** Characters of the longest amount of a block in whole euros, which every bar of the block leaves room for. */
-function longestAmount(amounts: readonly number[]): number {
-  return Math.max(...amounts.map((amount) => amountText(amount).length));
+/**
+ * Characters of the longest amount of a block, which every bar of the block leaves room for: in whole euros, or to the cent for those of the row
+ * touched (`touched`), so that the bars of the block keep one scale.
+ */
+function roomOf(amounts: readonly number[], touched: readonly number[]): number {
+  return Math.max(...amounts.map((amount) => amountText(amount).length), ...touched.map((amount) => formatCents(amount).length));
 }
 
 /**
