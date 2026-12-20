@@ -39,8 +39,7 @@ export function TypeTabs({
     const state: unknown = window.history.state;
     if (fromTab(state)) {
       currentTab.current?.focus();
-      const { fromTab: _taken, ...rest } = state;
-      window.history.replaceState(rest, '');
+      window.history.replaceState({ ...state, fromTab: false }, '');
     }
   }, []);
   return (
