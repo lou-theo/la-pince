@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
-import { ASK_AGAIN_MS, startAppUpdate } from './appUpdate.ts';
+import { ASK_AGAIN_MS, startAppUpdate, watchAppVersion } from './appUpdate.ts';
 
 interface FakeHostOptions {
   readonly controlled?: boolean;
@@ -128,6 +128,48 @@ describe('startAppUpdate', () => {
     show('visible');
     await vi.waitFor(() => {
       expect(updateCalls).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the version of the app the API names', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('keeps the first one, and looks for a new version once for each other one', async () => {
+      const { update, updateCalls } = fakeHost();
+      update.served('v1');
+      update.served('v1');
+      update.served('v2');
+      update.served('v2');
+      update.served('v1');
+      update.served('v3');
+      await vi.waitFor(() => {
+        expect(updateCalls).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('does nothing for answers that name none, before or after the first one', async () => {
+      const { update, getRegistration } = fakeHost();
+      update.served(null);
+      update.served('v1');
+      update.served(null);
+      await settle();
+      expect(getRegistration).not.toHaveBeenCalled();
+    });
+
+    it('looks again at the next answer when the server could not be reached', async () => {
+      const update = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(undefined);
+      const { update: appUpdate, updateCalls } = fakeHost({ update });
+      appUpdate.served('v1');
+      appUpdate.served('v2');
+      await vi.waitFor(() => {
+        expect(updateCalls).toHaveBeenCalledOnce();
+      });
+      await settle();
+      appUpdate.served('v2');
+      appUpdate.served('v2');
+      await vi.waitFor(() => {
+        expect(updateCalls).toHaveBeenCalledTimes(2);
+      });
     });
   });
 
@@ -275,5 +317,14 @@ describe('startAppUpdate', () => {
       found();
       expect(told).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('watchAppVersion', () => {
+  it('hands the answer over as it came, without a page that follows new versions', async () => {
+    const answer = new Response('{}', { headers: { 'App-Version': 'v1' } });
+    const fetchFn = vi.fn(() => Promise.resolve(answer));
+    expect(await watchAppVersion(fetchFn)('/api/groups/t', { method: 'GET' })).toBe(answer);
+    expect(fetchFn).toHaveBeenCalledExactlyOnceWith('/api/groups/t', { method: 'GET' });
   });
 });
