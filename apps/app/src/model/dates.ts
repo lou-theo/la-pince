@@ -172,7 +172,6 @@ export function localInstant(moment: Date): string | undefined {
 }
 
 const times = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const shortDays = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 
 const recordedDays = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 const recordedDaysWithYear = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -193,10 +192,4 @@ export function formatRecordedDay(at: string, today: string): string {
 export function formatRecordedShort(at: string, today: string): string {
   const moment = new Date(at);
   return m.recorded_at_short({ day: compactDay(localDay(moment), today), time: times.format(moment) });
-}
-
-/** When something happened, on this phone's clock: the time, `14:05`, and the day, `18 nov.`, only when it is not the day of `now`. */
-export function momentOf(at: number, now: Date): { readonly time: string; readonly day: string | undefined } {
-  const moment = new Date(at);
-  return { time: times.format(moment), day: localDay(moment) === localDay(now) ? undefined : shortDays.format(moment) };
 }

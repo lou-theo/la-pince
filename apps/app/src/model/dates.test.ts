@@ -15,7 +15,6 @@ import {
   fullDay,
   localDay,
   localInstant,
-  momentOf,
   monthDay,
   monthName,
   periodBounds,
@@ -107,15 +106,6 @@ describe('formatRecordedShort', () => {
   it('writes the same moment without the day of the week, with the year only for another year than now', () => {
     expect(formatRecordedShort('2026-11-23T04:30:00Z', '2026-12-05')).toBe('22 nov. 18:30');
     expect(formatRecordedShort('2025-11-23T04:30:00Z', '2026-12-05')).toBe('22 nov. 2025 18:30');
-  });
-});
-
-describe('momentOf', () => {
-  it("gives the time on the phone's clock, with the day when it is not today", () => {
-    // Tests run at UTC-10.
-    const now = new Date('2026-11-19T20:00:00Z');
-    expect(momentOf(Date.parse('2026-11-19T19:05:00Z'), now)).toStrictEqual({ time: '09:05', day: undefined });
-    expect(momentOf(Date.parse('2026-11-19T05:00:00Z'), now)).toStrictEqual({ time: '19:00', day: '18 nov.' });
   });
 });
 
