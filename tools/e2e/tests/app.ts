@@ -160,7 +160,7 @@ export async function wake(page: Page): Promise<void> {
  */
 export async function synced(page: Page): Promise<void> {
   await openTab(page, 'Soldes');
-  await expect(page.getByRole('heading', { name: 'Soldes' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Soldes', exact: true })).toBeAttached();
   await expect(page.getByText(/^Ces soldes comptent/)).toHaveCount(0, { timeout: 20_000 });
 }
 
