@@ -45,6 +45,10 @@ import {
   type PushKeyResponse,
   readEmojiSchema,
   readPaymentMethodsSchema,
+  type RefundRequestedResponse,
+  refundRequestSchema,
+  refundRequestsQuerySchema,
+  type RefundRequestsResponse,
   type RemindedResponse,
   reminderRequestSchema,
   type RemindersResponse,
@@ -73,6 +77,7 @@ import {
   hasMember,
   log,
   type NotificationEnv,
+  type Notifier,
   notifierOf,
   queueNotifications,
   queueTest,
@@ -81,6 +86,7 @@ import {
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
 import { previewTags } from './preview.ts';
 import { dropPreview, readPreview, readPreviewImage, setPreview } from './previews.ts';
+import { type AskedRefunds, refundRequestsOf, requestRefund } from './refundRequests.ts';
 import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
@@ -888,6 +894,56 @@ app.post('/api/groups/:token/operations/:id/reminders', async (context) => {
     return apiError(context, 'operation_not_waiting', 409);
   }
   return reminded === 'unavailable' ? apiError(context, 'notifications_unavailable', 503) : context.json(reminded satisfies RemindedResponse);
+});
+
+// Refund requests of a member to those who owe them, the amounts computed from the version of the server, the phone's may be behind.
+async function askedRefunds(context: AppContext, creditor: MemberId): Promise<Response | [Notifier, AskedRefunds]> {
+  const groupId = await findGroup(context);
+  if (groupId === undefined) {
+    return apiError(context, 'group_not_found', 404);
+  }
+  const notifier = notifierOf(context.env);
+  if (notifier === undefined) {
+    return apiError(context, 'notifications_disabled', 404);
+  }
+  return [notifier, { groupId, creditor, origin: new URL(context.req.url).origin, now: Date.now() }];
+}
+
+app.get('/api/groups/:token/refund-requests', async (context) => {
+  context.header('Cache-Control', 'no-store');
+  const query = refundRequestsQuerySchema.safeParse({ member: context.req.query('member') });
+  if (!query.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const asked = await askedRefunds(context, query.data.member);
+  if (asked instanceof Response) {
+    return asked;
+  }
+  const requests = await refundRequestsOf(...asked);
+  return requests === 'unknown_member' ? apiError(context, 'invalid_request', 400) : context.json(requests satisfies RefundRequestsResponse);
+});
+
+app.post('/api/groups/:token/refund-requests', async (context) => {
+  const request = refundRequestSchema.safeParse(await context.req.json().catch(() => undefined));
+  if (!request.success) {
+    return apiError(context, 'invalid_request', 400);
+  }
+  const asked = await askedRefunds(context, request.data.creditor);
+  if (asked instanceof Response) {
+    return asked;
+  }
+  const [notifier, refunds] = asked;
+  const requested = await requestRefund(notifier, { ...refunds, debtor: request.data.debtor });
+  switch (requested) {
+    case 'unknown_member':
+      return apiError(context, 'invalid_request', 400);
+    case 'refund_not_owed':
+      return apiError(context, 'refund_not_owed', 409);
+    case 'unavailable':
+      return apiError(context, 'notifications_unavailable', 503);
+    default:
+      return context.json(requested satisfies RefundRequestedResponse);
+  }
 });
 
 app.put('/api/admin/groups/:id', async (context) => {
