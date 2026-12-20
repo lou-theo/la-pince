@@ -38,6 +38,10 @@ export function InstallingScreen(): ReactNode {
         // Nothing to go back to: the reload comes by itself.
         event.preventDefault();
       }}
+      onClose={() => {
+        // A browser may close it anyway (the Android back gesture without a tap in the page): it stays up until the reload.
+        dialog.current?.showModal();
+      }}
     >
       <img className={styles.mascot} src="/logo.svg" alt="" />
       <h1 id={title} className={styles.title}>

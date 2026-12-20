@@ -28,5 +28,9 @@ describe('the screen saying that a new version installs', () => {
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(dialog).toHaveProperty('open', true);
+    act(() => {
+      (dialog as HTMLDialogElement).close();
+    });
+    expect(dialog).toHaveProperty('open', true);
   });
 });

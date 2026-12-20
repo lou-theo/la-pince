@@ -86,7 +86,9 @@ Repères : `src/update/appUpdate.ts`, `src/model/skipWaiting.ts`, `src/screens/U
 
 Le navigateur cherche une nouvelle version au lancement de l'app, et la page la redemande à chaque retour au premier plan, une app installée pouvant rester ouverte en arrière-plan des jours.
 
-Dès qu'un nouveau service worker s'installe sous une page qu'un autre contrôle (`updatefound`, ou un service worker déjà en cours d'installation ou installé quand la page démarre), l'écran « La Pince se met à jour » couvre toute l'app jusqu'au rechargement, dialogue modal pour couvrir aussi une feuille restée ouverte, que la touche Échap ne ferme pas ; passé 5 secondes (`SLOW_UPDATE_MS`), il dit que la connexion est lente.
+Dès qu'un nouveau service worker s'installe alors que la page est déjà contrôlée par l'ancien (`updatefound`, ou un service worker déjà en cours d'installation ou installé quand la page démarre), l'écran « La Pince se met à jour » couvre toute l'app jusqu'au rechargement ; passé 5 secondes (`SLOW_UPDATE_MS`), il dit que la connexion est lente.
+
+L'écran est un dialogue modal, pour couvrir aussi une feuille restée ouverte : la touche Échap ne le ferme pas, et il se rouvre aussitôt si le navigateur le ferme quand même (geste retour d'Android sans toucher préalable de la page).
 
 Il ne s'affiche pas tant qu'une saisie retient le rechargement (ci-dessous), et apparaît si elle finit avant l'installation ; le premier service worker, installé par une page sans contrôleur, n'en montre aucun.
 
