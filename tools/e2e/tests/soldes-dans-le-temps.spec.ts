@@ -92,8 +92,9 @@ test('a day touched on the curves reads the balances of that day to the cent, Ga
   await expect(slider).toHaveAttribute('aria-valuetext', longDay(day));
   await expect(card.getByText(`Au ${longDay(day)}, le jour touché :`, { exact: true })).toBeVisible();
   await expect(async () => {
+    // The pills in words, the sign said by « doit » or « en positif ».
     const said = await card.getByText(/^(Moi|Gaspard), (doit|en positif), /).allTextContents();
-    expect(said.map((text) => cents(text.replace(/^.*, /, '')))).toStrictEqual([33_057, 28_496]);
+    expect(said.map((text) => (text.includes(', doit, ') ? -1 : 1) * cents(text.replace(/^.*, /, '')))).toStrictEqual([-33_057, 28_496]);
   }).toPass({ timeout: 10_000 });
 
   // Every operation of the day, in place of « 12 mois »: the heading counts its expenses.
