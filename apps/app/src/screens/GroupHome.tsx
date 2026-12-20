@@ -19,6 +19,7 @@ import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { formatMoment } from '../i18n/moment.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import { type CurveSlots, NO_CURVES, withoutCurve } from '../model/balanceCurves.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import type { GroupTotals } from '../model/group.ts';
 import { type DeletedOperation, deletedOperations } from '../model/history.ts';
@@ -182,6 +183,8 @@ export function GroupHome({
   const [statsPerson, setStatsPerson] = useState<MemberId | undefined>(undefined);
   // The type of the block « Par étiquette », kept the same way; the first type with a tag in the filters when unset or no longer in the group.
   const [statsTagType, setStatsTagType] = useState<TagTypeId | undefined>(undefined);
+  // The members added to the curves of the balances, kept the same way.
+  const [statsCurves, setStatsCurves] = useState<CurveSlots>(NO_CURVES);
   const photoOf = (member: Member) => (group.photos === true && member.photo !== undefined ? photoUrl(token, member.id, member.photo) : undefined);
   const groupEmoji = group.emoji ?? NO_EMOJI;
   // Absent from a copy saved before the tags, until the next read.
@@ -333,6 +336,8 @@ export function GroupHome({
                   person={person}
                   onChoose={(member) => {
                     setStatsPerson(member === view.me ? undefined : member);
+                    // The person shown leaves the curves added, freeing their color.
+                    setStatsCurves((curves) => withoutCurve(curves, member));
                   }}
                 />
               ) : undefined
@@ -436,6 +441,8 @@ export function GroupHome({
               filtersOpener.current?.focus();
             }}
             onLink={setFilter}
+            curves={statsCurves}
+            onCurves={setStatsCurves}
           />
         </Route>
         <Route path="/soldes/virements">

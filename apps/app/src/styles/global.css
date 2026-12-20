@@ -74,6 +74,11 @@
   --balance-heat-ahead-3: #7598ea;
   --balance-heat-ahead-4: #4569d9;
   --balance-heat-ahead-5: #1d43b0;
+  /* Curves of the balances added beside the person shown, in the order they take: apart for every pair, colorblind readers included. */
+  --chart-member-1: #00a88a;
+  --chart-member-2: #6a4ce2;
+  --chart-member-3: #e0a000;
+  --chart-member-4: #c2185b;
   --radius: 0.75rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -143,6 +148,11 @@
   --balance-heat-ahead-3: #5f88e2;
   --balance-heat-ahead-4: #8aabf1;
   --balance-heat-ahead-5: #bcd0fa;
+  /* The same hues, lighter, apart and clear on the dark surface. */
+  --chart-member-1: #2db397;
+  --chart-member-2: #796ae5;
+  --chart-member-3: #c4912d;
+  --chart-member-4: #c6527c;
 
   color-scheme: dark;
 }

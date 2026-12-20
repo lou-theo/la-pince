@@ -60,7 +60,7 @@ const days = () => screen.getAllByRole('heading', { level: 2 }).map((heading) =>
 describe('the card « Les soldes, semaine par semaine »', () => {
   it('follows the curve, a row a member, its cells the balances at the end of each week, the last week that of the screen of the balances', async () => {
     await open();
-    expect([...document.querySelectorAll('main section h2')].map((title) => title.textContent).slice(1, 4)).toStrictEqual([
+    expect([...document.querySelectorAll('main section > div > h2')].map((title) => title.textContent).slice(1, 4)).toStrictEqual([
       'Les soldes dans le temps',
       'Les soldes, semaine par semaine',
       'Qui a payé, pour quelle part',

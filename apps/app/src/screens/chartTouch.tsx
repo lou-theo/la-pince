@@ -28,7 +28,7 @@ interface Touched {
 interface ChartTouch {
   readonly touched: Touched | undefined;
   readonly touch: (touched: { readonly chart: ChartId; readonly key: string } | undefined) => void;
-  /** The filter of the list a link opens, and how many expenses (or operations, `asSet`) it counts. */
+  /** The filter of the list a link opens, and how many expenses (or operations, `all`) it counts. */
   readonly link: (target: LinkTarget, kinds?: LinkKinds) => { readonly filter: ListFilter; readonly count: number };
   /** Sets the filter of a link followed, before the list opens. */
   readonly follow: (filter: ListFilter) => void;

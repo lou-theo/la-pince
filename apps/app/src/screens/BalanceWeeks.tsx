@@ -51,7 +51,7 @@ const FALLBACK_WEEKS = FALLBACK_WIDTH - NAMES_ROOM - AMOUNTS_ROOM;
  * Sliding the cursor or touching a column touches that week, the link to its operations beside its date.
  */
 export function BalanceWeeks({ view, history, axis, period, person, today, note }: BalanceWeeksProps): ReactNode {
-  const weeks = useMemo(() => balanceWeeks(axis, today), [axis, today]);
+  const weeks = useMemo(() => balanceWeeks(axis), [axis]);
   const balances = useMemo(() => weeks.map((week) => shownBalances(history, week.to, today)), [weeks, history, today]);
   const rows = useMemo(() => {
     // The members of the screen of the balances: the group's, then those an operation names who are not in its list.
@@ -253,7 +253,7 @@ function WeekDate({
   const link = useStatsLink();
   const label = useRef<HTMLParagraphElement>(null);
   const [labelWidth, setLabelWidth] = useState(0);
-  const opened = touched ? link({ kind: 'balanceDays', from: week.from, ...(week.current ? {} : { to: week.to }) }, 'asSet') : undefined;
+  const opened = touched ? link({ kind: 'days', from: week.from, to: week.to }, 'all') : undefined;
   const count = opened?.count;
   useLayoutEffect(() => {
     setLabelWidth(label.current?.offsetWidth ?? 0);

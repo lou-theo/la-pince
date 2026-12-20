@@ -11,19 +11,17 @@ export interface BalanceWeek {
   /** Its first and last days within the axis: its cell reads the balances at the end of `to`. */
   readonly from: string;
   readonly to: string;
-  /** Whether it holds today, which reads the operations dated ahead: its link opens from its first day without an end. */
-  readonly current: boolean;
 }
 
 const mondayOf = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 /** The weeks with at least a day in `axis`, oldest first, computed in UTC like every day of the app. */
-export function balanceWeeks({ from, to }: BalanceAxis, today: string): BalanceWeek[] {
+export function balanceWeeks({ from, to }: BalanceAxis): BalanceWeek[] {
   const weeks: BalanceWeek[] = [];
   for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {
     const sunday = addDays(monday, 6);
     const last = sunday < to ? sunday : to;
-    weeks.push({ monday, from: monday > from ? monday : from, to: last, current: last === today });
+    weeks.push({ monday, from: monday > from ? monday : from, to: last });
   }
   return weeks;
 }

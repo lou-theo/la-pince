@@ -67,35 +67,35 @@ describe('the filter of a link of the statistics', () => {
     });
   });
 
-  it('opens days within the period, and keeps the type set when asked', () => {
+  it('opens days within the period', () => {
     expect(linkFilter(NO_FILTER, { kind: 'days', from: '2025-11-24', to: '2025-11-30' }, today)).toStrictEqual({
       ...NO_FILTER,
       kind: 'expense',
       period: { kind: 'days', from: '2025-11-30', to: '2025-11-30' },
     });
-    expect(linkFilter({ ...NO_FILTER, kind: 'reimbursement' }, { kind: 'days', from: '2026-06-01', to: '2026-06-07' }, today, 'asSet').kind).toBe(
-      'reimbursement',
-    );
-    expect(linkFilter(NO_FILTER, { kind: 'days', from: '2026-06-01', to: '2026-06-07' }, today, 'asSet').kind).toBe('all');
   });
 
-  it('opens every operation of days of the balances alone, the other filters replaced, and without an end for the days up to today', () => {
-    const set: ListFilter = {
+  it('opens every operation of days in place of every filter set, those that reach today without an end', () => {
+    const set: ListFilter = { ...NO_FILTER, kind: 'reimbursement', payers: [m1], search: 'a', deleted: 'with', period: { kind: 'last30' } };
+    expect(linkFilter(set, { kind: 'days', from: '2026-06-27', to: '2026-06-27' }, today, 'all')).toStrictEqual({
       ...NO_FILTER,
-      kind: 'expense',
-      payers: [m1],
-      involvesMe: true,
-      search: 'pizza',
-      deleted: 'only',
-      period: { kind: 'last30' },
-    };
-    const week = linkFilter(set, { kind: 'balanceDays', from: '2026-06-08', to: '2026-06-14' }, today, 'asSet');
-    expect(week).toStrictEqual({ ...NO_FILTER, period: { kind: 'days', from: '2026-06-08', to: '2026-06-14' } });
-    // The pizzas and Chloé's reimbursement, which a filter on the expenses or on Alice as the payer would leave out.
-    expect(linkCount(operations, week, me, today, 'asSet')).toBe(2);
-    expect(linkFilter(set, { kind: 'balanceDays', from: '2026-11-23' }, today, 'asSet')).toStrictEqual({
+      period: { kind: 'days', from: '2026-06-27', to: '2026-06-27' },
+    });
+    // Today: what is dated ahead too, which today's balance counts.
+    expect(linkFilter(set, { kind: 'days', from: today, to: today }, today, 'all')).toStrictEqual({
       ...NO_FILTER,
-      period: { kind: 'days', from: '2026-11-23' },
+      period: { kind: 'days', from: today },
+    });
+    expect(linkFilter(set, { kind: 'payer', member: m3 }, today, 'all')).toStrictEqual({ ...NO_FILTER, payers: [m3] });
+    // Nothing of the filter set joins the element's criterion.
+    expect(linkFilter({ ...set, involved: [m1] }, { kind: 'involved', members: [m3] }, today, 'all')).toStrictEqual({
+      ...NO_FILTER,
+      involved: [m3],
+      involvedMode: 'all',
+    });
+    expect(linkFilter(set, { kind: 'month', month: '2026-06' }, today, 'all')).toStrictEqual({
+      ...NO_FILTER,
+      period: { kind: 'days', from: '2026-06-01', to: '2026-06-30' },
     });
   });
 
@@ -120,8 +120,8 @@ describe('the filter of a link of the statistics', () => {
     expect(linkCount(operations, linkFilter({ ...NO_FILTER, payers: [m3] }, { kind: 'payer', member: m1 }, today), me, today)).toBe(1);
     expect(linkCount(operations, linkFilter(NO_FILTER, { kind: 'month', month: '2026-01' }, today), me, today)).toBe(0);
     // Every kind: the reimbursement of June too.
-    const june = linkFilter(NO_FILTER, { kind: 'month', month: '2026-06' }, today, 'asSet');
-    expect(linkCount(operations, june, me, today, 'asSet')).toBe(3);
+    const june = linkFilter(NO_FILTER, { kind: 'days', from: '2026-06-01', to: '2026-06-30' }, today, 'all');
+    expect(linkCount(operations, june, me, today, 'all')).toBe(3);
   });
 });
 

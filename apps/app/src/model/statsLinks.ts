@@ -8,49 +8,50 @@ import { SIZE_BOUNDS } from './stats.ts';
 
 /**
  * An element of the statistics, touched, whose operations its link opens in the list: days, a month (`YYYY-MM`), a member as a payer, members who
- * all have a share, totals between two bounds in cents, both included, tags of a type (`null` for « Sans <type> »), or days of a card of the
- * balances, from `from` and until `to` when it has one.
+ * all have a share, totals between two bounds in cents, both included, or tags of a type (`null` for « Sans <type> »).
  */
 export type LinkTarget =
   | { readonly kind: 'days'; readonly from: string; readonly to: string }
-  | { readonly kind: 'balanceDays'; readonly from: string; readonly to?: string }
   | { readonly kind: 'month'; readonly month: string }
   | { readonly kind: 'payer'; readonly member: MemberId }
   | { readonly kind: 'involved'; readonly members: readonly MemberId[] }
   | { readonly kind: 'amounts'; readonly min: number | undefined; readonly max: number | undefined }
   | { readonly kind: 'tags'; readonly type: TagTypeId; readonly tags: readonly (TagId | null)[] };
 
-/** Which operations a link opens: the expenses, as the statistics count them, or those of the type set, for a chart that counts every kind. */
-export type LinkKinds = 'expenses' | 'asSet';
+/**
+ * Which operations a link opens: the expenses, as the statistics count them, or every operation of the element whatever the other filters, for a
+ * chart that counts every kind and reads the period alone (the balances).
+ */
+export type LinkKinds = 'expenses' | 'all';
 
 /**
  * The filter of the list a link of the statistics opens: the filter set, narrowed to the operations of the element touched (docs/decisions/statistiques.md).
- * The statistics count the expenses alone, so the link sets the type to them, unless `kinds` keeps the type set (a chart that counts every kind);
- * the deleted operations alone, which the statistics never count, go back to hidden. Days and a month keep the days of the period they share with
- * it; a payer replaces the payers set, which narrows them when it was among them and otherwise says exactly what the list shows, the filter having
- * no way to ask for two payers at once. Members join those involved already set when these are asked for all at once or are one at most, and
- * otherwise replace them, for the same reason; bounds of amounts keep the higher minimum and the lower maximum; tags replace those chosen of their type, the other
- * types staying. Days of a card of the balances, which ignore every filter but the period, open every operation of those days alone, the other
- * filters replaced (count them `asSet`), so that the list shows what moved the balances.
+ * The statistics count the expenses alone, so the link sets the type to them; the deleted operations alone, which the statistics never count, go
+ * back to hidden. Days and a month keep the days of the period they share with it; a payer replaces the payers set, which narrows them when it was
+ * among them and otherwise says exactly what the list shows, the filter having no way to ask for two payers at once. Members join those involved
+ * already set when these are asked for all at once or are one at most, and otherwise replace them, for the same reason; bounds of amounts keep the
+ * higher minimum and the lower maximum; tags replace those chosen of their type, the other types staying.
+ * Every operation (`kinds`) starts from no filter instead of the filter set, days that reach today opened without an end so that the operations
+ * dated ahead, which today's balance counts, show too.
  */
 export function linkFilter(filter: ListFilter, target: LinkTarget, today: string, kinds: LinkKinds = 'expenses'): ListFilter {
-  const base: ListFilter = {
-    ...filter,
-    kind: kinds === 'expenses' ? 'expense' : filter.kind,
-    deleted: filter.deleted === 'only' ? 'hidden' : filter.deleted,
-  };
+  if (kinds === 'all' && filter !== NO_FILTER) {
+    return linkFilter(NO_FILTER, target, today, kinds);
+  }
+  const base: ListFilter = kinds === 'all' ? filter : { ...filter, kind: 'expense', deleted: filter.deleted === 'only' ? 'hidden' : filter.deleted };
   switch (target.kind) {
     case 'days':
-      return { ...base, period: daysWithin(target.from, target.to, filter.period, today) };
+      return {
+        ...base,
+        period:
+          kinds === 'all'
+            ? { kind: 'days', from: target.from, ...(target.to < today ? { to: target.to } : {}) }
+            : daysWithin(target.from, target.to, filter.period, today),
+      };
     case 'month':
-      return { ...base, period: daysWithin(`${target.month}-01`, lastDay(target.month), filter.period, today) };
+      return linkFilter(filter, { kind: 'days', from: `${target.month}-01`, to: lastDay(target.month) }, today, kinds);
     case 'payer':
       return { ...base, payers: [target.member] };
-    case 'balanceDays':
-      return {
-        ...NO_FILTER,
-        period: target.to === undefined ? { kind: 'days', from: target.from } : { kind: 'days', from: target.from, to: target.to },
-      };
     case 'involved': {
       const joined = filter.involvedMode === 'all' || filter.involved.length <= 1 ? filter.involved : [];
       return { ...base, involved: [...new Set([...joined, ...target.members])], involvedMode: 'all' };
@@ -82,7 +83,7 @@ function typedBound(bound: number | undefined, typed: string, pick: (a: number, 
 }
 
 /**
- * How many expenses the list opened by `filter` counts, or every operation it shows that counts (`asSet`, deleted ones aside): the number a link
+ * How many expenses the list opened by `filter` counts, or every operation it shows that counts (`all`, deleted ones aside): the number a link
  * writes, equal to the list's by construction.
  */
 export function linkCount(
