@@ -85,6 +85,11 @@ export interface ReferenceFilter {
   readonly paidByMe?: boolean;
   /** Another member as the payer alone, as a link of the statistics sets it. */
   readonly payer?: string;
+  /** Members who all have a share, as a link of the statistics sets them. */
+  readonly involved?: readonly string[];
+  /** Bounds of the total, in cents, both included. */
+  readonly minTotal?: number;
+  readonly maxTotal?: number;
   readonly search?: string;
   readonly from?: string;
   readonly to?: string;
@@ -120,6 +125,9 @@ export function keeps(operation: ReferenceOperation, filter: ReferenceFilter, me
     (filter.involvesMe !== true || involved) &&
     (filter.paidByMe !== true || paid) &&
     (filter.payer === undefined || operation.payer === filter.payer) &&
+    (filter.involved ?? []).every((member) => shareOf(operation, member) !== 0) &&
+    (filter.minTotal === undefined || operation.total >= filter.minTotal) &&
+    (filter.maxTotal === undefined || operation.total <= filter.maxTotal) &&
     (filter.search === undefined || folded(operation.title).includes(folded(filter.search))) &&
     (filter.from === undefined || operation.day >= filter.from) &&
     (filter.since === undefined || operation.day >= filter.since) &&
@@ -140,14 +148,18 @@ export type ReferenceHeading =
 
 /**
  * The heading of the list of `me` under `filter`, over the expenses alone: my balance without a filter; « J'ai payé » for me as the payer alone,
- * with what I advanced beyond my share; « Ma part » for « Me concerne » alone, with the total; the total and my share otherwise, the search and the
- * days only narrowing what is counted; « , hors supprimées » after the label while deleted operations show, which it never counts.
+ * with what I advanced beyond my share; « Ma part » for « Me concerne » or me alone among the involved, without a payer, with the total; the total
+ * and my share otherwise, the other criteria only narrowing what is counted; « , hors supprimées » after the label while deleted operations show,
+ * which it never counts.
  */
 export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
   const active =
     filter.involvesMe === true ||
     filter.paidByMe === true ||
     filter.payer !== undefined ||
+    (filter.involved ?? []).length > 0 ||
+    filter.minTotal !== undefined ||
+    filter.maxTotal !== undefined ||
     filter.search !== undefined ||
     filter.from !== undefined ||
     filter.to !== undefined ||
@@ -162,7 +174,8 @@ export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
   }
   const total = sum(kept.map((operation) => operation.total));
   const share = sum(kept.map((operation) => shareOf(operation, me)));
-  if (filter.paidByMe === true && filter.involvesMe !== true) {
+  const involved = filter.involved ?? [];
+  if (filter.paidByMe === true && filter.involvesMe !== true && involved.length === 0) {
     const paid = kept.filter((operation) => operation.payer === me);
     return {
       label: aside("J'ai payé"),
@@ -171,7 +184,8 @@ export function heading(filter: ReferenceFilter, me: string): ReferenceHeading {
       detail: sum(paid.map((operation) => operation.total - shareOf(operation, me))),
     };
   }
-  if (filter.involvesMe === true && filter.paidByMe !== true) {
+  const involvedIsMe = involved.length === 1 && involved[0] === me;
+  if (filter.paidByMe !== true && filter.payer === undefined && (involvedIsMe || (filter.involvesMe === true && involved.length === 0))) {
     return { label: aside('Ma part'), amount: share, count: kept.length, detail: total };
   }
   return { label: aside('Total'), amount: total, count: kept.length, detail: share };

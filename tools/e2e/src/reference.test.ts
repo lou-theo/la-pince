@@ -83,6 +83,11 @@ describe('the reference figures of the demo corpus', () => {
     expect(keeps(operation, { from: '2026-10-16' }, 'Agathe')).toBe(false);
     expect(keeps(operation, { since: '2026-10-15' }, 'Agathe')).toBe(true);
     expect(keeps(operation, { since: '2026-10-16' }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { involved: ['Agathe'] }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { involved: ['Agathe', 'Basile'] }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { minTotal: 1_000, maxTotal: 1_000 }, 'Agathe')).toBe(true);
+    expect(keeps(operation, { minTotal: 1_001 }, 'Agathe')).toBe(false);
+    expect(keeps(operation, { maxTotal: 999 }, 'Agathe')).toBe(false);
   });
 
   it('counts « 12 mois » without a filter set: the heading stays my balance, the expense of the first day before them left out', () => {

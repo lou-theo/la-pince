@@ -265,6 +265,41 @@ test('a month and a row of « Qui a payé » touched read to the cent, and open 
   await checkHeading(page, { ...june, payer: 'Gaspard' }, 'Agathe');
 });
 
+test("« J'ai payé », a partner and a size open the list on their expenses as the reference counts them", async ({ page }, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
+  await tab(page, 'Stats');
+  const count = (filter: ReferenceFilter) => {
+    const expected = heading(filter, 'Agathe');
+    if (!('count' in expected)) {
+      throw new Error('a link without expenses');
+    }
+    return String(expected.count);
+  };
+
+  // A key figure: the expenses I paid.
+  const paid = last12({ paidByMe: true });
+  await page.getByRole('link', { name: "J'ai payé", exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Modifier les filtres : Dépenses, De moi', exact: true })).toBeVisible();
+  await checkHeading(page, paid, 'Agathe');
+
+  // Back in the tab, among them, those in common with the partner I share the most with.
+  await tab(page, 'Stats');
+  const [partner = ''] = expectedStats(paid, 'Agathe', 'Agathe').partners[0] ?? [];
+  const together = { ...paid, involved: ['Agathe', partner] };
+  await page.getByRole('button', { name: new RegExp(`^${partner}, `) }).click();
+  await page.getByRole('link', { name: `Voir nos ${count(together)} dépenses en commun`, exact: true }).click();
+  await checkHeading(page, together, 'Agathe');
+
+  // Then those of 25 to 50 €: 49,99 € in, 50,00 € out.
+  await tab(page, 'Stats');
+  await page.getByRole('button', { name: /^25 à 50/ }).click();
+  const sized = { ...together, minTotal: 2_500, maxTotal: 4_999 };
+  await page.getByRole('link', { name: `Voir ces ${count(sized)} dépenses`, exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Modifier les filtres : .*≥\s25,00\s€,\s≤\s49,99\s€$/ })).toBeVisible();
+  await checkHeading(page, sized, 'Agathe');
+});
+
 /** Sends revisions to a group through the API, as a phone does; one the server does not write fails. */
 async function send(token: string, operations: readonly object[]): Promise<void> {
   const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, { method: 'POST', body: JSON.stringify({ operations }) });
