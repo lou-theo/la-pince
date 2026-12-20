@@ -452,12 +452,10 @@ describe('period of the filters', () => {
 describe('the end of the list under « 12 mois »', () => {
   // The day of the tests, 20 December 2026: the 12 months start on 21 December 2025. A dinner a year before to the day, on Bruno, and a train
   // in June 2025 Alice paid for Chloé are older.
-  const older = [
-    change({ id: 'op-dinner', date: '2025-12-20', title: 'Dîner', payer: 'm1', lines: [['m2', 1_500]] }),
-    change({ id: 'op-train', date: '2025-06-01', title: 'Train', payer: 'm1', lines: [['m3', 4_000]] }),
-  ];
+  const dinner = change({ id: 'op-dinner', date: '2025-12-20', title: 'Dîner', payer: 'm1', lines: [['m2', 1_500]] });
+  const older = [dinner, change({ id: 'op-train', date: '2025-06-01', title: 'Train', payer: 'm1', lines: [['m3', 4_000]] })];
   const openOld = () => openAsBruno(token, '/', { more: [...more, ...older] });
-  const end = () => screen.getByRole('button', { name: /plus ancienne/ });
+  const end = () => screen.getByRole('button', { name: /plus ancien/ });
 
   it('counts the older operations, keeps the pills and my balance, and shows them all under « Tout », whose cross goes back', async () => {
     const { user } = await openOld();
@@ -469,11 +467,36 @@ describe('the end of the list under « 12 mois »', () => {
 
     await user.click(end());
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma', 'Dîner', 'Train']);
+    // The focus goes with the button to the first line it showed.
+    expect(document.activeElement?.getAttribute('href')).toMatch(/\/operations\/op-dinner$/);
     expect(screen.queryByRole('heading', { name: "Plus d'un an" })).toBeNull();
     expect(screen.getByRole('button', { name: "Modifier les filtres : Tout l'historique" })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
     expect(titles()).toHaveLength(4);
     expect(end()).toBeDefined();
+  });
+
+  it('names the older operations by their kind when they all have one, « résultats » otherwise, as the button of the sheet', async () => {
+    const { user } = await openAsBruno(token, '/', {
+      more: [
+        ...more,
+        dinner,
+        change({ id: 'op-back-old', date: '2025-07-01', title: 'Remboursement train', kind: 'reimbursement', payer: 'm3', lines: [['m1', 4_000]] }),
+        change({ id: 'op-gift-old', date: '2025-05-01', title: 'Bar offert', kind: 'income', payer: 'm1', lines: [['m2', 700]] }),
+      ],
+    });
+    expect(end().textContent).toContain('3 résultats plus anciens');
+    const sheetType = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: /^(Filtres|Modifier les filtres)/ }));
+      await user.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name }));
+      await user.keyboard('{Escape}');
+    };
+    await sheetType('Dépenses');
+    expect(end().textContent).toContain('1 dépense plus ancienne');
+    await sheetType('Remboursements');
+    expect(end().textContent).toContain('1 remboursement plus ancien');
+    await sheetType('Revenus');
+    expect(end().textContent).toContain('1 revenu plus ancien');
   });
 
   it('counts the older operations the pills keep, and none once they keep none', async () => {

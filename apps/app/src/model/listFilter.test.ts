@@ -7,6 +7,7 @@ import { liveOperations, splitOperations } from './group.ts';
 import { deletedOperations } from './history.ts';
 import {
   amountBound,
+  commonKind,
   filterOperations,
   hasAdvanced,
   headlineFocus,
@@ -745,6 +746,16 @@ describe('an expense to complete in the list', () => {
   });
 });
 
+describe('commonKind', () => {
+  it('gives the kind every operation has, « mixed » when they differ, none for no operation', () => {
+    expect(commonKind([{ kind: 'expense' }, { kind: 'expense' }])).toBe('expense');
+    expect(commonKind([{ kind: 'reimbursement' }])).toBe('reimbursement');
+    expect(commonKind([{ kind: 'income' }, { kind: 'income' }])).toBe('income');
+    expect(commonKind([{ kind: 'expense' }, { kind: 'income' }])).toBe('mixed');
+    expect(commonKind([])).toBeUndefined();
+  });
+});
+
 describe('« 12 mois » and the older lines', () => {
   // A year after, the 12 months start on the 4th: the shopping and the cinema are in them, the other three before.
   const later = '2027-11-03';
@@ -754,15 +765,15 @@ describe('« 12 mois » and the older lines', () => {
     const list = shown({});
     expect(list.lines.map(({ operation }) => operation.id)).toStrictEqual(['shopping', 'cinema']);
     expect(list.live.map(({ id }) => id)).toStrictEqual(['shopping', 'cinema']);
-    expect(list.older).toStrictEqual({ count: 3, before: '2026-11-04' });
+    expect(list.older).toStrictEqual({ count: 3, kind: 'mixed', before: '2026-11-04' });
     // The first day of the 12 months is in them.
-    expect(listing(operations, [], NO_FILTER, me, '2027-11-04').older).toStrictEqual({ count: 4, before: '2026-11-05' });
+    expect(listing(operations, [], NO_FILTER, me, '2027-11-04').older).toStrictEqual({ count: 4, kind: 'mixed', before: '2026-11-05' });
   });
 
   it('counts the older lines the other filters keep, pills and criteria of the sheet alike', () => {
     // Of the three, my coffee and Chloé paying me back concern me; the pizza does not.
-    expect(shown({ involvesMe: true }).older).toStrictEqual({ count: 2, before: '2026-11-04' });
-    expect(shown({ search: 'pizza' }).older).toStrictEqual({ count: 1, before: '2026-11-04' });
+    expect(shown({ involvesMe: true }).older).toStrictEqual({ count: 2, kind: 'mixed', before: '2026-11-04' });
+    expect(shown({ search: 'pizza' }).older).toStrictEqual({ count: 1, kind: 'expense', before: '2026-11-04' });
     expect(shown({ search: 'cinéma' }).older).toBeUndefined();
   });
 
@@ -776,7 +787,7 @@ describe('« 12 mois » and the older lines', () => {
   it('keeps my balance over a list without a filter whose lines are all older, nothing once filtered', () => {
     const empty = listing(operations, [], NO_FILTER, me, '2030-01-01');
     expect(empty.lines).toStrictEqual([]);
-    expect(empty.older).toStrictEqual({ count: 5, before: '2029-01-02' });
+    expect(empty.older).toStrictEqual({ count: 5, kind: 'mixed', before: '2029-01-02' });
     expect(listHeading(NO_FILTER, empty, me, -1)).toStrictEqual({ kind: 'balance', balance: -1, standing: 'owes' });
     const filter = { ...NO_FILTER, involvesMe: true };
     expect(listHeading(filter, listing(operations, [], filter, me, '2030-01-01'), me, -1)).toStrictEqual({ kind: 'none' });

@@ -210,10 +210,19 @@ export interface Listing {
   /** Whether a deleted operation is among the lines. */
   readonly withDeleted: boolean;
   /**
-   * Under « 12 mois », the lines the other filters keep before it, which the end of the list counts and offers to show: how many, and the first day of
-   * the 12 months, which they all come before; none when there is no such line.
+   * Under « 12 mois », the lines the other filters keep before it, which the end of the list counts and offers to show: how many, of which kind, and
+   * the first day of the 12 months, which they all come before; none when there is no such line.
    */
-  readonly older: { readonly count: number; readonly before: string } | undefined;
+  readonly older: { readonly count: number; readonly kind: Kind | 'mixed'; readonly before: string } | undefined;
+}
+
+/** The kind the operations all have, to name them by it, « mixed » when they differ; none for no operation. */
+export function commonKind(operations: readonly { readonly kind: Kind }[]): Kind | 'mixed' | undefined {
+  const [first] = operations;
+  if (first === undefined) {
+    return undefined;
+  }
+  return operations.some((operation) => operation.kind !== first.kind) ? 'mixed' : first.kind;
 }
 
 /**
@@ -235,8 +244,8 @@ export function listing(
   const { from = '' } = periodBounds(period, today);
   const lines = keptLines(alive, deleted, { ...filter, period: { kind: 'all' } }, me, today);
   const recent = lines.filter((line) => line.operation.date >= from);
-  const count = lines.length - recent.length;
-  return described(recent, count === 0 ? undefined : { count, before: from });
+  const kind = commonKind(lines.slice(recent.length).map((line) => line.operation));
+  return described(recent, kind === undefined ? undefined : { count: lines.length - recent.length, kind, before: from });
 }
 
 function described(lines: ListLine[], older: Listing['older']): Listing {

@@ -5,7 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
 import { daysChoice, DEFAULT_PERIOD, type Period } from '../model/dates.ts';
 import type { ShownOperation } from '../model/group.ts';
-import { amountBound, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
+import { amountBound, commonKind, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
 import { choiceOf, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { Chevron } from './Chevron.tsx';
@@ -196,18 +196,18 @@ export function FilterSheet({ dialog, view, filter, today, shown, kept, withDele
 /** The lines kept, named « dépenses », « remboursements » or « revenus » when they are all of one kind, « résultats » when mixed. */
 function showLabel(kept: readonly ShownOperation[]): string {
   const count = kept.length;
-  const [first] = kept;
-  if (first === undefined) {
+  const kind = commonKind(kept);
+  if (kind === undefined) {
     return m.filters_show_none();
   }
-  if (kept.some((operation) => operation.kind !== first.kind)) {
+  if (kind === 'mixed') {
     return m.filters_show_mixed({ count: String(count) });
   }
   const words = {
     expense: { one: m.filters_show_one, many: m.filters_show },
     reimbursement: { one: m.filters_show_reimbursements_one, many: m.filters_show_reimbursements },
     income: { one: m.filters_show_incomes_one, many: m.filters_show_incomes },
-  }[first.kind];
+  }[kind];
   return count === 1 ? words.one() : words.many({ count: String(count) });
 }
 

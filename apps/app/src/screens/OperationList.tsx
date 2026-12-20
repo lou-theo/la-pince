@@ -1,5 +1,5 @@
 import type { Emoji, MemberId } from '@la-pince/core';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
@@ -8,7 +8,7 @@ import { compactDay, dayHeading, formatRecordedDay, fullDay } from '../model/dat
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
-import { hasAdvanced, isActive, type ListFilter, listHeading, listing } from '../model/listFilter.ts';
+import { hasAdvanced, isActive, type ListFilter, listHeading, type Listing, listing } from '../model/listFilter.ts';
 import { byDay, byRole, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
 import { Avatar } from './Avatar.tsx';
@@ -50,6 +50,16 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
   const icon = iconOf(view.icon, view.groupEmoji);
   const toComplete = useMemo(() => view.waiting.filter(isToComplete), [view.waiting]);
   const groups = byRole(shown.toComplete, view.me);
+  // The button « Afficher » goes with the lines it shows: the focus moves to the first of them, which follow those already in the list.
+  const days = useRef<HTMLDivElement>(null);
+  const revealedFrom = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const index = revealedFrom.current;
+    if (index !== undefined && shown.older === undefined) {
+      revealedFrom.current = undefined;
+      days.current?.querySelectorAll<HTMLElement>('li > a')[index]?.focus();
+    }
+  }, [shown]);
   return (
     <>
       <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
@@ -87,7 +97,7 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
           )}
         </div>
       ) : (
-        <div className={styles.days}>
+        <div ref={days} className={styles.days}>
           {byDay(shown.lines).map(({ day, operations }) => (
             <section key={day} className={styles.day}>
               <h2 className={styles.dayHeading}>{dayHeading(day, today)}</h2>
@@ -104,7 +114,15 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
               </ul>
             </section>
           ))}
-          {shown.older === undefined ? null : <Older count={shown.older.count} before={shown.older.before} onShow={onShowAll} />}
+          {shown.older === undefined ? null : (
+            <Older
+              older={shown.older}
+              onShow={() => {
+                revealedFrom.current = shown.lines.length;
+                onShowAll();
+              }}
+            />
+          )}
         </div>
       )}
       <Link className={styles.add} href="/nouvelle-depense" aria-label={m.operations_add_expense()}>
@@ -116,8 +134,11 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
   );
 }
 
-/** Under the heading « Plus d’un an », a line of the list that counts the lines before the 12 months and sets the period to « Tout ». */
-function Older({ count, before, onShow }: { readonly count: number; readonly before: string; readonly onShow: () => void }) {
+/**
+ * Under the heading « Plus d’un an », a line of the list that counts the lines before the 12 months, named by their kind as the button of the sheet
+ * of filters names its own, and sets the period to « Tout ».
+ */
+function Older({ older, onShow }: { readonly older: NonNullable<Listing['older']>; readonly onShow: () => void }) {
   return (
     <section className={styles.day}>
       <h2 className={styles.dayHeading}>{m.list_older_heading()}</h2>
@@ -129,8 +150,8 @@ function Older({ count, before, onShow }: { readonly count: number; readonly bef
           </svg>
         </span>
         <span className={styles.main}>
-          <span className={styles.title}>{count === 1 ? m.list_older_one() : m.list_older({ count: String(count) })}</span>
-          <span className={styles.sub}>{m.list_older_before({ day: fullDay(before) })}</span>
+          <span className={styles.title}>{olderLabel(older)}</span>
+          <span className={styles.sub}>{m.list_older_before({ day: fullDay(older.before) })}</span>
         </span>
         <span className={styles.olderShow}>
           {m.list_older_show()}
@@ -139,6 +160,18 @@ function Older({ count, before, onShow }: { readonly count: number; readonly bef
       </button>
     </section>
   );
+}
+
+function olderLabel({ count, kind }: NonNullable<Listing['older']>): string {
+  if (kind === 'mixed') {
+    return m.list_older_mixed({ count: String(count) });
+  }
+  const words = {
+    expense: { one: m.list_older_one, many: m.list_older },
+    reimbursement: { one: m.list_older_reimbursements_one, many: m.list_older_reimbursements },
+    income: { one: m.list_older_incomes_one, many: m.list_older_incomes },
+  }[kind];
+  return count === 1 ? words.one() : words.many({ count: String(count) });
 }
 
 interface LineProps {
