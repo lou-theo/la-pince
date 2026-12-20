@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { skipWaitingMessage } from '../model/skipWaiting.ts';
 
@@ -9,9 +9,14 @@ export interface UpdateHost {
   readonly reload: () => void;
 }
 
-/** Holds the reload that brings a new version while what the person is typing would be lost; returns the way to let it go. */
+/**
+ * Holds the reload that brings a new version while what the person is typing would be lost, `hold` returning the way to let it go; tells whether the
+ * screen saying that a new version installs is due, and when that changes.
+ */
 export interface AppUpdate {
   readonly hold: () => () => void;
+  readonly installing: () => boolean;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 /** How long a new service worker may stay installed before the page asks it again to take over: it is activated within milliseconds otherwise. */
@@ -28,6 +33,35 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
   let reloading = false;
   // The first service worker also takes over the page that installed it, which runs the same code: no reload then.
   let controlled = host.serviceWorker.controller !== null;
+
+  // The new service worker on its way while the page runs an older one: the screen shows from its discovery to the reload, except while something
+  // typed holds the reload, and goes away if it fails to install, the page staying on the version it runs.
+  let coming: ServiceWorker | null = null;
+  let shown = false;
+  const listeners = new Set<() => void>();
+  const publish = () => {
+    const due = coming !== null && holds === 0;
+    if (due !== shown) {
+      shown = due;
+      listeners.forEach((listener) => {
+        listener();
+      });
+    }
+  };
+  const follow = (worker: ServiceWorker | null) => {
+    // Without a controller, the page installs the first service worker: it runs the latest code already.
+    if (worker === null || worker === coming || host.serviceWorker.controller === null) {
+      return;
+    }
+    coming = worker;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'redundant' && coming === worker) {
+        coming = null;
+        publish();
+      }
+    });
+    publish();
+  };
 
   const reloadIfFree = () => {
     if (ready && holds === 0 && !reloading) {
@@ -83,9 +117,12 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
     worker.addEventListener('statechange', arm);
   };
   void host.serviceWorker.ready.then((registration) => {
+    follow(registration.waiting);
+    follow(registration.installing);
     askAgain(registration.waiting);
     askAgain(registration.installing);
     registration.addEventListener('updatefound', () => {
+      follow(registration.installing);
       askAgain(registration.installing);
     });
   });
@@ -102,13 +139,22 @@ export function startAppUpdate(host: UpdateHost): AppUpdate {
   return {
     hold: () => {
       holds += 1;
+      publish();
       let released = false;
       return () => {
         if (!released) {
           released = true;
           holds -= 1;
           reloadIfFree();
+          publish();
         }
+      };
+    },
+    installing: () => shown,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
       };
     },
   };
@@ -132,6 +178,13 @@ export function followAppUpdates(): void {
 /** Keeps a new version from reloading the page until the returned function is called: a request that must outlive its screen. */
 export function holdUpdate(): () => void {
   return current?.hold() ?? (() => undefined);
+}
+
+const subscribeToNothing = (): (() => void) => () => undefined;
+
+/** Whether the screen saying that a new version installs is due (`UpdateScreen.tsx`); never without `followAppUpdates`. */
+export function useUpdateInstalling(): boolean {
+  return useSyncExternalStore(current?.subscribe ?? subscribeToNothing, () => current?.installing() ?? false);
 }
 
 /** Keeps a new version from reloading the page while `active`: something typed and not yet saved, or a save on its way. */

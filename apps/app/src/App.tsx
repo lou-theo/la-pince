@@ -8,6 +8,7 @@ import layout from './screens/Layout.module.css';
 import { Layout } from './screens/Layout.tsx';
 import { type ListFilterMemory, ListFilterMemoryContext } from './screens/listFilterMemory.ts';
 import { NewGroup } from './screens/NewGroup.tsx';
+import { UpdateScreen } from './screens/UpdateScreen.tsx';
 import { readLegacyLastGroup } from './storage/device.ts';
 import { hasPhoneGroups, lastOpened, listPhoneGroups, subscribePhoneGroups } from './storage/phoneGroups.ts';
 import type { ApiClient } from './sync/client.ts';
@@ -38,6 +39,7 @@ export function App({ client }: { readonly client: ApiClient }): ReactNode {
             </Layout>
           </Route>
         </Switch>
+        <UpdateScreen />
       </ListFilterMemoryContext>
     </ApiClientContext>
   );

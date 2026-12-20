@@ -1,4 +1,4 @@
-import { appendFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, type Page, test, type TestInfo } from '@playwright/test';
@@ -14,6 +14,23 @@ async function deploy(info: TestInfo, label: string): Promise<void> {
   }
   await appendFile(join(dist, 'sw.js'), `\n// e2e deployment for ${info.project.name}, ${label}\n`);
 }
+
+/**
+ * A new deployment whose service worker fetches one more file as it installs, as a new build fetches its new code, answered after 1.5 s (`delayFor`
+ * of `src/serve.ts`, the routes of a context missing the service worker's requests): `missing`, a file the build lacks, which fails the install.
+ */
+async function deploySlowInstall(info: TestInfo, label: string, file: 'logo.svg' | 'missing.svg'): Promise<void> {
+  const path = join(process.env.E2E_DIST ?? '', 'sw.js');
+  const worker = await readFile(path, 'utf8');
+  const shell = '"url":"index.html"}';
+  if (!worker.includes(shell)) {
+    throw new Error('sw.js precaches no index.html');
+  }
+  const url = `${file}?e2e-delay=1500&deployment=${encodeURIComponent(`${info.project.name}, ${label}`)}`;
+  await writeFile(path, worker.replace(shell, `${shell},{"revision":null,"url":"${url}"}`));
+}
+
+const updateScreen = (page: Page) => page.getByRole('dialog', { name: 'La Pince se met à jour' });
 
 /** Marks the page, a mark a reload loses, and notes when a new service worker takes it over. */
 async function watch(page: Page): Promise<void> {
@@ -45,6 +62,7 @@ test('a new version waits for the expense being entered, then reloads the page o
 
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(true);
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Saisie en cours');
+  await expect(updateScreen(page)).toHaveCount(0);
 
   const reloaded = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Fermer' }).click();
@@ -120,8 +138,38 @@ test('a new version found when the app comes back to the foreground reloads the 
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
 
   // Reloaded before the new service worker is activated, the page stays blank about a second on Chromium; once it is, it paints as fast as any
-  // start. Past half a second, a screen saying that a new version installs would be due.
+  // start, the update screen giving way to the screen of the page.
   const firstPaint = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity);
   process.stdout.write(`[${info.project.name}] first paint after a new version: ${firstPaint.toFixed(0)} ms\n`);
   expect(firstPaint).toBeLessThan(500);
+});
+
+test('a new version that takes time to install shows the update screen until the page reloads', async ({ page, browserName }, info) => {
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
+  await watch(page);
+
+  const reloaded = page.waitForEvent('load');
+  await deploySlowInstall(info, 'slow install', 'logo.svg');
+  await comeBack(page);
+  await expect(updateScreen(page)).toBeVisible();
+  await expect(updateScreen(page).getByRole('status')).toHaveText('Ça prend quelques secondes.');
+  expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(true);
+
+  await reloaded;
+  expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);
+  await expect(page.getByRole('link', { name: 'Ajouter une dépense' })).toBeVisible();
+  await expect(updateScreen(page)).toHaveCount(0);
+});
+
+test('a new version that fails to install takes the update screen away, the page going on', async ({ page, browserName }, info) => {
+  await openAs(page, tokenFor(browserName, 'update'), 'Agathe');
+  await watch(page);
+
+  await deploySlowInstall(info, 'failed install', 'missing.svg');
+  await comeBack(page);
+  await expect(updateScreen(page)).toBeVisible();
+  await expect(updateScreen(page)).toHaveCount(0);
+  expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(true);
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await expect(page.getByLabel('Quoi', { exact: true })).toBeVisible();
 });
