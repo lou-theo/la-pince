@@ -66,8 +66,8 @@ const body = {
     { id: 'paul', name: ' Paul' },
   ],
 };
-// What every group receives: the type “Catégorie”, without tags.
-const noTags = { tagTypes: [DEFAULT_TAG_TYPE], tags: [] };
+// What every group receives: the type “Catégorie”, without tags, and the threshold of the relaunch of the refunds.
+const groupDefaults = { tagTypes: [DEFAULT_TAG_TYPE], tags: [], refundThreshold: 5000 };
 const created = {
   title: 'Week-end at the sea',
   icon: '🏖️',
@@ -76,7 +76,7 @@ const created = {
     { id: 'paul', name: 'Paul' },
   ],
   photos: true,
-  ...noTags,
+  ...groupDefaults,
 };
 const many = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `m${String(index)}`, name: `Member ${String(index)}` }));
 
@@ -92,7 +92,7 @@ describe('PUT /api/groups/:token', () => {
     const { title, members } = body;
     expect(await groupOf(await create(token, { title, members }))).toStrictEqual([
       201,
-      { title: created.title, members: created.members, photos: true, ...noTags },
+      { title: created.title, members: created.members, photos: true, ...groupDefaults },
     ]);
   });
 
@@ -151,7 +151,7 @@ describe('PUT /api/groups/:token', () => {
       const imported = { title: 'Imported', token, members: [{ id: 'alice', name: 'Alice' }] };
       expect((await admin(`imported${String(tokens)}`, imported)).status).toBe(200);
       expect(await errorOf(await create(token, body))).toStrictEqual([409, 'token_in_use']);
-      expect(await read(token)).toStrictEqual({ title: 'Imported', members: [{ id: 'alice', name: 'Alice' }], photos: true, ...noTags });
+      expect(await read(token)).toStrictEqual({ title: 'Imported', members: [{ id: 'alice', name: 'Alice' }], photos: true, ...groupDefaults });
     });
 
     it('refuses the token of a group created by another creator, and changes nothing', async () => {

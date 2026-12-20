@@ -37,19 +37,26 @@ const notificationMessageSchema = z.strictObject({
   message: pushMessageSchema,
 });
 export type NotificationMessage = z.infer<typeof notificationMessageSchema>;
+
+/** The daily pass of the relaunch of the refunds over one group, on a UTC day, which the planned task queues for the consumer (`refundReminders.ts`). */
+export const refundPassSchema = z.strictObject({ type: z.literal('refund_pass'), groupId: groupIdSchema, day: z.int() });
+export type RefundPass = z.infer<typeof refundPassSchema>;
+
+/** What the queue carries: a push to one phone, or the pass over one group. */
+export type QueuedMessage = NotificationMessage | RefundPass;
 type PushNotice = Extract<NotificationMessage['message'], { type: 'operations' }>['notices'][number];
 
 /** Bindings of the notifications; an instance missing one of them runs without notifications. */
 export interface NotificationEnv {
   readonly DB: D1Database;
-  readonly NOTIFICATIONS?: Queue<NotificationMessage>;
+  readonly NOTIFICATIONS?: Queue<QueuedMessage>;
   readonly VAPID_PUBLIC_KEY?: string;
   readonly VAPID_PRIVATE_KEY?: string;
 }
 
 export interface Notifier {
   readonly db: D1Database;
-  readonly queue: Queue<NotificationMessage>;
+  readonly queue: Queue<QueuedMessage>;
   readonly publicKey: string;
 }
 
@@ -172,8 +179,8 @@ const MAX_SEND_BYTES = 200_000;
 const byteLength = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
 /** Splits the messages into the batches `sendBatch` takes, in order. */
-export function sendBatches(messages: readonly NotificationMessage[]): NotificationMessage[][] {
-  const batches: NotificationMessage[][] = [];
+export function sendBatches<Message extends QueuedMessage>(messages: readonly Message[]): Message[][] {
+  const batches: Message[][] = [];
   let bytes = 0;
   for (const message of messages) {
     const size = byteLength(message);
@@ -392,8 +399,8 @@ async function deliver(
   return { outcome: status >= 200 && status < 300 ? 'sent' : 'refused', status, message };
 }
 
-/** Consumer of the queue: encrypts and sends each message, forgets the subscriptions their push service says are gone, retries later on a failure of the service. */
-export async function deliverBatch(batch: MessageBatch, env: NotificationEnv, send: Send): Promise<void> {
+/** Consumer of the pushes: encrypts and sends each message, forgets the subscriptions their push service says are gone, retries later on a failure of the service. */
+export async function deliverBatch(batch: Pick<MessageBatch, 'messages'>, env: NotificationEnv, send: Send): Promise<void> {
   for (const queued of batch.messages) {
     const { outcome, status, message, error } = await deliver(queued.body, env, send);
     // What `wrangler tail` shows of each push: neither the endpoint, which lets anyone send to the phone, nor the content.

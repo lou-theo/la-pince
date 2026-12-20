@@ -53,6 +53,7 @@ describe('an instance without photos', () => {
       members: [{ id: 'alice', name: 'ALICE' }],
       tagTypes: [DEFAULT_TAG_TYPE],
       tags: [],
+      refundThreshold: 5000,
     });
   });
 

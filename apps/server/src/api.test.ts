@@ -138,6 +138,7 @@ describe('PUT /api/admin/groups/:id', () => {
       photos: true,
       tagTypes: [DEFAULT_TAG_TYPE],
       tags: [],
+      refundThreshold: 5000,
     });
   });
 
@@ -176,6 +177,7 @@ describe('GET /api/groups/:token', () => {
       photos: true,
       tagTypes: [DEFAULT_TAG_TYPE],
       tags: [],
+      refundThreshold: 5000,
     });
   });
 

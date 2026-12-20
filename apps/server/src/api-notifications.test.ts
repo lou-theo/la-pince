@@ -165,28 +165,28 @@ describe('POST /api/groups/:token/subscription/test', () => {
   });
 });
 
-describe('notifications of written revisions', () => {
-  // Consumer lines of this group in the logs of workerd, once `count` of them are there.
-  const consumerLines = async (groupId: string, count: number) => {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const lines = server
-        .getLogs()
-        .flatMap((log) => {
-          try {
-            return [JSON.parse(log.message) as { notification: string; group?: string; member?: string; status?: number }];
-          } catch {
-            return [];
-          }
-        })
-        .filter((line) => line.group === groupId);
-      if (lines.length >= count) {
-        return lines;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+// Consumer lines of this group in the logs of workerd, once `count` of them are there.
+const consumerLines = async (groupId: string, count: number) => {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const lines = server
+      .getLogs()
+      .flatMap((log) => {
+        try {
+          return [JSON.parse(log.message) as Record<string, unknown>];
+        } catch {
+          return [];
+        }
+      })
+      .filter((line) => line.group === groupId);
+    if (lines.length >= count) {
+      return lines;
     }
-    return [];
-  };
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return [];
+};
 
+describe('notifications of written revisions', () => {
   it('goes from the write through the queue to the consumer, for each phone of the members concerned but the author', async () => {
     const { id, token } = await newGroup();
     // Phones with a real key, whose push service refuses the connection, which the local runtime answers with a 500: the consumer encrypts,
@@ -371,5 +371,34 @@ describe('the planned task', () => {
     await server.getWorker().scheduled({ cron: cronsOf('./wrangler.jsonc')[0] ?? '', scheduledTime: new Date(day * 86_400_000 + 61_200_000) });
     const { results } = await DB.prepare('SELECT member_id AS member, day, operations FROM reminders WHERE group_id = ?').bind(id).all();
     expect(results).toStrictEqual([{ member: 'bob', day, operations: '["task"]' }]);
+  });
+
+  it('queues the pass of the refunds over a group with a phone, which the consumer computes without sending anything for now', async () => {
+    const { id, token } = await newGroup();
+    // Alice pays 150.03 € for the three of them: Bob and Carol owe her 50.01 € each, more than the threshold.
+    await send(token, {
+      id: 'relaunch',
+      revisionId: 'relaunch-r1',
+      title: 'Dinner',
+      date: '2026-12-14',
+      author: 'alice',
+      entry: { version: 1, kind: 'expense', payer: 'alice', total: 15003, lines: ['alice', 'bob', 'carol'].map((member) => ({ member, weight: 1 })) },
+    });
+    await call(token, '', 'PUT', { member: 'bob', subscription: subscription('relaunch-bob') });
+    await server.getWorker().scheduled({ cron: cronsOf('./wrangler.jsonc')[0] ?? '', scheduledTime: new Date() });
+    const [line] = (await consumerLines(id, 1)).filter((logged) => logged.refundReminders !== undefined);
+    expect(line).toStrictEqual({
+      refundReminders: 'passed',
+      group: id,
+      sending: false,
+      operations: 1,
+      above: 2,
+      crossed: 1,
+      weekly: 0,
+      cleared: 0,
+      messages: 0,
+    });
+    const { DB } = await server.getWorker<Env>().getEnv();
+    expect(await DB.prepare('SELECT COUNT(*) AS count FROM refund_reminders').first('count')).toBe(0);
   });
 });

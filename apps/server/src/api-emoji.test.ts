@@ -106,6 +106,7 @@ describe('POST /api/groups/:token/emoji', () => {
       emoji: [{ id: 'raclette', name: 'Raclette', keywords: ['fromage'], image: version }],
       tagTypes: [DEFAULT_TAG_TYPE],
       tags: [],
+      refundThreshold: 5000,
     });
     expect(await imageOf(token, 'raclette')).toBe(written);
     expect(await keys(id)).toStrictEqual([keyOf(id, 'raclette', await imageOf(token, 'raclette'))]);
