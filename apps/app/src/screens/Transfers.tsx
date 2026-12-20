@@ -16,9 +16,10 @@ import { methodTitle } from './PayerMethods.tsx';
 import { PaymentLogo } from './PaymentLogo.tsx';
 import methodStyles from './PaymentMethods.module.css';
 import { PaySheet } from './PaySheet.tsx';
+import { PendingLine } from './PendingLine.tsx';
 import { paidText, UndoBanner } from './UndoBanner.tsx';
 import { type Settle, useSettle } from './useSettle.ts';
-import { type GroupView, isMember, memberOf, shortName, syncLine } from './view.ts';
+import { type GroupView, isMember, memberOf, shortName } from './view.ts';
 
 /**
  * The transfers that would settle the group, grouped by who pays them, the largest debt first; my lines in bold. “C'est payé” records one at once;
@@ -88,7 +89,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
           })}
         </ul>
       )}
-      <p className={layout.muted}>{syncLine(view)}</p>
+      <PendingLine view={view} />
       <UndoBanner view={view} settle={settle} nav />
     </>
   );

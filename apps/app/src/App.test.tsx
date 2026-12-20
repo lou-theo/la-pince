@@ -88,7 +88,7 @@ describe('opening a group', () => {
     expect(await screen.findByText('Je suis Chloé')).toBeDefined();
     expect(location.history.at(-1)).toBe(`/g/${token}`);
     // Nothing waits to be sent: no promise about it.
-    expect((await screen.findByRole('status')).textContent).toMatch(/^Hors ligne, dernière synchro à \d\d:\d\d\.Réessayer$/);
+    expect((await screen.findByRole('status')).textContent).toBe('Hors ligne.Réessayer');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -477,7 +477,9 @@ describe('a group as one of its members', () => {
     ]);
     expect(screen.getByText('Les rentiers')).toBeDefined();
     expect(screen.getByText('Au bagne')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Pour tout solder · 2 virements suggérés' }).getAttribute('href')).toBe(`/g/${token}/soldes/virements`);
+    expect(screen.getByRole('link', { name: 'Pour tout solder · 2 virements suggérés' }).getAttribute('href')).toBe(
+      `/g/${token}/soldes/virements`,
+    );
     cleanup();
     // The same screen with a trailing slash keeps its tab.
     await openAsBruno(`/g/${token}/soldes/`);
@@ -506,7 +508,7 @@ describe('a group as one of its members', () => {
     expect(screen.getByRole('link', { name: 'Déclarer un autre remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?retour=%2Fsoldes%2Fvirements`,
     );
-    expect(screen.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
+    expect(screen.queryByText(/^Ces soldes comptent/)).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     expect(location.history.at(-1)).toBe(`/g/${token}/soldes`);
   });
@@ -529,7 +531,7 @@ describe('a group as one of its members', () => {
       `/g/${token}/nouveau-remboursement?a=m1&retour=%2Fmembres%2Fm1%3Fretour%3D%252Fsoldes`,
     );
     expect(screen.getByText('Remboursements suggérés pour que tout le groupe soit à jour.')).toBeDefined();
-    expect(screen.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
+    expect(screen.queryByText(/^Ces soldes comptent/)).toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     await user.click(screen.getByRole('link', { name: /^Bruno \(moi\),/ }));

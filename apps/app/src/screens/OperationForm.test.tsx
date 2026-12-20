@@ -419,7 +419,7 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     // Alice paid 45,00 € with 20,00 € on Bruno, who paid 10,00 € split with Alice: 10,00 - 20,00 - 5,00.
     expect(screen.getByRole('link', { name: `Bruno (moi), doit, ${euros('15,00')}` })).toBeDefined();
-    expect(screen.getByText(/^Ces soldes comptent 1 saisie non envoyée\. Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
+    expect(screen.getByText('Ces soldes comptent 1 saisie non envoyée.')).toBeDefined();
     expect(posted).toHaveLength(0);
 
     // A second revision of the same expense counts once.
@@ -437,17 +437,15 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('button', { name: 'Supprimer la dépense' }));
     await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
-    expect(screen.getByText(/^Ces soldes comptent 2 saisies non envoyées\. Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
+    expect(screen.getByText('Ces soldes comptent 2 saisies non envoyées.')).toBeDefined();
     // A wake that cannot reach the server says so, with the promise about what waits.
     window.dispatchEvent(new Event('online'));
-    expect((await screen.findByRole('status')).textContent).toMatch(
-      /^Hors ligne, dernière synchro à \d\d:\d\d : mes saisies partiront au retour du réseau\./,
-    );
+    expect((await screen.findByRole('status')).textContent).toBe('Hors ligne : mes saisies partiront au retour du réseau.Réessayer');
 
     offline = false;
     window.dispatchEvent(new Event('online'));
     await waitFor(() => {
-      expect(screen.getByText(/^Dernière synchro à \d\d:\d\d\.$/)).toBeDefined();
+      expect(screen.queryByText(/^Ces soldes comptent/)).toBeNull();
     });
     // Sent in the order entered, both revisions of the toll included.
     expect(posted).toMatchObject([{ title: 'Péage' }, { title: 'Péage A7' }, { title: 'Courses', deleted: true }]);

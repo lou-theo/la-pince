@@ -26,7 +26,7 @@ Limite connue, déduite du code : sans lecture en cours, si la relecture échoue
 
 ## File d'envoi
 
-Toute saisie, réseau ou non, entre dans le magasin `outbox` et s'affiche aussitôt ; liste et soldes se calculent sur la copie du serveur recouverte de la file (`overlay`), avec le même cœur, les lignes en attente marquées et, sous les soldes, le nombre d'opérations non envoyées et l'heure de la dernière synchro.
+Toute saisie, réseau ou non, entre dans le magasin `outbox` et s'affiche aussitôt ; liste et soldes se calculent sur la copie du serveur recouverte de la file (`overlay`), avec le même cœur, les lignes en attente marquées et, sous les soldes, le nombre d'opérations non envoyées, ligne absente une fois tout envoyé.
 
 Un membre inconnu est refusé avant la file, un échec d'écriture dans IndexedDB est dit à la personne.
 
@@ -46,7 +46,7 @@ Les soldes du groupe ouvert se calculent au plus une fois par publication, pour 
 
 Réveils : ouverture, retour du réseau (`online`), retour au premier plan, chaque saisie, toutes les 30 s app visible, et après un échec une attente de 1 s doublée jusqu'à 30 s ; `navigator.onLine` n'est jamais cru seul.
 
-Hors ligne, une ligne discrète donne l'heure de la dernière synchro, le groupe gardé restant affiché.
+Hors ligne, une ligne discrète le dit, le groupe gardé restant affiché.
 
 Limites connues, déduites du code : une erreur durable autre qu'un refus (lien du groupe remplacé par un nouvel import : envoi et lecture échouent) bloque toute la file, qui attend ; un stockage durablement plein garde en file des versions déjà écrites, renvoyées en `duplicate` et comptées non envoyées, et celles au-delà du premier lot ne partent pas tant qu'il dure ; sans `navigator.locks` (Safari avant 15.4), pas de verrou.
 

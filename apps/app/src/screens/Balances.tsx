@@ -10,7 +10,8 @@ import styles from './Balances.module.css';
 import { Chevron } from './Chevron.tsx';
 import { Bag, Ball } from './Decor.tsx';
 import layout from './Layout.module.css';
-import { type GroupView, shortName, syncLine } from './view.ts';
+import { PendingLine } from './PendingLine.tsx';
+import { type GroupView, shortName } from './view.ts';
 
 /**
  * The ranking of the balances, the group owing the most to the first and the last owing the group the most, who I am at my place; each line opens
@@ -56,7 +57,7 @@ export function Balances({ view }: { readonly view: GroupView }): ReactNode {
           <Chevron />
         </Link>
       )}
-      <p className={layout.muted}>{syncLine(view)}</p>
+      <PendingLine view={view} />
     </>
   );
 }
