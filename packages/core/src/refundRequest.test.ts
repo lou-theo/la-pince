@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import corpus from '../fixtures/tricount-demo.json' with { type: 'json' };
 import type { CurrentVersion } from './counted.ts';
-import { computeEffect } from './effect.ts';
 import { entrySchema } from './entry.ts';
 import type { SettlingMember } from './guests.ts';
 import { type MemberId, memberIdSchema, operationIdSchema } from './ids.ts';
@@ -50,17 +49,10 @@ describe('requestedRefunds', () => {
   });
 
   it('asks each share of an odd amount, the cent left over included', () => {
+    // 100.01 € by three: the operation's id gives the cent left over to Rose.
     const dinner = shared('odd', 'charles', 10001, ['charles', 'rose', 'daphne']);
-    const shares = new Map(
-      (dinner.entry === undefined ? undefined : computeEffect(dinner.id, dinner.entry))?.shares.map(({ member: id, amount }) => [id, amount]),
-    );
-    expect([...shares.values()].toSorted()).toStrictEqual([3333, 3334, 3334]);
-    expect(owedAs(requestedRefunds({ members: members.filter(({ id }) => id !== 'gilles'), operations: [dinner] }, member('charles')))).toStrictEqual(
-      {
-        rose: shares.get(member('rose')),
-        daphne: shares.get(member('daphne')),
-      },
-    );
+    const owed = requestedRefunds({ members: members.filter(({ id }) => id !== 'gilles'), operations: [dinner] }, member('charles'));
+    expect(owedAs(owed)).toStrictEqual({ rose: 3334, daphne: 3333 });
   });
 
   it('counts what the balances count: neither a deleted expense, nor one to complete, nor an income on a deleted expense', () => {
