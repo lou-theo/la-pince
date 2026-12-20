@@ -1,4 +1,4 @@
-/* The day the pills read, under the title. */
+/* The day the pills read, under the title, until a day is touched. */
 .reading {
   margin: 4px 0 0;
   color: var(--color-muted);
@@ -14,6 +14,27 @@
   list-style: none;
 }
 
+/* The color of a curve, its dots and its pill: the text's for the person shown, then one per place among the curves added. */
+.person {
+  --curve: var(--color-text);
+}
+
+.added1 {
+  --curve: var(--chart-member-1);
+}
+
+.added2 {
+  --curve: var(--chart-member-2);
+}
+
+.added3 {
+  --curve: var(--chart-member-3);
+}
+
+.added4 {
+  --curve: var(--chart-member-4);
+}
+
 /* A member's balance on the day read: their face, their name and the amount, framed in the color of their curve. */
 .pill {
   --avatar-size: 1.5rem;
@@ -23,14 +44,47 @@
   gap: 6px;
   height: 2rem;
   padding: 0 10px 0 3px;
-  border: 2px solid var(--color-text);
+  border: 2px solid var(--curve);
   border-radius: 999px;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
+/* « + Ajouter », dashed beside the pills: a curve to come. */
+.add {
+  height: 2rem;
+  padding: 0 10px;
+  border: 1.5px dashed var(--color-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add::before {
+  content: '+ ';
+}
+
+.sheetHead {
+  composes: sheetHead from './Me.module.css';
+}
+
+.done {
+  composes: sheetDone from './OperationForm.module.css';
+}
+
+.max {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
 /* As wide as the card, whatever the number of days: the curve never scrolls. */
 .chart {
+  position: relative;
   margin-top: 0.375rem;
 }
 
@@ -45,17 +99,49 @@
   stroke-width: 1.2;
 }
 
-/* The curve of the person shown, in the color of the text. */
+/* Thinner for the curves added, under that of the person shown. */
 .curve {
   fill: none;
-  stroke: var(--color-text);
-  stroke-width: 2.6;
+  stroke: var(--curve);
+  stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
+.person .curve {
+  stroke-width: 2.6;
+}
+
 .dot {
-  fill: var(--color-text);
+  fill: var(--curve);
   stroke: var(--color-surface);
   stroke-width: 1.5;
+}
+
+/* The day touched: a dotted line across the scale, a dot on each curve. */
+.cursor {
+  stroke: var(--color-text);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.touchedDot {
+  fill: var(--curve);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+/* Over the curves, as high as the chart: a slide sideways chooses a day, a slide up or down scrolls the page. */
+.slide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.slide:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }

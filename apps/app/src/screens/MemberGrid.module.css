@@ -32,6 +32,19 @@
   opacity: 1;
 }
 
+.cell:disabled {
+  cursor: default;
+}
+
+/* Beyond a limit: fainter than a member not chosen. */
+.cell:disabled .avatar {
+  opacity: 0.2;
+}
+
+.cell:disabled .cellName {
+  color: var(--color-muted);
+}
+
 .check {
   position: absolute;
   top: -0.25rem;

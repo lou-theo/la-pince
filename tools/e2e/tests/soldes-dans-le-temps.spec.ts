@@ -3,8 +3,9 @@ import { expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balanceOf, balanceOn, reference, type ReferenceOperation } from '../src/reference.ts';
+import { balanceOf, balanceOn, heading, reference, type ReferenceOperation } from '../src/reference.ts';
 import { appUrl, balances, cents, openAs, openTab, test } from './app.ts';
+import { readHeading } from './figures.ts';
 
 // The corpus ends on 25 November 2026: a fixed clock keeps « 12 mois » from 30 November 2025, after the first operation of the corpus, which the
 // first day of the curve counts all the same.
@@ -63,6 +64,45 @@ test('the curve of my balance adds up the demo group to the cent on each day, it
   await checkCurve(page, expectedCurve('Agathe', '2026-10-31'));
 
   expect((await balances(page)).get('Agathe')).toBe(last);
+});
+
+test('a day touched on the curves reads the balances of that day to the cent, Gaspard added, and opens the operations of that day', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(`${TODAY}T12:00:00`);
+  await openAs(page, tokenFor(info.project.name, 'stats'), 'Agathe');
+  await openTab(page, 'Stats');
+  const card = page.getByRole('region', { name: 'Les soldes dans le temps' });
+  const day = '2026-06-27';
+  // The low point of my curve, Gaspard's high, as the reference computes them from the export.
+  expect([balanceOn('Agathe', day), balanceOn('Gaspard', day)]).toStrictEqual([-33_057, 28_496]);
+
+  await card.getByRole('button', { name: 'Ajouter des courbes' }).click();
+  const grid = page.getByRole('dialog', { name: 'Quelles courbes ajouter ?' });
+  await grid.getByRole('button', { name: 'Gaspard', exact: true }).click();
+  await grid.getByRole('button', { name: 'OK' }).click();
+
+  // From today, a day back with each arrow.
+  const slider = card.getByRole('slider', { name: 'Jour lu sur les courbes' });
+  await slider.focus();
+  await page.keyboard.press('End');
+  for (let back = 0; back < 155; back += 1) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  await expect(slider).toHaveAttribute('aria-valuetext', longDay(day));
+  await expect(card.getByText(`Au ${longDay(day)}, le jour touché :`, { exact: true })).toBeVisible();
+  await expect(async () => {
+    // The pills in words, the sign said by « doit » or « en positif ».
+    const said = await card.getByText(/^(Moi|Gaspard), (doit|en positif), /).allTextContents();
+    expect(said.map((text) => (text.includes(', doit, ') ? -1 : 1) * cents(text.replace(/^.*, /, '')))).toStrictEqual([-33_057, 28_496]);
+  }).toPass({ timeout: 10_000 });
+
+  // Every operation of the day, in place of « 12 mois »: the heading counts its expenses.
+  await card.getByRole('link', { name: 'Voir ce jour' }).click();
+  await expect(page.getByRole('button', { name: 'Modifier les filtres : Le 27 juin', exact: true })).toBeVisible();
+  await expect(async () => {
+    expect(await readHeading(page)).toStrictEqual(heading({ from: day, to: day }, 'Agathe'));
+  }).toPass({ timeout: 10_000 });
 });
 
 /** Sends revisions to a group through the API, as a phone does; one the server does not write fails. */

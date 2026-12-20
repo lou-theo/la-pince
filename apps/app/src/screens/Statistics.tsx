@@ -2,6 +2,7 @@ import { balanceHistory, type MemberId, type TagTypeId } from '@la-pince/core';
 import { type ReactNode, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import type { CurveSlots } from '../model/balanceCurves.ts';
 import { balanceAxis, showsBalancesNote } from '../model/balanceDays.ts';
 import { DEFAULT_PERIOD, fullDay, monthDay, monthName } from '../model/dates.ts';
 import { spendingFigures } from '../model/figures.ts';
@@ -47,8 +48,11 @@ interface StatisticsProps {
   readonly onTagType: (type: TagTypeId) => void;
   /** Takes « À compléter » out of the filters, the others staying. */
   readonly onWithoutToComplete: () => void;
-  /** Sets the filter of a link to the expenses of an element touched, before the list opens. */
+  /** Sets the filter of a link to the operations of an element touched, before the list opens. */
   readonly onLink: (filter: ListFilter) => void;
+  /** The members added to the curves of the balances, and the change of them. */
+  readonly curves: CurveSlots;
+  readonly onCurves: (curves: CurveSlots) => void;
 }
 
 /**
@@ -56,7 +60,17 @@ interface StatisticsProps {
  * balance of `person` day by day, over the period alone; who paid for what share, who `person` shares the most with, the sizes of the expenses and
  * their tags.
  */
-export function Statistics({ view, filter: listFilter, person, tagType, onTagType, onWithoutToComplete, onLink }: StatisticsProps): ReactNode {
+export function Statistics({
+  view,
+  filter: listFilter,
+  person,
+  tagType,
+  onTagType,
+  onWithoutToComplete,
+  onLink,
+  curves,
+  onCurves,
+}: StatisticsProps): ReactNode {
   const today = useToday();
   // Deleted operations never count, whatever the list shows (decision `docs/decisions/detail-et-historique.md`, point 10).
   const filter = useMemo(() => withoutDeleted(listFilter), [listFilter]);
@@ -100,15 +114,26 @@ export function Statistics({ view, filter: listFilter, person, tagType, onTagTyp
   }
   const balances =
     axis === undefined ? null : (
-      <BalanceCurves view={view} history={history} axis={axis} person={person} today={today} note={showsBalancesNote(filter)} />
+      <BalanceCurves
+        view={view}
+        history={history}
+        axis={axis}
+        person={person}
+        today={today}
+        note={showsBalancesNote(filter)}
+        curves={curves}
+        onCurves={onCurves}
+      />
     );
   if (span === undefined) {
     // The cards of the balances stay under the message: the filters that keep no expense do not change them.
     return (
-      <div className={styles.blocks}>
-        <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
-        {balances}
-      </div>
+      <ChartTouchProvider filter={listFilter} person={person} link={link} follow={onLink}>
+        <div className={styles.blocks}>
+          <p className={layout.muted}>{emptyText(view.operations.length === 0, isActive(filter), kept.length === 0)}</p>
+          {balances}
+        </div>
+      </ChartTouchProvider>
     );
   }
   const isMe = person === view.me;
