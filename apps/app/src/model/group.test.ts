@@ -276,12 +276,12 @@ describe('overlay', () => {
       expect(read([bread, change({ id: 'bar', ...day, entry: complete })])).toStrictEqual({ ids: ['bar', 'bread'], waiting: [], balances: counted });
     });
 
-    it('stays out of the history of the balances read from the operations that count, which ends on the balances of the screen', () => {
+    it('stays out of the balance history of the operations that count, which ends on the balances of the screen', () => {
       // An expense deleted later in the month, so that the history also leaves out what is no longer alive.
       const gone = change({ id: 'gone', date: '2026-12-20', payer: 'm4', deleted: true });
       const { operations, balances } = groupTotals(members, copy([bread, change({ id: 'bar', ...day, entry: opened }), refundOf('bar'), gone]), []);
       const history = balanceHistory(operations);
-      expect(history.map(({ day: stepDay }) => stepDay)).toStrictEqual(['2026-12-01']);
+      expect(history.map((step) => step.day)).toStrictEqual(['2026-12-01']);
       expect(balancesOn(history, '2026-12-31')).toStrictEqual(
         new Map(balances.filter((line) => line.balance !== 0).map((line) => [line.member.id, line.balance])),
       );

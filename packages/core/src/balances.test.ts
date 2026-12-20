@@ -82,7 +82,7 @@ describe('computeBalances', () => {
 });
 
 describe('balanceHistory and balancesOn', () => {
-  // Alice pays 30,00 € for her and Bruno on the 3rd, Bruno 12,00 € for the three of them on the 10th; Carol joins on the 10th.
+  // Alice pays 30.00 for her and Bob on the 3rd, Bob 12.00 for the three of them on the 10th; Carol joins on the 10th.
   const dinner = { date: '2026-03-03', effect: evenly('e1', 'alice', 3000, ['alice', 'bob']) };
   const taxi = { date: '2026-03-10', effect: evenly('e2', 'bob', 1200, ['alice', 'bob', 'carol']) };
   const history = balanceHistory([taxi, dinner]);
@@ -179,6 +179,7 @@ describe('balanceHistory and balancesOn', () => {
           effect: evenly(operationId, payer, total, involved, kind),
         }));
         const steps = balanceHistory(operations);
+        expect(steps.map((step) => step.day)).toStrictEqual([...new Set(generated.map(({ date }) => date))].toSorted());
         const upTo = (last: string) => computeBalances(operations.filter((operation) => operation.date <= last).map(({ effect }) => effect));
         expect(balancesOn(steps, day)).toStrictEqual(upTo(day));
         expect(steps.at(-1)?.balances ?? new Map()).toStrictEqual(upTo('9999-12-31'));

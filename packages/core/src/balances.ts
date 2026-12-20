@@ -1,5 +1,5 @@
 import type { Effect } from './effect.ts';
-import type { MemberId } from './ids.ts';
+import { compareIds, type MemberId } from './ids.ts';
 
 /** What a member paid minus the sum of their shares, the reverse for money received, in cents; positive, the group owes them money. */
 export type Balance = number;
@@ -38,15 +38,16 @@ export interface BalanceStep {
 /**
  * The balances after each day that has operations, oldest first: between two steps they do not change. The last step is `computeBalances` of the
  * same operations, summed the same way; a member is absent from the steps before their first operation, their balance 0 as in `computeBalances`.
+ * The order of the members in a step is not one to show.
  */
 export function balanceHistory(operations: Iterable<DatedEffect>): readonly BalanceStep[] {
-  // ISO days compare as strings.
-  const byDay = [...operations].toSorted((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
+  // ISO days sort by code units.
+  const sorted = [...operations].toSorted((a, b) => compareIds(a.date, b.date));
   const running = new Map<MemberId, Balance>();
   const steps: BalanceStep[] = [];
-  for (const [index, operation] of byDay.entries()) {
+  for (const [index, operation] of sorted.entries()) {
     addEffect(running, operation.effect);
-    if (byDay[index + 1]?.date !== operation.date) {
+    if (sorted[index + 1]?.date !== operation.date) {
       steps.push({ day: operation.date, balances: new Map(running) });
     }
   }
@@ -55,9 +56,12 @@ export function balanceHistory(operations: Iterable<DatedEffect>): readonly Bala
 
 const NO_BALANCES: ReadonlyMap<MemberId, Balance> = new Map();
 
-/** The balances at the end of that ISO day, from `balanceHistory`: those of its last step on or before it, none before the first operation. */
+/**
+ * The balances at the end of that ISO day (`YYYY-MM-DD`, not validated), from `balanceHistory`: those of its last step on or before it, none before
+ * the first operation.
+ */
 export function balancesOn(history: readonly BalanceStep[], day: string): ReadonlyMap<MemberId, Balance> {
-  // Binary search of the first step after the day.
+  // Binary search of the first step after the day; a step is never undefined there, `noUncheckedIndexedAccess` asks for the check.
   let low = 0;
   let high = history.length;
   while (low < high) {
