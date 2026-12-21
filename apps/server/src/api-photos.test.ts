@@ -100,6 +100,7 @@ describe('PUT /api/groups/:token/members/:id/photo', () => {
       photos: true,
       tagTypes: [DEFAULT_TAG_TYPE],
       tags: [],
+      refundThreshold: 5000,
       undo: { version: await v(1), previous: null },
     });
     expect(await keys(id)).toStrictEqual([keyOf(id, 'alice', await v(1))]);

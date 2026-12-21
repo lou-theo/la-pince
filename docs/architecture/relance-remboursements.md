@@ -1,0 +1,92 @@
+# Relance des remboursements
+
+Chaque soir, un membre qui doit plus que le seuil de relance du groupe reçoit un avis qui dit combien il doit et à qui, puis un rappel chaque semaine tant qu'il doit plus (décision [Relance des remboursements](../decisions/relance-des-remboursements.md)).
+
+L'envoi est coupé (`SEND_REFUND_REMINDERS` à `false`, `apps/server/src/refundReminders.ts`) : la passe calcule et journalise ce qu'elle ferait, sans rien écrire ni envoyer, le temps de lire son temps de CPU sur une instance (section Coût).
+
+## Dette et décision
+
+Repères : `debtsOf`, `refundReminderStep`, `packages/core/src/refundReminder.ts`.
+
+La dette d'un membre est le total de ses remboursements suggérés (`from` à ce membre), calculés comme ceux d'une demande de remboursement : `countedEffects`, soldes, `suggestTransfers` avec les invités que `honouredReferents` retient (`suggestedTransfersOf`, [demande-de-remboursement.md](demande-de-remboursement.md)).
+
+Un invité doit au seul membre avec qui il règle ; ce membre doit aux autres sa part et celle de son invité. Un membre à qui l'on doit ne doit rien et n'est jamais relancé.
+
+Les créanciers d'une dette sont rangés du plus gros montant au plus petit, puis dans l'ordre des membres.
+
+`refundReminderStep` décide pour un membre, d'après sa dette, le seuil du jour et l'état de sa relance :
+
+- dette strictement au-dessus du seuil, sans état : passage (`crossed`) ; 50,00 € de dette pour 50,00 € de seuil ne relancent pas, 50,01 € relancent ;
+- au-dessus, avec un dernier avis vieux de 7 jours ou plus (`REFUND_REMINDER_DAYS`) : rappel (`weekly`) ; un soir manqué se rattrape le lendemain, et le rappel suivant compte depuis ce lendemain ;
+- au seuil ou en dessous, avec un état : état effacé (`cleared`), si bien que repasser au-dessus est un nouveau passage ;
+- sinon rien.
+
+Le seuil se lit chaque soir : relevé au-dessus d'une dette, il efface son état ; abaissé sous une dette sans état, il la fait passer.
+
+## Contrat
+
+Repères : `refundThresholdSchema` (`packages/core/src/refundReminder.ts`), `groupResponseSchema` et `groupUpdateSchema` (`packages/core/src/group.ts`), `pushMessageSchema` (`packages/core/src/notifications.ts`).
+
+`refundThreshold`, en centimes entiers, de 1 à `MAX_CENTS` : toujours rendu par le serveur dans le groupe ; absent d'une copie du groupe gardée avant lui, ou illisible, il vaut `DEFAULT_REFUND_THRESHOLD` (5 000, soit 50,00 €).
+
+`PATCH /api/groups/:token` le change, seul ou avec le titre et l'icône ; 0, un nombre négatif, non entier ou au-dessus du plafond répondent `invalid_request`. Comme le titre, la dernière écriture gagne et personne n'est notifié.
+
+Message reçu : `{ type: 'refund_reminder', groupId, kind, amount, creditorNames, creditorCount }`, `kind` à `crossed` ou `weekly`, `amount` la dette en centimes, `creditorNames` les noms des premiers créanciers au moment de l'envoi, tous jusqu'à trois (`MAX_NAMED_CREDITORS`), `creditorCount` leur nombre.
+
+## Serveur
+
+Repères : `apps/server/src/refundReminders.ts`.
+
+### Passe quotidienne
+
+La tâche planifiée de 17:00 UTC (`plannedTask` ; [depense-a-completer.md](depense-a-completer.md), section Automatique) dépose, après les rappels des dépenses à compléter et même si ceux-ci échouent (leur erreur journalisée puis relancée), un message par groupe qui a au moins un téléphone abonné (`queueRefundPasses`), dans la file des notifications : `{ type: 'refund_pass', groupId, day }`, le jour UTC de la tâche. Un groupe sans abonné n'est pas calculé.
+
+Le consommateur de la file (`consumeBatch`) joue chaque passe dans sa propre invocation (un message par lot), et passe les autres messages à l'envoi des notifications ; une passe en échec est rejouée 30 s plus tard, 3 fois au plus.
+
+Une passe (`passRefunds`) lit en un appel à la base les opérations courantes, les membres dans leur ordre d'ajout, les abonnements, le seuil et l'état des relances du groupe, puis décide pour chaque membre.
+
+Un membre sans téléphone abonné garde son état tel quel : son premier téléphone recevra un passage. L'effacement, lui, vaut pour tous.
+
+### État des relances
+
+Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le seuil, avec le jour UTC du passage (`since`) et celui du dernier avis (`last`), en jours depuis 1970 ; la ligne disparaît quand le membre ne doit plus plus que le seuil. `since` ne sert à aucune décision : il garde le jour du passage, pour dire depuis quand une dette dure.
+
+L'état avance dès que la passe décide un avis, que des téléphones le laissent passer ou non : un membre qui a coupé le passage sur tous ses téléphones reçoit quand même son rappel 7 jours après.
+
+Une ligne ne s'écrit que si elle est encore celle lue (insertion sans conflit, mise à jour sur l'ancien `last`) : une passe rejouée le même jour par la file ne renvoie rien. Si la file refuse les avis, les lignes des membres sans message parti reprennent leur valeur d'avant et la passe échoue, pour être rejouée.
+
+Un Worker arrêté entre l'écriture et le dépôt perd les avis du jour plutôt que de les envoyer deux fois, comme les rappels des dépenses à compléter ; un membre dont le premier lot de 100 messages part et le second échoue garde son état, ses autres téléphones sans avis.
+
+Tant que l'envoi est coupé, la table reste vide : le premier soir de l'envoi, toute dette déjà au-dessus du seuil reçoit l'avis de passage.
+
+### Envoi
+
+Un message par téléphone du membre dont les préférences laissent passer l'avis : `belowThreshold` pour un passage, `weeklyBelowThreshold` pour un rappel ([notifications.md](notifications.md), section Préférences). L'adresse de l'instance est celle de l'abonnement, à défaut celle de n'importe quel autre ; un téléphone sans aucune n'a pas de message.
+
+Aucun en-tête `Topic` : le remplacement se fait à l'affichage (section App).
+
+### Journal
+
+Chaque passe écrit une ligne en nombres seulement, sans nom ni montant : `{"refundReminders":"passed","group":…,"sending":false,"operations":…,"above":…,"crossed":…,"weekly":…,"cleared":…,"messages":0}` (`above` : membres au-dessus du seuil, avec ou sans téléphone ; `crossed`, `weekly` : avis décidés pour les membres qui ont un téléphone ; `cleared` : états effacés). La tâche écrit `{"refundReminders":"queued","groups":…}`, une passe en échec `failed` avec son essai.
+
+### Coût
+
+Calcul d'une passe sur le corpus (266 opérations, 14 membres : `countedEffects`, soldes, `debtsOf`), sans D1 ni lecture du JSON, sous Node 24 sur un ordinateur portable : 0,4 ms en médiane sur 2 000 passes répétées, 2 ms au premier appel d'un processus. L'offre gratuite donne 10 ms de CPU par invocation, et chaque passe a la sienne.
+
+Sur l'instance, le temps de CPU, à comparer aux 10 ms, se lit dans Workers Logs : onglet Observability du Worker, ou l'API de requête des journaux, événements filtrés sur `$workers.eventType` à `scheduled` (la tâche) et à `queue` (une passe ou un envoi), champ `$workers.cpuTimeMs` ; la ligne `refundReminders` de la console donne le groupe de chaque passe.
+
+## App
+
+`notificationOf` (`apps/app/src/model/notification.ts`), titré du nom du groupe : « Je dois 99,10 € à Gaspard et Eulalie » pour un passage, « Toujours 99,10 € à rembourser à Gaspard et Eulalie » pour un rappel. Les noms sont joints par `Intl.ListFormat` ; au-delà de trois créanciers, les deux premiers et le nombre des autres (« Gaspard, Eulalie et 3 autres »).
+
+Le toucher ouvre Moi (`/g/<jeton>/moi`), où sont les remboursements suggérés du membre. L'étiquette est propre au groupe, commune aux deux avis : le suivant remplace celui encore affiché.
+
+Le seuil se lit dans le groupe (`refundThreshold`), sans écran pour le changer.
+
+## Tests
+
+Cœur : `refundReminder.test.ts` (dette au centime, invité et son membre, créancier jamais débiteur, ordre des créanciers, corpus égal aux demandes de remboursement ; décision : 50,00 € puis 50,01 €, J+1 à J+6 puis J+7, soir manqué, effacement et nouveau passage, seuil relevé et abaissé ; bornes du seuil), `group.test.ts` et `notifications.test.ts` (contrat).
+
+Serveur : `refundReminders.test.ts` sur la D1 de workerd, file simulée : envoi coupé (aucun message, table vide, journal sans nom), puis envoi forcé pour chaque cas de la décision, invité, préférences par téléphone et abonnement sans préférences, membre sans téléphone, groupe sans abonné, passe rejouée sans doublon, deux passes simultanées, file en échec en entier ou sur son second lot, tâche planifiée quand les rappels échouent ; `api-members.test.ts` : `PATCH` et lecture du seuil, refus ; `api-notifications.test.ts` : la tâche planifiée dans workerd jusqu'au journal du consommateur.
+
+App : `notification.test.ts`, texte, toucher et étiquette des deux avis.

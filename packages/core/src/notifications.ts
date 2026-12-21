@@ -5,6 +5,7 @@ import { type EntryV3, namedMembers } from './entry.ts';
 import { memberNameSchema } from './group.ts';
 import { groupIdSchema, type MemberId, memberIdSchema, type OperationId, operationIdSchema } from './ids.ts';
 import { type Operation, operationEffect, operationTitleSchema } from './operation.ts';
+import { MAX_NAMED_CREDITORS } from './refundReminder.ts';
 
 const noticeFields = { operationId: operationIdSchema, title: operationTitleSchema };
 
@@ -236,6 +237,8 @@ export const MAX_PUSH_NOTICES = 5;
  * subscribed as, each that has an author with their name at the time it was sent. A reminder carries a single notice, the first expense waiting for
  * the member, `count` telling how many do. `refund_request` when a member asks the one the phone is subscribed as to pay them back, with the
  * creditor's name at the time it was sent and the amount of the suggested transfer, in cents.
+ * `refund_reminder` when the member comes to owe more than the group's threshold (`crossed`) or still does a week after (`weekly`), with what they owe
+ * in all, in cents, the names of their first creditors at the time it was sent, the largest first, and how many creditors they have.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
   z
@@ -256,6 +259,20 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
     creditorName: memberNameSchema,
     amount: z.int().positive(),
   }),
+  z
+    .strictObject({
+      type: z.literal('refund_reminder'),
+      groupId: groupIdSchema,
+      kind: z.enum(['crossed', 'weekly']),
+      amount: z.int().positive(),
+      creditorNames: z.array(memberNameSchema).min(1).max(MAX_NAMED_CREDITORS),
+      creditorCount: z.int().positive(),
+    })
+    // Every name up to the most, so that the others a phone counts are never fewer than two.
+    .refine((message) => message.creditorNames.length === Math.min(message.creditorCount, MAX_NAMED_CREDITORS), {
+      message: 'names_not_first_creditors',
+      path: ['creditorNames'],
+    }),
 ]);
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 

@@ -44,8 +44,8 @@ const editMember = (token: string, id: string, body: unknown) => call(token, `/m
 
 const errorOf = async (response: Fetched) => [response.status, apiErrorSchema.parse(await response.json()).error];
 // The raw JSON, as the app's schema would drop a field the server should not send.
-// What every group receives: the type “Catégorie”, without tags.
-const noTags = { tagTypes: [DEFAULT_TAG_TYPE], tags: [] };
+// What every group receives: the type “Catégorie”, without tags, and the threshold of the relaunch of the refunds.
+const groupDefaults = { tagTypes: [DEFAULT_TAG_TYPE], tags: [], refundThreshold: 5000 };
 const groupOf = async (response: Fetched) => [response.status, await response.json()];
 const read = async (token: string) => (await server.fetch(`/api/groups/${token}`)).json();
 const names = async (token: string) => ((await read(token)) as { members: { name: string }[] }).members.map((member) => member.name);
@@ -68,7 +68,7 @@ describe('PATCH /api/groups/:token', () => {
         { id: 'bob', name: 'BOB' },
       ],
       photos: true,
-      ...noTags,
+      ...groupDefaults,
     };
     expect(await groupOf(await renameGroup(token, { title: '  Week-end at the sea \n' }))).toStrictEqual([200, expected]);
     expect(await read(token)).toStrictEqual(expected);
@@ -82,10 +82,24 @@ describe('PATCH /api/groups/:token', () => {
     ['an unknown field', { title: 'Trip', token: 'x' }],
     ['nothing to change', {}],
     ['an icon that is not an emoji', { icon: 'Trip' }],
+    ['a threshold of nothing', { refundThreshold: 0 }],
+    ['a threshold below zero', { refundThreshold: -100 }],
+    ['a threshold that is not whole cents', { refundThreshold: 50.5 }],
+    ['a threshold above the cap of an amount', { refundThreshold: 10_000_000_000 }],
   ])('refuses %s', async (_, body) => {
     const { token } = await newGroup();
     expect(await errorOf(await renameGroup(token, body))).toStrictEqual([400, 'invalid_request']);
-    expect(await read(token)).toMatchObject({ title: 'Trip' });
+    expect(await read(token)).toMatchObject({ title: 'Trip', refundThreshold: 5000 });
+  });
+
+  it('sets the threshold of the refunds in cents, kept through a renaming, from one cent to the cap of an amount', async () => {
+    const { token } = await newGroup();
+    expect(await groupOf(await renameGroup(token, { refundThreshold: 2501 }))).toMatchObject([200, { title: 'Trip', refundThreshold: 2501 }]);
+    await renameGroup(token, { title: 'Chalet' });
+    expect(await read(token)).toMatchObject({ title: 'Chalet', refundThreshold: 2501 });
+    for (const refundThreshold of [1, 9_999_999_999]) {
+      expect(await groupOf(await renameGroup(token, { refundThreshold }))).toMatchObject([200, { refundThreshold }]);
+    }
   });
 
   it('sets the icon, keeps it through a renaming, and removes it with null', async () => {
@@ -104,7 +118,7 @@ describe('PATCH /api/groups/:token', () => {
           { id: 'bob', name: 'BOB' },
         ],
         photos: true,
-        ...noTags,
+        ...groupDefaults,
       },
     ]);
   });
@@ -135,7 +149,7 @@ describe('POST /api/groups/:token/members', () => {
         { id: 'aaron', name: 'Aaron' },
       ],
       photos: true,
-      ...noTags,
+      ...groupDefaults,
     };
     expect(await groupOf(await addMember(token, { id: 'aaron', name: ' Aaron ' }))).toStrictEqual([201, expected]);
     expect(await read(token)).toStrictEqual(expected);
@@ -240,7 +254,7 @@ describe('PATCH /api/groups/:token/members/:id', () => {
           { id: 'carol', name: 'CAROL' },
         ],
         photos: true,
-        ...noTags,
+        ...groupDefaults,
       },
     ]);
     // Operations name members by id: the same changes, so the same balances.
@@ -297,7 +311,7 @@ describe('payment methods of a member', () => {
           { id: 'bob', name: 'BOB' },
         ],
         photos: true,
-        ...noTags,
+        ...groupDefaults,
       },
     ]);
     expect((await editMember(token, 'alice', { paymentMethods: [wero] })).status).toBe(200);
@@ -503,7 +517,7 @@ describe('a re-import after editing in the app', () => {
       ],
       icon: '🏔️',
       photos: true,
-      ...noTags,
+      ...groupDefaults,
     });
     expect(await positions(id)).toStrictEqual({ alice: 0, bob: 1, gus: 2, hal: 3 });
   });

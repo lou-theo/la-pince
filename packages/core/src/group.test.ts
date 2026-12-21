@@ -72,6 +72,12 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse({ ...group, preview: { ...preview, drawing: 0 } })).toStrictEqual({ ...group, preview: undefined });
   });
 
+  it('keeps the threshold of the refunds, absent from a copy saved before it, and reads one it cannot read as none', () => {
+    expect(groupResponseSchema.parse({ ...group, refundThreshold: 5001 })).toStrictEqual({ ...group, refundThreshold: 5001 });
+    expect(groupResponseSchema.parse(group).refundThreshold).toBeUndefined();
+    expect(groupResponseSchema.parse({ ...group, refundThreshold: 0 }).refundThreshold).toBeUndefined();
+  });
+
   it('keeps the payment methods of a member and who it settles with', () => {
     const member = { id: 'gus', name: 'Gus', paymentMethods: [{ type: 'wero', phone: '0612345678' }], settlesWith: 'alice' };
     const withGuest = { ...group, members: [...group.members, member] };
@@ -193,8 +199,19 @@ describe('groupUpdateSchema', () => {
     ['an unknown field', { title: 'Trip', members: [] }],
     ['nothing to change', {}],
     ['an icon that is not an emoji', { icon: 'Trip' }],
+    ['a threshold of nothing', { refundThreshold: 0 }],
+    ['a threshold below zero', { refundThreshold: -5000 }],
+    ['a threshold that is not whole cents', { refundThreshold: 50.5 }],
+    ['a threshold above the cap of an amount', { refundThreshold: 10_000_000_000 }],
+    ['a threshold in euros', { refundThreshold: '50' }],
   ])('rejects %s', (_, request) => {
     expect(groupUpdateSchema.safeParse(request).success).toBe(false);
+  });
+
+  it('takes the threshold of the refunds alone, from one cent to the cap of an amount', () => {
+    for (const refundThreshold of [1, 5001, 9_999_999_999]) {
+      expect(groupUpdateSchema.parse({ refundThreshold })).toStrictEqual({ refundThreshold });
+    }
   });
 });
 
