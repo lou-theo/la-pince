@@ -313,8 +313,8 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   }
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
-  // Read again at each change of the day or the tags until the first touch, not at each key typed elsewhere: it goes through all the group's
-  // operations. A day half typed counts as today, and an expense being modified is left out of its own history.
+  // Read again when the day, the tags or the group change, until the first touch, not at each key typed elsewhere: it goes through all the
+  // group's operations. A day half typed counts as today, and an expense being modified is left out of its own history.
   const day = /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today;
   const probeTags: RevisionTags | undefined = frozen === undefined ? tags.saved(state) : undefined;
   const probeKey = JSON.stringify(probeTags);

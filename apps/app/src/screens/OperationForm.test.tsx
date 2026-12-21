@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
-import { openAsBruno as openGroup } from '../testing/group.ts';
+import { openAsBruno as openGroup, testTaggedGroup } from '../testing/group.ts';
 import { spoken } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-form-tests-0123456789';
@@ -1261,6 +1261,32 @@ describe('probable participants', () => {
     await openAsBruno('/operations/b/modifier', { group, withoutShopping: true, more: shared });
     // Denis shares only the expense itself: Chloé alone shared another with me.
     expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
+  });
+
+  it('reads the sections again with the tags chosen', async () => {
+    const two = (id: string, date: string, other: string, tags = {}) =>
+      change({
+        id,
+        date,
+        payer: 'm2',
+        lines: [
+          ['m2', 100],
+          [other, 100],
+        ],
+        tags,
+      });
+    const { user } = await openAsBruno('/nouvelle-depense', {
+      group: { ...group, tagTypes: testTaggedGroup.tagTypes, tags: testTaggedGroup.tags },
+      withoutShopping: true,
+      more: [two('c', '2026-11-01', 'm3', { category: 't-groceries' }), two('d1', '2026-11-02', 'm4'), two('d2', '2026-11-03', 'm4')],
+    });
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Denis', 'Chloé']);
+    // « Courses » chosen: Chloé's expense in common weighs 1 + 2, over Denis's two.
+    await user.click(within(screen.getByRole('group', { name: 'Étiquettes' })).getByRole('button', { name: 'Ajouter une étiquette' }));
+    const sheet = screen.getByRole('dialog', { name: 'Étiquettes' });
+    await user.click(within(within(sheet).getByRole('region', { name: 'Catégorie une au choix' })).getByRole('button', { name: 'Courses' }));
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé', 'Denis']);
   });
 
   it('keeps a single grid for a group that holds in the section', async () => {
