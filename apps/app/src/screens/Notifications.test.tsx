@@ -116,20 +116,30 @@ function server({
 }
 
 /** My page's line and the screen of the notifications, as the group's screens show them: one check for both, as who I am. */
-function Shown({ as, title = 'Week-end', platform }: { readonly as: string; readonly title?: string; readonly platform: PushPlatform }) {
+function Shown({
+  as,
+  title = 'Week-end',
+  threshold = 5_000,
+  platform,
+}: {
+  readonly as: string;
+  readonly title?: string;
+  readonly threshold?: number;
+  readonly platform: PushPlatform;
+}) {
   const notifications = useGroupNotifications({ token, as: { title, member: member(as) }, platform });
   return (
     <>
       <NotificationsLine notifications={notifications} />
-      <Notifications title={title} notifications={notifications} />
+      <Notifications title={title} threshold={threshold} notifications={notifications} />
     </>
   );
 }
 
-function show(client: ReturnType<typeof server>['client'], platform: PushPlatform, as = 'm1', title = 'Week-end') {
-  const element = (id: string, named: string) => (
+function show(client: ReturnType<typeof server>['client'], platform: PushPlatform, as = 'm1', title = 'Week-end', threshold = 5_000) {
+  const element = (id: string, named: string, cents = threshold) => (
     <ApiClientContext value={client}>
-      <Shown as={id} title={named} platform={platform} />
+      <Shown as={id} title={named} threshold={cents} platform={platform} />
     </ApiClientContext>
   );
   const { rerender } = render(element(as, title));
@@ -140,6 +150,10 @@ function show(client: ReturnType<typeof server>['client'], platform: PushPlatfor
     // The group renamed by a synchronization: the check starts again.
     rename: (named: string) => {
       rerender(element(as, named));
+    },
+    // The threshold of the group changed by a synchronization.
+    setThreshold: (cents: number) => {
+      rerender(element(as, title, cents));
     },
   };
 }
@@ -234,6 +248,38 @@ describe('notifications of a group', () => {
     await waitFor(async () => {
       expect((await saved())[0]?.preferences).toStrictEqual({ ...chosen, concerning: 'added' });
     });
+  });
+
+  it('names the threshold of the group in the settings of the refunds, and saves each of their boxes at its touch', async () => {
+    const api = server();
+    await remember('phone', 'm1', { preferences: { weeklyBelowThreshold: false } });
+    const shown = show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform, 'm1', 'Week-end', 2_550);
+    await expectReceiving(true);
+    const refunds = within(screen.getByRole('region', { name: 'Remboursements' }));
+    expect(
+      refunds.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.labels?.[0]?.textContent.replace(/\s/g, ' '), input.checked]),
+    ).toStrictEqual([
+      ['Je dois plus de 25,50 €', true],
+      ['Rappel chaque semaine', false],
+      ['Demandes reçues', true],
+    ]);
+    expect(refunds.getByText('Seuil de 25,50 € réglé dans Le groupe.')).toBeDefined();
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+
+    fireEvent.click(refunds.getByRole('checkbox', { name: /^Je dois plus de 25,50\s€$/ }));
+    fireEvent.click(refunds.getByRole('checkbox', { name: 'Rappel chaque semaine' }));
+    fireEvent.click(refunds.getByRole('checkbox', { name: 'Demandes reçues' }));
+    const chosen = { ...defaults, belowThreshold: false, weeklyBelowThreshold: true, refundRequests: false };
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual(chosen);
+    });
+    expect((api.writes().at(-1)?.body as { preferences: object }).preferences).toStrictEqual(chosen);
+
+    shown.setThreshold(10_000);
+    expect(screen.getByRole('checkbox', { name: /^Je dois plus de 100,00\s€$/ })).toBeDefined();
+    expect(screen.getByText(/^Seuil de 100,00\s€ réglé dans Le groupe\.$/)).toBeDefined();
   });
 
   it('keeps on the phone a setting the server did not get, says so, and sends it at the next opening', async () => {

@@ -467,7 +467,7 @@ export function GroupHome({
           <You view={view} />
         </Route>
         <Route path="/moi/notifications">
-          <Notifications title={group.title} notifications={phoneNotifications} />
+          <Notifications title={group.title} threshold={view.refundThreshold} notifications={phoneNotifications} />
         </Route>
         <Route path="/moi/groupe">
           <GroupMembers view={view} />
