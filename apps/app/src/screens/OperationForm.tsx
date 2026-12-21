@@ -1,4 +1,4 @@
-import type { Member, MemberId, SuggestionSources } from '@la-pince/core';
+import type { Member, MemberId, RevisionTags, SuggestionSources } from '@la-pince/core';
 import { type ChangeEvent, type ReactNode, type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 
@@ -313,16 +313,21 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   }
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
-  // Read again at each change of the day or the tags until the first touch; a day half typed counts as today, and an expense being modified is
-  // left out of its own history.
-  const probable = probableMembers(
-    view.members,
-    view.me,
-    editing ? view.operations.filter((operation) => operation.id !== initial.id) : view.operations,
-    {
-      day: /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today,
-      tags: tags.saved(state),
-    },
+  // Read again at each change of the day or the tags until the first touch, not at each key typed elsewhere: it goes through all the group's
+  // operations. A day half typed counts as today, and an expense being modified is left out of its own history.
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today;
+  const probeTags: RevisionTags | undefined = frozen === undefined ? tags.saved(state) : undefined;
+  const probeKey = JSON.stringify(probeTags);
+  const probable = useMemo(
+    () =>
+      probeTags === undefined
+        ? undefined
+        : probableMembers(view.members, view.me, editing ? view.operations.filter((operation) => operation.id !== initial.id) : view.operations, {
+            day,
+            tags: probeTags,
+          }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react-x/exhaustive-deps -- `probeTags` is a new object at each render: `probeKey` stands for its content.
+    [view.members, view.me, view.operations, editing, initial.id, day, probeKey],
   );
   const sections = frozen === undefined ? probable : frozen === null ? undefined : keptSections(members, frozen);
   const freeze = () => {
