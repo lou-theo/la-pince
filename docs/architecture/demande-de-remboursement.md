@@ -97,7 +97,7 @@ Si la copie du téléphone ne connaît pas encore les moyens du créancier, la f
 
 ### Réglage
 
-« Demandes reçues », seule case de la section Remboursements de l'écran des notifications, laisse passer ou non `refundRequests` ([notifications.md](notifications.md)).
+« Demandes reçues », dernière case de la section Remboursements de l'écran des notifications, laisse passer ou non `refundRequests` ([notifications.md](notifications.md)).
 
 ## Tests
 

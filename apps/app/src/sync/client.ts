@@ -219,6 +219,8 @@ export interface ApiClient {
   readonly renameGroup: (token: string, title: string) => Promise<ApiResult<GroupResponse, GroupEditError>>;
   /** Sets the icon of the group, `null` removing it; gives the whole group. */
   readonly setIcon: (token: string, icon: Emoji | null) => Promise<ApiResult<GroupResponse, GroupEditError>>;
+  /** Sets the threshold of the relaunch of the refunds, in cents; gives the whole group. */
+  readonly setRefundThreshold: (token: string, refundThreshold: number) => Promise<ApiResult<GroupResponse, GroupEditError>>;
   /**
    * Adds a member at the end of the list; gives the whole group. The id is drawn once, when the sheet to add a member opens, and sent again with each
    * new try: a request whose answer was lost then finds the member it created instead of adding a second one.
@@ -473,6 +475,9 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async setIcon(token, icon) {
       return read(groupUrl(token), groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { icon }));
+    },
+    async setRefundThreshold(token, refundThreshold) {
+      return read(groupUrl(token), groupResponseSchema, EDIT_ERRORS, sendJson('PATCH', { refundThreshold }));
     },
     async addMember(token, member) {
       return read(`${groupUrl(token)}/members`, groupResponseSchema, EDIT_ERRORS, sendJson('POST', member));

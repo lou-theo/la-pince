@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { formatCents } from '../model/money.ts';
 import { type ChosenPreferences, expenseBoxes, type ExpenseNotices, withAdded, withChanged } from '../model/notificationSettings.ts';
 import { Checkbox } from './Checkbox.tsx';
 import { Chevron } from './Chevron.tsx';
@@ -50,6 +51,8 @@ export function NotificationsLine({ notifications }: { readonly notifications: G
 
 interface NotificationsProps {
   readonly title: string;
+  /** The threshold of the relaunch of the refunds of the group, in cents, which the settings of the refunds name. */
+  readonly threshold: number;
   readonly notifications: GroupNotifications;
 }
 
@@ -58,7 +61,7 @@ interface NotificationsProps {
  * saved at its touch. Blocked in the browser, or on an iPhone outside the app of its home screen, a text says why in place of the switch, the
  * iPhone's guide one touch away. Nothing below the bar where the instance or the browser offers no notifications.
  */
-export function Notifications({ title, notifications }: NotificationsProps): ReactNode {
+export function Notifications({ title, threshold, notifications }: NotificationsProps): ReactNode {
   const { status, message } = notifications;
   return (
     <>
@@ -82,7 +85,9 @@ export function Notifications({ title, notifications }: NotificationsProps): Rea
       <p className={styles.message} aria-live="polite">
         {message}
       </p>
-      {status === 'on' ? <Settings preferences={notifications.preferences} onChoose={(chosen) => void notifications.choose(chosen)} /> : null}
+      {status === 'on' ? (
+        <Settings threshold={threshold} preferences={notifications.preferences} onChoose={(chosen) => void notifications.choose(chosen)} />
+      ) : null}
     </>
   );
 }
@@ -111,11 +116,20 @@ function Receive({ notifications }: { readonly notifications: GroupNotifications
   );
 }
 
-function Settings({ preferences, onChoose }: { readonly preferences: ChosenPreferences; readonly onChoose: (chosen: ChosenPreferences) => void }) {
+function Settings({
+  threshold,
+  preferences,
+  onChoose,
+}: {
+  readonly threshold: number;
+  readonly preferences: ChosenPreferences;
+  readonly onChoose: (chosen: ChosenPreferences) => void;
+}) {
   const expenses = useId();
   const toComplete = useId();
   const refunds = useId();
-  const box = (key: 'toComplete' | 'completed' | 'reminders' | 'refundRequests', label: string) => (
+  const amount = formatCents(threshold);
+  const box = (key: 'toComplete' | 'completed' | 'reminders' | 'belowThreshold' | 'weeklyBelowThreshold' | 'refundRequests', label: string) => (
     <li>
       <label className={styles.setting}>
         <span className={me.rowText}>{label}</span>
@@ -166,7 +180,12 @@ function Settings({ preferences, onChoose }: { readonly preferences: ChosenPrefe
         <h2 id={refunds} className={me.sectionTitle}>
           {m.notifications_refunds()}
         </h2>
-        <ul className={me.card}>{box('refundRequests', m.notifications_refund_requests())}</ul>
+        <ul className={me.card}>
+          {box('belowThreshold', m.notifications_below_threshold({ amount }))}
+          {box('weeklyBelowThreshold', m.notifications_weekly_below_threshold())}
+          {box('refundRequests', m.notifications_refund_requests())}
+        </ul>
+        <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_threshold_hint({ amount })}</p>
       </section>
     </>
   );

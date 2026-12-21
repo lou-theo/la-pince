@@ -498,6 +498,105 @@ describe('icon of the group', () => {
   });
 });
 
+describe('threshold of the relaunch of the refunds', () => {
+  const line = () => screen.getByRole('button', { name: 'Relancer qui doit plus de' });
+  const sheet = () => screen.getByRole('dialog', { name: 'Relance des remboursements' });
+  const field = () => within(sheet()).getByRole<HTMLInputElement>('textbox', { name: 'Relancer qui doit plus de' });
+  const lineValue = () =>
+    line()
+      .querySelector(`#${CSS.escape(line().getAttribute('aria-describedby') ?? '')}`)
+      ?.textContent.replace(/\s/g, ' ');
+
+  it('opens a sheet on the threshold, saves the one typed in cents, closes, and opens again on it', async () => {
+    const { user, edits } = await open('/moi/groupe');
+    expect(lineValue()).toBe('50,00 €');
+    await user.click(line());
+    expect(field().value).toBe('50,00');
+    expect(document.activeElement).toBe(field());
+    await user.clear(field());
+    await user.type(field(), '25,5');
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(lineValue()).toBe('25,50 €');
+    expect(edits).toStrictEqual([{ method: 'PATCH', url: '', body: { refundThreshold: 2_550 } }]);
+
+    await user.click(line());
+    expect(field().value).toBe('25,50');
+    // Unchanged: closed without a request.
+    await user.type(field(), '{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(edits).toHaveLength(1);
+  });
+
+  it('shows the threshold the group holds', async () => {
+    await open('/moi/groupe', { group: groupResponseSchema.parse({ ...testGroup, refundThreshold: 12_345 }) });
+    expect(lineValue()).toBe('123,45 €');
+  });
+
+  it('refuses an empty, unreadable or zero threshold on the phone, said once « Enregistrer » is touched, then as the person types', async () => {
+    const { user, edits } = await open('/moi/groupe');
+    await user.click(line());
+    await user.clear(field());
+    expect(within(sheet()).queryByText('Indique le montant.')).toBeNull();
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }));
+    expect(within(sheet()).getByText('Indique le montant.')).toBeDefined();
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    await user.type(field(), '0');
+    expect(within(sheet()).getByText(/^Le montant doit dépasser 0,00/)).toBeDefined();
+    await user.type(field(), ',001');
+    expect(within(sheet()).getByText('Montant illisible : écris par exemple 12,50.')).toBeDefined();
+    await user.type(field(), '{Enter}');
+    expect(sheet()).toBeDefined();
+    expect(edits).toStrictEqual([]);
+  });
+
+  it('keeps what was typed when the network fails, to try again', async () => {
+    let down = true;
+    const { user, edits } = await open('/moi/groupe', { fail: () => down });
+    await user.click(line());
+    await user.clear(field());
+    await user.type(field(), '80{Enter}');
+    expect((await within(sheet()).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
+    expect(field().value).toBe('80');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    down = false;
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(lineValue()).toBe('80,00 €');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(edits.map((sent) => sent.body)).toStrictEqual([{ refundThreshold: 8_000 }, { refundThreshold: 8_000 }]);
+  });
+});
+
+describe('threshold sheet closed while its threshold is sent', () => {
+  it('leaves alone the sheet opened again before the answer: neither closed nor blocked by it', async () => {
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, edits } = await open('/moi/groupe', { hold });
+    const line = () => screen.getByRole('button', { name: 'Relancer qui doit plus de' });
+    const sheet = () => screen.getByRole('dialog', { name: 'Relance des remboursements' });
+    await user.click(line());
+    const field = within(sheet()).getByRole('textbox', { name: 'Relancer qui doit plus de' });
+    await user.clear(field);
+    await user.type(field, '80{Enter}');
+    expect(within(sheet()).getByRole('button', { name: 'Envoi…' })).toBeDefined();
+    // Chrome closes a modal dialog at a second Escape, whatever its `cancel` does.
+    act(() => {
+      sheet().closest('dialog')?.close();
+    });
+    await user.click(line());
+    expect(within(sheet()).getByRole('button', { name: 'Enregistrer' })).toBeDefined();
+    release(undefined);
+    await waitFor(() => {
+      expect(line().textContent).toContain('80,00');
+    });
+    expect(screen.getByRole('dialog', { name: 'Relance des remboursements' })).toBeDefined();
+    expect(edits).toHaveLength(1);
+  });
+});
+
 describe('without network', () => {
   it('lets every edit through when the browser says offline but the server answers, as Chrome on macOS stuck offline', async () => {
     browserSaysOffline();
@@ -533,6 +632,7 @@ describe('without network', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer le groupe' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ajouter un membre' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Icône du groupe' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Relancer qui doit plus de' }).disabled).toBe(true);
     await user.click(screen.getByRole('link', { name: 'Alice' }));
     expect(screen.getByText(offline)).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Renommer Alice' }).disabled).toBe(true);

@@ -52,6 +52,8 @@ export interface GroupEdit {
   readonly renameGroup: (title: string) => Promise<EditResult>;
   /** Sets the icon of the group, `null` removing it, the mascot showing again. */
   readonly setIcon: (icon: Emoji | null) => Promise<EditResult>;
+  /** Sets the threshold of the relaunch of the refunds, in cents. */
+  readonly setRefundThreshold: (cents: number) => Promise<EditResult>;
   /** Adds a member whose id was drawn when the sheet to add one opened, sent again with each try. */
   readonly addMember: (member: NewMember) => Promise<EditResult>;
   /** Changes fields of a member: their name, their payment methods (the whole list), who they settle with. */
@@ -136,6 +138,8 @@ export interface GroupView {
   readonly title: string;
   /** Icon of the group as stored, `undefined` for none; shown resolved (`iconOf`). */
   readonly icon: Emoji | undefined;
+  /** Threshold of the relaunch of the refunds, in cents: who owes more than it is invited to pay back (`thresholdOf`). */
+  readonly refundThreshold: number;
   readonly edit: GroupEdit;
   readonly reminders: GroupReminders;
   readonly refundRequests: GroupRefundRequests;

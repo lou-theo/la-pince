@@ -334,6 +334,12 @@ describe('editing the group', () => {
     expect(await client.setIcon('another-token-of-the-client-tests-0123', null)).toStrictEqual({ ok: false, error: 'group_not_found' });
   });
 
+  it('sets the threshold of the relaunch of the refunds in cents, giving the whole group back', async () => {
+    const client = createApiClient(fakeServer({ token, group }).fetch);
+    expect(await client.setRefundThreshold(token, 2_550)).toStrictEqual({ ok: true, value: { ...group, refundThreshold: 2_550 } });
+    expect(await client.setRefundThreshold(token, 0)).toStrictEqual({ ok: false, error: 'invalid_request' });
+  });
+
   it('passes on the errors of the edit routes, and refuses an answer outside the contract', async () => {
     const client = createApiClient(fakeServer({ token, group }).fetch);
     expect(await client.addMember(token, newMemberSchema.parse({ id: 'm9', name: 'alice' }))).toStrictEqual({
