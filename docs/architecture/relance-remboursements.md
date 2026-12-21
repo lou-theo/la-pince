@@ -47,7 +47,7 @@ Un membre sans téléphone abonné garde son état tel quel, et le reprend avec 
 
 ### État des relances
 
-Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le seuil, avec le jour UTC du passage (`since`) et celui du dernier avis (`last`), en jours depuis 1970 ; la ligne disparaît quand le membre ne doit plus plus que le seuil. `since` ne sert à aucune décision : il garde le jour du passage, pour dire depuis quand une dette dure.
+Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le seuil, avec le jour UTC du passage (`since`) et celui du dernier avis (`last`), en jours depuis 1970 ; la ligne disparaît au premier soir où le membre ne doit plus plus que le seuil et où son groupe a un téléphone abonné. `since` ne sert à aucune décision : il garde le jour du passage, pour dire depuis quand une dette dure.
 
 L'état avance dès que la passe décide un avis, que des téléphones le laissent passer ou non : un membre qui a coupé le passage sur tous ses téléphones reçoit quand même son rappel 7 jours après.
 
@@ -65,7 +65,7 @@ Aucun en-tête `Topic` : le remplacement se fait à l'affichage (section App).
 
 ### Journal
 
-Chaque passe écrit une ligne en nombres seulement, sans nom ni montant : `{"refundReminders":"passed","group":…,"operations":…,"above":…,"crossed":…,"weekly":…,"cleared":…,"messages":…}` (`above` : membres au-dessus du seuil, avec ou sans téléphone ; `crossed`, `weekly` : avis décidés pour les membres qui ont un téléphone ; `cleared` : états effacés ; `messages` : messages déposés dans la file, un par téléphone qui laisse passer l'avis). La tâche écrit `{"refundReminders":"queued","groups":…}`, une passe en échec `failed` avec son essai.
+Chaque passe écrit une ligne en nombres seulement, sans nom ni montant : `{"refundReminders":"passed","group":…,"operations":…,"above":…,"crossed":…,"weekly":…,"cleared":…,"messages":…}` (`above` : membres au-dessus du seuil, avec ou sans téléphone ; `crossed`, `weekly` : avis décidés pour les membres qui ont un téléphone ; `cleared` : effacements décidés ; `messages` : messages déposés dans la file, un par téléphone qui laisse passer l'avis). La tâche écrit `{"refundReminders":"queued","groups":…}`, une passe en échec `failed` avec son essai.
 
 ### Coût
 
