@@ -73,7 +73,6 @@ import { readJson } from './json.ts';
 import { addMember, readMembers, updateMember } from './members.ts';
 import {
   deleteSubscription,
-  deliverBatch,
   hasMember,
   log,
   type NotificationEnv,
@@ -85,8 +84,9 @@ import {
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
 import { previewTags } from './preview.ts';
 import { dropPreview, readPreview, readPreviewImage, setPreview } from './previews.ts';
+import { consumeBatch, plannedTask } from './refundReminders.ts';
 import { type AskedRefunds, refundRequestsOf, requestRefund } from './refundRequests.ts';
-import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
+import { remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
 import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag, updateTagType } from './tags.ts';
@@ -130,7 +130,10 @@ async function findGroup(context: AppContext): Promise<GroupId | undefined> {
 
 async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
   const db = drizzle(env.DB);
-  const [group] = await db.select({ title: groups.title, icon: groups.icon, preview: groups.preview }).from(groups).where(eq(groups.id, groupId));
+  const [group] = await db
+    .select({ title: groups.title, icon: groups.icon, preview: groups.preview, refundThreshold: groups.refundThreshold })
+    .from(groups)
+    .where(eq(groups.id, groupId));
   const rows = await db
     .select({ id: members.id, name: members.name, photo: members.photo, paymentMethods: members.paymentMethods, settlesWith: members.settlesWith })
     .from(members)
@@ -169,6 +172,7 @@ async function readGroup(env: Env, groupId: GroupId): Promise<GroupResponse> {
     tags,
     // Left out until a phone sends one, and on an instance without photos, whose KV would hold it.
     ...(preview === undefined ? {} : { preview }),
+    ...(group === undefined ? {} : { refundThreshold: group.refundThreshold }),
   };
 }
 
@@ -215,7 +219,7 @@ app.put(
 );
 
 // The routes that edit the group answer with the whole group, as `GET` does, so that the phone shows what the server holds. The last write wins
-// when two phones change the same field; neither an added member nor a change of title, name or icon notifies anyone.
+// when two phones change the same field; neither an added member nor a change of title, name, icon or threshold notifies anyone.
 app.patch('/api/groups/:token', async (context) => {
   const update = groupUpdateSchema.safeParse(await context.req.json().catch(() => undefined));
   if (!update.success) {
@@ -225,11 +229,15 @@ app.patch('/api/groups/:token', async (context) => {
   if (groupId === undefined) {
     return apiError(context, 'group_not_found', 404);
   }
-  const { title, icon } = update.data;
+  const { title, icon, refundThreshold } = update.data;
   const db = drizzle(context.env.DB);
   await db
     .update(groups)
-    .set({ ...(title === undefined ? {} : { title }), ...(icon === undefined ? {} : { icon: icon === null ? null : JSON.stringify(icon) }) })
+    .set({
+      ...(title === undefined ? {} : { title }),
+      ...(icon === undefined ? {} : { icon: icon === null ? null : JSON.stringify(icon) }),
+      ...(refundThreshold === undefined ? {} : { refundThreshold }),
+    })
     .where(eq(groups.id, groupId));
   return context.json(await readGroup(context.env, groupId));
 });
@@ -1010,8 +1018,6 @@ app.get('/g/*', async (context) => {
 export default {
   fetch: app.fetch,
   // Called by the `triggers` of the config. The time planned rather than the clock, so that a local run can play another day.
-  scheduled: async (controller, env) => {
-    await remindAutomatically(notifierOf(env), controller.scheduledTime);
-  },
-  queue: (batch, env) => deliverBatch(batch, env, (endpoint, init) => fetch(endpoint, init)),
+  scheduled: (controller, env) => plannedTask(notifierOf(env), controller.scheduledTime),
+  queue: (batch, env) => consumeBatch(batch, env, (endpoint, init) => fetch(endpoint, init)),
 } satisfies ExportedHandler<Env>;

@@ -10,6 +10,8 @@ export const groups = sqliteTable('groups', {
   icon: text('icon'),
   // Picture of the link's preview, drawn by a phone (`groupPreviewSchema`), in JSON; null until a phone sends one. Its bytes live in KV (`previews.ts`).
   preview: text('preview'),
+  // Threshold of the relaunch of the refunds, in cents (`refundThresholdSchema`): a member who owes more than it is invited to pay back.
+  refundThreshold: integer('refund_threshold').notNull().default(5000),
 });
 
 export const members = sqliteTable(
@@ -215,4 +217,19 @@ export const refundRequests = sqliteTable(
     previousRequestedAt: integer('previous_requested_at'),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.creditorId, table.debtorId] })],
+);
+
+// Where the relaunch of each member who owes more than the group's threshold stands (`refundReminders.ts`); the line goes once they no longer do.
+export const refundReminders = sqliteTable(
+  'refund_reminders',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    memberId: text('member_id').notNull(),
+    // UTC day the member came to owe more than the threshold, and day of their last notice, in days since the epoch.
+    since: integer('since').notNull(),
+    last: integer('last').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.memberId] })],
 );
