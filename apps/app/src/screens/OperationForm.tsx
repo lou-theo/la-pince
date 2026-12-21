@@ -368,6 +368,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
       }
       text={lostQuestion.length === 1 ? m.saved_add_lost_text_one() : m.saved_add_lost_text()}
       submit={m.saved_add_lost_remove()}
+      tone="danger"
       other={{
         label: lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep(),
         onClick: () => {
