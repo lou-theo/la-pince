@@ -2,8 +2,6 @@
 
 Chaque soir, un membre qui doit plus que le seuil de relance du groupe reçoit un avis qui dit combien il doit et à qui, puis un rappel chaque semaine tant qu'il doit plus (décision [Relance des remboursements](../decisions/relance-des-remboursements.md)).
 
-L'envoi est coupé (`SEND_REFUND_REMINDERS` à `false`, `apps/server/src/refundReminders.ts`) : la passe calcule et journalise ce qu'elle ferait, sans rien écrire ni envoyer, le temps de lire son temps de CPU sur une instance (section Coût).
-
 ## Dette et décision
 
 Repères : `debtsOf`, `refundReminderStep`, `packages/core/src/refundReminder.ts`.
@@ -45,19 +43,19 @@ Le consommateur de la file (`consumeBatch`) joue chaque passe dans sa propre inv
 
 Une passe (`passRefunds`) lit en un appel à la base les opérations courantes, les membres dans leur ordre d'ajout, les abonnements, le seuil et l'état des relances du groupe, puis décide pour chaque membre.
 
-Un membre sans téléphone abonné garde son état tel quel : son premier téléphone recevra un passage. L'effacement, lui, vaut pour tous.
+Un membre sans téléphone abonné garde son état tel quel, et le reprend avec son prochain téléphone : un passage s'il n'avait pas d'état, sinon le rappel qui suit son dernier avis. L'effacement, lui, vaut pour tous les membres d'un groupe qui a au moins un téléphone abonné.
 
 ### État des relances
 
-Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le seuil, avec le jour UTC du passage (`since`) et celui du dernier avis (`last`), en jours depuis 1970 ; la ligne disparaît quand le membre ne doit plus plus que le seuil. `since` ne sert à aucune décision : il garde le jour du passage, pour dire depuis quand une dette dure.
+Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le seuil, avec le jour UTC du passage (`since`) et celui du dernier avis (`last`), en jours depuis 1970 ; la ligne disparaît au premier soir où le membre ne doit plus plus que le seuil et où son groupe a un téléphone abonné. `since` ne sert à aucune décision : il garde le jour du passage, pour dire depuis quand une dette dure.
 
 L'état avance dès que la passe décide un avis, que des téléphones le laissent passer ou non : un membre qui a coupé le passage sur tous ses téléphones reçoit quand même son rappel 7 jours après.
 
-Une ligne ne s'écrit que si elle est encore celle lue (insertion sans conflit, mise à jour sur l'ancien `last`) : une passe rejouée le même jour par la file ne renvoie rien. Si la file refuse les avis, les lignes des membres sans message parti reprennent leur valeur d'avant et la passe échoue, pour être rejouée.
+Une ligne ne s'écrit ou ne s'efface que si elle est encore celle lue (insertion sans conflit, mise à jour et effacement sur l'ancien `last`) : une passe rejouée le même jour par la file ne renvoie rien. Si la file refuse les avis, les lignes des membres sans message parti reprennent leur valeur d'avant et la passe échoue, pour être rejouée.
 
 Un Worker arrêté entre l'écriture et le dépôt perd les avis du jour plutôt que de les envoyer deux fois, comme les rappels des dépenses à compléter ; un membre dont le premier lot de 100 messages part et le second échoue garde son état, ses autres téléphones sans avis.
 
-Tant que l'envoi est coupé, la table reste vide : le premier soir de l'envoi, toute dette déjà au-dessus du seuil reçoit l'avis de passage.
+Une dette déjà au-dessus du seuil sans ligne dans la table, sur une instance où la relance tourne pour la première fois, reçoit l'avis de passage dès le premier soir, sans traitement particulier (décision, point c).
 
 ### Envoi
 
@@ -67,7 +65,7 @@ Aucun en-tête `Topic` : le remplacement se fait à l'affichage (section App).
 
 ### Journal
 
-Chaque passe écrit une ligne en nombres seulement, sans nom ni montant : `{"refundReminders":"passed","group":…,"sending":false,"operations":…,"above":…,"crossed":…,"weekly":…,"cleared":…,"messages":0}` (`above` : membres au-dessus du seuil, avec ou sans téléphone ; `crossed`, `weekly` : avis décidés pour les membres qui ont un téléphone ; `cleared` : états effacés). La tâche écrit `{"refundReminders":"queued","groups":…}`, une passe en échec `failed` avec son essai.
+Chaque passe écrit une ligne en nombres seulement, sans nom ni montant : `{"refundReminders":"passed","group":…,"operations":…,"above":…,"crossed":…,"weekly":…,"cleared":…,"messages":…}` (`above` : membres au-dessus du seuil, avec ou sans téléphone ; `crossed`, `weekly` : avis décidés pour les membres qui ont un téléphone ; `cleared` : effacements décidés ; `messages` : messages déposés dans la file, un par téléphone qui laisse passer l'avis). La tâche écrit `{"refundReminders":"queued","groups":…}`, une passe en échec `failed` avec son essai.
 
 ### Coût
 
@@ -99,7 +97,7 @@ L'écran des notifications nomme ce seuil dans sa section Remboursements ([notif
 
 Cœur : `refundReminder.test.ts` (dette au centime, invité et son membre, créancier jamais débiteur, ordre des créanciers, corpus égal aux demandes de remboursement ; décision : 50,00 € puis 50,01 €, J+1 à J+6 puis J+7, soir manqué, effacement et nouveau passage, seuil relevé et abaissé ; bornes du seuil), `group.test.ts` et `notifications.test.ts` (contrat).
 
-Serveur : `refundReminders.test.ts` sur la D1 de workerd, file simulée : envoi coupé (aucun message, table vide, journal sans nom), puis envoi forcé pour chaque cas de la décision, invité, préférences par téléphone et abonnement sans préférences, membre sans téléphone, groupe sans abonné, passe rejouée sans doublon, deux passes simultanées, file en échec en entier ou sur son second lot, tâche planifiée quand les rappels échouent ; `api-members.test.ts` : `PATCH` et lecture du seuil, refus ; `api-notifications.test.ts` : la tâche planifiée dans workerd jusqu'au journal du consommateur.
+Serveur : `refundReminders.test.ts` sur la D1 de workerd, file simulée : journal sans nom ni montant, chaque cas de la décision, invité, préférences par téléphone et abonnement sans préférences, membre sans téléphone, groupe sans abonné, passe rejouée sans doublon, deux passes simultanées, file en échec en entier ou sur son second lot, tâche planifiée quand les rappels échouent ; `api-members.test.ts` : `PATCH` et lecture du seuil, refus ; `api-notifications.test.ts` : la tâche planifiée dans workerd jusqu'à l'état écrit et l'avis remis à l'envoi des notifications.
 
 App : `notification.test.ts`, texte, toucher et étiquette des deux avis ; `refundThreshold.test.ts` (défaut, saisie au centime, refus) ; `Me.test.tsx` (ligne et feuille : enregistrement en centimes puis relecture, seuil du groupe affiché, refus sur le téléphone, échec du réseau puis nouvel essai, case marquée invalide, ligne grisée hors ligne ; feuille rouverte pendant un envoi, que sa réponse ne ferme pas) ; `client.test.ts` (`setRefundThreshold`).
 

@@ -4,7 +4,7 @@ import { createTestHarness } from 'wrangler';
 
 import type { Env } from './index.ts';
 import type { NotificationMessage, Notifier, QueuedMessage, RefundPass } from './notifications.ts';
-import { consumeBatch, passRefunds, plannedTask, queueRefundPasses, SEND_REFUND_REMINDERS } from './refundReminders.ts';
+import { consumeBatch, passRefunds, plannedTask, queueRefundPasses } from './refundReminders.ts';
 import { applyBatch } from './store.ts';
 
 // The statements run against the local D1 of workerd, called from the tests; the queue is played by the tests.
@@ -110,9 +110,9 @@ const fakeQueue = (fails: (batch: number) => boolean = () => false) => {
 const MONDAY = Math.floor(Date.UTC(2026, 11, 14, 17) / 86_400_000);
 const passOf = (groupId: GroupId, day = MONDAY): RefundPass => ({ type: 'refund_pass', groupId, day });
 
-// Plays the pass that sends, and tells who received what.
+// Plays the pass, and tells who received what.
 const sendPass = async (groupId: GroupId, day = MONDAY, queue = fakeQueue()) => {
-  await passRefunds(queue.notifier, passOf(groupId, day), true);
+  await passRefunds(queue.notifier, passOf(groupId, day));
   return (queue.sent as NotificationMessage[]).map(({ member, message }) => [
     member,
     message.type === 'refund_reminder' ? message.kind : message.type,
@@ -164,24 +164,19 @@ describe('plannedTask', () => {
 });
 
 describe('passRefunds', () => {
-  it('sends nothing for now: computes and logs numbers alone, without a name nor an amount, and writes nothing', async () => {
-    expect(SEND_REFUND_REMINDERS).toBe(false);
+  it('logs what it did in numbers alone, without a name nor an amount', async () => {
     const groupId = await newGroup();
     await pay(groupId, 10002);
-    const { sent, notifier } = fakeQueue();
-    await passRefunds(notifier, passOf(groupId));
-    expect(sent).toStrictEqual([]);
-    expect(await states()).toStrictEqual([]);
+    expect(await sendPass(groupId)).toStrictEqual([['rose', 'crossed']]);
     expect(logged()).toStrictEqual({
       refundReminders: 'passed',
       group: 'g',
-      sending: false,
       operations: 1,
       above: 1,
       crossed: 1,
       weekly: 0,
       cleared: 0,
-      messages: 0,
+      messages: 1,
     });
     const line = String(logs.mock.lastCall?.[0]);
     for (const secret of ['ROSE', 'CHARLES', 'rose', 'charles', 'Dinner', '5001', '10002']) {
@@ -207,7 +202,7 @@ describe('passRefunds', () => {
       creditorCount: 1,
     });
     expect(await states()).toStrictEqual([{ member: 'rose', since: MONDAY, last: MONDAY }]);
-    expect(logged()).toMatchObject({ sending: true, above: 1, crossed: 1, weekly: 0, cleared: 0, messages: 1 });
+    expect(logged()).toMatchObject({ above: 1, crossed: 1, weekly: 0, cleared: 0, messages: 1 });
   });
 
   it('reminds seven days after the last notice, nothing the six days before, and catches up a missed pass the day after', async () => {
@@ -273,7 +268,7 @@ describe('passRefunds', () => {
     await pay(groupId, 4000);
     await pay(groupId, 16000, ['rose', 'gilles'], 'daphne');
     const queue = fakeQueue();
-    await passRefunds(queue.notifier, passOf(groupId), true);
+    await passRefunds(queue.notifier, passOf(groupId));
     const messages = Object.fromEntries((queue.sent as NotificationMessage[]).map(({ member, message }) => [member, message]));
     expect(messages).toStrictEqual({
       rose: { type: 'refund_reminder', groupId: 'g', kind: 'crossed', amount: 18000, creditorNames: ['DAPHNE', 'CHARLES'], creditorCount: 2 },
@@ -286,7 +281,7 @@ describe('passRefunds', () => {
     await owesMore(groupId);
     await db.prepare("DELETE FROM members WHERE id = 'charles'").run();
     const queue = fakeQueue();
-    await passRefunds(queue.notifier, passOf(groupId), true);
+    await passRefunds(queue.notifier, passOf(groupId));
     expect((queue.sent as NotificationMessage[]).map(({ message }) => message)).toMatchObject([{ creditorNames: ['charles'], creditorCount: 1 }]);
   });
 
@@ -300,7 +295,7 @@ describe('passRefunds', () => {
     await owesMore(groupId);
     const endpoints = async (day: number) => {
       const queue = fakeQueue();
-      await passRefunds(queue.notifier, passOf(groupId, day), true);
+      await passRefunds(queue.notifier, passOf(groupId, day));
       return (queue.sent as NotificationMessage[]).map(({ endpoint }) => endpoint.split('/').at(-1));
     };
     expect(await endpoints(MONDAY)).toStrictEqual(['g-rose-1']);
@@ -323,9 +318,9 @@ describe('passRefunds', () => {
   it('skips a group without a phone subscribed, and a group it does not find', async () => {
     const groupId = await newGroup('g', []);
     await owesMore(groupId);
-    await passRefunds(fakeQueue().notifier, passOf(groupId), true);
+    await passRefunds(fakeQueue().notifier, passOf(groupId));
     expect(logged()).toStrictEqual({ refundReminders: 'skipped', group: 'g' });
-    await passRefunds(fakeQueue().notifier, passOf(groupIdSchema.parse('nowhere')), true);
+    await passRefunds(fakeQueue().notifier, passOf(groupIdSchema.parse('nowhere')));
     expect(logged()).toStrictEqual({ refundReminders: 'skipped', group: 'nowhere' });
   });
 
@@ -347,16 +342,42 @@ describe('passRefunds', () => {
         prepare: (query: string) => db.prepare(query),
         batch: async (statements: D1PreparedStatement[]) => {
           if (statements.length === 3) {
-            await passRefunds(other.notifier, passOf(groupId, day), true);
+            await passRefunds(other.notifier, passOf(groupId, day));
           }
           return db.batch(statements);
         },
       }) as unknown as D1Database;
     for (const day of [MONDAY, MONDAY + 7]) {
       const [first, second] = [fakeQueue(), fakeQueue()];
-      await passRefunds({ ...first.notifier, db: racing(day, second) }, passOf(groupId, day), true);
+      await passRefunds({ ...first.notifier, db: racing(day, second) }, passOf(groupId, day));
       expect([first.sent.length, second.sent.length]).toStrictEqual([0, 2]);
     }
+  });
+
+  it('keeps the reminder a later pass wrote between the read and the write of a pass that clears', async () => {
+    const groupId = await newGroup();
+    await owesMore(groupId);
+    await sendPass(groupId);
+    // The first pass reads a threshold over what Rose and Daphné owe; it is lowered back, and another pass reminds them, before the first one writes.
+    await db.prepare('UPDATE groups SET refund_threshold = 6000').run();
+    const other = fakeQueue();
+    const racing = {
+      prepare: (query: string) => db.prepare(query),
+      batch: async (statements: D1PreparedStatement[]) => {
+        if (statements.length === 3) {
+          await db.prepare('UPDATE groups SET refund_threshold = 5000').run();
+          await passRefunds(other.notifier, passOf(groupId, MONDAY + 7));
+        }
+        return db.batch(statements);
+      },
+    } as unknown as D1Database;
+    await passRefunds({ ...fakeQueue().notifier, db: racing }, passOf(groupId, MONDAY + 7));
+    expect(other.sent).toHaveLength(2);
+    expect(await states()).toStrictEqual([
+      { member: 'daphne', since: MONDAY, last: MONDAY + 7 },
+      { member: 'rose', since: MONDAY, last: MONDAY + 7 },
+    ]);
+    expect(await sendPass(groupId, MONDAY + 8)).toStrictEqual([]);
   });
 
   it('puts back only the relaunches whose messages the queue refused, when it takes a first batch and refuses the next', async () => {
@@ -364,7 +385,7 @@ describe('passRefunds', () => {
     const groupId = await newGroup('g', [...Array.from({ length: 100 }, () => 'rose'), 'daphne']);
     await owesMore(groupId);
     await sendPass(groupId);
-    await expect(passRefunds(fakeQueue((batch) => batch === 2).notifier, passOf(groupId, MONDAY + 7), true)).rejects.toThrow('queue down');
+    await expect(passRefunds(fakeQueue((batch) => batch === 2).notifier, passOf(groupId, MONDAY + 7))).rejects.toThrow('queue down');
     expect(await states()).toStrictEqual([
       { member: 'daphne', since: MONDAY, last: MONDAY },
       { member: 'rose', since: MONDAY, last: MONDAY + 7 },
@@ -375,14 +396,14 @@ describe('passRefunds', () => {
     const groupId = await newGroup();
     await owesMore(groupId);
     await sendPass(groupId);
-    await expect(passRefunds(fakeQueue(() => true).notifier, passOf(groupId, MONDAY + 7), true)).rejects.toThrow('queue down');
+    await expect(passRefunds(fakeQueue(() => true).notifier, passOf(groupId, MONDAY + 7))).rejects.toThrow('queue down');
     expect(await states()).toStrictEqual([
       { member: 'daphne', since: MONDAY, last: MONDAY },
       { member: 'rose', since: MONDAY, last: MONDAY },
     ]);
     await newGroup('h');
     await owesMore(groupIdSchema.parse('h'));
-    await expect(passRefunds(fakeQueue(() => true).notifier, passOf(groupIdSchema.parse('h')), true)).rejects.toThrow('queue down');
+    await expect(passRefunds(fakeQueue(() => true).notifier, passOf(groupIdSchema.parse('h')))).rejects.toThrow('queue down');
     expect((await states()).filter(({ last }) => last === MONDAY + 7)).toStrictEqual([]);
     expect(await db.prepare("SELECT COUNT(*) AS count FROM refund_reminders WHERE group_id = 'h'").first('count')).toBe(0);
     expect(await sendPass(groupId, MONDAY + 7)).toStrictEqual([

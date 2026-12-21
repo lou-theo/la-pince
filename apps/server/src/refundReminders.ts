@@ -33,13 +33,6 @@ import { remindAutomatically } from './reminders.ts';
 // one pass per group that has a phone subscribed; the consumer computes the group and decides, member by member, from where their relaunch stands.
 
 /**
- * Whether the passes send their notices. Off, a pass computes and logs what it would do, writes nothing and queues nothing, so that the CPU time of the
- * passes is read on an instance before anyone receives a notice; the state of the relaunch stays empty, and the first pass that sends invites every member
- * who already owes more than the threshold.
- */
-export const SEND_REFUND_REMINDERS = false;
-
-/**
  * The planned task: the reminders of the expenses to complete, then the passes of the refunds, queued even when the reminders fail, whose error is logged
  * then thrown again, so that the run shows as failed.
  */
@@ -140,7 +133,7 @@ function decide(
     if (step === 'cleared') {
       return [{ member, step, ...last, messages: [] }];
     }
-    // A member who owes more always has a debt; one without a phone keeps their relaunch as it is, a crossing waiting for their first phone.
+    // A member who owes more always has a debt; one without a phone keeps their relaunch as it is, to go on from there once they have one.
     if (step === undefined || phones === undefined || debt === undefined) {
       return [];
     }
@@ -186,7 +179,9 @@ async function apply({ db, queue }: Notifier, groupId: GroupId, day: number, dec
       )
       .bind(groupId, day, jsonOf(decided, 'weekly')),
     db
-      .prepare(`DELETE FROM refund_reminders WHERE group_id = ?1 AND member_id IN (SELECT value ->> 'member' FROM json_each(?2))`)
+      .prepare(
+        `DELETE FROM refund_reminders WHERE group_id = ?1 AND (member_id, last) IN (SELECT value ->> 'member', value ->> 'last' FROM json_each(?2))`,
+      )
       .bind(groupId, jsonOf(decided, 'cleared')),
   ])) as unknown as [D1Result<{ member: string }>, D1Result<{ member: string }>];
   const written = new Set([...crossed.results, ...weekly.results].map(({ member }) => member));
@@ -218,10 +213,10 @@ async function apply({ db, queue }: Notifier, groupId: GroupId, day: number, dec
 }
 
 /**
- * The pass over one group on a day: computes what each member owes by the suggested transfers, decides their relaunch, and, when `sending`, writes it and
- * queues the notices. Tells the logs what it did in numbers alone, without a name nor an amount.
+ * The pass over one group on a day: computes what each member owes by the suggested transfers, decides their relaunch, writes it and queues the
+ * notices. Tells the logs what it did in numbers alone, without a name nor an amount.
  */
-export async function passRefunds(notifier: Notifier, { groupId, day }: RefundPass, sending = SEND_REFUND_REMINDERS): Promise<void> {
+export async function passRefunds(notifier: Notifier, { groupId, day }: RefundPass): Promise<void> {
   const group = await readGroup(notifier.db, groupId);
   if (group.phones.size === 0 || group.threshold === undefined) {
     log({ refundReminders: 'skipped', group: groupId });
@@ -229,11 +224,10 @@ export async function passRefunds(notifier: Notifier, { groupId, day }: RefundPa
   }
   const { decided, above } = decide(groupId, day, group, group.threshold);
   const count = (step: Step) => decided.filter((one) => one.step === step).length;
-  const messages = sending ? await apply(notifier, groupId, day, decided) : 0;
+  const messages = await apply(notifier, groupId, day, decided);
   log({
     refundReminders: 'passed',
     group: groupId,
-    sending,
     operations: group.operations.length,
     above,
     crossed: count('crossed'),

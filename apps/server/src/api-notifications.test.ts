@@ -356,7 +356,7 @@ describe('the planned task', () => {
     expect(results).toStrictEqual([{ member: 'bob', day, operations: '["task"]' }]);
   });
 
-  it('queues the pass of the refunds over a group with a phone, which the consumer computes without sending anything for now', async () => {
+  it('queues the pass of the refunds over a group with a phone, whose consumer writes the relaunch and queues the notice to that phone', async () => {
     const { id, token } = await newGroup();
     // Alice pays 150.03 € for the three of them: Bob and Carol owe her 50.01 € each, more than the threshold.
     await send(token, {
@@ -368,20 +368,27 @@ describe('the planned task', () => {
       entry: { version: 1, kind: 'expense', payer: 'alice', total: 15003, lines: ['alice', 'bob', 'carol'].map((member) => ({ member, weight: 1 })) },
     });
     await call(token, '', 'PUT', { member: 'bob', subscription: subscription('relaunch-bob') });
-    await server.getWorker().scheduled({ cron: cronsOf('./wrangler.jsonc')[0] ?? '', scheduledTime: new Date() });
-    const [line] = (await consumerLines(id, 1)).filter((logged) => logged.refundReminders !== undefined);
-    expect(line).toStrictEqual({
+    const now = new Date();
+    await server.getWorker().scheduled({ cron: cronsOf('./wrangler.jsonc')[0] ?? '', scheduledTime: now });
+    // The phone's key is no point of P-256: the consumer of the push gives it up without calling the push service.
+    const lines = await consumerLines(id, 2);
+    expect(lines.find((logged) => logged.refundReminders !== undefined)).toStrictEqual({
       refundReminders: 'passed',
       group: id,
-      sending: false,
       operations: 1,
       above: 2,
       crossed: 1,
       weekly: 0,
       cleared: 0,
-      messages: 0,
+      messages: 1,
     });
+    expect(lines.filter((logged) => logged.notification !== undefined).map(({ notification, member }) => [notification, member])).toStrictEqual([
+      ['invalid', 'bob'],
+    ]);
     const { DB } = await server.getWorker<Env>().getEnv();
-    expect(await DB.prepare('SELECT COUNT(*) AS count FROM refund_reminders').first('count')).toBe(0);
+    const day = Math.floor(now.getTime() / 86_400_000);
+    expect(
+      (await DB.prepare('SELECT member_id AS member, since, last FROM refund_reminders WHERE group_id = ?').bind(id).all()).results,
+    ).toStrictEqual([{ member: 'bob', since: day, last: day }]);
   });
 });
