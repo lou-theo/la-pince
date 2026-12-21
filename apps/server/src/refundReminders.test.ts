@@ -338,6 +338,39 @@ describe('passRefunds', () => {
     expect(await sendPass(groupId, MONDAY + 7)).toStrictEqual([]);
   });
 
+  it('sends nothing twice when the same pass is played twice at once, the second written between the read and the write of the first', async () => {
+    const groupId = await newGroup();
+    await owesMore(groupId);
+    // A database whose write of the relaunches (three statements) first lets the other pass go to its end.
+    const racing = (day: number, other: ReturnType<typeof fakeQueue>) =>
+      ({
+        prepare: (query: string) => db.prepare(query),
+        batch: async (statements: D1PreparedStatement[]) => {
+          if (statements.length === 3) {
+            await passRefunds(other.notifier, passOf(groupId, day), true);
+          }
+          return db.batch(statements);
+        },
+      }) as unknown as D1Database;
+    for (const day of [MONDAY, MONDAY + 7]) {
+      const [first, second] = [fakeQueue(), fakeQueue()];
+      await passRefunds({ ...first.notifier, db: racing(day, second) }, passOf(groupId, day), true);
+      expect([first.sent.length, second.sent.length]).toStrictEqual([0, 2]);
+    }
+  });
+
+  it('puts back only the relaunches whose messages the queue refused, when it takes a first batch and refuses the next', async () => {
+    // A hundred phones of Rose fill the first batch, Daphné's phone goes in the second.
+    const groupId = await newGroup('g', [...Array.from({ length: 100 }, () => 'rose'), 'daphne']);
+    await owesMore(groupId);
+    await sendPass(groupId);
+    await expect(passRefunds(fakeQueue((batch) => batch === 2).notifier, passOf(groupId, MONDAY + 7), true)).rejects.toThrow('queue down');
+    expect(await states()).toStrictEqual([
+      { member: 'daphne', since: MONDAY, last: MONDAY },
+      { member: 'rose', since: MONDAY, last: MONDAY + 7 },
+    ]);
+  });
+
   it('puts the relaunches back when the queue fails, so that the pass played again sends them', async () => {
     const groupId = await newGroup();
     await owesMore(groupId);
