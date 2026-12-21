@@ -1,6 +1,7 @@
 import { isReminder, type PushMessage } from '@la-pince/core';
 
 import { m } from '../i18n/paraglide/messages.js';
+import { payHref } from './back.ts';
 import { formatCents } from './money.ts';
 
 /** What this phone knows of a group whose notifications it receives: the link's token, to open it, and the title, to name it. */
@@ -59,7 +60,7 @@ function tagOf(message: PushMessage): string | undefined {
  * a reminder of several. A touch opens the operation when the message tells about one, deleted or not (its detail offers to restore a deleted one), the
  * group otherwise. A message it cannot read, or from a group this phone no longer knows, still shows a notification, which browsers require of every
  * push, and opens the app. A reminder takes the place of the last one of its group, whose count is out of date. A refund request says who asks and how
- * much, and opens the group.
+ * much, and opens my sheet to pay them (`payHref`).
  */
 export function notificationOf(message: PushMessage | undefined, group: NotifiedGroupLink | undefined): ShownNotification {
   if (message === undefined) {
@@ -76,7 +77,7 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
     return {
       title: group.title,
       body: m.notification_refund_request({ creditor: message.creditorName, amount: formatCents(message.amount) }),
-      path: home,
+      path: `${home}${payHref(message.creditor)}`,
       ...replaces,
     };
   }

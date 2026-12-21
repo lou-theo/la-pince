@@ -71,13 +71,13 @@ describe('notificationOf', () => {
     expect(notificationOf(operations(9, notices), group).body).toBe('Bruno a ajouté « Pizza »\nBruno a supprimé « Taxi »\nEt 7 de plus');
   });
 
-  it('says who asks to be paid back and how much, in place of the last request of the same creditor in the group', () => {
+  it('says who asks to be paid back and how much, opens my sheet to pay them, in place of the last request of the same creditor in the group', () => {
     const request = (creditor: string, amount: number) =>
       pushMessageSchema.parse({ type: 'refund_request', groupId: 'week-end', creditor, creditorName: 'Gaspard', amount });
     expect(notificationOf(request('gaspard', 9131), group)).toStrictEqual({
       title: 'Week-end',
       body: `Gaspard demande ses 91,31\u00a0€`,
-      path: `/g/${group.token}`,
+      path: `/g/${group.token}/moi?rembourser=gaspard`,
       tag: '["refund-request","week-end","gaspard"]',
     });
     expect(notificationOf(request('gaspard', 1_234_567), group).body).toBe(`Gaspard demande ses 12\u202f345,67\u00a0€`);

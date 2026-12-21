@@ -1,7 +1,7 @@
 import { centsSchema, memberIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { backOf, carriedBack, linkedAmount, reimbursementHref, sheetHref } from './back.ts';
+import { backOf, carriedBack, linkedAmount, payHref, payingOf, reimbursementHref, sheetHref } from './back.ts';
 
 const alice = memberIdSchema.parse('m1');
 
@@ -87,5 +87,19 @@ describe('carriedBack', () => {
     for (const state of [null, undefined, 'retour', {}, { retour: 3 }]) {
       expect(carriedBack(state)).toBe('/');
     }
+  });
+});
+
+describe('payHref', () => {
+  it('opens my page on the sheet to pay a creditor, read back from its address', () => {
+    const href = payHref(memberIdSchema.parse('gaspard'));
+    expect(href).toBe('/moi?rembourser=gaspard');
+    expect(payingOf(new URLSearchParams(href.split('?')[1]).get('rembourser'))).toBe('gaspard');
+  });
+
+  it('reads no creditor from anything else than an id', () => {
+    expect(payingOf(null)).toBeUndefined();
+    expect(payingOf('')).toBeUndefined();
+    expect(payingOf('a/b')).toBeUndefined();
   });
 });

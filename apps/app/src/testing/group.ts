@@ -94,6 +94,7 @@ export async function openAsBruno(
   posted: Operation[];
   changes: Change[];
   reminded: Set<string>;
+  refundRequested: Set<string>;
 }> {
   const changes: Change[] = [
     ...(options.withoutShopping === true
@@ -143,5 +144,5 @@ export async function openAsBruno(
   await screen.findAllByText(
     /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Nouveau revenu|Modifier le revenu|Dépense|Remboursement|Revenu|Dépense supprimée|Revenu supprimé|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
   );
-  return { user: userEvent.setup(), location, batches, posted, changes, reminded: server.reminded };
+  return { user: userEvent.setup(), location, batches, posted, changes, reminded: server.reminded, refundRequested: server.refundRequested };
 }
