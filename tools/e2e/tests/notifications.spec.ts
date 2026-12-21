@@ -1,5 +1,5 @@
 import { convertTricount } from '@la-pince/core';
-import { devices, expect, type Page } from '@playwright/test';
+import { type BrowserContext, devices, expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
@@ -37,6 +37,52 @@ async function turnOn(page: Page, token: string) {
   return response;
 }
 
+/** Delivers a push to the service worker of the page, and waits until the browser has displayed its notification. */
+async function pushes(page: Page, context: BrowserContext): Promise<(data: object) => Promise<void>> {
+  const cdp = await context.newCDPSession(page);
+  const registrations = new Promise<string>((resolve) => {
+    cdp.on(
+      'ServiceWorker.workerRegistrationUpdated',
+      ({ registrations: updated }: { registrations: { registrationId: string; isDeleted: boolean }[] }) => {
+        const live = updated.find((registration) => !registration.isDeleted);
+        if (live !== undefined) {
+          resolve(live.registrationId);
+        }
+      },
+    );
+  });
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await registrations;
+  // Chromium's `getNotifications` also deletes for good the notifications that the browser does not display yet: a read that falls while a push
+  // is being shown loses its notification. Each push waits until the browser has displayed its notification, as DevTools record it.
+  let displayed = 0;
+  cdp.on('BackgroundService.backgroundServiceEventReceived', ({ backgroundServiceEvent }: { backgroundServiceEvent: { eventName: string } }) => {
+    if (backgroundServiceEvent.eventName === 'Notification displayed') {
+      displayed += 1;
+    }
+  });
+  await cdp.send('BackgroundService.startObserving', { service: 'notifications' });
+  await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service: 'notifications' });
+  return async (data: object) => {
+    const shown = displayed + 1;
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId, data: JSON.stringify(data) });
+    await expect.poll(() => displayed).toBe(shown);
+  };
+}
+
+/** The notifications the service worker of the page shows, as a phone would show them. */
+const shownNotifications = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return (await registration?.getNotifications())?.map((shown) => ({
+      title: shown.title,
+      body: shown.body,
+      // Exposed by Chromium, but absent from TypeScript's DOM types.
+      badge: (shown as Notification & { readonly badge: string }).badge,
+      data: shown.data as unknown,
+    }));
+  });
+
 // On a computer, the arrival ends at « who I am » (`openAs`): notifications are offered from my page only.
 test('a phone subscribes as who it is, and a push about an expense shows a notification titled with the group', async ({ page, context }) => {
   await context.grantPermissions(['notifications'], { origin: appUrl() });
@@ -51,56 +97,17 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
   expect((response.request().postDataJSON() as { member: string }).member).toBe(memberId(token, 'Agathe'));
   const { groupId } = (await response.json()) as { groupId: string };
 
-  const cdp = await context.newCDPSession(page);
-  const registrations = new Promise<string>((resolve) => {
-    cdp.on(
-      'ServiceWorker.workerRegistrationUpdated',
-      ({ registrations: updated }: { registrations: { registrationId: string; isDeleted: boolean }[] }) => {
-        const live = updated.find((registration) => !registration.isDeleted);
-        if (live !== undefined) {
-          resolve(live.registrationId);
-        }
-      },
-    );
-  });
-  await cdp.send('ServiceWorker.enable');
+  const deliver = await pushes(page, context);
   const message = {
     type: 'operations',
     groupId,
     count: 1,
     notices: [{ kind: 'added', operationId: 'e2e-pizza', title: 'Pizza', author: 'someone', authorName: 'Basile' }],
   };
-  const registrationId = await registrations;
-  // Chromium's `getNotifications` also deletes for good the notifications that the browser does not display yet: a read that falls while a push
-  // is being shown loses its notification. Each push waits until the browser has displayed its notification, as DevTools record it.
-  let displayed = 0;
-  cdp.on('BackgroundService.backgroundServiceEventReceived', ({ backgroundServiceEvent }: { backgroundServiceEvent: { eventName: string } }) => {
-    if (backgroundServiceEvent.eventName === 'Notification displayed') {
-      displayed += 1;
-    }
-  });
-  await cdp.send('BackgroundService.startObserving', { service: 'notifications' });
-  await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service: 'notifications' });
-  const deliver = async (data: object) => {
-    const shown = displayed + 1;
-    await cdp.send('ServiceWorker.deliverPushMessage', { origin: appUrl(), registrationId, data: JSON.stringify(data) });
-    await expect.poll(() => displayed).toBe(shown);
-  };
   await deliver(message);
 
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        return (await registration?.getNotifications())?.map((shown) => ({
-          title: shown.title,
-          body: shown.body,
-          // Exposed by Chromium, but absent from TypeScript's DOM types.
-          badge: (shown as Notification & { readonly badge: string }).badge,
-          data: shown.data as unknown,
-        }));
-      }),
-    )
+    .poll(() => shownNotifications(page))
     .toStrictEqual([
       { title, body: 'Basile a ajouté « Pizza »', badge: `${appUrl()}/badge-96.png`, data: { path: `/g/${token}/operations/e2e-pizza` } },
     ]);
@@ -170,6 +177,87 @@ test('a setting changed in one group changes what the server sends this phone fo
   };
   await expect.poll(async () => (await sent(told)).length).toBe(1);
   expect(await sent(untold)).toStrictEqual([]);
+});
+
+// The push the Worker queues cannot leave for a push service (`fakePushService`): its log says it was handed to the queue for Agathe, and the same
+// message is delivered by the DevTools protocol. A touch cannot be simulated either: the page goes to the path the notification carries, which the
+// service worker opens (`notificationWindow`, unit tests).
+test('a creditor asks Agathe to pay back from their page, and the notification she receives opens the transfer to pay them', async ({
+  page,
+  context,
+  browser,
+}) => {
+  await context.grantPermissions(['notifications'], { origin: appUrl() });
+  await fakePushService(page);
+  const token = tokenFor('chromium', 'notifications-refund');
+  const group = convertTricount(demoGroup(token));
+  const agathe = memberId(token, 'Agathe') ?? '';
+  await openAs(page, token, 'Agathe');
+  const title = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
+  const { groupId } = (await (await turnOn(page, token)).json()) as { groupId: string };
+
+  // A member Agathe owes by the server's suggested transfers, given a payment method so that the touch opens the sheet to pay them.
+  const api = `${appUrl()}/api/groups/${token}`;
+  const owedBy = async (member: string) =>
+    ((await (await fetch(`${api}/refund-requests?member=${member}`)).json()) as { debtors: { debtor: string }[] }).debtors.map(
+      ({ debtor }) => debtor,
+    );
+  let creditor: (typeof group.members)[number] | undefined;
+  for (const member of group.members) {
+    if ((await owedBy(member.id)).includes(agathe)) {
+      creditor = member;
+      break;
+    }
+  }
+  if (creditor === undefined) {
+    throw new Error('Agathe owes nobody in the corpus');
+  }
+  const methods = { paymentMethods: [{ type: 'paypal', via: 'paypalMe', name: 'e2e-demo' }] };
+  const patched = await fetch(`${api}/members/${creditor.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(methods),
+  });
+  expect(patched.status).toBe(200);
+
+  // The creditor, on another phone, asks Agathe from « Me doivent ».
+  const other = await browser.newContext();
+  const elsewhere = await other.newPage();
+  await openAs(elsewhere, token, creditor.name);
+  await elsewhere.getByRole('link', { name: `Je suis ${creditor.name}` }).click();
+  const asked = elsewhere.waitForResponse((response) => response.url() === `${api}/refund-requests` && response.request().method() === 'POST');
+  await elsewhere.getByRole('button', { name: 'Demander à Agathe de me rembourser' }).click();
+  const answer = (await (await asked).json()) as { amount: number; sent: boolean };
+  expect(answer.sent).toBe(true);
+  const owed = elsewhere.getByRole('region', { name: 'Me doivent' });
+  await expect(owed.getByText("Demandé aujourd'hui")).toBeVisible();
+  await other.close();
+
+  const queued = async () => {
+    const lines = (await (await fetch(`${restoreUrl()}/logs`)).json()) as string[];
+    return lines.filter((line) => {
+      try {
+        const logged = JSON.parse(line) as { notification?: string; group?: string; member?: string };
+        return logged.notification !== undefined && logged.group === groupId && logged.member === agathe;
+      } catch {
+        return false;
+      }
+    }).length;
+  };
+  await expect.poll(queued).toBe(1);
+
+  const deliver = await pushes(page, context);
+  await deliver({ type: 'refund_request', groupId, creditor: creditor.id, creditorName: creditor.name, amount: answer.amount });
+  const amount = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(answer.amount / 100);
+  const path = `/g/${token}/moi?rembourser=${creditor.id}`;
+  await expect
+    .poll(() => shownNotifications(page))
+    .toStrictEqual([{ title, body: `${creditor.name} demande ses ${amount}`, badge: `${appUrl()}/badge-96.png`, data: { path } }]);
+
+  await page.goto(`${appUrl()}${path}`);
+  const sheet = page.getByRole('dialog', { name: `Rembourser ${creditor.name}` });
+  await expect(sheet).toContainText(amount);
+  await expect(sheet.getByRole('button', { name: "C'est payé" })).toBeVisible();
 });
 
 // A touch on a notification cannot be simulated (the DevTools protocol has no click on a notification): the service worker's choice of window is

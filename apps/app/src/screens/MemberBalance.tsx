@@ -1,13 +1,14 @@
 import { MAX_MEMBER_NAME_LENGTH, type MemberId, memberIdSchema, memberNameKey, type SuggestedTransfer } from '@la-pince/core';
-import { type ReactNode, useId, useState } from 'react';
-import { Link, useSearch } from 'wouter';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Link, useLocation, useSearch } from 'wouter';
 
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { backOf, reimbursementHref, sheetHref } from '../model/back.ts';
+import { backOf, payingOf, reimbursementHref, sheetHref } from '../model/back.ts';
 import { memberSheet, type Standing } from '../model/balances.ts';
 import { referentOf } from '../model/guests.ts';
 import { formatCents } from '../model/money.ts';
+import type { RequestLink } from '../model/refundRequests.ts';
 import { transferRows } from '../model/settle.ts';
 import { Avatar } from './Avatar.tsx';
 import styles from './Balances.module.css';
@@ -22,6 +23,7 @@ import { SettlesWith } from './SettlesWith.tsx';
 import { GuestTag, PlusIcon, rowKey, TransferLine } from './Transfers.tsx';
 import { UndoBanner } from './UndoBanner.tsx';
 import { type MethodsEdit, useMethodsEdit } from './useMethodsEdit.ts';
+import { type RefundRequests, useRefundRequests } from './useRefundRequests.ts';
 import { type Settle, useSettle } from './useSettle.ts';
 import { type GroupView, isMember, memberOf, shortName } from './view.ts';
 
@@ -68,7 +70,8 @@ interface MemberSheetProps {
 /**
  * A member's sheet: their avatar with a camera badge to change their photo, their name with a pencil to rename them (« invité » beside it for a
  * guest), their balance, then the transfers they should make, or those they should receive, each with “C'est payé”, then their payment methods and
- * who they settle with. Anyone with the link edits any member (docs/decisions/edition-du-groupe.md, point d).
+ * who they settle with. Anyone with the link edits any member (docs/decisions/edition-du-groupe.md, point d). On my sheet, « Demander » under each
+ * name of « Me doivent » (docs/decisions/demande-de-remboursement.md); on the tab « Moi », `?rembourser=` opens my sheet to pay that creditor.
  */
 export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNode {
   const pays = useId();
@@ -76,6 +79,13 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
   const paying = useSettle(view);
   const photo = usePhotoEdit(view, id);
   const methods = useMethodsEdit(view, id);
+  const [, navigate] = useLocation();
+  const payTo = payingOf(new URLSearchParams(useSearch()).get('rembourser'));
+  // The read of the group when the sheet opened: a copy older than the notification may not hold my line to the creditor yet.
+  const [openedAt] = useState(view.readAt);
+  const sheetOf = memberSheet(id, view.balances, view.transfers, view.members);
+  // Those who owe me by the suggestions, on my sheet only: on another's, nobody is asked.
+  const requests = useRefundRequests(view, id === view.me && sheetOf !== undefined ? sheetOf.receives.map((transfer) => transfer.from) : []);
   // The band of the last action, a payment, a change of photo or of the methods: the band set last is shown, so that the result of a photo sent
   // before a payment, and coming after it, is still said; a new payment brings its band back at once.
   const [last, setLast] = useState<{
@@ -105,7 +115,18 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
       paying.pay(transfer);
     },
   };
-  const sheet = memberSheet(id, view.balances, view.transfers, view.members);
+  const sheet = sheetOf;
+  const payable =
+    payTo !== undefined &&
+    isMember(view, payTo) &&
+    (memberOf(view, payTo).paymentMethods ?? []).length > 0 &&
+    sheet?.pays.some((transfer) => transfer.to === payTo) === true;
+  useEffect(() => {
+    // Once the group is read again, a creditor I no longer owe, or without methods, leaves the address, which would open the sheet later by itself.
+    if (you && payTo !== undefined && !payable && view.readAt !== openedAt) {
+      navigate('/moi', { replace: true });
+    }
+  }, [you, payTo, payable, view.readAt, openedAt, navigate]);
   if (sheet === undefined) {
     return <p className={layout.muted}>{m.member_not_found()}</p>;
   }
@@ -184,6 +205,12 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 avatar={row.transfer.to}
                 text={m.transfer_to({ name: shortName(view, row.transfer.to, 'object') })}
                 payable
+                paying={you && row.kind === 'due' && row.transfer.to === payTo}
+                onPayClosed={() => {
+                  if (you && payTo !== undefined) {
+                    navigate('/moi', { replace: true });
+                  }
+                }}
               />
             ))}
           </ul>
@@ -203,6 +230,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 settle={settle}
                 avatar={row.transfer.from}
                 text={shortName(view, row.transfer.from)}
+                {...(mine && row.kind === 'due' ? { below: <AskLink view={view} debtor={row.transfer.from} requests={requests} /> } : {})}
               />
             ))}
           </ul>
@@ -221,6 +249,46 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
       {front === 'methods' ? <MethodsBand edit={methods} /> : null}
       {front === 'settle' ? <UndoBanner view={view} settle={settle} nav={false} /> : null}
     </>
+  );
+}
+
+const askTexts: Record<RequestLink, () => string> = {
+  ask: m.refund_request_ask,
+  asked: m.refund_request_asked,
+  unreachable: m.refund_request_unreachable,
+  retry: m.refund_request_retry,
+};
+
+/**
+ * Under a debtor's name in « Me doivent »: « Demander », greyed offline or while sent, and « Réessayer » after a request not confirmed; or, as plain
+ * text, « Demandé aujourd'hui » and « Pas de notifications »; nothing until the server named the debtor.
+ */
+function AskLink({ view, debtor, requests }: { readonly view: GroupView; readonly debtor: MemberId; readonly requests: RefundRequests }): ReactNode {
+  const link = requests.linkOf(debtor);
+  if (link === undefined) {
+    return null;
+  }
+  if (link === 'asked' || link === 'unreachable') {
+    return <span className={styles.askNote}>{askTexts[link]()}</span>;
+  }
+  const busy = requests.busy(debtor);
+  return (
+    <button
+      className={styles.ask}
+      type="button"
+      aria-label={
+        link === 'ask' ? m.refund_request_ask_label({ name: view.nameOf(debtor) }) : m.refund_request_retry_label({ name: view.nameOf(debtor) })
+      }
+      // Not disabled while sent: the focus would fall to the page.
+      aria-disabled={busy || !view.edit.online}
+      onClick={() => {
+        if (!busy && view.edit.online) {
+          requests.ask(debtor);
+        }
+      }}
+    >
+      {askTexts[link]()}
+    </button>
   );
 }
 

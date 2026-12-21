@@ -164,7 +164,7 @@ Une app d'avant restée ouverte, ou son service worker, n'ouvre plus la base pas
 
 Un rappel de plusieurs dépenses s'affiche par leur nombre (« 3 dépenses à compléter »), sans titre, et son toucher ouvre le groupe (`notificationOf`, `src/model/notification.ts`). Son message porte un seul avis et le nombre : un service worker qui lit `reminder` sans connaître ce texte montre « « Pizzas » attend que je la complète » puis « Et 2 de plus », et celui qui ne lit pas `reminder`, la notification générique.
 
-Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
+Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération, le groupe, ou ma feuille à payer pour une demande de remboursement (`src/model/notification.ts`, [demande-de-remboursement.md](demande-de-remboursement.md)).
 
 Le toucher d'une notification d'une seule opération ouvre son détail, suppression comprise : le détail d'une supprimée propose de la restaurer ([detail.md](detail.md)) ; une notification de plusieurs opérations ouvre le groupe.
 

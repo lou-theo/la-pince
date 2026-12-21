@@ -45,6 +45,7 @@ function viewOf(answers: QueueResult[]): { view: GroupView; queued: Operation[] 
     groupEmoji: [],
     emojiImageOf: () => undefined,
     reminders: { read: () => Promise.reject(new Error('not asked')), send: () => Promise.reject(new Error('not asked')) },
+    refundRequests: { read: () => Promise.reject(new Error('not asked')), send: () => Promise.reject(new Error('not asked')) },
     loadCapture: () => Promise.resolve({ status: 'disabled' }),
     tagTypes: [],
     tags: [],

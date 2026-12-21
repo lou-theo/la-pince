@@ -24,6 +24,7 @@ import {
   groupEmojiImageUrl,
   type PhotoError,
   photoUrl,
+  type RefundRequestError,
   type ReminderError,
 } from '../sync/client.ts';
 import { useApiClient } from '../sync/context.ts';
@@ -41,7 +42,7 @@ import { RemoveGroup } from './RemoveGroup.tsx';
 import { pushPlatform, useGroupNotifications } from './useGroupNotifications.ts';
 import { useGroupPreview } from './useGroupPreview.ts';
 import { useOnline } from './useOnline.ts';
-import type { GroupEdit, GroupReminders, PhotoResult } from './view.ts';
+import type { GroupEdit, GroupRefundRequests, GroupReminders, PhotoResult } from './view.ts';
 
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
 export function GroupScreen({ token }: { readonly token: string }): ReactNode {
@@ -200,6 +201,19 @@ function GroupLoader({ token }: { readonly token: string }) {
       },
     };
   });
+  const [refundRequests] = useState((): GroupRefundRequests => {
+    // The debtor owes me nothing by the server's suggestions: the group read again shows why, without a message.
+    const followed = <T,>(result: ApiResult<T, RefundRequestError>) => {
+      if (!result.ok && (result.error === 'refund_not_owed' || result.error === 'group_not_found')) {
+        void store.reread();
+      }
+      return result;
+    };
+    return {
+      read: async (me) => followed(await client.fetchRefundRequests(token, me)),
+      send: async (me, debtor) => followed(await client.requestRefund(token, me, debtor)),
+    };
+  });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const capturesNotKept = useSyncExternalStore(store.subscribe, store.capturesNotKept);
   const refusedAnswers = useSyncExternalStore(store.subscribe, store.refusedAnswers);
@@ -345,6 +359,7 @@ function GroupLoader({ token }: { readonly token: string }) {
             onKeepAnswersOf={store.keepAnswersOf}
             edits={edits}
             reminders={reminders}
+            refundRequests={refundRequests}
             notifications={{ asks, notifications }}
             created={creation === 'notifications'}
             onNotificationsDone={() => {

@@ -14,6 +14,8 @@ import type {
   Operation,
   OperationId,
   PhotoUndo,
+  RefundRequestedResponse,
+  RefundRequestsResponse,
   RemindedResponse,
   RemindersResponse,
   Share,
@@ -31,7 +33,7 @@ import type { CaptureAddress } from '../model/capturesOnPhone.ts';
 import { type BalanceLine, type OperationView, paidSide, type ShownOperation, type WaitingView } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
 import type { CaptureState } from '../sync/captureLoader.ts';
-import type { ApiResult, EmojiError, GroupEditError, PhotoError, ReminderError, TagError } from '../sync/client.ts';
+import type { ApiResult, EmojiError, GroupEditError, PhotoError, RefundRequestError, ReminderError, TagError } from '../sync/client.ts';
 import type { GroupStore } from '../sync/groupStore.ts';
 
 export type EditResult = { readonly ok: true } | { readonly ok: false; readonly error: GroupEditError };
@@ -91,6 +93,12 @@ export interface GroupReminders {
   readonly send: (operation: OperationId, me: MemberId) => Promise<ApiResult<RemindedResponse, ReminderError>>;
 }
 
+/** Requests of `me` to the members who owe them to pay them back: they need the network, and never wait in the outbox. */
+export interface GroupRefundRequests {
+  readonly read: (me: MemberId) => Promise<ApiResult<RefundRequestsResponse, RefundRequestError>>;
+  readonly send: (me: MemberId, debtor: MemberId) => Promise<ApiResult<RefundRequestedResponse, RefundRequestError>>;
+}
+
 /** What the group's screens read: its operations alive and balances, the server's copy overlaid with the outbox, seen as “who I am”. */
 export interface GroupView {
   /** The operations that count in the balances; those alive that do not yet are in `waiting`. */
@@ -134,6 +142,7 @@ export interface GroupView {
   readonly refundThreshold: number;
   readonly edit: GroupEdit;
   readonly reminders: GroupReminders;
+  readonly refundRequests: GroupRefundRequests;
   /** The image and the reading of a capture kept with an expense, from this phone or the server; `disabled` on an instance that keeps none. */
   readonly loadCapture: (capture: CaptureAddress) => Promise<CaptureState>;
 }

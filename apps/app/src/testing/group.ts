@@ -71,8 +71,8 @@ export function refundedChalet(
 
 /**
  * Opens the group as Bruno on a fake server holding one expense of Alice (45,00 €: 10,00 on her, 20,00 on Bruno, 15,00 on Chloé), and records what
- * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post until
- * it settles; `withoutShopping` leaves that expense out; `group` replaces the group served, `notified` names the members with notifications, `answer` may replace the answer to a URL. A change pushed to `changes` is one of another phone, read
+ * the app posts, batch by batch and one after the other; `down` makes the requests it picks fail, `hold` keeps the server's answer to a post of
+ * operations or of a refund request until it settles; `withoutShopping` leaves that expense out; `group` replaces the group served, `notified` names the members with notifications, `answer` may replace the answer to a URL. A change pushed to `changes` is one of another phone, read
  * at the next `online`.
  */
 export async function openAsBruno(
@@ -94,6 +94,7 @@ export async function openAsBruno(
   posted: Operation[];
   changes: Change[];
   reminded: Set<string>;
+  refundRequested: Set<string>;
 }> {
   const changes: Change[] = [
     ...(options.withoutShopping === true
@@ -134,6 +135,9 @@ export async function openAsBruno(
         return options.hold.then(() => server.fetch(url, init));
       }
     }
+    if (url.endsWith('/refund-requests') && init?.method === 'POST' && options.hold !== undefined) {
+      return options.hold.then(() => server.fetch(url, init));
+    }
     return server.fetch(url, init);
   };
   await rememberMember(token, 'm2');
@@ -143,5 +147,5 @@ export async function openAsBruno(
   await screen.findAllByText(
     /^(Je suis Bruno|Nouvelle dépense|Modifier la dépense|Nouveau revenu|Modifier le revenu|Dépense|Remboursement|Revenu|Dépense supprimée|Revenu supprimé|Historique|Version \d+ \/ \d+|Remboursements suggérés|Soldes|Week-end)$/,
   );
-  return { user: userEvent.setup(), location, batches, posted, changes, reminded: server.reminded };
+  return { user: userEvent.setup(), location, batches, posted, changes, reminded: server.reminded, refundRequested: server.refundRequested };
 }

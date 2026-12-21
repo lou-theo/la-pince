@@ -28,6 +28,7 @@ import {
   MAX_GROUP_MEMBERS,
   MAX_TAG_TYPES,
   MAX_TAGS,
+  type MemberId,
   memberNameKey,
   memberUpdateSchema,
   type Merge,
@@ -48,9 +49,14 @@ import {
   photoVersionSchema,
   previewSourceSchema,
   previewVersionSchema,
+  type RefundRequestedResponse,
+  refundRequestSchema,
+  refundRequestsQuerySchema,
+  refundRequestsResponseSchema,
   type RemindedResponse,
   reminderRequestSchema,
   remindersResponseSchema,
+  requestedRefunds,
   type RevisionResult,
   settlesWithRefusal,
   splitStoredCapture,
@@ -81,6 +87,8 @@ export interface FakeServer {
   readonly group: () => GroupResponse;
   /** Members who had a reminder today. */
   readonly reminded: Set<string>;
+  /** Refund requests sent today, `<creditor>><debtor>`. */
+  readonly refundRequested: Set<string>;
   /** The values of the captures kept, by `<operation>/<version>`, in the order they were first sent. */
   readonly captures: () => ReadonlyMap<string, Uint8Array>;
 }
@@ -117,7 +125,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
  * duplicate, one naming a stranger is rejected, one that names its start is added to the current one or refused with its conflict, as the server does); renames the group or changes its icon or its threshold of relaunch, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
- * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; reminds those who miss something in an expense once a day as the server does, `notified` naming the members with notifications (`notifications_disabled` without it); `answer` may replace the answer to a URL (failure, odd page).
+ * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; reminds those who miss something in an expense once a day as the server does, asks a debtor to pay back once a day as the server does, `notified` naming the members with notifications (`notifications_disabled` without it); `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
   token,
@@ -559,9 +567,50 @@ export function fakeServer({
     });
     return Promise.resolve(json(sends ? ({ ...state, sent: toRemind.length } satisfies RemindedResponse) : state));
   };
+  const requestedToday = new Set<string>();
+  const refundRoute = (url: string, init: RequestInit | undefined): Promise<Response> => {
+    const sends = init?.method === 'POST';
+    const search = url.split('?')[1] ?? '';
+    const asked = sends
+      ? refundRequestSchema.safeParse(bodyOf(init))
+      : refundRequestsQuerySchema.safeParse(Object.fromEntries(new URLSearchParams(search)));
+    if (notified === undefined) {
+      return error('notifications_disabled', 404);
+    }
+    const creditor = asked.success ? ('creditor' in asked.data ? asked.data.creditor : asked.data.member) : undefined;
+    if (creditor === undefined || !served.members.some((member) => member.id === creditor)) {
+      return error('invalid_request', 400);
+    }
+    const latest = new Map(changes.toSorted((a, b) => a.seq - b.seq).map((one) => [one.id, one]));
+    if (sends && !served.members.some((member) => asked.success && 'debtor' in asked.data && member.id === asked.data.debtor)) {
+      return error('invalid_request', 400);
+    }
+    const owed = requestedRefunds({ members: served.members, operations: latest.values() }, creditor);
+    const lineOf = (debtor: MemberId, amount: number) => ({
+      debtor,
+      amount,
+      reachable: notified.includes(debtor),
+      requestedToday: requestedToday.has(`${creditor}>${debtor}`),
+    });
+    if (!sends) {
+      return Promise.resolve(json(refundRequestsResponseSchema.parse({ debtors: [...owed].map(([debtor, amount]) => lineOf(debtor, amount)) })));
+    }
+    const debtor = asked.success && 'debtor' in asked.data ? asked.data.debtor : undefined;
+    const amount = debtor === undefined ? undefined : owed.get(debtor);
+    if (debtor === undefined || amount === undefined) {
+      return error('refund_not_owed', 409);
+    }
+    const before = lineOf(debtor, amount);
+    const sent = before.reachable && !before.requestedToday;
+    if (sent) {
+      requestedToday.add(`${creditor}>${debtor}`);
+    }
+    return Promise.resolve(json({ ...lineOf(debtor, amount), sent } satisfies RefundRequestedResponse));
+  };
   return {
     calls,
     reminded: remindedToday,
+    refundRequested: requestedToday,
     group: () => served,
     captures: () => keptCaptures,
     fetch: (url, init) => {
@@ -591,6 +640,9 @@ export function fakeServer({
       }
       if (url.startsWith(base) && /^\/operations\/[^/]+\/reminders(\?|$)/.test(url.slice(base.length))) {
         return reminderRoute(url, init);
+      }
+      if (url.startsWith(base) && /^\/refund-requests(\?|$)/.test(url.slice(base.length))) {
+        return refundRoute(url, init);
       }
       if (url === base && init?.method === 'PATCH') {
         const update = groupUpdateSchema.safeParse(bodyOf(init));
