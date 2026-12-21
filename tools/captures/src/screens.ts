@@ -251,6 +251,26 @@ const openAddMember = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill('Zoé');
 };
 
+/** The screen of the notifications turned on, its settings shown, at the bottom when `end`; the subscription the shot saved taken back after. */
+const notificationsOn = (end: boolean) => ({
+  reach: async (page: Page, demo: Demo): Promise<void> => {
+    await page.context().grantPermissions(['notifications'], { origin: demo.appUrl });
+    await fakePushService(page);
+    await openNotifications()(page, demo);
+    await page.locator('main input[role="switch"]').click();
+    await page.locator('main input[type="checkbox"]:not([role])').first().waitFor();
+    if (end) {
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+    }
+    await settle(page);
+  },
+  leave: async (demo: Demo): Promise<void> => {
+    await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpoint }) });
+  },
+});
+
 /** Opens the sheet of the threshold of the relaunch of the refunds from the line below the tags, never sent: the demo group keeps its threshold. */
 const openRefundThreshold = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
@@ -3301,40 +3321,8 @@ export const screens: readonly Screen[] = [
       await openNotifications()(page, demo);
     },
   },
-  {
-    name: 'notifications-activees',
-    label: 'Notifications activées : l’interrupteur et les réglages',
-    reach: async (page: Page, demo: Demo): Promise<void> => {
-      await page.context().grantPermissions(['notifications'], { origin: demo.appUrl });
-      await fakePushService(page);
-      await openNotifications()(page, demo);
-      await page.locator('main input[role="switch"]').click();
-      await page.locator('main input[type="checkbox"]:not([role])').first().waitFor();
-      await settle(page);
-    },
-    // The subscription the shot saved, taken back from the demo group.
-    leave: async (demo: Demo): Promise<void> => {
-      await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpoint }) });
-    },
-  },
-  {
-    name: 'notifications-activees-fin',
-    label: 'Notifications activées, en bas : les remboursements',
-    reach: async (page: Page, demo: Demo): Promise<void> => {
-      await page.context().grantPermissions(['notifications'], { origin: demo.appUrl });
-      await fakePushService(page);
-      await openNotifications()(page, demo);
-      await page.locator('main input[role="switch"]').click();
-      await page.locator('main input[type="checkbox"]:not([role])').first().waitFor();
-      await page.evaluate(() => {
-        window.scrollTo(0, document.documentElement.scrollHeight);
-      });
-      await settle(page);
-    },
-    leave: async (demo: Demo): Promise<void> => {
-      await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpoint }) });
-    },
-  },
+  { name: 'notifications-activees', label: 'Notifications activées : l’interrupteur et les réglages', ...notificationsOn(false) },
+  { name: 'notifications-activees-fin', label: 'Notifications activées, en bas : les remboursements', ...notificationsOn(true) },
   {
     name: 'notifications-bloquees',
     label: 'Notifications bloquées dans le navigateur',
