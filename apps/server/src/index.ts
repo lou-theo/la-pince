@@ -85,9 +85,9 @@ import {
 import { type Changed, dropPhotos, type PhotoStore, readPhoto, removePhoto, setPhoto, undoPhoto } from './photos.ts';
 import { previewTags } from './preview.ts';
 import { dropPreview, readPreview, readPreviewImage, setPreview } from './previews.ts';
-import { consumeBatch, queueRefundPasses } from './refundReminders.ts';
+import { consumeBatch, plannedTask } from './refundReminders.ts';
 import { type AskedRefunds, refundRequestsOf, requestRefund } from './refundRequests.ts';
-import { remindAutomatically, remindersOf, remindMissing } from './reminders.ts';
+import { remindersOf, remindMissing } from './reminders.ts';
 import { groups, members, operations, revisions } from './schema.ts';
 import { applyBatch } from './store.ts';
 import { createTag, createTagType, deleteTag, deleteTagType, readTags, updateTag, updateTagType } from './tags.ts';
@@ -1036,14 +1036,6 @@ app.get('/g/*', async (context) => {
 export default {
   fetch: app.fetch,
   // Called by the `triggers` of the config. The time planned rather than the clock, so that a local run can play another day.
-  scheduled: async (controller, env) => {
-    const notifier = notifierOf(env);
-    // The relaunch of the refunds is queued even when the reminders fail, whose error still marks the run as failed.
-    try {
-      await remindAutomatically(notifier, controller.scheduledTime);
-    } finally {
-      await queueRefundPasses(notifier, controller.scheduledTime);
-    }
-  },
+  scheduled: (controller, env) => plannedTask(notifierOf(env), controller.scheduledTime),
   queue: (batch, env) => consumeBatch(batch, env, (endpoint, init) => fetch(endpoint, init)),
 } satisfies ExportedHandler<Env>;

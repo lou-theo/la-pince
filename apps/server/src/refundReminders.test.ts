@@ -4,7 +4,7 @@ import { createTestHarness } from 'wrangler';
 
 import type { Env } from './index.ts';
 import type { NotificationMessage, Notifier, QueuedMessage, RefundPass } from './notifications.ts';
-import { consumeBatch, passRefunds, queueRefundPasses, SEND_REFUND_REMINDERS } from './refundReminders.ts';
+import { consumeBatch, passRefunds, plannedTask, queueRefundPasses, SEND_REFUND_REMINDERS } from './refundReminders.ts';
 import { applyBatch } from './store.ts';
 
 // The statements run against the local D1 of workerd, called from the tests; the queue is played by the tests.
@@ -143,6 +143,23 @@ describe('queueRefundPasses', () => {
   it('queues nothing on an instance without notifications', async () => {
     await queueRefundPasses(undefined, Date.UTC(2026, 11, 14, 17));
     expect(logged()).toStrictEqual({ refundReminders: 'notifications_disabled' });
+  });
+});
+
+describe('plannedTask', () => {
+  it('queues the passes after the reminders, and even when the reminders fail, whose error then goes up', async () => {
+    await newGroup('a');
+    const order: string[] = [];
+    const { sent, notifier } = fakeQueue();
+    await plannedTask(notifier, Date.UTC(2026, 11, 14, 17), () => {
+      order.push('reminders');
+      return Promise.resolve();
+    });
+    expect([order, sent]).toStrictEqual([['reminders'], [passOf(groupIdSchema.parse('a'))]]);
+    const failing = fakeQueue();
+    await expect(plannedTask(failing.notifier, Date.UTC(2026, 11, 14, 17), () => Promise.reject(new Error('d1 down')))).rejects.toThrow('d1 down');
+    expect(failing.sent).toStrictEqual([passOf(groupIdSchema.parse('a'))]);
+    expect(logs.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toContainEqual({ reminders: 'failed', error: 'Error: d1 down' });
   });
 });
 

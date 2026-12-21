@@ -179,8 +179,8 @@ const MAX_SEND_BYTES = 200_000;
 const byteLength = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
 /** Splits the messages into the batches `sendBatch` takes, in order. */
-export function sendBatches<Message extends QueuedMessage>(messages: readonly Message[]): Message[][] {
-  const batches: Message[][] = [];
+export function sendBatches<Queued extends QueuedMessage>(messages: readonly Queued[]): Queued[][] {
+  const batches: Queued[][] = [];
   let bytes = 0;
   for (const message of messages) {
     const size = byteLength(message);
