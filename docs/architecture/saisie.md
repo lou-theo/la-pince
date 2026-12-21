@@ -22,13 +22,13 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 « Pour qui » de l'étape de la dépense, à l'ajout comme à la modification, coupe la grille en deux sections, « Participants probables » puis « Les autres », dans un groupe de plus de 10 membres (décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)) ; plus petit, le groupe garde une seule grille, la section n'y apprenant rien. Rien n'y est coché d'office.
 
-`probableMembers` (`apps/app/src/model/members.ts`) donne moi, puis au plus 9 membres (`PROBABLE_MEMBERS`, deux rangées de cinq avatars sur un téléphone) classés par les dépenses partagées avec moi (payeur ou part) sur les 90 jours jusqu'au jour de la dépense : chacune compte 1, plus 4 si elle est du même jour, plus 2 si elle porte une des étiquettes que la saisie enregistrerait (`tags.saved`, présélections comprises) ; à égalité, et pour « Les autres », l'ordre de `selectionOrder`. Un membre qui n'a rien partagé avec moi n'entre pas dans la section.
+`probableMembers` (`apps/app/src/model/members.ts`) donne moi, puis au plus 9 membres (`PROBABLE_MEMBERS`, deux rangées de cinq avatars sur un téléphone) classés par les dépenses partagées avec moi (payeur ou part) sur les 90 jours jusqu'au jour de la dépense, la dépense modifiée exclue de son propre historique : chacune compte 1, plus 4 si elle est du même jour, plus 2 si elle porte une des étiquettes que la saisie enregistrerait (`tags.saved`, présélections comprises) ; à égalité, et pour « Les autres », l'ordre de `selectionOrder`. Un membre qui n'a rien partagé avec moi n'entre pas dans la section.
 
-Les sections se relisent à chaque changement du jour ou des étiquettes, jusqu'au premier toucher de « Pour qui » (avatar, « Tous », « Personne ») : `SplitField` garde alors les probables tels quels (`keptSections`), pour que rien ne bouge sous le doigt ; un membre ajouté depuis va dans « Les autres ».
+Les sections se relisent à chaque changement du jour ou des étiquettes, jusqu'au premier toucher de « Pour qui » (avatar, « Tous », « Personne ») : `OperationForm` garde alors les probables tels quels (`keptSections`), ou la grille unique d'un groupe qui passerait ensuite à 11 membres, retour de l'étape de la répartition compris, pour que rien ne bouge sous le doigt ; un membre ajouté depuis va dans « Les autres ».
 
 Le choix du payeur, le revenu et le remboursement gardent la grille unique.
 
-Tests : `members.test.ts` (fenêtre, poids, plafond, sections gardées), `OperationForm.test.tsx` (sections relues avec le jour, gardées après un toucher, grille unique d'un petit groupe).
+Tests : `members.test.ts` (fenêtre, poids, plafond, sections gardées), `OperationForm.test.tsx` (sections relues avec le jour, gardées après un toucher et au retour de la répartition, dépense modifiée exclue, grille unique d'un petit groupe).
 
 ## Type de la dépense
 
