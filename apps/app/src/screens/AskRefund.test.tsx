@@ -225,15 +225,17 @@ describe('a touched refund request', () => {
   it('waits for the payment methods the copy of the phone does not know yet, until the group is read again', async () => {
     const token = 'demo-token-of-the-refund-asked-2222222222';
     let known = false;
-    await openAsBruno(token, '/moi?rembourser=m1', {
+    const { location } = await openAsBruno(token, '/moi?rembourser=m1', {
       group: withMethods,
       answer: (url) => (!known && url === `/api/groups/${token}` ? Promise.resolve(json(testGroup)) : undefined),
     });
     expect(screen.getByRole('region', { name: 'Mes remboursements à faire' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     known = true;
+    vi.setSystemTime(new Date('2026-12-10T20:01:00Z'));
     restoreNetwork();
     expect(await screen.findByRole('dialog', { name: 'Rembourser Alice' })).toBeDefined();
+    expect(location.history.at(-1)).toBe(`/g/${token}/moi?rembourser=m1`);
   });
 
   it('leaves the address of a creditor without methods once the group is read again', async () => {
