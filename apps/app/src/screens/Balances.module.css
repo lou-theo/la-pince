@@ -400,8 +400,13 @@
 .askNote {
   align-self: flex-start;
   margin-top: 0.125rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1rem;
+}
+
+/* A line with a request under its name keeps it on one line on a phone, a long amount aside, which wraps it rather than cut it. */
+.transferLine:has(.ask, .askNote) {
+  gap: var(--space-2);
 }
 
 .ask {
