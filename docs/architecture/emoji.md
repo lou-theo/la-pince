@@ -158,7 +158,7 @@ Un emoji inconnu ou supprimé, par un autre téléphone pendant qu'il est ouvert
 
 ### Suppression d'un emoji du groupe
 
-« Supprimer l'emoji » ouvre une fenêtre modale (`GroupEmojiDelete`) : une simple confirmation pour un emoji qu'aucune dépense ni l'icône n'utilise, la suppression partant sans remplaçant ; sinon, ce que ses dépenses et l'icône afficheront à sa place.
+« Supprimer l'emoji » ouvre une feuille du bas (`GroupEmojiDelete`, sur `ConfirmSheet`, l'emoji devant le titre) : une simple confirmation pour un emoji qu'aucune dépense ni l'icône n'utilise, la suppression partant sans remplaçant ; sinon, ce que ses dépenses et l'icône afficheront à sa place.
 
 Les remplaçants proposés (`replacementChoices`, cinq au plus) sont les emoji que suggèrent son nom puis chacun de ses mots-clés, puis les emoji les plus utilisés du groupe, l'emoji supprimé toujours écarté ; « Aucun emoji » suit, et « Chercher un autre emoji » ouvre le sélecteur entier sans l'emoji supprimé (`excluded`), le choix fait par le sélecteur prenant la première case de la rangée.
 

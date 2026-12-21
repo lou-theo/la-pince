@@ -20,13 +20,19 @@ Les feuilles de la saisie, des filtres et de leur calendrier, du choix de la per
 
 `AvatarStack.tsx` superpose les avatars de quelques membres, les quatre premiers puis « +n » : rappel de l'étape de la répartition et montants à part de la saisie, montants à part du détail et de l'historique ; un écran règle leur taille par `--stack-avatar-size`.
 
-`ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait ou un abandon (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à la suppression d'une opération, au retrait d'un groupe du téléphone et au passage d'une dépense en remboursement : titre, contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge, au besoin ce qui peut se faire à la place (`other`), et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
+`ConfirmSheet.tsx` est la feuille du bas qui demande confirmation avant un retrait ou un abandon (décision [Principes d'interface](../decisions/principes-d-interface.md)), commune à toutes les confirmations de l'app (suppression d'une opération, d'une étiquette, d'un type ou d'un emoji du groupe, retrait d'un groupe du téléphone, changement de type, abandon d'une saisie) : titre, précédé au besoin d'une image (`image`, l'emoji à supprimer), contenu donné par l'appelant, puis `ConfirmButtons`, le bouton rouge, au besoin ce qui peut se faire à la place (`other`), et « Annuler » ; elle reste ouverte pendant que l'action s'exécute (`busy`).
 
 Quand chaque bouton d'une feuille est une réponse, sans « Annuler », `question` donne le focus au titre à l'ouverture, pour qu'Entrée gardée enfoncée sur le bouton qui ouvre ne réponde pas, et le second appui d'un double appui ne la ferme pas par l'arrière-plan.
 
 La feuille de l'argent rendu et la liste des revenus d'une dépense ([detail.md](detail.md)) prennent le cadre de `ConfirmSheet`, sans `ConfirmButtons`.
 
 Le bouton est à la couleur d'accent, et non rouge, quand rien d'enregistré ne disparaît (`tone`), et « Annuler » peut dire ce qui reste (`cancel`, « Garder la dépense »).
+
+Le bouton se grise sans fermer la feuille quand l'action n'est pas possible (`blocked`, hors ligne ou remplaçant d'un emoji à choisir), `describedBy` désignant la phrase qui dit pourquoi.
+
+Une feuille ouverte depuis une autre (le sélecteur d'emoji depuis la suppression d'un emoji) se ferme sans fermer celle d'en dessous : seule la fermeture de la feuille elle-même appelle `onClosed`.
+
+`DiscardSheet.tsx` pose les questions avant d'abandonner ce qui n'est pas encore enregistré (saisie modifiée, ticket lu, capture perdue d'une dépense enregistrée), ouverte à son montage comme une `question`, bouton à la couleur d'accent ; « Annuler », le fond et Échap gardent la saisie, et chaque réponse part dans le toucher qui la donne, un navigateur n'ouvrant la galerie qu'alors.
 
 Elle peut s'ouvrir sous le doigt, un de ses boutons à la place de celui qui l'a ouverte : ceux qui agissent ignorent les touchers pendant 0,4 s, le second toucher d'un double appui n'y répondant donc pas (une animation CSS, l'iPhone comptant ce toucher comme un premier) ; le focus va d'abord à « Annuler », pour qu'Entrée maintenue n'y réponde pas non plus.
 
