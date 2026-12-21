@@ -230,6 +230,6 @@ Réglage d'un groupe (même projet) : un navigateur abonné à deux groupes, « 
 
 `Notifications.test.tsx` (la ligne et l'écran sur une même vérification) : activation aux valeurs par défaut et arrêt, cases enregistrées au toucher et « Modifications » grisée sans « Ajouts », réglage gardé après un envoi en échec puis renvoyé à l'ouverture suivante, retour aux valeurs par défaut après un arrêt, lecture sans réseau, bloquées malgré un abonnement gardé.
 
-Le même fichier vérifie les trois cases de Remboursements, le seuil dans leur libellé et dans la note, suivi quand il change, et leur enregistrement au toucher.
+Ses cases de Remboursements : le seuil du groupe dans leur libellé et dans la note, suivi quand il change, et leur enregistrement au toucher.
 
 Le même fichier teste aussi la file d'écritures : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `notificationSettings.test.ts` : correspondance des deux cases et des trois choix ; `install.test.ts` : contextes qui demandent l'étape ; captures `arrivee-notifications`, `notifications-desactivees`, `notifications-activees`, `notifications-activees-fin` (section Remboursements), `notifications-bloquees`, `notifications-iphone`.

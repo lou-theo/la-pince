@@ -89,6 +89,8 @@ Dans Le groupe (`/moi/groupe`), sous la ligne des étiquettes, la ligne « Relan
 
 La saisie se lit comme un montant des formulaires (`readThreshold`, `enteredAmountSchema`) : vide, illisible ou à zéro, elle est refusée sur le téléphone avec le message du formulaire, dit au premier « Enregistrer » puis à chaque frappe. Un seuil inchangé ferme la feuille sans requête.
 
+La réponse d'un envoi ne touche qu'à la feuille qui l'a fait : une feuille fermée pendant l'envoi (deux fois Échap dans Chrome) puis rouverte n'est ni fermée ni bloquée par elle.
+
 Comme les autres changements du groupe, le seuil demande le réseau : hors ligne, la ligne est grisée et la feuille ouverte dit pourquoi ; un échec garde la saisie et dit la cause sous la case, et le groupe se relit (`shown` de `GroupScreen`). Réussi, le groupe rendu par le serveur s'affiche et la feuille se ferme.
 
 L'écran des notifications nomme ce seuil dans sa section Remboursements ([notifications.md](notifications.md), section Ligne de Moi et écran des réglages).
@@ -99,6 +101,6 @@ Cœur : `refundReminder.test.ts` (dette au centime, invité et son membre, créa
 
 Serveur : `refundReminders.test.ts` sur la D1 de workerd, file simulée : envoi coupé (aucun message, table vide, journal sans nom), puis envoi forcé pour chaque cas de la décision, invité, préférences par téléphone et abonnement sans préférences, membre sans téléphone, groupe sans abonné, passe rejouée sans doublon, deux passes simultanées, file en échec en entier ou sur son second lot, tâche planifiée quand les rappels échouent ; `api-members.test.ts` : `PATCH` et lecture du seuil, refus ; `api-notifications.test.ts` : la tâche planifiée dans workerd jusqu'au journal du consommateur.
 
-App : `notification.test.ts`, texte, toucher et étiquette des deux avis ; `refundThreshold.test.ts` (défaut, saisie au centime, refus) ; `Me.test.tsx` (ligne et feuille : enregistrement en centimes puis relecture, seuil du groupe affiché, refus sur le téléphone, échec du réseau puis nouvel essai, ligne grisée hors ligne) ; `client.test.ts` (`setRefundThreshold`).
+App : `notification.test.ts`, texte, toucher et étiquette des deux avis ; `refundThreshold.test.ts` (défaut, saisie au centime, refus) ; `Me.test.tsx` (ligne et feuille : enregistrement en centimes puis relecture, seuil du groupe affiché, refus sur le téléphone, échec du réseau puis nouvel essai, case marquée invalide, ligne grisée hors ligne ; feuille rouverte pendant un envoi, que sa réponse ne ferme pas) ; `client.test.ts` (`setRefundThreshold`).
 
 Bout en bout : `members.spec.ts`, seuil changé dans un navigateur puis relu dans un autre, ligne grisée hors ligne. Captures : `moi-groupe`, `seuil-relance`.
