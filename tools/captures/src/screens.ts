@@ -54,9 +54,13 @@ const blankProfile = (page: Page) => page.getByRole('heading', { name: /^Salut .
  * Opens the group as the first member of the grid; the blank profile of a member without a photo (the other groups of « Mes groupes ») and, on a
  * phone, the step of the notifications are passed by their « Plus tard ».
  */
-const chooseFirstMember = async (page: Page, demo: Demo): Promise<void> => {
+const chooseFirstMember = (page: Page, demo: Demo): Promise<void> => chooseMember(page, demo);
+
+/** Opens the group as the member of the grid named `name` (a first name of the corpus), the first one without it, as `chooseFirstMember`. */
+const chooseMember = async (page: Page, demo: Demo, name?: string): Promise<void> => {
   await page.goto(`${demo.appUrl}/g/${demo.token}`);
-  await page.getByRole('list').getByRole('button').first().click();
+  const members = page.getByRole('list').getByRole('button');
+  await (name === undefined ? members.first() : members.filter({ hasText: name }).first()).click();
   const group = page.locator('header a[href$="/moi"]');
   await blankProfile(page).or(notificationsStep(page)).or(group).first().waitFor();
   if (await blankProfile(page).isVisible()) {
@@ -352,6 +356,49 @@ const openCreditorMethods =
     }
     await showMethods(page);
   };
+
+/**
+ * Where the requests of the creditor stand in the reads, never written: the first debtor asked today, the others to ask, whatever the phones of the
+ * demo group.
+ */
+const withRequests =
+  (then: (page: Page, demo: Demo) => Promise<void>) =>
+  async (page: Page, demo: Demo): Promise<void> => {
+    await page.route(`**/api/groups/${demo.token}/refund-requests?*`, async (route) => {
+      const response = await route.fetch();
+      const { debtors } = (await response.json()) as { debtors: object[] };
+      const states = debtors.map((debtor, index) => ({ ...debtor, requestedToday: index === 0, reachable: true }));
+      await route.fulfill({ response, json: { debtors: states } });
+    });
+    await then(page, demo);
+  };
+
+/** « Me doivent » on Gaspard's page, a creditor of the corpus, centred, once where the requests stand is read (`withRequests`). */
+const openOwedToMe = withRequests(async (page: Page, demo: Demo): Promise<void> => {
+  await chooseMember(page, demo, 'Gaspard');
+  await page.locator('header a[href$="/moi"]').click();
+  await page.locator(lastSheetSection).first().waitFor();
+  await settle(page);
+  await page
+    .locator(lastSheetSection)
+    .first()
+    .evaluate((section) => {
+      section.scrollIntoView({ block: 'center' });
+    });
+});
+
+/**
+ * My page at the address a touched refund request of Gaspard's opens, the sheet to pay him open over it; the version before opens my page alone. The
+ * creditors' methods given by the reads.
+ */
+const openTouchedRequest = withMethods(async (page: Page, demo: Demo): Promise<void> => {
+  await chooseFirstMember(page, demo);
+  const group = (await (await fetch(`${demo.appUrl}/api/groups/${demo.token}`)).json()) as { members: { id: string; name: string }[] };
+  const gaspard = group.members.find((member) => member.name === 'Gaspard')?.id ?? '';
+  await page.goto(`${demo.appUrl}/g/${demo.token}/moi?rembourser=${gaspard}`);
+  await page.locator('dialog[open] h2').or(page.locator(lastSheetSection).first()).first().waitFor();
+  await settle(page);
+});
 
 /** My first line to pay, a button over the creditor's badges, by its class (the selectors avoid the interface's texts). */
 const myLineToPay = 'main li li button[class^="_open_"]';
@@ -3752,6 +3799,8 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi-a-rembourser-moyens', label: 'Ma fiche : mes remboursements à faire, avec pastilles', reach: openMyLinesToPay },
+  { name: 'moi-me-doivent', label: 'Ma fiche de créancier : « Demander » sous chaque nom de « Me doivent »', reach: openOwedToMe },
+  { name: 'demande-touchee', label: 'Notification de demande touchée : « Rembourser Gaspard »', reach: openTouchedRequest },
   { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
   { name: 'fiche-regle-avec', label: 'Fiche d’Isidore : « Règle avec » le groupe', reach: openSettlesWith('Isidore') },
   {

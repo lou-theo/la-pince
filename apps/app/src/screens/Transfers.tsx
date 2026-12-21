@@ -103,7 +103,8 @@ export function rowKey(row: TransferRow): string {
 /**
  * A suggested transfer, in bold when it is mine, and “C'est payé” to record it; or, struck, one paid on this screen. `avatar` shows who is on the
  * other side. A member who left the group gets no button: the server would refuse a reimbursement naming them. `payable`: my line to pay, when the
- * creditor gave payment methods, shows their badges and opens « Rembourser Gaspard » (docs/decisions/moyens-de-remboursement.md, point 14).
+ * creditor gave payment methods, shows their badges and opens « Rembourser Gaspard » (docs/decisions/moyens-de-remboursement.md, point 14), at once
+ * when `paying` says so. `below`: what a line that opens no sheet shows under the name.
  */
 export function TransferLine({
   view,
@@ -113,6 +114,9 @@ export function TransferLine({
   avatar,
   tag = false,
   payable = false,
+  paying: payingFirst = false,
+  below,
+  onPayClosed,
 }: {
   readonly view: GroupView;
   readonly row: TransferRow;
@@ -122,8 +126,13 @@ export function TransferLine({
   /** The member on the other side is a guest the debtor settles with: « invité » under their name, which stays whole. */
   readonly tag?: boolean;
   readonly payable?: boolean;
+  /** The sheet to pay is open as the line shows, from a touched refund request. */
+  readonly paying?: boolean;
+  readonly below?: ReactNode;
+  /** Called once the sheet to pay has closed. */
+  readonly onPayClosed?: () => void;
 }): ReactNode {
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState(payingFirst);
   const { transfer } = row;
   const mine = transfer.from === view.me || transfer.to === view.me;
   const classes = [styles.transferLine, mine ? styles.mineText : undefined, row.kind === 'paid' ? styles.paid : undefined]
@@ -148,8 +157,9 @@ export function TransferLine({
   const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
   const inGroup = isMember(view, transfer.from) && isMember(view, transfer.to);
   const methods = payable && inGroup && transfer.from === view.me ? (memberOf(view, transfer.to).paymentMethods ?? []) : [];
-  // A sheet whose creditor lost every method closes without its `onClosed`: it must not open again by itself if they give one back.
-  if (paying && methods.length === 0) {
+  // A sheet whose creditor lost every method closes without its `onClosed`: it must not open again by itself if they give one back. One asked by a
+  // touched refund request waits for them instead, which the copy of the phone may not know until the group is read again.
+  if (paying && methods.length === 0 && !payingFirst) {
     setPaying(false);
   }
   return (
@@ -157,12 +167,13 @@ export function TransferLine({
       {methods.length === 0 ? (
         <>
           {other}
-          {tag ? (
+          {tag || below !== undefined ? (
             <span className={styles.lineMain}>
               <span className={styles.name} title={line}>
                 {text}
               </span>
-              <GuestTag />
+              {tag ? <GuestTag /> : null}
+              {below}
             </span>
           ) : (
             <span className={styles.name} title={line}>
@@ -199,6 +210,7 @@ export function TransferLine({
           settle={settle}
           onClosed={() => {
             setPaying(false);
+            onPayClosed?.();
           }}
         />
       ) : null}

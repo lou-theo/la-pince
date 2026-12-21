@@ -33,6 +33,10 @@ import {
   type PhotoVersion,
   type PreviewSource,
   pushKeyResponseSchema,
+  type RefundRequestedResponse,
+  refundRequestedResponseSchema,
+  type RefundRequestsResponse,
+  refundRequestsResponseSchema,
   type RemindedResponse,
   remindedResponseSchema,
   type RemindersResponse,
@@ -73,6 +77,12 @@ export type NotificationError = LoadError | 'notifications_disabled' | 'too_many
  * `invalid_request`, it does not know who asks.
  */
 export type ReminderError = LoadError | 'operation_not_waiting' | 'notifications_unavailable' | 'notifications_disabled' | 'invalid_request';
+
+/**
+ * Why a refund request to a debtor, or the read of where my requests stand, failed: `refund_not_owed`, the debtor owes me nothing by the server's
+ * suggested transfers; the others as for a reminder.
+ */
+export type RefundRequestError = LoadError | 'refund_not_owed' | 'notifications_unavailable' | 'notifications_disabled' | 'invalid_request';
 
 /**
  * Why an edit of the group failed: `invalid_request`, the server refused the text; `member_not_found`, no such member in the group;
@@ -196,6 +206,10 @@ export interface ApiClient {
   readonly fetchReminders: (token: string, operation: OperationId, member: MemberId) => Promise<ApiResult<RemindersResponse, ReminderError>>;
   /** Reminds those of them who had no reminder today; a second try reminds nobody twice. */
   readonly remind: (token: string, operation: OperationId, member: MemberId) => Promise<ApiResult<RemindedResponse, ReminderError>>;
+  /** Where the requests of `creditor` stand today, one line for each member who owes them by the server's suggested transfers. */
+  readonly fetchRefundRequests: (token: string, creditor: MemberId) => Promise<ApiResult<RefundRequestsResponse, RefundRequestError>>;
+  /** Asks `debtor` to pay `creditor` back, once a day at most; the amount is the server's. */
+  readonly requestRefund: (token: string, creditor: MemberId, debtor: MemberId) => Promise<ApiResult<RefundRequestedResponse, RefundRequestError>>;
   /**
    * Creates a group under the token of its link, both drawn by the phone; gives the whole group. Token and ids are drawn once, when the screen to
    * create opens, and sent again with each try: a request whose answer was lost then finds the group it created instead of making a second one.
@@ -296,6 +310,14 @@ const TAG_ERRORS = [
 
 const NOTIFICATION_ERRORS = ['group_not_found', 'notifications_disabled', 'too_many_subscriptions', 'invalid_request'] as const;
 
+const REFUND_REQUEST_ERRORS = [
+  'group_not_found',
+  'refund_not_owed',
+  'notifications_unavailable',
+  'notifications_disabled',
+  'invalid_request',
+] as const;
+
 const REMINDER_ERRORS = [
   'group_not_found',
   'operation_not_waiting',
@@ -362,6 +384,7 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
   const groupUrl = (token: string) => `/api/groups/${encodeURIComponent(token)}`;
   const emojiUrl = (token: string, id: GroupEmojiId) => `${groupUrl(token)}/emoji/${encodeURIComponent(id)}`;
   const remindersUrl = (token: string, operation: OperationId) => `${groupUrl(token)}/operations/${encodeURIComponent(operation)}/reminders`;
+  const refundRequestsUrl = (token: string) => `${groupUrl(token)}/refund-requests`;
   const tagTypeUrl = (token: string, id: TagTypeId) => `${groupUrl(token)}/tag-types/${encodeURIComponent(id)}`;
   const tagUrl = (token: string, id: TagId) => `${groupUrl(token)}/tags/${encodeURIComponent(id)}`;
   const sendJson = (method: string, body: unknown): RequestInit => ({
@@ -431,6 +454,13 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async remind(token, operation, member) {
       return read(remindersUrl(token, operation), remindedResponseSchema, REMINDER_ERRORS, sendJson('POST', { member }));
+    },
+    async fetchRefundRequests(token, creditor) {
+      const query = new URLSearchParams({ member: creditor }).toString();
+      return read(`${refundRequestsUrl(token)}?${query}`, refundRequestsResponseSchema, REFUND_REQUEST_ERRORS);
+    },
+    async requestRefund(token, creditor, debtor) {
+      return read(refundRequestsUrl(token), refundRequestedResponseSchema, REFUND_REQUEST_ERRORS, sendJson('POST', { creditor, debtor }));
     },
     async createGroup(token, group) {
       const result = await read(groupUrl(token), groupResponseSchema, ['invalid_request', 'token_in_use'], sendJson('PUT', group));

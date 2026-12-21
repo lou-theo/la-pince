@@ -10,6 +10,16 @@ export function sheetHref(id: MemberId, back: string): string {
   return `/membres/${id}?${new URLSearchParams({ retour: back }).toString()}`;
 }
 
+/** My page with the sheet to pay `creditor` open, where a touched refund request of theirs leads. */
+export function payHref(creditor: MemberId): string {
+  return `/moi?${new URLSearchParams({ rembourser: creditor }).toString()}`;
+}
+
+/** The creditor to pay of my page's `?rembourser=`, none for anything else than a member's id. */
+export function payingOf(rembourser: string | null): MemberId | undefined {
+  return memberIdSchema.safeParse(rembourser).data;
+}
+
 /** Link to the page of a new reimbursement, given by `from` or received by `to`, of `amount` when it is known, closing back to `back`. */
 export function reimbursementHref({ from, to, amount, back }: { from?: MemberId; to?: MemberId; amount?: Cents; back: string }): string {
   const search = new URLSearchParams();

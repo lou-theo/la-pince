@@ -96,6 +96,7 @@ export const tokenFor = (
     | 'notifications-second'
     | 'notifications-settings'
     | 'notifications-settings-other'
+    | 'notifications-refund'
     | 'install',
 ): string => `e2e-${browser}-${scenario}`.padEnd(40, '0');
 
@@ -105,12 +106,14 @@ export const budgetGroup: GroupSpec = { token: tokenFor('chromium', 'budgets'), 
 export const groups: readonly GroupSpec[] = [
   ...browsers.flatMap((browser) => scenarios.map((scenario) => ({ token: tokenFor(browser, scenario) }))),
   budgetGroup,
-  // Notifications are tested on Chromium only (playwright.config.ts), their step at an arrival in two groups, their settings in two others.
+  // Notifications are tested on Chromium only (playwright.config.ts): their step at an arrival in two groups, their settings in two others, a
+  // refund request in one.
   { token: tokenFor('chromium', 'notifications') },
   { token: tokenFor('chromium', 'notifications-arrival') },
   { token: tokenFor('chromium', 'notifications-second') },
   { token: tokenFor('chromium', 'notifications-settings') },
   { token: tokenFor('chromium', 'notifications-settings-other') },
+  { token: tokenFor('chromium', 'notifications-refund') },
   // The offer to install: Android's guides on Chromium (`tests/install.spec.ts`, `tests/install-android.spec.ts`), the iPhone's on WebKit
   // (`tests/install-iphone.spec.ts`).
   { token: tokenFor('chromium', 'install') },

@@ -236,6 +236,21 @@ describe('notifications of a group', () => {
     });
   });
 
+  it('offers « Demandes reçues » under « Remboursements », ticked by default, and sends it unticked', async () => {
+    const api = server();
+    await remember('phone');
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    const section = within(screen.getByRole('region', { name: 'Remboursements' }));
+    const requests = section.getByRole<HTMLInputElement>('checkbox', { name: 'Demandes reçues' });
+    expect(requests.checked).toBe(true);
+    fireEvent.click(requests);
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, refundRequests: false });
+    });
+    expect(api.writes().at(-1)?.body).toMatchObject({ preferences: { ...defaults, refundRequests: false } });
+  });
+
   it('keeps on the phone a setting the server did not get, says so, and sends it at the next opening', async () => {
     await remember('phone');
     const platform = browser({ current: subscription('phone'), permission: 'granted' }).platform;

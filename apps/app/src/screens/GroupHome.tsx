@@ -64,7 +64,7 @@ import { Statistics, StatsPerson } from './Statistics.tsx';
 import { Transfers } from './Transfers.tsx';
 import { useGroupNotifications } from './useGroupNotifications.ts';
 import { useOnline } from './useOnline.ts';
-import { type GroupEdit, type GroupReminders, type GroupView, isMember } from './view.ts';
+import { type GroupEdit, type GroupRefundRequests, type GroupReminders, type GroupView, isMember } from './view.ts';
 
 // The same empty list at each render: what the form's suggestion reads stays the same until the group changes.
 const NO_EMOJI: readonly GroupEmoji[] = [];
@@ -99,6 +99,7 @@ interface GroupHomeProps {
   /** Edits of the group, the network and the photos aside, which this screen tells. */
   readonly edits: Omit<GroupEdit, 'online' | 'photos'>;
   readonly reminders: GroupReminders;
+  readonly refundRequests: GroupRefundRequests;
   /** « Recevoir les notifications ? », the last step of an arrival where it asks. */
   readonly notifications: ArrivalNotifications;
   /** The group was just created by this phone: who I am is known, and the arrival is « Recevoir les notifications ? » alone, when it asks. */
@@ -130,6 +131,7 @@ export function GroupHome({
   onKeepAnswersOf,
   edits,
   reminders,
+  refundRequests,
   notifications,
   created,
   onNotificationsDone,
@@ -287,6 +289,7 @@ export function GroupHome({
     icon: group.icon,
     edit,
     reminders,
+    refundRequests,
     loadCapture: (capture) => loadCapture({ token, photos: group.photos, ...capture }),
   };
   if (screen === 'profile') {

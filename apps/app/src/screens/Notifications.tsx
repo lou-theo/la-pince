@@ -114,7 +114,8 @@ function Receive({ notifications }: { readonly notifications: GroupNotifications
 function Settings({ preferences, onChoose }: { readonly preferences: ChosenPreferences; readonly onChoose: (chosen: ChosenPreferences) => void }) {
   const expenses = useId();
   const toComplete = useId();
-  const box = (key: 'toComplete' | 'completed' | 'reminders', label: string) => (
+  const refunds = useId();
+  const box = (key: 'toComplete' | 'completed' | 'reminders' | 'refundRequests', label: string) => (
     <li>
       <label className={styles.setting}>
         <span className={me.rowText}>{label}</span>
@@ -160,6 +161,12 @@ function Settings({ preferences, onChoose }: { readonly preferences: ChosenPrefe
           {box('completed', m.notifications_completed())}
           {box('reminders', m.notifications_reminders())}
         </ul>
+      </section>
+      <section className={me.section} aria-labelledby={refunds}>
+        <h2 id={refunds} className={me.sectionTitle}>
+          {m.notifications_refunds()}
+        </h2>
+        <ul className={me.card}>{box('refundRequests', m.notifications_refund_requests())}</ul>
       </section>
     </>
   );
