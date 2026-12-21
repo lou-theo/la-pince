@@ -8,7 +8,7 @@
 
 Raisons, mesurées sur les deux tricounts du groupe (421 dépenses, rejouées de la 21e à la dernière) :
 
-- La taille de la section compte bien plus que sa règle : tous les participants d'une dépense y sont 43 à 50 % du temps avec 4 membres, 88 à 91 % avec 8, quelle que soit la règle ; à taille égale, la règle retenue gagne 2 à 7 points sur l'ordre commun, gain optimiste : la mesure connaît les étiquettes finales de chaque dépense, l'app seulement celles choisies ou présélectionnées quand on touche « Pour qui ». Deux rangées choisies sur maquette (« 2 rangées probables »).
+- La taille de la section compte bien plus que sa règle : tous les participants d'une dépense y sont 43 à 50 % du temps avec 4 membres, 88 à 91 % avec 8, quelle que soit la règle ; à taille égale, la règle retenue gagne 2 à 7 points sur l'ordre commun, gain mesuré en ne comptant que les parts, pas un membre seulement payeur, et optimiste : la mesure connaît les étiquettes finales de chaque dépense, l'app seulement celles choisies ou présélectionnées quand on touche « Pour qui ». Deux rangées choisies sur maquette (« 2 rangées probables »).
 - La section sert aussi les 39 % de dépenses dont la combinaison de participants n'a jamais servi, qu'aucune proposition de sélection passée ne peut servir.
 - Le titre n'apporte rien de mesurable : la dernière sélection d'un titre déjà vu n'est la bonne que 20 fois sur 115.
 
