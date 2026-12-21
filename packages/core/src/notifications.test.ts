@@ -613,6 +613,8 @@ describe('pushMessageSchema', () => {
       { creditorNames: [] },
       { creditorNames: ['A', 'B', 'C', 'D'], creditorCount: 4 },
       { creditorCount: 1 },
+      { creditorCount: 3 },
+      { creditorNames: ['A', 'B'], creditorCount: 4 },
     ]) {
       expect(pushMessageSchema.safeParse({ ...relaunch, ...refused }).success).toBe(false);
     }

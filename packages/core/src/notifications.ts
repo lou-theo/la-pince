@@ -269,7 +269,11 @@ export const pushMessageSchema = z.discriminatedUnion('type', [
       creditorNames: z.array(memberNameSchema).min(1).max(MAX_NAMED_CREDITORS),
       creditorCount: z.int().positive(),
     })
-    .refine((message) => message.creditorCount >= message.creditorNames.length, { message: 'count_below_names', path: ['creditorCount'] }),
+    // Every name up to the most, so that the others a phone counts are never fewer than two.
+    .refine((message) => message.creditorNames.length === Math.min(message.creditorCount, MAX_NAMED_CREDITORS), {
+      message: 'names_not_first_creditors',
+      path: ['creditorNames'],
+    }),
 ]);
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 
