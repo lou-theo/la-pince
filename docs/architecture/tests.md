@@ -23,7 +23,7 @@ Le Worker reçoit la version de l'app construite (`APP_VERSION`), comme au dépl
 
 Le serveur de l'app attend avant de répondre le nombre de millisecondes que donne `e2e-delay` dans la requête (`delayFor` de `src/serve.ts`) : seul moyen de ralentir une requête du service worker, que les routes de Playwright ne voient pas, même avec `PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS`.
 
-Les projets tournent en appareils de bureau (`Desktop Chrome`, `Desktop Safari`) : un test de mise en page qui dépend d'un retour à la ligne ou de la place disponible pose d'abord une largeur de téléphone étroit par `page.setViewportSize` (360 px, comme `soldes-dans-le-temps.spec.ts` et `filters.spec.ts`), sans quoi il passe dans la colonne de bureau et laisse filer le défaut du téléphone.
+Les projets tournent en appareils de bureau (`Desktop Chrome`, `Desktop Safari`) : un test de mise en page qui dépend d'un retour à la ligne ou de la place disponible pose d'abord une largeur de téléphone étroit par `page.setViewportSize` (360 px, comme `soldes-dans-le-temps.spec.ts` et `filters.spec.ts`), sans quoi il passe dans la colonne de 40 rem (640 px) que l'app garde sur ordinateur et laisse filer le défaut du téléphone.
 
 Trois tests à la fois, un runner de repo public ayant 4 cœurs : les groupes par scénario et par navigateur les isolent.
 

@@ -52,7 +52,7 @@ Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des 
 
 CSS modules et variables CSS, sans bibliothèque ; une colonne à la largeur d'un téléphone, centrée sur ordinateur.
 
-Une règle qui en surcharge une autre vit dans le même CSS module qu'elle (par `composes`, comme `.oneLine` sur `.reading` dans `Statistics.module.css`) : à spécificité égale, la dernière feuille gagne, et l'ordre des modules dans la feuille de l'app construite n'est pas garanti, si bien qu'une surcharge posée dans le module d'un autre écran peut marcher en développement et rester sans effet au build.
+Une règle qui en surcharge une autre vit dans le même CSS module qu'elle, écrite après elle (par `composes`, comme `.oneLine` sur `.reading` dans `Statistics.module.css`) : à spécificité égale, la dernière règle de la feuille gagne, et l'ordre des modules dans la feuille suit celui où le code les importe, que rien ne fixe ; une surcharge posée dans le module d'un autre écran, même après un `composes: x from './Autre.module.css'`, peut rester sans effet dans l'app construite.
 
 `Layout` colle le bandeau du haut et isole l'écran en dessous (`isolation: isolate` sur `.page`) : ce qu'un écran met au premier plan (case de la semaine du curseur, ligne touchée) ne vaut que dans l'écran, sous le bandeau, ses barres fixes du bas comprises, et ce qui doit couvrir le bandeau passe par un `dialog` modal ; `soldes-semaine-par-semaine.spec.ts` le vérifie dans Chromium et WebKit.
 
