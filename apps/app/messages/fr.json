@@ -562,6 +562,8 @@
   "form_choose": "Choisir",
   "form_check_all": "Tous",
   "form_uncheck_all": "Personne",
+  "form_probable_members": "Participants probables",
+  "form_other_members": "Les autres",
   "form_amount_of": "Montant de {name}",
   "form_save": "Enregistrer",
   "form_saving": "Enregistrement…",

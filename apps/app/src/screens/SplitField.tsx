@@ -2,10 +2,12 @@ import type { Member, MemberId } from '@la-pince/core';
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import type { ProbableMembers } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
 import { eachShare, type FormAction, type FormErrors, type FormState } from '../model/operationForm.ts';
 import { splitError } from './FormFrame.tsx';
 import layout from './Layout.module.css';
+import grids from './MemberGrid.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
 import type { GroupView } from './view.ts';
@@ -18,12 +20,33 @@ interface SplitFieldProps {
   readonly shortName: (id: MemberId) => string;
   readonly dispatch: (action: FormAction) => void;
   readonly splitId: string;
+  /** The members cut in two sections, the probable ones first (`probableMembers`); none keeps a single grid. */
+  readonly sections?: ProbableMembers;
+  /** Called at each touch of the grid or of its quick choices, so that the form keeps the sections as they stand. */
+  readonly onTouch?: () => void;
 }
 
-/** Who shares an expense: a grid of avatars to check, each equal share beside. */
-export function SplitField({ view, members, state, errors, shortName, dispatch, splitId }: SplitFieldProps): ReactNode {
+/** Who shares an expense: a grid of avatars to check, each equal share beside, in one grid or in two sections. */
+export function SplitField({ view, members, state, errors, shortName, dispatch, splitId, sections, onTouch }: SplitFieldProps): ReactNode {
   const error = splitError(errors, state);
   const errorId = `${splitId}-error`;
+  const touch = () => {
+    onTouch?.();
+  };
+  const titleIds = { probable: `${splitId}-probable`, others: `${splitId}-others` };
+  const grid = (shown: readonly Member[], labelledBy?: string) => (
+    <MemberGrid
+      view={view}
+      members={shown}
+      checked={state.checked}
+      shortName={shortName}
+      onToggle={(member) => {
+        touch();
+        dispatch({ type: 'toggle', member });
+      }}
+      {...(labelledBy === undefined ? {} : { labelledBy })}
+    />
+  );
   return (
     <fieldset className={styles.split} {...(error === undefined ? {} : { 'aria-describedby': errorId, tabIndex: -1 })}>
       <legend className={layout.visuallyHidden}>{m.form_for_whom()}</legend>
@@ -33,6 +56,7 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
           className={styles.quick}
           type="button"
           onClick={() => {
+            touch();
             dispatch({ type: 'checkAll', members: members.map((member) => member.id) });
           }}
         >
@@ -42,6 +66,7 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
           className={styles.quick}
           type="button"
           onClick={() => {
+            touch();
             dispatch({ type: 'uncheckAll' });
           }}
         >
@@ -49,15 +74,20 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
         </button>
         <Status state={state} />
       </div>
-      <MemberGrid
-        view={view}
-        members={members}
-        checked={state.checked}
-        shortName={shortName}
-        onToggle={(member) => {
-          dispatch({ type: 'toggle', member });
-        }}
-      />
+      {sections === undefined ? (
+        grid(members)
+      ) : (
+        <>
+          <p id={titleIds.probable} className={grids.sectionTitle}>
+            {m.form_probable_members()}
+          </p>
+          {grid(sections.probable, titleIds.probable)}
+          <p id={titleIds.others} className={grids.sectionTitle}>
+            {m.form_other_members()}
+          </p>
+          {grid(sections.others, titleIds.others)}
+        </>
+      )}
       {error === undefined ? null : (
         <p id={errorId} className={layout.error}>
           {error}
