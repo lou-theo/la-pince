@@ -3,14 +3,13 @@ import { type ReactNode, type RefObject, useState } from 'react';
 import { tagErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import type { TagError } from '../sync/client.ts';
-import emoji from './GroupEmoji.module.css';
-import layout from './Layout.module.css';
-import { useBackdropClose } from './useBackdropClose.ts';
+import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
+import sheet from './Me.module.css';
 import { useMounted } from './useMounted.ts';
 import type { TagResult } from './view.ts';
 
 /**
- * The question asked before deleting a tag or a type of the group (decision `docs/decisions/etiquettes.md`, point 6), a modal dialog: its title,
+ * The question asked before deleting a tag or a type of the group (decision `docs/decisions/etiquettes.md`, point 6), a `ConfirmSheet`: its title,
  * what the deletion takes away (`children`, rendered while it is open), then the deletion and « Annuler ». Kept open while the deletion is sent, its
  * refusal said in it.
  */
@@ -37,7 +36,6 @@ export function DeleteQuestion({
   readonly onDismissed: () => void;
   readonly children: ReactNode;
 }): ReactNode {
-  const backdrop = useBackdropClose(dialog);
   const mounted = useMounted();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TagError>();
@@ -60,60 +58,38 @@ export function DeleteQuestion({
     }
   };
   return (
-    <dialog
-      ref={dialog}
-      className={emoji.confirm}
-      aria-label={title}
-      onCancel={(event) => {
-        if (busy) {
-          event.preventDefault();
-        }
-      }}
-      onClose={() => {
+    <ConfirmSheet
+      dialog={dialog}
+      title={title}
+      busy={busy}
+      onClosed={() => {
         setError(undefined);
         if (!busy) {
           onDismissed();
         }
         onClosed();
       }}
-      onPointerDown={backdrop.onPointerDown}
-      onClick={(event) => {
-        if (!busy) {
-          backdrop.onClick(event);
-        }
-      }}
     >
       {open ? (
-        <div className={emoji.confirmContent}>
-          <h2 className={emoji.confirmTitle}>{title}</h2>
+        <>
           {children}
           {error === undefined ? null : (
-            <p className={emoji.error} role="alert">
+            <p className={sheet.error} role="alert">
               {tagErrorMessage(error)}
             </p>
           )}
-          <div className={emoji.confirmActions}>
-            <button
-              className={`${layout.button ?? ''} ${emoji.deleteButton ?? ''}`}
-              type="button"
-              aria-disabled={busy || !online}
-              onClick={() => void remove()}
-            >
-              {busy ? m.edit_sending() : submit}
-            </button>
-            <button
-              className={emoji.cancelButton}
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                dialog.current?.close();
-              }}
-            >
-              {m.group_tag_delete_cancel()}
-            </button>
-          </div>
-        </div>
+          <ConfirmButtons
+            submit={busy ? m.edit_sending() : submit}
+            blocked={!online}
+            cancel={m.group_tag_delete_cancel()}
+            busy={busy}
+            onSubmit={() => void remove()}
+            onCancel={() => {
+              dialog.current?.close();
+            }}
+          />
+        </>
       ) : null}
-    </dialog>
+    </ConfirmSheet>
   );
 }

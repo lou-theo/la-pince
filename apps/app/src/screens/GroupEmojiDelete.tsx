@@ -6,11 +6,12 @@ import { m } from '../i18n/paraglide/messages.js';
 import { emojiName, historyOf } from '../model/emojiPicker.ts';
 import { type EmojiUse, replacementChoices } from '../model/groupEmoji.ts';
 import type { EmojiError } from '../sync/client.ts';
+import confirm from './ConfirmSheet.module.css';
+import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import { EmojiSheet, SearchIcon } from './EmojiPicker.tsx';
 import styles from './GroupEmoji.module.css';
-import layout from './Layout.module.css';
-import { useBackdropClose } from './useBackdropClose.ts';
+import me from './Me.module.css';
 import { useEmojiCatalog } from './useEmojiCatalog.ts';
 import { useMounted } from './useMounted.ts';
 import type { EmojiResult, GroupView } from './view.ts';
@@ -28,36 +29,20 @@ interface GroupEmojiDeleteProps {
 }
 
 /**
- * The question asked before deleting an emoji of the group (decision `docs/decisions/emoji.md`, points 14 and 20), a modal dialog: a mere
+ * The question asked before deleting an emoji of the group (decision `docs/decisions/emoji.md`, points 14 and 20), a `ConfirmSheet`: a mere
  * confirmation for an emoji neither an expense nor the icon uses; otherwise, what they will show in its place, chosen among the emoji its name and
  * keywords suggest and those the group uses most, from the whole picker, or none, nothing chosen beforehand, « Supprimer » greyed until a choice.
  */
 export function GroupEmojiDelete({ dialog, open, onClosed, ...content }: GroupEmojiDeleteProps): ReactNode {
-  const backdrop = useBackdropClose(dialog);
   // Kept open while the deletion is sent, so that its refusal is said where it was asked.
   const [busy, setBusy] = useState(false);
   return (
-    <dialog
-      ref={dialog}
-      className={styles.confirm}
-      aria-label={m.emoji_delete_title({ name: content.emoji.name })}
-      onCancel={(event) => {
-        if (busy) {
-          event.preventDefault();
-        }
-      }}
-      onClose={(event) => {
-        // The picker opened from this dialog closes within it: its close is its own.
-        if (event.target === event.currentTarget) {
-          onClosed();
-        }
-      }}
-      onPointerDown={backdrop.onPointerDown}
-      onClick={(event) => {
-        if (!busy) {
-          backdrop.onClick(event);
-        }
-      }}
+    <ConfirmSheet
+      dialog={dialog}
+      title={m.emoji_delete_title({ name: content.emoji.name })}
+      image={<EmojiGlyph emoji={{ group: content.emoji.id }} view={content.view} />}
+      busy={busy}
+      onClosed={onClosed}
     >
       {open ? (
         <DeleteContent
@@ -69,7 +54,7 @@ export function GroupEmojiDelete({ dialog, open, onClosed, ...content }: GroupEm
           }}
         />
       ) : null}
-    </dialog>
+    </ConfirmSheet>
   );
 }
 
@@ -150,14 +135,8 @@ function DeleteContent({
         : m.emoji_delete_replace_group({ name: nameOf(replacement) });
   const selectedKey = choice === undefined || choice === null ? undefined : emojiKey(choice);
   return (
-    <div className={styles.confirmContent}>
-      <div className={styles.confirmHead}>
-        <span className={styles.confirmImage}>
-          <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
-        </span>
-        <h2 className={styles.confirmTitle}>{m.emoji_delete_title({ name: emoji.name })}</h2>
-      </div>
-      <p className={styles.confirmText}>{question}</p>
+    <>
+      <p className={confirm.text}>{question}</p>
       {used ? (
         <>
           {/* Busy while the catalog loads: the suggestions of Unicode arrive with it. */}
@@ -230,29 +209,24 @@ function DeleteContent({
         </>
       ) : null}
       {error === undefined ? null : (
-        <p className={styles.error} role="alert">
+        <p className={me.error} role="alert">
           {emojiErrorMessage(error)}
         </p>
       )}
-      <div className={styles.confirmActions}>
-        <button
-          className={`${layout.button ?? ''} ${styles.deleteButton ?? ''}`}
-          type="button"
-          aria-disabled={blocked}
-          aria-describedby={replacement === undefined ? hintId : undefined}
-          onClick={() => void remove()}
-        >
-          {busy ? m.edit_sending() : submit}
-        </button>
-        {replacement === undefined ? (
-          <p id={hintId} className={styles.hint}>
-            {m.emoji_delete_choose()}
-          </p>
-        ) : null}
-        <button className={styles.cancelButton} type="button" disabled={busy} onClick={close}>
-          {m.emoji_cancel()}
-        </button>
-      </div>
-    </div>
+      {replacement === undefined ? (
+        <p id={hintId} className={styles.hint}>
+          {m.emoji_delete_choose()}
+        </p>
+      ) : null}
+      <ConfirmButtons
+        submit={busy ? m.edit_sending() : submit}
+        blocked={blocked}
+        describedBy={replacement === undefined ? hintId : undefined}
+        cancel={m.emoji_cancel()}
+        busy={busy}
+        onSubmit={() => void remove()}
+        onCancel={close}
+      />
+    </>
   );
 }

@@ -3,6 +3,25 @@
   outline: none;
 }
 
+/* The emoji to delete, before the title. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.image {
+  --emoji-size: 2.5rem;
+
+  display: flex;
+  flex: none;
+}
+
+.head .title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .text {
   margin: 0;
   line-height: 1.4;

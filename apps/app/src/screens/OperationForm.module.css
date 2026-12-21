@@ -198,19 +198,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.discard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
-.danger {
-  background: var(--color-danger);
-}
-
 /* « OK » at the head of the payer's sheet, a small pill. */
 .sheetDone {
   min-height: 2.5rem;

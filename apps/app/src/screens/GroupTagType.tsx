@@ -7,6 +7,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { byName, liveTagsOf } from '../model/tags.ts';
 import { expensesOfType, hueGradient, markRows, startHue, typeNameTakenBy } from '../model/tagTypes.ts';
 import type { TagError } from '../sync/client.ts';
+import confirm from './ConfirmSheet.module.css';
 import { DeleteQuestion } from './DeleteQuestion.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import emoji from './GroupEmoji.module.css';
@@ -382,7 +383,7 @@ function TypeDelete({
       onDelete={onDelete}
       onDismissed={onDismissed}
     >
-      <p className={emoji.confirmText}>{text}</p>
+      <p className={confirm.text}>{text}</p>
       {tags.length === 0 ? null : (
         <ul className={styles.tags}>
           {tags.map((tag) => (
@@ -392,7 +393,7 @@ function TypeDelete({
           ))}
         </ul>
       )}
-      {view.tagTypes.length === 1 ? <p className={emoji.confirmText}>{m.tag_type_delete_last()}</p> : null}
+      {view.tagTypes.length === 1 ? <p className={confirm.text}>{m.tag_type_delete_last()}</p> : null}
     </DeleteQuestion>
   );
 }

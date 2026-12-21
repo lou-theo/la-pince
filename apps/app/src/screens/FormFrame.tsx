@@ -1,5 +1,5 @@
 import { type CaptureVersion, type Emoji, revisionIdSchema, type RevisionTags } from '@la-pince/core';
-import { type ReactNode, type RefObject, type SubmitEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, type SubmitEvent, useId, useReducer, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
@@ -12,6 +12,7 @@ import type { RestQuestion } from '../model/restQuestion.ts';
 import type { CaptureToKeep } from '../sync/captures.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { useHoldUpdate } from '../update/appUpdate.ts';
+import { DiscardSheet } from './DiscardSheet.tsx';
 import layout from './Layout.module.css';
 import { ScreenBar } from './Layout.tsx';
 import styles from './OperationForm.module.css';
@@ -275,7 +276,7 @@ export function FormBar({
         )}
       </ScreenBar>
       {frame.closing && !frame.sending ? (
-        <Discard question={frame.withCaptures ? m.form_discard_captures() : m.form_discard_confirm()} onDiscard={frame.discard} onKeep={frame.keep} />
+        <DiscardSheet {...(frame.withCaptures ? { text: m.form_discard_captures() } : {})} onDiscard={frame.discard} onKeep={frame.keep} />
       ) : null}
     </>
   );
@@ -287,39 +288,6 @@ export function QueueErrorLine({ error }: { readonly error: QueueError | undefin
     <p className={layout.error} role="alert">
       {queueErrorMessage(error)}
     </p>
-  );
-}
-
-/** The question asked before leaving a form whose content changed, or taking out what was read on a receipt; `confirm` names the answer that does it. */
-export function Discard({
-  question,
-  confirm,
-  keepLabel,
-  onDiscard,
-  onKeep,
-}: {
-  readonly question?: string;
-  readonly confirm?: string;
-  readonly keepLabel?: string;
-  readonly onDiscard: () => void;
-  readonly onKeep: () => void;
-}): ReactNode {
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    keep.current?.focus();
-  }, []);
-  return (
-    <div className={styles.discard} role="alert">
-      <p>{question ?? m.form_discard_confirm()}</p>
-      <div className={layout.actions}>
-        <button className={`${layout.button ?? ''} ${styles.danger ?? ''}`} type="button" onClick={onDiscard}>
-          {confirm ?? m.form_discard_yes()}
-        </button>
-        <button ref={keep} className={layout.link} type="button" onClick={onKeep}>
-          {keepLabel ?? m.form_discard_no()}
-        </button>
-      </div>
-    </div>
   );
 }
 

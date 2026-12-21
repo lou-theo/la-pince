@@ -154,7 +154,7 @@ test('a reimbursement opened from the transfers passes its amount alone to an ex
   await expect(amount).toHaveValue('12,30');
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('');
   await page.getByRole('button', { name: 'Fermer' }).click();
-  await page.getByRole('button', { name: 'Oui, abandonner' }).click();
+  await page.getByRole('button', { name: 'Abandonner' }).click();
   await expect(page).toHaveURL(transfers);
 
   // Who receives it chosen: asked first; the expense then saved, for Basile alone, paid by who I am.

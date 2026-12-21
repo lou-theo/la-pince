@@ -394,13 +394,12 @@ describe('adding an expense', () => {
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
     await user.type(field('Quoi'), 'Péage');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Continuer la saisie' }));
+    expect(screen.getByRole('dialog', { name: 'Abandonner cette saisie ?' }).textContent).toContain('Ce qui est écrit sera perdu.');
     await user.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
     expect(value('Quoi')).toBe('Péage');
     expect(at(location)).toBe('/nouvelle-depense');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(at(location)).toBe('/');
     expect(screen.queryByText('Péage')).toBeNull();
   });

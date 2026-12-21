@@ -502,9 +502,9 @@ Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tap�
 
 En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée, les lignes lues se donnant à l'étape suivante, ni le bouton d'enregistrement : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
 
-« Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient (« Retirer les 2 captures et les 7 lignes lues ? », « Oui, retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
+« Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient dans une feuille du bas (« Retirer les 2 captures et les 7 lignes lues ? », « Ce que j'ai tapé reste dans la dépense. », « Retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
-Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner ? Les captures lues seront perdues. », et la mise à jour de l'app attend.
+Des captures choisies comptent comme une saisie commencée : fermer le formulaire demande « Abandonner cette saisie ? », la feuille disant « Les captures lues seront perdues. », et la mise à jour de l'app attend.
 
 En dépense avec ticket, la répartition n'a pas d'onglets (point 6 de la décision) : les montants à part, sous un bandeau qui compare leur somme au montant (`SplitBand` sur `totalBanner` : « total contrôlé », « X de trop », « il manque X », « total non contrôlé »).
 
@@ -694,7 +694,7 @@ Le bandeau des captures gardées offre « + Ajouter » quand `captureAdding` le 
 
 Une vignette ouvre la visionneuse de l'import sur les captures gardées ; sur la répartition par montants, le bandeau de l'import y reste, avec « + Ajouter » comme sur l'étape, et, hors ajout, sans dire ce que l'enregistrement gardera des captures, déjà gardées ; la répartition par parts garde ses onglets et n'a pas de bandeau.
 
-« + Ajouter » ouvre la galerie ; quand des captures gardées sont perdues pour de bon, une question le précède : « Retirer et ajouter » les retire (feuille de retrait passée) puis ouvre la galerie, « Ajouter sans la retirer » l'ouvre seulement ; si toutes les gardées sont retirées ainsi, la capture choisie fait un import ordinaire.
+« + Ajouter » ouvre la galerie ; quand des captures gardées sont perdues pour de bon, une feuille le précède (« Retirer la capture 2 ? ») : « Retirer et ajouter » les retire (feuille de retrait passée) puis ouvre la galerie, « Ajouter sans la retirer » l'ouvre seulement, « Annuler » n'ajoute rien ; si toutes les gardées sont retirées ainsi, la capture choisie fait un import ordinaire.
 
 Les captures choisies se lisent avec les lectures gardées (`kept` de `useTicketReading`) et la répartition s'ouvre dès qu'elles sont choisies : le bandeau de l'étape de la dépense y dit la lecture en cours, puis le bandeau de la répartition montre gardées et ajoutées (`withAdded`), la lecture s'appliquant par `addedReading`.
 
@@ -724,7 +724,7 @@ Une image servie comme JPEG dont la taille ne se lit pas compte comme illisible,
 
 Sur une instance sans KV (`photos` absent du groupe, ou une capture qui répond `disabled`), ni bandeau ni visionneuse, et la dépense s'enregistre en citant ses captures comme avant.
 
-Tests : `KeptCaptures.test.tsx` (bandeau, visionneuse et feuille d'une ligne, retrait puis « Abandonner ? » puis version sans la capture, hors ligne puis réseau revenu, aucun retrait tant qu'une lecture manque, introuvable depuis 20 minutes et retrait proposé, illisible et introuvable passager, capture redemandée et montrée, instance sans KV) ; `captures.spec.ts` dans Chromium et WebKit : dépense posée par l'API avec deux captures inventées lues pour de vrai, ouverte dans Modifier sur un autre navigateur, en ligne puis hors ligne (servie par le cache), capture 2 retirée et version relue par l'API.
+Tests : `KeptCaptures.test.tsx` (bandeau, visionneuse et feuille d'une ligne, retrait puis « Abandonner cette saisie ? » puis version sans la capture, hors ligne puis réseau revenu, aucun retrait tant qu'une lecture manque, introuvable depuis 20 minutes et retrait proposé, illisible et introuvable passager, capture redemandée et montrée, instance sans KV) ; `captures.spec.ts` dans Chromium et WebKit : dépense posée par l'API avec deux captures inventées lues pour de vrai, ouverte dans Modifier sur un autre navigateur, en ligne puis hors ligne (servie par le cache), capture 2 retirée et version relue par l'API.
 
 Tests de l'ajout dans `KeptCaptures.test.tsx` : ajout lu avec ses lignes nouvelles, ajout qui n'apporte rien, capture ajoutée lue puis retirée, « Annuler l'ajout » hors ligne, capture ajoutée non valide, ajout refusé, capture perdue retirée ou non avant l'ajout.
 

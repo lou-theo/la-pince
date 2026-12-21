@@ -125,7 +125,7 @@ test('a name another emoji has is refused before sending, accents and case aside
   await expect(page.getByText('Déjà pris par « Tête de chef » (majuscules et accents ne comptent pas).')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajouter', exact: true })).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Fermer' }).click();
-  await page.getByRole('button', { name: 'Oui, abandonner' }).click();
+  await page.getByRole('button', { name: 'Abandonner' }).click();
 
   await context.setOffline(true);
   await expect(page.getByRole('button', { name: 'Importer un emoji' })).toBeDisabled();

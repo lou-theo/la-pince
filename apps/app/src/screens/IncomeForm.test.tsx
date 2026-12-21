@@ -228,7 +228,7 @@ describe('the type changed between an expense and an income', () => {
     expect(shown()).toStrictEqual(['Vente', '12,50', ['Bruno (moi)', 'Alice']]);
     expect(location.history.filter((entry) => entry.includes('/nouve'))).toHaveLength(1);
     await user.click(button('Fermer'));
-    expect(button('Oui, abandonner')).toBeDefined();
+    expect(button('Abandonner')).toBeDefined();
   });
 
   it('asks first when the expense chosen would be lost, and before a reimbursement, which takes the amount alone', async () => {

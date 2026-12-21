@@ -262,7 +262,7 @@ describe('importing an emoji of the group', () => {
     vi.stubGlobal('createImageBitmap', () => new Promise(() => undefined));
     await user.upload(fileInput(), picture());
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
+    expect(screen.getByText('Abandonner cette saisie ?')).toBeDefined();
     expect(at(location)).toBe('/moi/groupe/emoji/nouveau');
   });
 
@@ -277,12 +277,12 @@ describe('importing an emoji of the group', () => {
     const { user, location } = await open();
     await user.type(keywordField(), 'x');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
+    expect(screen.getByText('Abandonner cette saisie ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
     expect(at(location)).toBe('/moi/groupe/emoji/nouveau');
     expect((keywordField() as HTMLInputElement).value).toBe('x');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(at(location)).toBe('/moi/groupe/emoji');
 
     await user.click(screen.getByRole('link', { name: 'Importer un emoji' }));

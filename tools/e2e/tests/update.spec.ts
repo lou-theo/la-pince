@@ -70,7 +70,9 @@ test('a new version waits for the expense being entered, then reloads the page o
 
   const reloaded = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Fermer' }).click();
-  await page.getByRole('button', { name: 'Oui, abandonner' }).click();
+  // Enter held on the cross does not answer the question: the focus goes to its title.
+  await expect(page.getByRole('heading', { name: 'Abandonner cette saisie ?' })).toBeFocused();
+  await page.getByRole('button', { name: 'Abandonner' }).click();
   await reloaded;
   await expect(page.getByRole('link', { name: 'Ajouter une dépense' })).toBeVisible();
   expect(await page.evaluate(() => 'e2eSamePage' in window)).toBe(false);

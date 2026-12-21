@@ -240,7 +240,7 @@ Les autres types sont posés au-dessus de la barre, à leur teinte, par une peti
 
 Sa question nomme ce qui part : « Ses N étiquettes seront retirées des M dépenses. Les montants ne changent pas. », les variantes d'une étiquette, d'aucune dépense ou d'un type vide, puis les étiquettes par nom (`TagLabel`) ; pour le dernier type, elle ajoute « La section Étiquettes disparaît de la saisie. ».
 
-La question est celle d'une étiquette (`DeleteQuestion`) : ouverte pendant l'envoi, refus dit dedans ; une fois le type parti, l'écran revient à la liste, réponse perdue comprise ; un type supprimé ailleurs, ou inconnu, montre « Ce type a été supprimé. » et un lien vers la liste.
+La question est celle d'une étiquette (`DeleteQuestion`, feuille du bas sur `ConfirmSheet`) : ouverte pendant l'envoi, refus dit dedans ; une fois le type parti, l'écran revient à la liste, réponse perdue comprise ; un type supprimé ailleurs, ou inconnu, montre « Ce type a été supprimé. » et un lien vers la liste.
 
 Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, le curseur et la suppression sont grisés.
 

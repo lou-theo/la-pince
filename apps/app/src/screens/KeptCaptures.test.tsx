@@ -201,7 +201,7 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     expect(screen.getByRole('region', { name: '1 capture de la commande' })).toBeDefined();
     // Taking a capture out is a change: leaving asks first.
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(await screen.findByText('Abandonner cette saisie ? Ce qui est écrit sera perdu.')).toBeDefined();
+    expect(await screen.findByText('Abandonner cette saisie ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
@@ -520,7 +520,7 @@ describe('a capture added to an expense saved with its captures', () => {
     const kept = await band();
     await within(kept).findByRole('img', { name: 'Capture 1' });
     await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
-    expect(screen.getByText("La capture 2 est perdue et ne reviendra pas : la retirer avant d'ajouter ?")).toBeDefined();
+    expect(screen.getByText('Retirer la capture 2 ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Retirer et ajouter' }));
     await user.upload(gallery(), picture('bas.png'));
     const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
@@ -545,5 +545,18 @@ describe('a capture added to an expense saved with its captures', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter sans la retirer' }));
     await user.upload(gallery(), picture('haut.png'));
     expect(await screen.findByRole('region', { name: /^3 captures · / })).toBeDefined();
+  });
+
+  it('adds nothing when the question about the capture lost is cancelled', async () => {
+    serve({ [first]: 'kept', [second]: 'missing' });
+    localStorage.setItem('la-pince:captures-missing', JSON.stringify({ [`op-delivery/${second}`]: Date.now() - 20 * 60_000 }));
+    const { user } = await open();
+    const kept = await band();
+    await within(kept).findByRole('img', { name: 'Capture 1' });
+    const opened = vi.spyOn(gallery(), 'click');
+    await user.click(within(kept).getByRole('button', { name: 'Ajouter une capture' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Retirer la capture 2 ?' })).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog', { name: 'Retirer la capture 2 ?' })).toBeNull();
+    expect(opened).not.toHaveBeenCalled();
   });
 });
