@@ -14,10 +14,8 @@ import { useMounted } from './useMounted.ts';
 import type { GroupView } from './view.ts';
 
 /**
- * The line « Relancer qui doit plus de » of the tab « Le groupe » and the sheet it opens, a native modal dialog: the amount box of the forms, prefilled
- * with the threshold, and « Enregistrer ». An empty, unreadable or zero amount is refused on the phone, said once « Enregistrer » is touched, then as
- * the person types; an unchanged one closes without a request. Like the other edits of the group, it needs the network, and a failure keeps what was
- * typed, said below it.
+ * The line « Relancer qui doit plus de » of the tab « Le groupe » and its sheet, the amount box of the forms and « Enregistrer ». An unchanged
+ * threshold closes the sheet without a request: the one saved by a try whose answer was lost reads back unchanged once the group is read again.
  */
 export function RefundThresholdLine({ view }: { readonly view: GroupView }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -27,6 +25,8 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
   const valueId = useId();
   const amountId = useId();
   const offlineId = useId();
+  // The opening of the sheet now: an answer for one closed meanwhile (Escape pressed twice in Chrome) must not close, nor unblock, the next one.
+  const opening = useRef(0);
   const backdrop = useBackdropClose(dialog);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -43,8 +43,11 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
     dialog.current?.close();
   };
   const save = async () => {
+    if (busy || !online) {
+      return;
+    }
     setTried(true);
-    if (busy || !online || !read.ok) {
+    if (!read.ok) {
       return;
     }
     if (read.cents === view.refundThreshold) {
@@ -52,8 +55,9 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
       return;
     }
     setBusy(true);
+    const sent = opening.current;
     const result = await view.edit.setRefundThreshold(read.cents);
-    if (!mounted.current) {
+    if (!mounted.current || opening.current !== sent) {
       return;
     }
     setBusy(false);
@@ -68,7 +72,7 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
     <>
       <button
         ref={opener}
-        // The arrow at the place of those of the lines above it.
+        // `iconRow`: the arrow aligned with those of the lines above.
         className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
         type="button"
         aria-label={m.refund_threshold_line()}
@@ -76,6 +80,8 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
         aria-haspopup="dialog"
         disabled={!online}
         onClick={() => {
+          opening.current += 1;
+          setBusy(false);
           setDraft(centsToInput(view.refundThreshold));
           setTried(false);
           setError(undefined);
@@ -140,7 +146,7 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
                 autoComplete="off"
                 placeholder="0,00"
                 value={draft}
-                {...labelled(amountId, refused)}
+                {...labelled(amountId, refused ?? error)}
                 onChange={(event) => {
                   setDraft(event.target.value);
                   setError(undefined);
@@ -149,8 +155,9 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
               <span aria-hidden="true">€</span>
             </span>
           </Box>
-          {error === undefined ? null : (
-            <p className={styles.error} role="alert">
+          {/* Under the id the field names (`labelled`), as the box's own message: a new keystroke takes it away. */}
+          {error === undefined || refused !== undefined ? null : (
+            <p id={`${amountId}-error`} className={styles.error} role="alert">
               {error}
             </p>
           )}

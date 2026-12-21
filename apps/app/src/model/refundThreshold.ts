@@ -7,7 +7,7 @@ export function thresholdOf(group: { readonly refundThreshold?: number | undefin
   return group.refundThreshold ?? DEFAULT_REFUND_THRESHOLD;
 }
 
-/** A threshold as typed in its sheet, in cents, from one cent to the cap of an amount; refused empty, unreadable or at zero, as a form's amount. */
+/** A threshold typed in its sheet, in cents; refused as a form's amount would be. */
 export function readThreshold(typed: string): { readonly ok: true; readonly cents: number } | { readonly ok: false; readonly error: AmountError } {
   const text = typed.trim();
   if (text === '') {

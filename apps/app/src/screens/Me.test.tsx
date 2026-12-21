@@ -560,6 +560,7 @@ describe('threshold of the relaunch of the refunds', () => {
     await user.type(field(), '80{Enter}');
     expect((await within(sheet()).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     expect(field().value).toBe('80');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
     down = false;
     await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
@@ -567,6 +568,32 @@ describe('threshold of the relaunch of the refunds', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(edits.map((sent) => sent.body)).toStrictEqual([{ refundThreshold: 8_000 }, { refundThreshold: 8_000 }]);
+  });
+});
+
+describe('threshold sheet closed while its threshold is sent', () => {
+  it('leaves alone the sheet opened again before the answer: neither closed nor blocked by it', async () => {
+    const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+    const { user, edits } = await open('/moi/groupe', { hold });
+    const line = () => screen.getByRole('button', { name: 'Relancer qui doit plus de' });
+    const sheet = () => screen.getByRole('dialog', { name: 'Relance des remboursements' });
+    await user.click(line());
+    const field = within(sheet()).getByRole('textbox', { name: 'Relancer qui doit plus de' });
+    await user.clear(field);
+    await user.type(field, '80{Enter}');
+    expect(within(sheet()).getByRole('button', { name: 'Envoi…' })).toBeDefined();
+    // Chrome closes a modal dialog at a second Escape, whatever its `cancel` does.
+    act(() => {
+      sheet().closest('dialog')?.close();
+    });
+    await user.click(line());
+    expect(within(sheet()).getByRole('button', { name: 'Enregistrer' })).toBeDefined();
+    release(undefined);
+    await waitFor(() => {
+      expect(line().textContent).toContain('80,00');
+    });
+    expect(screen.getByRole('dialog', { name: 'Relance des remboursements' })).toBeDefined();
+    expect(edits).toHaveLength(1);
   });
 });
 
