@@ -25,7 +25,7 @@ const NONE: readonly MemberId[] = [];
  */
 export function MemberGrid({ view, members, checked, shortName, onToggle, disabled = NONE, labelledBy }: MemberGridProps): ReactNode {
   return (
-    <ul className={styles.grid} {...(labelledBy === undefined ? {} : { 'aria-labelledby': labelledBy })}>
+    <ul className={styles.grid} aria-labelledby={labelledBy}>
       {members.map((member) => {
         const pressed = checked.includes(member.id);
         return (
