@@ -1,5 +1,5 @@
-import { type ApiError, groupIdSchema, memberIdSchema } from '@la-pince/core';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { type ApiError, DEFAULT_NOTIFICATION_PREFERENCES, groupIdSchema, memberIdSchema } from '@la-pince/core';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openNotificationDb } from '../storage/notificationDb.ts';
@@ -10,7 +10,8 @@ import { ApiClientContext } from '../sync/context.ts';
 import { saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
 import type { PushPlatform, PushSupport } from '../sync/push.ts';
 import { json } from '../testing/fake-server.ts';
-import { Notifications } from './Notifications.tsx';
+import { Notifications, NotificationsLine } from './Notifications.tsx';
+import { useGroupNotifications } from './useGroupNotifications.ts';
 
 const token = 'demo-token-of-the-notification-tests-0123';
 const publicKey = `B${'k'.repeat(86)}`;
@@ -78,15 +79,26 @@ function browser({
   return { platform, state };
 }
 
-/** The server of the notification routes; `refuse` answers an error to a method and path instead, `hold` delays the answer to a subscription. */
+/**
+ * The server of the notification routes; `refuse` answers an error to a method and path instead, `unreached` fails them as without network, `hold`
+ * delays the answer to a subscription.
+ */
 function server({
   refuse = {},
+  unreached = [],
   hold,
-}: { refuse?: Record<string, [ApiError['error'], number]>; hold?: (member: string) => Promise<void> | undefined } = {}) {
+}: {
+  refuse?: Record<string, [ApiError['error'], number]>;
+  unreached?: readonly string[];
+  hold?: (member: string) => Promise<void> | undefined;
+} = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   const client = createApiClient((url, init) => {
     const method = init?.method ?? 'GET';
     calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+    if (unreached.includes(`${method} ${url}`)) {
+      return Promise.reject(new TypeError('Failed to fetch'));
+    }
     const refused = refuse[`${method} ${url}`];
     if (refused !== undefined) {
       return Promise.resolve(json({ error: refused[0] }, refused[1]));
@@ -103,27 +115,53 @@ function server({
   return { client, calls, writes: () => calls.filter((call) => call.method !== 'GET') };
 }
 
-function show(client: ReturnType<typeof server>['client'], platform: PushPlatform, as = 'm1') {
-  const element = (id: string) => (
+/** My page's line and the screen of the notifications, as the group's screens show them: one check for both, as who I am. */
+function Shown({ as, title = 'Week-end', platform }: { readonly as: string; readonly title?: string; readonly platform: PushPlatform }) {
+  const notifications = useGroupNotifications({ token, as: { title, member: member(as) }, platform });
+  return (
+    <>
+      <NotificationsLine notifications={notifications} />
+      <Notifications title={title} notifications={notifications} />
+    </>
+  );
+}
+
+function show(client: ReturnType<typeof server>['client'], platform: PushPlatform, as = 'm1', title = 'Week-end') {
+  const element = (id: string, named: string) => (
     <ApiClientContext value={client}>
-      <Notifications token={token} title="Week-end" member={member(id)} platform={platform} />
+      <Shown as={id} title={named} platform={platform} />
     </ApiClientContext>
   );
-  const { rerender } = render(element(as));
+  const { rerender } = render(element(as, title));
   return {
     become: (id: string) => {
-      rerender(element(id));
+      rerender(element(id, title));
+    },
+    // The group renamed by a synchronization: the check starts again.
+    rename: (named: string) => {
+      rerender(element(as, named));
     },
   };
 }
 
 const subscriptionUrl = `/api/groups/${token}/subscription`;
 const saved = async () => (await openNotificationDb()).all();
-const remember = async (name: string, as = 'm1') => {
+const remember = async (name: string, as = 'm1', preferences?: object) => {
   await (
     await openNotificationDb()
-  ).put({ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint: endpoint(name), member: member(as) });
+  ).put({ groupId: groupIdSchema.parse('week-end'), token, title: 'Week-end', endpoint: endpoint(name), member: member(as), ...preferences });
 };
+const defaults = DEFAULT_NOTIFICATION_PREFERENCES;
+const receive = () => screen.getByRole<HTMLInputElement>('switch', { name: 'Recevoir les notifications' });
+const findReceive = () => screen.findByRole<HTMLInputElement>('switch', { name: 'Recevoir les notifications' });
+/** Waits for the switch to say whether the notifications are on, and the line of my page to agree. */
+const expectReceiving = async (on: boolean) => {
+  await waitFor(() => {
+    expect(receive().checked).toBe(on);
+  });
+  expect(screen.getByRole('link', { name: 'Notifications' }).textContent).toContain(on ? 'activées' : 'désactivées');
+};
+const box = (line: string, name: string) => within(screen.getByRole('group', { name: line })).getByRole<HTMLInputElement>('checkbox', { name });
 
 describe('notifications of a group', () => {
   // The group on this phone's list, as once opened: a subscription is only saved for a group the phone still holds.
@@ -135,28 +173,189 @@ describe('notifications of a group', () => {
     vi.restoreAllMocks();
   });
 
-  it('subscribes this phone as who I am, sends a test, then stops and drops the subscription of the browser', async () => {
+  it('subscribes this phone as who I am with the default settings, then stops and drops the subscription of the browser', async () => {
     const api = server();
     const { platform, state } = browser();
     show(api.client, platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    await expectReceiving(false);
+    expect(screen.queryByRole('heading', { name: 'Dépenses' })).toBeNull();
+    fireEvent.click(receive());
+    await expectReceiving(true);
     expect(state.subscribedWith).toStrictEqual([publicKey]);
     expect(api.writes()).toStrictEqual([
-      { method: 'PUT', url: subscriptionUrl, body: { member: 'm1', subscription: { endpoint: endpoint('phone'), keys } } },
+      { method: 'PUT', url: subscriptionUrl, body: { member: 'm1', subscription: { endpoint: endpoint('phone'), keys }, preferences: defaults } },
     ]);
-    expect(await saved()).toStrictEqual([{ groupId: 'week-end', token, title: 'Week-end', endpoint: endpoint('phone'), member: 'm1' }]);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Essayer' }));
-    expect(await screen.findByText("Notification d'essai envoyée : elle arrive en quelques secondes.")).toBeDefined();
-    expect(api.writes().at(-1)).toStrictEqual({ method: 'POST', url: `${subscriptionUrl}/test`, body: { endpoint: endpoint('phone') } });
+    expect(await saved()).toStrictEqual([
+      { groupId: 'week-end', token, title: 'Week-end', endpoint: endpoint('phone'), member: 'm1', preferences: defaults },
+    ]);
+    expect(screen.getByRole('heading', { name: 'Dépenses' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Dépenses à compléter' })).toBeDefined();
 
     const held = state.current;
-    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
-    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    fireEvent.click(receive());
+    await expectReceiving(false);
     expect(api.writes().at(-1)).toStrictEqual({ method: 'DELETE', url: subscriptionUrl, body: { endpoint: endpoint('phone') } });
     expect(await saved()).toStrictEqual([]);
     expect(held?.unsubscribed).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Dépenses' })).toBeNull();
+  });
+
+  it('shows the settings of the phone, and saves each box at its touch, the changes greyed and unticked without the additions', async () => {
+    const api = server();
+    await remember('phone', 'm1', { preferences: { others: 'added', reminders: false } });
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    expect([box('Qui me concernent', 'Ajouts').checked, box('Qui me concernent', 'Modifications').checked]).toStrictEqual([true, true]);
+    expect([box('Les autres', 'Ajouts').checked, box('Les autres', 'Modifications').checked]).toStrictEqual([true, false]);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Ma part à choisir' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Rappels' }).checked).toBe(false);
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+
+    fireEvent.click(box('Qui me concernent', 'Ajouts'));
+    const changes = box('Qui me concernent', 'Modifications');
+    expect([changes.checked, changes.disabled]).toStrictEqual([false, true]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rappels' }));
+    fireEvent.click(box('Les autres', 'Modifications'));
+    const chosen = { ...defaults, concerning: 'none', others: 'added_and_changed', reminders: true };
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual(chosen);
+    });
+    expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([
+      { ...defaults, others: 'added', reminders: false },
+      { ...defaults, concerning: 'none', others: 'added', reminders: false },
+      { ...defaults, concerning: 'none', others: 'added', reminders: true },
+      chosen,
+    ]);
+    // Ticked again, the additions come alone.
+    fireEvent.click(box('Qui me concernent', 'Ajouts'));
+    expect([box('Qui me concernent', 'Ajouts').checked, box('Qui me concernent', 'Modifications').checked]).toStrictEqual([true, false]);
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual({ ...chosen, concerning: 'added' });
+    });
+  });
+
+  it('keeps on the phone a setting the server did not get, says so, and sends it at the next opening', async () => {
+    await remember('phone');
+    const platform = browser({ current: subscription('phone'), permission: 'granted' }).platform;
+    const down = server({ unreached: [`PUT ${subscriptionUrl}`] });
+    show(down.client, platform);
+    await expectReceiving(true);
+    fireEvent.click(box('Les autres', 'Ajouts'));
+    expect(await screen.findByText("Réglage gardé sur ce téléphone : il sera enregistré à la prochaine ouverture de l'app.")).toBeDefined();
+    expect(box('Les autres', 'Ajouts').checked).toBe(true);
+    expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, others: 'added' });
+    cleanup();
+
+    const api = server();
+    show(api.client, platform);
+    await waitFor(() => {
+      expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([{ ...defaults, others: 'added' }]);
+    });
+    expect(box('Les autres', 'Ajouts').checked).toBe(true);
+  });
+
+  it('starts again from the default settings when turned off then on', async () => {
+    const api = server();
+    await remember('phone', 'm1', { preferences: { concerning: 'none', toComplete: false } });
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    fireEvent.click(receive());
+    await expectReceiving(false);
+    fireEvent.click(receive());
+    await expectReceiving(true);
+    expect((api.writes().at(-1)?.body as { preferences: object }).preferences).toStrictEqual(defaults);
+    expect(box('Qui me concernent', 'Ajouts').checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Ma part à choisir' }).checked).toBe(true);
+  });
+
+  it('reads the line and the settings from the phone without network, and asks for it to turn them on', async () => {
+    const cut = ['GET /api/notifications/key'];
+    const offline = server({ unreached: cut });
+    await remember('phone', 'm1', { preferences: { others: 'added' } });
+    show(offline.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    expect(box('Les autres', 'Ajouts').checked).toBe(true);
+    expect(offline.writes()).toStrictEqual([]);
+    cleanup();
+
+    await (await openNotificationDb()).remove(groupIdSchema.parse('week-end'));
+    show(offline.client, browser().platform);
+    await expectReceiving(false);
+    fireEvent.click(receive());
+    expect(await screen.findByText('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.')).toBeDefined();
+    expect(receive().checked).toBe(false);
+
+    // The network back, the key is asked again at the next touch.
+    cut.length = 0;
+    fireEvent.click(receive());
+    await expectReceiving(true);
+  });
+
+  it('says nothing of a failed setting once a later one, which carries it, is saved', async () => {
+    await remember('phone');
+    let gate: Promise<undefined> | undefined;
+    const api = server({
+      hold: () => {
+        const held = gate;
+        gate = undefined;
+        return held;
+      },
+    });
+    show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+    const lost = Promise.withResolvers<undefined>();
+    gate = lost.promise;
+    fireEvent.click(box('Les autres', 'Ajouts'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(box('Les autres', 'Modifications'));
+    lost.reject(new TypeError('Failed to fetch'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(3);
+    });
+    await waitFor(async () => {
+      expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, others: 'added_and_changed' });
+    });
+    expect(screen.queryByText(/Réglage gardé/)).toBeNull();
+  });
+
+  it('keeps on the screen the settings chosen while a check reads older ones', async () => {
+    await remember('phone');
+    let gate: Promise<undefined> | undefined;
+    const api = server({
+      hold: () => {
+        const held = gate;
+        gate = undefined;
+        return held;
+      },
+    });
+    const shown = show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
+    await expectReceiving(true);
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(1);
+    });
+    const lost = Promise.withResolvers<undefined>();
+    gate = lost.promise;
+    fireEvent.click(box('Les autres', 'Ajouts'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(2);
+    });
+    fireEvent.click(box('Les autres', 'Modifications'));
+    // A check that reads the phone's entry before the second choice reaches it, then waits for its turn behind both.
+    shown.rename('Week-end à la mer');
+    lost.reject(new TypeError('Failed to fetch'));
+    await waitFor(() => {
+      expect(api.writes()).toHaveLength(4);
+    });
+    expect((await saved())[0]?.preferences).toStrictEqual({ ...defaults, others: 'added_and_changed' });
+    expect([box('Les autres', 'Ajouts').checked, box('Les autres', 'Modifications').checked]).toStrictEqual([true, true]);
+    expect(screen.queryByText(/Réglage gardé/)).toBeNull();
   });
 
   it('keeps the subscription of the browser while another group is subscribed, even under an older address of it', async () => {
@@ -173,18 +372,20 @@ describe('notifications of a group', () => {
       member: member('m9'),
     });
     show(api.client, platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Désactiver' }));
-    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    await expectReceiving(true);
+    fireEvent.click(receive());
+    await expectReceiving(false);
     expect((await saved()).map((group) => group.groupId)).toStrictEqual(['other']);
     expect(state.current?.unsubscribed).toBe(false);
   });
 
-  it('saves the subscription again at each opening, as who I am, and follows a change of member', async () => {
+  it('saves the subscription again at each opening, as who I am with the settings kept, and follows a change of member', async () => {
     const api = server();
     const { platform } = browser({ current: subscription('phone'), permission: 'granted' });
+    // Kept before the settings: sent with the defaults.
     await remember('phone');
     const { become } = show(api.client, platform);
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    await expectReceiving(true);
     await waitFor(() => {
       expect(api.writes()).toHaveLength(1);
     });
@@ -193,25 +394,18 @@ describe('notifications of a group', () => {
       expect((await saved())[0]?.member).toBe('m2');
     });
     expect(api.writes().map((call) => call.body)).toStrictEqual([
-      { member: 'm1', subscription: { endpoint: endpoint('phone'), keys } },
-      { member: 'm2', subscription: { endpoint: endpoint('phone'), keys } },
+      { member: 'm1', subscription: { endpoint: endpoint('phone'), keys }, preferences: defaults },
+      { member: 'm2', subscription: { endpoint: endpoint('phone'), keys }, preferences: defaults },
     ]);
   });
 
   it('renames the group kept on the phone, and saves again a subscription whose address changed', async () => {
     await remember('old');
-    render(
-      <ApiClientContext value={server().client}>
-        <Notifications
-          token={token}
-          title="Coloc"
-          member={member('m1')}
-          platform={browser({ current: subscription('phone'), permission: 'granted' }).platform}
-        />
-      </ApiClientContext>,
-    );
+    show(server().client, browser({ current: subscription('phone'), permission: 'granted' }).platform, 'm1', 'Coloc');
     await waitFor(async () => {
-      expect(await saved()).toStrictEqual([{ groupId: 'week-end', token, title: 'Coloc', endpoint: endpoint('phone'), member: 'm1' }]);
+      expect(await saved()).toStrictEqual([
+        { groupId: 'week-end', token, title: 'Coloc', endpoint: endpoint('phone'), member: 'm1', preferences: defaults },
+      ]);
     });
   });
 
@@ -245,7 +439,7 @@ describe('notifications of a group', () => {
     // A server that fails: the stop is tried again later.
     const offline = server({ refuse: { [`DELETE ${subscriptionUrl}`]: ['unauthorized', 503] } });
     show(offline.client, browser().platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    fireEvent.click(await findReceive());
     await waitFor(() => {
       expect(offline.writes()).toStrictEqual([{ method: 'DELETE', url: subscriptionUrl, body: { endpoint: endpoint('older') } }]);
     });
@@ -254,8 +448,8 @@ describe('notifications of a group', () => {
 
     const api = server();
     show(api.client, browser().platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    fireEvent.click(await findReceive());
+    await expectReceiving(true);
     expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE', 'PUT']);
     expect(await (await openNotificationDb()).leaving()).toStrictEqual([]);
   });
@@ -265,18 +459,18 @@ describe('notifications of a group', () => {
     const api = server({ hold: (as) => (as === 'm2' ? slow.promise : undefined) });
     await remember('phone');
     show(api.client, browser({ current: subscription('phone'), permission: 'granted' }).platform);
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    await expectReceiving(true);
     // Another window of the same phone saves the subscription as m2, its answer slow.
     const other = saveSubscription(api.client, { token, title: 'Week-end', member: member('m2') }, subscription('phone'));
     await waitFor(() => {
       expect(api.writes()).toHaveLength(2);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
+    fireEvent.click(receive());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.writes()).toHaveLength(2);
     slow.resolve(undefined);
     await other;
-    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    await expectReceiving(false);
     expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT', 'PUT', 'DELETE']);
     expect(await saved()).toStrictEqual([]);
   });
@@ -303,7 +497,7 @@ describe('notifications of a group', () => {
     // The stop of another window, while this one waits for the browser.
     await stopNotifications(api.client, token, browser({ current, permission: 'granted' }).platform);
     read.resolve(undefined);
-    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    await expectReceiving(false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.writes().map((call) => call.method)).toStrictEqual(['DELETE']);
     expect((await saved()).map((group) => group.groupId)).toStrictEqual(['other']);
@@ -313,14 +507,15 @@ describe('notifications of a group', () => {
     const prompt = Promise.withResolvers<undefined>();
     const api = server();
     show(api.client, browser({ prompt: prompt.promise }).platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    fireEvent.click(await findReceive());
     // Removed by another window while the prompt is open, its removal ended.
     forget(token);
     prompt.resolve(undefined);
     // The window still showing it offers them again rather than telling them on.
     await waitFor(() => {
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Activer les notifications' }).disabled).toBe(false);
+      expect(receive().disabled).toBe(false);
     });
+    expect(receive().checked).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.writes()).toStrictEqual([]);
     expect(await saved()).toStrictEqual([]);
@@ -331,8 +526,8 @@ describe('notifications of a group', () => {
     updateJournal(() => [{ token, step: 'database' }]);
     const api = server();
     show(api.client, browser().platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    fireEvent.click(await findReceive());
+    await expectReceiving(true);
     expect(api.writes().map((call) => call.method)).toStrictEqual(['PUT']);
   });
 
@@ -343,7 +538,7 @@ describe('notifications of a group', () => {
       browser({ current: subscription('phone'), permission: 'granted' }).platform,
     );
     expect(await screen.findByText("Le groupe a atteint le nombre maximal d'appareils abonnés.")).toBeDefined();
-    expect(screen.getByText('Notifications activées sur cet appareil.')).toBeDefined();
+    await expectReceiving(true);
     expect((await saved()).map((group) => group.groupId)).toStrictEqual(['week-end']);
   });
 
@@ -353,8 +548,9 @@ describe('notifications of a group', () => {
     const { platform, state } = browser({ current: old, permission: 'granted' });
     await remember('old');
     show(api.client, platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
-    expect(await screen.findByText('Notifications activées sur cet appareil.')).toBeDefined();
+    await expectReceiving(false);
+    fireEvent.click(receive());
+    await expectReceiving(true);
     expect(old.unsubscribed).toBe(true);
     expect(state.subscribedWith).toStrictEqual([publicKey]);
     expect((await saved())[0]?.endpoint).toBe(endpoint('phone'));
@@ -363,69 +559,63 @@ describe('notifications of a group', () => {
   it('forgets a group whose subscription the browser dropped', async () => {
     await remember('phone');
     show(server().client, browser({ permission: 'granted' }).platform);
-    expect(await screen.findByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    await expectReceiving(false);
     expect(await saved()).toStrictEqual([]);
   });
 
-  it('tells when the browser blocks notifications, at the prompt or already, and offers them again after a dismissed prompt', async () => {
+  it('tells when the browser blocks notifications, at the prompt, already, or since a subscription, and offers them again after a dismissed prompt', async () => {
+    const blocked = async () => {
+      expect(await screen.findByText(/Les notifications sont bloquées pour ce site/)).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Notifications' }).textContent).toContain('bloquées');
+      expect(screen.queryByRole('switch')).toBeNull();
+    };
     show(server().client, browser({ answer: 'denied' }).platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
-    expect(await screen.findByText(/Les notifications sont bloquées pour ce site/)).toBeDefined();
+    fireEvent.click(await findReceive());
+    await blocked();
     cleanup();
 
     show(server().client, browser({ permission: 'denied' }).platform);
-    expect(await screen.findByText(/Les notifications sont bloquées pour ce site/)).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Activer les notifications' })).toBeNull();
+    await blocked();
+    cleanup();
+
+    // Blocked in the browser's settings after a subscription: the entry kept says nothing of it.
+    await remember('phone');
+    show(server().client, browser({ current: subscription('phone'), permission: 'denied' }).platform);
+    await blocked();
     cleanup();
 
     show(server().client, browser({ answer: 'default' }).platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    fireEvent.click(await findReceive());
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Activer les notifications' }).hasAttribute('disabled')).toBe(false);
+      expect(receive().disabled).toBe(false);
     });
+    expect(receive().checked).toBe(false);
   });
 
   it('tells why the server refused the subscription', async () => {
     show(server({ refuse: { [`PUT ${subscriptionUrl}`]: ['too_many_subscriptions', 409] } }).client, browser().platform);
-    fireEvent.click(await screen.findByRole('button', { name: 'Activer les notifications' }));
+    fireEvent.click(await findReceive());
     expect(await screen.findByText("Le groupe a atteint le nombre maximal d'appareils abonnés.")).toBeDefined();
-    expect(await saved()).toStrictEqual([]);
-  });
-
-  it('turns off when a test finds the phone no longer subscribed on the server', async () => {
-    await remember('phone');
-    show(
-      server({ refuse: { [`POST ${subscriptionUrl}/test`]: ['subscription_not_found', 404] } }).client,
-      browser({ current: subscription('phone'), permission: 'granted' }).platform,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Essayer' }));
-    expect(await screen.findByText("Cet appareil n'est plus abonné : active à nouveau les notifications.")).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Activer les notifications' })).toBeDefined();
+    expect(receive().checked).toBe(false);
     expect(await saved()).toStrictEqual([]);
   });
 
   it('shows nothing on an instance without notifications, nor in a browser without the Push API, and tells an iPhone to use the home screen', async () => {
     const disabled = server({ refuse: { 'GET /api/notifications/key': ['notifications_disabled', 404] } });
-    const { container, unmount } = render(
-      <ApiClientContext value={disabled.client}>
-        <Notifications token={token} title="Week-end" member={member('m1')} platform={browser().platform} />
-      </ApiClientContext>,
-    );
+    show(disabled.client, browser().platform);
     await waitFor(() => {
       expect(disabled.calls).toHaveLength(1);
     });
-    expect(container.innerHTML).toBe('');
-    unmount();
+    expect(screen.queryByRole('link', { name: 'Notifications' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    cleanup();
 
     const unsupported = server();
-    const other = render(
-      <ApiClientContext value={unsupported.client}>
-        <Notifications token={token} title="Week-end" member={member('m1')} platform={browser({ support: 'unsupported' }).platform} />
-      </ApiClientContext>,
-    );
-    expect(other.container.innerHTML).toBe('');
+    show(unsupported.client, browser({ support: 'unsupported' }).platform);
+    expect(screen.queryByRole('link', { name: 'Notifications' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(unsupported.calls).toStrictEqual([]);
-    other.unmount();
+    cleanup();
 
     // An iPhone outside the app of its home screen: the way to install it, through the guide of its browser.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
@@ -433,6 +623,8 @@ describe('notifications of a group', () => {
     );
     show(server().client, browser({ support: 'home_screen' }).platform);
     expect(await screen.findByText(/ajoute d'abord La Pince à l'écran d'accueil/)).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Notifications' }).textContent).toContain('désactivées');
+    expect(screen.queryByRole('switch')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Voir comment faire' }));
     expect(screen.getByRole('dialog', { name: "Installer l'app" })).toBeDefined();
     expect(screen.getByRole('heading', { name: "Touche l'icône Partager, en bas de l'écran" })).toBeDefined();

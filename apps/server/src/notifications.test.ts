@@ -23,7 +23,6 @@ import {
   notifierOf,
   preferencesOf,
   queueNotifications,
-  queueTest,
   saveSubscription,
   type Send,
   sendBatches,
@@ -258,19 +257,6 @@ describe('preferences of a subscription', () => {
     expect(preferencesOf('{"later":true,"reminders":false}')).toStrictEqual({ reminders: false });
     expect(preferencesOf('{"reminders":"no"}')).toStrictEqual({});
     expect(preferencesOf('not json')).toStrictEqual({});
-  });
-});
-
-describe('queueTest', () => {
-  it('queues a test message to the phone named, and nothing for a phone the group does not have', async () => {
-    const groupId = await newGroup();
-    const [lea] = await subscribe(groupId, 'lea');
-    const { batches, notifier } = fakeQueue();
-    expect(await queueTest(notifier, groupId, lea?.subscription.endpoint ?? '', 'https://pince.example')).toBe(true);
-    expect(await queueTest(notifier, groupId, 'https://fcm.googleapis.com/fcm/send/unknown', 'https://pince.example')).toBe(false);
-    expect(batches).toStrictEqual([
-      [{ ...lea?.subscription, groupId, member: 'lea', subject: 'https://pince.example', message: { type: 'test', groupId } }],
-    ]);
   });
 });
 
@@ -651,7 +637,12 @@ describe('deliverBatch', () => {
       groupId,
       member: memberIdSchema.parse(member),
       subject: 'https://pince.example',
-      message: { type: 'test', groupId },
+      message: pushMessageSchema.parse({
+        type: 'operations',
+        groupId,
+        count: 1,
+        notices: [{ kind: 'added', operationId: 'op1', title: 'Bar', author: 'max', authorName: 'Max' }],
+      }),
     };
   };
 

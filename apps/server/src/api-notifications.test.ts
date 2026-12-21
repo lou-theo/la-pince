@@ -148,23 +148,6 @@ describe('PUT and DELETE /api/groups/:token/subscription', () => {
   });
 });
 
-describe('POST /api/groups/:token/subscription/test', () => {
-  it('queues a test to a phone of the group, and answers subscription_not_found for another', async () => {
-    const { token } = await newGroup();
-    await call(token, '', 'PUT', { member: 'alice', subscription: subscription('t1') });
-    expect((await call(token, '/test', 'POST', { endpoint: subscription('t1').endpoint })).status).toBe(202);
-    expect(await errorOf(await call(token, '/test', 'POST', { endpoint: subscription('t2').endpoint }))).toStrictEqual([
-      404,
-      'subscription_not_found',
-    ]);
-    expect(await errorOf(await call(token, '/test', 'POST', {}))).toStrictEqual([400, 'invalid_request']);
-    expect(await errorOf(await call('z'.repeat(32), '/test', 'POST', { endpoint: subscription('t1').endpoint }))).toStrictEqual([
-      404,
-      'group_not_found',
-    ]);
-  });
-});
-
 describe('notifications of written revisions', () => {
   // Consumer lines of this group in the logs of workerd, once `count` of them are there.
   const consumerLines = async (groupId: string, count: number) => {

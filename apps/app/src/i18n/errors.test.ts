@@ -24,7 +24,6 @@ describe('notificationErrorMessage', () => {
     expect(notificationErrorMessage('notifications_disabled')).toBe('Les notifications ne sont pas activées sur ce serveur.');
     expect(notificationErrorMessage('too_many_subscriptions')).toBe("Le groupe a atteint le nombre maximal d'appareils abonnés.");
     expect(notificationErrorMessage('invalid_request')).toBe('Le serveur refuse les notifications de ce navigateur.');
-    expect(notificationErrorMessage('subscription_not_found')).toBe("Cet appareil n'est plus abonné : active à nouveau les notifications.");
     expect(notificationErrorMessage('network')).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
   });
 });

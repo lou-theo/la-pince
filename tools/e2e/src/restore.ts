@@ -36,10 +36,18 @@ export function databaseRestore(db: Database): { readonly snapshot: () => Promis
 }
 
 /**
- * Serves the snapshot and the restore to the tests, which run in other processes than the stack: `POST /snapshot`, `POST /restore`.
+ * Serves the snapshot and the restore to the tests, which run in other processes than the stack: `POST /snapshot`, `POST /restore`; and the lines
+ * the Worker logged since the stack started, the push messages its queue handled among them (`GET /logs`, a JSON array of strings).
  */
-export async function serveRestore(database: () => Promise<Database>): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
+export async function serveRestore(
+  database: () => Promise<Database>,
+  logs: () => readonly string[],
+): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
   const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/logs') {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(logs()));
+      return;
+    }
     const action = request.method === 'POST' ? ({ '/snapshot': 'snapshot', '/restore': 'restore' } as const)[request.url ?? ''] : undefined;
     if (action === undefined) {
       response.writeHead(404).end();

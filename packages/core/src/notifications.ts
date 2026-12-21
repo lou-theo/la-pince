@@ -232,13 +232,12 @@ export function allows(preferences: NotificationPreferences, setting: NoticeSett
 export const MAX_PUSH_NOTICES = 5;
 
 /**
- * What the service worker of a phone receives, encrypted for it alone: `test` when the person asked for a test notification, `operations` with the
- * first notices of a batch for the member the phone is subscribed as, each that has an author with their name at the time it was sent. A reminder
- * carries a single notice, the first expense waiting for the member, `count` telling how many do. `refund_request` when a member asks the one the
- * phone is subscribed as to pay them back, with the creditor's name at the time it was sent and the amount of the suggested transfer, in cents.
+ * What the service worker of a phone receives, encrypted for it alone: `operations` with the first notices of a batch for the member the phone is
+ * subscribed as, each that has an author with their name at the time it was sent. A reminder carries a single notice, the first expense waiting for
+ * the member, `count` telling how many do. `refund_request` when a member asks the one the phone is subscribed as to pay them back, with the
+ * creditor's name at the time it was sent and the amount of the suggested transfer, in cents.
  */
 export const pushMessageSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('test'), groupId: groupIdSchema }),
   z
     .strictObject({
       type: z.literal('operations'),
@@ -305,7 +304,7 @@ export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
 export const subscribeResponseSchema = z.strictObject({ groupId: groupIdSchema });
 export type SubscribeResponse = z.infer<typeof subscribeResponseSchema>;
 
-/** Body of the requests about one subscription of the group: stopping it, or sending it a test notification. */
+/** Body of the stop of one subscription of the group. */
 export const endpointRequestSchema = z.strictObject({ endpoint: z.url().max(1000) });
 export type EndpointRequest = z.infer<typeof endpointRequestSchema>;
 

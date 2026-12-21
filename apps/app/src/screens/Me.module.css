@@ -155,15 +155,7 @@ li:first-child > .member {
   padding: 0 var(--space-3) var(--space-3);
 }
 
-/* On this phone: the notifications, then who I am. */
-.notifications {
-  padding: var(--space-3) var(--space-4);
-}
-
-.notifications:empty {
-  display: none;
-}
-
+/* On this phone: rows opening a screen or an action. */
 .rowButton {
   display: flex;
   align-items: center;

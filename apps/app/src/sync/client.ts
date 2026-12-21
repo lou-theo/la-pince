@@ -63,9 +63,9 @@ export type ChangesError = LoadError | 'unknown_cursor';
 
 /**
  * Why a request about notifications failed: `notifications_disabled`, the instance has not set them up; `too_many_subscriptions`, the group holds the
- * most; `invalid_request`, the server refused the phone's push service or the member; `subscription_not_found`, the server no longer has this phone.
+ * most; `invalid_request`, the server refused the phone's push service or the member.
  */
-export type NotificationError = LoadError | 'notifications_disabled' | 'too_many_subscriptions' | 'invalid_request' | 'subscription_not_found';
+export type NotificationError = LoadError | 'notifications_disabled' | 'too_many_subscriptions' | 'invalid_request';
 
 /**
  * Why a reminder of those who miss something in an expense, or the read of where they stand, failed: `operation_not_waiting`, nobody misses in it any
@@ -192,8 +192,6 @@ export interface ApiClient {
   /** Subscribes this phone to the group's notifications as a member, or moves it to that member; gives the group's id, which push messages carry. */
   readonly subscribe: (token: string, request: SubscribeRequest) => Promise<ApiResult<GroupId, NotificationError>>;
   readonly unsubscribe: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
-  /** Asks the server to send a test notification to this phone. */
-  readonly sendTest: (token: string, endpoint: string) => Promise<ApiResult<undefined, NotificationError>>;
   /** Where those who miss something in an expense stand today, `member`, who asks, left out. */
   readonly fetchReminders: (token: string, operation: OperationId, member: MemberId) => Promise<ApiResult<RemindersResponse, ReminderError>>;
   /** Reminds those of them who had no reminder today; a second try reminds nobody twice. */
@@ -296,13 +294,7 @@ const TAG_ERRORS = [
   'too_many_tags',
 ] as const;
 
-const NOTIFICATION_ERRORS = [
-  'group_not_found',
-  'notifications_disabled',
-  'too_many_subscriptions',
-  'invalid_request',
-  'subscription_not_found',
-] as const;
+const NOTIFICATION_ERRORS = ['group_not_found', 'notifications_disabled', 'too_many_subscriptions', 'invalid_request'] as const;
 
 const REMINDER_ERRORS = [
   'group_not_found',
@@ -433,9 +425,6 @@ export function createApiClient(fetchFn: Fetch): ApiClient {
     },
     async unsubscribe(token, endpoint) {
       return read(`${groupUrl(token)}/subscription`, noBody, NOTIFICATION_ERRORS, sendJson('DELETE', { endpoint }));
-    },
-    async sendTest(token, endpoint) {
-      return read(`${groupUrl(token)}/subscription/test`, noBody, NOTIFICATION_ERRORS, sendJson('POST', { endpoint }));
     },
     async fetchReminders(token, operation, member) {
       return read(`${remindersUrl(token, operation)}?${new URLSearchParams({ member }).toString()}`, remindersResponseSchema, REMINDER_ERRORS);

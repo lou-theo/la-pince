@@ -1,4 +1,13 @@
-import { type GroupId, groupIdSchema, groupTitleSchema, groupTokenSchema, type MemberId, memberIdSchema } from '@la-pince/core';
+import {
+  type GroupId,
+  groupIdSchema,
+  groupTitleSchema,
+  groupTokenSchema,
+  type MemberId,
+  memberIdSchema,
+  type NotificationPreferences,
+  notificationPreferencesSchema,
+} from '@la-pince/core';
 import { type DBSchema, openDB } from 'idb';
 import { z } from 'zod';
 
@@ -10,6 +19,8 @@ const notifiedGroupSchema = z.strictObject({
   endpoint: z.string(),
   /** The member the server sends this phone the notices of. */
   member: memberIdSchema,
+  /** What this phone wants to be told of the group, as last chosen, sent or not yet; absent from an entry saved before the settings. */
+  preferences: notificationPreferencesSchema.optional(),
 });
 
 const leavingGroupSchema = notifiedGroupSchema.pick({ groupId: true, token: true, endpoint: true });
@@ -21,6 +32,7 @@ export interface NotifiedGroup {
   readonly title: string;
   readonly endpoint: string;
   readonly member: MemberId;
+  readonly preferences?: NotificationPreferences | undefined;
 }
 
 /** A group removed from this phone whose subscription the server has not yet been told to stop. */

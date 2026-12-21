@@ -24,7 +24,7 @@ export interface Stack {
   readonly appUrl: string;
   /** Folder of the built app, served from disk at each request. */
   readonly dist: string;
-  /** Where the tests take a snapshot of the database and restore it (`serveRestore`). */
+  /** Where the tests take a snapshot of the database and restore it, and read the Worker's logs (`serveRestore`). */
   readonly restoreUrl: string;
   readonly close: () => Promise<void>;
 }
@@ -101,7 +101,10 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
       await importTricount({ data: demoGroup(group.token, group.copies), serverUrl, adminToken, token: group.token });
     }
     // Read again at each use: a binding of a Worker published since no longer answers.
-    restore = await serveRestore(async () => (await server.getWorker<{ DB: Database }>().getEnv()).DB);
+    restore = await serveRestore(
+      async () => (await server.getWorker<{ DB: Database }>().getEnv()).DB,
+      () => server.getLogs().map((log) => log.message),
+    );
     app = await serveApp(dist, serverUrl, publishBuilt);
     return { appUrl: app.url, dist, restoreUrl: restore.url, close };
   } catch (error) {

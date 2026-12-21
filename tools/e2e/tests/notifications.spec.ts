@@ -3,12 +3,13 @@ import { devices, expect, type Page } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, openAs, test } from './app.ts';
+import { appUrl, openAs, restoreUrl, test } from './app.ts';
 
 const memberId = (token: string, name: string) => convertTricount(demoGroup(token)).members.find((member) => member.name === name)?.id;
 
 // The push service of a headless browser cannot be reached: the subscription is the one a phone would give, and the push arrives through the
-// DevTools protocol, unencrypted, as the browser hands it to the service worker once decrypted (project `chromium-notifications`).
+// DevTools protocol, unencrypted, as the browser hands it to the service worker once decrypted (project `chromium-notifications`). Its key is no
+// point of P-256: the Worker stops at the encryption of what it sends, which it logs, and no request ever leaves for the push service.
 async function fakePushService(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const endpoint = 'https://fcm.googleapis.com/fcm/send/e2e-phone';
@@ -23,6 +24,19 @@ async function fakePushService(page: Page): Promise<void> {
   });
 }
 
+const receive = (page: Page) => page.getByRole('switch', { name: 'Recevoir les notifications' });
+
+/** From the group, opens the screen of its notifications by my page and turns them on; gives the answer to the subscription. */
+async function turnOn(page: Page, token: string) {
+  await page.getByRole('link', { name: 'Je suis Agathe' }).click();
+  await page.getByRole('link', { name: 'Notifications' }).click();
+  const subscribed = page.waitForResponse(`${appUrl()}/api/groups/${token}/subscription`);
+  await receive(page).click();
+  const response = await subscribed;
+  await expect(receive(page)).toBeChecked();
+  return response;
+}
+
 // On a computer, the arrival ends at « who I am » (`openAs`): notifications are offered from my page only.
 test('a phone subscribes as who it is, and a push about an expense shows a notification titled with the group', async ({ page, context }) => {
   await context.grantPermissions(['notifications'], { origin: appUrl() });
@@ -32,14 +46,10 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
   const title = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
 
   // The notifications live with who I am, behind the avatar of the band.
-  await page.getByRole('link', { name: 'Je suis Agathe' }).click();
-  const subscribed = page.waitForResponse(`${appUrl()}/api/groups/${token}/subscription`);
-  await page.getByRole('button', { name: 'Activer les notifications' }).click();
-  const response = await subscribed;
+  const response = await turnOn(page, token);
   // Sent as who the phone is: Agathe's id in the group, drawn by the corpus.
   expect((response.request().postDataJSON() as { member: string }).member).toBe(memberId(token, 'Agathe'));
   const { groupId } = (await response.json()) as { groupId: string };
-  await expect(page.getByText('Notifications activées sur cet appareil.')).toBeVisible();
 
   const cdp = await context.newCDPSession(page);
   const registrations = new Promise<string>((resolve) => {
@@ -105,6 +115,61 @@ test('a phone subscribes as who it is, and a push about an expense shows a notif
   await expect.poll(bodies).toStrictEqual(['3 dépenses à compléter', 'Basile a ajouté « Pizza »']);
   const badge = await page.request.get(`${appUrl()}/badge-96.png`);
   expect(badge.headers()['content-type']).toBe('image/png');
+});
+
+test('a setting changed in one group changes what the server sends this phone for that group only', async ({ page, context }) => {
+  await context.grantPermissions(['notifications'], { origin: appUrl() });
+  await fakePushService(page);
+  const told = tokenFor('chromium', 'notifications-settings');
+  const untold = tokenFor('chromium', 'notifications-settings-other');
+  const groupIds = new Map<string, string>();
+  for (const token of [untold, told]) {
+    await openAs(page, token, 'Agathe');
+    groupIds.set(token, ((await (await turnOn(page, token)).json()) as { groupId: string }).groupId);
+  }
+  // In the group shown last, the expenses of the others too.
+  const others = page.getByRole('group', { name: 'Les autres' });
+  const saved = page.waitForResponse(`${appUrl()}/api/groups/${told}/subscription`);
+  await others.getByRole('checkbox', { name: 'Ajouts' }).click();
+  expect((await saved).request().postDataJSON()).toMatchObject({ preferences: { others: 'added' } });
+  await expect(others.getByRole('checkbox', { name: 'Modifications' })).toBeEnabled();
+
+  // An expense of Basile's that does not concern Agathe, in each group, the group left at its defaults first.
+  for (const token of [untold, told]) {
+    const idOf = (name: string) => memberId(token, name) ?? name;
+    const [basile, capucine] = [idOf('Basile'), idOf('Capucine')];
+    const lines = [basile, capucine].map((member) => ({ member, amount: 1_200 }));
+    const entry = { version: 3, kind: 'expense', payer: basile, total: 2_400, participants: [basile, capucine], lines };
+    const operation = {
+      id: `e2e-settings-${token}`,
+      revisionId: `e2e-settings-${token}-1`,
+      title: 'Cinéma',
+      date: '2026-11-24',
+      author: idOf('Basile'),
+      entry,
+    };
+    const response = await fetch(`${appUrl()}/api/groups/${token}/operations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operations: [operation] }),
+    });
+    expect(await response.json()).toMatchObject({ results: [{ status: 'written' }] });
+  }
+  // What the queue handed this phone, one message at a time in the order queued: once the second group's message is there, the first's would be.
+  const sent = async (token: string) => {
+    const lines = (await (await fetch(`${restoreUrl()}/logs`)).json()) as string[];
+    return lines
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line) as { notification?: string; group?: string; member?: string }];
+        } catch {
+          return [];
+        }
+      })
+      .filter((line) => line.notification !== undefined && line.group === groupIds.get(token) && line.member === memberId(token, 'Agathe'));
+  };
+  await expect.poll(async () => (await sent(told)).length).toBe(1);
+  expect(await sent(untold)).toStrictEqual([]);
 });
 
 // A touch on a notification cannot be simulated (the DevTools protocol has no click on a notification): the service worker's choice of window is
@@ -201,7 +266,7 @@ test.describe('on an Android phone', () => {
     expect((response.request().postDataJSON() as { member: string }).member).toBe(memberId(token, 'Agathe'));
     await expect(page.getByText('Je suis Agathe')).toBeVisible();
     await page.getByRole('link', { name: 'Je suis Agathe' }).click();
-    await expect(page.getByText('Notifications activées sur cet appareil.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Notifications' })).toContainText('activées');
 
     // Another group asks again, the browser's permission already given.
     const second = tokenFor('chromium', 'notifications-second');
