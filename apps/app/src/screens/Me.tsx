@@ -272,8 +272,8 @@ export function InstallEntry({ title }: { readonly title: string }): ReactNode {
 }
 
 /**
- * What my page sets on this phone, below my sheet: the install of the app, the notifications of the group, the theme, who I am, the archiving of
- * the group and its removal from the phone.
+ * What my page sets on this phone, below my sheet: the install of the app, the line of the notifications of the group, the theme, who I am, the
+ * archiving of the group and its removal from the phone.
  */
 export function OnThisPhone({
   install,
@@ -297,7 +297,7 @@ export function OnThisPhone({
         {m.me_on_this_phone()}
       </h2>
       {install}
-      <div className={`${styles.card ?? ''} ${styles.notifications ?? ''}`}>{notifications}</div>
+      {notifications}
       <ThemePicker />
       <button
         className={`${styles.card ?? ''} ${styles.rowButton ?? ''}`}

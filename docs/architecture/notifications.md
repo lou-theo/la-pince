@@ -95,16 +95,38 @@ Sans la file ou sans les clés, l'instance tourne comme avant, et la route de la
 Repères : `packages/core/src/notifications.ts`.
 
 - Clé publique de l'instance (`GET /api/notifications/key`, `pushKeyResponseSchema`), que le téléphone donne à son service de notifications.
-- Abonnement d'un téléphone sous un membre, avec ses préférences (`preferences`, facultatives, chaque clé aussi) (`PUT /api/groups/:token/subscription`, `subscribeRequestSchema`, réponse `subscribeResponseSchema` qui donne l'identifiant du groupe, seul nom du groupe dans un message reçu), arrêt (`DELETE`, `endpointRequestSchema`, 204) et notification d'essai (`POST /api/groups/:token/subscription/test`, 202).
+- Abonnement d'un téléphone sous un membre, avec ses préférences (`preferences`, facultatives, chaque clé aussi) (`PUT /api/groups/:token/subscription`, `subscribeRequestSchema`, réponse `subscribeResponseSchema` qui donne l'identifiant du groupe, seul nom du groupe dans un message reçu) et arrêt (`DELETE`, `endpointRequestSchema`, 204).
 - Message reçu par le téléphone (`pushMessageSchema`), demande de remboursement ([demande-de-remboursement.md](demande-de-remboursement.md)) et relance des remboursements ([relance-remboursements.md](relance-remboursements.md)) comprises.
 
-Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`, `subscription_not_found`, `too_many_subscriptions`.
+Erreurs propres aux notifications (`apiErrorSchema`) : `notifications_disabled`, `too_many_subscriptions`.
 
 ## App
 
-Repères : `src/screens/Notifications.tsx`, `src/screens/NotificationsStep.tsx`, `src/screens/useGroupNotifications.ts`, `src/sync/groupNotifications.ts`, PR #31.
+Repères : `src/screens/Notifications.tsx`, `src/screens/NotificationsStep.tsx`, `src/screens/useGroupNotifications.ts`, `src/sync/groupNotifications.ts`, `src/model/notificationSettings.ts`, PR #31.
 
-Une entrée du bloc « Sur ce téléphone » de l'onglet Moi (`/moi`), ouvert par l'avatar du bandeau (le bloc reste monté à la même place de l'arbre, caché, sur les autres écrans du groupe, pour renvoyer l'abonnement à chaque ouverture), active les notifications du groupe pour « qui je suis », envoie une notification d'essai, les désactive ; masquée sur une instance sans notifications et dans un navigateur sans Push API, sauf sur iPhone, où elle dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
+### Ligne de Moi et écran des réglages
+
+Le bloc « Sur ce téléphone » de l'onglet Moi (`/moi`) porte une ligne « Notifications » (`NotificationsLine`) qui dit où elles en sont pour le groupe sur ce téléphone, « activées », « désactivées » ou « bloquées », et ouvre leur écran (`/moi/notifications`, `Notifications`). Elle n'apparaît pas sur une instance sans notifications ni dans un navigateur sans Push API, sauf sur iPhone, où elle dit « désactivées ».
+
+L'écran (décision [Notifications](../decisions/notifications.md), points b et c) s'ouvre sur l'interrupteur « Recevoir les notifications » (`Switch`, une case à cocher de rôle `switch`), qui active les notifications du groupe pour « qui je suis » ou les arrête ; arrêtées, il est seul.
+
+Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications ») et Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
+
+Bloquées dans le navigateur, l'écran le dit à la place de l'interrupteur, même quand le téléphone garde un abonnement du groupe ; sur iPhone hors de l'app de l'écran d'accueil, il dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
+
+Le cadre de l'écran est celui des écrans ouverts depuis Moi (`chromeOf`, section `members`) : le bloc « Sur ce téléphone », propre à l'onglet Moi, ne s'affiche pas dessous.
+
+### Préférences sur le téléphone
+
+Les préférences du groupe sont gardées dans son entrée du téléphone (`preferences`, toutes les clés), et envoyées en entier à chaque enregistrement de l'abonnement : activation, réglage changé, renvoi d'une ouverture. Une entrée d'avant les réglages n'en a pas et vaut les valeurs par défaut (`chosenPreferences`).
+
+Un réglage changé est gardé dans l'entrée avant que le serveur soit appelé, dans la file d'écritures : si l'envoi échoue faute de réseau ou de serveur, l'écran dit « Réglage gardé sur ce téléphone : il sera enregistré à la prochaine ouverture de l'app. », et le renvoi de l'ouverture suivante l'emporte, les préférences étant lues dans l'entrée à son tour dans la file.
+
+Arrêter puis réactiver les notifications repart des valeurs par défaut, l'activation les envoyant telles quelles ; « Activer » de l'arrivée aussi.
+
+Sans réseau, la clé publique de l'instance ne se lit pas : la ligne et l'écran disent ce que le téléphone sait (son entrée et ses préférences), rien n'est renvoyé, et activer redemande la clé, puis dit que le serveur ne répond pas tant qu'elle manque ; l'étape de l'arrivée, elle, ne vient pas.
+
+Une vérification relancée pendant que des réglages attendent leur tour (groupe renommé par une synchronisation) montre les préférences de l'entrée relue après son renvoi, pas celles lues avant, et un réglage choisi après son départ garde l'écran ; seul le dernier réglage choisi dit son échec, chacun portant tous les précédents.
 
 « Recevoir les notifications ? » (`NotificationsStep`) est la dernière étape de l'arrivée dans un groupe, et la première après sa création, avant « Invite les autres » (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point m) : une cloche, « Quand quelqu'un ajoute, modifie ou supprime une dépense qui me concerne dans ce groupe. », « Activer », « Plus tard » et « Tu pourras changer d'avis dans Moi. ». Son déroulé dans l'arrivée et ses points de progression : `groupe.md`, sections Arrivée et Création.
 
@@ -116,11 +138,11 @@ Une vérification qui échoue (base du téléphone ou navigateur sans réponse) 
 
 « Plus tard » reste ouvert pendant une activation : si un autre membre est choisi depuis Moi avant que l'abonnement parte, il n'est pas enregistré.
 
-L'entrée de Moi et l'étape partagent `useGroupNotifications` (vérification, activation, essai, arrêt) ; une vérification faite avant que « qui je suis » soit connu n'enregistre rien, et une action en cours retient la mise à jour de l'app.
+La ligne, l'écran et l'étape partagent `useGroupNotifications` (vérification, activation, réglages, arrêt), en deux instances : celle de l'arrivée (`GroupScreen`), qui n'enregistre rien tant que « qui je suis » n'est pas connu, et celle de `GroupHome` pour la ligne et l'écran, qui ne vérifie qu'une fois le groupe affiché, après les étapes de l'arrivée, pour qu'une activation faite à l'étape se lise sur la ligne. Une activation, un arrêt ou un réglage en cours retient la mise à jour de l'app.
 
-Un navigateur n'a qu'un abonnement push, partagé par ses groupes : chaque groupe abonné est noté sur le téléphone sous l'identifiant que le serveur renvoie à l'abonnement (`src/storage/notificationDb.ts`, une base pour tout le téléphone), avec le jeton du lien, le titre, l'adresse de l'abonnement et le membre ; l'abonnement du navigateur n'est retiré qu'avec le dernier groupe.
+Un navigateur n'a qu'un abonnement push, partagé par ses groupes : chaque groupe abonné est noté sur le téléphone sous l'identifiant que le serveur renvoie à l'abonnement (`src/storage/notificationDb.ts`, une base pour tout le téléphone), avec le jeton du lien, le titre, l'adresse de l'abonnement, le membre et les préférences ; l'abonnement du navigateur n'est retiré qu'avec le dernier groupe.
 
-À chaque ouverture du groupe et à chaque changement de « qui je suis », l'abonnement est renvoyé au serveur (membre et adresse du moment, ce qui le rétablit aussi sur une base restaurée), un envoi à la fois pour tout le téléphone ; un abonnement que le navigateur a perdu, ou fait avec d'autres clés que celles de l'instance, est oublié.
+À chaque ouverture du groupe et à chaque changement de « qui je suis », l'abonnement est renvoyé au serveur (membre, adresse et préférences du moment, ce qui le rétablit aussi sur une base restaurée), un envoi à la fois pour tout le téléphone ; un abonnement que le navigateur a perdu, ou fait avec d'autres clés que celles de l'instance, est oublié.
 
 Un groupe retiré du téléphone passe, dans la même base, des groupes abonnés au magasin `leaving` (version 2 de la base), hors de ce que lit le service worker : l'arrêt de son abonnement (`DELETE`) part aussitôt ou, sans réseau, au démarrage suivant, au retour du réseau et au retour au premier plan (`src/sync/groupNotifications.ts`) ; une réponse autre qu'un échec du réseau ou du serveur, `group_not_found` comprise, compte comme arrêté.
 
@@ -128,7 +150,7 @@ L'arrêt en attente d'un groupe part avant tout nouvel abonnement du même group
 
 La file d'écritures vaut pour tout le téléphone, toutes fenêtres comprises (verrou `la-pince-notification-writes`), retrait compris : un groupe retiré pendant que son abonnement part attend la réponse, puis passe en attente d'arrêt, et l'arrêt d'une fenêtre ne passe pas après l'abonnement repris dans une autre.
 
-La désactivation depuis Moi passe par la même file (`stopNotifications`) : un abonnement en cours dans une autre fenêtre part avant elle et ne revient pas après.
+L'arrêt depuis l'écran des notifications passe par la même file (`stopNotifications`) : un abonnement en cours dans une autre fenêtre part avant elle et ne revient pas après.
 
 Le renvoi d'une ouverture vérifie à son tour que l'entrée du groupe existe encore : un arrêt fait dans une autre fenêtre pendant la lecture du navigateur n'est pas défait.
 
@@ -192,6 +214,8 @@ Chaque message attend que DevTools enregistre l'affichage de sa notification (se
 
 Installation annoncée depuis un onglet, puis fenêtre de l'app installée (mode d'affichage simulé) notée par le service worker sous son identifiant de client, un onglet du navigateur non (même projet).
 
+Réglage d'un groupe (même projet) : un navigateur abonné à deux groupes, « Les autres · Ajouts » coché dans l'un, puis une dépense qui ne concerne pas ce membre dans chacun : le serveur envoie au téléphone pour le premier seulement. L'envoi se lit dans les journaux du Worker (`GET /logs` du petit serveur de `tools/e2e/src/restore.ts`, à côté de la remise de la base, ligne que le consommateur de la file écrit pour chaque message) : la clé de l'abonnement n'étant pas un point de P-256, le consommateur s'arrête au chiffrement, sans requête vers un service de notifications.
+
 Étape de l'arrivée sur un téléphone Android (même projet, agent utilisateur d'un Pixel) : « Plus tard » sur la proposition d'installation, choix du membre, « Plus tard » sur son profil vierge, « Activer », abonnement enregistré comme ce membre, puis un second groupe qui repose la question ; à la création, l'étape sans points puis « Invite les autres ». Sur ordinateur, l'arrivée s'arrête au choix du membre.
 
 ### Unitaires
@@ -202,4 +226,6 @@ Installation annoncée depuis un onglet, puis fenêtre de l'app installée (mode
 
 `NotificationsStep.test.tsx` (navigateur simulé : Push API, autorisation, service de notifications) : étape en dernier avec trois points, « Activer » qui abonne, « Plus tard », refus, invite écartée, échec du navigateur ou du serveur, étape sautée sur ordinateur, autorisation refusée, instance sans notifications et groupe déjà abonné, grille gardée pendant la vérification, groupe ouvert quand elle échoue, « Ajoute-toi au groupe » ouvert depuis elle et gardé, point laissé non atteint, activation sans enregistrement après un autre membre choisi depuis Moi, rien après « Ce n'est pas moi », création (étape puis feuille, ou feuille seule).
 
-`Notifications.test.tsx` : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `install.test.ts` : contextes qui demandent l'étape ; capture `arrivee-notifications`.
+`Notifications.test.tsx` (la ligne et l'écran sur une même vérification) : activation aux valeurs par défaut et arrêt, cases enregistrées au toucher et « Modifications » grisée sans « Ajouts », réglage gardé après un envoi en échec puis renvoyé à l'ouverture suivante, retour aux valeurs par défaut après un arrêt, lecture sans réseau, bloquées malgré un abonnement gardé.
+
+Le même fichier teste aussi la file d'écritures : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `notificationSettings.test.ts` : correspondance des deux cases et des trois choix ; `install.test.ts` : contextes qui demandent l'étape ; captures `arrivee-notifications`, `notifications-desactivees`, `notifications-activees`, `notifications-bloquees`, `notifications-iphone`.

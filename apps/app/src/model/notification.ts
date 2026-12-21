@@ -90,9 +90,6 @@ export function notificationOf(message: PushMessage | undefined, group: Notified
     return { ...fallback(), ...replaces };
   }
   const home = `/g/${group.token}`;
-  if (message.type === 'test') {
-    return { title: group.title, body: m.notification_test(), path: home };
-  }
   if (message.type === 'refund_request') {
     return {
       title: group.title,

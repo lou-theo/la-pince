@@ -36,8 +36,6 @@ export function notificationErrorMessage(error: NotificationError): string {
       return m.error_too_many_subscriptions();
     case 'invalid_request':
       return m.error_invalid_request();
-    case 'subscription_not_found':
-      return m.error_subscription_not_found();
     case 'group_not_found':
     case 'network':
     case 'unexpected':

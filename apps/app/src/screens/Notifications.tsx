@@ -1,63 +1,208 @@
-import type { MemberId } from '@la-pince/core';
 import type { ReactNode } from 'react';
+import { useId } from 'react';
+import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import type { PushPlatform } from '../sync/push.ts';
+import { type ChosenPreferences, expenseBoxes, type ExpenseNotices, withAdded, withChanged } from '../model/notificationSettings.ts';
+import { Checkbox } from './Checkbox.tsx';
+import { Chevron } from './Chevron.tsx';
 import { InstallGuideLink } from './InstallOffer.tsx';
 import layout from './Layout.module.css';
+import { BackBar } from './Layout.tsx';
+import me from './Me.module.css';
 import styles from './Notifications.module.css';
-import { useGroupNotifications } from './useGroupNotifications.ts';
+import { Switch } from './Switch.tsx';
+import type { GroupNotifications, NotificationStatus } from './useGroupNotifications.ts';
 
-interface NotificationsProps {
-  readonly token: string;
-  readonly title: string;
-  /** Who I am: the member whose notices this phone receives, followed when it changes. */
-  readonly member: MemberId;
-  /** The browser's APIs by default; tests hand a fake one. */
-  readonly platform?: PushPlatform;
+// What the line of my page says of each status; nothing while the phone checks, or where the instance or the browser offers no notifications.
+function lineValue(status: NotificationStatus): string | undefined {
+  switch (status) {
+    case 'checking':
+    case 'hidden':
+      return undefined;
+    case 'on':
+      return m.notifications_line_on();
+    case 'denied':
+      return m.notifications_line_denied();
+    case 'off':
+    case 'home_screen':
+      return m.notifications_line_off();
+  }
 }
 
-/**
- * The notifications of the group on this phone: activation, a test notification, deactivation. Hidden on an instance without notifications and in
- * browsers without the Push API, save on an iPhone, told to add the app to its home screen first, its guide one touch away.
- */
-export function Notifications({ token, title, member, platform }: NotificationsProps): ReactNode {
-  const { status, message, busy, enable, disable, test } = useGroupNotifications({ token, as: { title, member }, platform });
-
-  if (status === 'checking' || status === 'hidden') {
+/** The line « Notifications » of my page, which says where they stand on this phone for the group and opens their screen. */
+export function NotificationsLine({ notifications }: { readonly notifications: GroupNotifications }): ReactNode {
+  const hint = useId();
+  const value = lineValue(notifications.status);
+  if (value === undefined) {
     return null;
   }
   return (
-    <div className={styles.notifications}>
+    <Link className={`${me.card ?? ''} ${me.rowButton ?? ''}`} href="/moi/notifications" aria-label={m.notifications_title()} aria-describedby={hint}>
+      <span className={me.rowText}>{m.notifications_title()}</span>
+      <span id={hint} className={me.rowHint}>
+        {value}
+      </span>
+      <Chevron />
+    </Link>
+  );
+}
+
+interface NotificationsProps {
+  readonly title: string;
+  readonly notifications: GroupNotifications;
+}
+
+/**
+ * The screen of the notifications of the group on this phone: the switch « Recevoir les notifications », then, once on, what they tell, each box
+ * saved at its touch. Blocked in the browser, or on an iPhone outside the app of its home screen, a text says why in place of the switch, the
+ * iPhone's guide one touch away. Nothing below the bar where the instance or the browser offers no notifications.
+ */
+export function Notifications({ title, notifications }: NotificationsProps): ReactNode {
+  const { status, message } = notifications;
+  return (
+    <>
+      <BackBar href="/moi" label={m.notifications_back()} title={m.notifications_title()} />
       {status === 'home_screen' ? (
-        <>
-          <p className={layout.muted}>{m.notifications_home_screen()}</p>
-          <InstallGuideLink title={title}>{m.notifications_home_screen_guide()}</InstallGuideLink>
-        </>
+        <div className={me.card}>
+          <div className={styles.panel}>
+            <p className={layout.muted}>{m.notifications_home_screen()}</p>
+            <InstallGuideLink title={title}>{m.notifications_home_screen_guide()}</InstallGuideLink>
+          </div>
+        </div>
       ) : null}
-      {status === 'denied' ? <p className={layout.muted}>{m.notifications_denied()}</p> : null}
-      {status === 'off' ? (
-        <>
-          <button className={layout.link} type="button" disabled={busy} onClick={() => void enable({ title, member })}>
-            {m.notifications_enable()}
-          </button>
-          <span className={layout.muted}>{m.notifications_explanation()}</span>
-        </>
+      {status === 'denied' ? (
+        <div className={me.card}>
+          <div className={styles.panel}>
+            <p className={layout.muted}>{m.notifications_denied()}</p>
+          </div>
+        </div>
       ) : null}
-      {status === 'on' ? (
-        <>
-          <span className={layout.muted}>{m.notifications_on()}</span>
-          <button className={layout.link} type="button" disabled={busy} onClick={() => void test()}>
-            {m.notifications_test()}
-          </button>
-          <button className={layout.link} type="button" disabled={busy} onClick={() => void disable()}>
-            {m.notifications_disable()}
-          </button>
-        </>
-      ) : null}
-      <p className={layout.muted} aria-live="polite">
+      {status === 'on' || status === 'off' ? <Receive notifications={notifications} /> : null}
+      <p className={styles.message} aria-live="polite">
         {message}
       </p>
+      {status === 'on' ? <Settings preferences={notifications.preferences} onChoose={(chosen) => void notifications.choose(chosen)} /> : null}
+    </>
+  );
+}
+
+function Receive({ notifications }: { readonly notifications: GroupNotifications }) {
+  const { status, busy } = notifications;
+  return (
+    <div className={me.section}>
+      <ul className={me.card}>
+        <li>
+          <label className={`${styles.setting ?? ''} ${styles.receive ?? ''}`}>
+            <span className={me.rowText}>{m.notifications_receive()}</span>
+            <Switch
+              checked={status === 'on'}
+              disabled={busy}
+              onChange={(on) => {
+                // Activated from my page: who I am is the one this phone already knows.
+                void (on ? notifications.enable() : notifications.disable());
+              }}
+            />
+          </label>
+        </li>
+      </ul>
+      <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_receive_hint()}</p>
     </div>
+  );
+}
+
+function Settings({ preferences, onChoose }: { readonly preferences: ChosenPreferences; readonly onChoose: (chosen: ChosenPreferences) => void }) {
+  const expenses = useId();
+  const toComplete = useId();
+  const box = (key: 'toComplete' | 'completed' | 'reminders', label: string) => (
+    <li>
+      <label className={styles.setting}>
+        <span className={me.rowText}>{label}</span>
+        <Checkbox
+          checked={preferences[key]}
+          onChange={(checked) => {
+            onChoose({ ...preferences, [key]: checked });
+          }}
+        />
+      </label>
+    </li>
+  );
+  return (
+    <>
+      <section className={me.section} aria-labelledby={expenses}>
+        <h2 id={expenses} className={me.sectionTitle}>
+          {m.notifications_expenses()}
+        </h2>
+        <ul className={me.card}>
+          <ExpenseLine
+            label={m.notifications_concerning()}
+            notices={preferences.concerning}
+            onChange={(concerning) => {
+              onChoose({ ...preferences, concerning });
+            }}
+          />
+          <ExpenseLine
+            label={m.notifications_others()}
+            notices={preferences.others}
+            onChange={(others) => {
+              onChoose({ ...preferences, others });
+            }}
+          />
+        </ul>
+        <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_deletions_hint()}</p>
+      </section>
+      <section className={me.section} aria-labelledby={toComplete}>
+        <h2 id={toComplete} className={me.sectionTitle}>
+          {m.notifications_to_complete()}
+        </h2>
+        <ul className={me.card}>
+          {box('toComplete', m.notifications_my_part())}
+          {box('completed', m.notifications_completed())}
+          {box('reminders', m.notifications_reminders())}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+/** A line of expenses, those that concern me or the others: « Ajouts », and « Modifications », greyed without them. */
+function ExpenseLine({
+  label,
+  notices,
+  onChange,
+}: {
+  readonly label: string;
+  readonly notices: ExpenseNotices;
+  readonly onChange: (notices: ExpenseNotices) => void;
+}) {
+  const title = useId();
+  const { added, changed } = expenseBoxes(notices);
+  return (
+    <li className={styles.choice}>
+      <span id={title} className={styles.choiceTitle}>
+        {label}
+      </span>
+      <div className={styles.pair} role="group" aria-labelledby={title}>
+        <label className={styles.pairItem}>
+          <Checkbox
+            checked={added}
+            onChange={(checked) => {
+              onChange(withAdded(checked));
+            }}
+          />
+          {m.notifications_added()}
+        </label>
+        <label className={`${styles.pairItem ?? ''} ${added ? '' : (styles.greyed ?? '')}`}>
+          <Checkbox
+            checked={changed}
+            disabled={!added}
+            onChange={(checked) => {
+              onChange(withChanged(notices, checked));
+            }}
+          />
+          {m.notifications_changed()}
+        </label>
+      </div>
+    </li>
   );
 }
