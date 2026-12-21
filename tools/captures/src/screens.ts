@@ -3318,6 +3318,24 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: 'notifications-activees-fin',
+    label: 'Notifications activées, en bas : les remboursements',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await page.context().grantPermissions(['notifications'], { origin: demo.appUrl });
+      await fakePushService(page);
+      await openNotifications()(page, demo);
+      await page.locator('main input[role="switch"]').click();
+      await page.locator('main input[type="checkbox"]:not([role])').first().waitFor();
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      await settle(page);
+    },
+    leave: async (demo: Demo): Promise<void> => {
+      await fetch(`${demo.appUrl}/api/groups/${demo.token}/subscription`, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpoint }) });
+    },
+  },
+  {
     name: 'notifications-bloquees',
     label: 'Notifications bloquées dans le navigateur',
     reach: async (page: Page, demo: Demo): Promise<void> => {
