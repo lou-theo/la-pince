@@ -1,5 +1,5 @@
 import { MAX_MEMBER_NAME_LENGTH, type MemberId, memberIdSchema, memberNameKey, type SuggestedTransfer } from '@la-pince/core';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 
 import { editErrorMessage } from '../i18n/errors.ts';
@@ -81,6 +81,8 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
   const methods = useMethodsEdit(view, id);
   const [, navigate] = useLocation();
   const payTo = payingOf(new URLSearchParams(useSearch()).get('rembourser'));
+  // The read of the group when the sheet opened: a copy older than the notification may not hold my line to the creditor yet.
+  const [openedAt] = useState(view.readAt);
   const sheetOf = memberSheet(id, view.balances, view.transfers, view.members);
   // Those who owe me by the suggestions, on my sheet only: on another's, nobody is asked.
   const requests = useRefundRequests(view, id === view.me && sheetOf !== undefined ? sheetOf.receives.map((transfer) => transfer.from) : []);
@@ -114,6 +116,13 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
     },
   };
   const sheet = sheetOf;
+  const owesPayTo = sheet?.pays.some((transfer) => transfer.to === payTo) === true;
+  useEffect(() => {
+    // Once the group is read again, no line to the creditor leaves the address, which would open the sheet later by itself.
+    if (you && payTo !== undefined && !owesPayTo && view.readAt !== openedAt) {
+      navigate('/moi', { replace: true });
+    }
+  }, [you, payTo, owesPayTo, view.readAt, openedAt, navigate]);
   if (sheet === undefined) {
     return <p className={layout.muted}>{m.member_not_found()}</p>;
   }

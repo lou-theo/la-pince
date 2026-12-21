@@ -122,6 +122,30 @@ describe('« Demander », in « Me doivent »', () => {
     expect(ask('Chloé')).toBeDefined();
   });
 
+  it('sends one request for a double touch, and reads again only once it is answered', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { asked, down } = watched();
+    const opened = await open({ down, hold: held });
+    const button = await screen.findByRole('button', { name: 'Demander à Alice de me rembourser' });
+    await opened.user.click(button);
+    await opened.user.click(button);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(asked).toStrictEqual(['GET', 'POST']);
+    release();
+    await waitFor(() => {
+      expect(lineOf('Alice').getByText("Demandé aujourd'hui")).toBeDefined();
+    });
+    await waitFor(() => {
+      expect(asked).toStrictEqual(['GET', 'POST', 'GET']);
+    });
+    expect([...opened.refundRequested]).toStrictEqual(['m2>m1']);
+  });
+
   it('offers to try again a request not confirmed', async () => {
     let unavailable = true;
     const { user, refundRequested } = await open({
@@ -200,9 +224,15 @@ describe('a touched refund request', () => {
     expect(await screen.findByRole('dialog', { name: 'Rembourser Alice' })).toBeDefined();
   });
 
-  it('opens my page alone when I no longer owe the creditor', async () => {
-    await openAsBruno('demo-token-of-the-refund-asked-1111111111', '/moi?rembourser=m3', { group: withMethods });
+  it('opens my page alone when I no longer owe the creditor, and leaves the address once the group is read again', async () => {
+    const { location } = await openAsBruno('demo-token-of-the-refund-asked-1111111111', '/moi?rembourser=m3', { group: withMethods });
     expect(screen.getByRole('region', { name: 'Mes remboursements à faire' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
+    // A read a minute later: the time of the tests stands still otherwise.
+    vi.setSystemTime(new Date('2026-12-10T20:01:00Z'));
+    restoreNetwork();
+    await waitFor(() => {
+      expect(location.history.at(-1)).toBe('/g/demo-token-of-the-refund-asked-1111111111/moi');
+    });
   });
 });

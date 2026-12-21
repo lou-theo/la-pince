@@ -108,7 +108,7 @@ Le bloc « Sur ce téléphone » de l'onglet Moi (`/moi`) porte une ligne « Not
 
 L'écran (décision [Notifications](../decisions/notifications.md), points b et c) s'ouvre sur l'interrupteur « Recevoir les notifications » (`Switch`, une case à cocher de rôle `switch`), qui active les notifications du groupe pour « qui je suis » ou les arrête ; arrêtées, il est seul.
 
-Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications ») et Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels ») et Remboursements (« Demandes reçues »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
+Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications »), Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels ») et Remboursements (« Demandes reçues »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
 
 Bloquées dans le navigateur, l'écran le dit à la place de l'interrupteur, même quand le téléphone garde un abonnement du groupe ; sur iPhone hors de l'app de l'écran d'accueil, il dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
 
@@ -160,7 +160,7 @@ Une app d'avant restée ouverte, ou son service worker, n'ouvre plus la base pas
 
 Un rappel de plusieurs dépenses s'affiche par leur nombre (« 3 dépenses à compléter »), sans titre, et son toucher ouvre le groupe (`notificationOf`, `src/model/notification.ts`). Son message porte un seul avis et le nombre : un service worker qui lit `reminder` sans connaître ce texte montre « « Pizzas » attend que je la complète » puis « Et 2 de plus », et celui qui ne lit pas `reminder`, la notification générique.
 
-Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération ou le groupe (`src/model/notification.ts`).
+Une notification s'affiche même quand le téléphone ne peut pas lire sa base : Safari retire l'abonnement d'un site dont les messages n'affichent rien. Le service worker lit cette base pour titrer la notification du nom du groupe et ouvrir, au toucher, l'opération, le groupe, ou ma feuille à payer pour une demande de remboursement (`src/model/notification.ts`, [demande-de-remboursement.md](demande-de-remboursement.md)).
 
 Le toucher d'une notification d'une seule opération ouvre son détail, suppression comprise : le détail d'une supprimée propose de la restaurer ([detail.md](detail.md)) ; une notification de plusieurs opérations ouvre le groupe.
 

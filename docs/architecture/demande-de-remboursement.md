@@ -93,7 +93,7 @@ La réponse à une demande remplace la ligne du débiteur ; `sent` n'est pas lu,
 
 Son toucher ouvre ma page à `/moi?rembourser=<créancier>` (`payHref`) : la feuille « Rembourser Gaspard » de ma ligne vers lui s'ouvre par-dessus, avec ses moyens de remboursement et « C'est payé », et l'adresse revient à `/moi` quand elle se ferme.
 
-Si la copie du téléphone ne connaît pas encore les moyens du créancier, la feuille attend la relecture du groupe ; sans moyen, ou sans ligne vers lui (plus rien à lui devoir, autre membre choisi sur ce téléphone), ma page s'ouvre seule, la ligne et son « C'est payé » dans « Mes remboursements à faire ».
+Si la copie du téléphone ne connaît pas encore les moyens du créancier, la feuille attend la relecture du groupe ; sans moyen, ou sans ligne vers lui (plus rien à lui devoir, autre membre choisi sur ce téléphone), ma page s'ouvre seule, la ligne et son « C'est payé » dans « Mes remboursements à faire ». Sans ligne vers lui une fois le groupe relu, l'adresse revient à `/moi`, pour qu'une dette apparue plus tard n'ouvre pas la feuille d'elle-même.
 
 ### Réglage
 
