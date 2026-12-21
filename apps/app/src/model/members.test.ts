@@ -82,23 +82,25 @@ describe('probableMembers', () => {
 
   it('gives no sections to a group that holds in them', () => {
     expect(probableMembers(group.slice(0, PROBABLE_MEMBERS + 1), me, [], { day: '2026-03-10', tags: {} })).toBeUndefined();
+    expect(probableMembers(group.slice(0, PROBABLE_MEMBERS + 2), me, [], { day: '2026-03-10', tags: {} })).toBeDefined();
   });
 
   it('puts who I am first, then those who shared the most expenses with me over the 90 days up to the day, the others after in their order', () => {
     const result = probable([
       expense('a', '2026-03-01', 'm1', ['m1', 'm3', 'm4']),
       expense('b', '2026-02-01', 'm4', ['m1', 'm4']),
-      // As payer only, I shared it too.
+      // As payer only, I shared it too, and so did a member who only paid what I share.
       expense('c', '2026-01-15', 'm1', ['m5']),
+      expense('h', '2026-01-16', 'm10', ['m1']),
       // Without me, after the day, at 90 days, or a reimbursement: none counts.
       expense('d', '2026-03-01', 'm2', ['m2', 'm6']),
       expense('e', '2026-03-11', 'm1', ['m1', 'm7']),
       expense('f', '2025-12-10', 'm1', ['m1', 'm8']),
       expense('g', '2026-03-01', 'm1', ['m9'], { kind: 'reimbursement' }),
     ]);
-    // m4 2, then m3 and m5 1 each in the order of `selectionOrder`; nobody else shared anything with me.
-    expect(ids(result?.probable)).toStrictEqual(['m1', 'm4', 'm3', 'm5']);
-    expect(ids(result?.others)).toStrictEqual(['m2', 'm6', 'm7', 'm9', 'm8', 'm10', 'm11', 'm12']);
+    // m4 2, then m3, m5 and m10 1 each in the order of `selectionOrder`; nobody else shared anything with me.
+    expect(ids(result?.probable)).toStrictEqual(['m1', 'm4', 'm3', 'm5', 'm10']);
+    expect(ids(result?.others)).toStrictEqual(['m2', 'm6', 'm7', 'm9', 'm8', 'm11', 'm12']);
   });
 
   it('weighs an expense of the same day and one with a tag in common more', () => {
@@ -106,18 +108,18 @@ describe('probableMembers', () => {
       [0, 1, 2].map((n) => expense(`${member}-${String(n)}`, `2026-02-0${String(n + 1)}`, 'm1', ['m1', member])),
     );
     const sameDay = expense('day', '2026-03-10', 'm1', ['m1', 'm5']);
-    const tagged = expense('tag', '2026-02-20', 'm1', ['m1', 'm6'], { tags: { category: 't-groceries' } });
-    // Three expenses weigh 3, the same day 1 + 4, a tag in common 1 + 2: m5, then m6 level with the three, after them in their order.
-    expect(ids(probable([...shared, sameDay, tagged], '2026-03-10', { category: 't-groceries' })?.probable)).toStrictEqual([
+    const tagged = [1, 2].map((n) => expense(`tag-${String(n)}`, `2026-02-2${String(n)}`, 'm1', ['m1', 'm6'], { tags: { category: 't-groceries' } }));
+    // Three expenses weigh 3, the same day 1 + 4, two with a tag in common 2 × (1 + 2): m6, then m5, then the three.
+    expect(ids(probable([...shared, sameDay, ...tagged], '2026-03-10', { category: 't-groceries' })?.probable)).toStrictEqual([
       'm1',
+      'm6',
       'm5',
       'm2',
       'm3',
       'm4',
-      'm6',
     ]);
-    // Another tag of the same type is no tag in common.
-    expect(ids(probable([...shared, sameDay, tagged], '2026-03-10', { category: 't-restaurant' })?.probable)).toStrictEqual([
+    // Another tag of the same type is no tag in common: m6 weighs 2, after the three.
+    expect(ids(probable([...shared, sameDay, ...tagged], '2026-03-10', { category: 't-restaurant' })?.probable)).toStrictEqual([
       'm1',
       'm5',
       'm2',

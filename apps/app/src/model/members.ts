@@ -39,7 +39,7 @@ export const PROBABLE_MEMBERS = 9;
 const SAME_DAY_WEIGHT = 4;
 const COMMON_TAG_WEIGHT = 2;
 
-/** The members of an expense being entered: those probable first, then the others, each part in its order. */
+/** The two sections of « Pour qui », each in its order. */
 export interface ProbableMembers {
   readonly probable: readonly Member[];
   readonly others: readonly Member[];
@@ -47,8 +47,8 @@ export interface ProbableMembers {
 
 /**
  * Who probably shares the expense being entered (docs/decisions/ordre-des-membres.md): who I am, then the members with whom I shared the most
- * expenses over the 90 days up to its day, an expense of the same day or with a tag in common weighing more; at most `PROBABLE_MEMBERS`, none
- * who shared nothing. The others follow in `selectionOrder`. None for a group that holds in the section, which would then say nothing.
+ * expenses (as a payer or with a share) over the 90 days up to its day, an expense of the same day or with a tag in common weighing more; at most `PROBABLE_MEMBERS`, none
+ * who shared nothing. The others follow in `selectionOrder`. None for a group of `PROBABLE_MEMBERS` + 1 members or fewer, all of them in the section.
  */
 export function probableMembers(
   members: readonly Member[],
@@ -62,14 +62,13 @@ export function probableMembers(
   const from = new Date(Date.parse(`${expense.day}T00:00:00Z`) - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
   const scores = new Map<MemberId, number>();
   for (const operation of operations) {
-    const shares = operation.effect.shares.map((share) => share.member);
-    const mine = shares.includes(me) || operation.effect.payments.some((payment) => payment.member === me);
-    if (operation.kind !== 'expense' || !mine || operation.date <= from || operation.date > expense.day) {
+    const named = new Set([...operation.effect.payments, ...operation.effect.shares].map((part) => part.member));
+    if (operation.kind !== 'expense' || !named.has(me) || operation.date <= from || operation.date > expense.day) {
       continue;
     }
     const commonTag = Object.entries(expense.tags).some(([type, tag]) => operation.tags[type as TagTypeId] === tag);
     const weight = 1 + (operation.date === expense.day ? SAME_DAY_WEIGHT : 0) + (commonTag ? COMMON_TAG_WEIGHT : 0);
-    for (const member of new Set(shares)) {
+    for (const member of named) {
       scores.set(member, (scores.get(member) ?? 0) + weight);
     }
   }
