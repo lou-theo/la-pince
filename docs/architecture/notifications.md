@@ -108,7 +108,7 @@ Le bloc « Sur ce téléphone » de l'onglet Moi (`/moi`) porte une ligne « Not
 
 L'écran (décision [Notifications](../decisions/notifications.md), points b et c) s'ouvre sur l'interrupteur « Recevoir les notifications » (`Switch`, une case à cocher de rôle `switch`), qui active les notifications du groupe pour « qui je suis » ou les arrête ; arrêtées, il est seul.
 
-Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications ») et Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
+Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications ») et Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels ») et Remboursements (« Demandes reçues »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
 
 Bloquées dans le navigateur, l'écran le dit à la place de l'interrupteur, même quand le téléphone garde un abonnement du groupe ; sur iPhone hors de l'app de l'écran d'accueil, il dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
 
