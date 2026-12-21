@@ -8,6 +8,7 @@ import { compactDay } from '../model/dates.ts';
 import { TAG_KEYWORDS } from '../model/keywords.ts';
 import { expensesCarrying, expensesOf, nameTakenBy, tagUses } from '../model/tags.ts';
 import type { TagError } from '../sync/client.ts';
+import confirm from './ConfirmSheet.module.css';
 import { DeleteQuestion } from './DeleteQuestion.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import emoji from './GroupEmoji.module.css';
@@ -258,7 +259,7 @@ function TagDelete({
       onDelete={onDelete}
       onDismissed={onDismissed}
     >
-      <p className={emoji.confirmText}>
+      <p className={confirm.text}>
         {expenses.length === 0
           ? m.group_tag_delete_unused()
           : expenses.length === 1
