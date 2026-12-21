@@ -72,10 +72,10 @@ describe('groupResponseSchema', () => {
     expect(groupResponseSchema.parse({ ...group, preview: { ...preview, drawing: 0 } })).toStrictEqual({ ...group, preview: undefined });
   });
 
-  it('keeps the threshold of the refunds, absent from a copy saved before it', () => {
+  it('keeps the threshold of the refunds, absent from a copy saved before it, and reads one it cannot read as none', () => {
     expect(groupResponseSchema.parse({ ...group, refundThreshold: 5001 })).toStrictEqual({ ...group, refundThreshold: 5001 });
     expect(groupResponseSchema.parse(group).refundThreshold).toBeUndefined();
-    expect(groupResponseSchema.safeParse({ ...group, refundThreshold: 0 }).success).toBe(false);
+    expect(groupResponseSchema.parse({ ...group, refundThreshold: 0 }).refundThreshold).toBeUndefined();
   });
 
   it('keeps the payment methods of a member and who it settles with', () => {

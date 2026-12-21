@@ -79,7 +79,8 @@ export const groupResponseSchema = z.object({
   tagTypes: readTagTypesSchema.optional(),
   tags: readTagsSchema.optional(),
   preview: groupPreviewSchema.optional().catch(undefined),
-  refundThreshold: refundThresholdSchema.optional(),
+  // One this version cannot read is left out, the app then reading the default, rather than making the whole group unreadable.
+  refundThreshold: refundThresholdSchema.optional().catch(undefined),
 });
 export type GroupResponse = z.infer<typeof groupResponseSchema>;
 
