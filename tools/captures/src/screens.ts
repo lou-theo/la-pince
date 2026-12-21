@@ -2839,7 +2839,8 @@ const openEmoji = async (page: Page, demo: Demo): Promise<void> => {
 /** The question of the deletion of the first emoji of the group, used by three expenses and as the icon, its suggestions loaded. */
 const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
   await openEmoji(page, demo);
-  await page.locator('main button[aria-haspopup="dialog"]').click();
+  // The deletion, with its bin: « Retirer ce groupe du téléphone », of the tab left under this screen, opens a sheet too.
+  await page.locator('main button[aria-haspopup="dialog"]:has(svg)').click();
   await page.locator('dialog[open] [role="group"][aria-busy="false"]').waitFor();
   await settle(page);
 };
@@ -3846,6 +3847,17 @@ export const screens: readonly Screen[] = [
       await openNewExpense(page, demo);
       await page.locator('form input[type="text"]').first().fill('Pizzas');
       await page.locator('form input[inputmode="decimal"]').first().fill('26,00');
+    },
+  },
+  {
+    name: 'saisie-abandon',
+    label: 'Nouvelle dépense fermée avec un titre tapé : la question avant d’abandonner',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await openNewExpense(page, demo);
+      await page.locator('form input[type="text"]').first().fill('Pizzas');
+      // The cross, first in the band of a form.
+      await page.locator('header button').first().click();
+      await settle(page);
     },
   },
   ...[360, 320].map((width): Screen => ({
