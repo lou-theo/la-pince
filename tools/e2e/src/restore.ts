@@ -17,6 +17,7 @@ const tables = [
   'subscriptions',
   'reminders',
   'refund_requests',
+  'refund_reminders',
   'revisions',
   'operations',
 ] as const;
