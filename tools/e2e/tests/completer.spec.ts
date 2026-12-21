@@ -414,8 +414,10 @@ test('an expense added to complete without network, then found by its banner and
   await other.getByRole('link', { name: 'Compléter' }).click();
   const capucine = other.getByLabel('Montant de Capucine (moi)', { exact: true });
   await capucine.fill('25,05');
-  // Once in CI (WebKit), the field stayed empty after the fill and the expense was saved as it was: told here rather than by the balances.
-  await expect(capucine).toHaveValue('25,05');
+  // Twice in CI (WebKit), the field stayed empty after the fill, nothing else on the page changed: told here rather than by the balances, with where
+  // the focus was, which says whether the text went elsewhere.
+  const focus = await other.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0, 200) ?? null, pageFocused: document.hasFocus() }));
+  await expect(capucine, `focus just after the fill: ${JSON.stringify(focus)}`).toHaveValue('25,05');
   await other.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(other.getByRole('link', { name: 'Modifier' })).toBeVisible();
   const counted = balancesWith(token, { Agathe: 4_510, Basile: -2_005, Capucine: -2_505 });
@@ -467,7 +469,8 @@ test('the same dish taken on two phones: the second is told, on the expense as i
 
 test('« Relancer » reminds who can be, once a day whoever asks, and goes once the expense is complete', async ({ page, browser }, info) => {
   const token = tokenFor(info.project.name, 'remind');
-  await writePizzas(token, `e2e-remind-${info.project.name}`);
+  const id = `e2e-remind-${info.project.name}`;
+  await writePizzas(token, id);
   await subscribe(token, 'Capucine');
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -495,6 +498,8 @@ test('« Relancer » reminds who can be, once a day whoever asks, and goes once 
   await other.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
   await expect(other.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
+  // The answer leaves Agathe's phone after the screen says it: woken before it reaches the server, Basile's would read again only 30 s later.
+  await expectVersions(token, id, 3);
   await wake(page);
   await expect(page.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
   await context.close();
