@@ -30,7 +30,7 @@ Un abonnement renvoyé avec des préférences remplace les précédentes, en ent
 
 `queueNotifications` filtre les avis téléphone par téléphone : deux téléphones d'un même membre reçoivent chacun ce qu'ils ont choisi, et `count` ne compte que les avis gardés ; un téléphone à qui il n'en reste aucun ne reçoit rien.
 
-Les préférences gardées se relisent clé par clé (`preferencesOf`) : une clé que la version du serveur ne connaît pas (écrite par une version plus récente, puis revenue en arrière) est ignorée, les autres gardant leur choix ; une colonne illisible, ou une valeur inconnue d'une clé connue, vaut les préférences par défaut, si bien qu'un envoi n'échoue jamais sur elles.
+Les préférences gardées se relisent clé par clé (`preferencesOf`) : une clé que la version du serveur ne connaît pas, ou une valeur qu'elle ne sait pas lire d'une clé connue (l'une et l'autre écrites par une version plus récente, puis revenue en arrière), est ignorée et prend sa valeur par défaut, les autres gardant leur choix ; une colonne qui n'est pas un objet JSON vaut les préférences par défaut, si bien qu'un envoi n'échoue jamais sur elles.
 
 Un téléphone qui a coupé `reminders` ne reçoit aucun rappel, ni du bouton « Relancer » ni de la tâche planifiée ([depense-a-completer.md](depense-a-completer.md), section Rappels).
 
