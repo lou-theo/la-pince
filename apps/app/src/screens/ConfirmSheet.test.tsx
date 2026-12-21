@@ -24,4 +24,21 @@ describe('a sheet that asks for a confirmation', () => {
     expect(dialog.current?.open).toBe(true);
     expect(submitted).not.toHaveBeenCalled();
   });
+
+  it('greys its button while what it asks for cannot be done, « Annuler » still closing it', () => {
+    const dialog = createRef<HTMLDialogElement>();
+    const submitted = vi.fn();
+    render(
+      <ConfirmSheet dialog={dialog} title="Supprimer ?" busy={false}>
+        <ConfirmButtons submit="Supprimer" blocked busy={false} onSubmit={submitted} onCancel={() => dialog.current?.close()} />
+      </ConfirmSheet>,
+    );
+    dialog.current?.showModal();
+    const submit = screen.getByRole('button', { name: 'Supprimer' });
+    fireEvent.click(submit);
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    expect(submitted).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(dialog.current?.open).toBe(false);
+  });
 });
