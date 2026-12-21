@@ -467,7 +467,8 @@ test('the same dish taken on two phones: the second is told, on the expense as i
 
 test('« Relancer » reminds who can be, once a day whoever asks, and goes once the expense is complete', async ({ page, browser }, info) => {
   const token = tokenFor(info.project.name, 'remind');
-  await writePizzas(token, `e2e-remind-${info.project.name}`);
+  const id = `e2e-remind-${info.project.name}`;
+  await writePizzas(token, id);
   await subscribe(token, 'Capucine');
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -495,6 +496,8 @@ test('« Relancer » reminds who can be, once a day whoever asks, and goes once 
   await other.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
   await expect(other.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
+  // The answer leaves Agathe's phone after the screen says it: woken before it reaches the server, Basile's would read again only 30 s later.
+  await expectVersions(token, id, 3);
   await wake(page);
   await expect(page.getByRole('button', { name: /^Relanc/ })).toHaveCount(0);
   await context.close();
