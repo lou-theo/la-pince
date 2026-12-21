@@ -251,12 +251,21 @@ describe('preferences of a subscription', () => {
     expect(await stored(groupId)).toBe('{}');
   });
 
-  it('reads none, every one at its default, when the column is empty or unreadable, and leaves out a key this version does not know', () => {
+  it('reads none, every one at its default, when the column is empty or not a JSON object', () => {
     expect(preferencesOf(null)).toStrictEqual({});
+    expect(preferencesOf('not json')).toStrictEqual({});
+    expect(preferencesOf('null')).toStrictEqual({});
+    expect(preferencesOf('["reminders"]')).toStrictEqual({});
+  });
+
+  it('reads key by key, leaving out a key this version does not know or a value it cannot read, the others as chosen', () => {
     expect(preferencesOf('{"others":"added"}')).toStrictEqual({ others: 'added' });
     expect(preferencesOf('{"later":true,"reminders":false}')).toStrictEqual({ reminders: false });
     expect(preferencesOf('{"reminders":"no"}')).toStrictEqual({});
-    expect(preferencesOf('not json')).toStrictEqual({});
+    expect(preferencesOf('{"concerning":"added_later","reminders":false,"refundRequests":false}')).toStrictEqual({
+      reminders: false,
+      refundRequests: false,
+    });
   });
 });
 

@@ -119,19 +119,25 @@ export interface SubscriptionRow {
   readonly auth: string;
 }
 
-// Read key by key: a key written by a later version, then rolled back, leaves the others as they were chosen.
-const keptPreferencesSchema = z.object(notificationPreferencesSchema.shape);
+const keptColumnSchema = z.record(z.string(), z.unknown());
 
 /**
- * The preferences kept with a subscription, a key this version does not know left out; none, every one at its default, for a phone that never gave any,
- * or for a column it cannot read: a notification is never worth a failed send.
+ * The preferences kept with a subscription, read key by key: a key this version does not know, or a value of a known key it cannot read, both left
+ * by a later version then rolled back, is left out and takes its default, the others staying as chosen. None, every one at its default, for a phone
+ * that never gave any, or for a column that is not a JSON object: a notification is never worth a failed send.
  */
 export function preferencesOf(column: string | null): NotificationPreferences {
   if (column === null) {
     return {};
   }
-  const parsed = keptPreferencesSchema.safeParse(readJson(column));
-  return parsed.success ? parsed.data : {};
+  const kept = keptColumnSchema.safeParse(readJson(column));
+  if (!kept.success) {
+    return {};
+  }
+  const readable = Object.entries(notificationPreferencesSchema.shape).filter(
+    ([key, schema]) => Object.hasOwn(kept.data, key) && schema.safeParse(kept.data[key]).success,
+  );
+  return notificationPreferencesSchema.parse(Object.fromEntries(readable.map(([key]) => [key, kept.data[key]])));
 }
 
 /** A subscription with the contact VAPID asks for: the instance's address it was made at, or the one of the request. */
