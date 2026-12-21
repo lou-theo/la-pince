@@ -16,7 +16,7 @@ import {
 import { localDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
 import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
-import { probableMembers, selectionOrder } from '../model/members.ts';
+import { keptSections, type ProbableMembers, probableMembers, selectionOrder } from '../model/members.ts';
 import { formatCents } from '../model/money.ts';
 import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
 import { restQuestion } from '../model/restQuestion.ts';
@@ -80,6 +80,9 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   };
   // The day against which the date box says “aujourd’hui” or “hier”, and a capture without a year is read.
   const [today] = useState(() => localDay(new Date()));
+  // The sections of « Pour qui » as they stood at its first touch, null for a single grid: a day or a tag changed afterwards, or a member
+  // joining the group, moves nobody under the finger, on the expense's step and back from the split's.
+  const [frozen, setFrozen] = useState<readonly MemberId[] | null>();
   const online = useOnline();
   // The captures a saved expense cites, loaded as « Modifier la dépense » opens.
   const loaded = useKeptCaptures({
@@ -310,6 +313,23 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   }
 
   const members = useMemo(() => selectionOrder(view.members, view.me, view.operations), [view.members, view.me, view.operations]);
+  // Read again at each change of the day or the tags until the first touch; a day half typed counts as today, and an expense being modified is
+  // left out of its own history.
+  const probable = probableMembers(
+    view.members,
+    view.me,
+    editing ? view.operations.filter((operation) => operation.id !== initial.id) : view.operations,
+    {
+      day: /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today,
+      tags: tags.saved(state),
+    },
+  );
+  const sections = frozen === undefined ? probable : frozen === null ? undefined : keptSections(members, frozen);
+  const freeze = () => {
+    if (frozen === undefined) {
+      setFrozen(probable === undefined ? null : probable.probable.map((member) => member.id));
+    }
+  };
   // Who I am is “Moi” in the narrow places of the form, a member's full name being in the labels.
   const shortName = (id: MemberId) => (id === view.me ? m.form_you() : (view.members.find((member) => member.id === id)?.name ?? id));
   const action = editing ? m.form_save() : m.form_add();
@@ -461,6 +481,8 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
         }}
         refunded={refunded}
         receipt={receipt}
+        {...(sections === undefined ? {} : { sections })}
+        onTouch={freeze}
         {...(kept === undefined || adding
           ? {}
           : { kept: { ...kept, ...(addition === undefined ? {} : { onAdd: addition.kind === 'refused' ? null : startAdd }) } })}
@@ -632,6 +654,9 @@ interface ExpenseStepProps {
   readonly receipt: Receipt;
   /** The captures kept with a saved expense, in « Modifier la dépense ». */
   readonly kept?: Kept;
+  /** The sections of « Pour qui » (`SplitField`). */
+  readonly sections?: ProbableMembers;
+  readonly onTouch: () => void;
   /** A question under the bar, as the split's step asks it: down the page, the actions held at the bottom would cover its answers. */
   readonly question: ReactNode;
 }
@@ -659,6 +684,8 @@ function ExpenseStep({
   refunded,
   receipt,
   kept,
+  sections,
+  onTouch,
   question,
 }: ExpenseStepProps) {
   const { state, dispatch, errors } = frame;
@@ -675,11 +702,6 @@ function ExpenseStep({
     setViewing(undefined);
   }
   const paid = shown || kept !== undefined ? paidLine(state) : undefined;
-  // Read again at each change of the day or the tags, the form's day while it is being typed being none yet.
-  const probable = probableMembers(view.members, view.me, view.operations, {
-    day: /^\d{4}-\d{2}-\d{2}$/.test(state.date) ? state.date : today,
-    tags: tags.saved(state),
-  });
   return (
     <>
       <FormBar frame={frame} heading={heading} {...(chooseType ? { type: { current: 'expense', onChoose: onType } } : {})} />
@@ -749,7 +771,8 @@ function ExpenseStep({
           shortName={shortName}
           dispatch={dispatch}
           splitId={ids.split}
-          {...(probable === undefined ? {} : { probable })}
+          {...(sections === undefined ? {} : { sections })}
+          onTouch={onTouch}
         />
         {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
         {importing ? null : <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />}

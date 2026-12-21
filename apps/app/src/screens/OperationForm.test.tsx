@@ -1202,31 +1202,33 @@ describe('probable participants', () => {
     within(screen.getByRole('list', { name: title }))
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label'));
+  // With me: Chloé on 2026-11-05, Denis on 2026-11-08.
+  const shared = [
+    change({
+      id: 'a',
+      date: '2026-11-05',
+      payer: 'm2',
+      lines: [
+        ['m2', 100],
+        ['m3', 100],
+      ],
+    }),
+    change({
+      id: 'b',
+      date: '2026-11-08',
+      payer: 'm2',
+      lines: [
+        ['m2', 100],
+        ['m4', 100],
+      ],
+    }),
+  ];
 
   it('shows first who shares the most expenses with me up to the day, read again with the day until the grid is touched', async () => {
     const { user } = await openAsBruno('/nouvelle-depense', {
       group,
       withoutShopping: true,
-      more: [
-        change({
-          id: 'a',
-          date: '2026-11-05',
-          payer: 'm2',
-          lines: [
-            ['m2', 100],
-            ['m3', 100],
-          ],
-        }),
-        change({
-          id: 'b',
-          date: '2026-11-08',
-          payer: 'm2',
-          lines: [
-            ['m2', 100],
-            ['m4', 100],
-          ],
-        }),
-      ],
+      more: shared,
     });
     fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
     // Denis on the same day before Chloé, nobody else shared anything with me.
@@ -1240,6 +1242,25 @@ describe('probable participants', () => {
     fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
     expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
     expect(screen.getByText('Pour qui · 2 sur 12')).toBeDefined();
+  });
+
+  it('keeps the sections touched by « Tous » back from the split', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense', { group, withoutShopping: true, more: shared });
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-06' } });
+    await user.type(field('Montant'), '24');
+    await user.click(screen.getByRole('button', { name: 'Tous' }));
+    fireEvent.change(field('Quand'), { target: { value: '2026-11-08' } });
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
+    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    window.history.back();
+    await screen.findByRole('button', { name: 'Préciser la répartition' });
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
+  });
+
+  it('leaves the expense being modified out of its own history', async () => {
+    await openAsBruno('/operations/b/modifier', { group, withoutShopping: true, more: shared });
+    // Denis shares only the expense itself: Chloé alone shared another with me.
+    expect(section('Participants probables')).toStrictEqual(['Bruno (moi)', 'Chloé']);
   });
 
   it('keeps a single grid for a group that holds in the section', async () => {

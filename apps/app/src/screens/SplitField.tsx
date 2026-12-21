@@ -1,8 +1,8 @@
 import type { Member, MemberId } from '@la-pince/core';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { keptSections, type ProbableMembers } from '../model/members.ts';
+import type { ProbableMembers } from '../model/members.ts';
 import { centsToInput, formatCents } from '../model/money.ts';
 import { eachShare, type FormAction, type FormErrors, type FormState } from '../model/operationForm.ts';
 import { splitError } from './FormFrame.tsx';
@@ -21,22 +21,17 @@ interface SplitFieldProps {
   readonly dispatch: (action: FormAction) => void;
   readonly splitId: string;
   /** The members cut in two sections, the probable ones first (`probableMembers`); none keeps a single grid. */
-  readonly probable?: ProbableMembers;
+  readonly sections?: ProbableMembers;
+  /** Called at each touch of the grid or of its quick choices, so that the form keeps the sections as they stand. */
+  readonly onTouch?: () => void;
 }
 
-/**
- * Who shares an expense: a grid of avatars to check, each equal share beside. Cut in two sections, they are kept as they stand at the first touch
- * of « Pour qui », so that a date or a tag changed afterwards moves nobody under the finger.
- */
-export function SplitField({ view, members, state, errors, shortName, dispatch, splitId, probable }: SplitFieldProps): ReactNode {
+/** Who shares an expense: a grid of avatars to check, each equal share beside, in one grid or in two sections. */
+export function SplitField({ view, members, state, errors, shortName, dispatch, splitId, sections, onTouch }: SplitFieldProps): ReactNode {
   const error = splitError(errors, state);
   const errorId = `${splitId}-error`;
-  const [kept, setKept] = useState<readonly MemberId[]>();
-  const sections = probable === undefined ? undefined : kept === undefined ? probable : keptSections(members, kept);
   const touch = () => {
-    if (kept === undefined && probable !== undefined) {
-      setKept(probable.probable.map((member) => member.id));
-    }
+    onTouch?.();
   };
   const titleIds = { probable: `${splitId}-probable`, others: `${splitId}-others` };
   const grid = (shown: readonly Member[], labelledBy?: string) => (
