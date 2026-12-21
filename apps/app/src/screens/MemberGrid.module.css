@@ -1,3 +1,11 @@
+/* Over each section when the members of « Pour qui » are cut in two. */
+.sectionTitle {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 /* The grid of avatars to touch: who shares an expense, who paid it. */
 .grid {
   list-style: none;

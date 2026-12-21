@@ -13,6 +13,8 @@ interface MemberGridProps {
   readonly onToggle: (member: MemberId) => void;
   /** Members that cannot be touched, such as those beyond a limit. */
   readonly disabled?: readonly MemberId[];
+  /** The title of the grid when it is one section of the members. */
+  readonly labelledBy?: string;
 }
 
 const NONE: readonly MemberId[] = [];
@@ -21,9 +23,9 @@ const NONE: readonly MemberId[] = [];
  * Members as round avatars to touch, those checked bright and ticked, in the order of docs/decisions/ordre-des-membres.md whatever is checked, so
  * that nobody moves under the finger.
  */
-export function MemberGrid({ view, members, checked, shortName, onToggle, disabled = NONE }: MemberGridProps): ReactNode {
+export function MemberGrid({ view, members, checked, shortName, onToggle, disabled = NONE, labelledBy }: MemberGridProps): ReactNode {
   return (
-    <ul className={styles.grid}>
+    <ul className={styles.grid} aria-labelledby={labelledBy}>
       {members.map((member) => {
         const pressed = checked.includes(member.id);
         return (
