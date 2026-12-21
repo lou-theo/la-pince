@@ -8,8 +8,9 @@ import { aliveByName, nameTakenBy } from '../model/groupEmoji.ts';
 import { addKeyword, EMOJI_KEYWORDS } from '../model/keywords.ts';
 import type { EmojiError } from '../sync/client.ts';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
+import { DiscardSheet } from './DiscardSheet.tsx';
 import { EditOffline } from './EditOffline.tsx';
-import { CloseIcon, Discard } from './FormFrame.tsx';
+import { CloseIcon } from './FormFrame.tsx';
 import styles from './GroupEmoji.module.css';
 import { KeywordTags } from './KeywordTags.tsx';
 import layout from './Layout.module.css';
@@ -164,7 +165,7 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
         </button>
       </ScreenBar>
       {closing ? (
-        <Discard
+        <DiscardSheet
           onDiscard={() => {
             navigate(LIST);
           }}

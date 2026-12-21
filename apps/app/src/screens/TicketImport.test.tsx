@@ -325,7 +325,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await screen.findByText('Lecture impossible sur ce téléphone');
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
     expect(screen.getByText('Retirer les 2 captures et les 7 lignes lues ?')).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
   });
 
@@ -400,7 +400,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Garder le ticket' }));
     expect(screen.getByText('2 captures lues')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer' }));
     expect(screen.queryByText('2 captures lues')).toBeNull();
     expect(screen.getByRole('button', { name: /^Remplir depuis un ticket/ })).toBeDefined();
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '46,29']);
@@ -425,7 +425,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     const { user } = await importing('paulette.png', 'comptoir.png');
     await screen.findByText('Ces captures viennent de 2 commandes');
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer' }));
     expect(screen.queryByText('Ces captures viennent de 2 commandes')).toBeNull();
     expect(screen.getByRole('button', { name: /^Remplir depuis un ticket/ })).toBeDefined();
   });
@@ -454,8 +454,8 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await screen.findByText('1 capture lue');
     const closed = reader.closed;
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    expect(screen.getByText('Abandonner ? Les captures lues seront perdues.')).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    expect(screen.getByText('Les captures lues seront perdues.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     await waitFor(() => {
       expect(reader.closed).toBe(closed + 1);
     });
@@ -749,7 +749,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     await screen.findByText('Lecture impossible sur ce téléphone');
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
     expect(screen.getByText(/^Retirer les 2 captures et les \d+ lignes lues \?$/)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Oui, retirer' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer' }));
     expect(screen.getByRole('tablist')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Part de chacun/ })).toBeNull();
     expect(posted).toHaveLength(0);
@@ -1009,7 +1009,7 @@ describe('the captures kept with an expense with a receipt', () => {
     await screen.findByText('1 capture lue');
     refuseOutbox();
     const form = () => screen.getByRole('list', { name: 'Montants à part' }).closest('form');
-    const question = () => screen.queryByText('Abandonner ? Les captures lues seront perdues.');
+    const question = () => screen.queryByText('Les captures lues seront perdues.');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
     expect(question()).not.toBeNull();
     await saved(user);

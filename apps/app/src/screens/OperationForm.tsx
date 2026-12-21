@@ -24,8 +24,9 @@ import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { CaptureViewing } from './CaptureViewer.tsx';
 import { ChangeTypeSheet, reimbursementQuestion, type TypeQuestion } from './ChangeTypeSheet.tsx';
+import { DiscardSheet } from './DiscardSheet.tsx';
 import { EmojiChoice } from './EmojiPicker.tsx';
-import { DayCase, Discard, FormBar, QueueErrorLine, useOperationForm } from './FormFrame.tsx';
+import { DayCase, FormBar, QueueErrorLine, useOperationForm } from './FormFrame.tsx';
 import { FormTop } from './FormTop.tsx';
 import layout from './Layout.module.css';
 import styles from './OperationForm.module.css';
@@ -342,13 +343,14 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   const lines = readLines(state);
   // Not answered while saving: what it takes out would stay in the expense being saved.
   const leavingQuestion = frame.sending ? null : leaving ? (
-    <Discard
-      question={m.ticket_back_confirm({
+    <DiscardSheet
+      title={m.ticket_back_confirm({
         captures: captures === 1 ? m.ticket_back_captures_one() : m.ticket_back_captures({ count: String(captures) }),
         lines: lines === 1 ? m.ticket_back_lines_one() : m.ticket_back_lines({ count: String(lines) }),
       })}
-      confirm={m.ticket_back_yes()}
-      keepLabel={m.ticket_back_no()}
+      text={m.ticket_back_text()}
+      submit={m.ticket_back_yes()}
+      keep={m.ticket_back_no()}
       onDiscard={() => {
         setLeaving(false);
         plain();
@@ -358,15 +360,22 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
       }}
     />
   ) : lostQuestion === undefined ? null : (
-    // In the touch that answers: a browser opens the gallery only then.
-    <Discard
-      question={
+    <DiscardSheet
+      title={
         lostQuestion.length === 1
           ? m.saved_add_lost_one({ rank: String(stored.indexOf(lostQuestion[0] ?? '') + 1) })
           : m.saved_add_lost({ ranks: joinNames(lostQuestion.map((key) => String(stored.indexOf(key) + 1))) })
       }
-      confirm={m.saved_add_lost_remove()}
-      keepLabel={lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep()}
+      text={lostQuestion.length === 1 ? m.saved_add_lost_text_one() : m.saved_add_lost_text()}
+      submit={m.saved_add_lost_remove()}
+      other={{
+        label: lostQuestion.length === 1 ? m.saved_add_lost_keep_one() : m.saved_add_lost_keep(),
+        onClick: () => {
+          setLostQuestion(undefined);
+          openAdded();
+        },
+      }}
+      keep={m.remove_cancel()}
       onDiscard={() => {
         setLostQuestion(undefined);
         for (const key of lostQuestion) {
@@ -376,7 +385,6 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
       }}
       onKeep={() => {
         setLostQuestion(undefined);
-        openAdded();
       }}
     />
   );

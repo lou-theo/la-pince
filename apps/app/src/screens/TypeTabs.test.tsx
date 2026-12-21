@@ -163,7 +163,7 @@ describe('« Remboursement », from the tab of a new expense', () => {
     await user.type(field('Montant'), '26');
     await chooseReimbursement(user);
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(at(location)).toMatch(/^\/?$/);
   });
 

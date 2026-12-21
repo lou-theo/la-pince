@@ -197,7 +197,7 @@ describe('money given back from the detail of an expense', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Quand').value).toBe('2026-12-10');
     expect(screen.getByRole('button', { name: 'Reçu par Moi' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(location.history.at(-1)).toMatch(/\/operations\/op-chalet$/);
     expect(posted).toStrictEqual([]);
   });

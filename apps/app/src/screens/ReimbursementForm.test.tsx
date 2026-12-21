@@ -133,7 +133,7 @@ describe('the reimbursement page', () => {
     await user.click(screen.getByRole('link', { name: 'Déclarer un remboursement' }));
     await user.type(screen.getByLabelText('Montant'), '3');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(at(location)).toBe('/membres/m3?retour=%2Fsoldes');
 
     for (const back of ['', '?retour=https%3A%2F%2Fexample.org', '?retour=%2Foperations%2Fop-shopping']) {
@@ -163,7 +163,7 @@ describe('the type changed from a new reimbursement', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau revenu' })).toBeDefined();
     expect(amount().value).toBe('12,50');
     await user.click(screen.getByRole('button', { name: 'Fermer' }));
-    await user.click(screen.getByRole('button', { name: 'Oui, abandonner' }));
+    await user.click(screen.getByRole('button', { name: 'Abandonner' }));
     expect(at(location)).toBe('/membres/m1?retour=%2Fsoldes');
   });
 

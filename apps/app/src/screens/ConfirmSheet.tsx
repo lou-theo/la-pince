@@ -16,6 +16,7 @@ const DOUBLE_TOUCH_MS = 400;
 export function ConfirmSheet({
   dialog,
   title,
+  image,
   question = false,
   busy,
   onClosed,
@@ -23,6 +24,8 @@ export function ConfirmSheet({
 }: {
   readonly dialog: RefObject<HTMLDialogElement | null>;
   readonly title: string;
+  /** What the sheet is about, shown before its title: the emoji to delete. */
+  readonly image?: ReactNode;
   /**
    * A question opened as the sheet mounts, whose every button answers: the title takes the focus, Enter held on what opened the sheet touching the
    * first button otherwise, and the second touch of a double touch does not close it by its backdrop.
@@ -46,7 +49,12 @@ export function ConfirmSheet({
       ref={dialog}
       className={sheet.sheet}
       aria-labelledby={titleId}
-      onClose={onClosed}
+      onClose={(event) => {
+        // A sheet opened from this one closes within it: its close is its own.
+        if (event.target === event.currentTarget) {
+          onClosed?.();
+        }
+      }}
       onCancel={(event) => {
         if (busy) {
           event.preventDefault();
@@ -64,12 +72,25 @@ export function ConfirmSheet({
     >
       <div className={sheet.sheetContent}>
         <span className={sheet.handle} aria-hidden="true" />
-        <h2 id={titleId} className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`} {...(question ? { ref: focusedOnOpening, tabIndex: -1 } : {})}>
-          {title}
-        </h2>
+        {image === undefined ? (
+          <SheetTitle id={titleId} title={title} question={question} />
+        ) : (
+          <div className={styles.head}>
+            <span className={styles.image}>{image}</span>
+            <SheetTitle id={titleId} title={title} question={question} />
+          </div>
+        )}
         {children}
       </div>
     </dialog>
+  );
+}
+
+function SheetTitle({ id, title, question }: { readonly id: string; readonly title: string; readonly question: boolean }) {
+  return (
+    <h2 id={id} className={`${sheet.sheetTitle ?? ''} ${styles.title ?? ''}`} {...(question ? { ref: focusedOnOpening, tabIndex: -1 } : {})}>
+      {title}
+    </h2>
   );
 }
 
@@ -79,10 +100,15 @@ const focusedOnOpening = (element: HTMLElement | null) => {
   element?.setAttribute('autofocus', '');
 };
 
-/** The button that does what the sheet asks, red, or `accent` when nothing saved is lost; `other`, what may be done instead; then « Annuler », or `cancel`. */
+/**
+ * The button that does what the sheet asks, red, or `accent` when nothing saved is lost, greyed while `blocked` (`describedBy` says why); `other`,
+ * what may be done instead; then « Annuler », or `cancel`.
+ */
 export function ConfirmButtons({
   submit,
   tone = 'danger',
+  blocked = false,
+  describedBy,
   other,
   cancel,
   busy,
@@ -91,6 +117,8 @@ export function ConfirmButtons({
 }: {
   readonly submit: string;
   readonly tone?: 'danger' | 'accent';
+  readonly blocked?: boolean;
+  readonly describedBy?: string | undefined;
   readonly other?: { readonly label: string; readonly onClick: () => void };
   readonly cancel?: string;
   readonly busy: boolean;
@@ -102,9 +130,10 @@ export function ConfirmButtons({
       <button
         className={`${sheet.submit ?? ''} ${styles.submit ?? ''} ${tone === 'danger' ? (styles.danger ?? '') : ''}`}
         type="button"
-        aria-disabled={busy}
+        aria-disabled={busy || blocked}
+        aria-describedby={describedBy}
         onClick={() => {
-          if (!busy) {
+          if (!busy && !blocked) {
             onSubmit();
           }
         }}
