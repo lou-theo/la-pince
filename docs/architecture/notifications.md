@@ -22,7 +22,7 @@ Colonne `subscriptions.preferences`, en JSON (`notificationPreferencesSchema`), 
 
 Valeurs par défaut : `concerning` à `added_and_changed`, `others` à `none`, et `true` pour `toComplete`, `completed`, `reminders`, `belowThreshold`, `weeklyBelowThreshold` et `refundRequests`. C'est l'envoi d'avant les réglages, et un abonné reçoit sans rien cocher les avis ajoutés ensuite.
 
-`refundRequests` laisse passer ou non les demandes de remboursement ([demande-de-remboursement.md](demande-de-remboursement.md)) ; `belowThreshold` et `weeklyBelowThreshold`, l'avis de dette au-dessus du seuil et le rappel de la semaine ([relance-remboursements.md](relance-remboursements.md)).
+`refundRequests` laisse passer ou non les demandes de remboursement ([demande-de-remboursement.md](demande-de-remboursement.md)) ; `belowThreshold` laisse passer l'avis de dette au-dessus du seuil et `weeklyBelowThreshold` son rappel de la semaine ([relance-remboursements.md](relance-remboursements.md)).
 
 Une écriture lit tous les abonnements du groupe (200 au plus), avant de calculer les avis : les autres dépenses du groupe se décident par téléphone ; sans abonnement, rien n'est calculé.
 
@@ -58,7 +58,7 @@ La file porte aussi la passe quotidienne de la relance des remboursements, un me
 
 ### Rappel remplacé par le suivant
 
-Un rappel compte toutes les dépenses qui attendent la personne : le suivant du même groupe rend le précédent périmé. Aucun autre avis n'en remplace un, chacun disant une chose différente.
+Un rappel compte toutes les dépenses qui attendent la personne : le suivant du même groupe rend le précédent périmé. Aucun autre avis ne porte d'en-tête `Topic` ; la demande de remboursement et la relance des remboursements se remplacent seulement à l'affichage, par leur étiquette.
 
 En attente chez le service de notifications, par l'en-tête `Topic` (RFC 8030, section 5.4 ; `topicOf`, `apps/server/src/notifications.ts`) : 32 caractères au plus, de l'alphabet base64 pour URL. C'est une empreinte du groupe et d'un secret du téléphone (`auth`), que le service de notifications n'a pas : il ne peut en tirer ni le groupe, ni que deux téléphones en partagent un.
 
