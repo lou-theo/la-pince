@@ -275,7 +275,10 @@ describe('notifications of a group', () => {
     await waitFor(async () => {
       expect((await saved())[0]?.preferences).toStrictEqual(chosen);
     });
-    expect((api.writes().at(-1)?.body as { preferences: object }).preferences).toStrictEqual(chosen);
+    // The settings go one at a time: the last one leaves once the earlier ones are answered.
+    await waitFor(() => {
+      expect((api.writes().at(-1)?.body as { preferences: object }).preferences).toStrictEqual(chosen);
+    });
 
     shown.setThreshold(10_000);
     expect(screen.getByRole('checkbox', { name: /^Je dois plus de 100,00\s€$/ })).toBeDefined();
