@@ -112,6 +112,8 @@ L'écran (décision [Notifications](../decisions/notifications.md), points b et 
 
 Activées, les réglages suivent, en cases (`Checkbox`), chacune enregistrée à son toucher : Dépenses (« Qui me concernent » et « Les autres », chacune « Ajouts » et « Modifications ») et Dépenses à compléter (« Ma part à choisir », « Dépense complète », « Rappels »). Les deux cases d'une ligne de dépenses disent les trois choix du contrat (`expenseBoxes`) : décocher « Ajouts » décoche et grise « Modifications », qui reste décochée quand « Ajouts » revient.
 
+La section Remboursements suit : « Je dois plus de 50,00 € » (`belowThreshold`), « Rappel chaque semaine » (`weeklyBelowThreshold`) et « Demandes reçues » (`refundRequests`), puis la note « Seuil de 50,00 € réglé dans Le groupe. » ; le montant de la première case et de la note est le seuil de relance du groupe, formaté comme tout montant (`formatCents`), qui se change depuis Le groupe ([relance-remboursements.md](relance-remboursements.md), section App).
+
 Bloquées dans le navigateur, l'écran le dit à la place de l'interrupteur, même quand le téléphone garde un abonnement du groupe ; sur iPhone hors de l'app de l'écran d'accueil, il dit d'ajouter d'abord l'app à l'écran d'accueil et ouvre le guide d'installation de son navigateur (`InstallGuideLink`).
 
 Le cadre de l'écran est celui des écrans ouverts depuis Moi (`chromeOf`, section `members`) : le bloc « Sur ce téléphone », propre à l'onglet Moi, ne s'affiche pas dessous.
@@ -228,4 +230,6 @@ Réglage d'un groupe (même projet) : un navigateur abonné à deux groupes, « 
 
 `Notifications.test.tsx` (la ligne et l'écran sur une même vérification) : activation aux valeurs par défaut et arrêt, cases enregistrées au toucher et « Modifications » grisée sans « Ajouts », réglage gardé après un envoi en échec puis renvoyé à l'ouverture suivante, retour aux valeurs par défaut après un arrêt, lecture sans réseau, bloquées malgré un abonnement gardé.
 
-Le même fichier teste aussi la file d'écritures : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `notificationSettings.test.ts` : correspondance des deux cases et des trois choix ; `install.test.ts` : contextes qui demandent l'étape ; captures `arrivee-notifications`, `notifications-desactivees`, `notifications-activees`, `notifications-bloquees`, `notifications-iphone`.
+Le même fichier vérifie les trois cases de Remboursements, le seuil dans leur libellé et dans la note, suivi quand il change, et leur enregistrement au toucher.
+
+Le même fichier teste aussi la file d'écritures : arrêt dans la file après un abonnement d'une autre fenêtre, renvoi d'ouverture sauté après un arrêt d'une autre fenêtre, groupe retiré pendant l'invite, groupe rouvert dont le retrait attend au journal ; `notificationSettings.test.ts` : correspondance des deux cases et des trois choix ; `install.test.ts` : contextes qui demandent l'étape ; captures `arrivee-notifications`, `notifications-desactivees`, `notifications-activees`, `notifications-activees-fin` (section Remboursements), `notifications-bloquees`, `notifications-iphone`.
