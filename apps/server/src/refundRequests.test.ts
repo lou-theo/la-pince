@@ -121,8 +121,9 @@ const heldReads = (opened: Promise<unknown>, onRead: () => void = () => undefine
   ({
     prepare: (query: string) => db.prepare(query),
     batch: async (statements: D1PreparedStatement[]) => {
-      onRead();
+      // Told once the read is done, not when it starts: D1 may run a write sent after a read before it.
       const results = await db.batch(statements);
+      onRead();
       await opened;
       return results;
     },
