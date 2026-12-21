@@ -154,6 +154,7 @@ function GroupLoader({ token }: { readonly token: string }) {
     return {
       renameGroup: async (title) => shown(await client.renameGroup(token, title)),
       setIcon: async (icon) => shown(await client.setIcon(token, icon)),
+      setRefundThreshold: async (cents) => shown(await client.setRefundThreshold(token, cents)),
       addMember: async (member) => shown(await client.addMember(token, member)),
       updateMember: async (id, update) => {
         const result = await client.updateMember(token, id, update);

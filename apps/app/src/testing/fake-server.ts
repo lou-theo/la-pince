@@ -116,7 +116,7 @@ function memberWith(member: ServedMember, fields: { readonly [K in keyof ServedM
 
 /**
  * Serves one group under its token, its changes by pages of `pageSize` (`unknown_cursor` when no change has the revision named at the cursor), and writes the revisions sent into `changes` (a resent revision is a
- * duplicate, one naming a stranger is rejected, one that names its start is added to the current one or refused with its conflict, as the server does); renames the group or changes its icon, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
+ * duplicate, one naming a stranger is rejected, one that names its start is added to the current one or refused with its conflict, as the server does); renames the group or changes its icon or its threshold of relaunch, adds its members and changes their name, payment methods and who they settle with (`settlesWithRefusal`), sets, removes and undoes their photos as the
  * server does (`photos_disabled` unless the group says `photos`), imports, changes and deletes its emoji as the server does, creates, changes and deletes its types of tag and tags as the server does (« Catégorie » given at the first write to a group served without the lists), keeps the captures of a receipt sent before their revision and serves their image and reading as the server does (`photos_disabled` unless the group says `photos`), and the catalog of emoji; reminds those who miss something in an expense once a day as the server does, `notified` naming the members with notifications (`notifications_disabled` without it); `answer` may replace the answer to a URL (failure, odd page).
  */
 export function fakeServer({
@@ -597,10 +597,10 @@ export function fakeServer({
         if (!update.success) {
           return error('invalid_request', 400);
         }
-        const { title = served.title, icon } = update.data;
+        const { title = served.title, icon, refundThreshold } = update.data;
         const { icon: kept, ...rest } = served;
         const next = icon === undefined ? kept : (icon ?? undefined);
-        served = { ...rest, title, ...(next === undefined ? {} : { icon: next }) };
+        served = { ...rest, title, ...(next === undefined ? {} : { icon: next }), ...(refundThreshold === undefined ? {} : { refundThreshold }) };
         return answerGroup();
       }
       if (url === base) {

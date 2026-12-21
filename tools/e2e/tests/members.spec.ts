@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { tokenFor } from '../src/groups.ts';
 import { balances, enterExpense, openAs, openTab, synced, test, wake } from './app.ts';
 
-test('a member added, another renamed and the group renamed in one browser reach another, an expense on the new member going through at once', async ({
+test('a member added, another renamed, the group renamed and its threshold changed in one browser reach another, an expense on the new member going through at once', async ({
   page,
   context,
   browser,
@@ -33,6 +33,14 @@ test('a member added, another renamed and the group renamed in one browser reach
   await page.getByRole('textbox', { name: 'Nom du groupe' }).fill('Vacances');
   await page.getByRole('button', { name: 'Valider' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Vacances' })).toBeVisible();
+  const threshold = page.getByRole('button', { name: 'Relancer qui doit plus de' });
+  await expect(threshold).toContainText('50,00');
+  await threshold.click();
+  const thresholdSheet = page.getByRole('dialog', { name: 'Relance des remboursements' });
+  await thresholdSheet.getByRole('textbox', { name: 'Relancer qui doit plus de' }).fill('80');
+  await thresholdSheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(thresholdSheet).toBeHidden();
+  await expect(threshold).toContainText('80,00');
 
   // At once, before any other read: the phone knows the new member and the server takes the expense.
   await page.getByRole('link', { name: 'Retour aux dépenses' }).click();
@@ -49,6 +57,9 @@ test('a member added, another renamed and the group renamed in one browser reach
   expect(await balances(second)).toStrictEqual(shown);
   await openTab(second, 'Dépenses');
   await expect(second.getByRole('link', { name: /Glaces de Zoé/ })).toBeVisible();
+  await second.getByRole('link', { name: 'Je suis Capucine' }).click();
+  await second.getByRole('link', { name: 'Le groupe', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Relancer qui doit plus de' })).toContainText('80,00');
   await other.close();
 
   // Without network, the edits are greyed and the screen says why.
@@ -58,5 +69,6 @@ test('a member added, another renamed and the group renamed in one browser reach
   await expect(page.getByText(/^Pas de réseau\. Les changements de prénom/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajouter un membre' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Renommer le groupe' })).toBeDisabled();
+  await expect(threshold).toBeDisabled();
   await context.setOffline(false);
 });

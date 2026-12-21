@@ -21,6 +21,7 @@ import { InstallGuideLink } from './InstallOffer.tsx';
 import { BackBar } from './Layout.tsx';
 import styles from './Me.module.css';
 import { MemberSheet } from './MemberBalance.tsx';
+import { RefundThresholdLine } from './RefundThreshold.tsx';
 import { RenameField } from './RenameField.tsx';
 import { chooseTheme, currentTheme, subscribeTheme } from './theme.ts';
 import { useEmojiCatalog } from './useEmojiCatalog.ts';
@@ -56,7 +57,10 @@ export function You({ view }: { readonly view: GroupView }): ReactNode {
   );
 }
 
-/** The tab “Le groupe” of my page: its name to rename, its icon, its emoji and tags, its members, each opening their sheet, and a way to add one. */
+/**
+ * The tab “Le groupe” of my page: its name to rename, its icon, its emoji and tags, the threshold of the relaunch of its refunds, its members, each
+ * opening their sheet, and a way to add one.
+ */
 export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode {
   const count = useId();
   const taken = (text: string, self?: MemberId) =>
@@ -84,6 +88,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
       <IconChoice view={view} />
       {view.edit.photos ? <GroupEmojiLine view={view} /> : null}
       <GroupTagsLine view={view} />
+      <RefundThresholdLine view={view} />
       <section className={styles.section} aria-labelledby={count}>
         <h2 id={count} className={styles.sectionTitle}>
           {view.members.length === 1 ? m.members_count_one() : m.members_count({ count: String(view.members.length) })}

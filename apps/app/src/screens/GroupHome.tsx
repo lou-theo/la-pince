@@ -24,6 +24,7 @@ import type { GroupTotals } from '../model/group.ts';
 import { type DeletedOperation, deletedOperations } from '../model/history.ts';
 import { withKnownTags } from '../model/listFilter.ts';
 import { isBlankProfile } from '../model/members.ts';
+import { thresholdOf } from '../model/refundThreshold.ts';
 import { loadCapture } from '../sync/captureLoader.ts';
 import { groupEmojiImageUrl, type LoadError, photoUrl } from '../sync/client.ts';
 import type { CapturesNotKept, GroupStore, RefusedAnswer } from '../sync/groupStore.ts';
@@ -285,6 +286,7 @@ export function GroupHome({
     readAt,
     title: group.title,
     icon: group.icon,
+    refundThreshold: thresholdOf(group),
     edit,
     reminders,
     loadCapture: (capture) => loadCapture({ token, photos: group.photos, ...capture }),
