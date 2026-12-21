@@ -582,6 +582,9 @@ export function fakeServer({
       return error('invalid_request', 400);
     }
     const latest = new Map(changes.toSorted((a, b) => a.seq - b.seq).map((one) => [one.id, one]));
+    if (sends && !served.members.some((member) => asked.success && 'debtor' in asked.data && member.id === asked.data.debtor)) {
+      return error('invalid_request', 400);
+    }
     const owed = requestedRefunds({ members: served.members, operations: latest.values() }, creditor);
     const lineOf = (debtor: MemberId, amount: number) => ({
       debtor,

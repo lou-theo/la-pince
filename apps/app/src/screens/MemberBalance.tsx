@@ -116,13 +116,17 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
     },
   };
   const sheet = sheetOf;
-  const owesPayTo = sheet?.pays.some((transfer) => transfer.to === payTo) === true;
+  const payable =
+    payTo !== undefined &&
+    isMember(view, payTo) &&
+    (memberOf(view, payTo).paymentMethods ?? []).length > 0 &&
+    sheet?.pays.some((transfer) => transfer.to === payTo) === true;
   useEffect(() => {
-    // Once the group is read again, no line to the creditor leaves the address, which would open the sheet later by itself.
-    if (you && payTo !== undefined && !owesPayTo && view.readAt !== openedAt) {
+    // Once the group is read again, a creditor I no longer owe, or without methods, leaves the address, which would open the sheet later by itself.
+    if (you && payTo !== undefined && !payable && view.readAt !== openedAt) {
       navigate('/moi', { replace: true });
     }
-  }, [you, payTo, owesPayTo, view.readAt, openedAt, navigate]);
+  }, [you, payTo, payable, view.readAt, openedAt, navigate]);
   if (sheet === undefined) {
     return <p className={layout.muted}>{m.member_not_found()}</p>;
   }

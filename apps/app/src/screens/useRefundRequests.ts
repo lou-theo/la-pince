@@ -24,14 +24,16 @@ export interface RefundRequests {
 export function useRefundRequests(view: GroupView, debtors: readonly MemberId[]): RefundRequests {
   const { refundRequests, me } = view;
   const online = view.edit.online;
-  const [known, setKnown] = useState<{ readonly lines: ReadonlyMap<MemberId, DebtorRequest>; readonly to: string; readonly day: number }>();
+  // By debtor, for the day: a line read for the debtors of before still says where that debtor stands.
+  const [known, setKnown] = useState<{ readonly lines: ReadonlyMap<MemberId, DebtorRequest>; readonly day: number }>();
   const [sending, setSending] = useState<ReadonlySet<MemberId>>(() => new Set());
   const [failed, setFailed] = useState<{ readonly debtors: ReadonlySet<MemberId>; readonly day: number }>();
   const [round, setRound] = useState(0);
   const turn = useRef(0);
   const sendingNow = useRef(new Set<MemberId>());
   const missed = useRef(false);
-  const to = debtors.join(' ');
+  // Sorted: the debtors follow their amounts, whose order alone changes nothing to read.
+  const to = debtors.toSorted().join(' ');
 
   useEffect(() => {
     if (!online || to === '') {
@@ -52,7 +54,7 @@ export function useRefundRequests(view: GroupView, debtors: readonly MemberId[])
         return;
       }
       if (result.ok) {
-        setKnown({ lines: new Map(result.value.debtors.map((line) => [line.debtor, line])), to, day: today() });
+        setKnown({ lines: new Map(result.value.debtors.map((line) => [line.debtor, line])), day: today() });
       } else if (result.error === 'notifications_disabled') {
         setKnown(undefined);
       }
@@ -91,10 +93,10 @@ export function useRefundRequests(view: GroupView, debtors: readonly MemberId[])
     };
     if (result.ok) {
       const line = result.value;
-      if (known?.to === to && known.day === day) {
-        setKnown((last) => (last?.to === to && last.day === day ? { ...last, lines: new Map([...last.lines, [debtor, line]]) } : last));
+      if (known?.day === day) {
+        setKnown((last) => (last?.day === day ? { ...last, lines: new Map([...last.lines, [debtor, line]]) } : last));
       } else {
-        // Read for other debtors, or a day before: the others are read again.
+        // Read a day before: the others are read again.
         missed.current = true;
       }
       failedNow(false);
@@ -112,7 +114,7 @@ export function useRefundRequests(view: GroupView, debtors: readonly MemberId[])
     }
   };
 
-  const current = known?.to === to && known.day === today() ? known.lines : undefined;
+  const current = known?.day === today() ? known.lines : undefined;
   const failedToday = failed?.day === today() ? failed.debtors : undefined;
   return {
     linkOf: (debtor) => requestLink(current?.get(debtor), failedToday?.has(debtor) === true),

@@ -179,6 +179,18 @@ describe('« Demander », in « Me doivent »', () => {
     });
   });
 
+  it('keeps where the others stand once a debtor is paid, offline too', async () => {
+    const { user } = await open();
+    await screen.findByRole('button', { name: 'Demander à Alice de me rembourser' });
+    cutNetwork();
+    await user.click(lineOf('Alice').getByRole('button', { name: /^C'est payé/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Demander à Alice de me rembourser' })).toBeNull();
+    });
+    expect(greyed(ask('Chloé'))).toBe(true);
+    restoreNetwork();
+  });
+
   it('offers nothing on an instance without notifications', async () => {
     const { asked, down } = watched();
     await openAsBruno('demo-token-of-the-refund-asks-disabled-000', '/moi', { withoutShopping: true, more: [dinner], down });
@@ -222,6 +234,16 @@ describe('a touched refund request', () => {
     known = true;
     restoreNetwork();
     expect(await screen.findByRole('dialog', { name: 'Rembourser Alice' })).toBeDefined();
+  });
+
+  it('leaves the address of a creditor without methods once the group is read again', async () => {
+    const { location } = await openAsBruno('demo-token-of-the-refund-asked-3333333333', '/moi?rembourser=m1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    vi.setSystemTime(new Date('2026-12-10T20:01:00Z'));
+    restoreNetwork();
+    await waitFor(() => {
+      expect(location.history.at(-1)).toBe('/g/demo-token-of-the-refund-asked-3333333333/moi');
+    });
   });
 
   it('opens my page alone when I no longer owe the creditor, and leaves the address once the group is read again', async () => {
