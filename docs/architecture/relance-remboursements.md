@@ -43,7 +43,7 @@ Le consommateur de la file (`consumeBatch`) joue chaque passe dans sa propre inv
 
 Une passe (`passRefunds`) lit en un appel à la base les opérations courantes, les membres dans leur ordre d'ajout, les abonnements, le seuil et l'état des relances du groupe, puis décide pour chaque membre.
 
-Un membre sans téléphone abonné garde son état tel quel : son premier téléphone recevra un passage. L'effacement, lui, vaut pour tous.
+Un membre sans téléphone abonné garde son état tel quel, et le reprend avec son prochain téléphone : un passage s'il n'avait pas d'état, sinon le rappel qui suit son dernier avis. L'effacement, lui, vaut pour tous les membres d'un groupe qui a au moins un téléphone abonné.
 
 ### État des relances
 
@@ -51,7 +51,7 @@ Table `refund_reminders` : une ligne par groupe et membre qui doit plus que le s
 
 L'état avance dès que la passe décide un avis, que des téléphones le laissent passer ou non : un membre qui a coupé le passage sur tous ses téléphones reçoit quand même son rappel 7 jours après.
 
-Une ligne ne s'écrit que si elle est encore celle lue (insertion sans conflit, mise à jour sur l'ancien `last`) : une passe rejouée le même jour par la file ne renvoie rien. Si la file refuse les avis, les lignes des membres sans message parti reprennent leur valeur d'avant et la passe échoue, pour être rejouée.
+Une ligne ne s'écrit ou ne s'efface que si elle est encore celle lue (insertion sans conflit, mise à jour et effacement sur l'ancien `last`) : une passe rejouée le même jour par la file ne renvoie rien. Si la file refuse les avis, les lignes des membres sans message parti reprennent leur valeur d'avant et la passe échoue, pour être rejouée.
 
 Un Worker arrêté entre l'écriture et le dépôt perd les avis du jour plutôt que de les envoyer deux fois, comme les rappels des dépenses à compléter ; un membre dont le premier lot de 100 messages part et le second échoue garde son état, ses autres téléphones sans avis.
 

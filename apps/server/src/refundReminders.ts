@@ -133,7 +133,7 @@ function decide(
     if (step === 'cleared') {
       return [{ member, step, ...last, messages: [] }];
     }
-    // A member who owes more always has a debt; one without a phone keeps their relaunch as it is, a crossing waiting for their first phone.
+    // A member who owes more always has a debt; one without a phone keeps their relaunch as it is, to go on from there once they have one.
     if (step === undefined || phones === undefined || debt === undefined) {
       return [];
     }
@@ -179,7 +179,9 @@ async function apply({ db, queue }: Notifier, groupId: GroupId, day: number, dec
       )
       .bind(groupId, day, jsonOf(decided, 'weekly')),
     db
-      .prepare(`DELETE FROM refund_reminders WHERE group_id = ?1 AND member_id IN (SELECT value ->> 'member' FROM json_each(?2))`)
+      .prepare(
+        `DELETE FROM refund_reminders WHERE group_id = ?1 AND (member_id, last) IN (SELECT value ->> 'member', value ->> 'last' FROM json_each(?2))`,
+      )
       .bind(groupId, jsonOf(decided, 'cleared')),
   ])) as unknown as [D1Result<{ member: string }>, D1Result<{ member: string }>];
   const written = new Set([...crossed.results, ...weekly.results].map(({ member }) => member));

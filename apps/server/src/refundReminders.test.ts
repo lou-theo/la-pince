@@ -354,6 +354,32 @@ describe('passRefunds', () => {
     }
   });
 
+  it('keeps the reminder a later pass wrote between the read and the write of a pass that clears', async () => {
+    const groupId = await newGroup();
+    await owesMore(groupId);
+    await sendPass(groupId);
+    // The first pass reads a threshold over what Rose and Daphné owe; it is lowered back, and another pass reminds them, before the first one writes.
+    await db.prepare('UPDATE groups SET refund_threshold = 6000').run();
+    const other = fakeQueue();
+    const racing = {
+      prepare: (query: string) => db.prepare(query),
+      batch: async (statements: D1PreparedStatement[]) => {
+        if (statements.length === 3) {
+          await db.prepare('UPDATE groups SET refund_threshold = 5000').run();
+          await passRefunds(other.notifier, passOf(groupId, MONDAY + 7));
+        }
+        return db.batch(statements);
+      },
+    } as unknown as D1Database;
+    await passRefunds({ ...fakeQueue().notifier, db: racing }, passOf(groupId, MONDAY + 7));
+    expect(other.sent).toHaveLength(2);
+    expect(await states()).toStrictEqual([
+      { member: 'daphne', since: MONDAY, last: MONDAY + 7 },
+      { member: 'rose', since: MONDAY, last: MONDAY + 7 },
+    ]);
+    expect(await sendPass(groupId, MONDAY + 8)).toStrictEqual([]);
+  });
+
   it('puts back only the relaunches whose messages the queue refused, when it takes a first batch and refuses the next', async () => {
     // A hundred phones of Rose fill the first batch, Daphné's phone goes in the second.
     const groupId = await newGroup('g', [...Array.from({ length: 100 }, () => 'rose'), 'daphne']);
