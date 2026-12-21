@@ -251,6 +251,14 @@ const openAddMember = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('dialog[open] input[type="text"]:not([inputmode])').fill('Zoé');
 };
 
+/** Opens the sheet of the threshold of the relaunch of the refunds from the line below the tags, never sent: the demo group keeps its threshold. */
+const openRefundThreshold = async (page: Page, demo: Demo): Promise<void> => {
+  await openGroupTab(page, demo);
+  // The line of the icon opens a sheet too, from inside its block: the threshold's is the one laid straight in the page.
+  await page.locator('main > button[aria-haspopup="dialog"]').click();
+  await page.locator('dialog[open] input[inputmode="decimal"]').waitFor();
+};
+
 // Payment methods the demo group does not have, by first name, all made up: an IBAN of the documentation of the banks, PayPal.Me names that end in
 // « -demo ».
 const DEMO_METHODS: Readonly<Record<string, readonly object[]>> = {
@@ -3378,6 +3386,7 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'ajout-membre', label: 'Nouveau membre, feuille ouverte', reach: openAddMember },
+  { name: 'seuil-relance', label: 'Relance des remboursements : le seuil du groupe', reach: openRefundThreshold },
   {
     name: 'ajout-membre-photo',
     label: 'Nouveau membre, photo choisie',
