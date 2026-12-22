@@ -24,7 +24,7 @@ Le dessin suit la piste C du canevas (page Marque) : sur le fond clair de l'app,
 
 Un emoji d'Unicode s'écrit avec la police du téléphone qui dessine, à l'encre du nom pour une police qui le donne d'une seule couleur, un emoji du groupe se dessine par son image.
 
-Le numéro du dessin, `PREVIEW_DRAWING`, se relève à chaque changement du logo ou de la mise en page : aucun test ne le rappelle, et sans lui les groupes gardent l'image déjà envoyée.
+Le numéro du dessin, `PREVIEW_DRAWING`, se relève à chaque changement du logo ou de la mise en page : aucun test ne le rappelle, et sans ce relèvement un groupe garde l'image déjà envoyée jusqu'à ce que son nom ou son icône change.
 
 Le logo vient de `/logo.svg`, sa taille écrite dans le SVG avant le dessin, sans quoi Firefox ne le dessine pas.
 

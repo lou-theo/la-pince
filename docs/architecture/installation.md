@@ -128,7 +128,9 @@ L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et 
 
 Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré blanc cassé plein, sans coins arrondis, réduit (viewBox de 1290 de côté au lieu de 1070) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
 
-Les trois SVG en couleurs partagent le même tracé, dans les mêmes unités : seuls changent la viewBox, qui cadre le personnage, le carré de fond et la manche, prolongée jusqu'au bord des carrés, courte et à bout arrondi dans `logo.svg`. Un changement de dessin se reporte dans les trois, et relève `PREVIEW_DRAWING` ([apercu-des-liens.md](apercu-des-liens.md)).
+Les trois SVG en couleurs partagent le même tracé, dans les mêmes unités : seuls changent la viewBox, qui cadre le personnage, le carré de fond et la manche, prolongée jusqu'au bord des carrés, courte et à bout arrondi dans `logo.svg`. Un changement de dessin se reporte dans les trois, dont les PNG se tirent à nouveau, refait `apercu.png` et relève `PREVIEW_DRAWING` ([apercu-des-liens.md](apercu-des-liens.md)).
+
+La petite icône des notifications a son propre dessin, `public/badge.svg` ([notifications.md](notifications.md), Petite icône de la barre d'état).
 
 Le guide d'installation pose le bout du billet de `logo.svg` sur le point à toucher (`pointer` de `InstallScene.tsx`) : ce repère se recale quand le dessin ou sa viewBox change.
 
