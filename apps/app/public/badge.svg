@@ -1,1 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 -10 194 194" width="96" height="96"><defs><mask id="eyeZone" maskUnits="userSpaceOnUse" x="0" y="-40" width="260" height="240"><rect x="0" y="-40" width="260" height="240" fill="#ffffff"/><circle cx="70" cy="36" r="22" fill="#000000"/><circle cx="110" cy="26" r="29" fill="#000000"/></mask><mask id="billGap" maskUnits="userSpaceOnUse" x="0" y="-40" width="260" height="240"><rect x="0" y="-40" width="260" height="240" fill="#ffffff"/><g transform="translate(112 110) rotate(-38)"><path d="M42.9 21.0 A49.6 42.0 0 1 1 42.9 -21.0 C42.1 -3.4 17.6 -6.7 -2.1 0.0 C17.6 6.7 42.1 3.4 42.9 21.0 Z" fill="#000000" stroke="#000000" stroke-width="12" stroke-linejoin="round"/></g><circle cx="70" cy="36" r="22" fill="#000000"/><circle cx="110" cy="26" r="29" fill="#000000"/></mask><mask id="eyeWhites" maskUnits="userSpaceOnUse" x="0" y="-40" width="260" height="240"><rect x="0" y="-40" width="260" height="240" fill="#ffffff"/><path d="M56.5 39.6 A13.5 13.5 0 0 0 83.5 39.6 Z" fill="#000000"/><path d="M96.5 29.6 A13.5 13.5 0 0 0 123.5 29.6 Z" fill="#000000"/></mask></defs><g mask="url(#billGap)"><g transform="translate(112 110) rotate(-38)"><g transform="rotate(8 76 1)"><rect x="34" y="-24" width="84" height="50" rx="5" fill="#ffffff"/></g></g></g><g mask="url(#eyeZone)"><g transform="translate(112 110) rotate(-38)"><path d="M42.9 21.0 A49.6 42.0 0 1 1 42.9 -21.0 C42.1 -3.4 17.6 -6.7 -2.1 0.0 C17.6 6.7 42.1 3.4 42.9 21.0 Z" fill="#ffffff"/></g><path d="M90 80 Q90 57 70 45.6 M116 68 Q116 46 110 35.6" stroke="#ffffff" stroke-width="11" stroke-linecap="round" fill="none"/></g><g mask="url(#eyeWhites)"><circle cx="70" cy="36" r="18.5" fill="#ffffff"/><circle cx="110" cy="26" r="18.5" fill="#ffffff"/></g><circle cx="110" cy="26" r="24.5" fill="none" stroke="#ffffff" stroke-width="5"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 1000 1000" fill="#fff" fill-rule="evenodd">
+  <path d="M182 347 L257 327 L295 474 L219 495 Z M410 377 L484 400 L452 502 L379 479 Z"/>
+  <path d="M355 250 A130 130 0 1 1 95 250 A130 130 0 1 1 355 250 Z
+           M132 215 H299 V277 H238 V288 A33 33 0 0 1 172 288 V277 H132 Z"/>
+  <path d="M717 221 A202 202 0 1 1 313 221 A202 202 0 1 1 717 221 Z
+           M666 221 A151 151 0 1 1 364 221 A151 151 0 1 1 666 221 Z"/>
+  <path d="M604 221 A89 89 0 1 1 426 221 A89 89 0 1 1 604 221 Z
+           M451 185 H579 V247 H538 V250 A31 31 0 0 1 476 250 V247 H451 Z"/>
+  <path id="pince" d="M541 515
+    C490 437 316 408 187 472
+    C84 523 29 607 34 725
+    C40 875 175 981 363 981
+    C505 981 617 904 666 826
+    C689 789 669 764 630 768
+    C516 780 384 810 316 735
+    C270 685 323 627 391 600
+    C471 568 574 574 541 515 Z"/>
+  <path id="billet" d="M620 493 L828 381
+    C853 369 877 378 889 403
+    L966 564 C978 589 970 612 944 625
+    L713 723 C681 681 624 690 581 696
+    C571 698 566 693 562 684
+    L543 645 C539 636 544 631 557 625
+    C614 599 643 550 620 493 Z
+    M828 550 A73 73 0 1 1 682 550 A73 73 0 1 1 828 550 Z"/>
+</svg>

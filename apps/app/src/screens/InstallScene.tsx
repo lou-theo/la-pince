@@ -9,8 +9,8 @@ const card = { width: 358, height: 416 };
 const phone = { x: 84, y: 16, width: 190, height: 384 };
 const screen = { x: phone.x + 6, y: phone.y + 6, width: 178, height: 372 };
 
-// Where the front of the claw lies in `logo.svg` (viewBox -46 -15 276 276): the tip of the banknote it holds, at 92 % and 24 % of the drawing.
-const pointer = { size: 64, tipX: 59, tipY: 15 };
+// Where the front of the claw lies in `logo.svg` (viewBox 35 182 1070 1070): the tip of the banknote it holds, at 94 % and 35 % of the drawing.
+const pointer = { size: 64, tipX: 60, tipY: 22 };
 
 /** A point of the phone's screen, in the screen's units. */
 export interface ScenePoint {
