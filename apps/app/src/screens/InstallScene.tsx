@@ -148,12 +148,12 @@ export function AndroidBrowser({ host, title }: { readonly host: string; readonl
   );
 }
 
-/** The app itself from `top` down: its band with the icon and the title, and the lines of the expenses. */
+/** The app itself from `top` down: its band with the logo and the title, and the lines of the expenses. */
 export function AppScreen({ title, top }: { readonly title: string; readonly top: number }): ReactNode {
   return (
     <>
       <rect y={top} width={screen.width} height="30" fill="#f3d9a4" />
-      <AppIcon x={8} y={top + 8} size={14} />
+      <image href="/logo.svg" x={8} y={top + 8} width={14} height={14} />
       <SceneText x={27} y={top + 15} size={9} weight={700}>
         {title}
       </SceneText>
