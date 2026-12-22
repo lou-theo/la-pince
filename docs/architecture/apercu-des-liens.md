@@ -14,6 +14,8 @@ Le titre du groupe est échappé avant d'entrer dans l'attribut, un titre étant
 
 L'image est celle du groupe quand un téléphone l'a envoyée et que l'instance garde des photos, sinon `apercu.png` (1200×630, le logo seul sur le fond de l'app), toujours à l'adresse absolue de l'instance, comme l'exigent les robots ; le service worker ne précharge pas `apercu.png` (`globIgnores` de `apps/app/vite.config.ts`).
 
+`apercu.png` se tire de `logo.svg`, en 510 px posé en (345, 60) sur le fond clair de l'app, depuis `apps/app/public` : `rsvg-convert -w 510 -h 510 --page-width 1200 --page-height 630 --left 345 --top 60 -b '#faefd8' logo.svg -o apercu.png`. Rien ne le refait seul : à relancer quand le logo ou ce fond change.
+
 ## Image du groupe
 
 Le téléphone dessine l'image, le Worker ne fait que la garder : la dessiner côté serveur (`@resvg/resvg-wasm`) coûte 22 ms de CPU à 1200×630 (mesure du 20/12/2026), pour 10 ms permises par requête dans l'offre gratuite.
@@ -21,6 +23,8 @@ Le téléphone dessine l'image, le Worker ne fait que la garder : la dessiner c�
 Le dessin suit la piste C du canevas (page Marque) : sur le fond clair de l'app, le logo centré en grand, l'emoji du groupe dans une pastille blanche bordée de sable posée en bas à droite du logo, le nom du groupe en gras dessous ; sans icône, ni pastille ni emoji. `PREVIEW_LAYOUT` place chaque élément, l'artboard de 400×210 agrandi trois fois.
 
 Un emoji d'Unicode s'écrit avec la police du téléphone qui dessine, à l'encre du nom pour une police qui le donne d'une seule couleur, un emoji du groupe se dessine par son image.
+
+Le numéro du dessin, `PREVIEW_DRAWING`, se relève à chaque changement du logo ou de la mise en page : aucun test ne le rappelle, et sans lui les groupes gardent l'image déjà envoyée.
 
 Le logo vient de `/logo.svg`, sa taille écrite dans le SVG avant le dessin, sans quoi Firefox ne le dessine pas.
 

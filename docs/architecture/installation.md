@@ -122,11 +122,15 @@ Nouvelle version trouvée au retour au premier plan, qui attend la fin d'une sai
 
 Repères : décision [Logo et couleurs](../decisions/logo-et-couleurs.md).
 
-`public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond sable plein par `-w 180 -b '#f3d9a4'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
+`public/icon.svg` est la source de l'icône, ses PNG tirés par `rsvg-convert` (`-w 192` et `-w 512` ; `apple-touch-icon.png` en 180 px sur fond blanc cassé plein par `-w 180 -b '#f6f1e9'`, iOS arrondissant lui-même) ; le € du billet est tracé et non écrit, pour que l'icône ne dépende d'aucune police.
 
 L'en-tête montre `public/logo.svg`, le même dessin sans son carré de fond et à manche courte, sur les écrans sans groupe ; dans un groupe, il cède la place à l'icône du groupe, et reste pour un groupe sans icône ([emoji.md](emoji.md), Emoji affichés).
 
-Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré sable plein, sans coins arrondis, réduit (échelle 0,65 au lieu de 0,86) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
+Le manifeste déclare aussi deux PNG `purpose: 'maskable'` (192 et 512 px) tirés de même de `public/icon-maskable.svg` : le même dessin sur un carré blanc cassé plein, sans coins arrondis, réduit (viewBox de 1290 de côté au lieu de 1070) pour que la pince, les yeux et le billet tiennent dans la zone sûre (le cercle central de 80 % du diamètre).
+
+Les trois SVG en couleurs partagent le même tracé, dans les mêmes unités : seuls changent la viewBox, qui cadre le personnage, le carré de fond et la manche, prolongée jusqu'au bord des carrés, courte et à bout arrondi dans `logo.svg`. Un changement de dessin se reporte dans les trois, et relève `PREVIEW_DRAWING` ([apercu-des-liens.md](apercu-des-liens.md)).
+
+Le guide d'installation pose le bout du billet de `logo.svg` sur le point à toucher (`pointer` de `InstallScene.tsx`) : ce repère se recale quand le dessin ou sa viewBox change.
 
 La barre du navigateur prend la couleur du bandeau : une balise `theme-color` par thème dans `index.html`, toutes deux remises à la couleur du thème affiché par `src/screens/theme.ts`, puisqu'un thème choisi peut différer de celui du téléphone.
 
