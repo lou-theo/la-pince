@@ -12,7 +12,7 @@ import {
 import { groupEmojiById, iconOf } from './emojiDisplay.ts';
 
 /** Number of the drawing of the picture of a link preview (`drawPreview.ts`): raised at each change of the drawing, so that phones draw it again. */
-export const PREVIEW_DRAWING = 1;
+export const PREVIEW_DRAWING = 2;
 
 /** What the picture shows: the group's title, and its icon, by its characters or the address of a version of its image, absent without an icon. */
 export interface PreviewContent {

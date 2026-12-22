@@ -79,7 +79,7 @@ export function EmojiGlyph({
   );
 }
 
-/** La Pince, `public/logo.svg` without its square of sand, in place of the icon of a group that has none (decision `docs/decisions/emoji.md`, point 7). */
+/** La Pince, `public/logo.svg` without the square of the icon, in place of the icon of a group that has none (decision `docs/decisions/emoji.md`, point 7). */
 export function Mascot(): ReactNode {
   return <img className={styles.mascot} src="/logo.svg" alt="" aria-hidden="true" />;
 }

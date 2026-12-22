@@ -9,8 +9,8 @@ const card = { width: 358, height: 416 };
 const phone = { x: 84, y: 16, width: 190, height: 384 };
 const screen = { x: phone.x + 6, y: phone.y + 6, width: 178, height: 372 };
 
-// Where the front of the claw lies in `logo.svg` (viewBox -46 -15 276 276): the tip of the banknote it holds, at 92 % and 24 % of the drawing.
-const pointer = { size: 64, tipX: 59, tipY: 15 };
+// Where the front of the claw lies in `logo.svg` (viewBox 35 182 1070 1070): the tip of the banknote it holds, at 94 % and 35 % of the drawing.
+const pointer = { size: 64, tipX: 60, tipY: 22 };
 
 /** A point of the phone's screen, in the screen's units. */
 export interface ScenePoint {
@@ -148,12 +148,12 @@ export function AndroidBrowser({ host, title }: { readonly host: string; readonl
   );
 }
 
-/** The app itself from `top` down: its band with the icon and the title, and the lines of the expenses. */
+/** The app itself from `top` down: its band with the logo and the title, and the lines of the expenses. */
 export function AppScreen({ title, top }: { readonly title: string; readonly top: number }): ReactNode {
   return (
     <>
       <rect y={top} width={screen.width} height="30" fill="#f3d9a4" />
-      <AppIcon x={8} y={top + 8} size={14} />
+      <image href="/logo.svg" x={8} y={top + 8} width={14} height={14} />
       <SceneText x={27} y={top + 15} size={9} weight={700}>
         {title}
       </SceneText>
