@@ -877,7 +877,7 @@ const assignItem = async (page: Page, index: number, members: readonly number[],
 };
 
 /** « Partager les N à M »: the dishes still without anyone given to the members checked. */
-const shareTheRest = (page: Page) => page.locator('form fieldset button:not([aria-label]):not([aria-expanded])').nth(1).click();
+const shareTheRest = (page: Page) => page.getByRole('button', { name: /^Partager les \d+ à \d+$/ }).click();
 
 /**
  * The order of 65,18 € read on one invented capture, its first dish given to the first member and the others shared by « Partager les 4 à 3 »,
@@ -1471,7 +1471,7 @@ const refundedExpense = (
         await page.locator('dialog[open]').waitFor();
       }
       if (target === 'several') {
-        await page.locator('article > header button').click({ timeout: 2000 });
+        await page.locator('article > header button, article > header ~ div > button').first().click({ timeout: 2000 });
         await page.locator('dialog[open] li').first().waitFor();
       }
       if (target === 'all' || target === 'part') {
@@ -3955,7 +3955,11 @@ export const screens: readonly Screen[] = [
       await assignItem(page, 0, [0]);
       // « Part de chacun », which the split before did not have: absent there.
       await shareTheRest(page);
-      await page.locator('form fieldset button[aria-expanded]').click({ timeout: 2000 });
+      const shares = page.locator('form fieldset button[aria-expanded]');
+      await shares.waitFor({ timeout: 2000 });
+      if ((await shares.getAttribute('aria-expanded')) === 'false') {
+        await shares.click();
+      }
       await page.locator('form fieldset ul[id] > li').last().scrollIntoViewIfNeeded();
     },
   },
@@ -4236,7 +4240,7 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'montant-a-part-sans-personne',
-    label: 'Étape « Répartition » : les membres d’un montant à part décochés, « Ajouter » tenté',
+    label: 'Étape « Répartition » : les membres d’un montant à part décochés, le plat à attribuer',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await splitOf(page, demo, { title: 'Apéro', total: '40,00' });
       await fillItemSheet(page, { label: 'Planche', amount: '12,00', members: [3] });
@@ -4244,12 +4248,11 @@ export const screens: readonly Screen[] = [
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
       // Back to the expense by the reminder, the first button of the step.
       await page.locator('form button[type="button"]').first().click();
-      await page.locator('form section').waitFor();
-      // The last member checked, the only one of the separate amount, unchecked: saving takes back to the split's step, the separate amount in error.
+      await page.locator('[role="tablist"]').waitFor({ state: 'detached' });
+      // The last member checked, the only one of the separate amount, unchecked: back on the split's step, it is for nobody.
       // Under the buttons kept at the bottom of the screen: clicked without the pointer.
       await page.locator('form ul button[aria-pressed="true"]').nth(3).dispatchEvent('click');
-      // Greyed by `aria-disabled`, which Playwright waits on: a person can still touch it.
-      await page.locator(saveButton).click({ force: true });
+      await page.getByRole('button', { name: 'Modifier la répartition' }).click();
       await page.locator('[role="tablist"]').waitFor();
     },
   },
@@ -4280,15 +4283,6 @@ export const screens: readonly Screen[] = [
     },
   },
   {
-    name: 'repartition-precisee-remise',
-    label: 'Retour à la dépense : carte « Répartition précisée » avec le code promo',
-    reach: async (page: Page, demo: Demo): Promise<void> => {
-      await pizzasWithDiscount(page, demo);
-      await page.goBack();
-      await page.locator('form section').waitFor();
-    },
-  },
-  {
     name: 'repartition-parts-virgule',
     label: 'Étape « Répartition », onglet « En parts » : une part et demie tapée',
     reach: (page, demo) => shoppingByShares(page, demo),
@@ -4297,15 +4291,6 @@ export const screens: readonly Screen[] = [
     name: 'repartition-parts-montant-a-part',
     label: 'Onglet « En parts » avec un montant à part : le reste en parts, le total de chacun',
     reach: (page, demo) => shoppingByShares(page, demo, true),
-  },
-  {
-    name: 'repartition-precisee-montant-a-part',
-    label: 'Retour à la dépense : carte « Répartition précisée » avec la bouteille',
-    reach: async (page: Page, demo: Demo): Promise<void> => {
-      await restoWithBottle(page, demo);
-      await page.goBack();
-      await page.locator('form section').waitFor();
-    },
   },
   {
     name: 'repartition-parts',
@@ -4319,12 +4304,12 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'repartition-precisee',
-    label: 'Retour à la dépense : carte « Répartition précisée »',
+    label: 'Retour à la dépense une fois sa répartition précisée',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openSplitStep(page, demo);
       await typeAmounts(page, ['', '', '', '6,00']);
       await page.goBack();
-      await page.locator('form section').waitFor();
+      await page.locator('[role="tablist"]').waitFor({ state: 'detached' });
     },
   },
   {
@@ -4335,6 +4320,16 @@ export const screens: readonly Screen[] = [
       await page.locator(operationLink).first().click();
       await page.locator('a[href$="/modifier"]').click();
       await page.locator('form').waitFor();
+    },
+  },
+  {
+    name: 'modifier-depense-reste',
+    label: 'Modifier une dépense en montants : son montant changé, ce qui reste à attribuer',
+    reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
+      await page.locator(operationLink).first().click();
+      await page.locator('a[href$="/modifier"]').click();
+      await page.locator('form input[inputmode="decimal"]').first().fill('70');
     },
   },
   { name: 'depense-version-2', label: 'Dépense en version 2 : montants à part', ...versionTwoExpense() },

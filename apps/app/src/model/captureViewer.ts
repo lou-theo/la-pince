@@ -62,7 +62,7 @@ export interface ViewerLine {
   readonly items: readonly number[];
 }
 
-/** What the viewer shows of a capture: its frames, its list (« 7 lignes »), and the state of the total (« 6,00 € de trop »), none on a form without `receipt`. */
+/** What the viewer shows of a capture: its frames, its list, and the state of the total (« 6,00 € de trop »), none on a form without `receipt`. */
 export interface CaptureView {
   readonly frames: readonly Frame[];
   readonly lines: readonly ViewerLine[];

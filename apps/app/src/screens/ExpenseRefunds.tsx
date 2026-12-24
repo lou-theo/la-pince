@@ -13,7 +13,7 @@ import styles from './Operations.module.css';
 import { type GroupView, memberOf, payerNames, payersInOrder, refundedText } from './view.ts';
 
 /**
- * Under the day of an expense, what was given back on it and what is left, or what came back beyond it: leading to the income, or to the list of
+ * Under the top of an expense, what was given back on it and what is left, or what came back beyond it: leading to the income, or to the list of
  * several (decision `docs/decisions/revenus.md`). Nothing without an income.
  */
 export function RefundedLine({
@@ -44,30 +44,39 @@ export function RefundedLine({
           oneTimes: m.operation_refunded_times_one,
           manyTimes: m.operation_refunded_times,
         });
+  const content = (
+    <>
+      <strong className={styles.leadText}>{words}</strong>{' '}
+      {beyond === 0 ? null : (
+        <span className={styles.refundLeft}>
+          {beyond > 0
+            ? m.operation_refund_beyond({ amount: formatCents(beyond) })
+            : m.operation_refund_left({ amount: formatCents(leftToRefund(expense, total)) })}
+        </span>
+      )}
+      <Chevron />
+    </>
+  );
+  const className = `${styles.card ?? ''} ${styles.leadLine ?? ''}`;
   return (
     <>
-      <div ref={line} className={styles.refundedLine} tabIndex={-1}>
+      <div ref={line} className={styles.refunded} tabIndex={-1}>
         {refunds.length === 1 ? (
-          <Link className={styles.refunded} href={`/operations/${first.id}`}>
-            {words}
+          <Link className={className} href={`/operations/${first.id}`}>
+            {content}
           </Link>
         ) : (
           <button
-            className={styles.refunded}
+            className={className}
             type="button"
             aria-haspopup="dialog"
             onClick={() => {
               setListed(true);
             }}
           >
-            {words}
+            {content}
           </button>
-        )}{' '}
-        <span className={styles.refundLeft}>
-          {beyond > 0
-            ? m.operation_refund_beyond({ amount: formatCents(beyond) })
-            : m.operation_refund_left({ amount: formatCents(leftToRefund(expense, total)) })}
-        </span>
+        )}
       </div>
       {listed ? (
         <RefundList

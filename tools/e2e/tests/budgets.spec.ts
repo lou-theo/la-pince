@@ -193,7 +193,7 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
       await page.evaluate(
         (expected) =>
           new Promise<number>((resolve) => {
-            const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Ajouter à parts égales');
+            const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
             const clicked = performance.now();
             const look = () => {
               if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {

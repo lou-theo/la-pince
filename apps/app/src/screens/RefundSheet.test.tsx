@@ -22,7 +22,6 @@ const tabs = () =>
   within(sheet().getByRole('group', { name: 'Somme rendue' }))
     .getAllByRole('button')
     .map(plain);
-const text = () => plain(sheet().getByText(/^(Réparti( comme la dépense)? :|Tout a)/));
 const submit = () => inSheet(/^Ajouter un revenu/);
 const online = () => {
   act(() => {
@@ -45,12 +44,10 @@ describe('money given back from the detail of an expense', () => {
     const steps = location.history.length;
     await user.click(opener());
     expect(tabs()).toStrictEqual(['Tout · 90,00 €', 'Une partie']);
-    expect(text()).toBe('Réparti comme la dépense : 30,00 € chacun pour Alice, Chloé et moi.');
     expect(inSheet('Reçu par Alice')).toBeDefined();
     expect(plain(submit())).toBe('Ajouter un revenu de 90,00 €');
     await user.click(submit());
     const line = await screen.findByRole('link', { name: 'Entièrement remboursée' });
-    expect(plain(line.parentElement)).toBe('Entièrement remboursée reste 0,00 €');
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -73,17 +70,15 @@ describe('money given back from the detail of an expense', () => {
     await user.click(inSheet('Une partie'));
     const amount = sheet().getByLabelText<HTMLInputElement>('Montant rendu');
     expect(document.activeElement).toBe(amount);
-    expect(text()).toBe('Réparti comme la dépense : Alice, Chloé et moi.');
     await user.click(submit());
     expect(amount.getAttribute('aria-invalid')).toBe('true');
     await user.type(amount, '40');
-    expect(text()).toBe('Réparti comme la dépense : 13,33 € ou 13,34 € chacun pour Alice, Chloé et moi.');
     await user.click(inSheet('Reçu par Alice'));
     await user.click(receivers().getByRole('button', { name: 'Chloé' }));
     fireEvent.change(sheet().getByLabelText('Quand'), { target: { value: '2026-12-10' } });
     expect(plain(submit())).toBe('Ajouter un revenu de 40,00 €');
     await user.click(submit());
-    expect(plain((await screen.findByRole('link', { name: /^40,00\s€ rendus$/ })).parentElement)).toBe('40,00 € rendus reste 50,00 €');
+    expect(plain(await screen.findByRole('link', { name: /^40,00\s€ rendus/ }))).toBe('40,00 € rendus reste 50,00 €');
     const saved = await sent(posted);
     expect(saved).toMatchObject({ date: '2026-12-10', entry: { payer: 'm3' } });
     expect(
@@ -99,7 +94,7 @@ describe('money given back from the detail of an expense', () => {
     await user.click(inSheet('Une partie'));
     await user.type(sheet().getByLabelText('Montant rendu'), '120');
     await user.click(submit());
-    expect(plain((await screen.findByRole('link', { name: /^120,00\s€ rendus$/ })).parentElement)).toBe('120,00 € rendus 30,00 € de plus');
+    expect(plain(await screen.findByRole('link', { name: /^120,00\s€ rendus/ }))).toBe('120,00 € rendus 30,00 € de plus');
     expect(await sent(posted)).toMatchObject({ entry: { lines: lines(4_000, 4_000, 4_000) } });
   });
 
@@ -117,11 +112,10 @@ describe('money given back from the detail of an expense', () => {
     });
   });
 
-  it('says what each gets back when their shares differ', async () => {
+  it('gives back only what an income before it left', async () => {
     const { user } = await openChalet([income('op-alone', 2_000)]);
     await user.click(opener());
     expect(tabs()[0]).toBe('Tout le reste · 70,00 €');
-    expect(text()).toBe('Réparti : Alice 10,00 €, Chloé 30,00 € et moi 30,00 €.');
   });
 
   it('follows what another phone gives back or changes, and saves what it says', async () => {
@@ -151,7 +145,7 @@ describe('money given back from the detail of an expense', () => {
     changes.push(income('op-all', 9_000));
     online();
     await waitFor(() => {
-      expect(text()).toBe('Tout a déjà été rendu.');
+      expect(sheet().getByText('Tout a déjà été rendu.')).toBeDefined();
     });
     expect(plain(submit())).toBe('Ajouter un revenu');
     await user.click(submit());
@@ -234,19 +228,19 @@ describe('money given back from the detail of an expense', () => {
   });
 });
 
-describe('what was given back, under the day of the expense', () => {
+describe('what was given back, under the top of the expense', () => {
   const line = (name: RegExp) => plain(screen.getByText(name).parentElement);
 
   it('leads to the only income, in the singular under 2 €', async () => {
     await openChalet([income('op-small', 150)]);
     expect(line(/rendu$/)).toBe('1,50 € rendu reste 88,50 €');
-    expect(screen.getByRole('link', { name: /rendu$/ }).getAttribute('href')).toMatch(/\/operations\/op-small$/);
+    expect(screen.getByRole('link', { name: /rendu reste/ }).getAttribute('href')).toMatch(/\/operations\/op-small$/);
   });
 
   it('lists several, the latest first, each leading to its detail', async () => {
     const { user } = await openChalet([refund, income('op-second', 1_000)]);
     expect(line(/en 2 fois$/)).toBe('40,00 € rendus en 2 fois reste 50,00 €');
-    await user.click(screen.getByRole('button', { name: /en 2 fois$/ }));
+    await user.click(screen.getByRole('button', { name: /en 2 fois reste/ }));
     const list = within(screen.getByRole('dialog', { name: /^40,00\s€ rendus pour « Chalet »$/ }));
     expect(list.getAllByRole('link').map((link) => link.getAttribute('href')?.split('/').at(-1))).toStrictEqual(['op-second', 'op-refund']);
     expect(list.getAllByRole('listitem').map(plain)).toStrictEqual([

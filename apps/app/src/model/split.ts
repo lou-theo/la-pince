@@ -1,10 +1,8 @@
 import type { MemberId } from '@la-pince/core';
 
-import { centsToInput } from './money.ts';
 import {
   completionIn,
   type FormState,
-  isCustomized,
   itemsSum,
   reachedByDiscounts,
   restTaker,
@@ -120,41 +118,14 @@ export function itemEach(amount: string, members: number): number | undefined {
   return cents === undefined || members === 0 ? undefined : perShare(cents, members);
 }
 
-/**
- * What the card of a customized split says on the expense's step: its separate amounts (the label, amount and number of members of a single one,
- * and whether it is a discount, or their number and how many are discounts), then how many amounts are typed and whether the others share the
- * rest, or the number of shares.
- */
-export interface SplitSummary {
-  readonly items:
-    | { readonly kind: 'one'; readonly label: string | undefined; readonly amount: string; readonly count: number; readonly discount: boolean }
-    | { readonly kind: 'several'; readonly count: number; readonly discounts: number }
-    | undefined;
-  readonly lines:
-    { readonly kind: 'amounts'; readonly typed: number; readonly rest: boolean } | { readonly kind: 'weights'; readonly weights: string };
+/** What the typed and separate amounts of a split miss of its total, or take beyond it. */
+export interface SplitGap {
+  readonly kind: 'over' | 'unassigned';
+  readonly amount: number;
 }
 
-export function splitSummary(state: FormState): SplitSummary | undefined {
-  if (!isCustomized(state)) {
-    return undefined;
-  }
-  const [first, ...others] = state.items;
-  const items =
-    first === undefined
-      ? undefined
-      : others.length > 0
-        ? { kind: 'several' as const, count: state.items.length, discounts: state.items.filter((item) => item.discount === true).length }
-        : {
-            kind: 'one' as const,
-            label: first.label.trim() === '' ? undefined : first.label.trim(),
-            amount: centsToInput(typedCents(first.amount) ?? 0),
-            count: first.members.length,
-            discount: first.discount === true,
-          };
-  if (state.mode === 'weights') {
-    const hundredths = state.checked.reduce((sum, member) => sum + (weightHundredthsOf(state, member) ?? 0), 0);
-    return { items, lines: { kind: 'weights', weights: weightToInput(hundredths) } };
-  }
-  const typed = state.checked.filter((member) => typedOf(state, member) !== '').length;
-  return { items, lines: { kind: 'amounts', typed, rest: typed < state.checked.length } };
+/** Why a split no longer makes its total, once the amount of a saved operation changed; none while it does, nor on an expense to complete. */
+export function splitGap(state: FormState): SplitGap | undefined {
+  const heading = state.toComplete === true || state.checked.length === 0 ? undefined : splitHeading(state);
+  return heading?.kind === 'over' || heading?.kind === 'unassigned' ? { kind: heading.kind, amount: heading.amount } : undefined;
 }

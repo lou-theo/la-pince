@@ -10,6 +10,16 @@ L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, mo
 
 `directSplit` (`useSplitStep.ts`) donne l'adresse et l'état d'historique qui ouvrent un formulaire droit sur la répartition, rechargement compris : la flèche et l'enregistrement mènent alors au détail sans revenir d'une entrée, qui serait un autre écran, et le rappel de la dépense remplace l'entrée par celle de la première étape. « Compléter » s'en sert ([depense-a-completer.md](depense-a-completer.md), Écrans).
 
+À l'ajout, la première étape finit toujours par les deux mêmes boutons (`StepActions.tsx`, décision [Saisie version 2](../decisions/saisie-version-2.md), Boutons de la première étape) : le vert ajoute à parts égales et dit la part de chacun (« Ajouter · 15,00 € chacun », « Ajouter · 3,33 ou 3,34 € » quand le centime restant les sépare, « Ajouter » seul pour une seule personne), « Modifier la répartition » ouvre la seconde étape.
+
+Ce que le bouton vert enregistre vient de `addedEqually` (`incomeForm.ts`), passé à `useOperationForm` par `saves` : la saisie à parts égales entre les cochés, sans montants tapés, parts, montants à part ni remises. Le total est le montant tapé ; seule exception, un revenu dont une part négative de sa dépense a relevé le montant affiché (`raised`, `typedShares`) garde ce qui a été reçu tant qu'on ne retape pas le montant. L'état du formulaire, lui, ne change pas : la seconde étape retrouve ce qu'elle tenait, après un retour comme après un envoi refusé.
+
+`addedEqually` laisse telle quelle une dépense à compléter, dont les réponses de chacun seraient perdues, et un revenu qui suit encore sa dépense, dont la répartition est celle de cette dépense.
+
+Les erreurs montrées sont celles de la forme que la dernière tentative voulait enregistrer (`judged`) : renvoyé de la seconde étape à la première, on y lit les erreurs de la saisie entière, remises comprises, et non celles des parts égales ; dès qu'on y corrige quelque chose, ce sont celles des parts égales.
+
+À la modification, « Enregistrer » garde la répartition enregistrée. Quand les montants tapés ne font plus le total (`splitGap`, `split.ts`), le bas de l'étape dit « Il reste 4,61 € à attribuer » ou « Dépasse le total de 15,39 € », « Modifier la répartition » passe en vert et « Remettre à parts égales » vient dessous.
+
 Enregistrée depuis la seconde étape, la saisie revient d'une entrée avant que le détail remplace le formulaire, pour que le retour depuis le détail ne rouvre pas un formulaire vide ; une erreur montre l'étape de son champ avant d'y porter le focus.
 
 Pendant l'enregistrement (`sending`), le formulaire d'une dépense comme d'un remboursement est inerte (`inert`) : la version est lue au toucher du bouton, une retouche faite ensuite manquerait à la dépense sans le dire. Si le téléphone ne peut pas garder la saisie, tout redevient modifiable, avec l'erreur.
@@ -22,9 +32,11 @@ Les tests d'écran tournent sur l'emplacement mémoire de wouter, sans retour : 
 
 « Pour qui » de l'étape de la dépense, à l'ajout comme à la modification, coupe la grille en deux sections, « Participants probables » puis « Les autres », dans un groupe de plus de 10 membres (décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)) ; plus petit, le groupe garde une seule grille, la section n'y apprenant rien. Rien n'y est coché d'office.
 
+Chaque grille a un seul bouton (`GroupChoice`, `groupChoice` de `members.ts`), qui n'agit que sur ses membres : « Tous » les coche, moi compris ; dès qu'un autre que moi y est coché, « Effacer » les décoche sans toucher à ma case. Un membre décoché ainsi perd son montant, ses parts et sa place dans les montants à part, comme par son avatar. La feuille d'un montant à part a le même bouton.
+
 `probableMembers` (`apps/app/src/model/members.ts`) donne moi, puis au plus 9 membres (`PROBABLE_MEMBERS`, deux rangées de cinq avatars sur un téléphone) classés par les dépenses partagées avec moi (payeur ou part) sur les 90 jours jusqu'au jour de la dépense, la dépense modifiée exclue de son propre historique : chacune compte 1, plus 4 si elle est du même jour, plus 2 si elle porte une des étiquettes que la saisie enregistrerait (`tags.saved`, présélections comprises) ; à égalité, et pour « Les autres », l'ordre de `selectionOrder`. Un membre qui n'a rien partagé avec moi n'entre pas dans la section.
 
-Les sections se relisent à chaque changement du jour ou des étiquettes, jusqu'au premier toucher de « Pour qui » (avatar, « Tous », « Personne ») : `OperationForm` garde alors les probables tels quels (`keptSections`), ou la grille unique d'un groupe qui passerait ensuite à 11 membres, retour de l'étape de la répartition compris, pour que rien ne bouge sous le doigt ; un membre ajouté depuis va dans « Les autres ».
+Les sections se relisent à chaque changement du jour ou des étiquettes, jusqu'au premier toucher de « Pour qui » (avatar, « Tous », « Effacer ») : `OperationForm` garde alors les probables tels quels (`keptSections`), ou la grille unique d'un groupe qui passerait ensuite à 11 membres, retour de l'étape de la répartition compris, pour que rien ne bouge sous le doigt ; un membre ajouté depuis va dans « Les autres ».
 
 Le choix du payeur, le revenu et le remboursement gardent la grille unique.
 
@@ -92,19 +104,15 @@ Une dépense s'ouvre sous la première forme candidate dont `previewEffect` redo
 
 Une remise se saisit et se rouvre en montant à part marqué remise (`ItemDraft.discount`), son montant tapé sans signe, le signe posé à l'écriture (`itemOf`) ; sa feuille s'intitule « Remise » et rappelle que le reste se partage comme sans elle.
 
-Le montant d'une remise s'affiche en couleur d'accent, dans sa feuille comme sur sa ligne, qui porte le mot « remise » et « 5,00 € de moins chacun », ou « 15,00 € de moins pour Isidore » (« pour moi ») quand elle n'a qu'un membre, rien quand chaque part s'arrondit à 0 (`eachText`) ; sa croix se lit « Retirer la remise … ».
+Le montant d'une remise s'affiche en couleur d'accent, dans sa feuille comme sur sa ligne, qui dit « 5,00 € de moins chacun », ou « 15,00 € de moins pour Isidore » (« pour moi ») quand elle n'a qu'un membre, rien quand chaque part s'arrondit à 0 (`eachText`), le mot « remise » étant réservé à un lecteur d'écran ; sa croix se lit « Retirer la remise … ».
 
-La ligne d'un montant à part met son libellé, sur deux lignes au plus, à côté de son montant, et dessous, sur toute la largeur, montant compris, les avatars de ses membres, son « chacun » et le mot « remise » : sur un téléphone de 390 px, « 3,75 € de moins chacun » y tient sur une ligne ; son montant se lit en dernier, après ses membres.
+La ligne d'un montant à part met son libellé, sur deux lignes au plus, entre les avatars de ses membres et son montant, et dessous son « chacun », ou le prénom de la seule personne qu'il concerne ; le bouton « + Montant à part ou remise » est sous les lignes des membres.
 
-Sous le libellé, ou sous « Sans nom » quand il n'y en a pas, la ligne d'un montant à part met sa description, en petit et en gris, sur deux lignes au plus avec « … ».
+À la suite du libellé, ou de « Sans nom » quand il n'y en a pas, la ligne d'un montant à part met sa description, en petit et en gris, sur la même ligne si elle y tient, sinon dessous, sur deux lignes au plus avec « … ».
 
-Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés par moi »), sous le montant saisi.
-
-La carte « Répartition précisée » dit « N plats à attribuer » à la place de son résumé tant qu'un plat n'est à personne, et de même « Une remise de 5,00 € n'est pour personne ».
+Avec une remise, le rappel en haut de la répartition dit ce qui a été payé (« 5,00 € payés »), sous le montant saisi ; ce rappel ne nomme pas les payeurs, et le toucher ramène à la dépense.
 
 Ce que les payeurs ont payé compte aussi, sur une dépense, les remises sans membre (`paidDiscounts`), comme la dépense enregistrée à compléter le fera.
-
-La carte « Répartition précisée » dit une remise seule « Code promo 15,00 de remise pour 4 », et plusieurs « 2 remises » ou « 3 montants à part et remises ».
 
 Quand les co-payeurs couvrent ce qui a été payé après les remises, la case « Payé par » le dit (« Les autres payeurs font les 5,00 € payés après remise »), une remise saisie à la répartition pouvant faire tomber le payé sous leurs montants ; des remises qui atteignent le montant ne s'y disent pas, l'étape de la répartition le disant.
 
@@ -120,7 +128,7 @@ Le repli en montants fixés garde les parts en dessous de zéro : chacune devien
 
 `OperationForm.tsx` et `operationForm.ts` : « Plusieurs payeurs », sous la grille de la feuille « Payé par », la passe en sélection multiple, où chaque appui ajoute ou retire un payeur sans la fermer ; le premier payeur (`payer`) paie le reste du total, montré grisé et jamais tapé, les autres (`coPayers`) tapent leur montant. La feuille rouvre en mode multiple tant qu'il y a des co-payeurs, en mode simple sinon. Le premier retiré passe le reste au suivant, dont le montant tapé est effacé ; un seul payeur restant redonne la version 1, plus personne laisse « Choisir » en erreur.
 
-Un co-payeur demande la version 2, même à parts égales (poids de 100). La case « Payé par » et le rappel de l'étape de la répartition disent les payeurs, moi en dernier (« Joséphine et moi »), et la case porte leurs erreurs, dites après la première tentative d'enregistrement comme les autres : le montant d'un co-payeur vide, illisible ou à 0, dit aussi sur sa ligne ; des co-payeurs au total ou au-delà, refusés par le cœur (`copayers_reach_total`), dit aussi sur la ligne du premier payeur, qui passe à 0,00 en rouge dès la frappe.
+Un co-payeur demande la version 2, même à parts égales (poids de 100). La case « Payé par » dit les payeurs, moi en dernier (« Joséphine et moi »), et porte leurs erreurs, dites après la première tentative d'enregistrement comme les autres : le montant d'un co-payeur vide, illisible ou à 0, dit aussi sur sa ligne ; des co-payeurs au total ou au-delà, refusés par le cœur (`copayers_reach_total`), dit aussi sur la ligne du premier payeur, qui passe à 0,00 en rouge dès la frappe.
 
 Sans total tapé, le total des payeurs est la somme des montants une fois toutes les lignes et tous les montants à part lisibles, comme à l'enregistrement. Les parts affichées ne dépendent pas des payeurs (`previewShares`). Une dépense à co-payeurs s'ouvre avec ses payeurs tels quels : la propriété d'ouverture vérifie aussi les paiements. Un remboursement vers celui qui le donne ne s'ouvre pas dans le formulaire, où seul un autre bénéficiaire lèverait son erreur, et se supprime seulement.
 
@@ -138,7 +146,7 @@ Sur un revenu déjà enregistré, choisir ou changer la dépense ne change jamai
 
 Le montant d'un revenu est le montant saisi, avant remise, comme celui d'une dépense. Quand une part négative tapée disparaît (« Répartir comme », « Remettre à parts égales », changement de type), il redevient ce qui a été reçu (`receivedAmount`).
 
-Tant que la répartition n'est pas touchée, elle suit la dépense (`follows`) : `resolveIncome` recalcule les parts à chaque rendu depuis les opérations du groupe ([calcul.md](calcul.md), Argent rendu sur une dépense), et la carte « Comme « Chalet » » les montre quand elles ne sont pas égales.
+Tant que la répartition n'est pas touchée, elle suit la dépense (`follows`) : `resolveIncome` recalcule les parts à chaque rendu depuis les opérations du groupe ([calcul.md](calcul.md), Argent rendu sur une dépense), et le bouton vert les enregistre, inégales comprises.
 
 L'étape de la répartition montre ces parts comme des montants tapés (`splitStepState`) : l'ouvrir ne change rien, y changer un montant, ou toucher un avatar de « Pour qui », en fait la répartition de la personne (`incomeActions`). « Répartir comme « Chalet » » la fait suivre de nouveau.
 
@@ -158,4 +166,4 @@ Captures : `nouveau-revenu`, `nouveau-revenu-depense`, `nouveau-revenu-recherche
 
 ## Modèle
 
-Formulaire d'une opération (`operationForm.ts` : réducteur, lecture en entrée par les schémas du cœur, parts provisoires de l'étape de la répartition et aperçu des parts par le même `computeEffect` que l'enregistrement, ouverture d'une opération sous la forme qui redonne ses parts au centime, changement depuis l'ouverture, version de modification et de suppression ; `split.ts` : ce que l'étape de la répartition et sa carte disent) et ordre des membres à choisir (`members.ts`, décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)).
+Formulaire d'une opération (`operationForm.ts` : réducteur, lecture en entrée par les schémas du cœur, parts provisoires de l'étape de la répartition et aperçu des parts par le même `computeEffect` que l'enregistrement, ouverture d'une opération sous la forme qui redonne ses parts au centime, changement depuis l'ouverture, version de modification et de suppression ; `split.ts` : ce que l'étape de la répartition et le bas de la première disent) et ordre des membres à choisir (`members.ts`, décision [Ordre des membres à la sélection](../decisions/ordre-des-membres.md)).

@@ -93,7 +93,6 @@ export function ExpenseBand({
         <WarningIcon />
         <p className={styles.text}>
           <strong className={styles.title}>{m.ticket_invalid()}</strong>
-          <span className={styles.hint}>{m.ticket_invalid_kept()}</span>
         </p>
         <button className={styles.ok} type="button" onClick={onAcknowledge}>
           {m.ticket_invalid_ok()}
@@ -130,12 +129,6 @@ export function ExpenseBand({
               </button>
             </li>
           </ul>
-          <p className={styles.text}>
-            <strong className={styles.title}>{m.ticket_paused()}</strong>
-            <span className={styles.hint}>
-              {m.ticket_paused_count({ captures: String(captures.captures.length), orders: String(band.orders.length) })}
-            </span>
-          </p>
         </section>
         <section className={styles.several} role="alert">
           <p className={styles.severalTitle}>
@@ -226,9 +219,9 @@ function ExpenseHint({
   const lines = state.items.length;
   return (
     <>
-      <span className={styles.hint}>
-        {lines > MAX_ENTRY_ITEMS ? m.ticket_too_many({ count: String(lines), max: String(MAX_ENTRY_ITEMS) }) : m.ticket_check()}
-      </span>
+      {lines > MAX_ENTRY_ITEMS ? (
+        <span className={styles.hint}>{m.ticket_too_many({ count: String(lines), max: String(MAX_ENTRY_ITEMS) })}</span>
+      ) : null}
       {notes.map((note) => (
         <span key={note} className={styles.hint}>
           {note}
@@ -321,7 +314,6 @@ export function KeptBand({
       <Thumbnails captures={captures} picture={picture} onView={onView} />
       <p className={styles.text}>
         <strong className={styles.title}>{title}</strong>
-        <span className={styles.hint}>{count === 1 ? m.saved_captures_kept_one() : m.saved_captures_kept()}</span>
         {offline === 0 ? null : (
           <span className={styles.hint}>{offline === 1 ? m.saved_captures_offline_one() : m.saved_captures_offline({ count: String(offline) })}</span>
         )}
@@ -387,7 +379,7 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
       : sharing > 1
         ? m.ticket_split_missing_hint({ count: String(sharing) })
         : m.ticket_split_missing_hint_one();
-  const [title, hint] = splitTexts(check, label, typed ?? 0, gap, rest);
+  const [title, hint] = splitTexts(check, label, gap, rest);
   // « Montant tapé 55,20 €, le ticket dit 65,18 € » with « Prendre » says the gap already: its sums are not said twice.
   const differs = onTakeAmount !== undefined && banner.amount.kind === 'differs';
   return (
@@ -401,7 +393,7 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
         )}
         <p className={styles.text}>
           <strong className={`${styles.title ?? ''} ${check.state === 'excess' ? (styles.excess ?? '') : ''}`}>{title}</strong>
-          {differs && hint === gap ? null : <span className={styles.hint}>{hint}</span>}
+          {hint === undefined || (differs && hint === gap) ? null : <span className={styles.hint}>{hint}</span>}
           {captures.invalid === 0 ? null : <span className={styles.hint}>{invalidNote(captures.invalid)}</span>}
           <KeptNotes captures={captures} photos={photos} state={state} />
           {onTakeAmount === undefined ? null : <AmountDiffers state={state} onTakeAmount={onTakeAmount} />}
@@ -416,10 +408,10 @@ export function SplitBand({ captures, picture, photos, state, onAdd, onView, onT
   );
 }
 
-function splitTexts(check: TotalCheck, label: string, typed: number, gap: string, rest: string): readonly [string, string] {
+function splitTexts(check: TotalCheck, label: string, gap: string, rest: string): readonly [string, string?] {
   switch (check.state) {
     case 'checked':
-      return [m.ticket_split_checked({ captures: label }), m.ticket_split_checked_hint({ amount: formatCents(typed) })];
+      return [m.ticket_split_checked({ captures: label })];
     case 'excess':
       return [m.ticket_split_excess({ captures: label, amount: formatCents(check.cents) }), gap];
     case 'missing':
@@ -430,9 +422,9 @@ function splitTexts(check: TotalCheck, label: string, typed: number, gap: string
 }
 
 /**
- * What the expense will keep of its captures, once read into one order: nothing on an instance without images, else how many, those that bring
- * nothing new and those past ten (decision of the import, points 13 and 21); never a promise the instance does not keep. On a saved expense, only
- * once captures are added: what they brought, and what it will keep of them all, those kept before included (point 19).
+ * The captures the expense will not keep, once read into one order: all of them on an instance without images, else those that bring nothing new
+ * and those past ten (decision of the import, points 13 and 21); all kept, nothing is said. On a saved expense, only once captures are added: what
+ * they brought, and what it will not keep of them all, those kept before included (point 19).
  */
 function KeptNotes({ captures, photos, state }: { readonly captures: TicketCaptures; readonly photos: boolean; readonly state: FormState }) {
   const { reading } = captures;
@@ -457,7 +449,9 @@ function KeptNotes({ captures, photos, state }: { readonly captures: TicketCaptu
   if (note.kind === 'disabled') {
     lines.push(note.count === 1 ? m.ticket_kept_disabled_one() : m.ticket_kept_disabled());
   } else {
-    lines.push(note.kept === 0 ? m.ticket_kept_none() : note.kept === 1 ? m.ticket_kept_one() : m.ticket_kept({ count: String(note.kept) }));
+    if (note.kept === 0) {
+      lines.push(m.ticket_kept_none());
+    }
     if (note.useless.length > 0) {
       const [rank] = note.useless;
       lines.push(

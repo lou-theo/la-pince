@@ -106,3 +106,16 @@ export function keptSections(order: readonly Member[], probable: readonly Member
     others: order.filter((member) => !kept.has(member.id)),
   };
 }
+
+/**
+ * What the one button of a group of members does: « Tous » checks them all; as soon as someone else than me is checked there, « Effacer » unchecks
+ * them, never me, whom only my own avatar unchecks.
+ */
+export function groupChoice(
+  members: readonly MemberId[],
+  checked: readonly MemberId[],
+  me: MemberId,
+): { readonly type: 'checkAll' | 'uncheckAll'; readonly members: readonly MemberId[] } {
+  const others = members.filter((member) => member !== me);
+  return others.some((member) => checked.includes(member)) ? { type: 'uncheckAll', members: others } : { type: 'checkAll', members };
+}

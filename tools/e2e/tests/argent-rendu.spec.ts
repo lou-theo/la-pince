@@ -5,7 +5,7 @@ import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, enterExpense, fillField, openAs, synced, test, wake } from './app.ts';
 
 // A phone, whose sheet lays its buttons over the links that open it.
-test.use({ viewport: { width: 390, height: 664 } });
+test.use({ viewport: { width: 390, height: 624 } });
 
 const between = ['Agathe', 'Basile', 'Capucine'];
 const opener = (page: Page) => page.getByRole('button', { name: 'Annulée ou remboursée ?' });
@@ -38,7 +38,7 @@ test('a part of an expense then all the rest given back offline bring the balanc
   await sheet.getByRole('button', { name: /^Ajouter un revenu de 40,01\s€$/ }).click();
   await expect(sheet).toBeHidden();
   expect(page.url()).toBe(detail);
-  await expect(page.getByRole('link', { name: /^40,01\s€ rendus$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^40,01\s€ rendus reste 59,99\s€$/ })).toBeVisible();
   await expect(page.getByText(/^reste 59,99\s€$/)).toBeVisible();
 
   await opener(page).click();
@@ -117,7 +117,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   }
   await page.keyboard.up('Enter');
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('link', { name: /^30,00\s€ rendus$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^30,00\s€ rendus reste 60,00\s€$/ })).toBeVisible();
   await expect(page.getByText(/^reste 60,00\s€$/)).toBeVisible();
   await synced(page);
 
@@ -149,7 +149,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   await expect(page.getByText(/^Pour « Luge », reste 40,00\s€$/)).toBeVisible();
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('40,00');
   await expect(page.getByRole('button', { name: 'Reçu par Basile', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();
+  await page.getByRole('button', { name: /^Ajouter le revenu/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Revenu' })).toBeVisible();
   await page.goBack();
   expect(page.url()).toBe(detail);

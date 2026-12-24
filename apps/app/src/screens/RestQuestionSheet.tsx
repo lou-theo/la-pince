@@ -68,14 +68,14 @@ function titleOf(view: GroupView, question: RestQuestion): string {
   }
 }
 
-function textOf(view: GroupView, question: RestQuestion): string {
+function textOf(view: GroupView, question: RestQuestion): string | undefined {
   switch (question.kind) {
     case 'dishes':
     case 'discounts':
       if (question.waiting === undefined) {
         return question.kind === 'dishes' && question.discounts ? m.rest_in_shares_discounts() : m.rest_in_shares();
       }
-      return question.missing.length === 0 ? m.rest_counts_once() : `${nothingYet(view, question.missing)}. ${m.rest_counts_once()}`;
+      return question.missing.length === 0 ? undefined : `${nothingYet(view, question.missing)}.`;
     case 'people':
       return m.rest_people_text({ amount: formatCents(question.amount), names: namesOf(view, question.members) });
     case 'rest':
@@ -148,9 +148,10 @@ export function RestQuestionSheet({ view, question, editing, count, onAnswer, on
     waiting: () => (leavesThem ? m.rest_leave_them() : m.rest_save_to_complete()),
     continue: () => (question.kind === 'rest' ? m.rest_correct() : m.rest_continue()),
   };
+  const text = textOf(view, question);
   return (
     <ConfirmSheet dialog={dialog} title={titleOf(view, question)} question busy={false} onClosed={onClosed}>
-      <p className={confirm.text}>{textOf(view, question)}</p>
+      {text === undefined ? null : <p className={confirm.text}>{text}</p>}
       {answersOf(question).map((answer, rank) => (
         <button
           key={answer}

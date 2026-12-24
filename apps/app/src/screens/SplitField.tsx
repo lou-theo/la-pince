@@ -2,9 +2,8 @@ import type { Member, MemberId } from '@la-pince/core';
 import type { ReactNode } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import type { ProbableMembers } from '../model/members.ts';
-import { centsToInput, formatCents } from '../model/money.ts';
-import { eachShare, type FormAction, type FormErrors, type FormState } from '../model/operationForm.ts';
+import { groupChoice, type ProbableMembers } from '../model/members.ts';
+import type { FormAction, FormErrors, FormState } from '../model/operationForm.ts';
 import { splitError } from './FormFrame.tsx';
 import layout from './Layout.module.css';
 import grids from './MemberGrid.module.css';
@@ -26,7 +25,7 @@ interface SplitFieldProps {
   readonly onTouch?: () => void;
 }
 
-/** Who shares an expense: a grid of avatars to check, each equal share beside, in one grid or in two sections. */
+/** Who shares an expense: a grid of avatars to check, or two sections of them, one button for each checking or clearing its members. */
 export function SplitField({ view, members, state, errors, shortName, dispatch, splitId, sections, onTouch }: SplitFieldProps): ReactNode {
   const error = splitError(errors, state);
   const errorId = `${splitId}-error`;
@@ -34,6 +33,18 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
     onTouch?.();
   };
   const titleIds = { probable: `${splitId}-probable`, others: `${splitId}-others` };
+  const choice = (shown: readonly Member[], labelledBy?: string) => (
+    <GroupChoice
+      view={view}
+      members={shown}
+      checked={state.checked}
+      onChoose={(action) => {
+        touch();
+        dispatch(action);
+      }}
+      {...(labelledBy === undefined ? {} : { labelledBy })}
+    />
+  );
   const grid = (shown: readonly Member[], labelledBy?: string) => (
     <MemberGrid
       view={view}
@@ -52,39 +63,25 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
       <legend className={layout.visuallyHidden}>{m.form_for_whom()}</legend>
       <div className={styles.splitHead}>
         <span className={styles.forWhom}>{m.form_for_whom_count({ checked: String(state.checked.length), members: String(members.length) })}</span>
-        <button
-          className={styles.quick}
-          type="button"
-          onClick={() => {
-            touch();
-            dispatch({ type: 'checkAll', members: members.map((member) => member.id) });
-          }}
-        >
-          {m.form_check_all()}
-        </button>
-        <button
-          className={styles.quick}
-          type="button"
-          onClick={() => {
-            touch();
-            dispatch({ type: 'uncheckAll' });
-          }}
-        >
-          {m.form_uncheck_all()}
-        </button>
-        <Status state={state} />
+        {sections === undefined ? choice(members) : null}
       </div>
       {sections === undefined ? (
         grid(members)
       ) : (
         <>
-          <p id={titleIds.probable} className={grids.sectionTitle}>
-            {m.form_probable_members()}
-          </p>
+          <div className={styles.sectionHead}>
+            <p id={titleIds.probable} className={grids.sectionTitle}>
+              {m.form_probable_members()}
+            </p>
+            {choice(sections.probable, titleIds.probable)}
+          </div>
           {grid(sections.probable, titleIds.probable)}
-          <p id={titleIds.others} className={grids.sectionTitle}>
-            {m.form_other_members()}
-          </p>
+          <div className={styles.sectionHead}>
+            <p id={titleIds.others} className={grids.sectionTitle}>
+              {m.form_other_members()}
+            </p>
+            {choice(sections.others, titleIds.others)}
+          </div>
           {grid(sections.others, titleIds.others)}
         </>
       )}
@@ -97,18 +94,35 @@ export function SplitField({ view, members, state, errors, shortName, dispatch, 
   );
 }
 
-/** Next to “For whom”: each equal share; a customized split says its shares in its card. */
-function Status({ state }: { readonly state: FormState }) {
-  const each = eachShare(state);
-  const text =
-    each === undefined
-      ? ''
-      : each.low === each.high
-        ? m.form_each({ amount: formatCents(each.low) })
-        : m.form_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });
+/** The one button of a group of members, « Tous » or « Effacer » (`groupChoice`); `labelledBy`, the title of the group, which describes it. */
+export function GroupChoice({
+  view,
+  members,
+  checked,
+  onChoose,
+  labelledBy,
+}: {
+  readonly view: GroupView;
+  readonly members: readonly Member[];
+  readonly checked: readonly MemberId[];
+  readonly onChoose: (choice: ReturnType<typeof groupChoice>) => void;
+  readonly labelledBy?: string;
+}): ReactNode {
+  const choice = groupChoice(
+    members.map((member) => member.id),
+    checked,
+    view.me,
+  );
   return (
-    <span className={styles.status} aria-live="polite">
-      {text}
-    </span>
+    <button
+      className={styles.quick}
+      type="button"
+      {...(labelledBy === undefined ? {} : { 'aria-describedby': labelledBy })}
+      onClick={() => {
+        onChoose(choice);
+      }}
+    >
+      {choice.type === 'checkAll' ? m.form_check_all() : m.form_uncheck_all()}
+    </button>
   );
 }

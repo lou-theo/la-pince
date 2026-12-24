@@ -76,7 +76,7 @@ Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition
 
 « Relancer », dans le même encadré quand il manque quelque chose à quelqu'un d'autre que moi : section Rappels, Bouton.
 
-« Partager à N » (`sharedRest`, `ShareRestSheet.tsx`) : offert dans l'encadré quand plus personne ne manque, qu'aucun montant à part n'est à attribuer et qu'il reste de l'argent. Une feuille dit ce que chacun aurait et que la dépense comptera ; confirmer ajoute le reste en frais communs. La feuille se ferme d'elle-même si une synchro fait cesser ce cas.
+« Partager à N » (`sharedRest`, `ShareRestSheet.tsx`) : offert dans l'encadré quand plus personne ne manque, qu'aucun montant à part n'est à attribuer et qu'il reste de l'argent. Une feuille demande « Partager 4,70 € à 4 ? » ; confirmer ajoute le reste en frais communs. La feuille se ferme d'elle-même si une synchro fait cesser ce cas.
 
 Répartition (`waitingSplit`, `SplitView.tsx`) : les montants à part, « à attribuer » sous un rond « ? » quand personne ne les a pris, puis les participants qui ont un montant fixé ou à qui il manque quelque chose. La part de chacun d'un plat n'est dite que si elle tombe juste, les centimes restants ne se donnant qu'une fois la dépense complète.
 
@@ -108,7 +108,7 @@ L'étape de la répartition montre les champs des membres, ou à leur place « P
 
 Un montant à part ajouté ou changé depuis l'ouverture du formulaire est teinté (`itemChanged`).
 
-La feuille d'un montant à part accepte « Personne » sur toute dépense, dès l'ajout ; ce montant sort alors de ce que les autres se partagent à l'écran (`givenOf`).
+La feuille d'un montant à part peut n'avoir personne de coché, sur toute dépense, dès l'ajout ; ce montant sort alors de ce que les autres se partagent à l'écran (`givenOf`).
 
 L'emoji suggéré ne s'enregistre que si le titre a changé depuis l'ouverture : compléter une dépense ne lui en donne pas un qu'elle n'avait pas.
 
@@ -132,7 +132,7 @@ Aucune question à parts égales depuis l'étape de la dépense, ni en parts qua
 
 Aucune non plus quand des montants à part laissent un reste à partager et qu'aucun montant n'est tapé pour un membre : le reste est pour tous.
 
-Une répartition ouverte puis laissée telle quelle pose la question, son bouton disant « Ajouter » et non « Ajouter à parts égales ».
+Une répartition ouverte puis laissée telle quelle pose la question, depuis la seconde étape seulement ; revenu à la première, son bouton vert ajoute à parts égales, sans question.
 
 En parts, un montant à part à personne se partage ou s'attribue, sans pouvoir attendre : une part prend tout ce qui reste, et rien ne manquerait.
 
@@ -258,7 +258,7 @@ Les deux répondent par des nombres, jamais un nom (une seule personne manquante
 
 ### Bouton
 
-Repères : `RemindBox` (`WaitingLine.tsx`), `useReminder.ts`, `remindedText` (`src/model/reminders.ts`).
+Repères : `RemindBox` (`WaitingLine.tsx`), `useReminder.ts`, `remindedTexts` (`src/model/reminders.ts`).
 
 L'état se lit à l'ouverture du détail, quand ceux à qui il manque quelque chose changent, au retour du réseau et au retour au premier plan. Tant qu'il n'est pas connu, ou si sa lecture échoue, le bouton s'offre sans rien dire de plus.
 
@@ -272,9 +272,9 @@ Personne de joignable : pas de bouton, l'encadré dit qui prévenir autrement. P
 
 Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous ceux qu'il nomme sont dans le même cas. Nommés, ils se disent sans accord (« Rappel envoyé aujourd'hui »), l'app ne connaissant pas leur genre.
 
-Ceux qui ont coupé les rappels (`remindersOff`) comptent avec ceux qui n'ont pas les notifications, comme personnes que la relance n'atteint pas ; dès qu'il y en a un, l'encadré dit « ne reçoit pas les rappels » (« 1 ne reçoit pas les rappels », « …, 2 sans rappels ») plutôt que « n'a pas activé les notifications », faux pour lui, sans dire lequel des deux cas.
+Ceux qui ont coupé les rappels (`remindersOff`) comptent avec ceux qui n'ont pas les notifications, comme personnes que la relance n'atteint pas ; dès qu'il y en a un, l'encadré dit « ne reçoit pas les rappels » (« 1 ne reçoit pas les rappels », ou « 2 sans rappels » sous la ligne de ceux qui ont été relancés) plutôt que « n'a pas activé les notifications », faux pour lui, sans dire lequel des deux cas.
 
-Hors ligne, le bouton est grisé et le dit : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
+Hors ligne, le bouton est grisé, sans phrase à lui : la ligne « Hors ligne » du groupe le dit à la première lecture qui échoue. Une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
 
 Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
 

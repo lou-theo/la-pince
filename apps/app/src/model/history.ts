@@ -429,19 +429,14 @@ function deletionAs(current: Operation, deletionOf: DeletionOf): Deletion | unde
 export interface Restoration extends EnteredChange {
   /** The number of the version restored, as the history gives it. */
   readonly number: number;
-  /** Who wrote the version restored, and when. */
-  readonly author: MemberId | undefined;
-  readonly recordedAt: string | undefined;
   readonly kind: Kind;
   /**
    * What restoring it changes to the current version, for who I am, the emoji compared as shown; to an operation deleted, what it changes to the
    * last version before the deletion, my share starting from 0.
    */
   readonly diff: RevisionDiff;
-  /** Its amount as entered, before discounts. */
-  readonly total: Cents;
-  /** The deletion it undoes, when the operation is deleted: who deleted it. */
-  readonly deletion: { readonly author: MemberId | undefined } | undefined;
+  /** The operation is deleted: restoring undoes its deletion. */
+  readonly deleted: boolean;
   /** The version restored is an expense to complete: brought back, it stays out of the accounts. */
   readonly toComplete: boolean;
   /** It is the last version before the deletion of a deleted operation: restoring it brings the operation back as it was. */
@@ -483,14 +478,11 @@ export function restoration(
   const diff: RevisionDiff = { ...compareRevisions(shown(lastLive), shown(source), member), kind, myShare, myPayment };
   return {
     number: index + 1,
-    author: source.author,
-    recordedAt: source.recordedAt,
     kind: source.entry.kind,
     diff,
     ...enteredChange(lastLive, source, diff),
     toComplete: toComplete(source),
-    total: amountOf(source),
-    deletion: deleted ? { author: current.author } : undefined,
+    deleted,
     latest: deleted && lastLive.revisionId === source.revisionId,
     source,
     current: current.revisionId,

@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, fillTitle, openAs, openTab, synced, test } from './app.ts';
+import { appUrl, balances, cents, fillTitle, leaveMeOut, openAs, openTab, synced, test } from './app.ts';
 
 test('an expense in version 2 written through the API shows its separate amounts and its payers, with balances equal to the core’s to the cent, and opens in the form with its payers', async ({
   page,
@@ -235,23 +235,24 @@ test('a discount typed on the screen for one member is saved below zero, shows w
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Pizzas du code promo');
   await page.getByLabel('Montant', { exact: true }).fill('30');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await page.getByRole('button', { name: 'Montant à part ou remise' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remise', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Remise' });
   await expect(sheet.getByText('Pour qui · 3')).toBeVisible();
   await sheet.getByLabel('Quoi (facultatif)', { exact: true }).fill('Code promo');
   await sheet.getByLabel('Montant', { exact: true }).fill('15');
-  await sheet.getByRole('button', { name: 'Personne', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Effacer', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
   await sheet.getByRole('button', { name: 'Capucine', exact: true }).click();
   await expect(sheet.getByText(/^15,00\s€ de moins pour Capucine$/u)).toBeVisible();
   await sheet.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByText(/^15,00\s€ payés par moi · /u)).toBeVisible();
+  await expect(page.getByText(/^15,00\s€ payés$/u)).toBeVisible();
   await expect(page.getByLabel('Part de Capucine')).toHaveText('\u22125,00');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pizzas du code promo' })).toBeVisible();

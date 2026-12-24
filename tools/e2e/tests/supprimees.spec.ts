@@ -48,10 +48,7 @@ test('an expense deleted in one browser, opened and restored offline in another,
   await expect(second.getByRole('link', { name: /^Supprimée par Agathe/ })).toBeVisible();
   await second.getByRole('button', { name: 'Restaurer', exact: true }).click();
   const sheet = second.getByRole('dialog', { name: 'Restaurer « Raclette du jeudi » ?' });
-  await expect(sheet.getByText(/^La dépense revient/)).toHaveText(
-    /^La dépense revient telle qu'Agathe l'avait laissée avant de la supprimer \(version 1, 30,00\s€\), et compte de nouveau dans les soldes\.$/,
-  );
-  await expect(sheet.getByText(/^Ma part 0,00\s€.*10,00\s€$/)).toBeVisible();
+  await expect(sheet.getByText('Ma part', { exact: true }).locator('..')).toHaveText(/^Ma part0,00\s€.*10,00\s€$/);
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(second.getByRole('heading', { level: 1, name: 'Dépense', exact: true })).toBeVisible();

@@ -1,9 +1,8 @@
 /* « À part », above the separate amounts. */
 .subtitle {
-  margin: 0;
-  color: var(--color-muted);
+  margin: 0 var(--space-1);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Under a name: the description of a separate amount and each one's part of it, or a member's part of them. */
@@ -23,8 +22,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  margin-top: var(--space-1);
-  color: var(--color-muted);
+  margin: var(--space-1) var(--space-1) 0;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
@@ -33,11 +31,12 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .totalColumn {
   flex: none;
+  color: var(--color-muted);
 }
 
 /* A member's shares or amount typed, grey before their total. */

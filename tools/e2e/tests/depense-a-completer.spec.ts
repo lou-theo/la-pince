@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, openAs, openTab, synced, test, wake } from './app.ts';
+import { appUrl, balances, expectLeft, openAs, openTab, synced, test, wake } from './app.ts';
 
 test('an expense to complete shows on both phones without changing a balance, then counts to the cent once nothing is missing', async ({
   page,
@@ -76,7 +76,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await context.setOffline(true);
   await openTab(other, 'Dépenses');
   await other.getByRole('link', { name: /^Bar du port/ }).click();
-  await expect(other.getByText(/^Il reste 45,10\s€ à attribuer\. Il manque Agathe et moi\.$/)).toBeVisible();
+  await expectLeft(other, '45,10', 'Il manque Agathe et moi.');
   await expect(other.getByRole('link', { name: 'Compléter' })).toBeVisible();
 
   await write(2, { Basile: 1_490, Agathe: 1_790, Capucine: 2_720 });
@@ -92,7 +92,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await context.setOffline(false);
   await wake(other);
   await expect(other.getByRole('link', { name: 'Compléter' })).toHaveCount(0);
-  await expect(other.getByText(/à attribuer/)).toHaveCount(0);
+  await expect(other.getByText('Reste à attribuer')).toHaveCount(0);
   expect(await balances(other)).toStrictEqual(counted);
   await context.close();
 });

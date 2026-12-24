@@ -5,7 +5,7 @@ import { Link } from 'wouter';
 import { m } from '../i18n/paraglide/messages.js';
 import type { WaitingExpense, WaitingIncome } from '../model/group.ts';
 import { formatCents } from '../model/money.ts';
-import { remindedText } from '../model/reminders.ts';
+import { remindedTexts } from '../model/reminders.ts';
 import { Chevron } from './Chevron.tsx';
 import styles from './Operations.module.css';
 import { useReminder } from './useReminder.ts';
@@ -13,6 +13,8 @@ import { type GroupView, joinNames, meLast, shortName } from './view.ts';
 
 // Those who miss something are named up to two, and counted past that.
 const MAX_NAMED = 2;
+
+const NO_NOTES: readonly string[] = [];
 
 const namesOf = (view: GroupView, members: readonly MemberId[]) =>
   joinNames(meLast(view, members).map((member) => shortName(view, member, 'object')));
@@ -22,7 +24,7 @@ export function WaitingLine({ view, operation }: { readonly view: GroupView; rea
   return <p className={styles.waiting}>{waitingText(view, operation.completion, false)}</p>;
 }
 
-/** What the box of an expense to complete offers to do: `share` what is left, which is then all the expense misses, or `remind` those who miss something. */
+/** What the block of an expense to complete offers to do: `share` what is left, which is then all the expense misses, or `remind` those who miss something. */
 interface WaitingAction {
   readonly kind: 'share' | 'remind';
   readonly label: string;
@@ -48,7 +50,7 @@ function NoticeButton({ kind, label, onClick, disabled, onFocusLost }: WaitingAc
   return (
     <button
       ref={button}
-      className={kind === 'remind' ? styles.remind : styles.noticeAction}
+      className={kind === 'remind' ? styles.remind : styles.shareRest}
       type="button"
       aria-haspopup={kind === 'share' ? 'dialog' : undefined}
       aria-disabled={disabled}
@@ -61,53 +63,46 @@ function NoticeButton({ kind, label, onClick, disabled, onFocusLost }: WaitingAc
 
 /**
  * Over the split of an expense to complete as it is now: what is left to give out and who has nothing yet, by name up to two, or how to settle what
- * nobody's turn would. `note` is said under it, and aloud when it changes.
+ * nobody's turn would. `notes` are said under it, a line each, and aloud when they change.
  */
 export function WaitingBox({
   view,
   operation,
   action,
-  note,
+  notes = NO_NOTES,
 }: {
   readonly view: GroupView;
   readonly operation: WaitingExpense;
   readonly action?: WaitingAction | undefined;
-  readonly note?: string | undefined;
+  readonly notes?: readonly string[];
 }): ReactNode {
   const { left, missing } = operation.completion;
-  const amount = formatCents(left);
-  const text =
-    left === 0
-      ? waitingText(view, operation.completion, true)
-      : missing.length === 0
-        ? m.operation_left({ amount })
-        : missing.length === 1 && missing[0] === view.me
-          ? m.operation_left_missing_me({ amount })
-          : missing.length <= MAX_NAMED
-            ? m.operation_left_missing({ amount, names: namesOf(view, missing) })
-            : (missing.includes(view.me) ? m.operation_left_missing_many_me : m.operation_left_missing_many)({
-                amount,
-                count: String(missing.length),
-              });
-  const [before = '', after] = text.split(amount);
+  const who =
+    missing.length === 0
+      ? undefined
+      : missing.length === 1 && missing[0] === view.me
+        ? m.operation_missing_me()
+        : missing.length <= MAX_NAMED
+          ? m.operation_missing({ names: namesOf(view, missing) })
+          : (missing.includes(view.me) ? m.operation_missing_many_me : m.operation_missing_many)({ count: String(missing.length) });
   return (
-    <div className={`${styles.notice ?? ''} ${(action?.kind === 'share' ? styles.toShare : styles.toComplete) ?? ''}`}>
-      <div className={styles.noticeText}>
-        <p>
-          {after === undefined ? (
-            text
-          ) : (
-            <>
-              {before}
-              <strong>{amount}</strong>
-              {after}
-            </>
-          )}
-        </p>
+    <div className={styles.left}>
+      <div className={styles.leftText}>
+        {left === 0 ? (
+          <p>{waitingText(view, operation.completion, true)}</p>
+        ) : (
+          <>
+            <p className={styles.leftLabel}>{m.operation_left_label()}</p>
+            <p className={styles.leftAmount}>{formatCents(left)}</p>
+            {who === undefined ? null : <p>{who}</p>}
+          </>
+        )}
         {/* There before it says anything, so that a screen reader tells what comes in it. */}
-        <p className={styles.noticeNote} role="status">
-          {note}
-        </p>
+        <div className={styles.leftNote} role="status">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
       </div>
       {action === undefined ? null : <NoticeButton {...action} />}
     </div>
@@ -117,7 +112,8 @@ export function WaitingBox({
 /**
  * The box of an expense someone misses something in, with « Relancer » for those but who I am (decision `docs/decisions/depense-a-completer.md`,
  * points 42 to 46): never refused to who touches it, it says who already had their reminder today. Not offered for a version still in the outbox, which
- * the server does not know, nor on an instance without notifications, nor when nobody has them on.
+ * the server does not know, nor on an instance without notifications, nor when nobody has them on. Offline, the button is off without a word:
+ * the line « Hors ligne » of the group says why, from the next reading that fails.
  */
 export function RemindBox({
   view,
@@ -136,18 +132,24 @@ export function RemindBox({
   }
   if (!view.edit.online) {
     const action = { kind: 'remind', label: m.remind_submit(), onClick: ask, disabled: true, onFocusLost } as const;
-    return <WaitingBox view={view} operation={operation} note={m.remind_offline()} action={action} />;
+    return <WaitingBox view={view} operation={operation} action={action} />;
   }
   const named = missing.length <= MAX_NAMED ? { names: namesOf(view, others), count: others.length } : undefined;
-  const note =
-    outcome === 'failed' ? m.remind_failed() : outcome === 'changed' ? m.remind_changed() : state && remindedText(state, outcome === 'sent', named);
+  const notes =
+    outcome === 'failed'
+      ? [m.remind_failed()]
+      : outcome === 'changed'
+        ? [m.remind_changed()]
+        : state === undefined
+          ? []
+          : remindedTexts(state, outcome === 'sent', named);
   // Greyed once my touch leaves nobody to remind today, not before: who touches is told rather than refused.
   const done = (outcome === 'sent' || outcome === 'nobody') && state?.remindedToday === state?.reachable;
   return (
     <WaitingBox
       view={view}
       operation={operation}
-      note={note}
+      notes={notes}
       action={
         state?.reachable === 0
           ? undefined
@@ -184,7 +186,7 @@ export function missingText(view: GroupView, missing: Completion['missing']): st
 export function AwaitingLine({ expense }: { readonly expense: WaitingIncome['awaiting'] }): ReactNode {
   return (
     <Link className={styles.waiting} href={`/operations/${expense.id}`}>
-      <span className={styles.revisionText}>{m.operation_awaiting_text({ title: expense.title })}</span>
+      <span className={styles.leadText}>{m.operation_awaiting_text({ title: expense.title })}</span>
       <Chevron />
     </Link>
   );

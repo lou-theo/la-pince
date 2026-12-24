@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
+import { appUrl, balances, cents, expectLeft, expectVersions, leaveMeOut, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
@@ -31,14 +31,13 @@ test('an expense with a receipt: the order read on an invented capture fills the
   // A receipt fills an expense: the title stays, the band of the captures in the place of the card.
   await expect(typeTab(page, 'Dépense')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: /^Remplir depuis un ticket/ })).toHaveCount(0);
-  await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
-  // The local server keeps images: the capture will be kept with the expense.
-  await expect(page.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeVisible();
+  // The local server keeps images: nothing says the capture would not be kept with the expense.
+  await expect(page.getByText(/pas gardée/)).toHaveCount(0);
 
   // Three of the group, checked after the reading: the fees read follow them.
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
@@ -268,7 +267,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
@@ -285,7 +284,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   const question = page.getByRole('dialog', { name: 'Il reste 4 plats à attribuer' });
   await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
   // Everything but her burger and the fees, which are nothing of their own to the two others.
-  await expect(page.getByText(/^Il reste 45,80\s€ à attribuer\. Il manque Basile et Capucine\.$/)).toBeVisible();
+  await expectLeft(page, '45,80', 'Il manque Basile et Capucine.');
   await expectVersions(token, shownId(page), 1);
   expect(await balances(page)).toStrictEqual(before);
 

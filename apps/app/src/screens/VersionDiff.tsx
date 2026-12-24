@@ -5,7 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { formatDayShort } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { emojiName } from '../model/emojiPicker.ts';
-import { deletionsIn, type EnteredChange, shareBadges } from '../model/history.ts';
+import { deletionsIn, type EnteredChange, type ShareBadge, shareBadges } from '../model/history.ts';
 import { formatCents } from '../model/money.ts';
 import { type TagShift, tagShifts } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
@@ -46,14 +46,28 @@ export function fieldWord(field: ChangedField, kind: Kind): string {
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
+const BADGE_WORDS = { share: m.history_my_share, received: m.history_received, sent: m.history_sent };
+
 /** What a version did to my share, on a reimbursement to what I sent and received, on an income to what I received too, each where it moved. */
 export function ShareBadges({ diff, kind }: { readonly diff: RevisionDiff; readonly kind: Kind }): ReactNode {
   return shareBadges(diff, kind).map((badge) => (
     <p key={badge.kind} className={styles.badge}>
-      {{ share: m.history_my_share, received: m.history_received, sent: m.history_sent }[badge.kind]()}{' '}
-      {badge.before === undefined ? null : <Becomes before={formatCents(badge.before)} />}
+      {BADGE_WORDS[badge.kind]()} {badge.before === undefined ? null : <Becomes before={formatCents(badge.before)} />}
       {formatCents(badge.after)}
     </p>
+  ));
+}
+
+/** The same on the sheet that restores a version, each a figure that leads it: its words small above, the former amount struck before the new one. */
+export function ShareFigures({ badges }: { readonly badges: readonly ShareBadge[] }): ReactNode {
+  return badges.map((badge) => (
+    <div key={badge.kind}>
+      <p className={styles.figureLabel}>{BADGE_WORDS[badge.kind]()}</p>
+      <p className={styles.figure}>
+        {badge.before === undefined ? null : <Becomes before={formatCents(badge.before)} struck />}
+        <strong className={styles.figureAfter}>{formatCents(badge.after)}</strong>
+      </p>
+    </div>
   ));
 }
 
@@ -72,22 +86,28 @@ function Becomes({ before, struck = false }: { readonly before: ReactNode; reado
 
 /**
  * One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts; `entered`, how
- * the split reads with an expense to complete on either side.
+ * the split reads with an expense to complete on either side. `oneLine`, on the sheet that restores a version: a value on the line of its field;
+ * `mineSaid`, a figure above says what I paid or my share, which then has no line.
  */
 export function FieldDiff({
   view,
   change,
   kind,
   entered,
+  oneLine = false,
+  mineSaid = false,
 }: {
   readonly view: GroupView;
   readonly change: FieldChange;
   readonly kind: Kind;
   readonly entered: EnteredChange['entered'];
+  readonly oneLine?: boolean;
+  readonly mineSaid?: boolean;
 }): ReactNode {
   const label = capitalized(fieldWord(change.field, kind));
+  const othersOnly = (members: readonly MemberAmounts[]) => (mineSaid ? members.filter(({ member }) => member !== view.me) : members);
   const shift = (before: ReactNode, after: ReactNode) => (
-    <div className={styles.field}>
+    <div className={oneLine ? `${styles.field ?? ''} ${styles.oneLine ?? ''}` : styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
       <span className={styles.shift}>
         <Becomes before={before} struck />
@@ -127,12 +147,21 @@ export function FieldDiff({
       return shift(shown(change.before), shown(change.after));
     }
     case 'payers':
-      return <Members view={view} label={label} members={change.members} added={[]} removed={[]} />;
+      // The figures say what I paid or received of a reimbursement or an income, not what I paid of an expense.
+      return <Members view={view} label={label} members={kind === 'expense' ? change.members : othersOnly(change.members)} added={[]} removed={[]} />;
     case 'split':
       return (
         <>
           {change.participants === undefined ? null : <Participants view={view} participants={change.participants} />}
-          <Members view={view} label={label} members={change.members} added={change.addedItems} removed={change.removedItems} entered={entered} />
+          <Members
+            view={view}
+            label={label}
+            // The amounts fixed of an expense to complete are not the share the figures say.
+            members={entered === undefined ? othersOnly(change.members) : change.members}
+            added={change.addedItems}
+            removed={change.removedItems}
+            entered={entered}
+          />
         </>
       );
     case 'captures':
@@ -214,7 +243,7 @@ function Participants({
 
 /**
  * The members whose amount moved, who I am first, then the separate amounts added and removed; `entered`, the amounts fixed rather than the shares,
- * none being said as such, and what becomes of the sharing of the rest. Nothing when only who takes part changed.
+ * none being said as such, and what becomes of the sharing of the rest. Nothing when only who takes part changed, or only my amount said elsewhere.
  */
 function Members({
   view,
@@ -231,7 +260,7 @@ function Members({
   readonly removed: readonly EntryItem[];
   readonly entered?: EnteredChange['entered'] | undefined;
 }) {
-  if (entered !== undefined && entered.weights === undefined && members.length + added.length + removed.length === 0) {
+  if (entered?.weights === undefined && members.length + added.length + removed.length === 0) {
     return null;
   }
   const amountText = (amount: number) => (entered !== undefined && amount === 0 ? m.history_no_amount() : formatCents(amount));

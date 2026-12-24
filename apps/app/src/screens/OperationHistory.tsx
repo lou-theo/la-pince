@@ -71,18 +71,15 @@ export function OperationHistory({
     );
   }
   const { kind, entries } = history;
-  const [latest] = entries;
   return (
     <>
       {back({ expense: m.history_back_expense, reimbursement: m.history_back_reimbursement, income: m.history_back_income }[kind]())}
       {/* Until the phone has read every version, it knows the current one alone, which numbers would call the first. */}
-      {!view.historyComplete || latest === undefined ? (
+      {!view.historyComplete || entries.length === 0 ? (
         <p className={layout.muted}>{m.history_incomplete()}</p>
       ) : (
         <div className={styles.history}>
-          <p className={styles.header}>
-            {m.history_header({ title: history.title, amount: formatCents(history.total), number: String(latest.number) })}
-          </p>
+          <p className={styles.header}>{m.history_header({ title: history.title, amount: formatCents(history.total) })}</p>
           <ol className={styles.thread}>
             {entries.map((entry) => (
               <Version

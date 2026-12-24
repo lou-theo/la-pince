@@ -33,7 +33,7 @@ import {
   typedSum,
   unassignedRest,
 } from './operationForm.ts';
-import { itemEach, splitHeading, splitSummary } from './split.ts';
+import { itemEach, splitHeading } from './split.ts';
 
 const alice = memberIdSchema.parse('alice');
 const bob = memberIdSchema.parse('bob');
@@ -123,18 +123,12 @@ describe('a separate amount', () => {
     expect(provisionalEffect(state)).toStrictEqual(saved(state));
   });
 
-  it('says the rest and each one’s part of it, the total beside the lines, and in the card its label, amount and members', () => {
+  it('says the rest and each one’s part of it, the total beside the lines', () => {
     const state = resto();
     expect(splitHeading(state)).toStrictEqual({ kind: 'left', amount: 9_600, count: 4, each: 2_400 });
     expect(itemEach('28', 3)).toBe(933);
     expect(itemEach('28,', 3)).toBeUndefined();
     expect(itemEach('28', 0)).toBeUndefined();
-    expect(splitSummary(state)).toStrictEqual({
-      items: { kind: 'one', label: 'Bouteille', amount: '28,00', count: 3, discount: false },
-      lines: { kind: 'amounts', typed: 0, rest: true },
-    });
-    expect(splitSummary(apply(state, item('5', [dave])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 0 } });
-    expect(splitSummary(apply(forFour('124'), item('28', [alice])))).toMatchObject({ items: { kind: 'one', label: undefined } });
     // Every line typed and making the total with it: each their own amount.
     expect(splitHeading(apply(state, ...typed([alice, '24'], [bob, '24'], [carol, '24'], [dave, '24'])))).toStrictEqual({ kind: 'eachOwn' });
   });
@@ -203,7 +197,6 @@ describe('a separate amount', () => {
     });
     // The rest by shares: 96,00 in 5 shares, 19,20 each.
     expect(splitHeading(state)).toStrictEqual({ kind: 'weights', weights: '5', perShare: 1_920, rest: 9_600 });
-    expect(splitSummary(state)).toMatchObject({ lines: { kind: 'weights', weights: '5' } });
     expect(entryOf(apply(state, { type: 'tab', mode: 'amounts' }))).toMatchObject({ lines: [{ member: alice, amount: 3_000 }, {}, {}, {}] });
   });
 
@@ -243,6 +236,7 @@ describe('a separate amount', () => {
     // A separate amount under a cent each leaves a member checked with nothing at all: a share at 0, never left out silently.
     const tiny = apply(
       expense(),
+      { type: 'uncheckAll', members: four },
       { type: 'checkAll', members: [alice, bob, carol] },
       { type: 'amount', value: '0,02' },
       { type: 'tab', mode: 'amounts' },
@@ -265,7 +259,7 @@ describe('a separate amount', () => {
     const emptied = apply(forFour('40'), item('10', [alice]), { type: 'toggle', member: alice });
     expect(emptied.items).toHaveLength(1);
     expect(readEntry(emptied)).toStrictEqual({ ok: false, errors: { items: { 0: 'empty' } } });
-    expect(apply(resto(), { type: 'uncheckAll' }).items).toStrictEqual([{ label: ' Bouteille ', amount: '28', members: [] }]);
+    expect(apply(resto(), { type: 'uncheckAll', members: four }).items).toStrictEqual([{ label: ' Bouteille ', amount: '28', members: [] }]);
     // An amount that cannot be read, which the sheet never gives.
     expect(readEntry({ ...forFour('40'), items: [{ label: '', amount: '1,234', members: [alice] }] })).toStrictEqual({
       ok: false,
@@ -277,10 +271,7 @@ describe('a separate amount', () => {
     const state: FormState = { ...forFour('40'), items: [{ label: 'Pain', amount: '3,', members: [alice] }] };
     expect(typedSum(state)).toBe(0);
     expect(sharesOf(provisionalEffect(state))).toStrictEqual({ [alice]: 1_000, [bob]: 1_000, [carol]: 1_000, [dave]: 1_000 });
-    expect(splitSummary(state)).toMatchObject({ items: { kind: 'one', label: 'Pain', amount: '0,00' } });
-    expect(splitSummary(apply(state, { type: 'tab', mode: 'weights' }, ...weighed([alice, '1,'], [bob, '2'])))).toMatchObject({
-      lines: { kind: 'weights', weights: '4' },
-    });
+    expect(splitHeading(apply(state, { type: 'tab', mode: 'weights' }, ...weighed([alice, '1,'], [bob, '2'])))).toMatchObject({ weights: '4' });
   });
 
   it('refuses without a total a sum above the largest total', () => {
@@ -313,10 +304,6 @@ describe('« Partager à N »', () => {
     expect(splitHeading(shared)).toStrictEqual({ kind: 'eachOwn' });
     // 1,20 more for each: 16,10 / 19,10 / 13,70 / 16,60, as the mock-up says.
     expect(sharesOf(saved(shared))).toStrictEqual({ [alice]: 1_610, [bob]: 1_910, [carol]: 1_370, [dave]: 1_660 });
-    expect(splitSummary(shared)).toMatchObject({
-      items: { kind: 'one', label: undefined, amount: '4,80', count: 4 },
-      lines: { kind: 'amounts', rest: false },
-    });
   });
 
   it('does nothing while a line shares the rest, nothing is left, or the total cannot be read', () => {
@@ -324,7 +311,7 @@ describe('« Partager à N »', () => {
     expect(unassignedRest(apply(burgers(), { type: 'amount', value: '60,70' }))).toBeUndefined();
     expect(unassignedRest(apply(burgers(), { type: 'amount', value: '' }))).toBeUndefined();
     expect(unassignedRest(apply(burgers(), { type: 'tab', mode: 'weights' }))).toBeUndefined();
-    expect(unassignedRest(apply(forFour('10'), { type: 'uncheckAll' }))).toBeUndefined();
+    expect(unassignedRest(apply(forFour('10'), { type: 'uncheckAll', members: four }))).toBeUndefined();
     const state = apply(burgers(), { type: 'release', member: dave });
     expect(apply(state, { type: 'shareRest' })).toBe(state);
   });
@@ -335,6 +322,7 @@ describe('shares with decimals', () => {
   const shopping = () =>
     apply(
       expense(),
+      { type: 'uncheckAll', members: four },
       { type: 'checkAll', members: [alice, bob, carol] },
       { type: 'amount', value: '90' },
       { type: 'tab', mode: 'weights' },
@@ -415,6 +403,7 @@ describe('the examples of the version 2, entered in the form', () => {
   it('e2: shares of one and a half, as whole shares 3 / 3 / 2 in the version 1', () => {
     const state = apply(
       expense('e2', carol),
+      { type: 'uncheckAll', members: four },
       { type: 'checkAll', members: [alice, bob, carol] },
       { type: 'amount', value: '10,01' },
       { type: 'tab', mode: 'weights' },
@@ -817,16 +806,6 @@ describe('a discount', () => {
     const checked = apply(state, { type: 'toggle', member: bob });
     expect(checked.checked).toStrictEqual([alice, dave, bob]);
     expect(checked.items).toStrictEqual([{ label: '', amount: '4', members: [alice, dave], discount: true }]);
-  });
-
-  it('is said as a discount in the card of the split, alone or among several', () => {
-    const promo = apply(forFour('20'), discount('15', four, 'Code promo'));
-    expect(splitSummary(promo)).toStrictEqual({
-      items: { kind: 'one', label: 'Code promo', amount: '15,00', count: 4, discount: true },
-      lines: { kind: 'amounts', typed: 0, rest: true },
-    });
-    expect(splitSummary(apply(promo, discount('1', [alice])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 2 } });
-    expect(splitSummary(apply(promo, item('3', [alice])))).toMatchObject({ items: { kind: 'several', count: 2, discounts: 1 } });
   });
 });
 

@@ -312,7 +312,7 @@ describe('withReading', () => {
     expect(apply(byHand, { type: 'takeReceiptAmount' }).amount).toBe('57,18');
     expect(totalBanner(apply(first, { type: 'equalize' }))?.amount).toStrictEqual({ kind: 'receipt' });
     // A promo nobody has took nothing off; one that cannot be read either; nor does one when the amount is empty or not above it.
-    expect(apply(first, { type: 'uncheckAll' }, { type: 'removeItem', index: 7 }).amount).toBe('65,18');
+    expect(apply(first, { type: 'uncheckAll', members: four }, { type: 'removeItem', index: 7 }).amount).toBe('65,18');
     const unreadable = apply(first, { type: 'item', index: 7, item: { ...lineAt(first, 7), amount: '8x' } });
     expect(
       apply({ ...unreadable, receipt: { ...unreadable.receipt, dismissed: [], amount: '65,18' } }, { type: 'removeItem', index: 7 }).amount,
@@ -479,7 +479,7 @@ describe('a read discount changed by hand (decision of the import, point 13)', (
     const opened = readAgain(apply(first, { type: 'openItem', index }), ['p', 'r']).state;
     expect([opened.amount, payersTotal(opened), opened.receipt?.amount]).toStrictEqual(['20,00', 2000, '20,00']);
     // For nobody, it took nothing off what was paid: the amount stays the reading's, as for a promo never changed.
-    const nobody = apply(promoChanged().state, { type: 'uncheckAll' });
+    const nobody = apply(promoChanged().state, { type: 'uncheckAll', members: four });
     expect(readAgain(nobody, ['p', 'r']).state.receipt?.amount).toBe('20,00');
   });
 

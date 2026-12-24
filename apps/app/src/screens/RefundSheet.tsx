@@ -8,7 +8,7 @@ import type { OperationView } from '../model/group.ts';
 import { chosenExpense, newIncome, type OperationFormAction, refundFields, resolveRefund } from '../model/incomeForm.ts';
 import { selectionOrder } from '../model/members.ts';
 import { formatCents } from '../model/money.ts';
-import { eachShare, type FormState, typedTotal } from '../model/operationForm.ts';
+import { typedTotal } from '../model/operationForm.ts';
 import { leftToRefund, refundedTotal, refundsOf } from '../model/refund.ts';
 import confirm from './ConfirmSheet.module.css';
 import { ConfirmSheet } from './ConfirmSheet.tsx';
@@ -17,7 +17,7 @@ import sheet from './Me.module.css';
 import form from './OperationForm.module.css';
 import { PayerCase, PayerSheet } from './PayerSheet.tsx';
 import split from './SplitStep.module.css';
-import { type GroupView, inGroupOrder, joinNames, meLast, shortName } from './view.ts';
+import { type GroupView, shortName } from './view.ts';
 
 /**
  * « Chalet : combien a été rendu ? », opened as it mounts: all that is left to give back on an expense, or a part of it, who received it and when,
@@ -132,11 +132,7 @@ export function RefundSheet({
             />
             <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
           </div>
-          <p className={form.note}>
-            {whole && left === 0
-              ? m.refund_nothing_left()
-              : (others.length === 0 ? m.refund_as_expense : m.refund_as_left)({ split: splitText(view, state) })}
-          </p>
+          {whole && left === 0 ? <p className={form.note}>{m.refund_nothing_left()}</p> : null}
           <QueueErrorLine error={frame.queueError} />
           <button
             className={`${sheet.submit ?? ''} ${confirm.submit ?? ''}`}
@@ -173,30 +169,4 @@ export function RefundSheet({
       />
     </>
   );
-}
-
-/** Who gets back what: « 30,00 € chacun pour Basile, Gaspard et moi », or each with their own share; their names alone until the amount reads. */
-function splitText(view: GroupView, state: FormState): string {
-  const { checked, shares } = state;
-  const ordered = meLast(
-    view,
-    inGroupOrder(view, checked, (member) => member),
-  );
-  const name = (member: (typeof checked)[number]) => shortName(view, member, 'object');
-  const each = eachShare(state);
-  if (shares !== undefined && each === undefined) {
-    return joinNames(
-      ordered.flatMap((member) => {
-        const share = shares.find((candidate) => candidate.member === member);
-        return share === undefined ? [] : [m.refund_split_member({ name: name(member), amount: formatCents(share.amount) })];
-      }),
-    );
-  }
-  const names = joinNames(ordered.map(name));
-  if (each === undefined) {
-    return names;
-  }
-  const high = formatCents(each.high);
-  const amount = each.low === each.high ? high : m.form_each_range({ low: formatCents(each.low), high });
-  return m.refund_split_for({ each: ordered.length === 1 ? amount : m.form_each({ amount }), names });
 }

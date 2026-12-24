@@ -11,6 +11,7 @@ import { useHoldUpdate } from '../update/appUpdate.ts';
 import { Box, FieldError } from './FormFrame.tsx';
 import { MemberGrid } from './MemberGrid.tsx';
 import formStyles from './OperationForm.module.css';
+import { GroupChoice } from './SplitField.tsx';
 import styles from './SplitStep.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { type GroupView, shortName as nameOf } from './view.ts';
@@ -186,24 +187,14 @@ export function ItemSheet({
         {discount ? <p className={styles.discountHint}>{m.form_discount_hint()}</p> : null}
         <div className={formStyles.splitHead}>
           <span className={formStyles.forWhom}>{m.form_item_for_whom({ count: String(draft.members.length) })}</span>
-          <button
-            className={formStyles.quick}
-            type="button"
-            onClick={() => {
-              choose(members.map((member) => member.id));
+          <GroupChoice
+            view={view}
+            members={members}
+            checked={draft.members}
+            onChoose={(choice) => {
+              choose(choice.type === 'checkAll' ? choice.members : draft.members.filter((member) => !choice.members.includes(member)));
             }}
-          >
-            {m.form_check_all()}
-          </button>
-          <button
-            className={formStyles.quick}
-            type="button"
-            onClick={() => {
-              choose([]);
-            }}
-          >
-            {m.form_uncheck_all()}
-          </button>
+          />
           <span className={formStyles.status} aria-live="polite">
             {each ?? ''}
           </span>

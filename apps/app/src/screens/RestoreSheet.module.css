@@ -1,39 +1,28 @@
-/* On the color of the screens, so that the card of the changes stands out as in the history. */
-.sheet {
-  background: var(--color-background);
-}
-
 .text {
   margin: 0;
 }
 
-/* The fields that change, unfolded as in the history, in one card. */
+/* What becomes of my share, straight on the sheet: the figures of a reimbursement side by side. */
+.shares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+
+/* The fields that change, unfolded as in the history, in one card on the color of the screens. */
 .changes {
   overflow: hidden;
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: var(--color-background);
+}
+
+/* My share alone changes: said above, nothing is left for the card. */
+.changes:empty {
+  display: none;
 }
 
 .changes > :first-child {
   border-top: 0;
-}
-
-.badges:empty {
-  display: none;
-}
-
-.badges > * {
-  margin: 0;
-}
-
-.badges > * + * {
-  margin-top: var(--space-2);
-}
-
-.notice {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 0.875rem;
 }
 
 .buttons {

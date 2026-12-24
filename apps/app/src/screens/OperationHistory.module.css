@@ -4,7 +4,7 @@
   gap: var(--space-4);
 }
 
-/* Title, amount and number of the current version, above the thread. */
+/* Title and amount of the current version, above the thread. */
 .header {
   margin: 0;
   color: var(--color-muted);
@@ -58,7 +58,7 @@
 }
 
 .dotUnfolded {
-  background: var(--color-highlight-text);
+  background: var(--color-text);
 }
 
 .card {
@@ -130,8 +130,7 @@ button.summary {
   margin: 0 var(--space-3) var(--space-3);
   padding: 0.375rem 0.625rem;
   border-radius: 0.625rem;
-  background: var(--color-highlight);
-  color: var(--color-highlight-text);
+  background: var(--color-mine);
   font-size: 0.8125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -150,6 +149,22 @@ button.summary {
   font-weight: 400;
 }
 
+/* On the sheet that restores a version: what becomes of my share. */
+.figureLabel {
+  composes: figureLabel from '../styles/shapes.module.css';
+}
+
+.figure {
+  composes: figure from '../styles/shapes.module.css';
+
+  font-size: 1.125rem;
+  font-weight: 400;
+}
+
+.figureAfter {
+  composes: figureLarge from '../styles/shapes.module.css';
+}
+
 /* A field unfolded: its name, then the former value struck and the new one. */
 .field {
   display: flex;
@@ -157,6 +172,18 @@ button.summary {
   gap: var(--space-1);
   padding: var(--space-3);
   border-top: 1px solid var(--color-border);
+}
+
+/* On the sheet that restores a version, the values at the end of the line of their field, under it when both do not fit. */
+.oneLine {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.oneLine .shift {
+  justify-content: flex-end;
+  margin-left: auto;
 }
 
 .fieldLabel {
@@ -270,7 +297,6 @@ button.summary {
 
 .sign {
   flex: none;
-  color: var(--color-highlight-text);
   font-weight: 700;
 }
 

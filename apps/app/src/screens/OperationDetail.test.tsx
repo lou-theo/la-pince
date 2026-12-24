@@ -165,7 +165,7 @@ describe('split of an operation opened', () => {
     expect(odd.heading).toBe('À parts égales · 15,00 € ou 15,01 € chacun');
   });
 
-  it('says what amounts typed for some leave to the others, the amount typed grey before the total', async () => {
+  it('says what amounts typed for some leave to the others, without repeating an amount typed equal to the total', async () => {
     const split = await splitOf({
       version: 1,
       kind: 'expense',
@@ -178,7 +178,7 @@ describe('split of an operation opened', () => {
       ],
     });
     expect(split.heading).toBe('Reste 25,00 € à 2');
-    expect(split.lines).toStrictEqual(['Moi20,00 €20,00 €', 'Alice12,50 €', 'Chloé12,50 €']);
+    expect(split.lines).toStrictEqual(['Moi20,00 €', 'Alice12,50 €', 'Chloé12,50 €']);
   });
 
   it('says amounts typed beside a separate amount by their sum, and names the one member of a separate amount', async () => {
@@ -196,7 +196,7 @@ describe('split of an operation opened', () => {
     });
     expect(split.heading).toBe('En montants · 32,50 €');
     expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe('Boissonspour Chloé6,00 €');
-    expect(split.lines).toStrictEqual(['Moi12,00 €12,00 €', 'Alice11,50 €11,50 €', 'Chloédont 6,00 € à part9,00 €15,00 €']);
+    expect(split.lines).toStrictEqual(['Moi12,00 €', 'Alice11,50 €', 'Chloédont 6,00 € à part9,00 €15,00 €']);
   });
 
   // 30,00 € for the three paid by Alice, a promo code of 15,00 € for Chloé alone: 15,00 € paid, Chloé's share -5,00 € (decision 14).
@@ -212,7 +212,7 @@ describe('split of an operation opened', () => {
   it('says the amount entered and what was paid, a discount without a minus, and what the expense owes a member whose share it outweighs', async () => {
     const split = await splitOf(discounted(['m3']));
     expect(spokenText(screen.getByRole('heading', { level: 2, name: 'Repas' }).closest('header') ?? document.body)).toBe(
-      'RepasMontant 30,00 €ven. 6 novembre 202615,00 € payés',
+      'RepasMontant 30,00 €ven. 6 novembre 202615,00 € payésPayé par Alice15,00 €',
     );
     expect(split.heading).toBe('Reste 30,00 € à 3 · 10,00 € chacun');
     expect(spokenText(screen.getByRole('list', { name: 'Montants à part' }))).toBe('Code promo remisepour Chloé15,00 €');
@@ -316,7 +316,7 @@ describe('a deleted operation opened', () => {
     // Who paid and the split of the version deleted; no line of who added or modified it.
     expect(spokenText(screen.getByText(spoken(/^Payé par/)).parentElement ?? document.body)).toBe('Payé par Alice38,50 €');
     expect([...screen.getByRole('list', { name: 'Part de chacun' }).children].map(spokenText)).toStrictEqual([
-      'Moi12,00 €12,00 €',
+      'Moi12,00 €',
       'Alicedont 3,00 € à part11,50 €14,50 €',
       'Chloédont 3,00 € à part9,00 €12,00 €',
     ]);
@@ -429,8 +429,6 @@ describe('an income opened', () => {
     const { user } = await openAsBruno(nextToken(), '/operations/op-refund', { more: [chalet, refund, refundDeleted] });
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer « Geste commercial » ?' });
-    expect(within(sheet).getByText(/^Le revenu revient tel que Chloé l'avait laissé avant de le supprimer/)).toBeDefined();
-    expect(within(sheet).getByText(/^Tout le groupe verra le revenu revenir/)).toBeDefined();
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     expect(await screen.findByText('Revenu restauré')).toBeDefined();
     expect(screen.getByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();

@@ -54,7 +54,8 @@ export function MemberGrid({ view, members, checked, shortName, onToggle, disabl
   );
 }
 
-function CheckIcon() {
+/** The tick of what is chosen, over the corner of its button. */
+export function CheckIcon(): ReactNode {
   return (
     <svg className={styles.check} viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="11" />

@@ -1,4 +1,4 @@
-/* Under the title, emoji bare, the one saved in a tinted round; the button that opens the picker last. */
+/* Under the title, emoji bare, the one saved ticked; the button that opens the picker last. */
 .row {
   display: flex;
   align-items: center;
@@ -20,8 +20,15 @@
   cursor: pointer;
 }
 
-.choice[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-background));
+/* An emoji chosen, its tick over its corner. */
+.chosen {
+  position: relative;
+  display: inline-flex;
+}
+
+.chosen > svg {
+  top: -0.5rem;
+  right: -0.5rem;
 }
 
 /* Nothing typed yet: the emoji the group uses most, greyed, until the first letter. */
@@ -137,15 +144,10 @@
   justify-content: center;
   height: 2.75rem;
   padding: 0;
-  border: 2px solid transparent;
+  border: none;
   border-radius: var(--radius);
   background: transparent;
   cursor: pointer;
-}
-
-.pick[aria-pressed='true'] {
-  border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
 }
 
 .empty {

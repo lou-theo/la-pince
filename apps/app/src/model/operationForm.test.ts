@@ -111,13 +111,13 @@ describe('a new expense', () => {
       expect(previewEffect(withId)).toStrictEqual(saved(withId));
     }
     expect(preview).toStrictEqual(saved(state));
-    expect(previewEffect(apply(state, { type: 'uncheckAll' }))).toBeUndefined();
+    expect(previewEffect(apply(state, { type: 'uncheckAll', members: everyone.members }))).toBeUndefined();
   });
 
   it('checks and unchecks members one by one or all at once', () => {
     const state = apply(
       expense(),
-      { type: 'uncheckAll' },
+      { type: 'uncheckAll', members: everyone.members },
       { type: 'toggle', member: chloe },
       { type: 'toggle', member: alice },
       { type: 'toggle', member: chloe },
@@ -126,8 +126,29 @@ describe('a new expense', () => {
     expect(apply(state, { type: 'checkAll', members: [chloe, alice, bruno] }).checked).toStrictEqual([chloe, alice, bruno]);
   });
 
+  it('checks and unchecks a group of members, those out of it keeping their place, amounts, shares and separate amounts', () => {
+    const state = apply(
+      expense(),
+      everyone,
+      { type: 'amount', value: '30' },
+      { type: 'tab', mode: 'amounts' },
+      { type: 'memberAmount', member: alice, value: '5' },
+      { type: 'memberAmount', member: chloe, value: '7' },
+      { type: 'weight', member: alice, step: 1 },
+      { type: 'weight', member: chloe, step: 1 },
+      { type: 'item', index: undefined, item: { label: 'Vin', amount: '6', members: [alice, chloe] } },
+    );
+    const without = apply(state, { type: 'uncheckAll', members: [chloe] });
+    expect(without).toMatchObject({ checked: [alice, bruno], amounts: { [alice]: '5' }, items: [{ members: [alice] }] });
+    expect([Object.keys(without.amounts), Object.keys(without.weights)]).toStrictEqual([[alice], [alice]]);
+    // Back with an empty line, the others as they were.
+    const back = apply(without, { type: 'checkAll', members: [chloe] });
+    expect(back).toStrictEqual({ ...without, checked: [alice, bruno, chloe] });
+    expect(apply(state, { type: 'checkAll', members: [alice, chloe] })).toStrictEqual({ ...state, checked: [bruno, alice, chloe] });
+  });
+
   it('tells each field that keeps it from being saved', () => {
-    expect(readForm(apply(expense(), { type: 'uncheckAll' }, { type: 'date', value: '' }), send)).toStrictEqual({
+    expect(readForm(apply(expense(), { type: 'uncheckAll', members: everyone.members }, { type: 'date', value: '' }), send)).toStrictEqual({
       ok: false,
       errors: { amount: 'required', split: 'none_checked', title: 'required', date: 'invalid' },
     });
@@ -204,7 +225,7 @@ describe('an expense split by amounts', () => {
     // Back in the split, with an empty line: their share is computed.
     expect([533, 534]).toContain(shareOf(provisionalEffect(apply(unchecked, { type: 'toggle', member: alice })), alice));
     expect(apply(state, { type: 'release', member: alice }).amounts).toStrictEqual({});
-    expect(apply(state, { type: 'uncheckAll' })).toMatchObject({ checked: [], amounts: {}, weights: {} });
+    expect(apply(state, { type: 'uncheckAll', members: everyone.members })).toMatchObject({ checked: [], amounts: {}, weights: {} });
   });
 
   it('says when typed amounts go over the total, leave a part of it to nobody, or leave a share of 0', () => {
@@ -262,7 +283,10 @@ describe('an expense split by amounts', () => {
       { type: 'memberAmount', member: chloe, value: '99999999' },
     );
     expect(readEntry(state)).toStrictEqual({ ok: false, errors: { split: 'too_large' } });
-    expect(readEntry(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ ok: false, errors: { amount: 'required', split: 'none_checked' } });
+    expect(readEntry(apply(state, { type: 'uncheckAll', members: everyone.members }))).toStrictEqual({
+      ok: false,
+      errors: { amount: 'required', split: 'none_checked' },
+    });
   });
 
   it('keeps the values of each tab, saving only those of the active one', () => {

@@ -3,7 +3,22 @@ import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, expectVersions, fillField, fillTitle, openAs, openTab, shownId, startExpense, synced, test, wake } from './app.ts';
+import {
+  appUrl,
+  balances,
+  expectLeft,
+  expectVersions,
+  fillField,
+  fillTitle,
+  leaveMeOut,
+  openAs,
+  openTab,
+  shownId,
+  startExpense,
+  synced,
+  test,
+  wake,
+} from './app.ts';
 import { readStats, type StatsRead } from './figures.ts';
 
 /**
@@ -139,11 +154,11 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   // Basile knows his own and the delivery, and leaves two pizzas to nobody.
   await startExpense(page, 'Pizzas du port');
   await page.getByLabel('Montant', { exact: true }).fill('42,20');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe', 'Basile (moi)', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   const sheet = page.getByRole('dialog', { name: 'Montant à part' });
   for (const [label, amount, members] of [
     ['Reine', '13', ['Basile (moi)']],
@@ -162,13 +177,13 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   }
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await page.getByRole('dialog', { name: 'Il reste 2 plats à attribuer' }).getByRole('button', { name: 'Enregistrer à compléter' }).click();
-  await expect(page.getByText(/^Il reste 25,00\s€ à attribuer$/)).toBeVisible();
+  await expectLeft(page, '25,00');
   const id = shownId(page);
   await expectVersions(token, id, 1);
   for (const on of [agathe, capucine]) {
     await wake(on);
     await openDetail(on, 'Pizzas du port');
-    await expect(on.getByText(/^Il reste 25,00\s€ à attribuer$/)).toBeVisible();
+    await expectLeft(on, '25,00');
   }
   await expectNothingCounted();
 
@@ -180,7 +195,7 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   await fillTitle(capucine, 'Pizzas du vieux port');
   await capucine.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(capucine.getByRole('heading', { name: 'Pizzas du vieux port' })).toBeVisible();
-  await expect(capucine.getByText(/^Il reste 11,00\s€ à attribuer$/)).toBeVisible();
+  await expectLeft(capucine, '11,00');
   await expectNothingCounted();
 
   // Agathe's, entered after, reaches the server first, without what Capucine took.
@@ -190,7 +205,7 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   await wake(page);
   for (const on of [agathe, page]) {
     await openDetail(on, 'Pizzas du port');
-    await expect(on.getByText(/^Il reste 14,00\s€ à attribuer$/)).toBeVisible();
+    await expectLeft(on, '14,00');
   }
   await expectNothingCounted();
 
@@ -272,7 +287,7 @@ test('a complete expense opened again by a dish taken from its member leaves the
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await page.getByRole('dialog', { name: 'Il reste 1 plat à attribuer' }).getByRole('button', { name: 'Enregistrer à compléter' }).click();
   // The delivery she shares is nothing of her own.
-  await expect(page.getByText(/^Il reste 11,00\s€ à attribuer\. Il manque Agathe\.$/)).toBeVisible();
+  await expectLeft(page, '11,00', 'Il manque Agathe.');
   await synced(page);
   for (const on of [page, other]) {
     await expectBalances(on, balancesWith(token, {}));
@@ -322,7 +337,7 @@ test('an expense to complete deleted while an answer waits without network: the 
   await page.getByRole('button', { name: 'Restaurer', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Restaurer « Pizzas du port » ?' });
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
-  await expect(page.getByText(/^Il reste 25,00\s€ à attribuer\. Il manque Agathe et Capucine\.$/)).toBeVisible();
+  await expectLeft(page, '25,00', 'Il manque Agathe et Capucine.');
   await expectVersions(token, id, 3);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
@@ -334,7 +349,7 @@ test('an expense to complete deleted while an answer waits without network: the 
   // Basile answers for Agathe, from the version that holds Capucine's answer.
   await wake(page);
   await openDetail(page, 'Pizzas du port');
-  await expect(page.getByText(/^Il reste 11,00\s€ à attribuer\. Il manque Agathe\.$/)).toBeVisible();
+  await expectLeft(page, '11,00', 'Il manque Agathe.');
   await page.getByRole('link', { name: 'Compléter' }).click();
   await page.getByRole('button', { name: /^Margherita/ }).click();
   const dish = page.getByRole('dialog', { name: 'Montant à part' });
@@ -359,11 +374,11 @@ test('an expense added to complete without network, then found by its banner and
   await phone.setOffline(true);
   await startExpense(page, 'Bar du vieux port');
   await page.getByLabel('Montant', { exact: true }).fill('60');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   const mine = page.getByLabel('Montant de Agathe (moi)', { exact: true });
   await mine.fill('14,90');
   const basile = page.getByLabel('Montant de Basile', { exact: true });
@@ -382,7 +397,7 @@ test('an expense added to complete without network, then found by its banner and
   await add.click();
   await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
   await expect(page.getByRole('link', { name: 'Compléter' })).toBeVisible();
-  await expect(page.getByText(/^Il reste 25,05\s€ à attribuer\. Il manque Capucine\.$/)).toBeVisible();
+  await expectLeft(page, '25,05', 'Il manque Capucine.');
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
   await phone.setOffline(false);
   // Woken until it is sent: a first request that fails as the network comes back would wait for the 30 s wake.
@@ -455,7 +470,7 @@ test('the same dish taken on two phones: the second is told, on the expense as i
   await take(other, 'Quatre fromages', 'Capucine');
   const refusal = other.getByRole('alert');
   await expect(refusal).toHaveText(/^Mes choix ne sont pas enregistrés\. Agathe a pris « Quatre fromages » entre-temps\.$/);
-  await expect(other.getByText('Il reste 11,00 € à attribuer. Il ne manque que moi.')).toBeVisible();
+  await expectLeft(other, '11,00', 'Il ne manque que moi.');
   await expect(other.getByRole('listitem').filter({ hasText: 'Quatre fromages' })).toContainText('pour Agathe');
 
   await take(other, 'Margherita', 'Capucine');
@@ -479,7 +494,8 @@ test('« Relancer » reminds who can be, once a day whoever asks, and goes once 
   await expect(page.getByText('Il manque Agathe et Capucine.')).toBeVisible();
   await expect(page.getByText("1 n'a pas activé les notifications")).toBeVisible();
   await page.getByRole('button', { name: 'Relancer' }).click();
-  await expect(page.getByText("1 rappel envoyé aujourd'hui, 1 sans notifications")).toBeVisible();
+  await expect(page.getByText("1 rappel envoyé aujourd'hui", { exact: true })).toBeVisible();
+  await expect(page.getByText('1 sans notifications', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Relancé' })).toHaveAttribute('aria-disabled', 'true');
 
   // Agathe, who misses something too: only Capucine is left to remind, and already was.
