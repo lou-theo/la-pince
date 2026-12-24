@@ -4,7 +4,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  padding: 4.5rem var(--space-4) calc(11.5rem + env(safe-area-inset-bottom));
+  padding: clamp(1rem, 8dvh, 4.5rem) var(--space-4) calc(11.5rem + env(safe-area-inset-bottom));
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.4;
@@ -19,8 +19,8 @@
 /* `Logo` fills its parent. */
 .mascot {
   display: inline-flex;
-  width: 9rem;
-  height: 9rem;
+  width: clamp(5rem, 18dvh, 9rem);
+  height: clamp(5rem, 18dvh, 9rem);
 }
 
 .actions {
