@@ -16,7 +16,7 @@ export interface Chrome {
   readonly section: Section;
   readonly nav: boolean;
   readonly screenBar: boolean;
-  /** The band holds the filters, shared by the list and the statistics: with their two pills on the list, after the choice of a person on the statistics. */
+  /** The band holds the filters, shared by the list and the statistics: with their two pills on the list, with the choice of a person on the statistics. */
   readonly filters: 'list' | 'stats' | undefined;
 }
 
