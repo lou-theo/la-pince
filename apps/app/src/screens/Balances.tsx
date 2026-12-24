@@ -14,14 +14,12 @@ import { PendingLine } from './PendingLine.tsx';
 import { type GroupView, shortName } from './view.ts';
 
 /**
- * My balance and the way to the transfers that would settle the group, then the ranking of the others, the group owing the most to the first and the
- * last owing the group the most; each line opens the member's sheet.
+ * My balance and the way to the transfers that would settle the group, then the ranking of the balances, the group owing the most to the first and the
+ * last owing the group the most, who I am at my place; each line opens the member's sheet.
  */
 export function Balances({ view }: { readonly view: GroupView }): ReactNode {
   const title = useId();
-  // Mine included: the bags and the balls of the others keep their size whoever reads the screen.
   const scale = decorScale(view.balances);
-  const others = view.balances.filter((line) => line.member.id !== view.me);
   return (
     <>
       <MyBalance view={view} />
@@ -29,13 +27,11 @@ export function Balances({ view }: { readonly view: GroupView }): ReactNode {
         <h2 id={title} className={layout.visuallyHidden}>
           {m.balances_title()}
         </h2>
-        {others.length === 0 ? null : (
-          <ul className={styles.ranking}>
-            {others.map((line) => (
-              <RankingLine key={line.member.id} view={view} line={line} scale={scale} />
-            ))}
-          </ul>
-        )}
+        <ul className={styles.ranking}>
+          {view.balances.map((line) => (
+            <RankingLine key={line.member.id} view={view} line={line} scale={scale} />
+          ))}
+        </ul>
       </section>
       <PendingLine view={view} />
     </>
@@ -65,7 +61,11 @@ function RankingLine({ view, line, scale }: { readonly view: GroupView; readonly
   const where = standing(balance);
   return (
     <li>
-      <Link className={styles.line} href={sheetHref(member.id, '/soldes')} aria-label={balanceWords(view.nameOf(member.id), balance)}>
+      <Link
+        className={member.id === view.me ? `${styles.line ?? ''} ${styles.mine ?? ''}` : styles.line}
+        href={sheetHref(member.id, '/soldes')}
+        aria-label={balanceWords(view.nameOf(member.id), balance)}
+      >
         <span className={styles.avatar}>
           <Avatar member={member} view={view} />
           {where === 'ahead' ? <Bag className={styles.decor} size={decorSize(balance, scale)} /> : null}
