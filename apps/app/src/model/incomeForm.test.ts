@@ -190,10 +190,28 @@ describe('what the first step adds', () => {
     },
   );
 
-  it('leaves a discount out of an expense, whose whole amount is shared, and adds an income for what came in', () => {
+  it('leaves a discount out, the whole amount typed being shared', () => {
     const steps = [title('Pizzas'), amount('20'), three, { type: 'tab', mode: 'amounts' }, wine(true)] as const;
     expect(written(addedEqually(start('expense', ...steps)))).toMatchObject({ entry: { version: 1, total: 2_000 } });
-    expect(written(addedEqually(start('income', ...steps)))).toMatchObject({ entry: { version: 1, total: 1_600 } });
+    expect(written(addedEqually(start('income', ...steps)))).toMatchObject({ entry: { version: 1, total: 2_000 } });
+    // Typed again at the discount or under it, the amount is still the one typed.
+    for (const [typedAgain, total] of [
+      ['30', 3_000],
+      ['4', 400],
+      ['3', 300],
+    ] as const) {
+      expect(written(addedEqually(start('income', ...steps, amount(typedAgain))))).toMatchObject({ entry: { version: 1, total } });
+    }
+  });
+
+  it('adds what was received when a share below zero raised the amount, until another is typed', () => {
+    const { act, link } = form([pizzas]);
+    act(amount('5'));
+    link('Pizzas');
+    const raised = act({ type: 'memberAmount', member: bruno, value: '6,66' });
+    expect(raised.amount).toBe('13,33');
+    expect(written(addedEqually(raised))).toMatchObject({ entry: { version: 1, total: 500 } });
+    expect(written(addedEqually(act(amount('6'))))).toMatchObject({ entry: { version: 1, total: 600 } });
   });
 
   it('shares the sum of the amounts typed for all while the amount is left empty, and waits for one otherwise', () => {

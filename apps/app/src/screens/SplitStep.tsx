@@ -405,7 +405,7 @@ function ItemLine({
           </span>
           {toAssign ? <span className={styles.toAssign}>{m.ticket_to_assign()}</span> : null}
           {each === undefined ? null : <span className={styles.itemEach}>{each}</span>}
-          {item.discount === true ? <span className={layout.visuallyHidden}>{m.operation_discount()}</span> : null}
+          {item.discount === true ? <span className={layout.visuallyHidden}> {m.operation_discount()}</span> : null}
         </span>
         <span className={styles.itemAmount} data-discount={item.discount === true} data-over={over} data-invalid={error !== undefined}>
           {cents === undefined ? item.amount : centsToInput(cents)}

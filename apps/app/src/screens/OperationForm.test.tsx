@@ -1,10 +1,15 @@
 import { groupResponseSchema } from '@la-pince/core';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testTaggedGroup } from '../testing/group.ts';
+import { refuseOutbox } from '../testing/outbox.ts';
 import { addEqually, spoken, spokenText } from '../testing/text.ts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const token = 'demo-token-of-the-form-tests-0123456789';
 const nbsp = ' ';
@@ -342,6 +347,44 @@ describe('adding an expense', () => {
         { member: 'm3', weight: 1 },
       ],
     });
+  });
+
+  it('keeps the split of the second step when the phone could not keep the expense added from the first one', async () => {
+    const { user, location, posted } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Bar');
+    await user.type(field('Montant'), '10');
+    await user.click(screen.getByRole('button', { name: 'Tous' }));
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    await user.type(field('Montant de Alice'), '4');
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    refuseOutbox();
+    await user.click(await screen.findByRole('button', { name: addEqually }));
+    expect((await screen.findByRole('alert')).textContent).toContain("Ce téléphone n'a pas pu garder la saisie");
+    expect(at(location)).toBe('/nouvelle-depense');
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    expect(value('Montant de Alice')).toBe('4');
+    expect(posted).toStrictEqual([]);
+  });
+
+  it('tells the errors of the whole form sent back to the first step, then those of its equal shares once corrected there', async () => {
+    const { user } = await openAsBruno('/nouvelle-depense');
+    await user.type(field('Quoi'), 'Bar');
+    await user.type(field('Montant'), '10');
+    await user.click(screen.getByRole('button', { name: 'Tous' }));
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    await user.type(field('Montant de Alice'), '4');
+    await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
+    await user.clear(field('Quoi'));
+    await user.clear(field('Montant'));
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(await screen.findByText('Donne un titre.')).toBeDefined();
+    await user.type(field('Quoi'), 'Bar');
+    await waitFor(() => {
+      expect(screen.queryByText('Donne un titre.')).toBeNull();
+    });
+    // Equal shares need the amount, left empty with some amounts typed.
+    expect(field('Montant').getAttribute('aria-invalid')).toBe('true');
   });
 
   it('greys « Modifier la répartition » under two members, the button then only saying « Ajouter »', async () => {
@@ -867,7 +910,7 @@ describe('separate amounts and shares with decimals', () => {
     await user.click(sheet.getByRole('button', { name: 'OK' }));
 
     const line = screen.getByRole('button', { name: /^Code promo/ });
-    expect(shown(spokenText(line))).toBe(shown(`Code promo Bienvenue${euros('9,00')} de moins pour moiremise9,00`));
+    expect(shown(spokenText(line))).toBe(shown(`Code promo Bienvenue${euros('9,00')} de moins pour moi remise9,00`));
     expect(line.querySelector('[data-discount="true"]')?.textContent).toBe('9,00');
     // What was paid, under the total.
     expect(screen.getByText(shown(`${euros('21,00')} payés`))).toBeDefined();

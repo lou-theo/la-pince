@@ -284,7 +284,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   const question = page.getByRole('dialog', { name: 'Il reste 4 plats à attribuer' });
   await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
   // Everything but her burger and the fees, which are nothing of their own to the two others.
-  await expectLeft(page, '45,80', '. Il manque Basile et Capucine.');
+  await expectLeft(page, '45,80', 'Il manque Basile et Capucine.');
   await expectVersions(token, shownId(page), 1);
   expect(await balances(page)).toStrictEqual(before);
 

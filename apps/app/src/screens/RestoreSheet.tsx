@@ -265,7 +265,7 @@ function Content({
   const text =
     consequences.length > 0 || badges.length > 0
       ? consequences.join(' ')
-      : back
+      : target.deleted
         ? { expense: m.undelete_counts_expense, reimbursement: m.undelete_counts_reimbursement, income: m.undelete_counts_income }[kind]()
         : changes.length > 0
           ? m.restore_changes()
@@ -285,7 +285,7 @@ function Content({
       {changes.length === 0 ? null : (
         <div className={styles.changes}>
           {changes.map((change) => (
-            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} besideMyShare />
+            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} oneLine mineSaid={badges.length > 0} />
           ))}
         </div>
       )}

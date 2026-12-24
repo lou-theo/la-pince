@@ -52,6 +52,8 @@ export interface IncomeDraft {
   readonly expense?: ChosenExpense | undefined;
   /** The amount and the shares saved, which stand as they are until the amount changes. */
   readonly kept?: { readonly amount: number; readonly shares: readonly Share[] } | undefined;
+  /** The amount received, when the split typed as the person's own wrote a higher one over it for a share below zero (`typedShares`). */
+  readonly raised?: { readonly to: string; readonly received: string } | undefined;
 }
 
 /** An expense chosen for an income. */
@@ -291,7 +293,16 @@ function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeActi
         income: { ...income, follows: true, splitTouched: false, kept: undefined },
       };
     case 'ownSplit':
-      return { ...state, ...action.split, income: { ...income, follows: false, splitTouched: true } };
+      return {
+        ...state,
+        ...action.split,
+        income: {
+          ...income,
+          follows: false,
+          splitTouched: true,
+          raised: action.split.amount === state.amount ? undefined : { to: action.split.amount, received: state.amount },
+        },
+      };
   }
 }
 
@@ -392,14 +403,15 @@ const equalSplit = ({ amount, checked }: FormState): OwnSplit => ({ amount, mode
 
 /**
  * What the button of the first step adds: equal shares, whatever the split's step holds, which stays in the form for whoever goes back to it. The amount
- * is the one the form shows, the sum of the amounts typed when it is left empty. An income split as its expense stays so, that split being the one its
- * form chose, and an expense to complete keeps what everyone answered.
+ * is the one typed, the sum of the amounts typed when it is left empty. An income split as its expense stays so, that split being the one its form
+ * chose, and an expense to complete keeps what everyone answered.
  */
 export function addedEqually(state: FormState): FormState {
   if (state.toComplete === true || state.income?.follows === true) {
     return state;
   }
-  return { ...state, ...equalSplit({ ...state, amount: state.kind === 'income' ? receivedAmount(state) : typedAmount(state) }) };
+  const raised = state.income?.raised;
+  return { ...state, ...equalSplit({ ...state, amount: raised?.to === state.amount ? raised.received : typedAmount(state) }) };
 }
 
 /** The same shares as the person's own split: equal ones when an equal split gives them to the cent, else typed. */

@@ -112,7 +112,8 @@ export function WaitingBox({
 /**
  * The box of an expense someone misses something in, with « Relancer » for those but who I am (decision `docs/decisions/depense-a-completer.md`,
  * points 42 to 46): never refused to who touches it, it says who already had their reminder today. Not offered for a version still in the outbox, which
- * the server does not know, nor on an instance without notifications, nor when nobody has them on. Offline, the button is off: the screen already says the phone is offline.
+ * the server does not know, nor on an instance without notifications, nor when nobody has them on. Offline, the button is off without a word:
+ * the line « Hors ligne » of the group says why, from the next reading that fails.
  */
 export function RemindBox({
   view,

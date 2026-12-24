@@ -253,10 +253,10 @@ describe('restoring a version', () => {
     await user.click(screen.getByRole('button', { name: /^Alice a ajouté la dépense/ }));
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
-    // Only the tags the group has: the one of a type deleted since is not said.
     // My share stays: the line says that what follows changes.
     expect(figures(sheet)).toStrictEqual([]);
     expect(within(sheet).getByText('Ce qui change :')).toBeDefined();
+    // Only the tags the group has: the one of a type deleted since is not said.
     expect(spokenText(within(sheet).getByText('Les étiquettes').parentElement ?? document.body)).toBe('Les étiquettesRestaurant devient Courses');
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     await waitFor(() => {
@@ -386,6 +386,30 @@ describe('restoring a deleted operation', () => {
     const sheet = screen.getByRole('dialog', { name: 'Restaurer « Pizzas » ?' });
     expect(figures(sheet)).toStrictEqual([]);
     expect(within(sheet).getByText('Elle compte de nouveau dans les soldes.')).toBeDefined();
+  });
+
+  it('says that a version before the last of a deleted expense counts again, even one that changes nothing to the last', async () => {
+    const base = { id: 'op-pizzas', date: '2026-11-28', author: 'm1', payer: 'm1', lines: [['m3', 3_550]] as const };
+    const added = change({ ...base, title: 'Pizzas' });
+    const { createdSeq } = added;
+    const more = [
+      added,
+      change({ ...base, title: 'Pizzas du soir', createdSeq }),
+      change({ ...base, title: 'Pizzas', createdSeq }),
+      change({ ...base, title: 'Pizzas', deleted: true, createdSeq }),
+    ];
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas/historique', { more });
+    const open = async (version: number) => {
+      await user.click(screen.getByRole('button', { name: new RegExp(`^Alice.* Version ${String(version)}`) }));
+      await user.click(screen.getByRole('button', { name: `Restaurer la version ${String(version)}` }));
+      return screen.getByRole('dialog', { name: `Restaurer la version ${String(version)} ?` });
+    };
+    const unchanged = await open(1);
+    expect(within(unchanged).getByText('Elle compte de nouveau dans les soldes.')).toBeDefined();
+    await user.click(within(unchanged).getByRole('button', { name: 'Annuler' }));
+    const renamed = await open(2);
+    expect(within(renamed).getByText('Elle compte de nouveau dans les soldes.')).toBeDefined();
+    expect(within(renamed).getByText('Le titre')).toBeDefined();
   });
 
   it('brings back a reimbursement of the import, what I received from 0', async () => {

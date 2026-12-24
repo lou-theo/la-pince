@@ -76,7 +76,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await context.setOffline(true);
   await openTab(other, 'Dépenses');
   await other.getByRole('link', { name: /^Bar du port/ }).click();
-  await expectLeft(other, '45,10', '. Il manque Agathe et moi.');
+  await expectLeft(other, '45,10', 'Il manque Agathe et moi.');
   await expect(other.getByRole('link', { name: 'Compléter' })).toBeVisible();
 
   await write(2, { Basile: 1_490, Agathe: 1_790, Capucine: 2_720 });

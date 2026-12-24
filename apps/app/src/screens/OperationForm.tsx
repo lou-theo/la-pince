@@ -853,12 +853,12 @@ function ExpenseStep({
 
 /** « Ajouter · 7,80 € chacun »: the part of each in equal shares; alone, or while no part can be worked out, the words only. */
 function addLabel(saved: FormState): string {
-  const each = eachShare(saved);
-  if (each === undefined) {
-    return m.form_add_equal();
+  if (saved.checked.length === 1) {
+    return m.form_add();
   }
-  return saved.checked.length === 1
-    ? m.form_add()
+  const each = eachShare(saved);
+  return each === undefined
+    ? m.form_add_equal()
     : each.low === each.high
       ? m.form_add_each({ amount: formatCents(each.low) })
       : m.form_add_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });

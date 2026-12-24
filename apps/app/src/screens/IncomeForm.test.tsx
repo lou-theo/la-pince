@@ -290,6 +290,30 @@ describe('an income modified', () => {
     });
   });
 
+  it('says what is left to share, or beyond the total, once its amount no longer meets its amounts, and shares it equally again', async () => {
+    const { user, posted } = await openAsBruno(path, {
+      more: [
+        hotelRefund([
+          ['m1', 1_000],
+          ['m2', 3_000],
+        ]),
+      ],
+    });
+    const retype = async (amount: string) => {
+      await user.clear(field('Montant'));
+      await user.type(field('Montant'), amount);
+    };
+    expect(screen.getByRole('status').textContent).toBe('');
+    await retype('50');
+    expect(plain(screen.getByRole('status'))).toBe('Il reste 10,00 € à attribuer');
+    expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
+    await retype('30');
+    expect(plain(screen.getByRole('status'))).toBe('Dépasse le total de 10,00 €');
+    await user.click(button('Remettre à parts égales'));
+    await user.click(button('Enregistrer'));
+    expect(await sent(posted)).toMatchObject({ entry: { total: 3_000, lines: [{ weight: 1 }, { weight: 1 }] } });
+  });
+
   it('keeps a split of its own and its expense when its title changes', async () => {
     const entry = {
       version: 1,

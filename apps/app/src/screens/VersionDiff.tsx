@@ -86,26 +86,28 @@ function Becomes({ before, struck = false }: { readonly before: ReactNode; reado
 
 /**
  * One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts; `entered`, how
- * the split reads with an expense to complete on either side. `besideMyShare`, on the sheet that restores a version: a value on the line of its field,
- * and no line of mine where the figures above say it.
+ * the split reads with an expense to complete on either side. `oneLine`, on the sheet that restores a version: a value on the line of its field;
+ * `mineSaid`, figures above say my share, which then has no line.
  */
 export function FieldDiff({
   view,
   change,
   kind,
   entered,
-  besideMyShare = false,
+  oneLine = false,
+  mineSaid = false,
 }: {
   readonly view: GroupView;
   readonly change: FieldChange;
   readonly kind: Kind;
   readonly entered: EnteredChange['entered'];
-  readonly besideMyShare?: boolean;
+  readonly oneLine?: boolean;
+  readonly mineSaid?: boolean;
 }): ReactNode {
   const label = capitalized(fieldWord(change.field, kind));
-  const othersOnly = (members: readonly MemberAmounts[]) => (besideMyShare ? members.filter(({ member }) => member !== view.me) : members);
+  const othersOnly = (members: readonly MemberAmounts[]) => (mineSaid ? members.filter(({ member }) => member !== view.me) : members);
   const shift = (before: ReactNode, after: ReactNode) => (
-    <div className={besideMyShare ? `${styles.field ?? ''} ${styles.oneLine ?? ''}` : styles.field}>
+    <div className={oneLine ? `${styles.field ?? ''} ${styles.oneLine ?? ''}` : styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
       <span className={styles.shift}>
         <Becomes before={before} struck />

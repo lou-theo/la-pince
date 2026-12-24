@@ -166,6 +166,11 @@
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
 }
 
+/* On an expense to complete, what this form changed. */
+.item[data-changed='true'] {
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+}
+
 /* The whole separate amount but its cross, a touch away from its sheet: who shares it, what it is with what each one pays under it, its amount. */
 .itemOpen {
   display: flex;

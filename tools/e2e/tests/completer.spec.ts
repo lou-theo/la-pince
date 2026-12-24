@@ -287,7 +287,7 @@ test('a complete expense opened again by a dish taken from its member leaves the
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await page.getByRole('dialog', { name: 'Il reste 1 plat à attribuer' }).getByRole('button', { name: 'Enregistrer à compléter' }).click();
   // The delivery she shares is nothing of her own.
-  await expectLeft(page, '11,00', '. Il manque Agathe.');
+  await expectLeft(page, '11,00', 'Il manque Agathe.');
   await synced(page);
   for (const on of [page, other]) {
     await expectBalances(on, balancesWith(token, {}));
@@ -337,7 +337,7 @@ test('an expense to complete deleted while an answer waits without network: the 
   await page.getByRole('button', { name: 'Restaurer', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Restaurer « Pizzas du port » ?' });
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
-  await expectLeft(page, '25,00', '. Il manque Agathe et Capucine.');
+  await expectLeft(page, '25,00', 'Il manque Agathe et Capucine.');
   await expectVersions(token, id, 3);
   expect(await balances(page)).toStrictEqual(balancesWith(token, {}));
 
@@ -349,7 +349,7 @@ test('an expense to complete deleted while an answer waits without network: the 
   // Basile answers for Agathe, from the version that holds Capucine's answer.
   await wake(page);
   await openDetail(page, 'Pizzas du port');
-  await expectLeft(page, '11,00', '. Il manque Agathe.');
+  await expectLeft(page, '11,00', 'Il manque Agathe.');
   await page.getByRole('link', { name: 'Compléter' }).click();
   await page.getByRole('button', { name: /^Margherita/ }).click();
   const dish = page.getByRole('dialog', { name: 'Montant à part' });
@@ -397,7 +397,7 @@ test('an expense added to complete without network, then found by its banner and
   await add.click();
   await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
   await expect(page.getByRole('link', { name: 'Compléter' })).toBeVisible();
-  await expectLeft(page, '25,05', '. Il manque Capucine.');
+  await expectLeft(page, '25,05', 'Il manque Capucine.');
   await expect(page.getByText("En attente d'envoi")).toBeVisible();
   await phone.setOffline(false);
   // Woken until it is sent: a first request that fails as the network comes back would wait for the 30 s wake.

@@ -116,8 +116,9 @@ export function useOperationForm(
   const state = resolve === undefined ? held : resolve(held);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
   const [opened] = useState(openedAs ?? initial);
-  // What the last save tried wrote: the errors shown are those of that form, on whatever step they send back to.
-  const [tried, setTried] = useState<'whole' | 'step'>();
+  // The last save tried, and the form it wrote when that was the whole one: the errors shown are those of that form, on whatever step they send back
+  // to, until it is corrected there.
+  const [tried, setTried] = useState<{ readonly whole?: FormState }>();
   const [sending, setSending] = useState(false);
   // A state is read at the next render: a second save in the same frame would get through it.
   const working = useRef(false);
@@ -151,7 +152,7 @@ export function useOperationForm(
     if (waiting) {
       return;
     }
-    setTried(saves === undefined ? 'whole' : 'step');
+    setTried(saves === undefined ? { whole: held } : {});
     if (!read.ok) {
       await steps?.show(read.errors);
       // The messages appear under their fields, maybe out of sight on a phone: the first field in error takes the focus.
@@ -202,7 +203,7 @@ export function useOperationForm(
   };
 
   // Errors wait for a first attempt to save, so that an empty form does not open in red.
-  const judged = tried === 'whole' ? state : saved;
+  const judged = tried?.whole === held ? state : saved;
   const told = tried === undefined ? undefined : judged === saved ? read : readAs(judged);
 
   return {
