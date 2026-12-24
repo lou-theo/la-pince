@@ -355,6 +355,7 @@ describe('guides of the iPhone', () => {
     for (let back = 0; back < 6; back += 1) {
       await user.click(screen.getByRole('button', { name: 'Précédent' }));
     }
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Installer l'app" }));
     await user.click(screen.getByRole('button', { name: 'Une barre avec Partager' }));
     await walk(
       user,

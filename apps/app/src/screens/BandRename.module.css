@@ -7,6 +7,12 @@
   margin-top: var(--space-2);
 }
 
+/* The one place of the screen that says the name: a long one goes on under itself rather than cut, as the titles of the other bands are. */
+h1:has(+ .rename) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* The pencil as the way back at the other end of the band (`raisedIcon` of `styles/shapes.module.css`). */
 .rename > div > button {
   width: 2.5rem;

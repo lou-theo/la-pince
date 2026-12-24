@@ -272,21 +272,6 @@
   margin-left: auto;
 }
 
-/* A reading kept on one line whatever the width, its text giving way to the link: a link that goes under the text only on the elements that have
-   one would move the chart under a sliding finger. */
-.oneLine {
-  composes: reading;
-
-  flex-wrap: nowrap;
-}
-
-.oneLine > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Over the room kept above the highest bar. */
 .reading:not(:empty) + .chart {
   margin-top: -0.625rem;

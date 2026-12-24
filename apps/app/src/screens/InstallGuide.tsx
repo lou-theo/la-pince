@@ -433,6 +433,10 @@ export function InstallGuide({ guide, maybeInstalled = false, title, host, insta
                 setShortcut(false);
               } else {
                 setIndex(index - 1);
+                if (index === 1 && guide !== 'cannot') {
+                  // The way back goes at the first step: the focus is kept in the guide.
+                  heading.current?.focus();
+                }
               }
             }}
           >
