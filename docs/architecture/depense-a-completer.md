@@ -58,11 +58,11 @@ La ligne « Ces soldes comptent N saisies non envoyées » (`PendingLine`, `pend
 
 ## Écrans
 
-Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépense attend de moi (`waitingRole`, `group.ts`) : « Je dois compléter » pour qui est dans `waitingFor`, « En attente des autres » pour tout autre participant ou payeur, « Pas concerné, à compléter » pour les autres membres. Un revenu lié dit « En attente de « Chalet » ».
+Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépense attend de moi (`waitingRole`, `group.ts`) : « À compléter » pour qui est dans `waitingFor`, « En attente » pour tout autre participant ou payeur, rien pour les autres membres. Un revenu lié dit « En attente » à ses concernés. Un lecteur d'écran entend « En attente des autres », « Pas concerné, à compléter » ou « En attente de « Chalet » ».
 
 Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
 
-Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant.
+« Je dois compléter N dépenses » (`ToCompleteLine.tsx`) : une ligne sous celle de mon solde, sur la liste sans aucun filtre seulement, compte les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, la ligne partant.
 
 Le bandeau n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
 
@@ -178,7 +178,7 @@ Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unsee
 
 Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « non fixé ».
 
-Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; l'en-tête d'une liste filtrée et le revenu qui l'attend le disent.
+Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; le revenu qui l'attend le dit.
 
 La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une version d'un revenu dit de même qu'il attend sa dépense, ou qu'il compte quand celui d'aujourd'hui attend.
 
