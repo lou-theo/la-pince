@@ -6,6 +6,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const stack = await startStack(groups);
   process.env.E2E_APP_URL = stack.appUrl;
   process.env.E2E_DIST = stack.dist;
+  if (stack.baseAppUrl !== undefined) {
+    process.env.E2E_BASE_APP_URL = stack.baseAppUrl;
+  }
   process.env.E2E_RESTORE_URL = stack.restoreUrl;
   return stack.close;
 }

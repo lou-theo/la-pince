@@ -24,6 +24,8 @@ export interface Stack {
   readonly appUrl: string;
   /** Folder of the built app, served from disk at each request. */
   readonly dist: string;
+  /** Where the app of the base (`E2E_BASE_DIST`) answers, on the same Worker, for the budget that compares the two; absent without it. */
+  readonly baseAppUrl?: string;
   /** Where the tests take a snapshot of the database and restore it, and read the Worker's logs (`serveRestore`). */
   readonly restoreUrl: string;
   readonly close: () => Promise<void>;
@@ -70,10 +72,11 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
     return next;
   };
   let app: Awaited<ReturnType<typeof serveApp>> | undefined;
+  let baseApp: Awaited<ReturnType<typeof serveApp>> | undefined;
   let restore: Awaited<ReturnType<typeof serveRestore>> | undefined;
   const close = async () => {
     try {
-      await Promise.all([app?.close(), restore?.close()]);
+      await Promise.all([app?.close(), baseApp?.close(), restore?.close()]);
     } finally {
       try {
         await server.close();
@@ -106,7 +109,11 @@ export async function startStack(groups: readonly GroupSpec[]): Promise<Stack> {
       () => server.getLogs().map((log) => log.message),
     );
     app = await serveApp(dist, serverUrl, publishBuilt);
-    return { appUrl: app.url, dist, restoreUrl: restore.url, close };
+    const baseDist = process.env.E2E_BASE_DIST;
+    if (baseDist !== undefined) {
+      baseApp = await serveApp(baseDist, serverUrl, publishBuilt, await appVersionOf(await readFile(join(baseDist, 'sw.js'))));
+    }
+    return { appUrl: app.url, dist, ...(baseApp === undefined ? {} : { baseAppUrl: baseApp.url }), restoreUrl: restore.url, close };
   } catch (error) {
     // The error that stopped the start is the one to tell, not one of the cleanup.
     await close().catch(() => undefined);

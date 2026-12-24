@@ -63,8 +63,8 @@ export const test = base.extend<{ demoDay: undefined }>({
 });
 
 /** Opens the group of a link as one of its members, and waits for the service worker to control the page, so that it can reload offline. */
-export async function openAs(page: Page, token: string, member: string): Promise<void> {
-  await page.goto(`${appUrl()}/g/${token}`);
+export async function openAs(page: Page, token: string, member: string, url = appUrl()): Promise<void> {
+  await page.goto(`${url}/g/${token}`);
   await chooseMember(page, member);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
