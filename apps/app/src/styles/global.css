@@ -109,33 +109,33 @@
 
 /* Set by `src/screens/theme.ts`, after the phone's theme or the one chosen on my page, and before the first paint by `index.html`. */
 :root[data-theme='dark'] {
-  --color-background: #1b2520;
-  --color-surface: #26322b;
-  --color-text: #f2f5f0;
-  --color-muted: #aab4ac;
-  --color-border: #3a493f;
+  --color-background: #141517;
+  --color-surface: #202225;
+  --color-text: #f3f4f5;
+  --color-muted: #a8acb3;
+  --color-border: #33363a;
   --color-accent: #6fcf97;
-  --color-accent-text: #12261b;
+  --color-accent-text: #141517;
   --color-danger: #f87171;
   --color-positive: #60a5fa;
   --color-claw: #f0806a;
   --color-scrim: rgb(0 0 0 / 65%);
-  --decor-ahead-band: #3f3a1a;
+  --decor-ahead-band: #3a3114;
   --decor-ahead-text: #fbbf24;
-  --decor-owes-band: #3a443d;
-  --decor-owes-text: #d5dcd6;
+  --decor-owes-band: #313439;
+  --decor-owes-text: #d6d9dc;
   --decor-bag-line: #fbbf24;
-  --decor-ball: #a8a29e;
-  --decor-ball-shine: #e7e5e4;
-  --decor-chain: #a8a29e;
-  --color-mine: #303e35;
-  --color-highlight: #3f3a1a;
+  --decor-ball: #a8acb3;
+  --decor-ball-shine: #e6e8ea;
+  --decor-chain: #a8acb3;
+  --color-mine: #2a2d31;
+  --color-highlight: #3a3114;
   --color-highlight-text: #fbbf24;
   --color-undo: #2f6b4f;
-  --color-paid: #27493a;
+  --color-paid: #1b382b;
   --chart-paid: #3b82f6;
   --chart-share: #ea580c;
-  --chart-rest: #78716c;
+  --chart-rest: #74787e;
   /* Brighter as they grow, on the dark surface. */
   --chart-size-0: #2a6447;
   --chart-size-1: #3f805f;
@@ -143,7 +143,7 @@
   --chart-size-3: #8cbfa2;
   --chart-size-4: #c3e3cf;
   /* Brighter as they move away from zero, the grey near zero receding into the surface. */
-  --balance-heat-zero: #4a4541;
+  --balance-heat-zero: #2e3135;
   --balance-heat-owes-1: #8a3b3b;
   --balance-heat-owes-2: #b04848;
   --balance-heat-owes-3: #d95b5b;
@@ -159,11 +159,11 @@
   --chart-member-2: #796ae5;
   --chart-member-3: #c4912d;
   --chart-member-4: #c6527c;
-  --edge-light: #4d5f53;
+  --edge-light: #484c52;
   --edge-accent: #3d8f66;
   --edge-danger: #a83e3e;
-  --edge-off: #26322b;
-  --color-off: #37443b;
+  --edge-off: #202225;
+  --color-off: #2e3135;
   --color-danger-text: #2a0a0a;
   --shadow-band: 0 1px 0 rgb(0 0 0 / 30%), 0 6px 14px rgb(0 0 0 / 45%);
 
