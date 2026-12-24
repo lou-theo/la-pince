@@ -7,7 +7,7 @@ import { balances, cents, openAs, openTab, synced, test, wake, withoutMark } fro
 /** Opens the suggested transfers from the balances tab. */
 async function openTransfers(page: Page): Promise<void> {
   await openTab(page, 'Soldes');
-  await page.getByRole('link', { name: /^Pour tout solder/ }).click();
+  await page.getByRole('link', { name: /remboursements? suggérés?$/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeVisible();
 }
 

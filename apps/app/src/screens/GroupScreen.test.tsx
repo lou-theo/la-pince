@@ -33,7 +33,7 @@ describe('screen of a group', () => {
     // The detail has no bottom menu: back to the list first.
     await user.click(screen.getByRole('link', { name: 'Retour aux dépenses' }));
     await user.click(await screen.findByRole('link', { name: 'Soldes' }));
-    expect(screen.getByRole('link', { name: /^Bruno \(moi\).*15,00/ })).toBeDefined();
+    expect(screen.getByText('Je dois 15,00 €')).toBeDefined();
   });
 });
 

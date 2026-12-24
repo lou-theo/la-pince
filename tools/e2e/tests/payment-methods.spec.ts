@@ -92,7 +92,7 @@ test("my line to Gaspard opens « Rembourser Gaspard », whose PayPal link holds
   const payer = await other.newPage();
   await openAs(payer, token, 'Agathe');
   await openTab(payer, 'Soldes');
-  await payer.getByRole('link', { name: /^Pour tout solder/ }).click();
+  await payer.getByRole('link', { name: /remboursements? suggérés?$/ }).click();
   const line = payer.getByRole('button', { name: /^Rembourser Gaspard, .+, PayPal$/ });
   const amount = cents(((await line.getAttribute('aria-label')) ?? '').split(', ')[1] ?? '');
   expect(amount).toBeGreaterThan(0);

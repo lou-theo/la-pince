@@ -74,6 +74,23 @@ describe('« Demander », in « Me doivent »', () => {
     expect(lineOf('Alice').getByRole('button', { name: `C'est payé : Alice doit ${euros('20,00')} à Bruno (moi)` })).toBeDefined();
   });
 
+  it('keeps the focus on « C’est payé » when « Demander » arrives beside it', async () => {
+    let lost = true;
+    const { asked, down } = watched(() => lost);
+    await open({ down });
+    const pay = await screen.findByRole('button', { name: `C'est payé : Alice doit ${euros('20,00')} à Bruno (moi)` });
+    await waitFor(() => {
+      expect(asked).toStrictEqual(['GET']);
+    });
+    pay.focus();
+    lost = false;
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await screen.findByRole('button', { name: 'Demander à Alice de me rembourser' });
+    expect(document.activeElement).toBe(pay);
+  });
+
   it('says from the opening a request gone today, and a debtor without notifications, with nothing to touch', async () => {
     const { asked, down } = watched();
     const opened = await open({ notified: ['m1', 'm2'], down });

@@ -49,13 +49,13 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
         {m.settles_title()}
       </h3>
       {guests.length > 0 ? (
-        // One card: « Le groupe », then who settles with this member, their own row so that it does not read as a caption of the group.
+        // « Le groupe », then who settles with this member, their own row so that it does not read as a caption of the group.
         <div className={styles.fixed}>
-          <div className={styles.row}>
+          <div className={`${styles.row ?? ''} ${styles.fixedRow ?? ''}`}>
             <GroupPicto />
             <span className={methods.name}>{m.settles_group()}</span>
           </div>
-          <div className={styles.row}>
+          <div className={`${styles.row ?? ''} ${styles.fixedRow ?? ''}`}>
             <span className={styles.guests}>
               {guests.map((guest) => (
                 <Avatar key={guest} member={memberOf(view, guest)} view={view} />
@@ -65,22 +65,19 @@ export function SettlesWith({ view, id }: { readonly view: GroupView; readonly i
           </div>
         </div>
       ) : (
-        <>
-          <button
-            className={`${styles.row ?? ''} ${styles.open ?? ''}`}
-            type="button"
-            disabled={!view.edit.online}
-            aria-label={m.settles_open_label({ choice })}
-            onClick={() => {
-              setOpen(true);
-            }}
-          >
-            {referent === undefined ? <GroupPicto /> : <Avatar member={memberOf(view, referent)} view={view} />}
-            <span className={`${methods.name ?? ''} ${balances.name ?? ''}`}>{choice}</span>
-            <Chevron />
-          </button>
-          <p className={methods.hint}>{m.settles_hint()}</p>
-        </>
+        <button
+          className={`${styles.row ?? ''} ${styles.open ?? ''}`}
+          type="button"
+          disabled={!view.edit.online}
+          aria-label={m.settles_open_label({ choice })}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {referent === undefined ? <GroupPicto /> : <Avatar member={memberOf(view, referent)} view={view} />}
+          <span className={`${methods.name ?? ''} ${balances.name ?? ''}`}>{choice}</span>
+          <Chevron />
+        </button>
       )}
       {open ? (
         <SettlesWithSheet

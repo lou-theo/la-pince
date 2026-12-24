@@ -27,7 +27,7 @@ describe('the reimbursement page', () => {
     expect(side(/^De :/).getAttribute('aria-label')).toBe('De : Bruno (moi)');
     expect(side(/^À :/).getAttribute('aria-label')).toBe('À : à choisir');
     expect(side(/^À :/).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(shown(`Je dois ${euros('20,00')} au groupe.`))).toBeDefined();
+    expect(screen.getByText(shown(`Je dois ${euros('20,00')}`))).toBeDefined();
     // Alice is owed the most, then Chloé; I am not offered on the other side.
     expect(screen.getByRole('heading', { level: 2, name: 'À qui' })).toBeDefined();
     expect(gridNames()).toStrictEqual(['AAlice', 'CChloé']);
@@ -60,7 +60,7 @@ describe('the reimbursement page', () => {
     expect(side(/^De :/).getAttribute('aria-label')).toBe('De : à choisir');
     expect(side(/^De :/).getAttribute('aria-pressed')).toBe('true');
     expect(side(/^À :/).getAttribute('aria-label')).toBe('À : Alice');
-    expect(screen.getByText(shown(`Alice est en positif de ${euros('35,00')}.`))).toBeDefined();
+    expect(screen.getByText(shown(`Alice est en positif de ${euros('35,00')}`))).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: 'De qui' })).toBeDefined();
     expect(gridNames()).toStrictEqual(['CChloé', 'BMoi']);
 
@@ -71,7 +71,7 @@ describe('the reimbursement page', () => {
       expect(document.activeElement).toBe(side(/^De :/));
     });
     await user.click(grid().getByRole('button', { name: 'Chloé' }));
-    expect(screen.getByText(shown(`Chloé doit ${euros('15,00')} au groupe.`))).toBeDefined();
+    expect(screen.getByText(shown(`Chloé doit ${euros('15,00')}`))).toBeDefined();
     await user.click(add());
     expect(await screen.findByText('Chloé a remboursé Alice')).toBeDefined();
   });
@@ -82,7 +82,7 @@ describe('the reimbursement page', () => {
     const { user } = await openAsBruno(token, '/membres/m2?retour=%2Fsoldes', { more });
     await user.click(screen.getByRole('link', { name: 'Déclarer un remboursement' }));
     expect(side(/^À :/).getAttribute('aria-label')).toBe('À : Bruno (moi)');
-    expect(screen.getByText(shown(`Je suis en positif de ${euros('10,00')}.`))).toBeDefined();
+    expect(screen.getByText(shown(`On me doit ${euros('10,00')}`))).toBeDefined();
     expect(gridNames()).toStrictEqual(['AAlice', 'CChloé']);
   });
 

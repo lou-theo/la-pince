@@ -42,7 +42,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
   const opener = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const titleId = useId();
-  const hintId = useId();
+  const errorId = useId();
   const offlineId = useId();
   // The id of the sheet open now: an answer for a sheet closed meanwhile must not close, nor unblock, the next one.
   const current = useRef<MemberId>(undefined);
@@ -134,7 +134,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
   return (
     <>
       <button ref={opener} className={styles.addMember} type="button" disabled={!online} onClick={open}>
-        <svg className={styles.plus} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
         {m.members_add()}
@@ -218,7 +218,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
                 maxLength={MAX_MEMBER_NAME_LENGTH}
                 autoComplete="off"
                 aria-invalid={message === undefined ? undefined : true}
-                aria-describedby={hintId}
+                aria-describedby={message === undefined ? undefined : errorId}
                 onChange={(event) => {
                   setDraft(event.target.value);
                   setError(undefined);
@@ -227,13 +227,10 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
             </label>
           </div>
           {message === undefined ? null : (
-            <p className={styles.error} role="alert">
+            <p id={errorId} className={styles.error} role="alert">
               {message}
             </p>
           )}
-          <p id={hintId} className={styles.hint}>
-            {photos ? m.add_member_hint_photo() : m.add_member_hint()}
-          </p>
           {online || id === undefined ? null : (
             <p id={offlineId} className={styles.error} role="status">
               {m.edit_offline()}

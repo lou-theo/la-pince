@@ -1,7 +1,17 @@
 import { type Member, memberIdSchema, memberSchema, type SuggestedTransfer, suggestTransfers } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
-import { balanceOf, balanceWords, decorScale, decorSize, memberSheet, signedBalance, standing, transfersByDebtor } from './balances.ts';
+import {
+  balanceOf,
+  balanceWords,
+  decorScale,
+  decorSize,
+  memberSheet,
+  myBalanceSentence,
+  signedBalance,
+  standing,
+  transfersByDebtor,
+} from './balances.ts';
 import type { BalanceLine } from './group.ts';
 
 const membersOf = (count: number): Member[] =>
@@ -31,6 +41,19 @@ describe('signedBalance and balanceWords', () => {
     expect(plain(balanceWords('Moi', -33_057))).toBe('Moi, doit, 330,57 €');
     expect(plain(balanceWords('Gaspard', 13_923))).toBe('Gaspard, en positif, 139,23 €');
     expect(balanceWords('Octave', 0)).toBe('Octave, à jour');
+  });
+});
+
+describe('myBalanceSentence', () => {
+  it('says my balance in my words, to the cent, without a sign', () => {
+    const plain = (text: string) => text.replace(/\s/g, ' ');
+    expect([-9_910, -1, 13_923, 1, 0].map((balance) => plain(myBalanceSentence(balance)))).toStrictEqual([
+      'Je dois 99,10 €',
+      'Je dois 0,01 €',
+      'On me doit 139,23 €',
+      'On me doit 0,01 €',
+      'Je suis à jour',
+    ]);
   });
 });
 

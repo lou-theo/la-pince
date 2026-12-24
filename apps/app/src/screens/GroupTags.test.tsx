@@ -40,11 +40,10 @@ afterEach(() => {
 });
 
 describe('the line of the group’s tags', () => {
-  it('says how many it offers, archived ones aside, and its types, and opens their screen from the tab Le groupe', async () => {
+  it('says how many it offers, archived ones aside, and opens their screen from the tab Le groupe', async () => {
     const { user, location } = await open('/moi/groupe');
     const line = screen.getByRole('link', { name: 'Étiquettes du groupe' });
-    expect(line.textContent).toContain('Étiquettes du groupe · 3');
-    expect(line.textContent).toContain('Catégorie, Lieu');
+    expect(line.textContent).toBe('Étiquettes du groupe · 3');
     await user.click(line);
     expect(at(location)).toBe('/moi/groupe/etiquettes');
     expect(screen.getByRole('heading', { level: 1, name: 'Étiquettes du groupe' })).toBeDefined();
@@ -52,11 +51,10 @@ describe('the line of the group’s tags', () => {
     expect(at(location)).toBe('/moi/groupe');
   });
 
-  it('says « Aucun type » for a group without one, on an instance without photos too', async () => {
+  it('says none for a group without a type, on an instance without photos too', async () => {
     await open('/moi/groupe', { group: groupResponseSchema.parse({ ...testGroup, tagTypes: [], tags: [] }), more: [] });
     const line = screen.getByRole('link', { name: 'Étiquettes du groupe' });
-    expect(line.textContent).toContain('Étiquettes du groupe · 0');
-    expect(line.textContent).toContain('Aucun type');
+    expect(line.textContent).toBe('Étiquettes du groupe · 0');
   });
 });
 

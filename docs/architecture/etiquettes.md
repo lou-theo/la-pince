@@ -178,7 +178,7 @@ Un refus du serveur se dit par `tagErrorMessage`, le texte tapé restant ; un no
 
 ### Onglet Le groupe et liste
 
-La ligne « Étiquettes du groupe · N » de l'onglet Le groupe compte les étiquettes non archivées et nomme les types dans leur ordre (« Catégorie, Événement »), ou « Aucun type » ; elle existe sur toute instance, photos ou non, et mène à `/moi/groupe/etiquettes`, écran plein à sa propre barre (`chromeOf`).
+La ligne « Étiquettes du groupe · N » de l'onglet Le groupe compte les étiquettes non archivées ; elle existe sur toute instance, photos ou non, et mène à `/moi/groupe/etiquettes`, écran plein à sa propre barre (`chromeOf`).
 
 L'écran porte une recherche, puis une section par type dans l'ordre des types, bordée à gauche de sa couleur forte : en tête `TagTypeName` et « · N » (étiquettes non archivées), qui plie ou déplie la section (`aria-expanded`).
 

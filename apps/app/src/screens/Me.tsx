@@ -8,7 +8,7 @@ import { sheetHref } from '../model/back.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { historyOf } from '../model/emojiPicker.ts';
 import { aliveByName } from '../model/groupEmoji.ts';
-import { liveCount, typeNames } from '../model/tags.ts';
+import { liveCount } from '../model/tags.ts';
 import type { ThemeChoice } from '../storage/device.ts';
 import { AddMember } from './AddMember.tsx';
 import { Avatar } from './Avatar.tsx';
@@ -69,7 +69,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
     <>
       <MeBar view={view} tab="group" />
       {view.edit.online ? null : <EditOffline />}
-      <div className={styles.card}>
+      <div className={styles.settings}>
         <div className={styles.titleRow}>
           <span className={styles.titleLabel}>{m.members_title()}</span>
           <RenameField
@@ -84,22 +84,24 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
             <span className={styles.groupTitle}>{view.title}</span>
           </RenameField>
         </div>
+        <IconChoice view={view} />
+        {view.edit.photos ? <GroupEmojiLine view={view} /> : null}
+        <GroupTagsLine view={view} />
+        <div>
+          <RefundThresholdLine view={view} />
+        </div>
       </div>
-      <IconChoice view={view} />
-      {view.edit.photos ? <GroupEmojiLine view={view} /> : null}
-      <GroupTagsLine view={view} />
-      <RefundThresholdLine view={view} />
       <section className={styles.section} aria-labelledby={count}>
         <h2 id={count} className={styles.sectionTitle}>
           {view.members.length === 1 ? m.members_count_one() : m.members_count({ count: String(view.members.length) })}
         </h2>
-        <ul className={styles.card}>
+        <ul className={styles.members}>
           {view.members.map((member) => (
             <li key={member.id}>
               <Link className={styles.member} href={sheetHref(member.id, '/moi/groupe')} aria-label={view.nameOf(member.id)}>
                 <Avatar member={member} view={view} />
                 <span className={styles.memberName}>{member.name}</span>
-                {member.id === view.me ? <span className={styles.youTag}>{m.you()}</span> : null}
+                {member.id === view.me ? <span className={styles.badge}>{m.you()}</span> : null}
                 <Chevron />
               </Link>
             </li>
@@ -121,7 +123,7 @@ export function GroupMembers({ view }: { readonly view: GroupView }): ReactNode 
 function IconChoice({ view }: { readonly view: GroupView }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const hint = useId();
+  const sending = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -150,10 +152,10 @@ function IconChoice({ view }: { readonly view: GroupView }) {
     <div className={styles.iconChoice}>
       <button
         ref={opener}
-        className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
+        className={styles.setting}
         type="button"
         aria-label={m.group_icon()}
-        aria-describedby={hint}
+        aria-describedby={busy ? sending : undefined}
         aria-haspopup="dialog"
         disabled={!view.edit.online}
         // Not disabled while the icon is sent: the focus, given back to the line when the sheet closes, would fall to the page.
@@ -170,12 +172,12 @@ function IconChoice({ view }: { readonly view: GroupView }) {
           }
         }}
       >
-        <span className={styles.rowText}>
-          <span className={styles.titleLabel}>{m.group_icon()}</span>
-          <span id={hint} className={styles.iconHint}>
-            {busy ? m.edit_sending() : m.group_icon_hint()}
+        <span className={styles.rowText}>{m.group_icon()}</span>
+        {busy ? (
+          <span id={sending} className={styles.rowHint}>
+            {m.edit_sending()}
           </span>
-        </span>
+        ) : null}
         <span className={styles.iconPreview}>{icon === undefined ? <Mascot /> : <EmojiGlyph emoji={icon} view={view} fallback={<Mascot />} />}</span>
         <Chevron />
       </button>
@@ -212,21 +214,10 @@ const PREVIEWED = 4;
  * first few, and the way to their screen, open offline too, where only importing needs the network.
  */
 function GroupEmojiLine({ view }: { readonly view: GroupView }) {
-  const hint = useId();
   const alive = useMemo(() => aliveByName(view.groupEmoji), [view.groupEmoji]);
   return (
-    <Link
-      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''} ${styles.emojiLine ?? ''}`}
-      href="/moi/groupe/emoji"
-      aria-label={m.emoji_group()}
-      aria-describedby={hint}
-    >
-      <span className={styles.rowText}>
-        <span className={styles.emojiLineTitle}>{m.group_emoji_line({ count: String(alive.length) })}</span>
-        <span id={hint} className={styles.iconHint}>
-          {m.group_emoji_hint()}
-        </span>
-      </span>
+    <Link className={styles.setting} href="/moi/groupe/emoji" aria-label={m.emoji_group()}>
+      <span className={styles.rowText}>{m.group_emoji_line({ count: String(alive.length) })}</span>
       {alive.length === 0 ? null : (
         <span className={styles.emojiStack}>
           {alive.slice(0, PREVIEWED).map((emoji) => (
@@ -242,24 +233,13 @@ function GroupEmojiLine({ view }: { readonly view: GroupView }) {
 }
 
 /**
- * The line of the group's tags (decision `docs/decisions/etiquettes.md`, point 17): how many it offers, archived ones aside, the names of its types,
- * and the way to their screen, open offline too; on every instance, photos or not, the tags living in the database rather than the image store.
+ * The line of the group's tags (decision `docs/decisions/etiquettes.md`, point 17): how many it offers, archived ones aside, and the way to
+ * their screen, open offline too; on every instance, photos or not, the tags living in the database rather than the image store.
  */
 function GroupTagsLine({ view }: { readonly view: GroupView }) {
-  const hint = useId();
   return (
-    <Link
-      className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''} ${styles.emojiLine ?? ''}`}
-      href="/moi/groupe/etiquettes"
-      aria-label={m.group_tags()}
-      aria-describedby={hint}
-    >
-      <span className={styles.rowText}>
-        <span className={styles.emojiLineTitle}>{m.group_tags_line({ count: String(liveCount(view.tags)) })}</span>
-        <span id={hint} className={styles.iconHint}>
-          {view.tagTypes.length === 0 ? m.group_tags_no_type() : typeNames(view.tagTypes)}
-        </span>
-      </span>
+    <Link className={styles.setting} href="/moi/groupe/etiquettes" aria-label={m.group_tags()}>
+      <span className={styles.rowText}>{m.group_tags_line({ count: String(liveCount(view.tags)) })}</span>
       <Chevron />
     </Link>
   );
@@ -277,8 +257,8 @@ export function InstallEntry({ title }: { readonly title: string }): ReactNode {
 }
 
 /**
- * What my page sets on this phone, below my sheet: the install of the app, the line of the notifications of the group, the theme, who I am, the
- * archiving of the group and its removal from the phone.
+ * What my page sets on this phone, below my sheet: the install of the app, the line of the notifications of the group and the theme; then what it does,
+ * a group of its own: who I am, the archiving of the group and its removal from the phone.
  */
 export function OnThisPhone({
   install,
@@ -295,29 +275,26 @@ export function OnThisPhone({
   readonly remove: ReactNode;
 }): ReactNode {
   const title = useId();
-  const hint = useId();
   return (
     <section className={styles.section} aria-labelledby={title}>
       <h2 id={title} className={styles.sectionTitle}>
         {m.me_on_this_phone()}
       </h2>
-      {install}
-      {notifications}
-      <ThemePicker />
-      <button
-        className={`${styles.card ?? ''} ${styles.rowButton ?? ''}`}
-        type="button"
-        aria-label={m.group_change_member()}
-        aria-describedby={hint}
-        onClick={onChangeMember}
-      >
-        <span className={styles.rowText}>{m.group_change_member()}</span>
-        <span id={hint} className={styles.rowHint}>
-          {m.me_change_hint()}
-        </span>
-      </button>
-      {archive}
-      {remove}
+      <div className={styles.phoneSettings}>
+        {install}
+        {notifications}
+        <ThemePicker />
+      </div>
+      <div className={styles.actions}>
+        <button className={styles.action} type="button" onClick={onChangeMember}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 4L4 8l4 4M4 8h16M16 12l4 4-4 4M20 16H4" />
+          </svg>
+          {m.group_change_member()}
+        </button>
+        {archive}
+        <div>{remove}</div>
+      </div>
     </section>
   );
 }

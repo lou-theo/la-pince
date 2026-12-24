@@ -25,6 +25,19 @@ export function balanceWords(name: string, balance: number): string {
   return m.balances_line({ name, standing: where === 'ahead' ? m.balances_ahead() : m.balances_owes(), amount: formatCents(Math.abs(balance)) });
 }
 
+/** My balance as the head of a screen says it: « Je dois 99,10 € », « On me doit 139,23 € », « Je suis à jour ». */
+export function myBalanceSentence(balance: number): string {
+  const amount = formatCents(Math.abs(balance));
+  switch (standing(balance)) {
+    case 'owes':
+      return m.balances_mine_owes({ amount });
+    case 'ahead':
+      return m.balances_mine_ahead({ amount });
+    case 'settled':
+      return m.balances_mine_settled();
+  }
+}
+
 /** A member's balance, 0 for one the balances do not know. */
 export function balanceOf(balances: readonly BalanceLine[], member: MemberId): number {
   return balances.find((line) => line.member.id === member)?.balance ?? 0;
