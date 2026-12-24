@@ -199,3 +199,12 @@ test('a picture turned by its EXIF orientation is set upright', async ({ page },
     true,
   ]);
 });
+
+test('the band of my own photo, changed on my sheet, leaves the last button of the screen within reach', async ({ page }, info) => {
+  await openAs(page, tokenFor(info.project.name, 'photos'), 'Agathe');
+  await page.getByRole('link', { name: /^Je suis / }).click();
+  await choosePhoto(page, 'Changer ma photo', await picture(page, false), 'quadrants.png');
+  await expect(page.getByRole('button', { name: 'Annuler ce changement de photo' })).toBeVisible();
+  // Fails if the band covers it once the page is scrolled to its end.
+  await page.getByRole('button', { name: 'Retirer ce groupe du téléphone' }).click({ trial: true, timeout: 5_000 });
+});

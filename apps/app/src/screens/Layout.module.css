@@ -149,6 +149,15 @@
   padding-bottom: calc(var(--nav-total) + var(--space-6));
 }
 
+/* And for a band (`Band.tsx`), over the end of the screen while it shows, wherever the screen holds it. */
+.page:has([data-band]) {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.withNav:has([data-band]) {
+  padding-bottom: calc(var(--nav-total) + 5.5rem);
+}
+
 .main {
   display: flex;
   flex-direction: column;

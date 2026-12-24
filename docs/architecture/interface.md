@@ -48,7 +48,7 @@ Repères : `src/screens/Band.tsx`.
 
 Après « C'est payé » ou un changement de photo, un bandeau en bas de l'écran propose d'annuler ; il part au bout de 15 s, en quittant l'écran ou remplacé par un nouveau, celui d'un paiement comme celui d'une photo sur la même fiche (décision [Édition du groupe](../decisions/edition-du-groupe.md)).
 
-Il est fixé au-dessus du menu ou, sans menu, au bas de l'écran, même quand la page est courte, et tient sa place à la fin de la page pour que la dernière ligne défile au-dessus de lui.
+Il est fixé au-dessus du menu ou, sans menu, au bas de l'écran, même quand la page est courte, et `Layout` lui laisse sa place à la fin de la page (`data-band`), où qu'un écran le rende, pour que la dernière ligne défile au-dessus de lui. Un bandeau qui ne fait que dire (captures non gardées) monte au-dessus de celui qui propose d'annuler.
 
 ## Modèle
 
@@ -68,7 +68,7 @@ Les formes communes sont des classes partagées, prises par `composes: <classe> 
 
 La feuille du bas (`sheet`, `sheetContent`, `handle`, `sheetHead`, `sheetTitle`, `close`) est dans `src/styles/sheet.module.css`, importé par chaque écran qui en ouvre une.
 
-Le relief dit ce qui se touche : une ombre dure sous le bouton, haute de `--lift` et de la couleur `--edge`, qu'un appui enfonce ; une carte et un champ restent à plat. Les couleurs de ces ombres, du bouton éteint et l'ombre du bandeau sont des variables de `global.css`, claires et sombres.
+Le relief dit ce qui se touche : une ombre dure sous le bouton, haute de `--lift` et de la couleur `--edge`, qu'un appui enfonce ; un bouton dessiné plus bas que 44 px se touche quand même sur 44 px ; une carte et un champ restent à plat. Les couleurs de ces ombres, du bouton éteint et l'ombre du bandeau sont des variables de `global.css`, claires et sombres.
 
 `shapes.module.css` et `sheet.module.css` posent leurs règles dans une couche CSS (`@layer reset, shapes`), et la remise à zéro des boutons de `global.css` dans celle d'en dessous : une règle d'un écran, hors de toute couche, l'emporte donc sur la forme commune quel que soit l'ordre des modules dans la feuille. Une règle hors couche sur `button` ou `input` écraserait ces formes.
 
