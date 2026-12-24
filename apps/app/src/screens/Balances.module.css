@@ -470,3 +470,81 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.tagged .tag,
+.singleText .tag {
+  margin-left: 0;
+}
+
+.tagged,
+.singleName,
+.singleTo {
+  column-gap: 0.375rem;
+}
+
+/* Narrow phones: a name goes on a second line rather than be cut, « invité » under it, and the badges of a line to pay pass under its amount. */
+@media (width < 23.4375rem) {
+  .transferLine {
+    gap: var(--space-2);
+  }
+
+  .transferLine .name,
+  .transferLine .taggedName {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .transferLine .tagged,
+  .singleName,
+  .singleTo {
+    flex-wrap: wrap;
+  }
+
+  .open {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  .open > .lineMain {
+    display: contents;
+  }
+
+  .open > .lineMain > :last-child {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .sheetLine .open > .lineMain > :last-child {
+    padding-left: calc(1.75rem + var(--space-2));
+  }
+}
+
+/* The narrowest: what is around the names and the amounts gives them its room. */
+@media (width < 21.5rem) {
+  .settleAll {
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+
+  .declare {
+    font-size: 0.9375rem;
+  }
+
+  .debtors .transferLine {
+    padding-left: var(--space-3);
+  }
+
+  .transferLine {
+    --avatar-size: 1.5rem;
+  }
+
+  .transferLine > .settle {
+    padding: 0 var(--space-2);
+    font-size: 0.8125rem;
+  }
+
+  .transferAmount {
+    font-size: 0.9375rem;
+  }
+}

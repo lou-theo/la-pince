@@ -439,3 +439,14 @@
   font-size: 0.6875rem;
   font-weight: 700;
 }
+
+/* « Nom », « IBAN » and « BIC » on one line on the narrowest phones, from under the logo. */
+@media (width < 21.5rem) {
+  .copies {
+    padding-left: 0.875rem;
+  }
+
+  .copies .copy {
+    padding: 0 var(--space-2);
+  }
+}

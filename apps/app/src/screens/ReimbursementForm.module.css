@@ -92,6 +92,11 @@
   gap: var(--space-2);
 }
 
+/* Both boxes at the height of the taller, the amount's text being larger. */
+.row > * > :first-child {
+  flex: 1;
+}
+
 .amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
