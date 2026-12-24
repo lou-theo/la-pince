@@ -11,28 +11,90 @@
   margin: 0;
 }
 
-/* A setting on or off, its switch or box at the end of a line of 60 px. */
-.setting {
+/* « Recevoir les notifications », on the ground above the settings it opens. */
+.receive {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 3.75rem;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  border-top: 1px solid var(--color-border);
-  font-size: 1rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  font-size: 1.125rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
-li:first-child > .setting {
-  border-top: none;
+.label {
+  flex: 1;
 }
 
-.receive {
-  font-weight: 600;
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  composes: heading from '../styles/shapes.module.css';
+
+  margin: var(--space-2) var(--space-1) 0;
+}
+
+.lines {
+  composes: lines from '../styles/shapes.module.css';
+}
+
+/* A setting on or off, its box at the end of its line. */
+.setting {
+  composes: line from '../styles/shapes.module.css';
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.25rem;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+/* The two columns of the expenses, their titles above their boxes. */
+.columns,
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.75rem 7.25rem;
+  align-items: center;
+}
+
+.columns {
+  composes: heading from '../styles/shapes.module.css';
+
+  text-align: center;
+}
+
+.columns > :first-child {
+  grid-column: 2;
+}
+
+.choice {
+  composes: line from '../styles/shapes.module.css';
+
+  min-height: 3.25rem;
+  padding-left: var(--space-4);
+}
+
+.box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 2.75rem;
+  cursor: pointer;
 }
 
 .hint {
+  margin: 0;
   padding: 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
 }
 
 .message {
@@ -42,36 +104,6 @@ li:first-child > .setting {
 
 .message:empty {
   display: none;
-}
-
-/* A line of expenses: its title, then its two boxes side by side. */
-.choice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-}
-
-.choice + .choice {
-  border-top: 1px solid var(--color-border);
-}
-
-.choiceTitle {
-  font-size: 1rem;
-}
-
-.pair {
-  display: flex;
-  gap: var(--space-6);
-}
-
-.pairItem {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.75rem;
-  font-size: 0.9375rem;
-  cursor: pointer;
 }
 
 .greyed {

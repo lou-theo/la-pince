@@ -30,7 +30,7 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-  gap: 0.875rem var(--space-2);
+  gap: 1.25rem var(--space-2);
 }
 
 .cell {
@@ -71,4 +71,29 @@
 /* Centered under the grid, over the link's own alignment. */
 .stack .missing {
   align-self: center;
+}
+
+/* The buttons of a step, at the bottom of the screen whatever its length (`shapes.module.css`), one, or two with « Plus tard » under it. */
+.actions,
+.twoActions {
+  composes: bottomActions from '../styles/shapes.module.css';
+}
+
+.twoActions {
+  gap: var(--space-1);
+}
+
+.submit {
+  composes: primary from '../styles/shapes.module.css';
+
+  min-height: 3.25rem;
+}
+
+/* Room under a screen for these buttons. */
+.aboveOne {
+  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+}
+
+.aboveTwo {
+  padding-bottom: calc(6.75rem + env(safe-area-inset-bottom));
 }

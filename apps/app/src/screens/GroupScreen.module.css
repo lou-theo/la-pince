@@ -1,0 +1,64 @@
+/* A link that opens nothing: the mascot, why, and the ways out at the bottom of the screen. */
+.dead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 4.5rem var(--space-4) calc(11.5rem + env(safe-area-inset-bottom));
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.dead p {
+  max-width: 18rem;
+  margin: 0;
+}
+
+/* `Logo` fills its parent. */
+.mascot {
+  display: inline-flex;
+  width: 9rem;
+  height: 9rem;
+}
+
+.actions {
+  composes: bottomActions from '../styles/shapes.module.css';
+
+  border-top: none;
+}
+
+.open {
+  composes: primary from '../styles/shapes.module.css';
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+}
+
+.other {
+  composes: secondary from '../styles/shapes.module.css';
+
+  min-height: 3rem;
+}
+
+.removal {
+  display: contents;
+}
+
+/* « Retirer ce groupe du téléphone », a line among others elsewhere, as the button above it here (`secondary` of `styles/shapes.module.css`). */
+.removal > button {
+  justify-content: center;
+  overflow: visible;
+  border: 1px solid var(--edge-light);
+  border-radius: var(--radius);
+  box-shadow: 0 3px 0 var(--edge-light);
+  font-weight: 600;
+  text-align: center;
+}
+
+.removal > button > span {
+  flex: none;
+}

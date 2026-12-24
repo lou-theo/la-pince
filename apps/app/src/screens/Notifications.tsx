@@ -95,24 +95,17 @@ export function Notifications({ title, threshold, notifications }: Notifications
 function Receive({ notifications }: { readonly notifications: GroupNotifications }) {
   const { status, busy } = notifications;
   return (
-    <div className={me.section}>
-      <ul className={me.card}>
-        <li>
-          <label className={`${styles.setting ?? ''} ${styles.receive ?? ''}`}>
-            <span className={me.rowText}>{m.notifications_receive()}</span>
-            <Switch
-              checked={status === 'on'}
-              disabled={busy}
-              onChange={(on) => {
-                // Activated from my page: who I am is the one this phone already knows.
-                void (on ? notifications.enable() : notifications.disable());
-              }}
-            />
-          </label>
-        </li>
-      </ul>
-      <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_receive_hint()}</p>
-    </div>
+    <label className={styles.receive}>
+      <span className={styles.label}>{m.notifications_receive()}</span>
+      <Switch
+        checked={status === 'on'}
+        disabled={busy}
+        onChange={(on) => {
+          // Activated from my page: who I am is the one this phone already knows.
+          void (on ? notifications.enable() : notifications.disable());
+        }}
+      />
+    </label>
   );
 }
 
@@ -132,7 +125,7 @@ function Settings({
   const box = (key: 'toComplete' | 'completed' | 'reminders' | 'belowThreshold' | 'weeklyBelowThreshold' | 'refundRequests', label: string) => (
     <li>
       <label className={styles.setting}>
-        <span className={me.rowText}>{label}</span>
+        <span className={styles.label}>{label}</span>
         <Checkbox
           checked={preferences[key]}
           onChange={(checked) => {
@@ -144,11 +137,15 @@ function Settings({
   );
   return (
     <>
-      <section className={me.section} aria-labelledby={expenses}>
-        <h2 id={expenses} className={me.sectionTitle}>
+      <section className={styles.section} aria-labelledby={expenses}>
+        <h2 id={expenses} className={styles.title}>
           {m.notifications_expenses()}
         </h2>
-        <ul className={me.card}>
+        <div className={styles.columns} aria-hidden="true">
+          <span>{m.notifications_added()}</span>
+          <span>{m.notifications_changed()}</span>
+        </div>
+        <ul className={styles.lines}>
           <ExpenseLine
             label={m.notifications_concerning()}
             notices={preferences.concerning}
@@ -164,34 +161,33 @@ function Settings({
             }}
           />
         </ul>
-        <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_deletions_hint()}</p>
       </section>
-      <section className={me.section} aria-labelledby={toComplete}>
-        <h2 id={toComplete} className={me.sectionTitle}>
+      <section className={styles.section} aria-labelledby={toComplete}>
+        <h2 id={toComplete} className={styles.title}>
           {m.notifications_to_complete()}
         </h2>
-        <ul className={me.card}>
+        <ul className={styles.lines}>
           {box('toComplete', m.notifications_my_part())}
           {box('completed', m.notifications_completed())}
           {box('reminders', m.notifications_reminders())}
         </ul>
       </section>
-      <section className={me.section} aria-labelledby={refunds}>
-        <h2 id={refunds} className={me.sectionTitle}>
+      <section className={styles.section} aria-labelledby={refunds}>
+        <h2 id={refunds} className={styles.title}>
           {m.notifications_refunds()}
         </h2>
-        <ul className={me.card}>
+        <ul className={styles.lines}>
           {box('belowThreshold', m.notifications_below_threshold({ amount }))}
           {box('weeklyBelowThreshold', m.notifications_weekly_below_threshold())}
           {box('refundRequests', m.notifications_refund_requests())}
         </ul>
-        <p className={`${me.hint ?? ''} ${styles.hint ?? ''}`}>{m.notifications_threshold_hint({ amount })}</p>
+        <p className={styles.hint}>{m.notifications_threshold_hint({ amount })}</p>
       </section>
     </>
   );
 }
 
-/** A line of expenses, those that concern me or the others: « Ajouts », and « Modifications », greyed without them. */
+/** A line of expenses, those that concern me or the others, a box under each column: « Ajouts », and « Modifications », greyed without them. */
 function ExpenseLine({
   label,
   notices,
@@ -204,21 +200,20 @@ function ExpenseLine({
   const title = useId();
   const { added, changed } = expenseBoxes(notices);
   return (
-    <li className={styles.choice}>
-      <span id={title} className={styles.choiceTitle}>
-        {label}
-      </span>
-      <div className={styles.pair} role="group" aria-labelledby={title}>
-        <label className={styles.pairItem}>
+    <li>
+      <div className={styles.choice} role="group" aria-labelledby={title}>
+        <span id={title}>{label}</span>
+        <label className={styles.box}>
+          <span className={layout.visuallyHidden}>{m.notifications_added()}</span>
           <Checkbox
             checked={added}
             onChange={(checked) => {
               onChange(withAdded(checked));
             }}
           />
-          {m.notifications_added()}
         </label>
-        <label className={`${styles.pairItem ?? ''} ${added ? '' : (styles.greyed ?? '')}`}>
+        <label className={`${styles.box ?? ''} ${added ? '' : (styles.greyed ?? '')}`}>
+          <span className={layout.visuallyHidden}>{m.notifications_changed()}</span>
           <Checkbox
             checked={changed}
             disabled={!added}
@@ -226,7 +221,6 @@ function ExpenseLine({
               onChange(withChanged(notices, checked));
             }}
           />
-          {m.notifications_changed()}
         </label>
       </div>
     </li>

@@ -22,22 +22,13 @@
 }
 
 .actions {
-  composes: actions from './JoinProfile.module.css';
-
-  margin-top: var(--space-6);
+  composes: twoActions from './Arrival.module.css';
 }
 
 .submit {
-  composes: submit from './Me.module.css';
+  composes: submit from './Arrival.module.css';
 }
 
 .later {
-  composes: later from './InviteSheet.module.css';
-}
-
-.hint {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 0.9375rem;
-  text-align: center;
+  composes: dismiss from '../styles/shapes.module.css';
 }

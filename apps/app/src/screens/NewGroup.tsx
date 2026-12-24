@@ -18,6 +18,7 @@ import { openGroupDb } from '../storage/groupDb.ts';
 import { recordOpening } from '../storage/phoneGroups.ts';
 import { useApiClient } from '../sync/context.ts';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
+import arrival from './Arrival.module.css';
 import { arrive } from './arrivals.ts';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import { EmojiSheet } from './EmojiPicker.tsx';
@@ -35,7 +36,7 @@ const NO_GROUP: EmojiView = { groupEmoji: [], emojiImageOf: () => undefined, rea
 
 /**
  * « Nouveau groupe » (`/nouveau-groupe`, decision `docs/decisions/plusieurs-groupes.md`, point j): the name of the group with its icon at its left,
- * my first name, and the first names of the others as tags, optional. The token of the link and every id are drawn once, as the screen opens or a
+ * my first name, and the first names of the others as lines, optional. The token of the link and every id are drawn once, as the screen opens or a
  * first name is typed, and sent again with each try, so that a try whose answer was lost finds the group it created. Online only (same decision,
  * point j): without network, the button stays grey and what was typed stays while the screen is open. Created, the group opens as me, with the
  * sheet « Invite les autres ».
@@ -141,7 +142,7 @@ export function NewGroup(): ReactNode {
     <Layout screenBar>
       <BackBar href="/lien" label={m.new_group_back()} title={m.new_group_title()} />
       <form
-        className={styles.form}
+        className={`${styles.form ?? ''} ${arrival.aboveOne ?? ''}`}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -189,9 +190,9 @@ export function NewGroup(): ReactNode {
         <div className={styles.field} role="group" aria-labelledby={withId}>
           <span id={withId}>{m.new_group_with()}</span>
           {others.length === 0 ? null : (
-            <ul className={styles.tags}>
+            <ul className={styles.others}>
               {others.map((person) => (
-                <li key={person.id} className={styles.tag}>
+                <li key={person.id} className={styles.other}>
                   {person.name}
                   <button
                     className={styles.remove}
@@ -256,9 +257,11 @@ export function NewGroup(): ReactNode {
             {m.new_group_offline()}
           </p>
         )}
-        <button className={styles.submit} type="submit" aria-disabled={blocked} aria-describedby={online ? undefined : offlineId}>
-          {busy ? m.new_group_sending() : m.new_group_submit()}
-        </button>
+        <div className={arrival.actions}>
+          <button className={arrival.submit} type="submit" aria-disabled={blocked} aria-describedby={online ? undefined : offlineId}>
+            {busy ? m.new_group_sending() : m.new_group_submit()}
+          </button>
+        </div>
       </form>
     </Layout>
   );

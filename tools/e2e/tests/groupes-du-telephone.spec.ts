@@ -112,7 +112,7 @@ async function groupRows(page: Page) {
 /** My balance in cents as a row of « Mes groupes » says it. */
 function sheetBalance(text: string): number {
   // The amount alone: the title before it may hold digits, commas or dashes.
-  const match = /(Je dois|En positif de) ([^€]+€)$/.exec(text);
+  const match = /(Je dois|On me doit) ([^€]+€)$/.exec(text);
   if (match === null) {
     if (text.endsWith('À jour')) {
       return 0;

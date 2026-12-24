@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { editErrorMessage, photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
+import arrival from './Arrival.module.css';
 import { Avatar } from './Avatar.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import styles from './JoinProfile.module.css';
@@ -134,7 +135,7 @@ export function JoinGroup({ title, steps, members, edit, onJoined, onDone, onBac
         title={title}
       />
       <form
-        className={styles.form}
+        className={`${styles.form ?? ''} ${arrival.aboveOne ?? ''}`}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -204,14 +205,18 @@ export function JoinGroup({ title, steps, members, edit, onJoined, onDone, onBac
             <p className={styles.error} role="alert">
               {photoFailed}
             </p>
-            <button className={styles.submit} type="button" onClick={onDone}>
-              {m.profile_continue()}
-            </button>
+            <div className={arrival.actions}>
+              <button className={arrival.submit} type="button" onClick={onDone}>
+                {m.profile_continue()}
+              </button>
+            </div>
           </>
         ) : (
-          <button className={styles.submit} type="submit" aria-disabled={blocked}>
-            {busy ? m.add_member_sending() : m.join_submit()}
-          </button>
+          <div className={arrival.actions}>
+            <button className={arrival.submit} type="submit" aria-disabled={blocked}>
+              {busy ? m.add_member_sending() : m.join_submit()}
+            </button>
+          </div>
         )}
       </form>
     </Layout>
@@ -277,7 +282,7 @@ export function BlankProfile({ view, steps, onDone, onBack }: BlankProfileProps)
     <Layout screenBar>
       <BackBar onBack={onBack} label={m.arrival_back()} title={view.title} />
       <form
-        className={styles.form}
+        className={`${styles.form ?? ''} ${arrival.aboveTwo ?? ''}`}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -318,8 +323,8 @@ export function BlankProfile({ view, steps, onDone, onBack }: BlankProfileProps)
             {message}
           </p>
         )}
-        <div className={styles.actions}>
-          <button className={styles.submit} type="submit" aria-disabled={blocked}>
+        <div className={arrival.twoActions} data-bottom-bar>
+          <button className={arrival.submit} type="submit" aria-disabled={blocked}>
             {busy ? m.edit_sending() : m.profile_continue()}
           </button>
           <button className={styles.later} type="button" onClick={onDone}>
@@ -327,7 +332,9 @@ export function BlankProfile({ view, steps, onDone, onBack }: BlankProfileProps)
           </button>
         </div>
       </form>
-      <PhotoBand edit={photo} mine />
+      <div className={styles.band}>
+        <PhotoBand edit={photo} mine />
+      </div>
     </Layout>
   );
 }
