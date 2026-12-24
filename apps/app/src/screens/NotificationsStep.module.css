@@ -1,4 +1,4 @@
-/* The bell in a disc of the band's color, above the title. */
+/* The bell in a disc, above the title. */
 .bell {
   display: inline-flex;
   align-items: center;
@@ -7,7 +7,7 @@
   height: 5.5rem;
   margin-top: var(--space-6);
   border-radius: 50%;
-  background: var(--color-brand);
+  background: var(--color-mine);
 }
 
 .bell svg {

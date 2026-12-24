@@ -1,11 +1,11 @@
-/* Above the screens of a group archived, in the color of the header. */
+/* Above the screens of a group archived. */
 .banner {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: 0.625rem var(--space-4);
   border-radius: var(--radius);
-  background: var(--color-brand);
+  background: var(--color-surface);
   font-size: 0.9375rem;
 }
 
