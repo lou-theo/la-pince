@@ -37,18 +37,20 @@ interface BandProps {
 }
 
 /**
- * A band at the bottom of a screen, after an action that can be undone. It follows the screen in the flow, sticking above the menu or the bottom
- * of the screen: at the end of the screen it sits below the last line.
+ * A band at the bottom of a screen, after an action that can be undone. It stays above the menu, or at the bottom of the screen, however short the
+ * screen is, and takes its room at the end of it.
  */
 export function Band({ children, action, nav, alert = false }: BandProps): ReactNode {
   return (
-    <div className={nav ? `${styles.band ?? ''} ${styles.withNav ?? ''}` : styles.band} role={alert ? 'alert' : 'status'}>
-      <p className={styles.text}>{children}</p>
-      {action === undefined ? null : (
-        <button className={styles.action} type="button" aria-label={action.label} disabled={action.disabled} onClick={action.onClick}>
-          {action.text}
-        </button>
-      )}
+    <div className={styles.room}>
+      <div className={nav ? `${styles.band ?? ''} ${styles.withNav ?? ''}` : styles.band} role={alert ? 'alert' : 'status'}>
+        <p className={styles.text}>{children}</p>
+        {action === undefined ? null : (
+          <button className={styles.action} type="button" aria-label={action.label} disabled={action.disabled} onClick={action.onClick}>
+            {action.text}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

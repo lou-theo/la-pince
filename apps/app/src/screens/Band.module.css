@@ -1,7 +1,15 @@
-/* Dark on the light theme, light on the dark one: it stands out from the cards it floats over. */
+/* The room the band takes at the end of its screen, so that the last line scrolls above it. */
+.room {
+  flex: none;
+  min-height: 4rem;
+}
+
+/* Dark on the light theme, light on the dark one: it stands out from the cards it floats over. Within the column on a computer. */
 .band {
-  position: sticky;
-  bottom: calc(env(safe-area-inset-bottom) + var(--space-2));
+  position: fixed;
+  right: max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)));
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-4));
+  left: max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)));
   z-index: 1;
   display: flex;
   align-items: center;
