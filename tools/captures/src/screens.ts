@@ -379,8 +379,8 @@ const openCreditorMethods =
   async (page: Page, demo: Demo): Promise<void> => {
     await withMethods((p, d) => openSheet(p, d, 'first'))(page, demo);
     if (change) {
-      // « Modifier », below the methods of another member, by its class.
-      await page.locator('main button[class^="_toggle_"]').click();
+      // « Modifier », the last line of the methods of another member, by its class, a button under them in the version before.
+      await page.locator('main button[class^="_lastLine_"], main button[class^="_toggle_"]').click();
     }
     await showMethods(page);
   };
