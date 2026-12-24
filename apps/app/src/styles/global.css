@@ -79,23 +79,30 @@
   --chart-member-2: #6a4ce2;
   --chart-member-3: #e0a000;
   --chart-member-4: #c2185b;
-  --radius: 0.75rem;
+  --radius: 1rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
   --column-width: 40rem;
-  /* Menu at the bottom of the group's screens: the height of an iPhone's tab bar, growing with the text, then part of the room the phone keeps for
-     its home indicator, the tabs a little above the middle of both, clear of the indicator; the whole room would leave a strip of white under them. */
-  --nav-height: 3.0625rem;
+  /* Menu at the bottom of the group's screens: room around « + Ajouter », growing with the text, then part of the room the phone keeps for its home
+     indicator, the tabs a little above the middle of both, clear of the indicator; the whole room would leave a strip of white under them. */
+  --nav-height: 4rem;
   --nav-bottom: max(env(safe-area-inset-bottom) - 14px, 0px);
   /* The bar of « Compléter », its padding included. */
-  --complete-height: 4.5rem;
+  --complete-height: 4.8125rem;
   --nav-total: calc(var(--nav-height) + var(--nav-bottom));
-  /* Round button floating over a list, above that menu. */
-  --add-button-size: 3.75rem;
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Relief of `shapes.module.css`: the hard shadow under what is touched, by the color of its face, and a face switched off. */
+  --edge-light: #e0d6c8;
+  --edge-accent: #1d4633;
+  --edge-danger: #7f1414;
+  --edge-off: #c3b8a8;
+  --color-off: #d8cfc2;
+  --color-danger-text: #ffffff;
+  /* Under the top band, which has the color of the screen. */
+  --shadow-band: 0 1px 0 rgb(74 56 30 / 8%), 0 6px 14px rgb(74 56 30 / 12%);
 
   color-scheme: light;
 }
@@ -153,6 +160,13 @@
   --chart-member-2: #796ae5;
   --chart-member-3: #c4912d;
   --chart-member-4: #c6527c;
+  --edge-light: #4d5f53;
+  --edge-accent: #3d8f66;
+  --edge-danger: #a83e3e;
+  --edge-off: #26322b;
+  --color-off: #37443b;
+  --color-danger-text: #2a0a0a;
+  --shadow-band: 0 1px 0 rgb(0 0 0 / 30%), 0 6px 14px rgb(0 0 0 / 45%);
 
   color-scheme: dark;
 }
@@ -176,10 +190,15 @@ body {
   line-height: 1.5;
 }
 
-button,
-input {
-  font: inherit;
-  color: inherit;
+/* In a layer under that of the shapes, which set the color and the weight of a button. */
+@layer reset, shapes;
+
+@layer reset {
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 h1,
