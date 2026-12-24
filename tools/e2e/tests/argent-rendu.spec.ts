@@ -5,7 +5,7 @@ import { tokenFor } from '../src/groups.ts';
 import { appUrl, balances, enterExpense, fillField, openAs, synced, test, wake } from './app.ts';
 
 // A phone, whose sheet lays its buttons over the links that open it.
-test.use({ viewport: { width: 390, height: 664 } });
+test.use({ viewport: { width: 390, height: 624 } });
 
 const between = ['Agathe', 'Basile', 'Capucine'];
 const opener = (page: Page) => page.getByRole('button', { name: 'Annulée ou remboursée ?' });

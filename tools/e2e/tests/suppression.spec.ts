@@ -42,8 +42,8 @@ test('the sheet that asks for a deletion changes nothing when left, and goes whe
   // The second touch of a double touch on the link lands on a button of the sheet, the one that deletes or the one under it by the height of the phone, and
   // does not answer.
   for (const [height, name] of [
-    [664, "Indiquer l'argent rendu"],
-    [724, 'Supprimer'],
+    [624, "Indiquer l'argent rendu"],
+    [664, 'Supprimer'],
   ] as const) {
     await page.setViewportSize({ width: 390, height });
     const link = await opener.boundingBox();
