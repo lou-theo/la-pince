@@ -106,18 +106,21 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await expect(lines(page)).toHaveCount(narrowed.lines);
   await expect(page.getByText(/^\+\d$/)).toBeVisible();
-  // What the pill shows and what it counts make every filter set, nothing out of the pill.
+  // What the pill shows and what it counts make every filter set, nothing out of the pill, and no tag shown at the expense of the first one.
   const pill = await page.getByRole('button', { name: /^Modifier les filtres :/ }).evaluate((button) => {
     const tags = [...button.querySelectorAll('[data-tag]')];
     const right = button.getBoundingClientRect().right;
+    const first = tags[0]?.firstElementChild;
     return {
       set: tags.length,
       shown: tags.filter((tag) => tag.getClientRects().length > 0).length,
       more: Number(/\+(\d)$/.exec(button.textContent)?.[1]),
+      whole: first !== null && first !== undefined && first.scrollWidth <= first.clientWidth,
       inside: [...button.querySelectorAll('*')].every((part) => part.getBoundingClientRect().right <= right),
     };
   });
   expect(pill.inside).toBe(true);
+  expect(pill.whole).toBe(true);
   expect(pill.shown + pill.more).toBe(pill.set);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText(/^\+\d$/)).toHaveCount(0);
