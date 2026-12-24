@@ -8,27 +8,36 @@
   list-style: none;
 }
 
-/* “Les rentiers” above those the group owes, “Au bagne” below those who owe it. */
-.banner {
+/* My balance, then the way to settle the group, straight on the ground. */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.myBalance {
+  composes: figure from '../styles/shapes.module.css';
+}
+
+/* “12 remboursements suggérés”, or that everyone is settled in its place. */
+.settleAll {
+  composes: secondary from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 2.125rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: 0 var(--space-4);
 }
 
-.aheadBanner {
-  background: var(--decor-ahead-band);
-  color: var(--decor-ahead-text);
+.settleAllCount {
+  flex: 1;
 }
 
-.owesBanner {
-  background: var(--decor-owes-band);
-  color: var(--decor-owes-text);
+.allSettled {
+  margin: 0;
+  color: var(--color-muted);
 }
 
 .ranking {
@@ -49,11 +58,6 @@
   font-variant-numeric: tabular-nums;
 
   --avatar-size: 1.875rem;
-}
-
-.mine {
-  background: var(--color-mine);
-  font-weight: 700;
 }
 
 /* The avatar and its bag or ball, which overhangs it at the bottom right. */
@@ -99,30 +103,6 @@
 
 .owes {
   color: var(--color-danger);
-}
-
-/* “Pour tout solder”, or that everyone is settled. */
-.settleAll {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 3.25rem;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.settleAllTitle {
-  flex: 1;
-}
-
-.settleAllCount {
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
 }
 
 /* “Déclarer un remboursement”, a wide outlined button. */
@@ -190,9 +170,59 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* On a member's sheet, each transfer is a card stuck to the next. */
+.sheetLines {
+  composes: lines from '../styles/shapes.module.css';
+}
+
+.sheetLine {
+  composes: line from '../styles/shapes.module.css';
+}
+
+.sheetLine + .sheetLine {
+  border-top: none;
+}
+
 /* Lines of the transfers screen sit under their debtor, indented past the avatar. */
 .debtors .transferLine {
   padding-left: calc(var(--space-3) + 1.75rem + var(--space-3));
+}
+
+.transferLine:has(.lineMain) {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+/* A debtor with a single transfer: their name over « doit à Eulalie ». */
+.debtors .single {
+  min-height: 3.25rem;
+  padding-left: var(--space-3);
+  border-top: 0;
+}
+
+.singleText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.singleName,
+.singleTo {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.singleName {
+  font-size: 1rem;
+}
+
+.singleTo {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
 }
 
 .mineText {
@@ -248,48 +278,54 @@
   height: 1rem;
 }
 
+/* Straight on the ground: the avatar, the name and the balance beside it. */
 .sheetHead {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-6) var(--space-4);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  text-align: center;
+  column-gap: var(--space-4);
+  padding: var(--space-1);
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
 
-  --avatar-size: 5.5rem;
+  --avatar-size: 4.5rem;
 }
 
 /* Positioned for the camera badge on its corner. */
 .bigAvatar {
   position: relative;
   display: inline-flex;
-  margin-bottom: var(--space-2);
+  grid-row: 1 / span 2;
 }
 
-/* 40 px, a touch target, overlapping the avatar's corner, ringed with the card's color to stand off the photo. */
+/* Overlapping the avatar's corner, ringed with the ground's color to stand off the photo. */
 .photoBadge {
   position: absolute;
-  right: -0.375rem;
-  bottom: -0.375rem;
+  right: -0.5rem;
+  bottom: -0.25rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2rem;
+  height: 2rem;
   padding: 0;
-  border: 3px solid var(--color-surface);
+  border: 2px solid var(--color-background);
   border-radius: 50%;
   background: var(--color-accent);
   color: var(--color-accent-text);
   cursor: pointer;
 }
 
+/* Drawn smaller, it is touched over 44 px, from inside its ring. */
+.photoBadge::after {
+  position: absolute;
+  inset: -0.5rem;
+  content: '';
+}
+
 .photoBadge svg {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .photoBadge:disabled {
@@ -314,8 +350,22 @@
   font-size: 1.25rem;
 }
 
+/* The name of a member who left the group, without the pencil. */
+.sheetTitleLine {
+  display: flex;
+  align-items: center;
+}
+
+.sheetHead > p {
+  margin: 0;
+}
+
 .sheetAmount {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
+}
+
+.settledLine {
+  color: var(--color-muted);
 }
 
 .sheetSection {
@@ -364,47 +414,54 @@
   vertical-align: middle;
 }
 
-/* « invité » under the name on a line, as the badges. */
-.lineMain > .tag {
-  align-self: flex-start;
-  margin: 0.125rem 0 0;
+/* A line of « Me doivent » I can act on: who and how much, then « Demander », or where the request stands, beside « C'est payé », of the same width. */
+.asks {
+  flex-wrap: wrap;
+  row-gap: 0.3125rem;
+  animation: untouchable 0.4s;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + 2px);
 }
 
-/* Under a debtor's name in « Me doivent »: « Demander », a link, or where the request stands, greyed. */
-.ask,
-.askNote {
-  align-self: flex-start;
-  margin-top: 0.125rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
+/* « Demander » arrives once the server answered and pushes the lines down: a touch meant for a line must not record the refund of the one that took its
+   place (see `ConfirmSheet.module.css`). */
+@keyframes untouchable {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 
-/* A line with a request under its name keeps it on one line on a phone, a long amount aside, which wraps it rather than cut it. */
-.transferLine:has(.ask, .askNote) {
-  gap: var(--space-2);
+/* What starts the second line: the elements stay siblings, so that « C'est payé » keeps the focus when « Demander » arrives. */
+.asks::after {
+  content: '';
+  flex-basis: 100%;
+  order: 1;
 }
 
 .ask {
-  /* Taller than its text, so that a finger finds it: the line keeps its height. */
-  margin-block: -0.25rem;
-  padding: 0.375rem 0;
-  border: none;
-  background: none;
-  color: var(--color-accent);
-  font-family: inherit;
+  composes: raised from '../styles/shapes.module.css';
+
+  font-size: 0.875rem;
   font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
-.ask[aria-disabled='true'] {
-  color: var(--color-muted);
-  text-decoration: none;
-  cursor: default;
+.asks > .ask,
+.asks > .askNote,
+.asks > .settle {
+  flex: 1 1 0;
+  order: 2;
+}
+
+.asks > button {
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0 var(--space-2);
 }
 
 .askNote {
+  padding-left: var(--space-1);
   color: var(--color-muted);
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -422,4 +479,91 @@
 .taggedName {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tagged .tag,
+.singleText .tag {
+  margin-left: 0;
+}
+
+.tagged,
+.singleName,
+.singleTo {
+  column-gap: 0.375rem;
+}
+
+/* Narrow phones: a name goes on a second line rather than be cut, « invité » under it, and the badges of a line to pay pass under its amount. */
+@media (width < 23.4375rem) {
+  .cardHead,
+  .transferLine {
+    gap: var(--space-2);
+  }
+
+  .debtors .transferLine:not(.single) {
+    padding-left: calc(var(--space-3) + 1.75rem + var(--space-2));
+  }
+
+  .cardHead .name,
+  .cardHead .taggedName,
+  .transferLine .name,
+  .transferLine .taggedName {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .cardHead .tagged,
+  .transferLine .tagged,
+  .singleName,
+  .singleTo {
+    flex-wrap: wrap;
+  }
+
+  .open {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  .open > .lineMain {
+    display: contents;
+  }
+
+  .open > .lineMain > :last-child {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .sheetLine .open > .lineMain > :last-child {
+    padding-left: calc(1.75rem + var(--space-2));
+  }
+}
+
+/* The narrowest: what is around the names and the amounts gives them its room. */
+@media (width < 21.5rem) {
+  .settleAll {
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+
+  .declare {
+    font-size: 0.9375rem;
+  }
+
+  .debtors .transferLine:not(.single) {
+    padding-left: var(--space-3);
+  }
+
+  .cardHead,
+  .transferLine {
+    --avatar-size: 1.5rem;
+  }
+
+  .transferLine > .settle {
+    padding: 0 var(--space-2);
+    font-size: 0.8125rem;
+  }
+
+  .transferAmount {
+    font-size: 0.9375rem;
+  }
 }

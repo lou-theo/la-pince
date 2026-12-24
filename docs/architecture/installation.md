@@ -142,7 +142,7 @@ Le guide d'installation pose le bout du billet de `logo.svg` sur le point à tou
 
 La barre du navigateur prend la couleur du bandeau, celle du fond des écrans : une balise `theme-color` par thème dans `index.html`, toutes deux remises à la couleur du thème affiché par `src/screens/theme.ts`, puisqu'un thème choisi peut différer de celui du téléphone.
 
-Le `theme_color` du manifeste, lui, n'a qu'une valeur, le vert très sombre du menu du bas en thème sombre (#26322b), que Chrome donne à la barre de navigation d'Android quel que soit le thème, l'app installée le gardant jusqu'à sa mise à jour par Chrome (décision [Logo et couleurs](../decisions/logo-et-couleurs.md), point e).
+Le `theme_color` du manifeste, lui, n'a qu'une valeur, l'anthracite du menu du bas en thème sombre (#202225), que Chrome donne à la barre de navigation d'Android quel que soit le thème, l'app installée le gardant jusqu'à sa mise à jour par Chrome (décision [Logo et couleurs](../decisions/logo-et-couleurs.md), point e).
 
 ## Icône d'une app déjà installée (Chrome sur Android)
 

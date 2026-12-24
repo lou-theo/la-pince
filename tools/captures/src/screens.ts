@@ -278,8 +278,8 @@ const notificationsOn = (end: boolean) => ({
 /** Opens the sheet of the threshold of the relaunch of the refunds from the line below the tags, never sent: the demo group keeps its threshold. */
 const openRefundThreshold = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
-  // The line of the icon opens a sheet too, from inside its block: the threshold's is the one laid straight in the page.
-  await page.locator('main > button[aria-haspopup="dialog"]').click();
+  // The line of the icon opens a sheet too: the threshold's is the last one.
+  await page.locator('main button[aria-haspopup="dialog"][aria-describedby]').last().click();
   await page.locator('dialog[open] input[inputmode="decimal"]').waitFor();
 };
 
@@ -379,8 +379,8 @@ const openCreditorMethods =
   async (page: Page, demo: Demo): Promise<void> => {
     await withMethods((p, d) => openSheet(p, d, 'first'))(page, demo);
     if (change) {
-      // « Modifier », below the methods of another member, by its class.
-      await page.locator('main button[class^="_toggle_"]').click();
+      // « Modifier », the last line of the methods of another member, by its class, a button under them in the version before.
+      await page.locator('main button[class^="_lastLine_"], main button[class^="_toggle_"]').click();
     }
     await showMethods(page);
   };
@@ -3827,7 +3827,7 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi-a-rembourser-moyens', label: 'Ma fiche : mes remboursements à faire, avec pastilles', reach: openMyLinesToPay },
-  { name: 'moi-me-doivent', label: 'Ma fiche de créancier : « Demander » sous chaque nom de « Me doivent »', reach: openOwedToMe },
+  { name: 'moi-me-doivent', label: 'Ma fiche de créancier : « Demander » sur chaque ligne de « Me doivent »', reach: openOwedToMe },
   { name: 'demande-touchee', label: 'Notification de demande touchée : « Rembourser Gaspard »', reach: openTouchedRequest },
   { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
   { name: 'fiche-regle-avec', label: 'Fiche d’Isidore : « Règle avec » le groupe', reach: openSettlesWith('Isidore') },

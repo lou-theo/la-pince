@@ -90,11 +90,17 @@ Le renommage en place (`RenameField`, aussi sur les étiquettes, les types et le
 
 L'ajout tire l'identifiant du membre à l'ouverture de la feuille et le renvoie à chaque essai, pour qu'une réponse perdue retrouve le membre créé.
 
+### Tête de la fiche
+
+Repères : `src/screens/MemberBalance.tsx`, `MemberPhoto.tsx`.
+
+La fiche s'ouvre sans carte sur l'avatar et sa pastille photo, le prénom, « invité » s'il l'est, son crayon et le solde : « Je dois », « On me doit » ou « Je suis à jour » sur la mienne, « doit », « en positif de » ou « à jour » sur celle d'un autre.
+
 ### Moyens de remboursement
 
 Repères : `src/screens/MemberMethods.tsx`, `MethodSheet.tsx`, `PayerMethods.tsx`, `PaySheet.tsx`, `PaymentLogo.tsx`, `useMethodsEdit.ts`, `Transfers.tsx` (`TransferLine`) ; `src/model/paymentMethods.ts`.
 
-La fiche de tout membre du groupe porte, sous ses remboursements, « Pour me rembourser » sur la mienne et « Pour rembourser Gaspard » sur celle d'un autre : la mienne toujours en liste à modifier, celle d'un autre dans la vue du payeur, que « Modifier » passe en liste à modifier et « Terminé » ramène (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 8 et 16).
+La fiche de tout membre du groupe porte, sous ses remboursements, « Pour me rembourser » sur la mienne et « Pour rembourser Gaspard » sur celle d'un autre : la mienne toujours en liste à modifier, celle d'un autre dans la vue du payeur, que « Modifier », en dernière ligne de la liste, passe en liste à modifier et « Terminé », à la même place, ramène (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), points 8 et 16).
 
 La liste à modifier montre chaque moyen avec son logo, « Préféré » sur le premier, et l'IBAN en groupes de quatre sur la fiche de son titulaire seulement, un autre membre ne le lisant que dans le formulaire qui le modifie ; toucher un moyen ouvre son formulaire, sa poignée le déplace au doigt (une seule requête au lâcher) ou par les flèches du clavier (une requête par déplacement, la position dite à un lecteur d'écran).
 
@@ -114,7 +120,7 @@ Le payeur ne lit jamais l'IBAN : un virement donne trois boutons de copie, Nom, 
 
 PayPal.Me, quand je dois au membre un remboursement suggéré, devient « Payer 91,31 € avec PayPal », lien `https://paypal.me/<nom>/91.31EUR` ouvert dans un nouvel onglet (`paypalMeLink`, montant en centimes entiers) ; un lien Lydia ou Revolut ne s'ouvre que vers un hôte des listes du cœur.
 
-Sous chacune de mes lignes à payer, sur les remboursements suggérés et dans « Mes remboursements à faire » de ma fiche, les pastilles de 20 px des moyens du créancier, trois au plus puis « +2 » (`badgesOf`), disent que la ligne s'ouvre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 14) ; une ligne d'un autre, une ligne déjà payée, celle vers un créancier sans moyen ou parti du groupe, et les lignes de la fiche d'un autre restent sans pastille ni feuille.
+Sous chacune de mes lignes à payer, sur les remboursements suggérés et dans « Mes remboursements à faire » de ma fiche, les pastilles de 24 px des moyens du créancier, trois au plus puis « +2 » (`badgesOf`), disent que la ligne s'ouvre (décision [Moyens de remboursement et invités](../decisions/moyens-de-remboursement.md), point 14) ; une ligne d'un autre, une ligne déjà payée, celle vers un créancier sans moyen ou parti du groupe, et les lignes de la fiche d'un autre restent sans pastille ni feuille.
 
 La ligne est alors un bouton sur le nom, les pastilles et le montant, au nom « Rembourser Gaspard, 91,31 €, PayPal, Wero, Virement » qui cite tous les moyens, pastilles cachées aux lecteurs d'écran ; « C'est payé » reste à côté, bouton frère.
 
@@ -148,7 +154,7 @@ L'envoi vit dans la section, pas dans la feuille : fermée puis rouvrue avant la
 
 Au clavier, les flèches déplacent le focus d'une case à l'autre sans choisir, un choix partant aussitôt au serveur ; Espace ou Entrée choisit.
 
-Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée : une carte de deux rangées, « Le groupe » puis les avatars de ceux qui règlent avec lui et qui ils sont, « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier, « moi » avec un verbe à moi (« Joséphine et moi réglons avec Agathe »), jamais « Agathe (moi) », de même dans les refus (« Je règle déjà avec Denis »).
+Sur la fiche d'un membre avec qui d'autres règlent, la section reste à sa place, figée : deux lignes collées, « Le groupe » puis les avatars de ceux qui règlent avec lui et qui ils sont, « Isidore règle avec moi », « Isidore et Joséphine règlent avec Agathe », « Je règle avec Agathe » ; parmi plusieurs, moi en dernier, « moi » avec un verbe à moi (« Joséphine et moi réglons avec Agathe »), jamais « Agathe (moi) », de même dans les refus (« Je règle déjà avec Denis »).
 
 Un refus `409 settles_with_refused`, venu d'une édition concurrente, relit le groupe avant de répondre (`updateMember` de `GroupScreen.tsx`), et la feuille dit pourquoi d'après le groupe relu (`settlesWithConflict`) : « Basile règle déjà avec Capucine : choisis quelqu'un d'autre » ou « Joséphine règle déjà avec Isidore : Isidore reste avec le groupe », la grille à jour ; le message d'`editErrorMessage` quand le groupe relu ne dit plus pourquoi.
 

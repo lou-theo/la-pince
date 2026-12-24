@@ -142,6 +142,8 @@ interface PayerMethodsProps {
   readonly methods: readonly PaymentMethod[];
   /** What I owe the member, which « Payer avec PayPal » fills in; none when no line of mine goes to them. */
   readonly amount: number | undefined;
+  /** A last line under the methods, as a `<li>`: « Modifier ». */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -149,7 +151,7 @@ interface PayerMethodsProps {
  * of Lydia or Revolut opens their page, a bank transfer copies its holder, IBAN and BIC, every other method copies its identifier
  * (docs/decisions/moyens-de-remboursement.md, points 14 and 15).
  */
-export function PayerMethods({ methods, amount }: PayerMethodsProps): ReactNode {
+export function PayerMethods({ methods, amount, children }: PayerMethodsProps): ReactNode {
   const copy = useCopy();
   return (
     <ul className={styles.list}>
@@ -161,6 +163,7 @@ export function PayerMethods({ methods, amount }: PayerMethodsProps): ReactNode 
           </li>
         );
       })}
+      {children}
     </ul>
   );
 }

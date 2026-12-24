@@ -134,7 +134,7 @@ Thème sombre, symétrique : teinte HSL(h, 45 %, 20 %) ; couleur forte HSL(h, 62
 
 La luminosité de la teinte sombre est réglée à l'œil sur les deux thèmes, la seule valeur du calcul qui ne vient pas du contraste.
 
-Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#75a1df` en sombre.
+Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#73a0de` en sombre.
 
 Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés dans `THEME_COLORS`, qu'un test relit contre `apps/app/src/styles/global.css` et `TagChip.module.css` : changer l'un sans l'autre fait échouer les tests.
 
@@ -178,7 +178,7 @@ Un refus du serveur se dit par `tagErrorMessage`, le texte tapé restant ; un no
 
 ### Onglet Le groupe et liste
 
-La ligne « Étiquettes du groupe · N » de l'onglet Le groupe compte les étiquettes non archivées et nomme les types dans leur ordre (« Catégorie, Événement »), ou « Aucun type » ; elle existe sur toute instance, photos ou non, et mène à `/moi/groupe/etiquettes`, écran plein à sa propre barre (`chromeOf`).
+La ligne « Étiquettes du groupe · N » de l'onglet Le groupe compte les étiquettes non archivées ; elle existe sur toute instance, photos ou non, et mène à `/moi/groupe/etiquettes`, écran plein à sa propre barre (`chromeOf`).
 
 L'écran porte une recherche, puis une section par type dans l'ordre des types, bordée à gauche de sa couleur forte : en tête `TagTypeName` et « · N » (étiquettes non archivées), qui plie ou déplie la section (`aria-expanded`).
 

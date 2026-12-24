@@ -91,7 +91,6 @@ afterEach(() => {
 describe('« Règle avec » on a sheet', () => {
   it('chooses who Chloé settles with in a grid with one choice, applied as it is touched, and tags her « invité »', async () => {
     const { user, sent } = await open('/membres/m3', { group: groupOf({ m4: 'm1' }) });
-    expect(within(section()).getByText("Un invité peut ne régler qu'avec la personne qui l'a amené.")).toBeDefined();
     expect(screen.queryByText('invité')).toBeNull();
     await user.click(within(section()).getByRole('button', { name: 'Règle avec : Le groupe. Changer' }));
 

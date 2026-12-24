@@ -73,8 +73,7 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
     <>
       <button
         ref={opener}
-        // `iconRow`: the arrow aligned with those of the lines above.
-        className={`${styles.card ?? ''} ${styles.rowButton ?? ''} ${styles.iconRow ?? ''}`}
+        className={styles.setting}
         type="button"
         aria-label={m.refund_threshold_line()}
         aria-describedby={valueId}

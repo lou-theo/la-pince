@@ -14,6 +14,28 @@ La grille des membres ignore les touchers pendant 0,4 s à son ouverture : sur u
 
 Le calcul des soldes et des remboursements suggérés est dans [calcul.md](calcul.md), le bandeau « Annuler » dans [interface.md](interface.md), les pastilles et la feuille « Rembourser Gaspard » de mes lignes à payer dans [groupe.md](groupe.md), section Moyens de remboursement.
 
+## Écran Soldes
+
+Repères : `Balances.tsx` (`MyBalance`), `model/balances.ts`.
+
+En tête, sans carte, mon solde en une phrase (`myBalanceSentence`) : « Je dois 99,10 € » en rouge, « On me doit 139,23 € » en bleu ou « Je suis à jour » ; dessous, « 12 remboursements suggérés » mène à `/soldes/remboursements`, et « Tout est soldé » le remplace quand le groupe n'a aucun remboursement suggéré.
+
+Le classement ne porte que les autres membres ; le sac ou le boulet de chacun garde l'échelle de tous les soldes, le mien compris (`decorScale`), pour qu'il ait la même taille sur tous les téléphones.
+
+## Remboursements suggérés
+
+Repères : `Transfers.tsx`, `model/settle.ts`.
+
+Un débiteur autre que moi qui n'a qu'une ligne tient sur une seule entrée (`SingleTransfer`), « Léandre », « doit à Eulalie », le montant et « C'est payé » ; une fois payée, l'entrée reste à sa place, barrée, sur le vert pâle des lignes payées. Moi, ou un débiteur à plusieurs lignes, garde une carte : son total en tête, une ligne par remboursement.
+
+Sous 375 px de large, un nom passe à la ligne au lieu d'être coupé, « invité » sous lui, et les pastilles d'une ligne à payer passent sous le nom et le montant (`Balances.module.css`).
+
+## Formulaire du remboursement
+
+Repères : `ReimbursementForm.tsx`.
+
+Dans l'ordre : le solde de qui donne, à défaut de qui reçoit (`balanceContext`), puis le montant et la date, puis « De » et « À », et la grille des membres.
+
 ## Modèle
 
 « C'est payé » (`settle.ts` : enregistrement d'un remboursement suggéré lu par le même formulaire, lignes « Payé » gardées tant que leur opération vit, ordre des débiteurs figé à l'ouverture de l'écran, membres offerts par la page libre dans l'ordre des soldes).
@@ -26,7 +48,7 @@ La carte d'un membre avec qui des invités règlent (`debtorCards`) a pour en-t�
 
 L'étiquette accessible de ma carte dit « au groupe » seulement quand toutes mes lignes vont au groupe (`toGroup`), « Je dois 35,48 € » sinon : invité, ou ligne vers un invité créancier.
 
-« invité » suit le nom sur la carte d'un invité, et se place sous le nom, entier, sur la ligne vers un invité créancier, comme les pastilles ; sauf quand l'invité est moi, dit « Je dois » ou « à moi ».
+« invité » suit le nom sur la carte d'un invité comme sur la ligne vers un invité créancier ; sauf quand l'invité est moi, dit « Je dois » ou « à moi ».
 
 ## Tests
 

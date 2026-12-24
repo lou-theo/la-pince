@@ -432,7 +432,7 @@ describe('adding an expense', () => {
     expect(within(screen.getByRole('link', { name: /Péage/ })).getByText("En attente d'envoi")).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     // Alice paid 45,00 € with 20,00 € on Bruno, who paid 10,00 € split with Alice: 10,00 - 20,00 - 5,00.
-    expect(screen.getByRole('link', { name: `Bruno (moi), doit, ${euros('15,00')}` })).toBeDefined();
+    expect(screen.getByText('Je dois 15,00 €')).toBeDefined();
     expect(screen.getByText('Ces soldes comptent 1 saisie non envoyée.')).toBeDefined();
     expect(posted).toHaveLength(0);
 

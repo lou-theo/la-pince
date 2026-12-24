@@ -56,8 +56,7 @@ describe('the line of the emoji of the group', () => {
   it('says how many are alive and opens their screen, from the tab Le groupe', async () => {
     const { user, location } = await open('/moi/groupe');
     const line = screen.getByRole('link', { name: 'Emoji du groupe' });
-    expect(line.textContent).toContain('Emoji du groupe · 4');
-    expect(line.textContent).toContain('Têtes, blagues, à utiliser partout');
+    expect(line.textContent).toBe('Emoji du groupe · 4');
     // The first four in the order of their names.
     expect(line.querySelectorAll('img')).toHaveLength(4);
     await user.click(line);
