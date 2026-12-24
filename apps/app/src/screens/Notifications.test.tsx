@@ -7,7 +7,7 @@ import { addTakenOver, forget } from '../storage/phoneGroups.ts';
 import { updateJournal } from '../storage/removalJournal.ts';
 import { createApiClient } from '../sync/client.ts';
 import { ApiClientContext } from '../sync/context.ts';
-import { saveSubscription, stopNotifications } from '../sync/groupNotifications.ts';
+import { saveSubscription, sendLeft, stopNotifications } from '../sync/groupNotifications.ts';
 import type { PushPlatform, PushSupport } from '../sync/push.ts';
 import { json } from '../testing/fake-server.ts';
 import { Notifications, NotificationsLine } from './Notifications.tsx';
@@ -183,8 +183,11 @@ describe('notifications of a group', () => {
     addTakenOver([{ token, archived: false, openedAt: 0 }]);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
+    cleanup();
+    // Takes its turn behind the writes still on their way, which would otherwise land in the phone's base of the next test.
+    await sendLeft(server().client);
   });
 
   it('subscribes this phone as who I am with the default settings, then stops and drops the subscription of the browser', async () => {
@@ -236,12 +239,15 @@ describe('notifications of a group', () => {
     await waitFor(async () => {
       expect((await saved())[0]?.preferences).toStrictEqual(chosen);
     });
-    expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([
-      { ...defaults, others: 'added', reminders: false },
-      { ...defaults, concerning: 'none', others: 'added', reminders: false },
-      { ...defaults, concerning: 'none', others: 'added', reminders: true },
-      chosen,
-    ]);
+    // Kept on the phone before they leave, one at a time: the last one is sent once the earlier ones are answered.
+    await waitFor(() => {
+      expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([
+        { ...defaults, others: 'added', reminders: false },
+        { ...defaults, concerning: 'none', others: 'added', reminders: false },
+        { ...defaults, concerning: 'none', others: 'added', reminders: true },
+        chosen,
+      ]);
+    });
     // Ticked again, the additions come alone.
     fireEvent.click(box('Qui me concernent', 'Ajouts'));
     expect([box('Qui me concernent', 'Ajouts').checked, box('Qui me concernent', 'Modifications').checked]).toStrictEqual([true, false]);
@@ -302,6 +308,7 @@ describe('notifications of a group', () => {
     await waitFor(() => {
       expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([{ ...defaults, others: 'added' }]);
     });
+    await expectReceiving(true);
     expect(box('Les autres', 'Ajouts').checked).toBe(true);
   });
 
