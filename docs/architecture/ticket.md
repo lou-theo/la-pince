@@ -460,7 +460,7 @@ Le lecteur de la page (`loadTicketReader`) s'importe à la première capture cho
 
 Après chaque capture lue ou retirée, la commande se relit sur toutes les captures lues et la lecture s'applique au formulaire (`withReading`) avant l'affichage suivant : titre, montant, date et lignes se remplissent capture après capture, et restent modifiables pendant la lecture.
 
-Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`ticketBand`) : « Préparation de la lecture (2 Mo)… » avant la première capture quand le lecteur n'est pas encore sur le téléphone (`readerReady`), « Lecture… capture k sur n » avec sa barre, puis « N captures lues » et « Vérifie le titre, le montant et la date. ».
+Le bandeau en haut de l'étape montre les vignettes et l'état de la lecture (`ticketBand`) : « Préparation de la lecture (2 Mo)… » avant la première capture quand le lecteur n'est pas encore sur le téléphone (`readerReady`), « Lecture… capture k sur n » avec sa barre, puis « N captures lues ».
 
 Le bandeau reste en lecture tant que la lecture appliquée ne couvre pas toutes les captures, pour ne jamais dire « lue » sur des champs pas encore remplis.
 
@@ -470,9 +470,9 @@ Le lecteur et `ticketBand` ne comptent que les captures ajoutées : « Lecture�
 
 Une capture ajoutée non reconnue se retrouve par son rang parmi les ajoutées, les lectures gardées passant avant elles.
 
-Une fois la commande lue, les deux bandeaux, de l'étape et de la répartition, disent ce que la dépense gardera de ses captures (`keptNote`) et ne promettent rien que l'instance ne fait pas : sans KV (`photos` du groupe faux), « Captures pas gardées sur cette instance. » ; sinon « 2 captures seront gardées, visibles par tout le groupe. ».
+Une fois la commande lue, les deux bandeaux, de l'étape et de la répartition, ne disent que les captures que la dépense ne gardera pas (`keptNote`) : sans KV (`photos` du groupe faux), « Captures pas gardées sur cette instance. » ; toutes gardées, rien.
 
-Sous cette ligne, une capture inutile (décision, point 13) se dit « Capture 3 : rien de nouveau, pas gardée. », et les captures utiles au-delà de 10 « 2 de plus pas gardées : 10 au plus par dépense. ».
+Une capture inutile (décision, point 13) se dit « Capture 3 : rien de nouveau, pas gardée. », et les captures utiles au-delà de 10 « 2 de plus pas gardées : 10 au plus par dépense. ».
 
 À l'enregistrement, sur une instance qui garde les images seulement, les captures de `capturesToKeep` sont réduites par `keepCapture`, l'une après l'autre (chacune tient un canvas, que l'iPhone plafonne pour la page), chacune une fois, sa réduction gardée en mémoire pour un nouvel essai d'enregistrement, puis passées à `enqueue` ; les utiles au-delà de 10 et celles que le navigateur n'a pas pu réduire vont dans `unkept`.
 
@@ -494,13 +494,13 @@ L'échec ou le téléchargement d'une capture retirée pendant sa lecture ne vau
 
 Une capture où rien n'est reconnu, ou que le navigateur ne décode pas, sort de la lecture : seule, « Capture non valide » avec OK, qui ramène à une dépense ordinaire s'il ne reste aucune capture ; parmi d'autres, le bandeau le dit sous son état.
 
-Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant, chaque capture ne se lisant qu'une fois la commande relue sur les précédentes : grandes vignettes à croix, « N captures, M commandes », et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
+Des captures de plusieurs commandes mettent la lecture en pause, celles qui restent à lire attendant, chaque capture ne se lisant qu'une fois la commande relue sur les précédentes : grandes vignettes à croix, et un encadré qui nomme les commandes (`orderNames` : restaurant, sinon numéro, sinon total, le premier qui les distingue toutes, sinon le premier de chacune) ; le formulaire garde ce qu'il avait et « Passer à la répartition » reste grisé.
 
 Retirer une capture compte les lignes lues sur elle seule (`readLinesOn`), que le bandeau dit une fois la commande relue ; retirer la dernière ramène à une dépense ordinaire.
 
 Un montant tapé autre que le montant lu se dit dans le bandeau, « Montant tapé X, le ticket dit Y. », avec « Prendre Y » ; avec une remise, la ligne « X payés, Y de remise » s'affiche sous le montant (`paidLine`).
 
-En dépense avec ticket, l'étape n'a ni la carte de la répartition précisée, les lignes lues se donnant à l'étape suivante, ni le bouton d'enregistrement : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
+En dépense avec ticket, l'étape n'a pas de bouton d'enregistrement, les lignes lues se donnant à l'étape suivante : un seul bouton, « Passer à la répartition », actif une fois la lecture d'une seule commande appliquée (`readyToSplit`).
 
 « Continuer sans le ticket », que le bandeau de l'étape offre pendant tout un import, en lecture, lu, à l'arrêt ou en pause sur plusieurs commandes, ramène à une dépense ordinaire : il demande confirmation quand des lignes lues partiraient dans une feuille du bas (« Retirer les 2 captures et les 7 lignes lues ? », « Ce que j'ai tapé reste dans la dépense. », « Retirer » ou « Garder le ticket »), puis applique `withoutReceipt` et oublie les captures.
 
@@ -522,7 +522,7 @@ Tests des captures gardées : `keptNote` dans `ticketImport.test.ts` ; `TicketIm
 
 Repères : `src/screens/SplitStep.tsx` (`Shares`), `src/screens/TicketBand.tsx` (`SplitBand`, `ReadOn`), `src/screens/ItemSheet.tsx`, `sheetCheck` de `src/model/ticketImport.ts`, `readPlace` de `src/model/ticketCaptures.ts`, décision [Import de ticket](../decisions/import-de-ticket.md).
 
-La répartition d'un import montre, dans cet ordre : le rappel de la dépense, le bandeau des captures (vignettes, tuile « + », état du total), « + Montant à part ou remise », l'en-tête des plats, les montants à part et « Part de chacun ».
+La répartition d'un import montre, dans cet ordre : le rappel de la dépense, le bandeau des captures (vignettes, tuile « + », état du total), l'en-tête des plats, les montants à part, « Part de chacun » et « + Montant à part ou remise ».
 
 Pas de champ par membre : les lignes sont la répartition. « Part de chacun », repliée, dit « reste X » (ce qui manque au total, 0,00 € quand il est contrôlé) ou « X de trop » en rouge ; dépliée, chaque coché et sa part, un montant tapé pour un membre avant l'import gardant sa croix.
 
@@ -560,9 +560,13 @@ Les captures hors de l'écran sont `inert` : ni le focus ni un lecteur d'écran 
 
 Chaque capture est montrée à la largeur de l'écran (la colonne de l'app au plus), dans un SVG dont le `viewBox` est la taille de l'image lue : les boîtes des rangées s'y posent telles quelles, et une capture plus haute que la place défile verticalement, lisible sans zoom.
 
-Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise en violet, pour ne pas se confondre avec un plat ; ces couleurs sont les mêmes dans les deux thèmes, la capture restant blanche ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille ; la légende ne nomme la remise que sur une capture qui en a une.
+Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise en violet, pour ne pas se confondre avec un plat ; ces couleurs sont les mêmes dans les deux thèmes, la capture restant blanche ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille.
 
-Sous l'image, la liste de `captureView` : « Lu sur la capture N », « 7 lignes » et l'état du total quand il ne tombe pas juste (« 6,00 € de trop » en rouge, « il manque 4,50 € »), puis chaque ligne avec sa pastille, son libellé (le jour en quelques lettres, le numéro en « Commande n° 4821 »), un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, une remise sans signe avec le mot « remise ».
+Sous l'image, les lignes de `captureView` sont rangées par ce qu'elles ont été lues (`LineGroup`), dans cet ordre : infos, déjà lu, plats, frais, remises, total ; chaque groupe porte la couleur de ses cadres et son nom, et sert ainsi de légende, un groupe vide n'y étant pas.
+
+Les infos tiennent sur une ligne (« Chez Paulette Burgers · Commande n° 4821 · 4 déc. »). Une autre ligne a son libellé, un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, celui d'une remise sans signe.
+
+À côté du titre « Total », l'écart quand les lignes n'y tombent pas (« 6,00 € de trop » en rouge, « il manque 4,50 € ») ; une capture sans total ne le dit pas, le bandeau de la répartition le disant déjà.
 
 Sous le libellé d'un plat, sa description en petit et en gris, sur deux lignes au plus (`description` de `captureView`) : celle de son premier montant à part, comme son libellé, ou ses choix lus quand aucun montant à part ne lui est rapproché (retiré à la main, ou description retouchée sur une dépense rouverte) ; deux plats de même nom s'y distinguent comme dans la répartition ; frais et remises n'en montrent pas.
 

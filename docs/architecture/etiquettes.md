@@ -308,7 +308,7 @@ Sans étiquette montrée, un texte d'attente nomme les types, le premier tel que
 
 La feuille (`TagSheet`) applique chaque toucher tout de suite ; « OK », Échap et le fond la ferment.
 
-Une section par type, « une au choix » : en tête l'étiquette que le type montre, archivée comprise, puis la proposition quand une autre est choisie, puis les non archivées, dernières utilisées en tête et jamais utilisées par nom (`sheetOrder`) ; un type vide dit « aucune étiquette ».
+Une section par type : en tête l'étiquette que le type montre, archivée comprise, puis la proposition quand une autre est choisie, puis les non archivées, dernières utilisées en tête et jamais utilisées par nom (`sheetOrder`) ; un type vide dit « aucune étiquette ».
 
 L'ordre est figé à l'ouverture (`keptOrder`), pour qu'un toucher ne déplace rien sous le doigt : une archivée retirée reste à sa place, à choisir de nouveau.
 

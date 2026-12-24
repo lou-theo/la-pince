@@ -56,7 +56,7 @@ Les emoji se comparent tels qu'affichés (`shownEmoji`) : avant `revisionHistory
 
 Les étiquettes se comparent de même telles qu'affichées (`knownTags`, avec les types et étiquettes du groupe passés à `operationHistory`, `restoration` et `undoOf`) : une étiquette ou un type que le groupe n'a plus ne compte pas, et une version qui n'a changé qu'eux dit « aucun changement » et ne se restaure pas ; sans les étiquettes du groupe, aucune ne compte.
 
-En tête, « titre · montant · version N » : le titre de la dernière version (celui qu'une suppression a gardé), le montant saisi, avant remise, de la dernière version qui a une saisie, le numéro de la dernière version.
+En tête, « titre · montant » : le titre de la dernière version (celui qu'une suppression a gardé), le montant saisi, avant remise, de la dernière version qui a une saisie.
 
 Le fil va de la plus récente à la plus ancienne. Chaque carte porte l'avatar de l'auteur, ou la mascotte de l'app (`public/icon.svg`) pour une version sans auteur, de l'import Tricount ; puis « Moi » ou le prénom de l'auteur, ou « Tricount », suivi de ce que la version a fait : « a ajouté la dépense », « a supprimé la dépense », « a restauré la dépense » (version vivante qui suit une suppression), ou « · » et les libellés du résumé dans l'ordre du cœur, « aucun changement » quand il n'y en a pas ; au masculin pour un remboursement.
 
@@ -122,17 +122,17 @@ Restaurer écrit une version nouvelle qui recopie l'ancienne, mise en file d'env
 
 Une version se restaure quand elle a une saisie et que son contenu, emoji pris tels qu'affichés, diffère de la version courante (`sameContent`) : ni la version courante, ni une suppression, ni une version égale à la courante, qui ne changerait rien. Sur une opération supprimée, chaque version vivante se restaure, depuis l'historique ou l'écran de la version, et la ramène (décision [Détail et historique](../decisions/detail-et-historique.md), point 11).
 
-`restoration` rend, pour une version qui se restaure, son numéro, son auteur et son heure, la différence de la version courante à elle, vue par qui je suis et emoji comparés tels qu'affichés, la version telle qu'écrite, son montant, et l'identifiant de la version courante, que l'annulation restaurera.
+`restoration` rend, pour une version qui se restaure, son numéro, la différence de la version courante à elle, vue par qui je suis et emoji comparés tels qu'affichés, la version telle qu'écrite, et l'identifiant de la version courante, que l'annulation restaurera.
 
-Sur une opération supprimée, `restoration` dit aussi qui l'a supprimée (`deletion`) et si la version est la dernière vivante (`latest`) ; sa différence compare les libellés à la dernière version vivante, comme l'historique compare une version qui suit une suppression, Ma part partant de 0.
+Sur une opération supprimée, `restoration` le dit (`deleted`), et si la version est la dernière vivante (`latest`) ; sa différence compare les libellés à la dernière version vivante, comme l'historique compare une version qui suit une suppression, Ma part partant de 0.
 
 `restorationOf` écrit la restauration : titre, jour, emoji et étiquettes tels qu'écrits (un emoji du groupe supprimé depuis reste lui-même, une étiquette que le groupe n'a plus aussi), captures et saisie de la version, l'auteur « qui je suis » et `restoredFrom`, l'identifiant de la version recopiée ; la file d'envoi y pose l'heure du téléphone, comme sur toute version.
 
-La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par « Restaurer » ou « Restaurer cette version », dit qui a saisi la version et quand (« La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. Ce qui change : », « celle que j'ai saisie », « celle saisie dans Tricount », au masculin pour un remboursement), puis les libellés qui changent, dépliés comme dans l'historique, les puces de Ma part (ou Envoyé et Reçu), « Tout le groupe verra la modification ; elle s'ajoute à l'historique, rien n'est effacé. », Restaurer et Annuler.
+La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par « Restaurer » ou « Restaurer cette version », montre Ma part en grand, l'ancienne barrée devant la nouvelle (ou Envoyé et Reçu, `ShareFigures`), puis les autres libellés qui changent, chacun sur sa ligne, Restaurer et Annuler. Elle ne dit ni qui a saisi la version, ni quand.
 
-Sur une supprimée, la notice dit « Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé. », et pour un remboursement « Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé. ».
+Une phrase s'y ajoute quand restaurer change le compte (`consequencesText`) : la dépense devient complète ou redevient à compléter, l'argent rendu sur elle suivant ; un revenu attend sa dépense ou cesse de l'attendre ; des revenus reviennent avec une dépense supprimée. Sans une telle phrase ni Ma part qui bouge, elle dit « Ce qui change : ».
 
-La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés : « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. », « avant de la supprimer » seulement quand l'auteur de cette version est aussi celui de la suppression, « telle que je l'avais laissée », « telle que saisie dans Tricount », « qu' » élidé devant un prénom à voyelle, au masculin pour un remboursement ; puis la puce Ma part, 0,00 € → la part.
+La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés, avec Ma part, 0,00 € → la part ; quand je n'y ai pas de part et que rien d'autre n'est à dire, « Elle compte de nouveau dans les soldes. » (« Il » pour un remboursement ou un revenu).
 
 Sur une dépense dont des revenus ont disparu avec elle, la feuille ajoute « Les 40,00 € rendus reviennent aussi. » (`refundsOfDeleted`) ; un revenu supprimé seul reste supprimé et n'y compte pas.
 
