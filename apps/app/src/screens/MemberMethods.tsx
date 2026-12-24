@@ -51,7 +51,7 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
     if (added.current && target === undefined && !none) {
       added.current = false;
       if (document.activeElement === document.body) {
-        adder.current?.focus();
+        (adder.current ?? toggler.current)?.focus();
       }
     }
   }, [none, target]);

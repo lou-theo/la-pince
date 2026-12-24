@@ -413,11 +413,16 @@ describe("another member's payment methods", () => {
     expect(within(methods).getByRole('button', { name: "Copier l'e-mail PayPal" })).toBeDefined();
   });
 
-  it('offers to add a method on the sheet of a member who gave none', async () => {
+  it('adds a first method on the sheet of a member who gave none, the focus on « Modifier », the last line of what the payer reads', async () => {
     const { user } = await open('/membres/m3', { group: testGroup });
     const methods = section('Pour rembourser Chloé');
     await user.click(within(methods).getByRole('button', { name: 'Ajouter un moyen' }));
     await user.click(within(sheet()).getByRole('button', { name: 'Lydia' }));
-    expect(within(sheet()).getByLabelText('Son numéro Lydia')).toBeDefined();
+    await user.type(within(sheet()).getByLabelText('Son numéro Lydia'), '06 12 34 56 78');
+    await user.click(within(sheet()).getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(document.activeElement).toBe(within(methods).getByRole('button', { name: 'Modifier les moyens de Chloé' }));
   });
 });
