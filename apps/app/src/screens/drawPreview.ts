@@ -66,7 +66,7 @@ export async function drawPreview(content: PreviewContent): Promise<Blob | undef
   if (content.emoji !== undefined) {
     const { x, y, size } = withIcon.emoji;
     if ('text' in content.emoji) {
-      // Ink for an emoji the phone's font draws in one color.
+      // Ink for an emoji the phone's font draws in one color, which the background's fill would hide.
       context.fillStyle = INK;
       context.font = `${String(size)}px ${font}`;
       context.textAlign = 'center';

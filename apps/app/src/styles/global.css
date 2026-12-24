@@ -1,7 +1,7 @@
 :root {
   --color-background: #f6f1e9;
   /* The header band and the browser's bar: the background's color. */
-  --color-brand: #f6f1e9;
+  --color-brand: var(--color-background);
   --color-surface: #fffdf9;
   --color-text: #1c1917;
   --color-muted: #57534e;
@@ -41,7 +41,7 @@
   --decor-ball: #292524;
   --decor-ball-shine: #a8a29e;
   --decor-chain: #57534e;
-  /* Who I am in a list of members: a neutral grey, a pink one reading as a debt. */
+  /* Who I am in a list of members: a neutral tint, a pink one reading as a debt. */
   --color-mine: #eee7dc;
   /* The history of an operation: what a version did to my share, and the dot of the version unfolded. */
   --color-highlight: #fef3c7;
@@ -103,7 +103,6 @@
 /* Set by `src/screens/theme.ts`, after the phone's theme or the one chosen on my page, and before the first paint by `index.html`. */
 :root[data-theme='dark'] {
   --color-background: #1b2520;
-  --color-brand: #1b2520;
   --color-surface: #26322b;
   --color-text: #f2f5f0;
   --color-muted: #aab4ac;

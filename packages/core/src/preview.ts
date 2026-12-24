@@ -5,7 +5,7 @@ import { pngSize } from './groupEmoji.ts';
 /** Size of the picture of a group's link preview, in pixels: the one the robots of previews expect for a large picture (`summary_large_image`). */
 export const PREVIEW_WIDTH = 1200;
 export const PREVIEW_HEIGHT = 630;
-/** Largest picture of a preview, in bytes: the drawing, flat colors and a logo, weighs a few tens of KB, so only a bug or a forged client reaches it. */
+/** Largest picture of a preview, in bytes: the drawing, a logo and a large emoji on a flat color, weighs under 200 KB, so only a bug or a forged client reaches it. */
 export const MAX_PREVIEW_BYTES = 400 * 1024;
 
 /**

@@ -4,11 +4,12 @@ import { THEME_COLORS } from '../model/tagColors.ts';
 import styles from './InstallScene.module.css';
 
 // Colors are fixed, not the theme's: the phone drawn shows the browser and the app in their light look, whatever the theme of this one.
-// The scene is drawn in its own units, scaled to the room the sheet leaves: a phone of 190 × 384 centered on a card of 358 × 416, its screen
-// inset by 6. Everything a step draws is in the screen's units, 178 wide and 372 high.
 const { background: appBackground, surface: appSurface } = THEME_COLORS.light;
 // `--color-border` of the light theme.
 const appLine = '#e6ddd0';
+
+// The scene is drawn in its own units, scaled to the room the sheet leaves: a phone of 190 × 384 centered on a card of 358 × 416, its screen
+// inset by 6. Everything a step draws is in the screen's units, 178 wide and 372 high.
 const card = { width: 358, height: 416 };
 const phone = { x: 84, y: 16, width: 190, height: 384 };
 const screen = { x: phone.x + 6, y: phone.y + 6, width: 178, height: 372 };
