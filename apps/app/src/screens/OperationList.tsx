@@ -4,20 +4,21 @@ import { Link } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { balanceOf } from '../model/balances.ts';
-import { compactDay, dayHeading, formatRecordedDay, fullDay } from '../model/dates.ts';
+import { compactDay, dayHeading, formatRecordedDay } from '../model/dates.ts';
 import { iconOf } from '../model/emojiDisplay.ts';
 import { isPayer, isToComplete, isWaiting, paidSide, type ShownOperation, waitingRole } from '../model/group.ts';
 import type { DeletedOperation, Deletion } from '../model/history.ts';
-import { hasAdvanced, isActive, type ListFilter, listHeading, type Listing, listing } from '../model/listFilter.ts';
+import { isActive, type ListFilter, listHeading, type Listing, listing } from '../model/listFilter.ts';
 import { byDay, byRole, type MyPart, myPart } from '../model/listing.ts';
 import { formatCents } from '../model/money.ts';
+import { ArchivedLine } from './Archive.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Chevron } from './Chevron.tsx';
 import { OperationEmoji } from './EmojiGlyph.tsx';
 import layout from './Layout.module.css';
-import { ListHeading } from './ListHeading.tsx';
+import { BalanceLine, ListHeading } from './ListHeading.tsx';
 import styles from './OperationList.module.css';
-import { ToCompleteBanner } from './ToCompleteBanner.tsx';
+import { ToCompleteLine } from './ToCompleteLine.tsx';
 import { useToday } from './useToday.ts';
 import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, shortName, whoReimbursed } from './view.ts';
 
@@ -25,6 +26,8 @@ import { type GroupView, joinNames, memberOf, payersInOrder, sharesInOrder, shor
 const MAX_PAYER_FACES = 2;
 
 interface OperationListProps {
+  /** The token of the group's link, by which this phone knows whether it is archived. */
+  readonly token: string;
   readonly view: GroupView;
   readonly filter: ListFilter;
   /** The operations a member deleted, which the filter may show among the others. */
@@ -36,12 +39,12 @@ interface OperationListProps {
 }
 
 /**
- * The group's operations the filters keep, the latest day first, one card each saying in words what it means for me, or what it waits for while it
- * does not count, deleted ones struck among them when the filter shows them, and the button to add an expense; above it, my balance, or what a
- * filtered list adds up to, and how many expenses I have to complete; under « À compléter », those that expect me then the others, instead of days;
- * under « 12 mois », a last line that counts the older ones and shows them.
+ * The group's operations the filters keep, the latest day first, one card each, those of a day stuck together, saying what it means for me by a
+ * signed amount in its color, or that it waits while it does not count, deleted ones struck among them when the filter shows them; above it, my
+ * balance, how many expenses I have to complete and that the group is archived, or what a filtered list adds up to; under « À compléter », those
+ * that expect me then the others, instead of days; under « 12 mois », a last line that counts the older ones and shows them.
  */
-export function OperationList({ view, filter, deleted, onComplete, onShowAll }: OperationListProps): ReactNode {
+export function OperationList({ token, view, filter, deleted, onComplete, onShowAll }: OperationListProps): ReactNode {
   // The heading drops the year of the current year, and the period counts from it.
   const today = useToday();
   const active = isActive(filter);
@@ -50,6 +53,7 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
   const icon = iconOf(view.icon, view.groupEmoji);
   const toComplete = useMemo(() => view.waiting.filter(isToComplete), [view.waiting]);
   const groups = byRole(shown.toComplete, view.me);
+  const above = listHeading(filter, shown, view.me, balanceOf(view.balances, view.me));
   // The button « Afficher » goes with the lines it shows: the focus moves to the first of them, which follow those already in the list.
   const days = useRef<HTMLDivElement>(null);
   const revealedFrom = useRef<number | undefined>(undefined);
@@ -62,11 +66,16 @@ export function OperationList({ view, filter, deleted, onComplete, onShowAll }: 
   }, [shown]);
   return (
     <>
-      <ListHeading heading={listHeading(filter, shown, view.me, balanceOf(view.balances, view.me))} />
-      {/* Not over a list narrowed by another criterion, which the touch would leave in force. */}
-      {filter.toComplete || hasAdvanced(filter) ? null : (
-        <ToCompleteBanner expenses={byRole(toComplete, view.me).mine} view={view} icon={icon} onClick={onComplete} />
-      )}
+      <div className={styles.lead}>
+        {active ? null : (
+          <>
+            {above.kind === 'balance' ? <BalanceLine balance={above.balance} standing={above.standing} /> : null}
+            <ToCompleteLine count={byRole(toComplete, view.me).mine.length} onClick={onComplete} />
+          </>
+        )}
+        <ArchivedLine token={token} />
+      </div>
+      {above.kind === 'balance' ? null : <ListHeading heading={above} />}
       {shown.lines.length === 0 && shown.older === undefined ? (
         active ? (
           <p className={layout.muted}>{filter.toComplete && toComplete.length === 0 ? m.filters_empty_to_complete() : m.filters_empty()}</p>
@@ -144,10 +153,7 @@ function Older({ older, onShow }: { readonly older: NonNullable<Listing['older']
             <path d="M3 10h18M8 3v4M16 3v4" />
           </svg>
         </span>
-        <span className={styles.main}>
-          <span className={styles.title}>{olderLabel(older)}</span>
-          <span className={styles.sub}>{m.list_older_before({ day: fullDay(older.before) })}</span>
-        </span>
+        <span className={`${styles.main ?? ''} ${styles.title ?? ''}`}>{olderLabel(older)}</span>
         <span className={styles.olderShow}>
           {m.list_older_show()}
           <Chevron />
@@ -213,33 +219,47 @@ function Line({ view, operation, icon, day }: LineProps) {
   );
 }
 
-/** At the end of a line: what the operation means for me, or that it does not count yet and what it waits for, without an amount. */
+// None for what is neither a debt nor a credit: my own share, a reimbursement.
+const SIGNS: Readonly<Partial<Record<MyPart['kind'], string>>> = { owe: '−', owed: '+', advanced: '+' };
+
+/**
+ * At the end of a line: my part as an amount, signed when I owe it or am owed it, or that the operation does not count yet; nothing for an operation
+ * that leaves me out. What the color and the sign say, a screen reader hears in words.
+ */
 function Part({ operation, me }: { readonly operation: ShownOperation; readonly me: MemberId }) {
   if (isToComplete(operation)) {
-    const role = waitingRole(operation, me);
-    return role === 'mine' ? (
-      <span className={`${styles.part ?? ''} ${styles.mine ?? ''}`}>
-        <span className={styles.partLabel}>{m.part_owe()}</span>
-        <span className={styles.amount}>{m.operation_to_complete_mine()}</span>
-      </span>
-    ) : (
-      <span className={`${styles.part ?? ''} ${styles.twoLines ?? ''}`}>
-        <span className={styles.partLabel}>{role === 'others' ? m.operation_to_complete_others() : m.operation_to_complete_not_involved()}</span>
-      </span>
-    );
-  }
-  if (isWaiting(operation)) {
-    return (
-      <span className={`${styles.part ?? ''} ${styles.awaiting ?? ''}`}>
-        <span className={styles.partLabel}>{m.operation_awaiting({ title: operation.awaiting.title })}</span>
-      </span>
-    );
+    switch (waitingRole(operation, me)) {
+      case 'mine':
+        return <span className={`${styles.part ?? ''} ${styles.mine ?? ''}`}>{m.operation_to_complete_mine()}</span>;
+      case 'others':
+        return <Awaiting said={m.operation_to_complete_others()} />;
+      case 'none':
+        return <span className={layout.visuallyHidden}>{m.operation_to_complete_not_involved()}</span>;
+    }
   }
   const part = myPart(operation, me);
+  if (part.kind === 'not_involved') {
+    return <span className={layout.visuallyHidden}>{m.operation_not_involved()}</span>;
+  }
+  if (isWaiting(operation)) {
+    return <Awaiting said={m.operation_awaiting({ title: operation.awaiting.title })} />;
+  }
+  const sign = SIGNS[part.kind];
   return (
     <span className={`${styles.part ?? ''} ${styles[part.kind] ?? ''}`}>
-      <span className={styles.partLabel}>{partLabel(part)}</span>
-      {part.kind === 'not_involved' ? null : <span className={styles.amount}>{formatCents(part.amount)}</span>}
+      <span className={layout.visuallyHidden}>{partLabel(part)}</span>
+      {sign === undefined ? null : <span aria-hidden="true">{sign}</span>}
+      {formatCents(part.amount)}
+    </span>
+  );
+}
+
+/** « En attente », and for a screen reader what it waits for. */
+function Awaiting({ said }: { readonly said: string }) {
+  return (
+    <span className={`${styles.part ?? ''} ${styles.awaiting ?? ''}`}>
+      <span aria-hidden="true">{m.operation_awaiting_short()}</span>
+      <span className={layout.visuallyHidden}>{said}</span>
     </span>
   );
 }
@@ -282,9 +302,6 @@ function DeletedLine({ view, operation, deletion, icon, today }: DeletedLineProp
           </span>
         </span>
       </span>
-      <span className={styles.part}>
-        <span className={styles.partLabel}>{(expense ? m.list_deleted : m.list_deleted_reimbursement)()}</span>
-      </span>
     </Link>
   );
 }
@@ -326,7 +343,7 @@ function subLine(view: GroupView, operation: ShownOperation): string {
   return m.operation_reimbursed_amount({ from: view.nameOf(payer), amount, to: to.join(', ') });
 }
 
-function partLabel(part: MyPart): string {
+function partLabel(part: Exclude<MyPart, { kind: 'not_involved' }>): string {
   switch (part.kind) {
     case 'owe':
       return m.part_owe();
@@ -340,7 +357,5 @@ function partLabel(part: MyPart): string {
       return m.part_received();
     case 'sent':
       return m.part_sent();
-    case 'not_involved':
-      return m.operation_not_involved();
   }
 }

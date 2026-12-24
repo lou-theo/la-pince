@@ -1,7 +1,8 @@
 import { groupResponseSchema } from '@la-pince/core';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { setArchived } from '../storage/phoneGroups.ts';
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno, refundedChalet, testGroup } from '../testing/group.ts';
 import glyph from './EmojiGlyph.module.css';
@@ -18,25 +19,42 @@ describe('balance over the list', () => {
   it('says what I owe the group, and leads to the balances', async () => {
     // Bruno owes 20,00 € of Alice's shopping.
     const { user, location } = await openAsBruno(token, '/');
-    expect(balanceLine()).toStrictEqual({ name: 'Je dois 20,00 € au groupe, voir les soldes', text: 'Je dois 20,00 € au groupeSoldes' });
-    // The amount stands out from the sentence.
-    const line = screen.getByRole('link', { name: /voir les soldes$/ });
-    expect(within(line).getByText(/^20,00/).tagName).toBe('SPAN');
-    await user.click(line);
+    expect(balanceLine()).toStrictEqual({ name: 'Je dois 20,00 €, voir les soldes', text: 'Je dois 20,00 €Soldes' });
+    await user.click(screen.getByRole('link', { name: /voir les soldes$/ }));
     expect(location.history.at(-1)).toBe(`/g/${token}/soldes`);
   });
 
   it('says how much I am ahead, from the cent', async () => {
     await openAsBruno(token, '/', { more: [change({ id: 'op-train', date: '2026-11-06', title: 'Train', payer: 'm2', lines: [['m1', 2_001]] })] });
-    expect(balanceLine().name).toBe('Je suis en positif de 0,01 €, voir les soldes');
+    expect(balanceLine().name).toBe('On me doit 0,01 €, voir les soldes');
   });
 
   it('says I am settled with everyone at zero', async () => {
     await openAsBruno(token, '/', { more: [change({ id: 'op-train', date: '2026-11-06', title: 'Train', payer: 'm2', lines: [['m1', 2_000]] })] });
     expect(balanceLine()).toStrictEqual({
-      name: 'Je suis à jour avec tout le monde, voir les soldes',
-      text: 'Je suis à jour avec tout le mondeSoldes',
+      name: 'Je suis à jour, voir les soldes',
+      text: 'Je suis à jourSoldes',
     });
+  });
+});
+
+describe('group archived on this phone', () => {
+  it('says it under my balance, and over a filtered list, until « Désarchiver »', async () => {
+    const { user } = await openAsBruno(token, '/');
+    expect(screen.queryByText('Ce groupe est archivé')).toBeNull();
+    act(() => {
+      setArchived(token, true);
+    });
+    const archived = screen.getByText('Ce groupe est archivé');
+    const balance = screen.getByRole('link', { name: /voir les soldes$/ });
+    expect(balance.nextElementSibling?.contains(archived)).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Me concerne' }));
+    expect(screen.queryByRole('link', { name: /voir les soldes$/ })).toBeNull();
+    expect(screen.getAllByText('Ce groupe est archivé')).toHaveLength(1);
+    await user.click(screen.getByRole('link', { name: 'Soldes' }));
+    expect(screen.getAllByText('Ce groupe est archivé')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Désarchiver' }));
+    expect(screen.queryByText('Ce groupe est archivé')).toBeNull();
   });
 });
 
@@ -53,7 +71,7 @@ describe('my part on a line', () => {
     };
     await openAsBruno(token, '/', { more: [change({ id: 'op-promo', date: '2026-11-07', title: 'Pizzas', entry })] });
     const line = screen.getByRole('link', { name: /^Pizzas / });
-    expect(line.textContent.replace(/\s/g, ' ')).toBe('PizzasAAlice a payé 15,00 €On me doit5,00 €');
+    expect(line.textContent.replace(/\s/g, ' ')).toBe('PizzasAAlice a payé 15,00 €On me doit+5,00 €');
   });
 });
 
@@ -89,13 +107,13 @@ describe('an income on a line', () => {
     ];
     await openAsBruno(token, '/', { more, withoutShopping: true });
     const line = (title: string) => screen.getByRole('link', { name: new RegExp(`^${title} `) }).textContent.replace(/\s/g, ' ');
-    expect(line('Geste commercial')).toBe('💰Geste commercialAAlice a reçu 30,00 €On me doit10,00 €');
-    expect(line('Caution')).toBe("💰CautionBJ'ai reçu 15,00 €Je dois10,00 €");
+    expect(line('Geste commercial')).toBe('💰Geste commercialAAlice a reçu 30,00 €On me doit+10,00 €');
+    expect(line('Caution')).toBe("💰CautionBJ'ai reçu 15,00 €Je dois−10,00 €");
     expect(line('Consigne')).toBe('💰ConsigneAAlice a reçu 2,00 €Pas concerné');
-    expect(line('Vente')).toMatch(/Alice et Chloé ont reçu 30,00 €On me doit10,00 €$/);
+    expect(line('Vente')).toMatch(/Alice et Chloé ont reçu 30,00 €On me doit\+10,00 €$/);
     expect(line('Loto')).toMatch(/Alice et moi avons reçu 30,00 €/);
     // -30,00 of the chalet, +10,00 and -10,00, +10,00, then 10,00 received for a share of 10,00.
-    expect(balanceLine().name).toBe('Je dois 20,00 € au groupe, voir les soldes');
+    expect(balanceLine().name).toBe('Je dois 20,00 €, voir les soldes');
   });
 });
 
