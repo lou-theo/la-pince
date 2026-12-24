@@ -33,8 +33,6 @@
   /* Decor of the balances: a bag of coins for who the group owes, a ball for who owes it, and their banners. */
   --decor-ahead-band: #fef3c7;
   --decor-ahead-text: #92400e;
-  --decor-owes-band: #e7e5e4;
-  --decor-owes-text: #44403c;
   --decor-bag: #f59e0b;
   --decor-bag-line: #92400e;
   --decor-bag-coin: #78350f;
@@ -122,8 +120,6 @@
   --color-scrim: rgb(0 0 0 / 65%);
   --decor-ahead-band: #3a3114;
   --decor-ahead-text: #fbbf24;
-  --decor-owes-band: #313439;
-  --decor-owes-text: #d6d9dc;
   --decor-bag-line: #fbbf24;
   --decor-ball: #a8acb3;
   --decor-ball-shine: #e6e8ea;

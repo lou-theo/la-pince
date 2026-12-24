@@ -22,8 +22,6 @@ interface RenameFieldProps<E extends string> {
   readonly errorMessage: (error: E) => string;
   /** The text as shown, beside the pencil. */
   readonly children: ReactNode;
-  /** The text and its pencil at the middle of their line. */
-  readonly centered?: boolean;
 }
 
 /**
@@ -40,7 +38,6 @@ export function RenameField<E extends string>({
   onSave,
   errorMessage,
   children,
-  centered = false,
 }: RenameFieldProps<E>): ReactNode {
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
@@ -63,7 +60,7 @@ export function RenameField<E extends string>({
 
   if (draft === undefined) {
     return (
-      <div className={centered ? `${styles.shown ?? ''} ${styles.centered ?? ''}` : styles.shown}>
+      <div className={styles.shown}>
         {children}
         <button
           ref={pencil}
