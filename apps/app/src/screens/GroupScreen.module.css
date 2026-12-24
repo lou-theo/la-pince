@@ -59,6 +59,7 @@
   text-align: center;
 }
 
-.removal > button > span {
-  flex: none;
+/* The buttons above it have no icon. */
+.removal > button > svg {
+  display: none;
 }
