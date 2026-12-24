@@ -123,14 +123,15 @@ export function withoutMark(name: string): string {
 }
 
 /**
- * Balance of each member as the balances tab shows it, in cents, by name without the « (moi) » mark: the others read from the name of their line
- * (« Basile, doit, 5,75 € »), mine from the head of the screen (« Je dois 99,10 € »), under the name the band gives me (« Je suis Agathe »).
+ * Balance of each member as the balances tab shows it, in cents, by name without the « (moi) » mark, read from each line's name (« Basile, doit,
+ * 5,75 € »); mine is checked against the head of the screen (« Je dois 99,10 € »).
  */
 export async function balances(page: Page): Promise<Map<string, number>> {
   await openTab(page, 'Soldes');
   const lines = page.getByRole('region', { name: 'Soldes' }).getByRole('link');
   await expect(lines.first()).toBeVisible();
   const read = new Map<string, number>();
+  let mine: number | undefined;
   for (const line of await lines.all()) {
     const label = (await line.getAttribute('aria-label')) ?? '';
     const match = /^(.*), (?:(en positif|doit), (.*)|à jour)$/.exec(label);
@@ -138,20 +139,18 @@ export async function balances(page: Page): Promise<Map<string, number>> {
       throw new Error(`not a line of the balances: ${label}`);
     }
     const [, name = '', standing, amount = '0'] = match;
-    read.set(withoutMark(name), (standing === 'doit' ? -1 : 1) * cents(amount));
+    const balance = (standing === 'doit' ? -1 : 1) * cents(amount);
+    read.set(withoutMark(name), balance);
+    if (withoutMark(name) !== name) {
+      mine = balance;
+    }
   }
-  const named = await page
-    .getByRole('link', { name: /^Je suis / })
-    .getByText(/^Je suis /)
-    .textContent();
-  const me = /^Je suis (.+)$/.exec(named ?? '')?.[1];
   const sentence = (await page.getByRole('region', { name: 'Mon solde' }).getByRole('paragraph').first().textContent()) ?? '';
-  const mine = /^(?:(Je dois|On me doit) (.+)|Je suis à jour)$/.exec(sentence);
-  if (me === undefined || mine === null || read.has(me)) {
-    throw new Error(`not my balance: ${me ?? 'nobody'}, ${sentence}`);
+  const head = /^(?:(Je dois|On me doit) (.+)|Je suis à jour)$/.exec(sentence);
+  const [, side, owed = '0'] = head ?? [];
+  if (head === null || mine !== (side === 'Je dois' ? -1 : 1) * cents(owed)) {
+    throw new Error(`my balance, ${String(mine)} in the ranking, is not the one of the head: ${sentence}`);
   }
-  const [, side, owed = '0'] = mine;
-  read.set(me, (side === 'Je dois' ? -1 : 1) * cents(owed));
   return read;
 }
 

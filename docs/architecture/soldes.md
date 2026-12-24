@@ -20,7 +20,7 @@ Repères : `Balances.tsx` (`MyBalance`), `model/balances.ts`.
 
 En tête, sans carte, mon solde en une phrase (`myBalanceSentence`) : « Je dois 99,10 € » en rouge, « On me doit 139,23 € » en bleu ou « Je suis à jour » ; dessous, « 12 remboursements suggérés » mène à `/soldes/remboursements`, et « Tout est soldé » le remplace quand le groupe n'a aucun remboursement suggéré.
 
-Le classement ne porte que les autres membres ; le sac ou le boulet de chacun garde l'échelle de tous les soldes, le mien compris (`decorScale`), pour qu'il ait la même taille sur tous les téléphones.
+Le classement porte tous les membres, moi compris : ma ligne, « Moi », est à sa place parmi les autres, en gras sur un fond à part. Le sac ou le boulet de chacun suit l'échelle de tous les soldes (`decorScale`), pour qu'il ait la même taille sur tous les téléphones.
 
 ## Remboursements suggérés
 

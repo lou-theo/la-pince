@@ -60,6 +60,12 @@
   --avatar-size: 1.875rem;
 }
 
+/* Who I am, at my place among the others. */
+.mine {
+  background: var(--color-mine);
+  font-weight: 700;
+}
+
 /* The avatar and its bag or ball, which overhangs it at the bottom right. */
 .avatar {
   position: relative;
