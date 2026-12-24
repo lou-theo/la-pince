@@ -5,7 +5,7 @@
  */
 export const THEME_COLORS = {
   light: { background: '#f6f1e9', surface: '#fffdf9', onStrong: '#ffffff' },
-  dark: { background: '#1b2520', surface: '#26322b', onStrong: '#1c1917' },
+  dark: { background: '#141517', surface: '#202225', onStrong: '#1c1917' },
 } as const;
 
 export type Theme = keyof typeof THEME_COLORS;

@@ -29,7 +29,7 @@ const bars = () => [...document.querySelectorAll<HTMLMetaElement>('meta[name="th
 
 beforeEach(() => {
   document.head.innerHTML =
-    '<meta name="theme-color" content="#f6f1e9" media="(prefers-color-scheme: light)" /><meta name="theme-color" content="#1b2520" media="(prefers-color-scheme: dark)" />';
+    '<meta name="theme-color" content="#f6f1e9" media="(prefers-color-scheme: light)" /><meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)" />';
 });
 
 afterEach(() => {
@@ -65,10 +65,10 @@ describe('theme', () => {
     phone(false);
     const module = await load();
     const style = document.createElement('style');
-    style.textContent = ":root { --color-brand: #f6f1e9; } :root[data-theme='dark'] { --color-brand: #1b2520; }";
+    style.textContent = ":root { --color-brand: #f6f1e9; } :root[data-theme='dark'] { --color-brand: #141517; }";
     document.head.append(style);
     module.chooseTheme('dark');
-    expect(bars()).toStrictEqual(['#1b2520', '#1b2520']);
+    expect(bars()).toStrictEqual(['#141517', '#141517']);
     module.chooseTheme('light');
     expect(bars()).toStrictEqual(['#f6f1e9', '#f6f1e9']);
   });

@@ -36,7 +36,7 @@ export default defineConfig({
         background_color: '#f6f1e9',
         // Chrome paints Android's navigation bar with it, one color whatever the theme, kept by the installed app until Chrome updates it: the dark
         // theme's bottom menu, which it continues, rather than a bright band under a dark page (docs/decisions/logo-et-couleurs.md).
-        theme_color: '#26322b',
+        theme_color: '#202225',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
