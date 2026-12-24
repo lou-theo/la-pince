@@ -308,6 +308,7 @@ describe('notifications of a group', () => {
     await waitFor(() => {
       expect(api.writes().map((call) => (call.body as { preferences: object }).preferences)).toStrictEqual([{ ...defaults, others: 'added' }]);
     });
+    await expectReceiving(true);
     expect(box('Les autres', 'Ajouts').checked).toBe(true);
   });
 
