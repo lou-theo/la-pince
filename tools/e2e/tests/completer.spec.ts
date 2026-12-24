@@ -10,6 +10,7 @@ import {
   expectVersions,
   fillField,
   fillTitle,
+  leaveMeOut,
   openAs,
   openTab,
   shownId,
@@ -153,11 +154,11 @@ test('pizzas added to complete, completed by two other phones, the answer entere
   // Basile knows his own and the delivery, and leaves two pizzas to nobody.
   await startExpense(page, 'Pizzas du port');
   await page.getByLabel('Montant', { exact: true }).fill('42,20');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe', 'Basile (moi)', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   const sheet = page.getByRole('dialog', { name: 'Montant à part' });
   for (const [label, amount, members] of [
     ['Reine', '13', ['Basile (moi)']],
@@ -373,11 +374,11 @@ test('an expense added to complete without network, then found by its banner and
   await phone.setOffline(true);
   await startExpense(page, 'Bar du vieux port');
   await page.getByLabel('Montant', { exact: true }).fill('60');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   const mine = page.getByLabel('Montant de Agathe (moi)', { exact: true });
   await mine.fill('14,90');
   const basile = page.getByLabel('Montant de Basile', { exact: true });

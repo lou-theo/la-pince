@@ -5,7 +5,7 @@ import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
 import { heading, stats } from '../src/reference.ts';
-import { appUrl, balances, enterExpense, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
+import { appUrl, balances, enterExpense, fillTitle, leaveMeOut, openAs, openTab, synced, test, wake } from './app.ts';
 import { readHeading, readStats } from './figures.ts';
 
 /** Every revision of the operations of that title, oldest first, read from the server's API as a phone does. */
@@ -202,7 +202,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, title);
   await page.getByLabel('Montant', { exact: true }).fill('90,02');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
@@ -213,7 +213,7 @@ test('a modification, a restoration and the restoration of a deleted expense mad
   await payers.getByLabel('Montant payé par Basile', { exact: true }).fill('30');
   await payers.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(payers).toBeHidden();
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await page.getByRole('button', { name: 'Montant à part ou remise' }).click();
   const item = page.getByRole('dialog', { name: 'Montant à part' });
   await item.getByLabel('Quoi (facultatif)', { exact: true }).fill('Bouteille');

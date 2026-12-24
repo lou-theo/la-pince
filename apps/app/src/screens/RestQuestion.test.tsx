@@ -30,7 +30,7 @@ async function splitOfSixty(options: Parameters<typeof openGroup>[2] = {}) {
   await opened.user.type(field('Quoi'), 'Bar');
   await opened.user.type(field('Montant'), '60');
   await opened.user.click(button('Tous'));
-  await opened.user.click(button('Préciser la répartition'));
+  await opened.user.click(button('Modifier la répartition'));
   return opened;
 }
 async function addItem(user: User, amount: string, ...members: string[]) {
@@ -47,7 +47,8 @@ async function addDiscount(user: User, amount: string) {
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remise' }));
   const sheet = within(screen.getByRole('dialog', { name: 'Remise' }));
   await user.type(sheet.getByLabelText('Montant'), amount);
-  await user.click(sheet.getByRole('button', { name: 'Personne' }));
+  await user.click(sheet.getByRole('button', { name: 'Effacer' }));
+  await user.click(sheet.getByRole('button', { name: 'Bruno (moi)' }));
   await user.click(sheet.getByRole('button', { name: 'OK' }));
 }
 const posting = (posted: readonly Operation[], count = 1) =>
@@ -112,7 +113,7 @@ describe('adding an expense that leaves something to nobody', () => {
     });
     // Back to the first step with the question open: it goes, the button there says what it does.
     window.history.back();
-    await user.click(await screen.findByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(await screen.findByRole('button', { name: `Ajouter · 20,00\u00a0€ chacun` }));
     expect(screen.queryByRole('dialog')).toBeNull();
     await posting(posted);
     expect(entryOf(posted[0])).toMatchObject({ version: 1, total: 6_000 });
@@ -147,7 +148,7 @@ describe('adding an expense that leaves something to nobody', () => {
     await user.click(button('Ajouter'));
     expect(asked()).toStrictEqual({
       title: 'Il reste 1 plat à attribuer',
-      text: "Alice et Chloé n'ont encore rien. La dépense comptera dans les soldes une fois complète.",
+      text: "Alice et Chloé n'ont encore rien.",
       buttons: ['Enregistrer à compléter', 'Continuer la répartition'],
     });
     await user.click(button('Enregistrer à compléter'));
@@ -179,17 +180,13 @@ describe('adding an expense that leaves something to nobody', () => {
     });
   });
 
-  it('says in shares that a discount is given with the dish, and the card that it has nobody', async () => {
+  it('says that a discount has nobody, and in shares that it is given with the dish', async () => {
     const { user, posted } = await splitOfSixty();
     await addDiscount(user, '5');
-    await user.click(button('Revenir à la dépense'));
-    const card = () => screen.getByRole('region', { name: 'Répartition précisée' });
-    expect(spokenText(card()).replace(/\s+/g, ' ')).toContain("Une remise de 5,00 € n'est pour personne");
-    await user.click(button('Modifier la répartition'));
     await user.click(button('Ajouter'));
     expect(asked()).toStrictEqual({
       title: "Une remise de 5,00 € n'est pour personne",
-      text: "Alice, Chloé et moi n'avons encore rien. La dépense comptera dans les soldes une fois complète.",
+      text: "Alice, Chloé et moi n'avons encore rien.",
       buttons: ['Enregistrer à compléter', 'Continuer la répartition'],
     });
     await user.click(button('Continuer la répartition'));
@@ -220,7 +217,7 @@ describe('adding an expense that leaves something to nobody', () => {
     const { user } = await openGroup(token, '/nouvelle-depense');
     await user.type(field('Montant'), '60');
     await user.click(button('Tous'));
-    await user.click(button('Préciser la répartition'));
+    await user.click(button('Modifier la répartition'));
     await user.type(field('Montant de Alice'), '10');
     await user.click(button('Ajouter'));
     expect(await screen.findByText('Donne un titre.')).toBeDefined();

@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, fillTitle, openAs, openTab, synced, test, typeTab, wake } from './app.ts';
+import { addEqually, balances, fillTitle, openAs, openTab, synced, test, typeTab, wake } from './app.ts';
 
 const types = (page: Page) => page.getByRole('navigation', { name: 'Type' });
 
@@ -23,7 +23,7 @@ test('the tabs of the types replace the title of a new expense, « Dépense » c
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Crêpes du type');
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('18,40');
   await expect(page.getByRole('button', { name: 'Basile', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: 'Crêpes du type' })).toBeVisible();
 
   // Modified, the expense keeps its title without the tabs.
@@ -90,7 +90,7 @@ test('« Remboursement », from its tab, records offline the amount typed, then 
 
   // The browser's forward to the split's step, visited before, takes the question away: it does not open again on the way back.
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   const split = page.getByRole('heading', { level: 1, name: 'Répartition' });
   await expect(split).toBeVisible();
   await page.goBack();
@@ -175,12 +175,12 @@ test('a reimbursement opened from the transfers passes its amount alone to an ex
   await fillTitle(page, 'Courses rendues');
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
   // Back from the split's step, the tabs, mounted again, do not take the focus a second time.
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await page.getByRole('button', { name: 'Revenir à la dépense' }).click();
   await expect(typeTab(page, 'Dépense')).toBeVisible();
   await expect(typeTab(page, 'Dépense')).not.toBeFocused();
   await page.getByRole('button', { name: 'Agathe (moi)', exact: true }).click();
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: 'Courses rendues' })).toBeVisible();
   const expected = new Map(before);
   expected.set('Agathe', (before.get('Agathe') ?? 0) + 1_230);

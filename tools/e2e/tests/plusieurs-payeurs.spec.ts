@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, fillTitle, openAs, openTab, synced, test } from './app.ts';
+import { addEqually, appUrl, balances, fillTitle, leaveMeOut, openAs, openTab, synced, test } from './app.ts';
 
 /** The current revision of the operation of that title, read from the server's API as a phone does. */
 const operationOf = async (token: string, title: string): Promise<Operation | undefined> => {
@@ -28,7 +28,7 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Courses à deux payeurs');
   await page.getByLabel('Montant', { exact: true }).fill('100,01');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
@@ -41,7 +41,7 @@ test('an expense paid by two, typed on the screen, is saved with its co-payer, w
   await sheet.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: 'Payé par Basile et moi' })).toBeVisible();
-  await page.getByRole('button', { name: 'Ajouter à parts égales' }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: 'Courses à deux payeurs' })).toBeVisible();
   await synced(page);
 

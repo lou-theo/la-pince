@@ -390,6 +390,18 @@ export const splitStepState = (state: FormState): FormState =>
 
 const equalSplit = ({ amount, checked }: FormState): OwnSplit => ({ amount, mode: 'equal', checked, amounts: {}, weights: {}, items: [] });
 
+/**
+ * What the button of the first step adds: equal shares, whatever the split's step holds, which stays in the form for whoever goes back to it. The amount
+ * is the one the form shows, the sum of the amounts typed when it is left empty. An income split as its expense stays so, that split being the one its
+ * form chose, and an expense to complete keeps what everyone answered.
+ */
+export function addedEqually(state: FormState): FormState {
+  if (state.toComplete === true || state.income?.follows === true) {
+    return state;
+  }
+  return { ...state, ...equalSplit({ ...state, amount: state.kind === 'income' ? receivedAmount(state) : typedAmount(state) }) };
+}
+
 /** The same shares as the person's own split: equal ones when an equal split gives them to the cent, else typed. */
 function sameShares(state: FormState): OwnSplit {
   const { shares, payer, checked } = state;

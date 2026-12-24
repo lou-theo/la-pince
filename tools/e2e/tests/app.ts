@@ -195,6 +195,17 @@ export async function startExpense(page: Page, title: string): Promise<void> {
   await fillTitle(page, title);
 }
 
+/** The button of the first step that adds the expense in equal shares, whatever it says each one gives. */
+export const addEqually = /^Ajouter( à parts égales| · .*)?$/;
+
+/** Takes who I am, alone checked in a new form, out of « Pour qui »: nobody is left there. */
+export async function leaveMeOut(page: Page): Promise<void> {
+  await page
+    .getByRole('group', { name: 'Pour qui' })
+    .getByRole('button', { name: / \(moi\)$/, pressed: true })
+    .click();
+}
+
 /**
  * Ends the expense `startExpense` opened: its amount split equally between some members by the grid of avatars, paid by who I am, or by `paidBy`,
  * chosen in the sheet of « Payé par »; saved, its detail shown.
@@ -211,12 +222,12 @@ export async function finishExpense(
     await expect(sheet).toBeHidden();
     await expect(page.getByRole('button', { name: `Payé par ${expense.paidBy}`, exact: true })).toBeFocused();
   }
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of expense.between) {
     // Who I am is named « (moi) » in the grid.
     await page.getByRole('button', { name: new RegExp(`^${member}( \\(moi\\))?$`) }).click();
   }
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: expense.title })).toBeVisible();
 }
 

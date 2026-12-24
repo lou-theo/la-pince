@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, expectLeft, expectVersions, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
+import { appUrl, balances, cents, expectLeft, expectVersions, leaveMeOut, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
@@ -38,7 +38,7 @@ test('an expense with a receipt: the order read on an invented capture fills the
   await expect(page.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeVisible();
 
   // Three of the group, checked after the reading: the fees read follow them.
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
@@ -268,7 +268,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   await page.getByRole('button', { name: /^Remplir depuis un ticket/ }).click();
   await (await chooser).setFiles({ name: 'commande.png', mimeType: 'image/png', buffer: capture });
   await expect(page.getByText('1 capture lue', { exact: true })).toBeVisible({ timeout: READ_TIMEOUT });
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }

@@ -120,7 +120,7 @@ describe('an income in each of the forms it is written in', () => {
         amount: plain(within(article).getByRole('heading', { level: 2 }).nextElementSibling),
         received:
           within(article).queryByRole('region', { name: 'Argent reçu' }) === null
-            ? [plain(article.querySelector('header + p'))]
+            ? [...article.querySelectorAll('header p')].map(plain).filter((text) => text.startsWith('Reçu par'))
             : rows(within(article).getByRole('region', { name: 'Argent reçu' })),
         heading: plain(within(article).getByText(/^(En montants|À parts égales)/)),
         split: rows(within(article).getByRole('list', { name: 'Part de chacun' })),

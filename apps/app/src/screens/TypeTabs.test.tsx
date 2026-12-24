@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { openAsBruno as openGroup } from '../testing/group.ts';
+import { addEqually } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-type-tabs-tests-012345';
 
@@ -34,7 +35,7 @@ describe('tabs of the types of a new expense', () => {
     expect(field('Montant').value).toBe('26');
     expect(checked()).toStrictEqual(['Bruno (moi)', 'Alice']);
 
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     expect(await screen.findByRole('heading', { name: 'Pizzas' })).toBeDefined();
     await waitFor(() => {
       expect(posted).toHaveLength(1);
@@ -131,7 +132,7 @@ describe('« Remboursement », from the tab of a new expense', () => {
     await chooseReimbursement(user);
     // A browser keeps the form under the sheet from being touched; the sheet refuses to answer while it saves all the same.
     const yes = question().getByRole('button', { name: 'Passer en remboursement' });
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    fireEvent.click(screen.getByRole('button', { name: addEqually }));
     fireEvent.click(yes);
     expect(await screen.findByRole('heading', { name: 'Pizzas' })).toBeDefined();
     expect(location.history.some((entry) => entry.includes('/nouveau-remboursement'))).toBe(false);

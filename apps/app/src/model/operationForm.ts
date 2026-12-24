@@ -163,8 +163,9 @@ export type FormAction =
   | { readonly type: 'payer' | 'togglePayer' | 'toggle' | 'receiver' | 'release'; readonly member: MemberId }
   | { readonly type: 'coPayerAmount'; readonly member: MemberId; readonly value: string }
   | { readonly type: 'tab'; readonly mode: 'amounts' | 'weights' }
-  | { readonly type: 'checkAll'; readonly members: readonly MemberId[] }
-  | { readonly type: 'uncheckAll' | 'equalize' | 'shareRest' | 'giveRest' }
+  /** On one group of members, those out of it staying as they are. */
+  | { readonly type: 'checkAll' | 'uncheckAll'; readonly members: readonly MemberId[] }
+  | { readonly type: 'equalize' | 'shareRest' | 'giveRest' }
   | { readonly type: 'memberAmount' | 'memberWeight'; readonly member: MemberId; readonly value: string }
   | { readonly type: 'weight'; readonly member: MemberId; readonly step: 1 | -1 }
   /** A separate amount added at the end, or the one at `index` replaced, keeping its rank. */
@@ -187,6 +188,18 @@ const commonWith = (state: FormState, added: readonly MemberId[]): readonly Item
           ? { ...item, members: [...item.members, ...added] }
           : item,
       );
+
+/**
+ * A member taken out of the split comes back with an empty line and one share; they leave the separate amounts too, one left without anyone staying in
+ * error rather than going away unsaid.
+ */
+const unchecked = (state: FormState, member: MemberId): FormState => ({
+  ...state,
+  checked: state.checked.filter((candidate) => candidate !== member),
+  amounts: without(state.amounts, member),
+  weights: without(state.weights, member),
+  items: state.items.map((item) => ({ ...item, members: item.members.filter((candidate) => candidate !== member) })),
+});
 
 export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
@@ -223,15 +236,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       if (!state.checked.includes(action.member)) {
         return { ...state, checked: [...state.checked, action.member], items: commonWith(state, [action.member]) };
       }
-      // A member taken out of the split comes back with an empty line and one share; they leave the separate amounts too, one left without anyone
-      // staying in error rather than going away unsaid.
-      return {
-        ...state,
-        checked: state.checked.filter((member) => member !== action.member),
-        amounts: without(state.amounts, action.member),
-        weights: without(state.weights, action.member),
-        items: state.items.map((item) => ({ ...item, members: item.members.filter((member) => member !== action.member) })),
-      };
+      return unchecked(state, action.member);
     }
     case 'receiver':
       return { ...state, checked: [action.member] };
@@ -239,17 +244,13 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       return { ...state, amounts: without(state.amounts, action.member) };
     case 'tab':
       return state.toComplete === true ? state : { ...state, mode: action.mode };
-    case 'checkAll':
-      return {
-        ...state,
-        checked: [...action.members],
-        items: commonWith(
-          state,
-          action.members.filter((member) => !state.checked.includes(member)),
-        ),
-      };
+    case 'checkAll': {
+      const added = action.members.filter((member) => !state.checked.includes(member));
+      const others = state.checked.filter((member) => !action.members.includes(member));
+      return { ...state, checked: [...others, ...action.members], items: commonWith(state, added) };
+    }
     case 'uncheckAll':
-      return { ...state, checked: [], amounts: {}, weights: {}, items: state.items.map((item) => ({ ...item, members: [] })) };
+      return action.members.reduce(unchecked, state);
     case 'equalize':
       // It would erase what everyone answered.
       return state.toComplete === true ? state : { ...state, mode: 'equal', amounts: {}, weights: {}, items: [] };

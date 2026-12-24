@@ -149,7 +149,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   await expect(page.getByText(/^Pour « Luge », reste 40,00\s€$/)).toBeVisible();
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('40,00');
   await expect(page.getByRole('button', { name: 'Reçu par Basile', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();
+  await page.getByRole('button', { name: /^Ajouter le revenu/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Revenu' })).toBeVisible();
   await page.goBack();
   expect(page.url()).toBe(detail);

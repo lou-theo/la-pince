@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testGroup } from '../testing/group.ts';
+import { addEqually } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-emoji-tests-0123456789';
 const openAsBruno = (path = '', options: Parameters<typeof openGroup>[2] = {}) => openGroup(token, path, options);
@@ -42,7 +43,7 @@ describe('the emoji of an expense', () => {
       expect(pressed(row())).toStrictEqual(['chope']);
     });
     await user.type(screen.getByLabelText('Montant'), '6');
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
@@ -70,7 +71,7 @@ describe('the emoji of an expense', () => {
     await user.type(screen.getByLabelText('Quoi'), ' et chips');
     expect(pressed(row())).toStrictEqual(['pizza']);
     await user.type(screen.getByLabelText('Montant'), '6');
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
@@ -81,7 +82,7 @@ describe('the emoji of an expense', () => {
     const { user, posted } = await openAsBruno('/nouvelle-depense');
     await user.type(screen.getByLabelText('Quoi'), 'Qxw');
     await user.type(screen.getByLabelText('Montant'), '6');
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });
@@ -150,7 +151,7 @@ describe('the picker of emoji', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(pressed(row())).toStrictEqual(['grenouille']);
     await user.type(screen.getByLabelText('Montant'), '6');
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
     });

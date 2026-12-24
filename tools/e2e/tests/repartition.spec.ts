@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { tokenFor } from '../src/groups.ts';
-import { balances, fillTitle, openAs, openTab, synced, test } from './app.ts';
+import { balances, fillTitle, leaveMeOut, openAs, openTab, synced, test } from './app.ts';
 
 /** The balances once an expense paid by `payer` charges each member their share, in cents. */
 function after(before: ReadonlyMap<string, number>, payer: string, shares: Readonly<Record<string, number>>): Map<string, number> {
@@ -34,20 +34,20 @@ test('a split customized in amounts then in shares is saved to the cent, reaches
   await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
   await fillTitle(page, 'Apéro de la répartition');
   await page.getByLabel('Montant', { exact: true }).fill('10');
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   for (const member of ['Agathe (moi)', 'Basile', 'Capucine']) {
     await page.getByRole('button', { name: member, exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Préciser la répartition' }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await expect(page.getByRole('heading', { name: 'Répartition' })).toBeVisible();
   await page.getByLabel('Montant de Basile', { exact: true }).fill('4');
   // The others share what is left, each placeholder the cent that is saved.
   await expect(page.getByLabel('Montant de Agathe (moi)', { exact: true })).toHaveAttribute('placeholder', '3,00');
   await expect(page.getByLabel('Montant de Capucine', { exact: true })).toHaveAttribute('placeholder', '3,00');
 
-  // The browser's back leads to the expense's step, what was typed kept; forward again by the card's button.
+  // The browser's back leads to the expense's step, which adds equal shares; what was typed stays on the other one, a button away.
   await page.goBack();
-  await expect(page.getByRole('region', { name: 'Répartition précisée' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ajouter · 3,33 ou 3,34\s€$/ })).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Apéro de la répartition');
   await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await expect(page.getByLabel('Montant de Basile', { exact: true })).toHaveValue('4');
@@ -61,10 +61,10 @@ test('a split customized in amounts then in shares is saved to the cent, reaches
   const amounts = after(before, 'Agathe', { Agathe: 300, Basile: 400, Capucine: 300 });
   expect(await balances(page)).toStrictEqual(amounts);
 
-  // Reopened, the split shows in its card; in shares, Basile counts twice.
+  // Reopened, the split is as it was typed; in shares, Basile counts twice.
   await modify(page, 'Apéro de la répartition');
-  await expect(page.getByRole('region', { name: 'Répartition précisée' })).toContainText('1 montant fixé, le reste à parts égales');
   await page.getByRole('button', { name: 'Modifier la répartition' }).click();
+  await expect(page.getByLabel('Montant de Basile', { exact: true })).toHaveValue('4,00');
   await page.getByRole('tab', { name: 'En parts' }).click();
   await page.getByRole('button', { name: 'Une part de plus pour Basile' }).click();
   await expect(page.getByLabel('Part de Basile', { exact: true })).toHaveText('5,00');

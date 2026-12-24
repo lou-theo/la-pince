@@ -7,6 +7,7 @@ import sheet from '../styles/sheet.module.css';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import styles from './EmojiPicker.module.css';
 import layout from './Layout.module.css';
+import { CheckIcon } from './MemberGrid.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 interface EmojiChoiceProps {
@@ -21,7 +22,7 @@ interface EmojiChoiceProps {
 }
 
 /**
- * The emoji of an expense (decision `docs/decisions/emoji.md`, points 3 and 4): a row of emoji under the title, the one saved in a tinted round,
+ * The emoji of an expense (decision `docs/decisions/emoji.md`, points 3 and 4): a row of emoji under the title, the one saved ticked,
  * and a button that opens the picker, a sheet of every emoji section after section with a search at the top.
  */
 export function EmojiChoice({ view, title, row, sources, loadFailed, onRetry, onChoose }: EmojiChoiceProps): ReactNode {
@@ -50,7 +51,9 @@ export function EmojiChoice({ view, title, row, sources, loadFailed, onRetry, on
               onChoose(emoji);
             }}
           >
-            <EmojiGlyph emoji={emoji} view={view} />
+            <Chosen chosen={emojiKey(emoji) === selectedKey}>
+              <EmojiGlyph emoji={emoji} view={view} />
+            </Chosen>
           </button>
         ))}
         <button
@@ -90,6 +93,18 @@ export function EmojiChoice({ view, title, row, sources, loadFailed, onRetry, on
         }}
       />
     </>
+  );
+}
+
+/** An emoji to touch, ticked once chosen. */
+function Chosen({ chosen, children }: { readonly chosen: boolean; readonly children: ReactNode }) {
+  return chosen ? (
+    <span className={styles.chosen}>
+      {children}
+      <CheckIcon />
+    </span>
+  ) : (
+    children
   );
 }
 
@@ -235,7 +250,9 @@ function SheetContent({
                     onPick(emoji);
                   }}
                 >
-                  <EmojiGlyph emoji={emoji} view={view} />
+                  <Chosen chosen={emojiKey(emoji) === selectedKey}>
+                    <EmojiGlyph emoji={emoji} view={view} />
+                  </Chosen>
                 </button>
               ))}
             </div>

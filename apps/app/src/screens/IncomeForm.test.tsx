@@ -61,7 +61,7 @@ describe('a new income', () => {
     await user.type(field('Quoi'), 'Consigne');
     await user.type(field('Montant'), '9');
     await user.click(button('Alice'));
-    await user.click(button('Ajouter le revenu'));
+    await user.click(button(/^Ajouter le revenu/));
     expect(await screen.findByRole('heading', { level: 1, name: 'Revenu' })).toBeDefined();
     expect(await sent(posted)).toMatchObject({
       title: 'Consigne',
@@ -80,8 +80,7 @@ describe('a new income', () => {
     expect(plain(document.activeElement ?? document.body)).toBe('Pour « Hôtel », reste 100,00 €');
     expect(button('Reçu par Alice')).toBeDefined();
     expect(checked()).toStrictEqual(['Bruno (moi)', 'Alice', 'Chloé']);
-    const card = screen.getByRole('region', { name: 'Comme « Hôtel »' });
-    expect(within(card).getAllByRole('listitem').map(plain)).toStrictEqual(['Moi 30,01', 'Alice 5,00', 'Chloé 15,00']);
+    // The parts of the expense are not equal: the button promises none.
     await user.click(button('Ajouter le revenu'));
     expect(await sent(posted)).toMatchObject({
       refundOf: 'op-hotel',
@@ -102,11 +101,10 @@ describe('a new income', () => {
     expect(field('Quoi').value).toBe('Geste');
     expect(button('Reçu par Chloé')).toBeDefined();
     expect(checked()).toStrictEqual(['Bruno (moi)', 'Alice']);
-    expect(screen.queryByRole('region', { name: 'Comme « Hôtel »' })).toBeNull();
 
     await user.click(button('Répartir comme « Hôtel »'));
     expect(screen.queryByRole('button', { name: 'Répartir comme « Hôtel »' })).toBeNull();
-    await user.click(button('Ajouter le revenu'));
+    await user.click(button(/^Ajouter le revenu/));
     expect(await sent(posted)).toMatchObject({ entry: { payer: 'm3', lines: amounts(['m1', 100], ['m2', 600], ['m3', 300]) } });
   });
 
@@ -140,7 +138,7 @@ describe('a new income', () => {
 
     await user.type(field('Quoi'), 'Vente');
     await user.type(field('Montant'), '5');
-    await user.click(button('Ajouter le revenu'));
+    await user.click(button(/^Ajouter le revenu/));
     expect(await sent(posted)).not.toHaveProperty('refundOf');
   });
 
@@ -149,15 +147,14 @@ describe('a new income', () => {
     await user.click(button('Choisir une dépense'));
     await user.click(dialog().getByRole('button', { name: /^Hôtel/ }));
     // Nothing to show there until the amount reads.
-    expect(button('Préciser la répartition')).toHaveProperty('disabled', true);
+    expect(button('Modifier la répartition')).toHaveProperty('disabled', true);
     await user.type(field('Montant'), '10');
     await user.click(button('Modifier la répartition'));
     expect(screen.getByRole('heading', { level: 1, name: 'Répartition' })).toBeDefined();
-    expect(screen.getByText(/^Reçu par Alice · /)).toBeDefined();
     const typed = () => ['Bruno (moi)', 'Alice', 'Chloé'].map((name) => field(`Montant de ${name}`).value);
     expect(typed()).toStrictEqual(['6,00', '1,00', '3,00']);
     await user.click(button('Revenir au revenu'));
-    expect(await screen.findByRole('region', { name: 'Comme « Hôtel »' })).toBeDefined();
+    await screen.findByRole('navigation', { name: 'Type' });
 
     await user.click(button('Modifier la répartition'));
     await user.clear(field('Montant de Chloé'));
@@ -165,8 +162,11 @@ describe('a new income', () => {
     await user.clear(field('Montant de Alice'));
     await user.type(field('Montant de Alice'), '2');
     await user.click(button('Revenir au revenu'));
+    // A split of its own: the first step now adds equal shares, the other one its amounts.
     expect(await screen.findByRole('button', { name: 'Répartir comme « Hôtel »' })).toBeDefined();
-    await user.click(button('Ajouter le revenu'));
+    expect(button(/^Ajouter le revenu · 3,33 ou 3,34/)).toBeDefined();
+    await user.click(button('Modifier la répartition'));
+    await user.click(button('Ajouter'));
     const entry = await sent(posted);
     expect(entry).toMatchObject({ refundOf: 'op-hotel', entry: { payer: 'm1' } });
     expect(JSON.stringify(entry)).toContain('200');
@@ -183,7 +183,7 @@ describe('a new income', () => {
     expect(dialog().getByRole('button', { name: 'Retirer Alice de ceux qui ont reçu' })).toBeDefined();
     await user.click(dialog().getByRole('button', { name: /OK|Terminé/ }));
     await user.type(field('Quoi'), 'Vente');
-    await user.click(button('Ajouter le revenu'));
+    await user.click(button(/^Ajouter le revenu/));
     expect(screen.getAllByText(/Les montants des autres dépassent le total de 10,00/).length).toBeGreaterThan(0);
   });
 
@@ -194,7 +194,7 @@ describe('a new income', () => {
     await user.type(field('Montant'), '10');
     await user.click(button('Choisir une dépense'));
     await user.click(dialog().getByRole('button', { name: /^Hôtel/ }));
-    await user.click(button('Ajouter le revenu'));
+    await user.click(button(/^Ajouter le revenu/));
     expect(await screen.findByText("En attente d'envoi")).toBeDefined();
     expect(plain(screen.getByRole('link', { name: /^Pour / }))).toBe('Pour « Hôtel », 100,00 €');
     offline = false;
@@ -205,7 +205,7 @@ describe('a new income', () => {
   it('offers no expense on a group without one', async () => {
     await openAsBruno('/nouveau-revenu', { withoutShopping: true });
     expect(screen.queryByText('Pour quelle dépense ?')).toBeNull();
-    expect(button('Ajouter le revenu')).toBeDefined();
+    expect(button(/^Ajouter le revenu/)).toBeDefined();
   });
 });
 
@@ -250,7 +250,7 @@ describe('the type changed between an expense and an income', () => {
     const { user } = await openAsBruno('/nouvelle-depense');
     await user.type(field('Montant'), '12');
     await user.click(button('Alice'));
-    await user.click(button('Préciser la répartition'));
+    await user.click(button('Modifier la répartition'));
     await user.type(field('Montant de Alice'), '2');
     await user.click(button('Revenir à la dépense'));
     await screen.findByRole('navigation', { name: 'Type' });
@@ -279,7 +279,6 @@ describe('an income modified', () => {
     expect(screen.queryByRole('navigation', { name: 'Type' })).toBeNull();
     // Its own money back not counted in what is left.
     expect(chosen()).toBe('Pour « Hôtel », reste 100,00 €');
-    expect(screen.getByRole('region', { name: 'Comme « Hôtel »' })).toBeDefined();
     await user.clear(field('Montant'));
     await user.type(field('Montant'), '100');
     await user.click(button('Enregistrer'));

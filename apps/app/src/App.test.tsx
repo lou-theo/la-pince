@@ -730,8 +730,6 @@ describe('an expense entered in version 2', () => {
       return dinnerServer.fetch(url, init);
     };
     let user = await openAsBruno('/operations/op-dinner/modifier', record);
-    const card = within(screen.getByRole('region', { name: 'Répartition précisée' }));
-    expect(card.getByText('2 montants à part, le reste en 3,5 parts')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);

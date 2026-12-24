@@ -6,6 +6,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { reimbursementHref } from '../model/back.ts';
 import { localDay } from '../model/dates.ts';
 import {
+  addedEqually,
   carriedFields,
   chosenExpense,
   incomeActions,
@@ -16,8 +17,10 @@ import {
   splitStepState,
 } from '../model/incomeForm.ts';
 import { selectionOrder } from '../model/members.ts';
-import { eachShare, type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
+import { centsToInput, formatCents } from '../model/money.ts';
+import { eachShare, type FormState, hasChanged, typedTotal } from '../model/operationForm.ts';
 import { refundableExpenses, refundOffers } from '../model/refund.ts';
+import { splitGap } from '../model/split.ts';
 import { ChangeTypeSheet, reimbursementQuestion, type TypeQuestion } from './ChangeTypeSheet.tsx';
 import { DayCase, FormBar, QueueErrorLine, useOperationForm } from './FormFrame.tsx';
 import { FormTop } from './FormTop.tsx';
@@ -26,7 +29,8 @@ import styles from './OperationForm.module.css';
 import { PayerCase, PayerSheet } from './PayerSheet.tsx';
 import { RefundLink } from './RefundLink.tsx';
 import { SplitField } from './SplitField.tsx';
-import { SharesCard, SplitCard, SplitStep } from './SplitStep.tsx';
+import { SplitStep } from './SplitStep.tsx';
+import { StepActions } from './StepActions.tsx';
 import { FROM_TAB } from './TypeTabs.tsx';
 import { useSplitStep } from './useSplitStep.ts';
 import type { GroupView } from './view.ts';
@@ -54,10 +58,11 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
   const [today] = useState(() => localDay(new Date()));
   const frame = useOperationForm(view, initial, back, formRef, {
     ...(opened === undefined ? {} : { opened }),
+    saves: opened === undefined || split.shown ? undefined : addedEqually,
     steps: split.steps,
     resolve: (held) => resolveIncome(held, view.operations),
   });
-  const { state, errors } = frame;
+  const { state, saved, judged, errors } = frame;
   const dispatch = (action: OperationFormAction) => {
     incomeActions(state, action).forEach(frame.dispatch);
   };
@@ -107,7 +112,6 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
   };
 
   const heading = opened === undefined ? m.form_edit_income() : m.form_new_income();
-  const action = opened === undefined ? m.form_save() : m.form_add_income();
   if (split.shown) {
     return (
       <>
@@ -135,8 +139,7 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
   }
 
   const linked = view.operations.find((operation) => operation.id === state.refundOf);
-  const uneven = follows && state.shares !== undefined && eachShare(state) === undefined;
-  const customized = isCustomized(state) || uneven;
+  const gap = opened === undefined ? splitGap(state) : undefined;
   return (
     <>
       <FormBar
@@ -157,6 +160,7 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
         id={frame.formId}
         ref={formRef}
         className={`${styles.form ?? ''} ${styles.withActions ?? ''}`}
+        data-gap={gap !== undefined}
         onSubmit={frame.save}
         noValidate
         inert={frame.sending}
@@ -179,7 +183,7 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
           <PayerCase
             id={ids.payer}
             view={view}
-            state={state}
+            state={judged}
             errors={errors}
             opener={payerOpener}
             onOpen={() => {
@@ -201,39 +205,27 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
             {m.form_split_follow({ title: linked.title })}
           </button>
         )}
-        {uneven ? (
-          <SharesCard
-            title={same ? m.form_split_follows({ title: linked?.title ?? state.income.expense?.title ?? '' }) : m.form_split_precised()}
-            members={members}
-            state={state}
-            dispatch={dispatch}
-            shortName={shortName}
-          />
-        ) : (
-          <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />
-        )}
         <QueueErrorLine error={frame.queueError} />
-        <div className={styles.actions}>
-          <button className={styles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
-            {frame.sending ? m.form_saving() : action}
-          </button>
-          <button
-            className={styles.secondary}
-            type="button"
-            // The split of the expense has no amount to show there until that of the income reads.
-            disabled={frame.sending || (follows ? state.shares === undefined : !customized && state.checked.length < 2)}
-            onClick={split.start}
-          >
-            {customized ? m.form_modify_split() : m.form_precise()}
-          </button>
-        </div>
+        <StepActions
+          state={state}
+          submit={opened === undefined ? m.form_save() : addLabel(saved)}
+          valid={frame.valid}
+          sending={frame.sending}
+          {...(gap === undefined ? {} : { gap })}
+          onEqualize={() => {
+            dispatch({ type: 'equalize' });
+          }}
+          // The split of the expense has no amount to show there until that of the income reads.
+          splitClosed={follows && state.shares === undefined}
+          onSplit={split.start}
+        />
       </form>
       <PayerSheet
         dialog={payerSheet}
         opener={payerOpener}
         view={view}
         members={members}
-        state={state}
+        state={judged}
         errors={errors}
         shortName={shortName}
         dispatch={dispatch}
@@ -254,6 +246,16 @@ export function IncomeForm({ view, initial, opened, back, origin = '/' }: Income
       )}
     </>
   );
+}
+
+/** « Ajouter le revenu · 20,00 € chacun », as an expense says it; the words only for the uneven shares of the expense it follows. */
+function addLabel(saved: FormState): string {
+  const each = saved.checked.length === 1 ? undefined : eachShare(saved);
+  return each === undefined
+    ? m.form_add_income()
+    : each.low === each.high
+      ? m.form_add_income_each({ amount: formatCents(each.low) })
+      : m.form_add_income_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });
 }
 
 const expenseQuestion = (): TypeQuestion => ({

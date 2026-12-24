@@ -17,6 +17,7 @@ import { captureToKeep } from '../testing/capture.ts';
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testGroup, testTaggedGroup } from '../testing/group.ts';
 import { refuseOutbox } from '../testing/outbox.ts';
+import { addEqually } from '../testing/text.ts';
 
 // The reader of the page, replaced: each capture is told by its file name, and the core's reading by the captures it is given. Every
 // restaurant, dish and amount below is invented, those of the mock-ups of the import.
@@ -262,7 +263,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.getByText('4 déc.')).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(false);
     // Nothing to save on this step: the lines read are assigned on the next.
-    expect(screen.queryByRole('button', { name: 'Ajouter à parts égales' })).toBeNull();
+    expect(screen.queryByRole('button', { name: addEqually })).toBeNull();
   });
 
   it('weighs the expenses entered from a receipt more for the tags while the receipt is read', async () => {
@@ -296,7 +297,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Continuer sans le ticket' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
     expect(field('Quoi').value).toBe('Burgers');
-    expect(screen.getByRole('button', { name: 'Ajouter à parts égales' })).toBeDefined();
+    expect(screen.getByRole('button', { name: addEqually })).toBeDefined();
   });
 
   it('offline before the phone kept the reading of the captures, waits for the network', async () => {
@@ -404,7 +405,7 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(screen.queryByText('2 captures lues')).toBeNull();
     expect(screen.getByRole('button', { name: /^Remplir depuis un ticket/ })).toBeDefined();
     expect([field('Quoi').value, field('Montant').value]).toStrictEqual(['Chez Paulette Burgers', '46,29']);
-    expect(screen.getByRole('button', { name: 'Ajouter à parts égales' })).toBeDefined();
+    expect(screen.getByRole('button', { name: addEqually })).toBeDefined();
   });
 
   it('goes on without a capture still being read, from the band, nothing read to ask about', async () => {
@@ -515,7 +516,7 @@ describe('an expense with a receipt, on the split’s step', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     const question = screen.getByRole('dialog', { name: 'Il reste 5 plats à attribuer' });
-    expect(question.textContent).toContain("Alice et moi n'avons encore rien. La dépense comptera dans les soldes une fois complète.");
+    expect(question.textContent).toContain("Alice et moi n'avons encore rien.");
     await user.click(within(question).getByRole('button', { name: 'Continuer la répartition' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(posted).toHaveLength(0);
@@ -642,6 +643,9 @@ describe('an expense with a receipt, on the split’s step', () => {
       await user.click(within(sheet).getByRole('button', { name: 'OK' }));
     }
     const shares = screen.getByRole('button', { name: /^Part de chacun/ });
+    // Every dish given, the share of each is unfolded; folded, the refusal unfolds it.
+    expect(shares.getAttribute('aria-expanded')).toBe('true');
+    await user.click(shares);
     expect(shares.getAttribute('aria-expanded')).toBe('false');
     await user.click(screen.getByRole('button', { name: 'Ajouter' }));
     expect(posted).toHaveLength(0);
@@ -671,7 +675,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     const { user } = await openGroup(token, '/nouvelle-depense');
     await user.type(field('Montant'), '65,18');
     await user.click(screen.getByRole('button', { name: 'Alice' }));
-    await user.click(screen.getByRole('button', { name: 'Préciser la répartition' }));
+    await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
     await user.type(screen.getByLabelText('Montant de Alice'), '10');
     await user.click(screen.getByRole('button', { name: 'Revenir à la dépense' }));
     await user.click(screen.getByRole('button', { name: /^Remplir depuis un ticket/ }));
@@ -736,7 +740,7 @@ describe('an expense with a receipt, on the split’s step', () => {
     expect(await screen.findByText('2 captures · total contrôlé')).toBeDefined();
     const items = screen.getByRole('list', { name: 'Montants à part' });
     expect(within(items).getByRole('button', { name: /^Code promo/ }).textContent).toContain('remise');
-    expect(screen.getByText(shown(`57,18${nbsp}€ payés par moi · 4 déc.`))).toBeDefined();
+    expect(screen.getByText(shown(`57,18${nbsp}€ payés`))).toBeDefined();
   });
 
   it('goes on without the receipt from the split, asked first, back to a plain split with its tabs', async () => {

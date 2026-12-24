@@ -2,7 +2,7 @@ import { memberIdSchema, operationIdSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { eachShare, type FormAction, formReducer, type FormState, newExpense } from './operationForm.ts';
-import { perShare, splitHeading, splitSummary } from './split.ts';
+import { perShare, splitGap, splitHeading } from './split.ts';
 
 const alice = memberIdSchema.parse('m1');
 const bruno = memberIdSchema.parse('m2');
@@ -45,7 +45,12 @@ describe('splitHeading', () => {
       perShare: undefined,
       rest: undefined,
     });
-    expect(splitHeading(apply(state, { type: 'uncheckAll' }))).toStrictEqual({ kind: 'weights', weights: '0', perShare: undefined, rest: undefined });
+    expect(splitHeading(apply(state, { type: 'uncheckAll', members: [alice, bruno, chloe] }))).toStrictEqual({
+      kind: 'weights',
+      weights: '0',
+      perShare: undefined,
+      rest: undefined,
+    });
     // A number of shares with decimals counts as typed; one that cannot be read counts for nothing.
     const half = apply(state, { type: 'memberWeight', member: alice, value: '0,5' });
     expect(splitHeading(half)).toStrictEqual({ kind: 'weights', weights: '3,5', perShare: 2_571, rest: undefined });
@@ -62,21 +67,26 @@ describe('perShare', () => {
   });
 });
 
-describe('splitSummary', () => {
-  it('counts the amounts typed and whether the others share the rest, or the shares; none while nothing is customized', () => {
+describe('splitGap', () => {
+  it('says to the cent what the amounts miss of the total or take beyond it, nothing while the split makes it', () => {
     const amounts = expense('60', 'amounts');
-    expect(splitSummary(amounts)).toBeUndefined();
-    expect(splitSummary(typed(amounts, ['m1', '6']))).toStrictEqual({ items: undefined, lines: { kind: 'amounts', typed: 1, rest: true } });
-    expect(splitSummary(typed(amounts, ['m1', '30'], ['m2', '20'], ['m3', '10']))).toStrictEqual({
-      items: undefined,
-      lines: { kind: 'amounts', typed: 3, rest: false },
-    });
-    expect(splitSummary(apply(expense('60', 'weights'), { type: 'weight', member: alice, step: 1 }))).toStrictEqual({
-      items: undefined,
-      lines: { kind: 'weights', weights: '4' },
-    });
+    const full = typed(amounts, ['m1', '30'], ['m2', '20'], ['m3', '10']);
+    expect(splitGap(amounts)).toBeUndefined();
+    expect(splitGap(full)).toBeUndefined();
+    expect(splitGap(typed(amounts, ['m1', '6']))).toBeUndefined();
+    expect(splitGap(apply(full, { type: 'amount', value: '64,61' }))).toStrictEqual({ kind: 'unassigned', amount: 461 });
+    expect(splitGap(apply(full, { type: 'amount', value: '44,61' }))).toStrictEqual({ kind: 'over', amount: 1_539 });
   });
 
+  it('says nothing by shares, without anyone checked, nor of an expense to complete, which keeps what is missing to its step', () => {
+    const missing = typed(expense('60', 'amounts'), ['m1', '30'], ['m2', '20'], ['m3', '5']);
+    expect(splitGap(apply(missing, { type: 'tab', mode: 'weights' }))).toBeUndefined();
+    expect(splitGap(apply(missing, { type: 'uncheckAll', members: [alice, bruno, chloe] }))).toBeUndefined();
+    expect(splitGap({ ...missing, toComplete: true })).toBeUndefined();
+  });
+});
+
+describe('eachShare', () => {
   it('leaves the share of each to an equal split only', () => {
     expect(eachShare(expense('60', 'amounts'))).toStrictEqual({ low: 2_000, high: 2_000 });
     expect(eachShare(typed(expense('60', 'amounts'), ['m1', '6']))).toBeUndefined();

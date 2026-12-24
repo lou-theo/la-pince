@@ -2,7 +2,6 @@ import { MAX_ENTRY_ITEMS, type Member, type MemberId } from '@la-pince/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { shortDay } from '../model/dates.ts';
 import { owedTo } from '../model/group.ts';
 import { centsToInput, formatCents, signedCentsText } from '../model/money.ts';
 import {
@@ -15,7 +14,6 @@ import {
   type ItemError,
   type LineError,
   paidDiscounts,
-  payersOf,
   payersTotal,
   previewEffect,
   previewShares,
@@ -28,7 +26,7 @@ import {
   weightHundredthsOf,
   weightOf,
 } from '../model/operationForm.ts';
-import { type SplitHeading, splitHeading, type SplitSummary, splitSummary, takesItems } from '../model/split.ts';
+import { type SplitHeading, splitHeading, takesItems } from '../model/split.ts';
 import type { TicketCaptures } from '../model/ticketCaptures.ts';
 import { type DishesHeading, dishesHeading, type TicketAction, totalBanner } from '../model/ticketImport.ts';
 import { Avatar } from './Avatar.tsx';
@@ -41,7 +39,7 @@ import { LineSheet, type OpenItem } from './LineSheet.tsx';
 import styles from './SplitStep.module.css';
 import { SplitBand } from './TicketBand.tsx';
 import type { MissingCapture } from './useKeptCaptures.ts';
-import { type GroupView, payerNames, shortName as nameOf } from './view.ts';
+import { type GroupView, shortName as nameOf } from './view.ts';
 import { discountsText, missingText, waitingText } from './WaitingLine.tsx';
 
 interface SplitStepProps {
@@ -52,7 +50,7 @@ interface SplitStepProps {
   readonly errors: FormErrors;
   readonly dispatch: (action: TicketAction) => void;
   readonly shortName: (id: MemberId) => string;
-  /** The day against which the reminder says « aujourd’hui ». */
+  /** The day against which the viewer of the captures says theirs. */
   readonly today: string;
   /** Back to the expense's step, as the arrow of the band. */
   readonly onBack: () => void;
@@ -83,9 +81,9 @@ interface SplitReceipt {
 }
 
 /**
- * The split's step: a reminder of the expense that leads back to it, then a tab of amounts (typed amounts fixed, the others' share computed as a
+ * The split's step: the total to share, under its title, which leads back to the expense, then a tab of amounts (typed amounts fixed, the others' share computed as a
  * placeholder) and a tab of shares (a number of shares for each member, their amount beside), only the active one being saved. Separate amounts,
- * common to both tabs, come first; beside them each line shows the member's whole share, the cents saved, a line's own part of it not being a
+ * common to both tabs, come before the lines; beside them each line shows the member's whole share, the cents saved, a line's own part of it not being a
  * whole number of cents. An expense to complete has no tabs: its members take its separate amounts, their parts folded under them, or type an amount.
  */
 export function SplitStep({ view, members, state, errors, dispatch, shortName, today, onBack, receipt, opened = state }: SplitStepProps): ReactNode {
@@ -127,9 +125,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
   ];
   // Without a total typed, the amounts typed make it; a total in error is told on the expense's step, and not replaced here by their sum.
   const total = state.amount.trim() === '' && !toComplete ? typedSum(state) : typedTotal(state);
-  const payers = payersOf(state);
-  const payer = payers.length === 0 ? undefined : payerNames(view, payers, 'object');
-  // Beside discounts, the reminder says what was paid, the amount entered of its title less the discounts.
+  // Beside discounts, what was paid, the total less the discounts.
   const paidAmount = paidDiscounts(state) > 0 ? payersTotal(state) : undefined;
   const over = heading?.kind === 'over';
   const discountsOver = heading?.kind === 'discounts';
@@ -154,20 +150,13 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
     <div className={styles.step}>
       <button className={styles.reminder} type="button" onClick={onBack}>
         <span className={styles.reminderText}>
-          <span className={styles.reminderTitle}>
-            {state.title.trim() === '' ? m.form_untitled() : state.title.trim()}
-            {total === undefined ? null : ` · ${formatCents(total)}`}
-          </span>
-          {payer === undefined ? null : (
-            <span className={styles.reminderMeta}>
-              {paidAmount === undefined || paidAmount <= 0
-                ? (income ? m.form_reminder_received : m.form_reminder_paid)({ name: payer, day: shortDay(state.date, today) })
-                : (income ? m.form_reminder_received_amount : m.form_reminder_paid_amount)({
-                    amount: formatCents(paidAmount),
-                    name: payer,
-                    day: shortDay(state.date, today),
-                  })}
-            </span>
+          <span className={styles.reminderTitle}>{state.title.trim() === '' ? m.form_untitled() : state.title.trim()}</span>{' '}
+          {total === undefined ? null : <span className={styles.total}>{formatCents(total)}</span>}
+          {paidAmount === undefined || paidAmount <= 0 ? null : (
+            <>
+              {' '}
+              <span className={styles.paid}>{(income ? m.form_reminder_received : m.form_reminder_paid)({ amount: formatCents(paidAmount) })}</span>
+            </>
           )}
         </span>
         <AvatarStack members={chosen} view={view} />
@@ -216,17 +205,6 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
         {...(describedBy.length > 0 ? { 'aria-describedby': describedBy.join(' '), tabIndex: -1 } : {})}
       >
         <legend className={layout.visuallyHidden}>{m.form_split_title()}</legend>
-        <button
-          ref={addButton}
-          className={styles.addItem}
-          type="button"
-          onClick={() => {
-            setOpenItem({ index: undefined, draft: { label: '', amount: '', members: [] }, opener: addButton.current });
-          }}
-        >
-          <span aria-hidden="true">+ </span>
-          {m.form_add_item()}
-        </button>
         {errors.split === 'too_many_items' ? (
           <p id={ids.tooMany} className={layout.error}>
             {m.form_error_too_many_items({ max: String(MAX_ENTRY_ITEMS), count: String(state.items.length - MAX_ENTRY_ITEMS) })}
@@ -242,6 +220,7 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 key={index}
                 view={view}
                 members={members}
+                shortName={shortName}
                 item={item}
                 // On an import no line is marked over the total, none being told the wrong one (decision of the import, point 11).
                 over={item.discount === true ? discountsOver && item.members.length > 0 : over && receipt === undefined}
@@ -258,7 +237,8 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
                 }}
                 onRemove={() => {
                   dispatch({ type: 'removeItem', index });
-                  addButton.current?.focus();
+                  // Under the lines, maybe out of sight: the page stays where the line was taken away.
+                  addButton.current?.focus({ preventScroll: true });
                 }}
               />
             ))}
@@ -317,6 +297,17 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
             })}
           </ul>
         ) : null}
+        <button
+          ref={addButton}
+          className={styles.addItem}
+          type="button"
+          onClick={() => {
+            setOpenItem({ index: undefined, draft: { label: '', amount: '', members: [] }, opener: addButton.current });
+          }}
+        >
+          <span aria-hidden="true">+ </span>
+          {m.form_add_item()}
+        </button>
       </fieldset>
       {openItem === undefined ? null : (
         <LineSheet
@@ -360,12 +351,13 @@ export function SplitStep({ view, members, state, errors, dispatch, shortName, t
 }
 
 /**
- * A separate amount: who shares it, what it is and its description, each one's part and its amount, in the accent colour for a discount; a touch opens it again, the
- * cross takes it away. `over` marks it: an amount to pay beyond the total, or a discount once the discounts reach the amount entered.
+ * A separate amount: who shares it, what it is and its description, then the name of the one it is for or each one's part, and its amount, in the
+ * accent colour for a discount; a touch opens it again, the cross takes it away. `over` marks it: an amount to pay beyond the total, or a discount once the discounts reach the amount entered.
  */
 function ItemLine({
   view,
   members,
+  shortName,
   item,
   over,
   errorId,
@@ -377,6 +369,7 @@ function ItemLine({
 }: {
   readonly view: GroupView;
   readonly members: readonly Member[];
+  readonly shortName: (id: MemberId) => string;
   readonly item: ItemDraft;
   readonly over: boolean;
   readonly errorId: string;
@@ -390,8 +383,9 @@ function ItemLine({
   const name = item.label.trim() === '' ? m.operation_item_unnamed() : item.label.trim();
   const description = (item.description ?? '').trim();
   const cents = typedCents(item.amount);
-  const each = eachText(view, item);
   const sharing = members.filter((member) => item.members.includes(member.id));
+  const [alone, ...others] = sharing;
+  const each = item.discount !== true && alone !== undefined && others.length === 0 ? shortName(alone.id) : eachText(view, item);
   const toAssign = item.members.length === 0 && leaves;
   return (
     <li className={styles.item} data-changed={changed}>
@@ -403,26 +397,15 @@ function ItemLine({
           onOpen(event.currentTarget);
         }}
       >
-        <span className={styles.itemLabel}>
-          <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>
-          {description === '' ? null : <span className={styles.itemDescription}>{description}</span>}
-        </span>
-        <span className={styles.itemWho}>
-          {toAssign ? (
-            <>
-              <UnknownMember />
-              <span className={styles.toAssign}>{m.ticket_to_assign()}</span>
-            </>
-          ) : (
-            <AvatarStack members={sharing} view={view} />
-          )}
+        {toAssign ? <UnknownMember /> : <AvatarStack members={sharing} view={view} />}
+        <span className={styles.itemText}>
+          <span className={styles.itemLabel}>
+            <span className={item.label.trim() === '' ? styles.itemUnnamed : styles.itemName}>{name}</span>{' '}
+            {description === '' ? null : <span className={styles.itemDescription}>{description}</span>}
+          </span>
+          {toAssign ? <span className={styles.toAssign}>{m.ticket_to_assign()}</span> : null}
           {each === undefined ? null : <span className={styles.itemEach}>{each}</span>}
-          {item.discount === true ? (
-            <>
-              {' '}
-              <span className={styles.discountTag}>{m.operation_discount()}</span>
-            </>
-          ) : null}
+          {item.discount === true ? <span className={layout.visuallyHidden}>{m.operation_discount()}</span> : null}
         </span>
         <span className={styles.itemAmount} data-discount={item.discount === true} data-over={over} data-invalid={error !== undefined}>
           {cents === undefined ? item.amount : centsToInput(cents)}
@@ -626,7 +609,6 @@ function Heading({
       break;
     case 'equalForNow':
       strong = m.form_equal_for_now();
-      rest = m.form_type_to_fix();
       break;
     case 'left':
       strong = m.form_rest({ amount: formatCents(heading.amount), count: String(heading.count) });
@@ -781,10 +763,12 @@ function Shares({
   readonly lineErrors: Readonly<Partial<Record<MemberId, LineError>>>;
   readonly dispatch: (action: FormAction) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Once everything is given, each one's part is what is left to read; a touch folds or unfolds it whatever is given.
+  const [toggled, setToggled] = useState<boolean>();
+  const open = toggled ?? (dishesHeading(state)?.kind === 'allAssigned' || completionIn(state)?.complete === true);
   // A member's line in error unfolds it, its message being the only place that says what forbids to save; it stays unfolded once corrected.
   if (!open && chosen.some((member) => lineErrors[member.id] !== undefined)) {
-    setOpen(true);
+    setToggled(true);
   }
   const listId = useId();
   const check = totalBanner(state)?.check;
@@ -796,7 +780,7 @@ function Shares({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {
-          setOpen(!open);
+          setToggled(!open);
         }}
       >
         <span>{m.ticket_shares()}</span>
@@ -882,123 +866,27 @@ function itemMessage(error: ItemError): string {
   return messages[error]();
 }
 
-interface SplitCardProps {
+/** On the first step of an expense to complete, what it misses and the share of each in what is given yet. */
+export function WaitingCard({
+  view,
+  members,
+  state,
+  shortName,
+}: {
   readonly view: GroupView;
   readonly members: readonly Member[];
   readonly state: FormState;
-  readonly dispatch: (action: FormAction) => void;
   readonly shortName: (id: MemberId) => string;
-}
-
-/** What the card says of a customized split: its separate amounts, then how its lines share what they leave. */
-function summaryText(summary: SplitSummary): string {
-  const { items, lines } = summary;
-  if (items === undefined) {
-    return lines.kind === 'weights'
-      ? m.form_summary_weights({ count: lines.weights })
-      : !lines.rest
-        ? m.form_summary_amounts()
-        : lines.typed === 1
-          ? m.form_summary_one_amount()
-          : m.form_summary_some_amounts({ count: String(lines.typed) });
-  }
-  const count = String(items.count);
-  const said =
-    items.kind === 'several'
-      ? items.discounts === 0
-        ? m.form_summary_items({ count })
-        : items.discounts === items.count
-          ? m.form_summary_discounts({ count })
-          : m.form_summary_items_and_discounts({ count })
-      : items.label === undefined
-        ? (items.discount ? m.form_summary_discount_unnamed : m.form_summary_item_unnamed)({ amount: items.amount, count })
-        : (items.discount ? m.form_summary_discount : m.form_summary_item)({ label: items.label, amount: items.amount, count });
-  const rest =
-    lines.kind === 'weights'
-      ? m.form_summary_rest_weights({ count: lines.weights })
-      : !lines.rest
-        ? m.form_summary_rest_amounts()
-        : lines.typed === 0
-          ? m.form_summary_rest_equal()
-          : lines.typed === 1
-            ? m.form_summary_one_amount()
-            : m.form_summary_some_amounts({ count: String(lines.typed) });
-  return m.form_summary_with_items({ items: said, rest });
-}
-
-/** On the expense's step, a customized split: what it says and each share, with the way back to equal shares; or what an expense to complete misses. */
-export function SplitCard({ view, members, state, dispatch, shortName }: SplitCardProps): ReactNode {
-  if (state.toComplete === true) {
-    const completion = completionIn(state);
-    return (
-      <SharesCard
-        title={m.form_split_title()}
-        {...(completion === undefined || completion.complete ? {} : { text: waitingText(view, completion, true) })}
-        members={members}
-        state={state}
-        shortName={shortName}
-      />
-    );
-  }
-  const summary = splitSummary(state);
-  const dishes = dishesHeading(state);
-  const [discount, ...others] = state.items.filter((item) => item.discount === true && item.members.length === 0);
-  const discountsLeft =
-    discount === undefined
-      ? undefined
-      : others.length === 0
-        ? m.rest_discount({ amount: formatCents(typedCents(discount.amount) ?? 0) })
-        : m.rest_discounts({ count: String(others.length + 1) });
-  const toAssign = dishes?.kind === 'toAssign' ? dishesText(dishes.count) : discountsLeft;
-  return summary === undefined ? null : (
-    <SharesCard
-      title={m.form_split_precised()}
-      text={toAssign ?? summaryText(summary)}
-      members={members}
-      state={state}
-      dispatch={dispatch}
-      shortName={shortName}
-    />
-  );
-}
-
-/**
- * A split whose shares are not all the same, in its card: its title, what it says when there is something to say, each share and « Remettre à parts
- * égales », which takes a `dispatch`.
- */
-export function SharesCard({
-  title,
-  text,
-  members,
-  state,
-  dispatch,
-  shortName,
-}: Omit<SplitCardProps, 'view' | 'dispatch'> & {
-  readonly title: string;
-  readonly text?: string;
-  readonly dispatch?: SplitCardProps['dispatch'];
 }): ReactNode {
   const titleId = useId();
+  const completion = completionIn(state);
   const shares = previewShares(state);
   return (
     <section className={styles.card} aria-labelledby={titleId}>
-      <div className={styles.cardHead}>
-        <h2 id={titleId} className={styles.cardTitle}>
-          {title}
-        </h2>
-        {dispatch === undefined ? null : (
-          <button
-            className={styles.equalize}
-            type="button"
-            onClick={() => {
-              dispatch({ type: 'equalize' });
-            }}
-          >
-            {m.form_equalize()}
-          </button>
-        )}
-      </div>
-      {text === undefined ? null : <p className={styles.cardText}>{text}</p>}
+      <h2 id={titleId} className={styles.cardTitle}>
+        {m.form_split_title()}
+      </h2>
+      {completion === undefined || completion.complete ? null : <p className={styles.cardText}>{waitingText(view, completion, true)}</p>}
       {shares === undefined ? null : (
         <ul className={styles.cardShares}>
           {members.flatMap((member) => {

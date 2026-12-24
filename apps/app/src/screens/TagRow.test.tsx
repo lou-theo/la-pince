@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { openAsBruno as openGroup, testGroup, testTaggedGroup } from '../testing/group.ts';
+import { addEqually } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-tag-row-tests-0123456';
 const openAsBruno = (path: string, options: Parameters<typeof openGroup>[2] = {}) => openGroup(token, path, options);
@@ -22,7 +23,7 @@ const chip = (name: string) => within(tagsRow()).getByRole('button', { name });
 /** Types the title and amount of a new expense, saves it, and gives the tags of the revision sent. */
 async function saveExpense(user: Awaited<ReturnType<typeof openAsBruno>>['user'], posted: Awaited<ReturnType<typeof openAsBruno>>['posted']) {
   await user.type(screen.getByLabelText('Montant'), '10');
-  await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+  await user.click(screen.getByRole('button', { name: addEqually }));
   await waitFor(() => {
     expect(posted).toHaveLength(1);
   });
@@ -43,7 +44,7 @@ describe('the tags of an expense', () => {
     const { user } = await openAsBruno('/nouvelle-depense', { group });
     await user.click(within(tagsRow()).getByRole('button', { name: 'Catégorie' }));
     const sheet = screen.getByRole('dialog', { name: 'Étiquettes' });
-    expect(within(sheet).getByRole('region', { name: 'Catégorie une au choix' })).toBeDefined();
+    expect(within(sheet).getByRole('region', { name: 'Catégorie' })).toBeDefined();
     expect(within(sheet).getByText('aucune étiquette')).toBeDefined();
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -86,7 +87,7 @@ describe('the tags of an expense', () => {
     await user.type(screen.getByLabelText('Quoi'), 'Pizza');
     await user.click(within(tagsRow()).getByRole('button', { name: 'Ajouter une étiquette' }));
     const sheet = screen.getByRole('dialog', { name: 'Étiquettes' });
-    const category = within(sheet).getByRole('region', { name: 'Catégorie une au choix' });
+    const category = within(sheet).getByRole('region', { name: 'Catégorie' });
     // The tag shown first, then the others not archived, the last used first and those never used by name.
     expect(
       within(category)
@@ -100,7 +101,7 @@ describe('the tags of an expense', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toStrictEqual(['Restaurant, proposée, toucher pour choisir', 'Courses, choisie, toucher pour retirer']);
-    const place = within(sheet).getByRole('region', { name: 'Lieu une au choix' });
+    const place = within(sheet).getByRole('region', { name: 'Lieu' });
     expect(
       within(place)
         .getAllByRole('button')
@@ -119,7 +120,7 @@ describe('the tags of an expense', () => {
     const film = change({ id: 'op-film', date: '2026-11-04', title: 'Film', lines: [['m2', 900]], tags: { category: 't-cinema' } });
     const { user, posted } = await openAsBruno('/operations/op-film/modifier', { ...tagged, more: [...history, film] });
     await user.click(within(tagsRow()).getByRole('button', { name: 'Ajouter une étiquette' }));
-    const category = within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('region', { name: 'Catégorie une au choix' });
+    const category = within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('region', { name: 'Catégorie' });
     await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée, choisie, toucher pour retirer' }));
     await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée' }));
     await user.click(within(category).getByRole('button', { name: 'Cinéma, archivée, choisie, toucher pour retirer' }));

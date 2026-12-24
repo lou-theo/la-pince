@@ -150,11 +150,23 @@
   border: none;
 }
 
-.splitHead {
+.splitHead,
+.sectionHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-2);
+}
+
+/* The button of the members at the end of the line, before what each one pays when it is said. */
+.splitHead > .quick,
+.sectionHead > .quick {
+  margin-left: auto;
+}
+
+/* The title of a section and its button on one line. */
+.sectionHead {
+  margin-top: var(--space-1);
 }
 
 .forWhom {
@@ -173,7 +185,6 @@
 }
 
 .status {
-  margin-left: auto;
   font-size: 0.9375rem;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
@@ -189,9 +200,27 @@
   padding-bottom: calc(9rem + env(safe-area-inset-bottom));
 }
 
+.withActions[data-gap='true'] {
+  padding-bottom: calc(11rem + env(safe-area-inset-bottom));
+}
+
 /* The buttons of the expense's step, at the bottom of the screen whatever the length of the form, within the column on a computer. */
 .actions {
   composes: bottomActions from '../styles/shapes.module.css';
+}
+
+/* Above the buttons, why the split of a saved operation no longer makes its amount. */
+.gap {
+  margin: 0;
+  color: var(--color-highlight-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gap[data-over='true'] {
+  color: var(--color-danger);
 }
 
 /* Greyed while the form has an error (`aria-disabled`), still touchable: a touch shows what is wrong. */
@@ -199,7 +228,9 @@
   composes: primary from '../styles/shapes.module.css';
 
   min-height: 3rem;
+  padding: var(--space-1) var(--space-3);
   font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .primary:disabled,
@@ -242,7 +273,9 @@
 
 /* The sheet is the surface: the lines stand out by their border. */
 .payerLines {
+  overflow: hidden;
   border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 
 /* What the first payer pays, never typed: grey as a placeholder, red when the others leave nothing. */
