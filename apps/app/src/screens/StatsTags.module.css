@@ -1,4 +1,4 @@
-/* The type shown, at the end of the title's line: a pill in its tint, as a tag chosen by the app. */
+/* The type shown, at the end of the title's line, named in its color. */
 .chip {
   composes: raised from '../styles/shapes.module.css';
 

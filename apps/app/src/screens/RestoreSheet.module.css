@@ -42,7 +42,8 @@
   gap: var(--space-3);
 }
 
-.button {
+/* With the element, to win over the height of the shared button whatever the order the style sheets load in. */
+button.button {
   min-height: 3.25rem;
 }
 

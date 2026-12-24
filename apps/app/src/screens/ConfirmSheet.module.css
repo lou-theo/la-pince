@@ -40,7 +40,8 @@
   composes: secondary from '../styles/shapes.module.css';
 }
 
-.submit {
+/* With the element, to win over the height of a button of the form whatever the order the style sheets load in. */
+button.submit {
   min-height: 3.25rem;
   animation: untouchable 0.4s;
 }

@@ -53,7 +53,7 @@
   font-weight: 600;
 }
 
-/* « + Ajouter », dashed beside the pills: a curve to come. */
+/* « + Ajouter », beside the pills: a curve to come. */
 .add {
   composes: raised from '../styles/shapes.module.css';
 

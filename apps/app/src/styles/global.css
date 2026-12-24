@@ -101,7 +101,7 @@
   --edge-off: #c3b8a8;
   --color-off: #d8cfc2;
   --color-danger-text: #ffffff;
-  /* Under the top band, which has the color of the screen. */
+  /* Under the top band. */
   --shadow-band: 0 1px 0 rgb(74 56 30 / 8%), 0 6px 14px rgb(74 56 30 / 12%);
 
   color-scheme: light;

@@ -331,7 +331,7 @@ const withMethods =
 
 // The last section of a member's sheet, under a title of its own: the payment methods, or before them the transfers.
 const lastSheetSection = 'main section:has(> h3)';
-// « Ajouter un moyen », the dashed button below the methods, by its class (the selectors avoid the interface's texts).
+// « Ajouter un moyen », the button below the methods, by its class (the selectors avoid the interface's texts).
 const addMethod = 'main button[class^="_add_"]';
 
 /** Scrolls the last section of the sheet open to the middle of the screen. */
