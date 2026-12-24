@@ -1467,7 +1467,7 @@ const refundedExpense = (
         await page.locator('dialog[open]').waitFor();
       }
       if (target === 'several') {
-        await page.locator('article > header button').click({ timeout: 2000 });
+        await page.locator('article > header button, article > header ~ div > button').first().click({ timeout: 2000 });
         await page.locator('dialog[open] li').first().waitFor();
       }
       if (target === 'all' || target === 'part') {

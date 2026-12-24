@@ -81,7 +81,7 @@ describe('history of an operation', () => {
   it('shows the versions of the mock-up, the latest first, with their number, author, fields, time and my share', async () => {
     await openAsBruno(nextToken(), '/operations/op-dinner/historique', { more: dinner() });
     expect(screen.getByRole('heading', { level: 1, name: 'Historique' })).toBeDefined();
-    expect(screen.getByText(spoken('Dîner du samedi · 90,01 € · version 3'))).toBeDefined();
+    expect(screen.getByText(spoken('Dîner du samedi · 90,01 €'))).toBeDefined();
     expect(await versions()).toStrictEqual([
       ['Moi · le titreVersion 3 · dim. 22 nov. à 18:30'],
       ['Chloé · le montant, la répartitionVersion 2 · dim. 22 nov. à 10:05', 'Ma part 37,72 € devient 39,72 €'],
@@ -133,7 +133,7 @@ describe('history of an operation', () => {
     const { user } = await openAsBruno(nextToken(), '/operations/op-dinner/historique', {
       more: [added, discounted],
     });
-    expect(screen.getByText(spoken('Dîner · 84,01 € · version 2'))).toBeDefined();
+    expect(screen.getByText(spoken('Dîner · 84,01 €'))).toBeDefined();
     const second = await screen.findByRole('button', { name: /^Chloé · la répartition/ });
     await user.click(second);
     const [, items] = within(second.parentElement ?? document.body).getAllByRole('list');
@@ -378,8 +378,7 @@ describe('history of an operation', () => {
     await user.click(
       within(screen.getByRole('button', { name: /Version 2/ }).parentElement ?? document.body).getByRole('button', { name: /^Restaurer/ }),
     );
-    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' });
-    expect(within(sheet).getByText(/^Le revenu redevient celui saisi par Chloé/)).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'Restaurer la version 2 ?' })).toBeDefined();
   });
 
   it('names the expense of an income by its current title, waiting to be sent or deleted included', async () => {
@@ -429,7 +428,7 @@ describe('history of an operation', () => {
     const { user, location } = await openAsBruno(nextToken(), '/operations/op-dinner', { more: dinner() });
     await user.click(await screen.findByRole('link', { name: /^Modifiée par moi · .* Historique$/ }));
     expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner\/historique$/);
-    expect(await screen.findByText(spoken('Dîner du samedi · 90,01 € · version 3'))).toBeDefined();
+    expect(await screen.findByText(spoken('Dîner du samedi · 90,01 €'))).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Retour à la dépense' }));
     expect(location.history.at(-1)).toMatch(/\/operations\/op-dinner$/);
   });

@@ -38,7 +38,7 @@ test('a part of an expense then all the rest given back offline bring the balanc
   await sheet.getByRole('button', { name: /^Ajouter un revenu de 40,01\s€$/ }).click();
   await expect(sheet).toBeHidden();
   expect(page.url()).toBe(detail);
-  await expect(page.getByRole('link', { name: /^40,01\s€ rendus$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^40,01\s€ rendus reste 59,99\s€$/ })).toBeVisible();
   await expect(page.getByText(/^reste 59,99\s€$/)).toBeVisible();
 
   await opener(page).click();
@@ -117,7 +117,7 @@ test('the sheet notes nothing by a double touch or Enter held, follows another p
   }
   await page.keyboard.up('Enter');
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('link', { name: /^30,00\s€ rendus$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^30,00\s€ rendus reste 60,00\s€$/ })).toBeVisible();
   await expect(page.getByText(/^reste 60,00\s€$/)).toBeVisible();
   await synced(page);
 

@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { balancesByName, demoGroup } from '../src/corpus.ts';
 import { effectOf } from '../src/effect.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, expectVersions, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
+import { appUrl, balances, cents, expectLeft, expectVersions, openAs, openTab, shownId, synced, test, typeTab, wake } from './app.ts';
 import { pauletteBottom, pauletteOrder, pauletteTop, receiptCapture } from './receipt.ts';
 
 // The reader of the page reads a capture for real (Tesseract.js, both passes): a few seconds in a browser of the CI, its download included.
@@ -285,7 +285,7 @@ test('an expense with a receipt saved with dishes left, completed from another p
   const question = page.getByRole('dialog', { name: 'Il reste 4 plats à attribuer' });
   await question.getByRole('button', { name: 'Enregistrer à compléter' }).click();
   // Everything but her burger and the fees, which are nothing of their own to the two others.
-  await expect(page.getByText(/^Il reste 45,80\s€ à attribuer\. Il manque Basile et Capucine\.$/)).toBeVisible();
+  await expectLeft(page, '45,80', '. Il manque Basile et Capucine.');
   await expectVersions(token, shownId(page), 1);
   expect(await balances(page)).toStrictEqual(before);
 

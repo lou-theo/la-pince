@@ -231,8 +231,6 @@ describe('history of an expense with a discount', () => {
     expect(history?.entries.map(({ total }) => total)).toStrictEqual([8_401, 8_401]);
     // The discount alone changes the split, never the amount.
     expect(history?.entries[0]?.diff.changes.map(({ field }) => field)).toStrictEqual(['split']);
-    const first = versions[0] ?? never();
-    expect(restoration(dinner, versions, [], first.revisionId, agathe, [])?.total).toBe(8_401);
   });
 });
 
@@ -419,8 +417,6 @@ describe('restoring a version', () => {
     const restored = restoration(dinner, versions, [], first.revisionId, agathe, []);
     expect(restored).toMatchObject({
       number: 1,
-      author: basile,
-      recordedAt: '2026-11-21T22:12:00Z',
       kind: 'expense',
       current: versions[2]?.revisionId,
     });
@@ -541,16 +537,14 @@ describe('a deleted operation', () => {
     expect(deletedOperation(dinner, [change({ deleted: true })], [], [])).toBeUndefined();
   });
 
-  it('brings back its last version before the deletion, without fields, my share from 0, saying who deleted it', () => {
+  it('brings back its last version before the deletion, without fields, my share from 0', () => {
     const versions = pizzas();
     const [, kept, deletion] = versions;
     const back = restoration(dinner, versions, [], kept?.revisionId ?? never(), agathe, []);
     expect(back).toMatchObject({
       number: 2,
-      author: basile,
       kind: 'expense',
-      total: 3_850,
-      deletion: { author: basile },
+      deleted: true,
       latest: true,
       current: deletion?.revisionId,
     });
@@ -562,13 +556,13 @@ describe('a deleted operation', () => {
     const versions = pizzas();
     const [first] = versions;
     const older = restoration(dinner, versions, [], first?.revisionId ?? never(), agathe, []);
-    expect(older).toMatchObject({ number: 1, author: agathe, total: 3_550, deletion: { author: basile }, latest: false });
+    expect(older).toMatchObject({ number: 1, deleted: true, latest: false });
     expect(older?.diff.kind).toBe('undeleted');
     expect(older?.diff.changes.map(({ field }) => field)).toStrictEqual(['amount', 'split']);
     expect(older?.diff.myShare).toStrictEqual({ before: 0, after: 1_200 });
     // A live operation has no deletion to undo.
     const alive = restoration(dinner, versions.slice(0, 2), [], first?.revisionId ?? never(), agathe, []);
-    expect(alive).toMatchObject({ deletion: undefined, latest: false });
+    expect(alive).toMatchObject({ deleted: false, latest: false });
   });
 });
 

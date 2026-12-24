@@ -335,7 +335,7 @@ describe('the filter « À compléter »', () => {
 describe('the detail of an expense to complete', () => {
   it('says what is left to give out, what is fixed and who has nothing yet, with « Modifier » and « Compléter », and no way to give money back', async () => {
     await open('/operations/op-bar', [bar({ m1: 1_000 })]);
-    expect(page()).toContain('Il reste 50,00 € à attribuer. Il ne manque que moi.');
+    expect(page()).toContain('Reste à attribuer50,00 €Il ne manque que moi.');
     const lines = within(screen.getByRole('region', { name: 'Répartition' }))
       .getAllByRole('listitem')
       .map(plain);
@@ -489,7 +489,7 @@ describe('the history of an expense to complete', () => {
   it('once deleted, comes back to complete, and its income waiting for it', async () => {
     const { user } = await open('/operations/op-bar', versions(bar(), gone()));
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
-    expect(plain(screen.getByRole('dialog'))).toContain('et reste à compléter.');
+    expect(plain(screen.getByRole('dialog'))).toContain('Elle revient à compléter, hors des soldes.');
   });
 
   it.each([
@@ -520,7 +520,7 @@ describe('the history of an expense to complete', () => {
       change({ id: 'op-refund', date: '2026-12-09', title: 'Geste', author: 'm1', deleted: true, createdSeq: given.createdSeq }),
     ]);
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
-    expect(plain(screen.getByRole('dialog'))).toContain('et attend que « Bar » soit complète pour compter.');
+    expect(plain(screen.getByRole('dialog'))).toContain('Il attend que « Bar » soit complète pour compter dans les soldes.');
   });
 });
 

@@ -1,5 +1,5 @@
 import { type Change, memberIdSchema, type Operation, operationIdSchema, revisionIdSchema } from '@la-pince/core';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -71,6 +71,10 @@ const band = () => screen.getByRole('status');
 /** What the band says, without its button. */
 const bandTitle = () => band().querySelector('strong')?.textContent;
 
+/** What becomes of my share, at the top of the sheet. */
+const figures = (sheet: HTMLElement) =>
+  [...sheet.querySelectorAll(`.${styles.figureLabel ?? ''}`)].map((label) => spokenText(label.parentElement ?? sheet));
+
 /** What a restoration of `source` sends: a copy of its title, day, emoji and entry, by who I am, at the time of the phone, naming it. */
 const restorationSent = (source: Change) => {
   if (!('entry' in source)) {
@@ -97,20 +101,14 @@ describe('restoring a version', () => {
     expect(restore.textContent).toBe('Restaurer');
     await user.click(restore);
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
-    expect(within(sheet).getByText(/^La dépense redevient/).textContent).toBe(
-      'La dépense redevient celle saisie par Alice le sam. 21 nov. à 23:12. Ce qui change :',
-    );
+    expect(figures(sheet)).toStrictEqual(['Ma part39,72 € devient 37,72 €']);
+    // The figure says enough: neither a sentence, nor my line among the shares.
+    expect(within(sheet).queryByText('Ce qui change :')).toBeNull();
     expect(spokenText(within(sheet).getByText('Le titre').parentElement ?? document.body)).toBe('Le titreDîner du samedi devient Dîner');
     expect(spokenText(within(sheet).getByText('Le montant').parentElement ?? document.body)).toBe('Le montant90,01 € devient 84,01 €');
     const [shares, removed] = within(sheet).getAllByRole('list');
-    expect([...(shares?.children ?? [])].map(spokenText)).toStrictEqual([
-      'Moi39,72 € devient 37,72 €',
-      'Alice19,15 € devient 17,15 €',
-      'Chloé31,14 € devient 29,14 €',
-    ]);
+    expect([...(shares?.children ?? [])].map(spokenText)).toStrictEqual(['Alice19,15 € devient 17,15 €', 'Chloé31,14 € devient 29,14 €']);
     expect(spokenText(removed ?? document.body)).toBe('Montant à part retiré : « Sans nom », 6,00 € pour Alice, Chloé et moi');
-    expect(within(sheet).getByText(spoken('Ma part 39,72 € devient 37,72 €'))).toBeDefined();
-    expect(within(sheet).getByText("Tout le groupe verra la modification ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
     // Annuler closes it, nothing sent.
     await user.click(within(sheet).getByRole('button', { name: 'Annuler' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -138,7 +136,7 @@ describe('restoring a version', () => {
         'Ma part 39,72 € devient 37,72 €',
       ]);
     });
-    expect(screen.getByText(spoken('Dîner · 84,01 € · version 4'))).toBeDefined();
+    expect(screen.getByText(spoken('Dîner · 84,01 €'))).toBeDefined();
     expect(document.querySelector(`.${styles.dot ?? ''}`)?.classList.contains(styles.dotAdded ?? '')).toBe(true);
     // Version 1 is now the current one's equal: restoring it again would change nothing.
     expect(screen.queryByRole('button', { name: 'Restaurer la version 1' })).toBeNull();
@@ -256,6 +254,9 @@ describe('restoring a version', () => {
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
     // Only the tags the group has: the one of a type deleted since is not said.
+    // My share stays: the line says that what follows changes.
+    expect(figures(sheet)).toStrictEqual([]);
+    expect(within(sheet).getByText('Ce qui change :')).toBeDefined();
     expect(spokenText(within(sheet).getByText('Les étiquettes').parentElement ?? document.body)).toBe('Les étiquettesRestaurant devient Courses');
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     await waitFor(() => {
@@ -271,7 +272,7 @@ describe('restoring a version', () => {
     expect((posted[1] as { tags?: unknown }).tags).toStrictEqual({ category: 't-restaurant' });
   });
 
-  it('restores a reimbursement of the import: « celui saisi dans Tricount », what I received', async () => {
+  it('says of a reimbursement what I received, without my line', async () => {
     const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
     const raised = change({
       id: 'op-back',
@@ -286,10 +287,9 @@ describe('restoring a version', () => {
     const { user } = await openAsBruno(nextToken(), `/operations/op-back/versions/${imported.revisionId}`, { more: [imported, raised] });
     await user.click(screen.getByRole('button', { name: 'Restaurer cette version' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
-    expect(within(sheet).getByText(/^Le remboursement redevient/).textContent).toBe(
-      'Le remboursement redevient celui saisi dans Tricount. Ce qui change :',
-    );
-    expect(within(sheet).getByText(spoken('Reçu 8,00 € devient 5,00 €'))).toBeDefined();
+    expect(figures(sheet)).toStrictEqual(['Reçu8,00 € devient 5,00 €']);
+    expect(within(sheet).getByText('Le montant')).toBeDefined();
+    expect(within(sheet).queryAllByRole('list')).toStrictEqual([]);
   });
 });
 
@@ -329,17 +329,14 @@ describe('restoring a deleted operation', () => {
     deleted: true,
   };
 
-  it('asks from the bar of its detail, saying who left it so, its version and amount, and my share, as the mock-up', async () => {
+  it('asks from the bar of its detail, saying my share alone, as the mock-up', async () => {
     const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas() });
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer « Pizzas » ?' });
-    expect(within(sheet).getByText(/^La dépense revient/).textContent).toBe(
-      "La dépense revient telle qu'Alice l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes.",
-    );
     // No field changes: the expense comes back as it was.
     expect(within(sheet).queryAllByRole('list')).toStrictEqual([]);
-    expect(within(sheet).getByText(spoken('Ma part 0,00 € devient 12,00 €'))).toBeDefined();
-    expect(within(sheet).getByText("Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+    expect(figures(sheet)).toStrictEqual(['Ma part0,00 € devient 12,00 €']);
+    expect(within(sheet).queryByText(/soldes/)).toBeNull();
   });
 
   it('sends a copy of its last version, stays on its detail back alive with « Dépense restaurée », and « Annuler » deletes it again', async () => {
@@ -379,18 +376,16 @@ describe('restoring a deleted operation', () => {
     expect(posted).toStrictEqual([]);
   });
 
-  it('says who left it so without « avant de la supprimer » when another deleted it, and « je » for me', async () => {
-    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas({ modifier: 'm3', deleter: 'm1' }) });
+  it('says that an expense I take no part in counts again, nothing of mine to show', async () => {
+    const base = { id: 'op-pizzas', date: '2026-11-28', title: 'Pizzas' };
+    const added = change({ ...base, author: 'm1', payer: 'm1', lines: [['m3', 3_550]] });
+    const { user } = await openAsBruno(nextToken(), '/operations/op-pizzas', {
+      more: [added, change({ ...base, author: 'm1', deleted: true, createdSeq: added.createdSeq })],
+    });
     await user.click(await screen.findByRole('button', { name: 'Restaurer' }));
-    expect(within(screen.getByRole('dialog')).getByText(/^La dépense revient/).textContent).toBe(
-      "La dépense revient telle que Chloé l'avait laissée (version 2, 38,50 €), et compte de nouveau dans les soldes.",
-    );
-    cleanup();
-    const mine = await openAsBruno(nextToken(), '/operations/op-pizzas', { more: pizzas({ modifier: 'm2', deleter: 'm2' }) });
-    await mine.user.click(await screen.findByRole('button', { name: 'Restaurer' }));
-    expect(within(screen.getByRole('dialog')).getByText(/^La dépense revient/).textContent).toBe(
-      "La dépense revient telle que je l'avais laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes.",
-    );
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer « Pizzas » ?' });
+    expect(figures(sheet)).toStrictEqual([]);
+    expect(within(sheet).getByText('Elle compte de nouveau dans les soldes.')).toBeDefined();
   });
 
   it('brings back a reimbursement of the import, what I received from 0', async () => {
@@ -400,13 +395,7 @@ describe('restoring a deleted operation', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Remboursement supprimé' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Restaurer' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer « Rendu » ?' });
-    expect(within(sheet).getByText(/^Le remboursement revient/).textContent).toBe(
-      'Le remboursement revient tel que saisi dans Tricount (version 1, 5,00 €), et compte de nouveau dans les soldes.',
-    );
-    expect(within(sheet).getByText(spoken('Reçu 0,00 € devient 5,00 €'))).toBeDefined();
-    expect(
-      within(sheet).getByText("Tout le groupe verra le remboursement revenir ; la restauration s'ajoute à l'historique, rien n'est effacé."),
-    ).toBeDefined();
+    expect(figures(sheet)).toStrictEqual(['Reçu0,00 € devient 5,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     await screen.findByRole('status');
     expect(bandTitle()).toBe('Remboursement restauré');
@@ -432,12 +421,8 @@ describe('restoring a deleted operation', () => {
     await user.click(await screen.findByRole('button', { name: /^J'ai ajouté la dépense/ }));
     await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
     const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
-    expect(within(sheet).getByText(/^La dépense redevient/).textContent).toBe(
-      "La dépense redevient celle que j'ai saisie le sam. 28 nov. à 09:00. Ce qui change :",
-    );
     expect(spokenText(within(sheet).getByText('Le montant').parentElement ?? document.body)).toBe('Le montant38,50 € devient 35,50 €');
-    expect(within(sheet).getByText(spoken('Ma part 0,00 € devient 12,00 €'))).toBeDefined();
-    expect(within(sheet).getByText("Tout le groupe verra la dépense revenir ; elle s'ajoute à l'historique, rien n'est effacé.")).toBeDefined();
+    expect(figures(sheet)).toStrictEqual(['Ma part0,00 € devient 12,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Restaurer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);

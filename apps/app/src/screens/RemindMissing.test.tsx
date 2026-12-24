@@ -48,7 +48,12 @@ const comeBack = () => {
 type Opened = Awaited<ReturnType<typeof open>>;
 
 const button = (name = 'Relancer') => screen.getByRole('button', { name });
-const note = () => spokenText(screen.getByText(/aujourd'hui|notifications|Réessaie|demande une connexion|entre-temps/)).replace(/\s+/g, ' ');
+/** What is said under the amount left, its lines joined. */
+const note = () =>
+  screen
+    .getAllByText(/aujourd'hui|notifications|Réessaie|entre-temps/)
+    .map((line) => spokenText(line).replace(/\s+/g, ' '))
+    .join(', ');
 const page = () => spokenText(document.body).replace(/\s+/g, ' ');
 const greyed = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true';
 /** The requests about reminders, `down` failing them while `lost` says so. */
@@ -74,7 +79,7 @@ const elsewhere = ({ changes }: Opened, has: readonly string[], participants: re
 describe('« Relancer »', () => {
   it('counts more than two missing, reminds those it can, and says it', async () => {
     const { user, reminded } = await open(bar(['m1', 'm2'], all), { notified: ['m1', 'm2', 'm3', 'm4'] });
-    expect(page()).toContain('Il reste 50,00 € à attribuer. Il manque 4 personnes.');
+    expect(page()).toContain('Reste à attribuer50,00 €Il manque 4 personnes.');
     await waitFor(() => {
       expect(note()).toBe("2 n'ont pas activé les notifications");
     });
@@ -322,7 +327,7 @@ describe('« Relancer »', () => {
     });
   });
 
-  it('needs the network, which it says, and never waits for it', async () => {
+  it('needs the network, the button off without it, and never waits for it', async () => {
     const { asked, down } = watched();
     let offline = false;
     const { user } = await open(bar(['m1', 'm2'], ['m1', 'm2', 'm3']), { down: (url, init) => down(url, init) || offline });
@@ -334,9 +339,8 @@ describe('« Relancer »', () => {
       window.dispatchEvent(new Event('online'));
     });
     await waitFor(() => {
-      expect(note()).toBe('Hors ligne : relancer demande une connexion.');
+      expect(greyed(button())).toBe(true);
     });
-    expect(greyed(button())).toBe(true);
     await user.click(button());
     offline = false;
     act(() => {

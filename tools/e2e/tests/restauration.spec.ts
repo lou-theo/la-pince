@@ -57,7 +57,7 @@ test('a version restored offline reaches the server once the network is back: an
   await page.getByRole('button', { name: /^J'ai ajouté la dépense/ }).click();
   await page.getByRole('button', { name: 'Restaurer la version 1' }).click();
   const sheet = page.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
-  await expect(sheet.getByText(/^Ma part 7,50\s€.*6,00\s€$/)).toBeVisible();
+  await expect(sheet.getByText('Ma part', { exact: true }).locator('..')).toHaveText(/^Ma part7,50\s€.*6,00\s€$/);
   await sheet.getByRole('button', { name: 'Restaurer', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('status').getByText('Version 1 restaurée')).toBeVisible();

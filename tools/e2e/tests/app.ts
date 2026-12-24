@@ -177,6 +177,14 @@ export async function expectVersions(token: string, id: string, count: number): 
     .toBe(count);
 }
 
+/** Expects the detail of an expense to complete to say what is left to give out, then who has nothing yet (`missing`), or nobody. */
+export async function expectLeft(page: Page, amount: string, missing?: string): Promise<void> {
+  const left = page.getByText('Reste à attribuer', { exact: true }).locator('..');
+  await (missing === undefined
+    ? expect(left).toHaveText(`Reste à attribuer${amount} €`)
+    : expect(left).toContainText(`Reste à attribuer${amount} €${missing}`));
+}
+
 /** The identifier of the operation whose detail is shown. */
 export const shownId = (page: Page): string => new URL(page.url()).pathname.split('/').at(-1) ?? '';
 

@@ -4,10 +4,8 @@ import { createPortal } from 'react-dom';
 
 import { queueErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
-import { formatRecorded } from '../model/dates.ts';
 import { isToComplete } from '../model/group.ts';
-import { deletionsIn, refundsOfDeleted, type Restoration, restoration, restorationOf, type Undo, undoOf } from '../model/history.ts';
-import { formatCents } from '../model/money.ts';
+import { deletionsIn, refundsOfDeleted, type Restoration, restoration, restorationOf, shareBadges, type Undo, undoOf } from '../model/history.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import { refundedTotal } from '../model/refund.ts';
 import sheet from '../styles/sheet.module.css';
@@ -18,9 +16,8 @@ import layout from './Layout.module.css';
 import styles from './RestoreSheet.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';
-import { useToday } from './useToday.ts';
-import { FieldDiff, ShareBadges } from './VersionDiff.tsx';
-import { type GroupView, refundedText, shortName } from './view.ts';
+import { FieldDiff, ShareFigures } from './VersionDiff.tsx';
+import { type GroupView, refundedText } from './view.ts';
 
 /** A restoration just queued, which the band of the history says and can undo. */
 export interface Restored {
@@ -54,7 +51,7 @@ export async function restore(
   const release = holdUpdate();
   const result = await view.enqueue(operation).finally(release);
   return result.ok
-    ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current, undeleted: target.deletion !== undefined } }
+    ? { ok: true, restored: { operation: id, number: target.number, revisionId, previous: target.current, undeleted: target.deleted } }
     : result;
 }
 
@@ -144,16 +141,16 @@ interface RestoreSheetProps {
 }
 
 /**
- * « Restaurer la version N ? », a modal sheet opened as it mounts: who wrote the version and when, what restoring it changes to the current version,
- * what it does to my share, then Restaurer and Annuler; the queue's refusal said in it. On a deleted operation, its last version before the deletion
- * asks « Restaurer « titre » ? », with who left it so and my share, without fields (decision `docs/decisions/detail-et-historique.md`, point 11).
+ * « Restaurer la version N ? », a modal sheet opened as it mounts: what restoring it does to my share, then what else it changes to the current
+ * version, one line saying what the figures do not (`consequencesText`), then Restaurer and Annuler; the queue's refusal said in it. On a deleted
+ * operation, its last version before the deletion asks « Restaurer « titre » ? », without fields (decision `docs/decisions/detail-et-historique.md`,
+ * point 11).
  * It follows the versions as they arrive, and closes when the version cannot be restored any more (the current one become equal to it).
  */
 export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: RestoreSheetProps): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const backdrop = useBackdropClose(dialog);
-  const today = useToday();
   const mounted = useMounted();
   const live = useMemo(
     () =>
@@ -208,7 +205,7 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
   return createPortal(
     <dialog
       ref={dialog}
-      className={`${sheet.sheet ?? ''} ${styles.sheet ?? ''}`}
+      className={sheet.sheet}
       aria-labelledby={titleId}
       onClose={onClosed}
       onCancel={(event) => {
@@ -229,7 +226,6 @@ export function RestoreSheet({ view, id, revisionId, onClosed, onRestored }: Res
           target={shown}
           refunds={refunds}
           titleId={titleId}
-          today={today}
           sending={sending !== undefined}
           error={error}
           onConfirm={confirm}
@@ -246,7 +242,6 @@ function Content({
   target,
   refunds,
   titleId,
-  today,
   sending,
   error,
   onConfirm,
@@ -256,55 +251,44 @@ function Content({
   readonly target: Restoration;
   readonly refunds: ReturnType<typeof refundsOfDeleted>;
   readonly titleId: string;
-  readonly today: string;
   readonly sending: boolean;
   readonly error: QueueError | undefined;
   readonly onConfirm: () => Promise<void>;
   readonly onCancel: () => void;
 }) {
-  const { kind, diff, deletion } = target;
-  // The deleted operation brought back as it was: no field changes, what it was and who left it so said instead.
-  const back = deletion !== undefined && target.latest;
-  let text: string;
-  if (back) {
-    text = undeleteText(view, target);
-  } else {
-    const changes = target.waitedFor === true ? [m.restore_waited_for()] : diff.changes.length === 0 ? [] : [m.restore_changes()];
-    // Amounts computed alike, entered otherwise, change no field: the sentence then stands alone.
-    text = [restoreText(view, target, today), ...countingText(view, target, refunds.length > 0), ...changes].join(' ');
-  }
+  const { kind, diff } = target;
+  // The deleted operation brought back as it was: no field changes.
+  const back = target.deleted && target.latest;
+  const changes = back ? [] : diff.changes;
+  const badges = shareBadges(diff, kind);
+  const consequences = consequencesText(view, target, refunds);
+  const text =
+    consequences.length > 0 || badges.length > 0
+      ? consequences.join(' ')
+      : back
+        ? { expense: m.undelete_counts_expense, reimbursement: m.undelete_counts_reimbursement, income: m.undelete_counts_income }[kind]()
+        : changes.length > 0
+          ? m.restore_changes()
+          : '';
   return (
     <div className={sheet.sheetContent}>
       <span className={sheet.handle} aria-hidden="true" />
       <h2 id={titleId} className={sheet.sheetTitle}>
         {back ? m.undelete_title({ title: target.source.title }) : m.restore_title({ number: String(target.number) })}
       </h2>
-      <p className={styles.text}>
-        {text}
-        {deletion === undefined || refunds.length === 0
-          ? null
-          : ` ${refundedText(refundedTotal(refunds), refunds.length, {
-              one: m.undelete_refund_one,
-              many: m.undelete_refund,
-              oneTimes: m.undelete_refunds_one,
-              manyTimes: m.undelete_refunds,
-            })}`}
-      </p>
-      {back || diff.changes.length === 0 ? null : (
+      {badges.length === 0 ? null : (
+        <div className={styles.shares}>
+          <ShareFigures badges={badges} />
+        </div>
+      )}
+      {text === '' ? null : <p className={styles.text}>{text}</p>}
+      {changes.length === 0 ? null : (
         <div className={styles.changes}>
-          {diff.changes.map((change) => (
-            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} />
+          {changes.map((change) => (
+            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} besideMyShare />
           ))}
         </div>
       )}
-      <div className={styles.badges}>
-        <ShareBadges diff={diff} kind={kind} />
-      </div>
-      <p className={styles.notice}>
-        {deletion === undefined
-          ? m.restore_notice()
-          : { expense: m.undelete_notice_expense, reimbursement: m.undelete_notice_reimbursement, income: m.undelete_notice_income }[kind]()}
-      </p>
       {error === undefined ? null : (
         <p className={layout.error} role="alert">
           {queueErrorMessage(error)}
@@ -322,94 +306,44 @@ function Content({
   );
 }
 
-/** « La dépense redevient celle saisie par Basile le sam. 21 nov. à 23:12. »: who wrote the version restored, and when. */
-function restoreText(view: GroupView, { author, recordedAt, kind }: Restoration, today: string): string {
-  const when = recordedAt === undefined ? '' : m.restore_when({ moment: formatRecorded(recordedAt, today) });
-  const words = {
-    expense: { tricount: m.restore_text_expense_tricount, mine: m.restore_text_expense_mine, by: m.restore_text_expense_by },
-    reimbursement: { tricount: m.restore_text_reimbursement_tricount, mine: m.restore_text_reimbursement_mine, by: m.restore_text_reimbursement_by },
-    income: { tricount: m.restore_text_income_tricount, mine: m.restore_text_income_mine, by: m.restore_text_income_by },
-  }[kind];
-  if (author === undefined) {
-    return words.tricount({ when });
-  }
-  return author === view.me ? words.mine({ when }) : words.by({ name: shortName(view, author), when });
-}
-
-/** The expense to complete the version restored, of an income, would wait for. */
-const awaitedBy = (view: GroupView, { source }: Restoration) =>
-  view.alive.find((operation) => operation.id === source.refundOf && isToComplete(operation));
-
 /**
- * What restoring a version does to the balances when it makes an expense complete, or to complete again, the incomes given back on it (`refunded`)
- * following it; on a deleted expense, that one to complete still counts for nothing.
+ * What restoring a version does beyond the fields and my share: an expense complete, or to complete again, the incomes given back on it (`refunds`)
+ * following it; who has to complete it; an income that waits for its expense, or stops waiting; the incomes that come back with a deleted expense.
  */
-function countingText(view: GroupView, target: Restoration, refunded: boolean): string[] {
-  const { kind, diff, deletion, toComplete, source } = target;
+function consequencesText(view: GroupView, target: Restoration, refunds: ReturnType<typeof refundsOfDeleted>): string[] {
+  const { kind, diff, deleted, toComplete, source } = target;
   if (kind === 'income') {
-    const awaited = awaitedBy(view, target);
+    const awaited = view.alive.find((operation) => operation.id === source.refundOf && isToComplete(operation));
     if (awaited !== undefined) {
       return [m.restore_income_awaiting({ title: awaited.title })];
     }
     return view.waiting.some((operation) => operation.id === source.id) ? [m.restore_income_counts()] : [];
   }
-  if (deletion !== undefined && toComplete) {
-    return [m.restore_still_to_complete()];
-  }
-  if (diff.completion === undefined) {
-    return [];
-  }
-  const words =
-    diff.completion === 'completed'
-      ? { alone: m.restore_completed, refunded: m.restore_completed_refunded }
-      : { alone: m.restore_reopened, refunded: m.restore_reopened_refunded };
-  // The sheet of a deleted expense says on its own that what was given back comes back too.
-  return [(refunded && deletion === undefined ? words.refunded : words.alone)()];
-}
-
-/**
- * « La dépense revient telle que Basile l'avait laissée avant de la supprimer (version 2, 38,50 €), et compte de nouveau dans les soldes. »: who
- * left the deleted operation as it comes back, « avant de la supprimer » when they deleted it too; an expense to complete, or an income given back on
- * one, comes back without counting.
- */
-function undeleteText(view: GroupView, target: Restoration): string {
-  const { author, kind, number, total, deletion, toComplete } = target;
-  const awaited = awaitedBy(view, target);
-  const outcome = toComplete ? m.undelete_to_complete() : awaited === undefined ? m.undelete_counts() : m.undelete_awaiting({ title: awaited.title });
-  const words = {
-    expense: {
-      tricount: m.undelete_text_expense_tricount,
-      mine: m.undelete_text_expense_mine,
-      by: m.undelete_text_expense_by,
-      before: m.undelete_before_expense,
-    },
-    reimbursement: {
-      tricount: m.undelete_text_reimbursement_tricount,
-      mine: m.undelete_text_reimbursement_mine,
-      by: m.undelete_text_reimbursement_by,
-      before: m.undelete_before_reimbursement,
-    },
-    income: {
-      tricount: m.undelete_text_income_tricount,
-      mine: m.undelete_text_income_mine,
-      by: m.undelete_text_income_by,
-      before: m.undelete_before_reimbursement,
-    },
-  }[kind];
-  const version = m.undelete_version({ number: String(number), amount: formatCents(total) });
-  if (author === undefined) {
-    return words.tricount({ version, outcome });
-  }
-  const before = deletion?.author === author ? words.before() : '';
-  if (author === view.me) {
-    return words.mine({ before, version, outcome });
-  }
-  const name = shortName(view, author);
-  return words.by({ that: that(name), name, before, version, outcome });
-}
-
-/** « que », elided before a vowel: « qu'Agathe », « que Basile »; not before an « h », mute in « Hélène » but aspirated in « Hugues ». */
-function that(name: string): string {
-  const first = name.normalize('NFD').charAt(0).toLowerCase();
-  return first !== '' && 'aeiouy'.includes(first) ? m.undelete_that_elided() : m.undelete_that();
+  const counting = () => {
+    if (deleted && toComplete) {
+      return [m.restore_still_to_complete()];
+    }
+    if (diff.completion === undefined) {
+      return [];
+    }
+    const words =
+      diff.completion === 'completed'
+        ? { alone: m.restore_completed, refunded: m.restore_completed_refunded }
+        : { alone: m.restore_reopened, refunded: m.restore_reopened_refunded };
+    return [(refunds.length > 0 && !deleted ? words.refunded : words.alone)()];
+  };
+  return [
+    ...counting(),
+    ...(target.waitedFor === true ? [m.restore_waited_for()] : []),
+    ...(!deleted || refunds.length === 0
+      ? []
+      : [
+          refundedText(refundedTotal(refunds), refunds.length, {
+            one: m.undelete_refund_one,
+            many: m.undelete_refund,
+            oneTimes: m.undelete_refunds_one,
+            manyTimes: m.undelete_refunds,
+          }),
+        ]),
+  ];
 }
