@@ -80,7 +80,7 @@ test('an income lightens the balances to the cent in two browsers, goes with its
   await openTab(page, 'Dépenses');
   const line = page.getByRole('link', { name: /^Geste du chalet/ });
   await expect(line).toContainText(/Basile a reçu 40,01\s€/);
-  await expect(line).toContainText(/On me doit\s*13,34\s€/);
+  await expect(line).toContainText(/On me doit\s*\+13,34\s€/);
   await line.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Revenu', exact: true })).toBeVisible();
   await page.getByRole('link', { name: /^Pour « Chalet réservé », 120,00\s€$/ }).click();

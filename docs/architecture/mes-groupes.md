@@ -18,7 +18,7 @@ Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie,
 
 L'archivage ne touche ni la copie ni l'abonnement aux notifications.
 
-Un groupe archivé porte en tête des écrans qui ont le menu du bas (liste, soldes et remboursements suggérés, statistiques), sous le bandeau d'un navigateur intégré, le bandeau « Ce groupe est archivé » avec « Désarchiver », qui le remet parmi les autres ; le détail d'une opération, les formulaires et Moi ne l'ont pas.
+Un groupe archivé porte en tête des écrans qui ont le menu du bas (liste, soldes et remboursements suggérés, statistiques), sous le bandeau d'un navigateur intégré, la ligne « Ce groupe est archivé » avec « Désarchiver », qui le remet parmi les autres, sur la liste parmi les cartes de tête, après mon solde et mes dépenses à compléter (`ArchivedLine`) ; le détail d'une opération, les formulaires et Moi ne l'ont pas.
 
 Un groupe archivé s'ouvre comme un autre et reste archivé ([telephone.md](telephone.md)).
 

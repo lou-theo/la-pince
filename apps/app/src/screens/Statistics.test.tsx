@@ -712,11 +712,11 @@ describe('touching the blocks under the months and the key figures', () => {
     expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mardi 20 octobre']);
   });
 
-  it("opens the list from « Ma part » and « J'ai payé », the list then putting them first, without a link for no expense", async () => {
+  it("opens the list from « Ma part » and « J'ai payé », without a link for no expense", async () => {
     const { user } = await open();
     await user.click(screen.getByRole('link', { name: 'Ma part' }));
     expect(summary()).toBe('Modifier les filtres : Dépenses, Pour moi');
-    expect(headline()).toBe('Ma part');
+    expect(headline()).toBe('Total · 2 dépenses');
     // The shopping and the train.
     expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mardi 20 octobre']);
     // Back in the tab under « Pour moi »: I paid none of my expenses, « J'ai payé » at 0,00 € opens nothing.
@@ -729,7 +729,7 @@ describe('touching the blocks under the months and the key figures', () => {
     const { user } = await open();
     await user.click(screen.getByRole('link', { name: "J'ai payé" }));
     expect(summary()).toBe('Modifier les filtres : Dépenses, De moi');
-    expect(headline()).toBe("J'ai payé");
+    expect(headline()).toBe('Total · 1 dépense');
     // The cinema, not my reimbursement.
     expect(days()).toStrictEqual(['Mercredi 4 novembre']);
   });
@@ -739,8 +739,7 @@ describe('touching the blocks under the months and the key figures', () => {
     await showChloe(user);
     await user.click(screen.getByRole('link', { name: 'Sa part' }));
     expect(summary()).toBe('Modifier les filtres : Dépenses, Pour Chloé');
-    // The heading puts first the total, a figure of mine alone taking its place.
-    expect(headline()).toBe('Total');
+    expect(headline()).toBe('Total · 3 dépenses');
     // The shopping, the cinema and the train.
     expect(days()).toStrictEqual(['Jeudi 5 novembre', 'Mercredi 4 novembre', 'Mardi 20 octobre']);
   });

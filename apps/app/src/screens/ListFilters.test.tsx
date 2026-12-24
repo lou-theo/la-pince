@@ -26,7 +26,7 @@ const titles = () =>
     return title === null ? [] : [title.textContent];
   });
 
-/** Texts of the figures over a filtered list, the large one second, their spaces made plain; none without them. */
+/** What stands over a filtered list, each label before its amount, their spaces made plain; none without them. */
 const heading = () => {
   const figures = screen.queryByRole('group', { name: 'Chiffres de la liste' });
   return figures === null ? undefined : [...figures.querySelectorAll('span')].map((text) => text.textContent.replace(/\s/g, ' '));
@@ -51,11 +51,11 @@ describe('pills of the list', () => {
     expect(
       within(pills)
         .getAllByRole('button')
-        .map((pill) => [pill.textContent, pill.getAttribute('aria-pressed')]),
+        .map((pill) => [pill.getAttribute('aria-label') ?? pill.textContent, pill.getAttribute('aria-pressed')]),
     ).toStrictEqual([
+      ['Filtres', null],
       ['Me concerne', 'false'],
       ['À compléter', 'false'],
-      ['Filtres', null],
     ]);
     expect(heading()).toBeUndefined();
   });
@@ -65,8 +65,8 @@ describe('pills of the list', () => {
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(screen.getByRole('button', { name: 'Me concerne' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Remboursement cinéma']);
-    // My share first; the reimbursement is shown but not counted: expenses only.
-    expect(heading()).toStrictEqual(['Ma part', '20,00 €', '1 dépense', '45,00 € au total']);
+    // The reimbursement is shown but not counted: expenses only.
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '45,00 €', 'Ma part', '20,00 €']);
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
     expect(titles()).toHaveLength(4);
     expect(heading()).toBeUndefined();
@@ -76,7 +76,7 @@ describe('pills of the list', () => {
     const { user } = await open();
     await payerMe(user);
     expect(titles()).toStrictEqual(['Cinéma']);
-    expect(heading()).toStrictEqual(["J'ai payé", '12,00 €', '1 dépense', 'dont 12,00 € pour les autres']);
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '12,00 €', 'Ma part', '0,00 €']);
     expect(screen.getByRole('button', { name: 'Modifier les filtres : De moi' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Retirer les filtres' }));
     await user.click(screen.getByRole('button', { name: 'Me concerne' }));
@@ -134,7 +134,7 @@ describe('sheet of the filters', () => {
     await user.click(within(kind).getByRole('button', { name: 'Remboursements' }));
     expect(within(kind).getByRole('button', { name: 'Remboursements' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Remboursement cinéma']);
-    expect(heading()).toStrictEqual(['Remboursements', '12,00 €', '1 remboursement']);
+    expect(heading()).toStrictEqual(['Total · 1 remboursement', '12,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 remboursement' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -142,8 +142,7 @@ describe('sheet of the filters', () => {
     expect(screen.queryByRole('group', { name: 'Filtrer la liste' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : « CINEMA », Remboursements' }));
     await user.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Tout' }));
-    // A search chooses no figure: the total first.
-    expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '12,00 €', 'Ma part', '0,00 €']);
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -168,7 +167,7 @@ describe('sheet of the filters', () => {
     ).toStrictEqual(['Tout', 'Dépenses', 'Remboursements', 'Revenus']);
     await user.click(within(types).getByRole('button', { name: 'Revenus' }));
     expect(titles()).toStrictEqual(['Geste commercial']);
-    expect(heading()).toStrictEqual(['Revenus', '30,00 €', '1 revenu']);
+    expect(heading()).toStrictEqual(['Total · 1 revenu', '30,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 revenu' }));
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Revenus' })).toBeDefined();
     // Reimbursements and incomes side by side, never added together.
@@ -176,7 +175,7 @@ describe('sheet of the filters', () => {
     await user.click(within(types).getByRole('button', { name: 'Tout' }));
     await user.type(within(sheet).getByRole('searchbox', { name: 'Chercher un titre' }), 'me');
     expect(titles()).toStrictEqual(['Geste commercial', 'Remboursement cinéma']);
-    expect(heading()).toStrictEqual(['Remboursements', '12,00 €', '1 remboursement', 'Revenus', '30,00 €', '1 revenu']);
+    expect(heading()).toStrictEqual(['Total · 1 remboursement', '12,00 €', 'Total · 1 revenu', '30,00 €']);
   });
 
   it('closes the grid, then the sheet, by a touch on their backdrop, the filters staying', async () => {
@@ -278,7 +277,7 @@ describe('sheet of the filters', () => {
     await user.clear(within(sheet).getByRole('textbox', { name: 'Montant au plus' }));
     await user.type(within(sheet).getByRole('textbox', { name: 'Montant au plus' }), '12');
     expect(titles()).toStrictEqual(['Cinéma']);
-    expect(heading()).toStrictEqual(['Total', '12,00 €', '1 dépense', 'ma part 0,00 €']);
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '12,00 €', 'Ma part', '0,00 €']);
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
     const summary = screen.getByRole('button', { name: /^Modifier les filtres :/ });
     expect(summary.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe("Modifier les filtres : Pour l'un de Alice, Chloé, ≥ 12,00 €, ≤ 12,00 €");
@@ -286,6 +285,9 @@ describe('sheet of the filters', () => {
     await user.click(summary);
     await user.click(within(sheet).getByRole('button', { name: 'Tout effacer' }));
     expect(titles()).toHaveLength(4);
+    // Nothing left to clear: the button leaves, the focus on the one that shows the list.
+    expect(within(sheet).queryByRole('button', { name: 'Tout effacer' })).toBeNull();
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Voir 4 résultats' }));
     expect(within(sheet).getByRole('button', { name: 'Voir 4 résultats' })).toBeDefined();
     await user.click(within(within(sheet).getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Dépenses' }));
     expect(within(sheet).getByRole('button', { name: 'Voir 3 dépenses' })).toBeDefined();
@@ -335,13 +337,13 @@ describe('period of the filters', () => {
     await user.click(within(period).getByRole('button', { name: '30 jours' }));
     expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toStrictEqual(['Courses', 'Cinéma']);
-    expect(heading()).toStrictEqual(['Total', '57,00 €', '2 dépenses', 'ma part 20,00 €']);
+    expect(heading()).toStrictEqual(['Total · 2 dépenses', '57,00 €', 'Ma part', '20,00 €']);
 
     await user.click(within(period).getByRole('button', { name: 'Tout' }));
     expect(within(period).getByRole('button', { name: '30 jours' }).getAttribute('aria-pressed')).toBe('false');
     expect(titles()).toHaveLength(4);
     // « Tout » is a filter set: the figures of a filtered list.
-    expect(heading()).toStrictEqual(['Total', '77,00 €', '3 dépenses', 'ma part 20,00 €']);
+    expect(heading()).toStrictEqual(['Total · 3 dépenses', '77,00 €', 'Ma part', '20,00 €']);
     // A second touch goes back to « 12 mois », not a filter.
     await user.click(within(period).getByRole('button', { name: 'Tout' }));
     expect(
@@ -374,7 +376,7 @@ describe('period of the filters', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(titles()).toStrictEqual(['Courses']);
-    expect(heading()).toStrictEqual(['Total', '45,00 €', '1 dépense', 'ma part 20,00 €']);
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '45,00 €', 'Ma part', '20,00 €']);
   });
 
   it('picks days in the calendar, applied by its button only, shown on the choice and in the summary', async () => {
@@ -461,9 +463,9 @@ describe('the end of the list under « 12 mois »', () => {
     const { user } = await openOld();
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
     expect(screen.getByRole('group', { name: 'Filtrer la liste' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /^Je dois .* au groupe/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Je dois .*, voir les soldes$/ })).toBeDefined();
     expect(screen.getByRole('heading', { name: "Plus d'un an" })).toBeDefined();
-    expect(end().textContent).toBe('2 dépenses plus anciennesavant le 21 décembre 2025Afficher');
+    expect(end().textContent).toBe('2 dépenses plus anciennesAfficher');
 
     await user.click(end());
     expect(titles()).toStrictEqual(['Courses', 'Cinéma', 'Pizzas', 'Remboursement cinéma', 'Dîner', 'Train']);
@@ -545,7 +547,7 @@ describe('deleted operations', () => {
     expect(await screen.findByRole('link', { name: /^Concert/ })).toBeDefined();
     expect(titles()).toStrictEqual(['Courses', 'Concert', 'Cinéma', 'Pizzas', 'Remboursement cinéma']);
     // The heading counts the live expenses alone: 45,00 + 12,00 + 20,00, my share the shopping's.
-    expect(heading()).toStrictEqual(['Total, hors supprimées', '77,00 €', '3 dépenses', 'ma part 20,00 €']);
+    expect(heading()).toStrictEqual(['Total · 3 dépenses, hors supprimées', '77,00 €', 'Ma part', '20,00 €']);
     // What is shown, the deleted one included.
     expect(within(sheet).getByRole('button', { name: 'Voir 5 résultats' })).toBeDefined();
 
@@ -556,7 +558,7 @@ describe('deleted operations', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Voir 1 dépense' }));
 
     const line = screen.getByRole('link', { name: /^Concert/ });
-    expect(line.textContent.replace(/\s/g, ' ')).toBe('ConcertASupprimée par Alice, jeu. 5 nov.Supprimée');
+    expect(line.textContent.replace(/\s/g, ' ')).toBe('ConcertASupprimée par Alice, jeu. 5 nov.');
     expect(line.querySelector(':scope > span + span > span')?.textContent).toBe('Concert');
     // The tag of the setting, in the summary.
     await user.click(screen.getByRole('button', { name: 'Modifier les filtres : Seules les supprimées' }));
@@ -574,7 +576,7 @@ describe('deleted operations', () => {
     await choose(user, 'Seules');
     expect(titles()).toStrictEqual(['Geste commercial', 'Chalet']);
     const line = () => screen.getByRole('link', { name: /^Geste commercial/ }).textContent.replace(/\s/g, ' ');
-    expect(line()).toMatch(/^💰Geste commercialCSupprimé avec « Chalet »(, .+)?Supprimé$/);
+    expect(line()).toMatch(/^💰Geste commercialCSupprimé avec « Chalet »(, .+)?$/);
   });
 
   it('shows an income whose expense the import deleted, which the list leaves out, without a face', async () => {
@@ -610,7 +612,7 @@ describe('deleted operations', () => {
 
   it('leaves the balances, my summary in the sheet of my groups and the statistics as they are, and keeps the setting for the list', async () => {
     const { user } = await openWithDeleted();
-    expect(screen.getByRole('link', { name: /^Je dois 20,00\s€ au groupe/ })).toBeDefined();
+    expect(screen.getByRole('link', { name: /^Je dois 20,00\s€, voir les soldes$/ })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
     await choose(user, 'Avec');
     await screen.findByRole('link', { name: /^Concert/ });
@@ -628,6 +630,7 @@ describe('deleted operations', () => {
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
     expect(within(screen.getByRole('dialog', { name: 'Filtres' })).queryByRole('group', { name: 'Supprimées' })).toBeNull();
     // « Tout effacer » here leaves the setting, which it does not show.
+    await user.type(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('searchbox'), 'pizza');
     await user.click(within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('button', { name: 'Tout effacer' }));
     await user.keyboard('{Escape}');
 
@@ -756,8 +759,8 @@ describe('tags of the filters', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Étiquettes' })).getByRole('button', { name: 'OK' }));
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Restaurant' }).textContent).toBe('Restaurant');
-    // The tag narrows what is counted, the people choosing the figure: the total of the dinner.
-    expect(heading()).toStrictEqual(['Total', '24,00 €', '1 dépense', 'ma part 0,00 €']);
+    // The tag narrows what is counted, to the dinner.
+    expect(heading()).toStrictEqual(['Total · 1 dépense', '24,00 €', 'Ma part', '0,00 €']);
 
     await user.click(screen.getByRole('link', { name: 'Stats' }));
     expect(screen.getByRole('button', { name: 'Modifier les filtres : Restaurant' })).toBeDefined();

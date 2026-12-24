@@ -200,7 +200,7 @@ Cas joués : deux membres « moi » et d'autres membres regardés (dont une part
 
 Graphiques touchés : un mois lu au centime contre la référence, puis son lien et celui d'une ligne de « Qui a payé », l'en-tête de la liste ouverte égal à la référence (`payer` de `ReferenceFilter`, un payeur quelconque), les étiquettes du filtre comprises.
 
-Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`), la règle du gros chiffre de la référence suivant celle de l'app.
+Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`).
 
 Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa ligne égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, lignes égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, sur un téléphone de 360 px, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 

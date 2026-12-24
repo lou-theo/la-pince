@@ -56,7 +56,9 @@ Fonctions pures de `src/model/`, couvertes à 100 % ; celles d'une fonction sont
 
 Opérations vivantes et leur ordre, ma part (pour un payeur ou un co-payeur, ce qu'il a payé moins sa part), soldes triés et remboursements suggérés, tous calculés par le cœur à partir de la saisie.
 
-Une part en dessous de zéro, qu'une remise donne à un membre qui n'a pas payé, se dit « On me doit » sur la ligne de la liste (`MyPart` de sorte `owed`), dans la couleur de « J'ai avancé ».
+Une part en dessous de zéro, qu'une remise donne à un membre qui n'a pas payé, se lit comme ce que j'ai avancé au bout de la ligne de la liste (`MyPart` de sorte `owed`) : signe plus, même bleu.
+
+Au bout d'une ligne de la liste, ma part est un montant sans libellé visible : rouge et moins ce que je dois, bleu et plus ce qu'on me doit, gris sans signe ma propre part ou un remboursement, rien quand l'opération ne me concerne pas. Le libellé reste dans la page pour un lecteur d'écran, le signe lui étant caché.
 
 Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des centimes entiers, jours formatés en UTC pour ne jamais glisser selon le fuseau du téléphone.
 

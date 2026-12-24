@@ -1,5 +1,5 @@
 .done {
-  composes: sheetDone from './OperationForm.module.css';
+  composes: bandAction from '../styles/shapes.module.css';
 }
 
 /* A type of the sheet: its name, then its tags on as many lines as they need. */

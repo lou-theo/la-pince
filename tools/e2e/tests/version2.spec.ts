@@ -193,7 +193,7 @@ test('an expense with a discount written through the API shows the amount entere
 
   // In the list, what the expense owes me rather than « Pas concerné ».
   await openTab(page, 'Dépenses');
-  await expect(page.getByRole('link', { name: /^Pizzas en promo / })).toContainText(/On me doit\s*5,00\s€$/u);
+  await expect(page.getByRole('link', { name: /^Pizzas en promo / })).toContainText(/On me doit\s*\+5,00\s€$/u);
 
   await page.goto(`${appUrl()}/g/${token}/operations/${operation.id}`);
   await expect(page.locator('header').filter({ hasText: 'Pizzas en promo' })).toContainText(/30,00\s€.*15,00\s€ payés/u);

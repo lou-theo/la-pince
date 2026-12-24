@@ -372,7 +372,8 @@ export function GroupHome({
       {chrome.nav ? (
         <>
           <InAppBanner token={token} />
-          <ArchivedBanner token={token} />
+          {/* The list puts it among the cards over its lines. */}
+          {chrome.filters === 'list' ? null : <ArchivedBanner token={token} />}
         </>
       ) : null}
       {readError === 'network' ? (
@@ -396,6 +397,7 @@ export function GroupHome({
       <Switch>
         <Route path="/">
           <OperationList
+            token={token}
             view={view}
             filter={filter}
             deleted={deleted}
