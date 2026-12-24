@@ -24,11 +24,9 @@ Un groupe archivé s'ouvre comme un autre et reste archivé ([telephone.md](tele
 
 Un groupe de la liste dont la lecture répond `group_not_found` sans copie à montrer (repris d'une app plus ancienne, copie illisible) ouvre l'écran « groupe introuvable » : le nom que la liste garde dans le bandeau, la mascotte, le message d'erreur, puis en bas de l'écran « Ouvrir un autre lien », « Mes groupes », qui ouvre la feuille, et « Retirer ce groupe du téléphone », qui mène à la confirmation d'un lien mort (saisies perdues dites) ; sans ces deux derniers, `/`, qui rouvre le dernier groupe ouvert, y ramènerait sans fin.
 
-Une page inconnue (« Cette page n'existe pas. »), un lien invalide et un groupe que le téléphone ne connaît pas prennent le même écran (`DeadEnd`), sans le retrait : « Ouvrir un autre lien », et « Mes groupes » quand le téléphone en a, une app installée n'ayant pas de barre d'adresse pour en sortir.
+Une page inconnue hors d'un groupe (« Cette page n'existe pas. »), un lien invalide et un groupe que le téléphone ne connaît pas prennent le même écran (`DeadEnd`), sans le retrait : « Ouvrir un autre lien », et « Mes groupes » quand le téléphone en a, une app installée n'ayant pas de barre d'adresse pour en sortir.
 
 L'écran « groupe introuvable » reste en place pendant que le magasin relit le lien (toutes les 30 secondes, au retour au premier plan), sans passer par « Chargement du groupe… », pour qu'une feuille ouverte ne se ferme pas ; une relecture qui échoue faute de réseau montre l'erreur du réseau à sa place.
-
-Un lien que le téléphone n'a jamais connu ne montre que le message et « Ouvrir un autre lien ».
 
 Un groupe au lien mort qui garde sa copie s'affiche avec l'erreur au-dessus et garde la feuille et Moi.
 
@@ -50,7 +48,7 @@ Un texte en cours de saisie retient la mise à jour de l'app (`useHoldUpdate`).
 
 `GroupsSheet.test.tsx` rend un groupe avec une liste posée dans `localStorage` : ordre et coche, trois libellés du solde, ligne sans « qui je suis », lien mort, titre absent, mascotte et image d'emoji du groupe, Archivés repliés puis dépliés, dépliés d'office pour un groupe affiché archivé, touche qui navigue ou referme, retour arrière qui la referme sans la rouvrir au retour.
 
-`Me.test.tsx` : « Archiver ce groupe » au-dessus du retrait, archivage sans requête ni changement d'écran, bandeau sur la liste et pas sur Moi, « Désarchiver » du bandeau et de Moi, hors ligne compris. `GroupScreen.test.tsx` : groupe introuvable sans copie ouvert par `/`, feuille ouverte et refermée, nom du groupe et feuille gardés pendant une relecture, retrait malgré une saisie en attente, perte dite, puis groupe suivant ; lien jamais connu sans feuille ni retrait.
+`Me.test.tsx` : « Archiver ce groupe » au-dessus du retrait, archivage sans requête ni changement d'écran, bandeau sur la liste et pas sur Moi, « Désarchiver » du bandeau et de Moi, hors ligne compris. `GroupScreen.test.tsx` : groupe introuvable sans copie ouvert par `/`, feuille ouverte et refermée, nom du groupe et feuille gardés pendant une relecture, retrait malgré une saisie en attente, perte dite, puis groupe suivant ; lien jamais connu et lien invalide, sans feuille ni retrait sur un téléphone sans groupe, avec la feuille seule sur un téléphone qui en a.
 
 Bout en bout (`groupes-du-telephone.spec.ts`) : deux groupes ouverts dans le même navigateur, passage de l'un à l'autre par la feuille, le solde de la ligne égal au centime à celui de l'onglet Soldes, puis passage hors ligne, et un groupe archivé caché sous « Archivés · 1 » jusqu'au toucher.
 
