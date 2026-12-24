@@ -1,6 +1,6 @@
 # Mes groupes
 
-Repères : feuille ouverte du titre du bandeau d'un groupe, `src/screens/GroupsSheet.tsx` ; archivage et bandeau d'un groupe archivé, `src/screens/Archive.tsx` ; écran « groupe introuvable », `GroupNotFound` de `src/screens/GroupScreen.tsx` ; page de base, `src/screens/BasePage.tsx` ; décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md).
+Repères : feuille ouverte du titre du bandeau d'un groupe, `src/screens/GroupsSheet.tsx` ; archivage et bandeau d'un groupe archivé, `src/screens/Archive.tsx` ; écran d'une adresse qui n'ouvre rien, `src/screens/DeadEnd.tsx` ; page de base, `src/screens/BasePage.tsx` ; décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md).
 
 ## Écran
 
@@ -24,7 +24,9 @@ Un groupe archivé s'ouvre comme un autre et reste archivé ([telephone.md](tele
 
 Un groupe de la liste dont la lecture répond `group_not_found` sans copie à montrer (repris d'une app plus ancienne, copie illisible) ouvre l'écran « groupe introuvable » : le nom que la liste garde dans le bandeau, la mascotte, le message d'erreur, puis en bas de l'écran « Ouvrir un autre lien », « Mes groupes », qui ouvre la feuille, et « Retirer ce groupe du téléphone », qui mène à la confirmation d'un lien mort (saisies perdues dites) ; sans ces deux derniers, `/`, qui rouvre le dernier groupe ouvert, y ramènerait sans fin.
 
-L'écran reste en place pendant que le magasin relit le lien (toutes les 30 secondes, au retour au premier plan), sans passer par « Chargement du groupe… », pour qu'une feuille ouverte ne se ferme pas ; une relecture qui échoue faute de réseau montre l'erreur du réseau à sa place.
+Une page inconnue (« Cette page n'existe pas. »), un lien invalide et un groupe que le téléphone ne connaît pas prennent le même écran (`DeadEnd`), sans le retrait : « Ouvrir un autre lien », et « Mes groupes » quand le téléphone en a, une app installée n'ayant pas de barre d'adresse pour en sortir.
+
+L'écran « groupe introuvable » reste en place pendant que le magasin relit le lien (toutes les 30 secondes, au retour au premier plan), sans passer par « Chargement du groupe… », pour qu'une feuille ouverte ne se ferme pas ; une relecture qui échoue faute de réseau montre l'erreur du réseau à sa place.
 
 Un lien que le téléphone n'a jamais connu ne montre que le message et « Ouvrir un autre lien ».
 

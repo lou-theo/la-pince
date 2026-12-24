@@ -290,9 +290,19 @@ describe('without a link', () => {
     expect(screen.getByLabelText('Colle le lien du groupe')).toBeDefined();
   });
 
-  it('says so for an unknown page', () => {
+  it('says so for an unknown page, with a way to another link, and to « Mes groupes » on a phone that has some', async () => {
     renderApp('/nowhere');
-    expect(screen.getByText("Cette page n'existe pas.")).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe("Cette page n'existe pas.");
+    expect(screen.getByRole('link', { name: 'Ouvrir un autre lien' }).getAttribute('href')).toBe('/lien');
+    expect(screen.queryByRole('button', { name: 'Mes groupes' })).toBeNull();
+    cleanup();
+
+    recordOpening(token, { title: 'Ski' }, 1);
+    renderApp('/nowhere');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mes groupes' }));
+    const row = within(await screen.findByRole('dialog', { name: 'Mes groupes' })).getByRole('link', { name: /^Ski/ });
+    expect(row.getAttribute('href')).toBe(`/g/${token}`);
+    expect(row.getAttribute('aria-current')).toBeNull();
   });
 });
 
