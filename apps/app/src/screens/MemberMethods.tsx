@@ -1,5 +1,5 @@
 import type { MemberId, PaymentMethod } from '@la-pince/core';
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { canAdd, formatIban, moveMethod, shownIdentifier } from '../model/paymentMethods.ts';
@@ -10,6 +10,7 @@ import { MethodSheet, type MethodSheetTarget } from './MethodSheet.tsx';
 import { methodTitle, PayerMethods } from './PayerMethods.tsx';
 import { PaymentLogo } from './PaymentLogo.tsx';
 import styles from './PaymentMethods.module.css';
+import { PencilIcon } from './RenameField.tsx';
 import type { MethodsEdit } from './useMethodsEdit.ts';
 import { type GroupView, memberOf } from './view.ts';
 
@@ -23,7 +24,7 @@ interface MemberMethodsProps {
 
 /**
  * « Pour me rembourser » on my sheet, « Pour rembourser Gaspard » on another's: my own methods to change, in order of preference, the IBAN shown to
- * read it again; another's as their payer reads them, with « Modifier » below, which turns the section into the same list to change, « Terminé »
+ * read it again; another's as their payer reads them, with « Modifier » as last line, which turns the section into the same list to change, « Terminé »
  * to leave it (docs/decisions/moyens-de-remboursement.md, points 8 and 16). Changes need the network, as the name.
  */
 export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): ReactNode {
@@ -33,17 +34,61 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
   const [editing, setEditing] = useState(false);
   const [target, setTarget] = useState<MethodSheetTarget>();
   const methods = member.paymentMethods ?? [];
-  const changing = mine || editing || methods.length === 0;
+  const adder = useRef<HTMLButtonElement>(null);
+  const toggler = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const added = useRef(false);
+  // « Modifier » and « Terminé » close two different lists: the focus goes from one to the other.
+  useEffect(() => {
+    if (toggled.current) {
+      toggled.current = false;
+      toggler.current?.focus();
+    }
+  }, [editing]);
+  // The first method added moves « Ajouter un moyen » into the list, away from the focus the browser gives back to it as the sheet closes.
+  const none = methods.length === 0;
+  useEffect(() => {
+    if (added.current && target === undefined && !none) {
+      added.current = false;
+      if (document.activeElement === document.body) {
+        adder.current?.focus();
+      }
+    }
+  }, [none, target]);
+  const changing = mine || editing || none;
   const full = !canAdd(methods);
+  const canOpen = view.edit.online && !full && !edit.busy;
+  const add = () => {
+    added.current = none;
+    setTarget({ kind: 'add' });
+  };
+  const toggle = mine ? null : (
+    <li>
+      <button
+        ref={toggler}
+        className={styles.lastLine}
+        type="button"
+        aria-label={editing ? undefined : m.methods_edit_label({ name: member.name })}
+        onClick={() => {
+          toggled.current = true;
+          setEditing(!editing);
+        }}
+      >
+        {editing ? <DoneIcon /> : <PencilIcon />}
+        {editing ? m.methods_done() : m.methods_edit()}
+      </button>
+    </li>
+  );
   return (
     <section className={balances.sheetSection} aria-labelledby={title}>
       <h3 id={title} className={balances.sheetTitle}>
         {mine ? m.methods_title_me() : m.methods_title({ name: member.name })}
       </h3>
       {methods.length === 0 ? (
-        mine ? (
-          <p className={styles.empty}>{m.methods_empty_me()}</p>
-        ) : null
+        <button ref={adder} className={styles.add} type="button" disabled={!canOpen} onClick={add}>
+          <PlusIcon />
+          {m.methods_add()}
+        </button>
       ) : changing ? (
         <OwnerMethods
           methods={edit.order ?? methods}
@@ -53,39 +98,21 @@ export function MemberMethods({ view, id, edit, amount }: MemberMethodsProps): R
           onOpen={(index, method) => {
             setTarget({ kind: 'edit', index, method });
           }}
-        />
-      ) : (
-        <PayerMethods methods={methods} amount={amount} />
-      )}
-      {changing && methods.length > 0 ? <p className={styles.hint}>{m.methods_hint()}</p> : null}
-      {changing ? (
-        <>
-          <button
-            className={styles.add}
-            type="button"
-            disabled={!view.edit.online || full || edit.busy}
-            onClick={() => {
-              setTarget({ kind: 'add' });
-            }}
-          >
-            <PlusIcon />
-            {m.methods_add()}
-          </button>
-          {full ? <p className={styles.hint}>{m.methods_full()}</p> : null}
-        </>
-      ) : null}
-      {mine || methods.length === 0 ? null : (
-        <button
-          className={styles.toggle}
-          type="button"
-          aria-label={editing ? undefined : m.methods_edit_label({ name: member.name })}
-          onClick={() => {
-            setEditing(!editing);
-          }}
         >
-          {editing ? m.methods_done() : m.methods_edit()}
-        </button>
+          <li>
+            <button ref={adder} className={styles.lastLine} type="button" disabled={!canOpen} onClick={add}>
+              <PlusIcon />
+              {m.methods_add()}
+            </button>
+          </li>
+          {toggle}
+        </OwnerMethods>
+      ) : (
+        <PayerMethods methods={methods} amount={amount}>
+          {toggle}
+        </PayerMethods>
       )}
+      {changing && full ? <p className={styles.hint}>{m.methods_full()}</p> : null}
       {target === undefined ? null : (
         <MethodSheet
           target={target}
@@ -110,6 +137,8 @@ interface OwnerMethodsProps {
   readonly online: boolean;
   readonly edit: MethodsEdit;
   readonly onOpen: (index: number, method: PaymentMethod) => void;
+  /** The lines under the methods, as `<li>`: « Ajouter un moyen », « Terminé ». */
+  readonly children: ReactNode;
 }
 
 /** A dragged method: where it was, where it is now, and the list when the drag began. */
@@ -136,7 +165,7 @@ function keysOf(methods: readonly PaymentMethod[]): string[] {
  * Methods to change: touching one opens its form, its handle moves it, by the finger (one change sent when it is let go) or by the arrows of the
  * keyboard (each move sent, the position said), the first being « Préféré ».
  */
-function OwnerMethods({ methods, mine, online, edit, onOpen }: OwnerMethodsProps): ReactNode {
+function OwnerMethods({ methods, mine, online, edit, onOpen, children }: OwnerMethodsProps): ReactNode {
   const items = useRef<(HTMLLIElement | null)[]>([]);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const [drag, setDrag] = useState<Drag>();
@@ -261,6 +290,7 @@ function OwnerMethods({ methods, mine, online, edit, onOpen }: OwnerMethodsProps
             </li>
           );
         })}
+        {children}
       </ul>
       <p className={layout.visuallyHidden} role="status">
         {said}
@@ -318,6 +348,14 @@ function PlusIcon(): ReactNode {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function DoneIcon(): ReactNode {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
     </svg>
   );
 }

@@ -88,7 +88,7 @@ describe('my payment methods', () => {
   it('says none yet, then adds Wero by its form: an error under the field once « Ajouter » is touched, then as I type', async () => {
     const { user, sent } = await open('/moi', { group: testGroup });
     const mine = section('Pour me rembourser');
-    expect(within(mine).getByText(/^Aucun moyen pour l'instant\./)).toBeDefined();
+    expect(within(mine).queryByRole('list')).toBeNull();
     await user.click(within(mine).getByRole('button', { name: 'Ajouter un moyen' }));
     expect(within(sheet()).getByRole('heading', { name: 'Ajouter un moyen' })).toBeDefined();
     await user.click(within(sheet()).getByRole('button', { name: 'Wero' }));
@@ -115,7 +115,10 @@ describe('my payment methods', () => {
     expect(sent).toStrictEqual([{ paymentMethods: [{ type: 'wero', phone: '06 12 34 56 78' }] }]);
     const row = within(section('Pour me rembourser')).getByRole('button', { name: 'Modifier Wero' });
     expect(row.textContent).toBe('PréféréWero06 12 34 56 78');
-    expect(screen.getByText(/^Glisse pour changer l'ordre/)).toBeDefined();
+    // « Ajouter un moyen », now the last line of the list, keeps the focus given back by the sheet.
+    const lines = within(section('Pour me rembourser')).getAllByRole('listitem');
+    expect(lines.map((line) => line.textContent)).toStrictEqual(['PréféréWero06 12 34 56 78', 'Ajouter un moyen']);
+    expect(document.activeElement).toBe(within(section('Pour me rembourser')).getByRole('button', { name: 'Ajouter un moyen' }));
   });
 
   it('greys a kind already given, except « Autre », and reads the IBAN in the form: its error, then the method as the server keeps it', async () => {
@@ -395,6 +398,7 @@ describe("another member's payment methods", () => {
     expect(within(methods).queryByRole('link')).toBeNull();
     expect(within(methods).getByRole('button', { name: 'Copier le lien PayPal.Me' })).toBeDefined();
     await user.click(within(methods).getByRole('button', { name: 'Modifier les moyens de Chloé' }));
+    expect(document.activeElement).toBe(within(methods).getByRole('button', { name: 'Terminé' }));
     await user.click(within(methods).getByRole('button', { name: 'Modifier PayPal' }));
     expect(within(sheet()).getByLabelText('Son nom PayPal.Me')).toBeDefined();
     expect(within(sheet()).getByText('Seul PayPal.Me permet de payer Chloé avec le montant déjà rempli.')).toBeDefined();
