@@ -1,6 +1,5 @@
 import { type GroupEmojiId, type GroupResponse, groupTokenSchema, type MemberId, type PhotoChangeResponse } from '@la-pince/core';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link } from 'wouter';
 
 import { loadErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
@@ -31,13 +30,12 @@ import { useApiClient } from '../sync/context.ts';
 import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
 import { useArrival } from './arrivals.ts';
+import { DeadEnd } from './DeadEnd.tsx';
 import { GroupHome } from './GroupHome.tsx';
-import styles from './GroupScreen.module.css';
-import { GroupsSheet } from './GroupsSheet.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import { InviteSheet } from './InviteSheet.tsx';
 import layout from './Layout.module.css';
-import { Layout, Logo } from './Layout.tsx';
+import { Layout } from './Layout.tsx';
 import { RemoveGroup } from './RemoveGroup.tsx';
 import { pushPlatform, useGroupNotifications } from './useGroupNotifications.ts';
 import { useGroupPreview } from './useGroupPreview.ts';
@@ -47,14 +45,7 @@ import type { GroupEdit, GroupRefundRequests, GroupReminders, PhotoResult } from
 /** Screen of a group link (`/g/:token` and below): checks the token, reads the group from the server, then hands it to the group's home. */
 export function GroupScreen({ token }: { readonly token: string }): ReactNode {
   if (!groupTokenSchema.safeParse(token).success) {
-    return (
-      <Layout>
-        <DeadLink>{m.link_invalid()}</DeadLink>
-        <div className={styles.actions}>
-          <OtherLink />
-        </div>
-      </Layout>
-    );
+    return <DeadEnd message={m.link_invalid()} />;
   }
   return <GroupLoader key={token} token={token} />;
 }
@@ -394,61 +385,13 @@ function GroupLoader({ token }: { readonly token: string }) {
 function GroupNotFound({ token }: { readonly token: string }) {
   const groups = useSyncExternalStore(subscribePhoneGroups, listPhoneGroups);
   const online = useOnline();
-  const [sheet, setSheet] = useState(false);
-  const entry = groups.find((group) => group.token === token);
-  return (
-    <Layout {...(entry?.title === undefined ? {} : { title: entry.title })}>
-      <DeadLink>{loadErrorMessage('group_not_found')}</DeadLink>
-      <div className={styles.actions}>
-        <OtherLink />
-        {entry === undefined ? null : (
-          <>
-            <button
-              className={styles.other}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setSheet(true);
-              }}
-            >
-              {m.groups_title()}
-            </button>
-            <div className={styles.removal}>
-              {/* No entries on this screen: the removal counts those of the outbox itself. */}
-              <RemoveGroup token={token} pending={0} online={online} />
-            </div>
-          </>
-        )}
-      </div>
-      {sheet ? (
-        <GroupsSheet
-          current={token}
-          onClosed={() => {
-            setSheet(false);
-          }}
-        />
-      ) : null}
-    </Layout>
-  );
-}
-
-/** Why a link opens nothing, under the mascot. */
-function DeadLink({ children }: { readonly children: string }) {
-  return (
-    <div className={styles.dead}>
-      <span className={styles.mascot}>
-        <Logo />
-      </span>
-      <p role="alert">{children}</p>
-    </div>
-  );
-}
-
-function OtherLink() {
-  return (
-    // `~` leaves the group's nested routes.
-    <Link className={styles.open} href="~/lien">
-      {m.group_other_link()}
-    </Link>
+  const message = loadErrorMessage('group_not_found');
+  return groups.some((group) => group.token === token) ? (
+    <DeadEnd message={message} current={token}>
+      {/* No entries on this screen: the removal counts those of the outbox itself. */}
+      <RemoveGroup token={token} pending={0} online={online} />
+    </DeadEnd>
+  ) : (
+    <DeadEnd message={message} />
   );
 }

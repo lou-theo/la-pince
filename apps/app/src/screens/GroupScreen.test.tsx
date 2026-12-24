@@ -155,12 +155,24 @@ describe('a group whose link no longer works', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('offers neither « Mes groupes » nor the removal for a link this phone never knew, only another link', async () => {
+  it('offers neither « Mes groupes » nor the removal for a link never known on a phone without groups, only another link', async () => {
     renderApp(`/g/${token}`, gone);
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Ouvrir un autre lien' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Mes groupes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retirer ce groupe du téléphone' })).toBeNull();
     expect(listPhoneGroups()).toStrictEqual([]);
+  });
+
+  it.each([
+    ['a link this phone never knew', token],
+    ['a malformed link', 'short'],
+  ])('offers « Mes groupes » without the removal for %s, on a phone that has groups', async (_, address) => {
+    recordOpening(other, { title: 'Ski' }, 1);
+    renderApp(`/g/${address}`, gone);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Mes groupes' }));
+    const row = within(await screen.findByRole('dialog', { name: 'Mes groupes' })).getByRole('link', { name: /^Ski/ });
+    expect(row.getAttribute('aria-current')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retirer ce groupe du téléphone' })).toBeNull();
   });
 });

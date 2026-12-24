@@ -16,8 +16,8 @@ import styles from './GroupsSheet.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 interface GroupsSheetProps {
-  /** Token of the group shown, checked in the list. */
-  readonly current: string;
+  /** Token of the group shown, checked in the list; none on a page of no group. */
+  readonly current?: string;
   /** Called once the sheet has closed, whatever closed it. */
   readonly onClosed: () => void;
 }

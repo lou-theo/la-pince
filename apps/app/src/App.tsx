@@ -3,9 +3,8 @@ import { Redirect, Route, Switch } from 'wouter';
 
 import { m } from './i18n/paraglide/messages.js';
 import { BasePage } from './screens/BasePage.tsx';
+import { DeadEnd } from './screens/DeadEnd.tsx';
 import { GroupScreen } from './screens/GroupScreen.tsx';
-import layout from './screens/Layout.module.css';
-import { Layout } from './screens/Layout.tsx';
 import { type ListFilterMemory, ListFilterMemoryContext } from './screens/listFilterMemory.ts';
 import { NewGroup } from './screens/NewGroup.tsx';
 import { UpdateScreen } from './screens/UpdateScreen.tsx';
@@ -34,9 +33,7 @@ export function App({ client }: { readonly client: ApiClient }): ReactNode {
             {({ token }) => <GroupScreen token={token} />}
           </Route>
           <Route>
-            <Layout>
-              <p className={layout.muted}>{m.not_found()}</p>
-            </Layout>
+            <DeadEnd message={m.not_found()} />
           </Route>
         </Switch>
         <UpdateScreen />

@@ -4718,8 +4718,9 @@ export const screens: readonly Screen[] = [
   },
   {
     name: 'page-inexistante',
-    label: 'Adresse inconnue',
+    label: 'Adresse inconnue, sur un téléphone qui a un groupe',
     reach: async (page: Page, demo: Demo): Promise<void> => {
+      await chooseFirstMember(page, demo);
       await page.goto(`${demo.appUrl}/adresse-inconnue`);
       await page.locator('main p').waitFor();
     },
