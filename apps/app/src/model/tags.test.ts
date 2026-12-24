@@ -21,7 +21,6 @@ import {
   tagUses,
   typedChoices,
   typedTags,
-  typeNames,
 } from './tags.ts';
 
 const category = tagTypeIdSchema.parse('category');
@@ -138,13 +137,6 @@ describe('a name typed', () => {
     expect(newTagName('🍕 pizza')).toBe('🍕 pizza');
     expect(Array.from(newTagName('a'.repeat(MAX_TAG_NAME_LENGTH + 5)))).toHaveLength(MAX_TAG_NAME_LENGTH);
     expect(newTagName('  ')).toBe('');
-  });
-});
-
-describe('the names of the types', () => {
-  it('says them in their order', () => {
-    expect(typeNames([tagType('category', 'Catégorie'), tagType('event', 'Événement')])).toBe('Catégorie, Événement');
-    expect(typeNames([])).toBe('');
   });
 });
 

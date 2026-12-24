@@ -103,7 +103,7 @@ describe('my page', () => {
       ['Le groupe', null],
     ]);
     expect(screen.getByRole('heading', { level: 2, name: 'Bruno' })).toBeDefined();
-    expect(screen.getByText('À jour')).toBeDefined();
+    expect(screen.getByText('Je suis à jour')).toBeDefined();
     expect(screen.getByText('Rien à rembourser : je suis à jour avec tout le monde.')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?de=m2&retour=%2Fmoi`,
@@ -284,7 +284,6 @@ describe('adding a member', () => {
     const sheet = screen.getByRole('dialog', { name: 'Nouveau membre' });
     expect(sheet.hasAttribute('open')).toBe(true);
     expect(document.activeElement).toBe(within(sheet).getByRole('textbox', { name: 'Prénom' }));
-    expect(within(sheet).getByText('Son solde part de zéro.')).toBeDefined();
     await user.type(within(sheet).getByRole('textbox', { name: 'Prénom' }), 'Zoé{Enter}');
     expect((await within(sheet).findByRole('alert')).textContent).toBe('Le serveur ne répond pas : vérifie ta connexion, puis réessaie.');
     down = false;
@@ -408,7 +407,6 @@ describe('icon of the group', () => {
   it('opens the picker from its line, the catalog read then only, nothing suggested for its name, and sends the emoji touched', async () => {
     const { user, edits, requested } = await open('/moi/groupe');
     expect(preview()).toStrictEqual(['/logo.svg']);
-    expect(screen.getByRole('button', { name: 'Icône du groupe' }).getAttribute('aria-describedby')).not.toBeNull();
     expect(requested.some((url) => url.includes('emoji-catalog'))).toBe(false);
 
     await user.click(screen.getByRole('button', { name: 'Icône du groupe' }));
@@ -477,6 +475,7 @@ describe('icon of the group', () => {
     // Enabled, so that browsers can give it the focus back when the sheet closes (jsdom never takes it from a disabled button).
     expect(line().hasAttribute('disabled')).toBe(false);
     expect(line().getAttribute('aria-disabled')).toBe('true');
+    expect(line().getAttribute('aria-describedby')).toBe(screen.getByText('Envoi…').id);
     await user.click(line());
     expect(screen.queryByRole('dialog')).toBeNull();
     release(undefined);
@@ -740,7 +739,7 @@ describe('removing the group from the phone', () => {
     ).toBe(entry);
     await user.click(entry);
     const confirm = await sheetOf('Retirer ce groupe du téléphone ?');
-    expect(within(confirm).getByText('Les dépenses restent en ligne pour les autres. Pour revenir, il te faudra le lien du groupe.')).toBeDefined();
+    expect(within(confirm).getByText('Les dépenses restent en ligne pour les autres.')).toBeDefined();
     expect(within(confirm).queryByText(/au retour du réseau/)).toBeNull();
     await user.click(within(confirm).getByRole('button', { name: 'Annuler' }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -114,9 +114,6 @@ export const newTagName = (typed: string): string => {
   return cleanTagName(first === first.toLocaleLowerCase('fr-FR') ? trimmed.charAt(0).toLocaleUpperCase('fr-FR') + trimmed.slice(1) : trimmed);
 };
 
-/** The names of the types of the group in their order, as its line on the tab Le groupe says them: « Catégorie, Événement ». */
-export const typeNames = (types: readonly TagType[]): string => types.map((type) => type.name).join(', ');
-
 /** The types and tags of a group, as the view gives them. */
 interface TaggedGroup {
   readonly tagTypes: readonly TagType[];
