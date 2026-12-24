@@ -194,8 +194,8 @@ const openMeEnd = async (page: Page, demo: Demo): Promise<void> => {
   });
 };
 
-// The line of « Sur ce téléphone », the section of the theme, which opens the sheet of the removal.
-const removeEntry = 'main section:has([role="radiogroup"]) > button[aria-haspopup="dialog"]';
+// The last line of « Sur ce téléphone », the section of the theme, which opens the sheet of the removal.
+const removeEntry = 'main section:has([role="radiogroup"]) button[aria-haspopup="dialog"]';
 
 /** The sheet of the removal opened from my page; `queued` entries waiting in the outbox first, which refuse it. */
 const openRemoval =
@@ -229,7 +229,7 @@ const openRemoval =
         { token: demo.token, count: queued },
       );
     }
-    await page.locator(removeEntry).click();
+    await page.locator(removeEntry).last().click();
     await page.locator('dialog[open] h2').waitFor();
   };
 
@@ -2842,8 +2842,8 @@ const openEmoji = async (page: Page, demo: Demo): Promise<void> => {
 /** The question of the deletion of the first emoji of the group, used by three expenses and as the icon, its suggestions loaded. */
 const askEmojiDeletion = async (page: Page, demo: Demo): Promise<void> => {
   await openEmoji(page, demo);
-  // The deletion, with its bin: « Retirer ce groupe du téléphone », of the tab left under this screen, opens a sheet too.
-  await page.locator('main button[aria-haspopup="dialog"]:has(svg)').click();
+  // « Retirer ce groupe du téléphone », of the tab left hidden under this screen, opens a sheet too.
+  await page.locator('main button[aria-haspopup="dialog"]:visible').click();
   await page.locator('dialog[open] [role="group"][aria-busy="false"]').waitFor();
   await settle(page);
 };
