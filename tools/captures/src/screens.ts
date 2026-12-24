@@ -551,9 +551,13 @@ const changePhoto = async (page: Page, demo: Demo): Promise<void> => {
   await page.locator('main [role="status"] button').waitFor();
 };
 
-// The pills under the group's title: « Me concerne », « À compléter », then the one that opens the sheet of the filters; the sheet, in the band
-// too, has groups of its own.
-const filterPills = 'header > div > [role="group"] button';
+// Under the group's title, the pills « Me concerne » then « À compléter », and the button that opens the sheet of the filters; the sheet, in the
+// band too, has groups of its own.
+const filterPills = 'header > div > [role="group"] button[aria-pressed]';
+const filterOpener = 'header > div > [role="group"] button[aria-haspopup="dialog"]';
+// What takes their place once a filter of the sheet is set, and the cross that clears the filters, last of its line.
+const filterSummary = 'header > div > div:not([role="group"]) button[aria-haspopup="dialog"]';
+const clearFilters = 'header > div > div:not([role="group"]) > button:last-child';
 // The grid of the members, a dialog over the sheet, and its button that applies the choice.
 const memberGrid = 'dialog[open] dialog[open]';
 const applyGrid = `${memberGrid} > div > button:last-child`;
@@ -561,13 +565,13 @@ const applyGrid = `${memberGrid} > div > button:last-child`;
 /** Opens the sheet of the filters by its pill, ready once it shows. */
 const openFilterSheet = async (page: Page, demo: Demo): Promise<void> => {
   await chooseFirstMember(page, demo);
-  await page.locator(filterPills).last().click();
+  await page.locator(filterOpener).click();
   await page.locator('dialog[open]').waitFor();
 };
 
 /** In the sheet, opens the grid of a block of members (0 who paid, 1 who is involved) and touches some, by their place in the group. */
 const pickMembers = async (page: Page, block: number, places: readonly number[]): Promise<void> => {
-  // The last badge of the block, « Ajouter »; the grid, inside the block, has buttons of its own.
+  // The « + » that ends the block; the grid, inside the block, has buttons of its own.
   await page.locator('dialog[open] section').nth(block).locator(':scope > ul > li:last-child > button').click();
   for (const place of places) {
     await page.locator(`${memberGrid} ul button`).nth(place).click();
@@ -608,7 +612,7 @@ const taggedFilters = (shown: 'choice' | 'line' | 'list', dark = false): Pick<Sc
     await choice.waitFor({ state: 'hidden' });
     if (shown === 'list') {
       await page.locator('dialog[open] > div > button:last-child').click();
-      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+      await page.locator(filterSummary).waitFor();
     }
   });
 
@@ -616,7 +620,7 @@ const taggedFilters = (shown: 'choice' | 'line' | 'list', dark = false): Pick<Sc
 const filteredList = async (page: Page, demo: Demo): Promise<void> => {
   await fillFilterSheet(page, demo);
   await page.locator('dialog[open] > div > button:last-child').click();
-  await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+  await page.locator(filterSummary).waitFor();
 };
 
 /**
@@ -664,12 +668,12 @@ const deletedList =
     await page.locator('main a[href$="/operations/captures-liste-pizzas"]').waitFor();
     if (!sheet) {
       await page.locator('dialog[open] > div > button:last-child').click();
-      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+      await page.locator(filterSummary).waitFor();
     }
   };
 
 // The choices of the period in the sheet, « Dates » last, absent before them; the days of the calendar over it.
-const periodChoices = 'dialog[open] section > div > span > button[aria-pressed]';
+const periodChoices = ['section > span', 'section > div > span'].map((choice) => `dialog[open] ${choice} > button[aria-pressed]`).join(', ');
 const calendarDays = `${memberGrid} button[data-place]`;
 
 /**
@@ -700,8 +704,8 @@ const PARTNERS_BLOCK = /^Avec qui /;
 const BALANCES_BLOCK = 'Les soldes dans le temps';
 const SIZES_BLOCK = 'La taille des dépenses';
 const WEEKS_BLOCK = 'Les soldes, semaine par semaine';
-// The button of the person shown, first in the band of the statistics.
-const statsPerson = 'header button[aria-haspopup="dialog"]';
+// The button of the person shown in the band of the statistics, its grid right after it.
+const statsPerson = 'header button[aria-haspopup="dialog"]:has(+ dialog)';
 
 /**
  * Opens the statistics of the first member, ready once the chart of the months is drawn, on a clock fixed on 29 November 2026 at noon: the demo
@@ -780,7 +784,7 @@ const openStatsFiltered = async (page: Page, demo: Demo): Promise<void> => {
     await page.locator(filterPills).first().click();
     await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
     // Deleted operations shown in the list too, where the sheet offers them: the statistics show no tag of it.
-    await page.locator(filterPills).last().click();
+    await page.locator(filterOpener).click();
     await page.locator('dialog[open]').waitFor();
     const settings = page.locator(deletedSetting);
     if ((await settings.count()) > 1) {
@@ -1709,10 +1713,10 @@ const expenseToComplete = (
         await page.locator(`${filterPills}[aria-pressed="true"]`).waitFor();
       }
       if (target === 'searched') {
-        await page.locator(filterPills).last().click();
+        await page.locator(filterOpener).click();
         await page.locator('dialog[open] input[type="search"]').first().fill('du port');
         await page.locator('dialog[open] > div > button:last-child').click();
-        await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+        await page.locator(filterSummary).waitFor();
       }
       if (narrow) {
         await page.setViewportSize({ width: 360, height: 780 });
@@ -2642,7 +2646,7 @@ const openTagRing = (
     }
     await openStats(page, demo, async () => {
       if (days) {
-        await page.locator(filterPills).last().click();
+        await page.locator(filterOpener).click();
         await page.locator(periodChoices).last().click({ timeout: 2000 });
         await page.locator(calendarDays).nth(25).click();
         await page.locator(calendarDays).nth(28).click();
@@ -3143,7 +3147,7 @@ export const screens: readonly Screen[] = [
       await openFilterSheet(page, demo);
       await page.locator(periodChoices).first().click({ timeout: 2000 });
       await page.locator('dialog[open] > div > button:last-child').click();
-      await page.locator('header > div > div > button[aria-haspopup="dialog"]').waitFor();
+      await page.locator(filterSummary).waitFor();
     },
   },
   {
@@ -3527,7 +3531,7 @@ export const screens: readonly Screen[] = [
     label: 'Statistiques : les soldes semaine par semaine sous « 30 jours »',
     reach: async (page: Page, demo: Demo): Promise<void> => {
       await openStats(page, demo, async () => {
-        await page.locator(filterPills).last().click();
+        await page.locator(filterOpener).click();
         await page.locator(periodChoices).first().click({ timeout: 2000 });
         await page.locator('dialog[open] > div > button:last-child').click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
@@ -3542,7 +3546,7 @@ export const screens: readonly Screen[] = [
       await openStats(page, demo, async () => {
         // Seen from 1 March 2027: 67 weeks since the first operation of the demo group.
         await page.clock.setFixedTime(new Date('2027-03-01T12:00:00'));
-        await page.locator(filterPills).last().click();
+        await page.locator(filterOpener).click();
         await page.locator(periodChoices).nth(2).click({ timeout: 2000 });
         await page.locator('dialog[open] > div > button:last-child').click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
@@ -4798,7 +4802,7 @@ export async function journey(page: Page, demo: Demo): Promise<void> {
   await page.locator(filterPills).first().click();
   await page.waitForTimeout(1500);
   await page.locator(filterPills).first().click();
-  await page.locator(filterPills).last().click();
+  await page.locator(filterOpener).click();
   await page.waitForTimeout(800);
   await pickMembers(page, 0, [1, 5]);
   await page.waitForTimeout(800);
@@ -4814,7 +4818,7 @@ export async function journey(page: Page, demo: Demo): Promise<void> {
   await page.locator(detailBack).click();
   await page.waitForTimeout(1500);
   // The cross beside the summary clears every filter.
-  await page.locator('header > div > div > button[aria-haspopup="dialog"] + button').click();
+  await page.locator(clearFilters).click();
   await page.waitForTimeout(1000);
   await page.locator(operationLink).first().click();
   await page.waitForTimeout(1500);

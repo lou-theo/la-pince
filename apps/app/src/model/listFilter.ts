@@ -13,7 +13,6 @@ import {
   paidSide,
   type ShownOperation,
   type WaitingExpense,
-  waitingRole,
 } from './group.ts';
 import type { DeletedOperation, ListLine } from './history.ts';
 import { typedCents } from './operationForm.ts';
@@ -210,10 +209,10 @@ export interface Listing {
   /** Whether a deleted operation is among the lines. */
   readonly withDeleted: boolean;
   /**
-   * Under « 12 mois », the lines the other filters keep before it, which the end of the list counts and offers to show: how many, of which kind, and
-   * the first day of the 12 months, which they all come before; none when there is no such line.
+   * Under « 12 mois », the lines the other filters keep before it, which the end of the list counts and offers to show: how many and of which kind;
+   * none when there is no such line.
    */
-  readonly older: { readonly count: number; readonly kind: Kind | 'mixed'; readonly before: string } | undefined;
+  readonly older: { readonly count: number; readonly kind: Kind | 'mixed' } | undefined;
 }
 
 /** The kind the operations all have, to name them by it, « mixed » when they differ; none for no operation. */
@@ -245,7 +244,7 @@ export function listing(
   const lines = keptLines(alive, deleted, { ...filter, period: { kind: 'all' } }, me, today);
   const recent = lines.filter((line) => line.operation.date >= from);
   const kind = commonKind(lines.slice(recent.length).map((line) => line.operation));
-  return described(recent, kind === undefined ? undefined : { count: lines.length - recent.length, kind, before: from });
+  return described(recent, kind === undefined ? undefined : { count: lines.length - recent.length, kind });
 }
 
 function described(lines: ListLine[], older: Listing['older']): Listing {
@@ -289,75 +288,33 @@ function keptLines(
 
 const counts = (operation: ShownOperation): operation is OperationView => !isWaiting(operation);
 
-/** The figure the heading of a filtered list puts first: chosen by the criteria on people alone, the others only narrowing what it counts. */
-export type HeadlineFocus = 'share' | 'paid' | 'total';
-
 /**
- * « J'ai payé » for the payers reduced to me without a criterion on who is involved; « Ma part » for « Me concerne », or the involved reduced to me
- * in either mode, without payers; the total otherwise, « Me concerne » with me as the payer included (docs/decisions/statistiques.md).
- */
-export function headlineFocus(filter: ListFilter, me: MemberId): HeadlineFocus {
-  const involvedIsMe = filter.involved.length === 1 && filter.involved[0] === me;
-  const payerIsMe = filter.payers.length === 1 && filter.payers[0] === me;
-  if (payerIsMe && !filter.involvesMe && filter.involved.length === 0) {
-    return 'paid';
-  }
-  if (filter.payers.length === 0 && (involvedIsMe || (filter.involvesMe && filter.involved.length === 0))) {
-    return 'share';
-  }
-  return 'total';
-}
-
-/**
- * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the figure the filter chooses,
- * or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0 for none, or over expenses
- * to complete alone, what was paid of them (`waiting`), `mine` of them expecting me; said « hors supprimées » (`deletedAside`) when deleted operations
- * are shown too, which it never counts; nothing over an empty list, unless older lines follow it without a filter, nor over a filtered one of
- * deleted operations or waiting incomes alone.
- * `toComplete` counts the expenses to complete shown among operations that count, which its amounts leave out.
+ * What the list says above its lines, in whole cents: without a filter, my balance over the whole group; filtered, the total of the expenses that
+ * count and my share of it, or when nothing shown counts as spending, the reimbursements and the incomes, each on its own (`apart`), a count of 0
+ * for none, or over expenses to complete alone, what was paid of them (`waiting`); said « hors supprimées » (`deletedAside`) when deleted operations
+ * are shown too, which it never counts, no more than the expenses to complete shown beside operations that count; nothing over an empty list, unless
+ * older lines follow it without a filter, nor over a filtered one of deleted operations or waiting incomes alone.
  */
 export type ListHeading =
   | { readonly kind: 'none' }
   | { readonly kind: 'balance'; readonly balance: number; readonly standing: Standing }
-  | { readonly kind: 'waiting'; readonly total: number; readonly count: number; readonly mine: number; readonly deletedAside: boolean }
-  | ({ readonly deletedAside: boolean; readonly toComplete: number } & (
-      | { readonly kind: 'share'; readonly share: number; readonly count: number; readonly total: number }
-      | { readonly kind: 'paid'; readonly paid: number; readonly count: number; readonly forOthers: number }
-      | { readonly kind: 'total'; readonly total: number; readonly count: number; readonly share: number }
+  | ({ readonly deletedAside: boolean } & (
+      | { readonly kind: 'spending'; readonly total: number; readonly count: number; readonly share: number }
+      | { readonly kind: 'waiting'; readonly total: number; readonly count: number }
       | { readonly kind: 'apart'; readonly reimbursements: Tally; readonly incomes: Tally }
     ));
 
 /** The heading over what the filter keeps (`listing`), never counting a deleted operation; `balance` is mine. */
 export function listHeading(filter: ListFilter, shown: Listing, me: MemberId, balance: number): ListHeading {
-  const { lines, live, withDeleted: deletedAside } = shown;
+  const { lines, live, toComplete, withDeleted: deletedAside } = shown;
   if (!isActive(filter) && (lines.length > 0 || shown.older !== undefined)) {
     return { kind: 'balance', balance, standing: standing(balance) };
   }
-  if (lines.length === 0) {
-    return { kind: 'none' };
-  }
-  const toComplete = shown.toComplete.length;
   if (live.length === 0) {
-    return toComplete === 0
+    return toComplete.length === 0
       ? { kind: 'none' }
-      : {
-          kind: 'waiting',
-          total: shown.toComplete.reduce((sum, { paid }) => sum + paid.total, 0),
-          count: toComplete,
-          mine: shown.toComplete.filter((operation) => waitingRole(operation, me) === 'mine').length,
-          deletedAside,
-        };
+      : { kind: 'waiting', total: toComplete.reduce((sum, { paid }) => sum + paid.total, 0), count: toComplete.length, deletedAside };
   }
-  const figures = spendingFigures(live, me);
-  if (figures.count === 0) {
-    return { kind: 'apart', ...apartFigures(live), deletedAside, toComplete };
-  }
-  switch (headlineFocus(filter, me)) {
-    case 'paid':
-      return { kind: 'paid', paid: figures.paid, count: figures.paidCount, forOthers: figures.paidForOthers, deletedAside, toComplete };
-    case 'share':
-      return { kind: 'share', share: figures.share, count: figures.count, total: figures.total, deletedAside, toComplete };
-    case 'total':
-      return { kind: 'total', total: figures.total, count: figures.count, share: figures.share, deletedAside, toComplete };
-  }
+  const { total, count, share } = spendingFigures(live, me);
+  return count === 0 ? { kind: 'apart', ...apartFigures(live), deletedAside } : { kind: 'spending', total, count, share, deletedAside };
 }

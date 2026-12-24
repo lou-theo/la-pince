@@ -1,17 +1,27 @@
-/* Above the screens of a group archived. */
+/* Above the screens of a group archived, no room taken over those of the others. */
 .banner {
+  composes: lines from '../styles/shapes.module.css';
+}
+
+.banner:empty {
+  display: none;
+}
+
+.line {
+  composes: line from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 0.625rem var(--space-4);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  min-height: 3rem;
+  padding: 0.3125rem var(--space-3) 0.3125rem var(--space-4);
   font-size: 0.9375rem;
 }
 
 .text {
   flex: 1;
   margin: 0;
+  color: var(--color-muted);
 }
 
 .unarchive {
@@ -19,6 +29,7 @@
 
   min-height: 2.25rem;
   padding: 0 var(--space-3);
+  background: var(--color-background);
   font-size: 0.875rem;
   font-weight: 600;
 }

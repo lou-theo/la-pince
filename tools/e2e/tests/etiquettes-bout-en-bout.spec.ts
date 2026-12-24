@@ -138,7 +138,7 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await filters.getByRole('button', { name: 'Voir 3 dépenses' }).click();
   await expect(second.getByRole('main').locator('a[href*="/operations/"]')).toHaveCount(3);
   await expect(async () => {
-    expect(await readHeading(second)).toStrictEqual({ label: 'Total', amount: total(added), count: 3, detail: addedShareOf('Basile') });
+    expect(await readHeading(second)).toStrictEqual({ total: total(added), count: 3, share: addedShareOf('Basile'), deletedAside: false });
   }).toPass({ timeout: 10_000 });
   await openTab(second, 'Stats');
   await expect(second.getByRole('button', { name: 'Modifier les filtres : Montagne' })).toBeVisible();
@@ -175,7 +175,7 @@ test('a tag created from the entry, preselected offline, seen on another phone w
   await filters.getByRole('searchbox').fill('raclette');
   await filters.getByRole('button', { name: 'Voir 3 dépenses' }).click();
   await expect(async () => {
-    expect(await readHeading(second)).toStrictEqual({ label: 'Total', amount: total(added), count: 3, detail: addedShareOf('Basile') });
+    expect(await readHeading(second)).toStrictEqual({ total: total(added), count: 3, share: addedShareOf('Basile'), deletedAside: false });
   }).toPass({ timeout: 10_000 });
   await second.getByRole('button', { name: 'Retirer les filtres' }).click();
   await openTab(second, 'Stats');

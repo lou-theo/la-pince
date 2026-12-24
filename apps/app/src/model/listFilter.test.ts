@@ -10,7 +10,6 @@ import {
   commonKind,
   filterOperations,
   hasAdvanced,
-  headlineFocus,
   isActive,
   type ListFilter,
   listHeading,
@@ -218,41 +217,6 @@ describe('the pills and the sheet', () => {
   });
 });
 
-describe('headlineFocus', () => {
-  it('puts first what I paid for the payers reduced to me alone, whatever narrows it beside people', () => {
-    for (const filter of [{}, { period: { kind: 'last30' } }, { search: 'café' }, { kind: 'expense' }, { minAmount: '10' }] as const) {
-      expect(headlineFocus({ ...NO_FILTER, payers: [me], ...filter }, me)).toBe('paid');
-    }
-  });
-
-  it('puts first my share for « Me concerne » or the involved reduced to me, in either mode, without payers', () => {
-    expect(headlineFocus({ ...NO_FILTER, involvesMe: true }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, period: { kind: 'all' }, search: 'café' }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involved: [me] }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involved: [me], involvedMode: 'any' }, me)).toBe('share');
-    expect(headlineFocus({ ...NO_FILTER, involvesMe: true, involved: [me] }, me)).toBe('share');
-  });
-
-  it('puts first the total otherwise: « Me concerne » with me as the payer, other people, or no criterion on people', () => {
-    const others: Partial<ListFilter>[] = [
-      { involvesMe: true, payers: [me] },
-      { payers: [me], involved: [me] },
-      { payers: [me], involved: [m1] },
-      { payers: [m1] },
-      { payers: [me, m1] },
-      { involvesMe: true, payers: [m1] },
-      { involved: [m1] },
-      { involved: [me, m1], involvedMode: 'any' },
-      { involvesMe: true, involved: [m1] },
-      { search: 'café' },
-      { period: { kind: 'days', from: '2026-11-01' } },
-      { kind: 'expense' },
-      {},
-    ];
-    expect(others.map((filter) => headlineFocus({ ...NO_FILTER, ...filter }, me))).toStrictEqual(others.map(() => 'total'));
-  });
-});
-
 describe('listHeading', () => {
   const heading = (filter: Partial<ListFilter>, balance = 0) => {
     const full = { ...NO_FILTER, ...filter };
@@ -271,40 +235,36 @@ describe('listHeading', () => {
     expect(heading({ period: { kind: 'days', from: '2027-01-01' } })).toStrictEqual({ kind: 'none' });
   });
 
-  it('counts the expenses shown, to the cent, the figure the filter chooses first, the reimbursements left out', () => {
+  it('counts the expenses shown, to the cent, with my share of them, whoever the filter names, the reimbursements left out', () => {
     // The shopping and the coffee, the reimbursement shown but not counted.
     expect(heading({ involvesMe: true })).toStrictEqual({
-      kind: 'share',
-      share: 2_000 + 250,
-      count: 2,
+      kind: 'spending',
       total: 4_500 + 250,
+      count: 2,
+      share: 2_000 + 250,
       deletedAside: false,
-      toComplete: 0,
     });
     // The cinema I advanced for Chloé and my coffee.
     expect(heading({ payers: [me] })).toStrictEqual({
-      kind: 'paid',
-      paid: 1_200 + 250,
+      kind: 'spending',
+      total: 1_200 + 250,
       count: 2,
-      forOthers: 1_200,
+      share: 250,
       deletedAside: false,
-      toComplete: 0,
     });
     expect(heading({ involvesMe: true, payers: [me] })).toStrictEqual({
-      kind: 'total',
+      kind: 'spending',
       total: 250,
       count: 1,
       share: 250,
       deletedAside: false,
-      toComplete: 0,
     });
     expect(heading({ search: 'a' })).toStrictEqual({
-      kind: 'total',
+      kind: 'spending',
       total: 4_500 + 1_200 + 250 + 2_000,
       count: 4,
       share: 2_000 + 250,
       deletedAside: false,
-      toComplete: 0,
     });
   });
 
@@ -314,14 +274,12 @@ describe('listHeading', () => {
       reimbursements: { total: 1_200, count: 1 },
       incomes: { total: 0, count: 0 },
       deletedAside: false,
-      toComplete: 0,
     });
     expect(heading({ involvesMe: true, kind: 'reimbursement' })).toStrictEqual({
       kind: 'apart',
       reimbursements: { total: 1_200, count: 1 },
       incomes: { total: 0, count: 0 },
       deletedAside: false,
-      toComplete: 0,
     });
   });
 });
@@ -370,20 +328,18 @@ describe('incomes in a filtered list', () => {
   });
 
   it('counts the expenses alone as soon as one shows, and the incomes apart from the reimbursements otherwise', () => {
-    expect(heading({ search: 'a' })).toMatchObject({ kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4 });
+    expect(heading({ search: 'a' })).toMatchObject({ kind: 'spending', total: 4_500 + 1_200 + 250 + 2_000, count: 4 });
     expect(heading({ kind: 'income' })).toStrictEqual({
       kind: 'apart',
       reimbursements: { count: 0, total: 0 },
       incomes: { count: 2, total: 4_500 },
       deletedAside: false,
-      toComplete: 0,
     });
     expect(heading({ search: 'e', involved: [me], minAmount: '12', maxAmount: '40' })).toStrictEqual({
       kind: 'apart',
       reimbursements: { count: 1, total: 1_200 },
       incomes: { count: 1, total: 4_000 },
       deletedAside: false,
-      toComplete: 0,
     });
   });
 });
@@ -424,7 +380,7 @@ describe('deleted operations in the list', () => {
   const shown = (filter: Partial<ListFilter>) => listing(operations, deleted, { ...NO_FILTER, ...filter }, me, today);
   const lines = (filter: Partial<ListFilter>) =>
     shown(filter).lines.map(({ operation, deletion }) => (deletion === undefined ? operation.id : `${operation.id} by ${String(deletion.author)}`));
-  const all = { kind: 'total', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 } as const;
+  const all = { kind: 'spending', total: 4_500 + 1_200 + 250 + 2_000, count: 4, share: 2_000 + 250 } as const;
 
   it('hides them, shows them among the others by day then order of entry, or alone; never those the import deleted', () => {
     expect(lines({})).toStrictEqual(['shopping', 'cinema', 'coffee', 'pizza', 'back']);
@@ -463,39 +419,35 @@ describe('deleted operations in the list', () => {
       const full = { ...NO_FILTER, ...filter };
       return listHeading(full, listing(operations, deleted, full, me, today), me, 0);
     };
-    expect(heading({ deleted: 'with' })).toStrictEqual({ ...all, deletedAside: true, toComplete: 0 });
+    expect(heading({ deleted: 'with' })).toStrictEqual({ ...all, deletedAside: true });
     // The concert and the dinner would add 30,00 € and 5,00 € to my share: none of it.
     expect(heading({ deleted: 'with', involvesMe: true })).toStrictEqual({
-      kind: 'share',
-      share: 2_250,
-      count: 2,
+      kind: 'spending',
       total: 4_750,
+      count: 2,
+      share: 2_250,
       deletedAside: true,
-      toComplete: 0,
     });
     expect(heading({ deleted: 'with', payers: [me] })).toStrictEqual({
-      kind: 'paid',
-      paid: 1_450,
+      kind: 'spending',
+      total: 1_450,
       count: 2,
-      forOthers: 1_200,
+      share: 250,
       deletedAside: true,
-      toComplete: 0,
     });
     expect(heading({ deleted: 'with', kind: 'reimbursement' })).toStrictEqual({
       kind: 'apart',
       reimbursements: { total: 1_200, count: 1 },
       incomes: { total: 0, count: 0 },
       deletedAside: false,
-      toComplete: 0,
     });
     // No deleted operation kept: the figure says nothing of them.
     expect(heading({ deleted: 'with', search: 'pizza' })).toStrictEqual({
-      kind: 'total',
+      kind: 'spending',
       total: 2_000,
       count: 1,
       share: 0,
       deletedAside: false,
-      toComplete: 0,
     });
     expect(heading({ deleted: 'only' })).toStrictEqual({ kind: 'none' });
   });
@@ -621,12 +573,11 @@ describe('an expense to complete in the list', () => {
     const dated = shown({ period: { kind: 'last30' } });
     expect(dated.lines).toHaveLength(4);
     expect(listHeading({ ...NO_FILTER, period: { kind: 'last30' } }, dated, me, 0)).toStrictEqual({
-      kind: 'total',
+      kind: 'spending',
       total: 300,
       count: 1,
       share: 300,
       deletedAside: false,
-      toComplete: 2,
     });
   });
 
@@ -639,14 +590,12 @@ describe('an expense to complete in the list', () => {
     expect(later({})).toStrictEqual([]);
   });
 
-  it('adds up what was paid when it is alone, and how many expect who I am', () => {
-    const over = (filter: Partial<ListFilter>, member = me) => listHeading({ ...NO_FILTER, ...filter }, shown(filter), member, 0);
+  it('adds up what was paid when it is alone', () => {
+    const over = (filter: Partial<ListFilter>) => listHeading({ ...NO_FILTER, ...filter }, shown(filter), me, 0);
     const waiting = { kind: 'waiting', deletedAside: false };
-    // Chloé misses something in both; I only paid the pizzas.
-    expect(over({ minAmount: '60' })).toStrictEqual({ ...waiting, total: 12_000, count: 2, mine: 0 });
-    expect(over({ minAmount: '60' }, m3)).toStrictEqual({ ...waiting, total: 12_000, count: 2, mine: 2 });
+    expect(over({ minAmount: '60' })).toStrictEqual({ ...waiting, total: 12_000, count: 2 });
     // The income that waits for the bar is neither counted nor added, and has no heading alone.
-    expect(over({ period: { kind: 'days', from: '2026-11-04' } })).toStrictEqual({ ...waiting, total: 6_000, count: 1, mine: 0 });
+    expect(over({ period: { kind: 'days', from: '2026-11-04' } })).toStrictEqual({ ...waiting, total: 6_000, count: 1 });
     expect(over({ kind: 'income' })).toStrictEqual({ kind: 'none' });
   });
 
@@ -674,7 +623,6 @@ describe('an expense to complete in the list', () => {
       kind: 'waiting',
       total: 12_000,
       count: 2,
-      mine: 0,
       deletedAside: true,
     });
     const only: ListFilter = { ...filter, deleted: 'only' };
@@ -722,7 +670,7 @@ describe('an expense to complete in the list', () => {
     expect(kept({ toComplete: true, search: 'pizz' })).toStrictEqual(['pizzas']);
     expect(kept({ toComplete: true, kind: 'income' })).toStrictEqual([]);
     const filter: ListFilter = { ...NO_FILTER, toComplete: true };
-    expect(listHeading(filter, shown(filter), m3, 0)).toStrictEqual({ kind: 'waiting', total: 12_000, count: 2, mine: 2, deletedAside: false });
+    expect(listHeading(filter, shown(filter), m3, 0)).toStrictEqual({ kind: 'waiting', total: 12_000, count: 2, deletedAside: false });
     // Nothing that counts is among them, for the statistics neither.
     expect(filterOperations(operations, filter, me, today)).toStrictEqual([]);
   });
@@ -761,19 +709,19 @@ describe('« 12 mois » and the older lines', () => {
   const later = '2027-11-03';
   const shown = (filter: Partial<ListFilter>) => listing(operations, [], { ...NO_FILTER, ...filter }, me, later);
 
-  it('counts apart the lines before the 12 months, with the first day of the 12 months', () => {
+  it('counts apart the lines before the 12 months, by their kind', () => {
     const list = shown({});
     expect(list.lines.map(({ operation }) => operation.id)).toStrictEqual(['shopping', 'cinema']);
     expect(list.live.map(({ id }) => id)).toStrictEqual(['shopping', 'cinema']);
-    expect(list.older).toStrictEqual({ count: 3, kind: 'mixed', before: '2026-11-04' });
+    expect(list.older).toStrictEqual({ count: 3, kind: 'mixed' });
     // The first day of the 12 months is in them.
-    expect(listing(operations, [], NO_FILTER, me, '2027-11-04').older).toStrictEqual({ count: 4, kind: 'mixed', before: '2026-11-05' });
+    expect(listing(operations, [], NO_FILTER, me, '2027-11-04').older).toStrictEqual({ count: 4, kind: 'mixed' });
   });
 
   it('counts the older lines the other filters keep, pills and criteria of the sheet alike', () => {
     // Of the three, my coffee and Chloé paying me back concern me; the pizza does not.
-    expect(shown({ involvesMe: true }).older).toStrictEqual({ count: 2, kind: 'mixed', before: '2026-11-04' });
-    expect(shown({ search: 'pizza' }).older).toStrictEqual({ count: 1, kind: 'expense', before: '2026-11-04' });
+    expect(shown({ involvesMe: true }).older).toStrictEqual({ count: 2, kind: 'mixed' });
+    expect(shown({ search: 'pizza' }).older).toStrictEqual({ count: 1, kind: 'expense' });
     expect(shown({ search: 'cinéma' }).older).toBeUndefined();
   });
 
@@ -787,7 +735,7 @@ describe('« 12 mois » and the older lines', () => {
   it('keeps my balance over a list without a filter whose lines are all older, nothing once filtered', () => {
     const empty = listing(operations, [], NO_FILTER, me, '2030-01-01');
     expect(empty.lines).toStrictEqual([]);
-    expect(empty.older).toStrictEqual({ count: 5, kind: 'mixed', before: '2029-01-02' });
+    expect(empty.older).toStrictEqual({ count: 5, kind: 'mixed' });
     expect(listHeading(NO_FILTER, empty, me, -1)).toStrictEqual({ kind: 'balance', balance: -1, standing: 'owes' });
     const filter = { ...NO_FILTER, involvesMe: true };
     expect(listHeading(filter, listing(operations, [], filter, me, '2030-01-01'), me, -1)).toStrictEqual({ kind: 'none' });

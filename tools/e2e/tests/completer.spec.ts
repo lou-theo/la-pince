@@ -423,7 +423,7 @@ test('an expense added to complete without network, then found by its banner and
   expect(await balances(other)).toStrictEqual(balancesWith(token, {}));
   await openTab(other, 'Dépenses');
   await expect(pill(other)).toHaveAccessibleName('À compléter, 1 dépense');
-  await expect(banner(other)).toHaveAccessibleName(/^Je dois compléter 1 dépense\s*Bar du vieux port$/);
+  await expect(banner(other)).toHaveAccessibleName('Je dois compléter 1 dépense');
   await banner(other).click();
   await other.getByRole('link', { name: /^Bar du vieux port/ }).click();
   await other.getByRole('link', { name: 'Compléter' }).click();

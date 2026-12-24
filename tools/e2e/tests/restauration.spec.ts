@@ -144,19 +144,19 @@ test('a modification, a restoration and the restoration of a deleted expense mad
     await expect.poll(() => balances(phone)).toStrictEqual(expected);
 
     const listed = heading({ deletedShown: true }, me);
-    if (!('label' in listed)) {
+    if (!('total' in listed)) {
       throw new Error('a list showing deleted expenses has figures');
     }
     const share = expense?.shares[me] ?? 0;
     const paid = expense?.payments[me] ?? 0;
     await openTab(phone, 'Dépenses');
     await expect(async () => {
-      // Live, the expense adds to the figures under a plain « Total », the corpus having no deleted expense; deleted, it is listed struck and the
+      // Live, the expense adds to the figures without « hors supprimées », the corpus having no deleted expense; deleted, it is listed struck and the
       // label says « , hors supprimées ».
       expect(await readHeading(phone)).toStrictEqual(
         expense === undefined
           ? listed
-          : { label: 'Total', amount: listed.amount + expense.total, count: listed.count + 1, detail: listed.detail + share },
+          : { total: listed.total + expense.total, count: listed.count + 1, share: listed.share + share, deletedAside: false },
       );
     }).toPass({ timeout: 10_000 });
 

@@ -167,10 +167,10 @@ describe('an income in each of the forms it is written in', () => {
     await openAsBruno(nextToken(), '/', { more });
     expect(screen.getAllByRole('link', { name: /^(Geste commercial|Caution) / })).toHaveLength(2);
     // -20,00 of the shopping, -30,00 of the chalet, +10,00 of the first, -10,00 of the second, which he received for Alice.
-    expect(balance()).toBe('Je dois 50,00 € au groupe, voir les soldes');
+    expect(balance()).toBe('Je dois 50,00 €, voir les soldes');
     cleanup();
     await openAsBruno(nextToken(), '/', { more: [...more, chaletDeleted] });
     expect(screen.queryAllByRole('link', { name: /^(Geste commercial|Caution) / })).toHaveLength(0);
-    expect(balance()).toBe('Je dois 20,00 € au groupe, voir les soldes');
+    expect(balance()).toBe('Je dois 20,00 €, voir les soldes');
   });
 });

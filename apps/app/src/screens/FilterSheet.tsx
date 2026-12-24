@@ -5,7 +5,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { calendarMonths, type DaysDraft, draftOf, monthOf } from '../model/calendar.ts';
 import { daysChoice, DEFAULT_PERIOD, type Period } from '../model/dates.ts';
 import type { ShownOperation } from '../model/group.ts';
-import { amountBound, commonKind, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
+import { amountBound, commonKind, isActive, type ListFilter, NO_FILTER, toggleTag } from '../model/listFilter.ts';
 import { choiceOf, typedChoices } from '../model/tags.ts';
 import { Avatar } from './Avatar.tsx';
 import { Chevron } from './Chevron.tsx';
@@ -32,12 +32,13 @@ interface FilterSheetProps {
 }
 
 /**
- * The sheet of the filters, rising from the bottom, a native modal dialog: search by title, kind, deleted operations, who paid and who is involved
- * side by side, tags, amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop close it, the filters
- * staying.
+ * The sheet of the filters, rising from the bottom, a native modal dialog, one setting a line: search by title, kind, deleted operations, who paid,
+ * who is involved, tags, amounts and period. Each change applies at once to the list behind; « Voir N dépenses », Escape or a touch on the backdrop
+ * close it, the filters staying.
  */
 export function FilterSheet({ dialog, view, filter, today, shown, kept, withDeleted, onChange, onClose }: FilterSheetProps): ReactNode {
   const titleId = useId();
+  const submit = useRef<HTMLButtonElement>(null);
   const backdrop = useBackdropClose(dialog);
   const set = (changes: Partial<ListFilter>) => {
     onChange({ ...filter, ...changes });
@@ -64,15 +65,19 @@ export function FilterSheet({ dialog, view, filter, today, shown, kept, withDele
           <h2 id={titleId} className={styles.sheetTitle}>
             {m.filters_title()}
           </h2>
-          <button
-            className={styles.textButton}
-            type="button"
-            onClick={() => {
-              onChange(NO_FILTER);
-            }}
-          >
-            {m.filters_clear()}
-          </button>
+          {isActive(filter) ? (
+            <button
+              className={styles.textButton}
+              type="button"
+              onClick={() => {
+                onChange(NO_FILTER);
+                // This button leaves with the filters: the focus goes to the one that shows the result.
+                submit.current?.focus({ preventScroll: true });
+              }}
+            >
+              {m.filters_clear()}
+            </button>
+          ) : null}
         </div>
         <label className={styles.search}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -91,7 +96,6 @@ export function FilterSheet({ dialog, view, filter, today, shown, kept, withDele
           />
         </label>
         <div className={styles.kinds}>
-          <h3 className={styles.rowTitle}>{m.filters_kind()}</h3>
           <Segmented
             label={m.filters_kind()}
             value={filter.kind}
@@ -123,41 +127,40 @@ export function FilterSheet({ dialog, view, filter, today, shown, kept, withDele
             />
           </div>
         ) : null}
-        <div className={styles.columns}>
-          <People
-            view={view}
-            title={m.filters_payers()}
-            add={m.filters_add_payer()}
-            chosen={filter.payers}
-            onChange={(payers) => {
-              set({ payers });
-            }}
-          />
-          <People
-            view={view}
-            title={m.filters_involved()}
-            add={m.filters_add_involved()}
-            chosen={filter.involved}
-            onChange={(involved) => {
-              set({ involved });
-            }}
-          >
-            {/* With one member, all of them or at least one is the same. */}
-            {filter.involved.length < 2 ? null : (
-              <Segmented
-                label={m.filters_involved()}
-                value={filter.involvedMode}
-                options={[
-                  ['all', m.filters_involved_all()],
-                  ['any', m.filters_involved_any()],
-                ]}
-                onChange={(involvedMode) => {
-                  set({ involvedMode });
-                }}
-              />
-            )}
-          </People>
-        </div>
+        <People
+          view={view}
+          title={m.filters_payers()}
+          add={m.filters_add_payer()}
+          chosen={filter.payers}
+          onChange={(payers) => {
+            set({ payers });
+          }}
+        />
+        <People
+          view={view}
+          title={m.filters_involved()}
+          add={m.filters_add_involved()}
+          chosen={filter.involved}
+          onChange={(involved) => {
+            set({ involved });
+          }}
+        >
+          {/* With one member, all of them or at least one is the same. */}
+          {filter.involved.length < 2 ? null : (
+            <Segmented
+              className={styles.involvedMode}
+              label={m.filters_involved()}
+              value={filter.involvedMode}
+              options={[
+                ['all', m.filters_involved_all()],
+                ['any', m.filters_involved_any()],
+              ]}
+              onChange={(involvedMode) => {
+                set({ involvedMode });
+              }}
+            />
+          )}
+        </People>
         <TagsRow view={view} filter={filter} onChange={onChange} />
         <div className={styles.pair}>
           <AmountBox
@@ -185,7 +188,7 @@ export function FilterSheet({ dialog, view, filter, today, shown, kept, withDele
             set({ period });
           }}
         />
-        <button className={styles.submit} type="button" onClick={close}>
+        <button ref={submit} className={styles.submit} type="button" onClick={close}>
           {showLabel(kept)}
         </button>
       </div>
@@ -216,12 +219,14 @@ interface SegmentedProps<T extends string> {
   readonly value: T;
   readonly options: readonly (readonly [T, string])[];
   readonly onChange: (value: T) => void;
+  /** Where the switch stands in its line. */
+  readonly className?: string | undefined;
 }
 
 /** A small switch between a few choices, the one in force pressed. */
-function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+function Segmented<T extends string>({ label, value, options, onChange, className }: SegmentedProps<T>) {
   return (
-    <div className={styles.segmented} role="group" aria-label={label}>
+    <div className={`${styles.segmented ?? ''} ${className ?? ''}`} role="group" aria-label={label}>
       {options.map(([option, text]) => (
         <button
           key={option}
@@ -246,22 +251,21 @@ interface PeopleProps {
   readonly add: string;
   readonly chosen: readonly MemberId[];
   readonly onChange: (chosen: MemberId[]) => void;
-  /** What goes under the title, across the column. */
+  /** What goes under the line. */
   readonly children?: ReactNode;
 }
 
-/** The members chosen only, each a badge whose cross removes them, then « Ajouter », which opens the grid of the whole group. */
+/** The members chosen only, each a face whose cross removes them, then « + », which opens the grid of the whole group. */
 function People({ view, title, add, chosen, onChange, children }: PeopleProps) {
   const picker = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // The choice in the grid, applied by « Valider » only, taken from the members chosen at each opening.
   const [draft, setDraft] = useState<readonly MemberId[]>(chosen);
   return (
-    <section className={styles.people} aria-labelledby={titleId}>
+    <section className={styles.row} aria-labelledby={titleId}>
       <h3 id={titleId} className={styles.rowTitle}>
         {title}
       </h3>
-      {children}
       <ul className={styles.chosen}>
         {chosen.map((id) => {
           const member = memberOf(view, id);
@@ -283,14 +287,13 @@ function People({ view, title, add, chosen, onChange, children }: PeopleProps) {
                     </svg>
                   </span>
                 </span>
-                <span className={styles.badgeName}>{shortName(view, id)}</span>
               </button>
             </li>
           );
         })}
         <li>
           <button
-            className={styles.badge}
+            className={styles.add}
             type="button"
             aria-label={add}
             aria-haspopup="dialog"
@@ -299,15 +302,13 @@ function People({ view, title, add, chosen, onChange, children }: PeopleProps) {
               picker.current?.showModal();
             }}
           >
-            <span className={styles.addCircle} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-            <span className={styles.badgeName}>{m.filters_add()}</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
         </li>
       </ul>
+      {children}
       <PeoplePicker dialog={picker} view={view} title={title} draft={draft} onDraft={setDraft} onChange={onChange} />
     </section>
   );
@@ -504,7 +505,6 @@ interface PeriodRowProps {
  */
 function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
   const calendar = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   // The calendar's choice, applied by its button only, and its month, both taken from the period at each opening.
   const [draft, setDraft] = useState<DaysDraft>(() => draftOf(period));
   const [month, setMonth] = useState(() => monthOf(today));
@@ -539,39 +539,44 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
     </Choice>
   );
   return (
-    <section className={styles.period} aria-labelledby={titleId}>
-      <h3 id={titleId} className={styles.rowTitle}>
-        {m.filters_period()}
-      </h3>
-      <div className={styles.choices}>
-        {fixed('last30', m.filters_period_last30())}
-        {fixed('last12', m.filters_period_last12())}
-        {fixed('all', m.filters_period_all())}
-        <Choice active={period.kind === 'days'} onClear={clear}>
-          <button
-            className={styles.choiceButton}
-            type="button"
-            aria-pressed={period.kind === 'days'}
-            aria-haspopup="dialog"
-            // The days shown kept in the name, for a voice command that says them.
-            aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
-            onClick={openCalendar}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+    <>
+      <div className={styles.period}>
+        <section className={styles.choices} aria-label={m.filters_period()}>
+          {fixed('last30', m.filters_period_last30())}
+          {fixed('last12', m.filters_period_last12())}
+          {fixed('all', m.filters_period_all())}
+          <Choice active={period.kind === 'days'} onClear={clear}>
+            <button
+              className={styles.choiceButton}
+              type="button"
+              aria-pressed={period.kind === 'days'}
+              aria-haspopup="dialog"
+              // The days shown kept in the name, for a voice command that says them.
+              aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
+              onClick={openCalendar}
             >
-              <rect x="3" y="5" width="18" height="16" rx="2" />
-              <path d="M3 10h18M8 3v4M16 3v4" />
-            </svg>
-            {period.kind === 'days' ? daysChoice(period.from, period.to, today) : m.filters_period_dates()}
-          </button>
-        </Choice>
+              {period.kind === 'days' ? (
+                daysChoice(period.from, period.to, today)
+              ) : (
+                <>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M3 10h18M8 3v4M16 3v4" />
+                  </svg>
+                  {m.filters_period_dates()}
+                </>
+              )}
+            </button>
+          </Choice>
+        </section>
       </div>
       <DatesSheet
         dialog={calendar}
@@ -583,7 +588,7 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
         onMonth={setMonth}
         onApply={onChange}
       />
-    </section>
+    </>
   );
 }
 
