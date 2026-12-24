@@ -134,7 +134,7 @@ La petite icône des notifications a son propre dessin, `public/badge.svg` ([not
 
 Le guide d'installation pose le bout du billet de `logo.svg` sur le point à toucher (`pointer` de `InstallScene.tsx`) : ce repère se recale quand le dessin ou sa viewBox change.
 
-La barre du navigateur prend la couleur du bandeau : une balise `theme-color` par thème dans `index.html`, toutes deux remises à la couleur du thème affiché par `src/screens/theme.ts`, puisqu'un thème choisi peut différer de celui du téléphone.
+La barre du navigateur prend la couleur du bandeau, celle du fond des écrans : une balise `theme-color` par thème dans `index.html`, toutes deux remises à la couleur du thème affiché par `src/screens/theme.ts`, puisqu'un thème choisi peut différer de celui du téléphone.
 
 Le `theme_color` du manifeste, lui, n'a qu'une valeur, le gris sombre du menu du bas en thème sombre, que Chrome donne à la barre de navigation d'Android quel que soit le thème, l'app installée le gardant jusqu'à sa mise à jour par Chrome (décision [Logo et couleurs](../decisions/logo-et-couleurs.md), point e).
 
