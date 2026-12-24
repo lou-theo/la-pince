@@ -39,7 +39,7 @@ test.describe('Safari before 26', () => {
     await expect(page.getByText('Étape 1 sur 5')).toBeVisible();
     await walk(page, [
       "Touche l'icône Partager, en bas de l'écran",
-      "Fais défiler jusqu'à « Sur l'écran d'accueil »",
+      "Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »",
       "Touche « Sur l'écran d'accueil »",
       'Touche « Ajouter » en haut à droite',
       open,
@@ -66,7 +66,7 @@ test.describe('Safari 26', () => {
     await expect(guide.getByText('Étape 2 sur 6')).toBeVisible();
     await walk(page, [
       "Touche l'icône Partager, en bas de l'écran",
-      "Fais défiler jusqu'à « Sur l'écran d'accueil »",
+      "Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »",
       "Touche « Sur l'écran d'accueil »",
       'Laisse « Ouvrir comme app web » activé, puis touche « Ajouter »',
       open,
@@ -83,7 +83,7 @@ test.describe('Chrome on an iPhone', () => {
     await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: "C'est parti" }).click();
     await walk(page, [
       "Touche l'icône Partager, à droite de l'adresse",
-      "Fais défiler jusqu'à « Ajouter à l'écran d'accueil »",
+      "Fais défiler jusqu'à «\u00a0Ajouter à l'écran d'accueil »",
       "Touche « Ajouter à l'écran d'accueil »",
       'Touche « Ajouter » en haut à droite',
       open,

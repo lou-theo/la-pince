@@ -318,7 +318,7 @@ describe('guides of the iPhone', () => {
     expect(screen.getByText("Que l'adresse soit en haut ou en bas, Partager est dans la barre du bas.")).toBeDefined();
     await walk(user, [
       ["Touche l'icône Partager, en bas de l'écran", 'Week-end'],
-      ["Fais défiler jusqu'à « Sur l'écran d'accueil »", "Sur l'écran d'accueil"],
+      ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »", "Sur l'écran d'accueil"],
       ["Touche « Sur l'écran d'accueil »"],
       // No switch to open as a web app before iOS 26.
       ['Touche « Ajouter » en haut à droite', 'Ajouter', 'Ouvrir comme app web'],
@@ -343,7 +343,7 @@ describe('guides of the iPhone', () => {
       [
         ['Touche «\u00a0…\u00a0» en bas à droite', 'Partager'],
         ['Touche « Partager »'],
-        ["Fais défiler jusqu'à « Sur l'écran d'accueil »"],
+        ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »"],
         ["Touche « Sur l'écran d'accueil »"],
         ['Laisse « Ouvrir comme app web\u00a0» activé, puis touche « Ajouter »', 'Ouvrir comme app web'],
         [open],
@@ -362,7 +362,7 @@ describe('guides of the iPhone', () => {
       [
         // Share in the bar: no menu of « … ».
         ["Touche l'icône Partager, en bas de l'écran", undefined, 'Partager'],
-        ["Fais défiler jusqu'à « Sur l'écran d'accueil »"],
+        ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »"],
         ["Touche « Sur l'écran d'accueil »"],
         ['Laisse « Ouvrir comme app web\u00a0» activé, puis touche « Ajouter »'],
         [open],
@@ -378,7 +378,7 @@ describe('guides of the iPhone', () => {
       await user.click(screen.getByRole('button', { name: "C'est parti" }));
       await walk(user, [
         ["Touche l'icône Partager, à droite de l'adresse"],
-        ["Fais défiler jusqu'à « Ajouter à l'écran d'accueil »", "Ajouter à l'écran d'accueil"],
+        ["Fais défiler jusqu'à «\u00a0Ajouter à l'écran d'accueil »", "Ajouter à l'écran d'accueil"],
         ["Touche « Ajouter à l'écran d'accueil »"],
         ['Touche « Ajouter » en haut à droite'],
         [open],
