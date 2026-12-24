@@ -84,7 +84,7 @@ L'en-tête ne compte jamais une supprimée : quand des supprimées sont affiché
 
 Les dépenses à compléter affichées (`toComplete` de `listing`) n'entrent dans aucun de ces chiffres et n'y sont pas mentionnées. Quand rien d'affiché ne compte, l'en-tête dit la somme de ce qui en a été payé et leur nombre, sans ma part (`waiting`). Un revenu qui attend sa dépense n'y est ni compté ni additionné, et n'a pas d'en-tête seul.
 
-Les sommes viennent de `spendingFigures` (`src/model/figures.ts`), qui ne lit que l'effet et ne garde que `countsAsSpending`, en centimes entiers, pour un membre donné : réutilisable par toute statistique ; ce qu'il a payé est son paiement, et ce qu'il a avancé pour les autres ce qui dépasse sa part, dépense par dépense, rien pour un co-payeur qui a payé moins que sa part.
+Les sommes viennent de `spendingFigures` (`src/model/figures.ts`), qui ne lit que l'effet et ne garde que `countsAsSpending`, en centimes entiers, pour un membre donné : réutilisable par toute statistique ; ce qu'il a payé est son paiement, et ce qu'il a avancé pour les autres ce qui dépasse sa part, dépense par dépense, rien pour un co-payeur qui a payé moins que sa part (`paidForOthers`, qu'aucun écran n'affiche et qui contrôle les montants par partenaire des statistiques dans `stats.test.ts`).
 
 Une remise qui met la part d'un payeur en dessous de zéro compte comme avancée pour les autres (décision [Import de ticket](../decisions/import-de-ticket.md)), comme sur la ligne de la liste : 20,00 € pour trois, payés 5,00 € par Alice avec un code de 15,00 € pour elle seule, donnent 13,33 € avancés pour les autres, au-delà de ses 5,00 € payés.
 
