@@ -1,4 +1,4 @@
-import type { MemberId, PaymentMethod } from '@la-pince/core';
+import type { MemberId, PaymentMethod, SuggestedTransfer } from '@la-pince/core';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'wouter';
 
@@ -22,8 +22,9 @@ import { type Settle, useSettle } from './useSettle.ts';
 import { type GroupView, isMember, memberOf, shortName } from './view.ts';
 
 /**
- * The transfers that would settle the group, grouped by who pays them, the largest debt first; my lines in bold. “C'est payé” records one at once;
- * its line stays, “Payé”, and the debtors keep the order the screen opened with while it is open.
+ * The transfers that would settle the group, grouped by who pays them, the largest debt first; my lines in bold; a debtor other than me with a single
+ * transfer takes one line, « Léandre, doit à Eulalie ». “C'est payé” records one at once; its line stays, “Payé”, and the debtors keep the order the
+ * screen opened with while it is open.
  */
 export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
   const settle = useSettle(view);
@@ -41,6 +42,10 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
       ) : (
         <ul className={styles.debtors}>
           {cards.map(({ debtor, total, rows, guest, toGroup }) => {
+            const [only] = rows;
+            if (debtor !== view.me && only !== undefined && rows.length === 1) {
+              return <SingleTransfer key={debtor} view={view} row={only} settle={settle} guest={guest} />;
+            }
             // My card reads as a sentence, « Je dois 3,40 € », then « à » each member to pay.
             const iOwe = debtor === view.me && total !== 0;
             const name = guest && debtor !== view.me ? m.guest_name({ name: view.nameOf(debtor) }) : view.nameOf(debtor);
@@ -53,7 +58,7 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
                       ? m.balances_line_settled({ name })
                       : iOwe
                         ? toGroup
-                          ? m.reimbursement_owes_me({ amount: formatCents(total) })
+                          ? m.transfers_owes_me_group({ amount: formatCents(total) })
                           : m.transfers_owes_me({ amount: formatCents(total) })
                         : m.balances_line({ name, standing: m.balances_owes(), amount: formatCents(total) })
                   }
@@ -95,16 +100,61 @@ export function Transfers({ view }: { readonly view: GroupView }): ReactNode {
   );
 }
 
+/** The card of a debtor with a single transfer: who, to whom, how much and “C'est payé” on one line, the total of a head being that same amount. */
+function SingleTransfer({
+  view,
+  row,
+  settle,
+  guest,
+}: {
+  readonly view: GroupView;
+  readonly row: TransferRow;
+  readonly settle: Settle;
+  readonly guest: boolean;
+}) {
+  const { transfer } = row;
+  const paid = row.kind === 'paid';
+  const amount = formatCents(transfer.amount);
+  const debtor = view.nameOf(transfer.from);
+  const name = guest ? m.guest_name({ name: debtor }) : debtor;
+  const to = transfer.to === view.me ? m.transfers_owes_you() : m.transfers_owes({ name: shortName(view, transfer.to, 'object') });
+  const Struck = paid ? 's' : 'span';
+  return (
+    <li
+      className={`${styles.card ?? ''} ${styles.transferLine ?? ''} ${styles.single ?? ''} ${paid ? (styles.paid ?? '') : ''}`}
+      aria-label={paid ? m.transfer_paid_line({ line: paidText(view, row) }) : undefined}
+    >
+      <Avatar member={memberOf(view, transfer.from)} view={view} />
+      <div className={styles.singleText}>
+        <h2
+          className={styles.singleName}
+          aria-label={paid ? m.balances_line_settled({ name }) : m.balances_line({ name, standing: m.balances_owes(), amount })}
+          title={debtor}
+        >
+          <Struck className={styles.taggedName}>{shortName(view, transfer.from)}</Struck>
+          {guest ? <GuestTag /> : null}
+        </h2>
+        <span className={styles.singleTo}>
+          <Struck className={styles.taggedName}>{to}</Struck>
+          {transfer.guest === transfer.to && transfer.to !== view.me ? <GuestTag /> : null}
+        </span>
+      </div>
+      <Struck className={`${styles.transferAmount ?? ''} ${paid ? '' : (styles.owes ?? '')}`}>{amount}</Struck>
+      {paid ? <PaidMark /> : <SettleButton view={view} transfer={transfer} settle={settle} />}
+    </li>
+  );
+}
+
 /** A due transfer is one per pair of members; a paid one is its reimbursement, the same pair possibly paid twice on the screen. */
 export function rowKey(row: TransferRow): string {
   return row.kind === 'paid' ? row.operation.id : `${row.transfer.from}>${row.transfer.to}`;
 }
 
 /**
- * A suggested transfer, in bold when it is mine, and “C'est payé” to record it; or, struck, one paid on this screen. `avatar` shows who is on the
- * other side. A member who left the group gets no button: the server would refuse a reimbursement naming them. `payable`: my line to pay, when the
- * creditor gave payment methods, shows their badges and opens « Rembourser Gaspard » (docs/decisions/moyens-de-remboursement.md, point 14), at once
- * when `paying` says so. `below`: what a line that opens no sheet shows under the name.
+ * A suggested transfer, in bold when it is mine, and “C'est payé” to record it; or, struck, one paid on this screen. `avatar`, on a member's sheet,
+ * shows who is on the other side, the line then a card of its own stuck to the next. `payable`: my line to pay, when the creditor gave payment
+ * methods, shows their badges and opens « Rembourser Gaspard » (docs/decisions/moyens-de-remboursement.md, point 14), at once when `paying` says so.
+ * `request`: what I can ask of who owes me, on a second line beside “C'est payé”, both of the same width.
  */
 export function TransferLine({
   view,
@@ -115,7 +165,7 @@ export function TransferLine({
   tag = false,
   payable = false,
   paying: payingFirst = false,
-  below,
+  request,
   onPayClosed,
 }: {
   readonly view: GroupView;
@@ -123,19 +173,26 @@ export function TransferLine({
   readonly settle: Settle;
   readonly text: string;
   readonly avatar?: MemberId;
-  /** The member on the other side is a guest the debtor settles with: « invité » under their name, which stays whole. */
+  /** The member on the other side is a guest the debtor settles with: « invité » beside their name, which stays whole. */
   readonly tag?: boolean;
   readonly payable?: boolean;
   /** The sheet to pay is open as the line shows, from a touched refund request. */
   readonly paying?: boolean;
-  readonly below?: ReactNode;
+  readonly request?: ReactNode;
   /** Called once the sheet to pay has closed. */
   readonly onPayClosed?: () => void;
 }): ReactNode {
   const [paying, setPaying] = useState(payingFirst);
   const { transfer } = row;
   const mine = transfer.from === view.me || transfer.to === view.me;
-  const classes = [styles.transferLine, mine ? styles.mineText : undefined, row.kind === 'paid' ? styles.paid : undefined]
+  const asks = row.kind === 'due' && request !== undefined;
+  const classes = [
+    styles.transferLine,
+    avatar === undefined ? undefined : styles.sheetLine,
+    mine ? styles.mineText : undefined,
+    row.kind === 'paid' ? styles.paid : undefined,
+    asks ? styles.asks : undefined,
+  ]
     .filter((name) => name !== undefined)
     .join(' ');
   const other = avatar === undefined ? null : <Avatar member={memberOf(view, avatar)} view={view} />;
@@ -145,41 +202,45 @@ export function TransferLine({
         {other}
         <s className={styles.name}>{text}</s>
         <s className={styles.transferAmount}>{formatCents(transfer.amount)}</s>
-        <span className={styles.paidMark}>
-          <CheckIcon />
-          {m.transfer_paid()}
-        </span>
+        <PaidMark />
       </li>
     );
   }
   const amount = formatCents(transfer.amount);
   const to = view.nameOf(transfer.to);
-  const line = transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
-  const inGroup = isMember(view, transfer.from) && isMember(view, transfer.to);
-  const methods = payable && inGroup && transfer.from === view.me ? (memberOf(view, transfer.to).paymentMethods ?? []) : [];
+  const line = transferText(view, transfer);
+  const methods = payable && isMember(view, transfer.to) && transfer.from === view.me ? (memberOf(view, transfer.to).paymentMethods ?? []) : [];
   // A sheet whose creditor lost every method closes without its `onClosed`: it must not open again by itself if they give one back. One asked by a
   // touched refund request waits for them instead, which the copy of the phone may not know until the group is read again.
   if (paying && methods.length === 0 && !payingFirst) {
     setPaying(false);
+  }
+  const settleButton = <SettleButton view={view} transfer={transfer} settle={settle} />;
+  if (asks) {
+    return (
+      <li className={classes}>
+        <div className={styles.asksLine}>
+          {other}
+          <span className={styles.name} title={line}>
+            {text}
+          </span>
+          <span className={styles.transferAmount}>{amount}</span>
+        </div>
+        <div className={styles.asksKeys}>
+          {request}
+          {settleButton}
+        </div>
+      </li>
+    );
   }
   return (
     <li className={classes}>
       {methods.length === 0 ? (
         <>
           {other}
-          {tag || below !== undefined ? (
-            <span className={styles.lineMain}>
-              <span className={styles.name} title={line}>
-                {text}
-              </span>
-              {tag ? <GuestTag /> : null}
-              {below}
-            </span>
-          ) : (
-            <span className={styles.name} title={line}>
-              {text}
-            </span>
-          )}
+          <span className={styles.name} title={line}>
+            <Tagged text={text} tag={tag} />
+          </span>
           <span className={styles.transferAmount}>{amount}</span>
         </>
       ) : (
@@ -194,9 +255,8 @@ export function TransferLine({
           {other}
           <span className={styles.lineMain}>
             <span className={styles.name} title={line}>
-              {text}
+              <Tagged text={text} tag={tag} />
             </span>
-            {tag ? <GuestTag /> : null}
             <Badges methods={methods} />
           </span>
           <span className={styles.transferAmount}>{amount}</span>
@@ -214,20 +274,44 @@ export function TransferLine({
           }}
         />
       ) : null}
-      {inGroup ? (
-        <button
-          className={styles.settle}
-          type="button"
-          aria-label={m.transfer_pay_label({ line })}
-          disabled={settle.busy !== undefined}
-          onClick={() => {
-            settle.pay(transfer);
-          }}
-        >
-          {m.transfer_pay()}
-        </button>
-      ) : null}
+      {settleButton}
     </li>
+  );
+}
+
+/** « Je dois 91,31 € à Gaspard », « Capucine doit 47,92 € à Gaspard ». */
+function transferText(view: GroupView, transfer: SuggestedTransfer): string {
+  const amount = formatCents(transfer.amount);
+  const to = view.nameOf(transfer.to);
+  return transfer.from === view.me ? m.transfer_line_me({ amount, to }) : m.transfer_line({ from: view.nameOf(transfer.from), amount, to });
+}
+
+/** “C'est payé”; nothing for a member who left the group, the server refusing a reimbursement naming them. */
+function SettleButton({ view, transfer, settle }: { readonly view: GroupView; readonly transfer: SuggestedTransfer; readonly settle: Settle }) {
+  if (!isMember(view, transfer.from) || !isMember(view, transfer.to)) {
+    return null;
+  }
+  return (
+    <button
+      className={styles.settle}
+      type="button"
+      aria-label={m.transfer_pay_label({ line: transferText(view, transfer) })}
+      disabled={settle.busy !== undefined}
+      onClick={() => {
+        settle.pay(transfer);
+      }}
+    >
+      {m.transfer_pay()}
+    </button>
+  );
+}
+
+function PaidMark() {
+  return (
+    <span className={styles.paidMark}>
+      <CheckIcon />
+      {m.transfer_paid()}
+    </span>
   );
 }
 

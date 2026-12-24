@@ -5,7 +5,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { backOf, payingOf, reimbursementHref, sheetHref } from '../model/back.ts';
-import { memberSheet, type Standing } from '../model/balances.ts';
+import { memberSheet, myBalanceSentence, type Standing } from '../model/balances.ts';
 import { referentOf } from '../model/guests.ts';
 import { formatCents } from '../model/money.ts';
 import type { RequestLink } from '../model/refundRequests.ts';
@@ -70,8 +70,8 @@ interface MemberSheetProps {
 /**
  * A member's sheet: their avatar with a camera badge to change their photo, their name with a pencil to rename them (« invité » beside it for a
  * guest), their balance, then the transfers they should make, or those they should receive, each with “C'est payé”, then their payment methods and
- * who they settle with. Anyone with the link edits any member (docs/decisions/edition-du-groupe.md, point d). On my sheet, « Demander » under each
- * name of « Me doivent » (docs/decisions/demande-de-remboursement.md); on the tab « Moi », `?rembourser=` opens my sheet to pay that creditor.
+ * who they settle with. Anyone with the link edits any member (docs/decisions/edition-du-groupe.md, point d). On my sheet, « Demander » on each
+ * line of « Me doivent » (docs/decisions/demande-de-remboursement.md); on the tab « Moi », `?rembourser=` opens my sheet to pay that creditor.
  */
 export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNode {
   const pays = useId();
@@ -173,12 +173,11 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
             online={view.edit.online}
             onSave={(text) => view.edit.updateMember(id, { name: text })}
             errorMessage={editErrorMessage}
-            centered
           >
             {name}
           </RenameField>
         ) : (
-          name
+          <div className={styles.sheetTitleLine}>{name}</div>
         )}
         <StandingLine standing={sheet.standing} balance={sheet.balance} mine={mine} />
       </div>
@@ -195,7 +194,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
           <h3 id={pays} className={styles.sheetTitle}>
             {mine ? m.member_pays_me() : m.member_pays()}
           </h3>
-          <ul className={`${styles.card ?? ''} ${styles.transferLines ?? ''}`}>
+          <ul className={styles.sheetLines}>
             {payRows.map((row) => (
               <TransferLine
                 key={rowKey(row)}
@@ -221,7 +220,7 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
           <h3 id={receives} className={styles.sheetTitle}>
             {mine ? m.member_receives_me() : m.member_receives()}
           </h3>
-          <ul className={`${styles.card ?? ''} ${styles.transferLines ?? ''}`}>
+          <ul className={styles.sheetLines}>
             {receiveRows.map((row) => (
               <TransferLine
                 key={rowKey(row)}
@@ -230,13 +229,14 @@ export function MemberSheet({ view, id, here, you }: MemberSheetProps): ReactNod
                 settle={settle}
                 avatar={row.transfer.from}
                 text={shortName(view, row.transfer.from)}
-                {...(mine && row.kind === 'due' ? { below: <AskLink view={view} debtor={row.transfer.from} requests={requests} /> } : {})}
+                {...(mine && requests.linkOf(row.transfer.from) !== undefined
+                  ? { request: <AskButton view={view} debtor={row.transfer.from} requests={requests} /> }
+                  : {})}
               />
             ))}
           </ul>
         </section>
       )}
-      {payRows.length === 0 && receiveRows.length === 0 ? null : <p className={layout.muted}>{m.member_suggested()}</p>}
       {/* A member who left the group is not in its list: the server would not find them to change. */}
       {inGroup ? (
         <>
@@ -260,10 +260,18 @@ const askTexts: Record<RequestLink, () => string> = {
 };
 
 /**
- * Under a debtor's name in « Me doivent »: « Demander », greyed offline or while sent, and « Réessayer » after a request not confirmed; or, as plain
+ * Beside “C'est payé” on a line of « Me doivent »: « Demander », greyed offline or while sent, and « Réessayer » after a request not confirmed; or, as plain
  * text, « Demandé aujourd'hui » and « Pas de notifications »; nothing until the server named the debtor.
  */
-function AskLink({ view, debtor, requests }: { readonly view: GroupView; readonly debtor: MemberId; readonly requests: RefundRequests }): ReactNode {
+function AskButton({
+  view,
+  debtor,
+  requests,
+}: {
+  readonly view: GroupView;
+  readonly debtor: MemberId;
+  readonly requests: RefundRequests;
+}): ReactNode {
   const link = requests.linkOf(debtor);
   if (link === undefined) {
     return null;
@@ -301,7 +309,7 @@ function StandingLine({ standing, balance, mine }: { readonly standing: Standing
   const amount = <strong className={styles.sheetAmount}>{formatCents(Math.abs(balance))}</strong>;
   switch (standing) {
     case 'settled':
-      return <p className={styles.word}>{m.member_settled()}</p>;
+      return <p className={styles.settledLine}>{mine ? myBalanceSentence(balance) : m.member_settled()}</p>;
     case 'owes':
       return (
         <p className={styles.owes}>

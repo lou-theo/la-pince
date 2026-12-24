@@ -3815,7 +3815,7 @@ export const screens: readonly Screen[] = [
     },
   },
   { name: 'moi-a-rembourser-moyens', label: 'Ma fiche : mes remboursements à faire, avec pastilles', reach: openMyLinesToPay },
-  { name: 'moi-me-doivent', label: 'Ma fiche de créancier : « Demander » sous chaque nom de « Me doivent »', reach: openOwedToMe },
+  { name: 'moi-me-doivent', label: 'Ma fiche de créancier : « Demander » sur chaque ligne de « Me doivent »', reach: openOwedToMe },
   { name: 'demande-touchee', label: 'Notification de demande touchée : « Rembourser Gaspard »', reach: openTouchedRequest },
   { name: 'fiche-crediteur-moyens-modifier', label: 'Fiche de Gaspard : ses moyens à modifier', reach: openCreditorMethods(true) },
   { name: 'fiche-regle-avec', label: 'Fiche d’Isidore : « Règle avec » le groupe', reach: openSettlesWith('Isidore') },
