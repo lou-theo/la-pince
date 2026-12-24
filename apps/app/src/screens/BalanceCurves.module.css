@@ -94,15 +94,11 @@
 
 /* The person shown has no cross: their amount stays in line with those of the curves added. */
 .lines:has(.remove) .person {
-  padding-right: 2.875rem;
+  padding-right: 3.125rem;
 }
 
 .remove {
   composes: raisedIcon from '../styles/shapes.module.css';
-
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.75rem;
 }
 
 .remove svg {
