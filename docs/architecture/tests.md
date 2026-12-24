@@ -67,13 +67,13 @@ Les temps d'écran se lisent dans la page, pas dans le pilote de test : `toBeVis
 
 Le rattrapage depuis 0 et les deux ouvertures hors ligne vont du début de la navigation de la page (origine de `performance.now()` : le chargement du lien, ou le rechargement hors ligne) à la première image qui porte ce que la mesure attend : un `MutationObserver` posé avant les scripts de l'app date chaque nœud ajouté par la fin du rendu de l'image qui suit son ajout (styles, mise en page et dessin faits par la page, sans l'affichage par le compositeur), plus les tâches déjà en attente, ce qui ne peut que l'allonger.
 
-La saisie visible va du clic à l'opération à l'écran, vérifiée à chaque image ; ses budgets portent sur la médiane de 9 saisies faites dans le même test, après une première saisie écartée comme chauffe, et la ligne `MESURE` donne chaque valeur.
+La saisie visible va du clic à l'opération à l'écran, vérifiée à chaque image ; ses budgets portent sur la médiane de 9 saisies faites dans le même test, après deux premières saisies écartées comme chauffe, et la ligne `MESURE` donne chaque valeur.
 
-La saisie visible se compare à celle de sa base, l'app de `E2E_BASE_DIST` servie à côté sur le même Worker : deux téléphones hors ligne saisissent tour à tour sur la même machine, et la nouvelle version échoue à partir de 25 % de plus.
+La saisie visible se compare à celle de sa base, l'app de `E2E_BASE_DIST` servie à côté sur le même Worker : deux téléphones hors ligne saisissent tour à tour sur la même machine, chacun le premier une fois sur deux, et la nouvelle version échoue à partir de 25 % de plus.
 
-Cet écart tient au bruit mesuré : la même version comparée à elle-même sur dix machines de la CI n'a jamais dépassé 10 % sur 1 000 séries de 9 saisies, alors que sa médiane allait de 26 à 38 ms d'une machine à l'autre.
+Cet écart tient au bruit mesuré : la même version comparée à elle-même, 40 fois sur dix machines de la CI, a donné de -15 à +16 %, alors que sa médiane allait de 26 à 42 ms d'une machine à l'autre.
 
-Une limite fixe de 80 ms garde en plus ce que l'écart ne voit pas, un ralentissement réparti sur plusieurs changements ; elle reste seule quand le test ne sait pas conduire la base, dont un changement a déplacé ou renommé ce qu'il touche (ligne `MESURE saisie visible de la base : non mesurée`), ou sans base en local.
+Une limite fixe de 80 ms garde en plus ce que l'écart ne voit pas, un ralentissement réparti sur plusieurs changements ; elle reste seule sans base en local, ou quand le test n'arrive pas à conduire la base, le plus souvent parce qu'un changement a déplacé ou renommé ce qu'il touche (avertissement de la CI et ligne `MESURE saisie visible de la base : non mesurée`).
 
 La limite de l'ouverture hors ligne jusqu'aux soldes repose sur des mesures prises autour de `toBeVisible`, plus hautes que la mesure dans la page.
 

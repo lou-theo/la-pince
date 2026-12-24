@@ -18,8 +18,8 @@ const budgets = {
   // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
   balancesMs: 100,
   offlineOpenMs: 550,
-  // Against the app of the base, timed in turn on the same machine: the same code measured twice stayed within 10 % on ten machines of the CI
-  // (1,000 series of 9 entries), whose speed alone takes the time itself from 26 to 44 ms. The ceiling catches what adds up change after change.
+  // Against the app of the base, timed in turn on the same machine: the same code against itself came out from 15 % faster to 16 % slower in
+  // 40 comparisons on ten machines of the CI, whose speed alone takes the time itself from 26 to 42 ms. The ceiling catches what adds up change after change.
   entrySlowdownPercent: 25,
   entryVisibleMs: 80,
   // The first opening of a large group, rare: 1.5 times the highest CI measure (2,002 ms), docs/decisions/budgets-de-performance.md.
@@ -48,7 +48,7 @@ function report(name: string, value: number, unit: string, budget: number) {
   expect(value, name).toBeLessThan(budget);
 }
 
-// One entry alone varied from simple to double on the CI: the budgets hold the median of 9 entries, after a first one left out, slower in local runs.
+// One entry alone varied from simple to double on the CI: the budgets hold the median of 9 entries, after two left out, the first slower in local runs.
 const entryRuns = 9;
 
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
@@ -257,7 +257,7 @@ test('an entry shown, against its base', async ({ browser }) => {
   const { page, warmUp } = await phoneToTime(browser, appUrl());
   const shown: number[] = [];
   const baseShown: number[] = [];
-  // In turn, so that a machine that slows down on the way slows both, each first one time out of two: always second, the same code came out 6 % faster.
+  // In turn, so that a machine that slows down on the way slows both, each first one time out of two: always second, the same code came out faster.
   for (let entry = 1; entry <= entryRuns; entry++) {
     const title = `Mesure ${String(entry)}`;
     if (base !== undefined && entry % 2 === 1) {
